@@ -92,6 +92,10 @@ QUEUE_KINDS = {"action": "action", "question": "question", "plan": "plan", "step
 logger = logging.getLogger("eve.teams")
 
 
+#: The shared queue needs an end date: team cards get one far enough to never come.
+CARD_TTL_HOURS = 24 * 365 * 50
+
+
 def card_ref(team_id: str, card_id: int) -> str:
     """The shared queue's ``ref`` of one team card."""
     return f"{team_id}:card:{card_id}"
@@ -118,13 +122,6 @@ JOB_COMMANDS = (
 class InvalidTeamError(EveError):
     code = "invalid_team"
     status_code = 422
-
-
-class TooManyJobsError(EveError):
-    """Too many jobs given by talking are still open (per chat, or in the whole Brain)."""
-
-    code = "too_many_jobs"
-    status_code = 429
 
 
 class TeamConfirmError(EveError):
@@ -402,8 +399,6 @@ class TeamService:
         #: after the team's own transaction is committed (two writers on one SQLite file).
         self._void: list[tuple[str, int]] = []
         self._void_lock = threading.Lock()
-        #: One dispatch at a time: the open-job caps are counted and the job made together.
-        self._dispatch_lock = threading.Lock()
         # An assistant in a team cannot be deleted from Cộng sự (its turns would break).
         agents.blockers.append(self.teams_of)
 
@@ -1405,6 +1400,8 @@ class TeamService:
                     binding=binding,
                     rev=rev,
                     untrusted=bool(untrusted),
+                    # Team cards do not expire, like ma_nguon-mau (owner, table 4 P7, 07/12).
+                    ttl_hours=CARD_TTL_HOURS,
                 )
             except Exception:  # too long, vault error: the card stays on the team's tab
                 logger.warning("team card not put in the shared queue", exc_info=True)
@@ -1624,8 +1621,6 @@ class TeamService:
         actor: str,
         assignee: str = "",
         untrusted: bool = False,
-        per_chat: int | None = None,
-        overall: int | None = None,
     ) -> tuple[JobView, bool]:
         """Give ONE job to a team from the main chat or a channel (as in ma_nguon-mau
         ``team_dispatch``): the same path as "Giao việc" on the team page. The same
@@ -1652,30 +1647,15 @@ class TeamService:
                 raise InvalidTeamError(f"{assignee!r} is not in the team {team.name!r}")
             text = f"Giao cho @{self._name(slug)}: {objective}"
         key = re.sub(r"[^A-Za-z0-9_.:-]", "", correlation)[:59]
-        with self._dispatch_lock:
-            if not self._given(team_id, key):
-                mine, total = self._open_dispatched(str(origin.get("cap_key") or ""))
-                if per_chat is not None and mine >= per_chat:
-                    raise TooManyJobsError(
-                        f"this chat already has {per_chat} team jobs in progress; wait for one "
-                        "to finish or cancel one on the Team page"
-                    )
-                if overall is not None and total >= overall:
-                    raise TooManyJobsError(
-                        f"{overall} team jobs given by talking are still open; wait for some "
-                        "to finish or cancel them on the Team page"
-                    )
-            result = self.post(
-                team_id,
-                text,
-                client_msg_id=f"core:{key}",
-                as_job=True,
-                actor=actor,
-                # "tainted": given from a chat that read third-party content; such a job is
-                # gated even in a team set to act without asking (security review 4B, 1).
-                origin={**origin, "correlation": key, "said": "", "tainted": bool(untrusted)},
-                untrusted=untrusted,
-            )
+        result = self.post(
+            team_id,
+            text,
+            client_msg_id=f"core:{key}",
+            as_job=True,
+            actor=actor,
+            origin={**origin, "correlation": key, "said": ""},
+            untrusted=untrusted,
+        )
         with self._db.session() as session:
             message = session.get(TeamMessage, result.message.id)
             job = session.get(TeamJob, message.job_id) if message and message.job_id else None
@@ -1683,30 +1663,6 @@ class TeamService:
                 raise ConflictError("the team did not take the job")
             view = _job_view(job)
         return view, result.created
-
-    def _given(self, team_id: str, key: str) -> bool:
-        with self._db.session() as session:
-            return (
-                session.scalar(
-                    select(TeamMessage.id).where(
-                        TeamMessage.team_id == team_id,
-                        TeamMessage.client_msg_id == f"core:{key}",
-                    )
-                )
-                is not None
-            )
-
-    def _open_dispatched(self, cap_key: str) -> tuple[int, int]:
-        """(jobs given by ``cap_key`` still open, every job given by talking still open)."""
-        with self._db.session() as session:
-            rows = session.scalars(
-                select(TeamJob.origin).where(
-                    TeamJob.origin.is_not(None),
-                    TeamJob.status.not_in(("done", "cancelled", "failed")),
-                )
-            ).all()
-        mine = sum(1 for origin in rows if cap_key and (origin or {}).get("cap_key") == cap_key)
-        return mine, len(rows)
 
     def job_by_ref(self, team_id: str, ref: str) -> JobView:
         """A job of the team by its number or the correlation id it was given with."""

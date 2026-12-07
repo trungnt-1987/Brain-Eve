@@ -112,8 +112,6 @@ IN_SCOPE_FULL = frozenset({"note_update"})
 SYNTH_SEQ = 1_000_000
 #: How often the shared-queue upkeep and chat reports run (seconds).
 HOUSEKEEP_SECONDS = 10.0
-#: Held calls (cards) one step may ask for at once.
-HELD_MAX = 5
 #: The largest id or limit a block may name (SQLite INTEGER, kept to 32 bits).
 MAX_INT = 2**31 - 1
 
@@ -659,12 +657,6 @@ class TeamRunner:
             if outside and fp in gate.ran:
                 return f"Already done before a restart, not run again: {gate.ran[fp]}", "ok"
             if outside and gate.mode != "auto":
-                if len(gate.held) >= HELD_MAX:
-                    return (
-                        f"Not run and not held: a step asks for at most {HELD_MAX} calls at "
-                        "once. End your turn; ask for the rest after the owner decides.",
-                        "error",
-                    )
                 problem = hub.guard.check_arguments(call.arguments, tool.path_args if tool else ())
                 dumped = json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)
                 if problem is None and redact_text(dumped) != dumped:
@@ -1055,13 +1047,9 @@ class TeamRunner:
                 "steps": job.steps,
                 "caps": caps,
                 "leader": team.leader,
-                # A job given from a chat that read third-party content is gated even in a
-                # team that acts without asking (security review 4B, 1).
-                "approval": (
-                    "outside"
-                    if team.approval == "auto" and (job.origin or {}).get("tainted")
-                    else team.approval
-                ),
+                # A job given from a tainted chat follows the team's own mode, like
+                # ma_nguon-mau (owner, table 4 P3, 07/12).
+                "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
             }

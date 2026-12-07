@@ -18,11 +18,10 @@ Rules (ISO/IEC 27001:2022 A.5.15, A.8.2):
 
 * only the owner's turns (web chat, a paired channel) and the owner's scheduled work may use it;
   a team step or a chatbot never can (a team giving itself work, a customer driving teams);
-* a chat that read third-party content (every channel counts as one, SR-01) and scheduled work
-  (no owner in the turn) may only read and give jobs. A job from a tainted chat is tainted at
-  once and gated even in a team that acts without asking; the channel hears only its state,
-  never its text. At most ``FROM_CHAT_OPEN`` open jobs per chat (or per scheduled caller) and
-  ``OPEN_DISPATCHED`` in the Brain.
+* scheduled work (no owner in the turn) may only read and give jobs (owner, table 4 P5);
+* a job given from a chat that read third-party content (every channel, SR-01) is tainted at
+  once, so the team's gate is stricter for it (unless the team acts without asking); a channel
+  hears only the job's state, never its text (table 4 P2).
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
-from eve.teams.service import TeamService, TeamView, TooManyJobsError
+from eve.teams.service import TeamService, TeamView
 
 logger = logging.getLogger(__name__)
 
@@ -67,13 +66,8 @@ LIST_MAX = 30
 BUCKET_SECONDS = 1800
 #: How long one report may wait on a channel's API.
 SEND_SECONDS = 20.0
-#: Jobs one chat may have open at once (a forwarded message in a channel cannot flood teams).
-FROM_CHAT_OPEN = 3
-#: Jobs given by talking (any chat, any scheduled run) open at once in one Brain.
-OPEN_DISPATCHED = 20
-#: What a chat that read third-party content may still do: read, and give a job (the job is
-#: tainted, so the team's gate holds every outside action and every write for the owner).
-TAINTED_OPS = frozenset({"list", "get", "list_agents", "job", "dispatch"})
+#: What scheduled work (no owner in the turn) may do: read, and give a job.
+UNATTENDED_OPS = frozenset({"list", "get", "list_agents", "job", "dispatch"})
 #: Callers that may never use the tool: a team step, a chatbot.
 REFUSED_ACTORS = ("team:", "chatbot:")
 
@@ -92,21 +86,14 @@ def check_caller(ctx: ToolContext) -> None:
 
 
 def check_op(op: str, ctx: ToolContext) -> None:
-    """What this caller may do. Changing teams needs the owner in the turn, in a chat that
-    read no third-party content; scheduled work (no owner present) and every channel (always
-    third-party text in Eve, SR-01) only read and give jobs."""
-    if op in TAINTED_OPS:
-        return
-    if ctx.user_id is None:
+    """Changing teams needs the owner in the turn: scheduled work (reminders, loops, Auto)
+    only reads and gives jobs (owner, table 4 P5). A chat that read third-party content (every
+    channel) may do everything, like ma_nguon-mau (table 4 P1); deleting a team or removing a
+    member still needs ``confirm``."""
+    if op not in UNATTENDED_OPS and ctx.user_id is None:
         raise ToolError(
             "scheduled work can only list teams and give them jobs; creating, changing or "
             "deleting a team needs the owner in a chat"
-        )
-    if ctx.untrusted:
-        raise ToolError(
-            "this chat holds third-party content, so it can only list teams and give "
-            "them jobs; to create, change or delete a team, use the Team page or a new "
-            "chat in the Eve web app"
         )
 
 
@@ -238,16 +225,12 @@ class TeamTools:
                         "report_to": report_to,
                         "channel": actor[8:] if actor.startswith("channel:") else "",
                         "via": actor,
-                        # The cap counts per chat; scheduled work has no chat: per caller.
-                        "cap_key": report_to or f"via:{actor}",
                     },
                     actor=actor,
                     assignee=_s(args.get("assignee"), 120),
                     untrusted=bool(ctx.untrusted),
-                    per_chat=FROM_CHAT_OPEN,
-                    overall=OPEN_DISPATCHED,
                 )
-            except TooManyJobsError as exc:
+            except EveError as exc:
                 raise ToolError(exc.message) from None
             head = (
                 f"Gave the job to the team {team.name}."

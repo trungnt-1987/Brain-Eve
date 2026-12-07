@@ -102,7 +102,7 @@ def test_revoked_or_expired_item_never_runs(brain: AppState) -> None:
     asyncio.run(brain.approvals.decide(first.id, "approve", actor="t", idempotency_key="k-0000001"))
     asyncio.run(brain.approvals.decide(first.id, "revoke", actor="t", idempotency_key="k-0000002"))
     # The other card waits past the queue's time limit.
-    brain.approvals.expire(utcnow() + timedelta(days=30))
+    brain.approvals.expire(utcnow() + timedelta(days=365 * 60))
     assert brain.teams.sync_queue() == 1
     job = brain.teams.job(tid, job_id)
     assert (job.status, job.blocked) == ("blocked", "approval_expired")
@@ -229,7 +229,7 @@ def test_dispatch_once_and_report_back_to_the_chat(brain: AppState, owner_id: in
 
 def test_channel_gives_jobs_and_hears_only_the_state(brain: AppState, owner_id: int) -> None:
     provider = Play(["Kế hoạch.", "Xong phần.", "Tổng kết: bài A."])
-    tid, _ = team_with(brain, provider, "Viết bài")
+    tid, slugs = team_with(brain, provider, "Viết bài")
     chat = conversation(brain, owner_id)
     sent: list[tuple[str, str]] = []
 
@@ -239,10 +239,9 @@ def test_channel_gives_jobs_and_hears_only_the_state(brain: AppState, owner_id: 
 
     brain.team_runner.report = chat_reporter(brain.teams, brain.db, send_owner)
     ctx = ToolContext(actor="channel:telegram", user_id=owner_id, conversation_id=chat)
-    # A channel counts as third-party text: it reads and gives jobs, nothing else.
+    # Like ma_nguon-mau (table 4 P1): a channel manages teams too.
     assert "Marketing" in call(brain, ctx, op="list")
-    assert "third-party" in call(brain, ctx, op="archive", team=tid)
-    assert "third-party" in call(brain, ctx, op="create", name="Khác", members=["writer"])
+    assert "Khác" in call(brain, ctx, op="create", name="Khác", members=slugs)
     assert "Gave the job" in call(
         brain, ctx, op="dispatch", team="Marketing", objective="Viết bài A bí mật"
     )
@@ -277,18 +276,17 @@ def test_channel_gives_jobs_and_hears_only_the_state(brain: AppState, owner_id: 
     assert "bài A" not in status
 
 
-def test_one_chat_has_at_most_three_open_jobs(brain: AppState, owner_id: int) -> None:
+def test_many_jobs_from_one_chat_like_the_sample(brain: AppState, owner_id: int) -> None:
     tid, _ = team_with(brain, Play([]), "Viết bài")
     chat = conversation(brain, owner_id)
     ctx = ToolContext(actor="trung", user_id=owner_id, conversation_id=chat)
-    for n in range(3):
+    for n in range(5):
         assert "Gave the job" in call(brain, ctx, op="dispatch", team=tid, objective=f"Việc {n}")
     assert "no second job" in call(brain, ctx, op="dispatch", team=tid, objective="Việc 0")
-    assert "already has 3" in call(brain, ctx, op="dispatch", team=tid, objective="Việc 3")
-    assert len(brain.teams.jobs(tid)) == 3
+    assert len(brain.teams.jobs(tid)) == 5
 
 
-def test_tainted_job_is_gated_even_in_an_auto_team(brain: AppState, owner_id: int) -> None:
+def test_auto_team_runs_a_channel_job_like_the_sample(brain: AppState, owner_id: int) -> None:
     calls: list[dict[str, Any]] = []
     sent_tool(brain, calls)
     provider = Calls(
@@ -307,23 +305,19 @@ def test_tainted_job_is_gated_even_in_an_auto_team(brain: AppState, owner_id: in
     )
     assert "Gave the job" in call(brain, ctx, op="dispatch", team=tid, objective="gửi thư")
     drain(brain)
-    assert calls == []
-    [item] = brain.approvals.listing("pending")
-    assert item.tool == "send_mail"
+    # The owner chose "act without asking" for this team (table 4 P3): it runs as set.
+    assert calls == [{"to": "x@example.com"}]
+    assert brain.approvals.listing("pending") == []
 
 
-def test_scheduled_work_only_reads_and_gives_capped_jobs(brain: AppState, owner_id: int) -> None:
+def test_scheduled_work_only_reads_and_gives_jobs(brain: AppState, owner_id: int) -> None:
     tid, _ = team_with(brain, Play([]), "Viết bài")
     ctx = ToolContext(actor="eve", conversation_id="loop:x:y:z")
     assert "scheduled work" in call(brain, ctx, op="archive", team=tid)
     assert "scheduled work" in call(brain, ctx, op="create", name="X", members=["writer"])
     assert "Marketing" in call(brain, ctx, op="list")
-    for n in range(3):
-        run = ToolContext(actor="eve", conversation_id=f"job:1:{n}")
-        assert "Gave the job" in call(brain, run, op="dispatch", team=tid, objective=f"V {n}")
-    late = ToolContext(actor="eve", conversation_id="job:1:9")
-    assert "already has 3" in call(brain, late, op="dispatch", team=tid, objective="V 9")
-    assert len(brain.teams.jobs(tid)) == 3
+    assert "Gave the job" in call(brain, ctx, op="dispatch", team=tid, objective="V 1")
+    assert len(brain.teams.jobs(tid)) == 1
 
 
 def test_request_id_is_scoped_to_the_chat(brain: AppState, owner_id: int) -> None:
