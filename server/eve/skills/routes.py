@@ -203,6 +203,8 @@ def set_enabled(
 ) -> dict[str, str | None]:
     """Switch a skill on or off (off: never suggested or loaded)."""
     commit = state.skills.set_enabled(slug, body.enabled, actor=info.username)
+    if not body.enabled:
+        state.improvement.skills.suspend_source(slug)  # 5H: an applied version stops too
     _audit(state, request, info.username, "skill.enable" if body.enabled else "skill.disable", slug)
     return {"slug": slug, "commit": commit}
 
@@ -213,6 +215,7 @@ def delete_skill(
 ) -> dict[str, str | None]:
     """Delete a Brain skill (one commit; "Hoàn tác" brings it back)."""
     commit = state.skills.delete(slug, actor=info.username)
+    state.improvement.skills.suspend_source(slug)  # 5H: never revived
     _audit(state, request, info.username, "skill.delete", slug)
     return {"slug": slug, "commit": commit}
 

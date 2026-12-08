@@ -115,11 +115,12 @@ import {
 } from './api';
 import './i18n';
 import './teams.css';
+import { TeamTrialsPanel } from '../improvement/TeamTrialsPanel';
 
-type Tab = 'chat' | 'jobs' | 'approvals' | 'docs' | 'judge' | 'goal';
+type Tab = 'chat' | 'jobs' | 'approvals' | 'docs' | 'judge' | 'goal' | 'trial';
 /** Files sent with one message (like ma_nguon-mau's MAX_PER_SEND). */
 const MAX_CLIP = 10;
-const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs', 'judge', 'goal'];
+const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs', 'judge', 'goal', 'trial'];
 const MODES: ApprovalMode[] = ['outside', 'plan', 'step', 'auto'];
 const LEVELS = [1, 2, 3] as const;
 const CAPS: CapName[] = [
@@ -380,6 +381,8 @@ function TeamPane({
         <JudgePane team={team} />
       ) : tab === 'goal' ? (
         <GoalPane team={team} onChanged={() => void reload()} />
+      ) : tab === 'trial' ? (
+        <TeamTrialsPanel teamId={team.id} />
       ) : (
         <ApprovalsPane team={team} onChanged={() => void reload()} />
       )}

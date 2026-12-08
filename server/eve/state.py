@@ -42,6 +42,7 @@ from eve.backup.github_sync import GitHubSync
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
+from eve.brain.notes import render_note
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
 from eve.brains.manager import BrainManager
@@ -50,6 +51,7 @@ from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.attachments import AttachmentStore
+from eve.chat.models import Conversation
 from eve.chat.service import ChatService
 from eve.chatbots.docs import BotDocs
 from eve.chatbots.inbox import Inbox
@@ -68,6 +70,8 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.improvement.blobs import Blobs
+from eve.improvement.service import Improvement
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
@@ -555,6 +559,10 @@ class AppState:
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
     #: Pictures Eve draws with the ChatGPT plan (5D, G5).
     painter: Painter = field(init=False)
+    #: The eve_use_skill tool, served an applied skill version per assistant (5H).
+    skill_tools: SkillTools | None = None
+    #: "Cải tiến có kiểm chứng" (v0.0.3 Đợt 5, 5H, M0-M8): versions, cases, comparisons.
+    improvement: Improvement = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry)
@@ -567,6 +575,7 @@ class AppState:
         )
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
+        self._wire_improvement()
         # Projects (EVE-095): chats load project context; facts about the owner become
         # proposals (round 5 W2); purged projects drop their scheduler triggers.
         self.chat.projects = self.projects
@@ -1138,6 +1147,7 @@ class AppState:
             chat=chat,
             tooling=tooling,
             context_runtime=runtime,
+            skill_tools=skill_tools,
             learning=learning,
             improvements=improvements,
             improve=improve,
@@ -1164,6 +1174,134 @@ class AppState:
             team_docs=TeamDocs(db, FileArea(brain)),
             team_mandates=TeamMandates(db, teams, audit),
         )
+
+    # ------------------------------------------------------- 5H: Cải tiến có kiểm chứng
+    def _wire_improvement(self) -> None:
+        """Build "Cải tiến có kiểm chứng" (5H) and its read hooks: an applied skill version
+        in one assistant's chat, the procedure of an assistant per surface, the routing
+        descriptions of the main chat. Nothing here calls a Model."""
+        finder = self.context_runtime.skills
+        self.improvement = Improvement(
+            self.db,
+            self.brain.root,
+            # Like ma_nguon-mau: one server folder, a sub-folder per Brain, the server key.
+            Blobs(self.core.settings.data_dir / "improvement", self.brain_id, self.core.vault),
+            self.vault,
+            self.chat.registry,
+            finder,
+            is_system_skill=self._system_skill,
+            skill_enabled=self._skill_enabled,
+            agent_text=self._agent_text,
+            memory_text=self._agent_memory,
+            team=self._team_info,
+            member=self._member_info,
+            acceptance=self._acceptance,
+            version=__version__,
+        )
+        if self.skill_tools is not None:
+            self.skill_tools.agent_of = self._conv_agent
+            self.skill_tools.overlay = self.improvement.skill_text
+        self.persona.procedure_block = self.improvement.procedure_block
+        self.agents.on_deleted.append(self.improvement.skills.suspend_agent)
+        finder.main_descriptions = self.improvement.main_descriptions
+        self.context_runtime.main_chat = self._main_chat
+        writer = self.learning.capability_writer
+        if writer is not None:
+            writer.procedure_draft = self.improvement.procedures.stage_learned
+
+    def _system_skill(self, slug: str) -> bool:
+        try:
+            return self.skills.get(slug).readonly
+        except EveError:
+            return False
+
+    def _skill_enabled(self, slug: str) -> bool:
+        try:
+            return self.skills.get(slug).enabled
+        except EveError:
+            return False
+
+    def _agent_text(self, slug: str) -> str | None:
+        try:
+            path = f"{self.agents.FOLDER}/{slug}.md"
+            if not self.agents.exists(slug):
+                return None
+            note = self.brain.read(path)
+            return render_note(note.frontmatter, note.body)
+        except (EveError, OSError):
+            return None
+
+    def _agent_memory(self, slug: str) -> str:
+        try:
+            return self.agents.memory(slug)
+        except (EveError, OSError):
+            return ""
+
+    def _conv_persona(self, conversation_id: str) -> tuple[bool, str | None]:
+        """(the conversation exists, its persona)."""
+        with self.db.session() as session:
+            conv = session.get(Conversation, conversation_id)
+            return (conv is not None, conv.persona if conv is not None else None)
+
+    def _conv_agent(self, conversation_id: str) -> str | None:
+        found, persona = self._conv_persona(conversation_id)
+        if found and persona and persona.startswith("agent:"):
+            return persona.split(":", 1)[1]
+        return None
+
+    def _main_chat(self, conversation_id: str) -> bool:
+        found, persona = self._conv_persona(conversation_id)
+        return found and not persona
+
+    def _team_info(self, team_id: str) -> dict[str, Any] | None:
+        try:
+            view = self.teams.get(team_id)
+        except EveError:
+            return None
+        return {
+            "id": view.id,
+            "status": view.status,
+            "leader": view.leader,
+            "approval": view.approval,
+            "level": view.level,
+            "members": [
+                {"slug": m.slug, "role": "leader" if m.leader else (m.role or "member")}
+                for m in view.members
+                if not m.missing
+            ],
+        }
+
+    def _member_info(self, slug: str) -> dict[str, Any] | None:
+        """What a team pin holds for one member (5H, M7): hashes and the Model the team runner
+        would pick now."""
+        from eve.improvement.core import digest
+        from eve.improvement.procedures import owner_rules_hash
+
+        try:
+            agent = self.agents.get(slug)
+        except EveError:
+            return None
+        text = self._agent_text(slug) or ""
+        steps = self.chat.registry.background(
+            "mid", pin=agent.provider or None, model=agent.model or None
+        )
+        first = steps[0] if steps else None
+        return {
+            "agent_hash": digest(text),
+            "rules_hash": owner_rules_hash(text, self._agent_memory(slug)),
+            "skills": {
+                s: self.improvement.core.current_hash("skill", s) or "" for s in agent.skills
+            },
+            "provider": first.provider if first else "",
+            "model": (first.model or "") if first else "",
+        }
+
+    def _acceptance(self, team_id: str, job_id: str) -> Any:
+        try:
+            view = self.teams.acceptance.view(team_id, int(job_id))
+        except (EveError, ValueError):
+            return None
+        return None if view is None else view.get("criteria")
 
     # ------------------------------------------------------------------- background work
     def init_vault(self) -> None:

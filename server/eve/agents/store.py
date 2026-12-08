@@ -239,6 +239,8 @@ class AgentStore:
         self._cache: tuple[tuple[Any, ...], list[Agent]] | None = None
         #: Each returns the names of what blocks deleting an assistant (a chatbot, Đợt 3).
         self.blockers: list[Callable[[str], list[str]]] = []
+        #: Called with the slug once an assistant is deleted (5H: its applied versions stop).
+        self.on_deleted: list[Callable[[str], object]] = []
 
     # ----------------------------------------------------------------- reading
     def _signature(self) -> tuple[Any, ...]:
@@ -543,6 +545,11 @@ class AgentStore:
             raise ConflictError("this assistant is used by a chatbot", used_by=users)
         commit = self.brain.delete(agent.path, actor=actor)
         self._cache = None
+        for hook in list(self.on_deleted):
+            try:
+                hook(slug)
+            except Exception:  # a hook never undoes the deletion
+                logger.warning("assistant deletion hook failed", exc_info=True)
         return commit
 
     # ------------------------------------------------------------------ memory

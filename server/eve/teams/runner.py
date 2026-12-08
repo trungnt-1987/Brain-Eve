@@ -719,7 +719,7 @@ class TeamRunner:
         if persona is None:
             raise EveError("assistants are not available")
         text, untrusted = await asyncio.to_thread(
-            persona.agent_system, agent, team_scope(team_id), learn=False
+            persona.agent_system, agent, team_scope(team_id), learn=False, surface="team"
         )
         # 5G (H6, like ma_nguon-mau): lessons of a team turn go to THIS team's scope only.
         if persona._learning():

@@ -17,6 +17,7 @@ improvement sandbox evaluates a proposal, so production and test use one code pa
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -134,6 +135,9 @@ class ContextRuntime:
         self.skills = skills or SkillFinder(SkillStore(brain.store))
         #: Told which skills a turn suggested (``SkillTools.remember_suggested``).
         self.on_suggested: Any = None
+        #: Whether a conversation is the Brain's main chat (no persona): applied skill
+        #: descriptions count there only (5H, M4).
+        self.main_chat: Callable[[str], bool] | None = None
         self.max_chars = max_chars
         self.learned_item_chars = learned_item_chars
         self.index_max = index_max
@@ -163,6 +167,7 @@ class ContextRuntime:
         include_memory: bool = True,
         can_load: bool = True,
         recent: tuple[str, ...] = (),
+        main: bool = False,
     ) -> ContextPack:
         """Pick context for ``query`` without side effects. ``include_memory=False`` keeps
         only skills (a project set to "only project memory", round 5 W1).
@@ -212,7 +217,7 @@ class ContextRuntime:
                 text = text[: max(0, limit - 1)].rstrip() + "…"
             budget -= len(text)
             items.append(ContextItem(kind, note.path, note.title, text, learned))
-        matches, load = self.skills.suggest(query, recent)
+        matches, load = self.skills.suggest(query, recent, main=main)
         router = suggestions = ""
         if can_load:
             router = self.skills.router()
@@ -251,7 +256,15 @@ class ContextRuntime:
     ) -> ContextUsed:
         """``ChatService.context_hook``: build, record evidence, return the prompt text and
         which notes it came from (the chat shows them as "what Eve is using")."""
-        pack = self.build(query, include_memory=include_memory, can_load=can_load, recent=recent)
+        main = False
+        if self.main_chat is not None and conversation_id:
+            try:
+                main = bool(self.main_chat(conversation_id))
+            except Exception:  # never break a chat turn
+                main = False
+        pack = self.build(
+            query, include_memory=include_memory, can_load=can_load, recent=recent, main=main
+        )
         if self.on_suggested is not None:
             slugs = [i.path.split("/")[1] if "/" in i.path else i.path.split(":")[-1]
                      for i in pack.items if i.kind == "skill"]  # fmt: skip

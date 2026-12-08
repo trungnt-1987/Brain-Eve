@@ -6,6 +6,7 @@ An archive is ``eve-backup-<UTC timestamp>.tar.gz``. Format 2 (several Brains) h
 
 * ``core/core.db``: the shared database (accounts, sessions, audit, Brain list);
 * ``core/user_profile.md`` when the owner wrote a profile (5F, like ma_nguon-mau);
+* ``core/improvement/`` the encrypted version files of "Cải tiến có kiểm chứng" (5H);
 * ``brains/<id>/brain.db`` and ``brains/<id>/vault/`` for every Brain;
 * ``manifest.json``: format version, Eve version, time, the Brain ids and SHA-256 + size of
   every file.
@@ -42,6 +43,8 @@ from eve import __version__
 from eve.auth.about import PROFILE_FILE
 from eve.core.errors import EveError, NotFoundError
 
+#: Server folder of the 5H version files (``<data>/improvement``).
+IMPROVEMENT_DIR = "improvement"
 FORMAT_VERSION = 2
 FORMATS = frozenset({1, 2})
 PREFIX = "eve-backup-"
@@ -176,6 +179,15 @@ def create_full_backup(
                 copy = Path(tmp) / PROFILE_FILE
                 shutil.copyfile(profile, copy)
                 members.append((copy, f"core/{PROFILE_FILE}"))
+            # version files of "Cải tiến có kiểm chứng" (5H), one server folder like
+            # ma_nguon-mau: the database rows alone cannot read them back
+            members += [
+                (f, n)
+                for f, n in _vault_members(
+                    core_file_dir(core_url) / IMPROVEMENT_DIR, f"core/{IMPROVEMENT_DIR}"
+                )
+                if f.name.endswith(".enc") and not f.name.startswith(".")
+            ]
         for brain in brains:
             if not _BRAIN_DIR.fullmatch(brain.id):
                 raise BackupError("invalid Brain id", brain=brain.id)

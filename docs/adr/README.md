@@ -29,3 +29,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0023](0023-bo-nho-va-vong-tu-hoc.md) | Bộ nhớ có mục lục, công cụ ghi nhớ trong chat và vòng tự học như mẫu | Chấp nhận |
 | [0024](0024-anh-trong-chat-va-tao-anh.md) | Ảnh trong chat cho mọi Model đọc được ảnh, và Tạo ảnh bằng ChatGPT | Chấp nhận |
 | [0025](0025-tu-hoc-muc-2.md) | Tự học mức 2: Wiki, Curator, học thành đề xuất, bài học Team, Cải tiến kỹ năng và học từ lỗi | Chấp nhận |
+| [0026](0026-cai-tien-co-kiem-chung.md) | Cải tiến có kiểm chứng (M0-M8): kho phiên bản, bộ ca, thử nghiệm, áp dụng theo Cộng sự | Chấp nhận |

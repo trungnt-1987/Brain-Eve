@@ -14,8 +14,10 @@ coordinates the Cộng sự and workflows of this Brain, and a Model of its own 
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,6 +30,8 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError
 from eve.workflows.store import WorkflowStore
+
+logger = logging.getLogger(__name__)
 
 CORE = "core"
 CORE_SLUG = "eve-core"
@@ -121,6 +125,9 @@ class PersonaService:
         self.workflows = workflows
         #: Whether self-learning is on for this Brain (Tự học page); None: always on.
         self.learning_on = learning_on
+        #: The procedure the owner applied to an assistant for one surface (5H, M5):
+        #: ``(slug, surface, started_at) -> block``; "" when none.
+        self.procedure_block: Callable[[str, str, datetime | None], str] | None = None
 
     # -------------------------------------------------------------------- checks
     def check(self, persona: str | None) -> None:
@@ -134,9 +141,18 @@ class PersonaService:
             self.workflows.get(kind[1])
 
     # -------------------------------------------------------------------- prompt
-    def agent_system(self, agent: Agent, context: str, *, learn: bool = True) -> tuple[str, bool]:
+    def agent_system(
+        self,
+        agent: Agent,
+        context: str,
+        *,
+        learn: bool = True,
+        surface: str = "dm",
+        started_at: datetime | None = None,
+    ) -> tuple[str, bool]:
         """The block an assistant's turn adds to Eve's prompt, and whether it holds
-        third-party text."""
+        third-party text. ``surface`` (dm, team, workflow) picks the procedure the owner
+        applied there (5H, M5); ``started_at`` keeps a chat that began earlier on what it had."""
         skills = ", ".join(agent.skills) or "(chưa gán kỹ năng)"
         text = (
             "\n\n# Vai trò của bạn trong cuộc trò chuyện này\n"
@@ -155,6 +171,7 @@ class PersonaService:
             memory[:8000] if memory else "(chưa có gì)"
         )
         text += self.lessons.prompt_block(agent.slug, context)
+        text += self._procedure(agent.slug, surface, started_at)
         if learn:
             text += LEARN_BLOCK
         text += TOOLKIT_BLOCK
@@ -184,7 +201,7 @@ class PersonaService:
             ]
         return "\n".join(lines)
 
-    def turn(self, persona: str | None) -> PersonaTurn | None:
+    def turn(self, persona: str | None, started_at: datetime | None = None) -> PersonaTurn | None:
         """What a turn adds; None for the main chat and for a workflow chat."""
         kind = kind_of(persona)
         if kind is None or kind[0] == "workflow" or persona is None:
@@ -200,7 +217,9 @@ class PersonaService:
             )
         agent = self.agents.get(kind[1])
         context = f"dm:{agent.slug}"
-        system, untrusted = self.agent_system(agent, context, learn=self._learning())
+        system, untrusted = self.agent_system(
+            agent, context, learn=self._learning(), started_at=started_at
+        )
         return PersonaTurn(
             persona,
             system=system,
@@ -211,6 +230,16 @@ class PersonaService:
             context=context,
             name=agent.name,
         )
+
+    def _procedure(self, slug: str, surface: str, started_at: datetime | None) -> str:
+        hook = self.procedure_block
+        if hook is None:
+            return ""
+        try:
+            return hook(slug, surface, started_at)
+        except Exception:  # an overlay never costs the turn its prompt
+            logger.warning("procedure block not read", exc_info=True)
+            return ""
 
     def _learning(self) -> bool:
         if self.learning_on is None:

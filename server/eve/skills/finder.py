@@ -25,7 +25,8 @@ import itertools
 import logging
 import math
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 from eve.brain.notes import tokens
 from eve.brain.search import query_terms
@@ -172,27 +173,58 @@ class SkillFinder:
 
     def __init__(self, store: SkillStore) -> None:
         self.store = store
+        #: Descriptions the owner applied for the main chat (5H, M4): slug -> description.
+        self.main_descriptions: Callable[[], dict[str, str]] | None = None
 
-    def _index(self) -> _Index:
+    def _index(self, descriptions: dict[str, str] | None = None) -> _Index:
         skills = self.store.enabled()
+        if descriptions:
+            skills = [
+                replace(s, description=descriptions[s.slug]) if s.slug in descriptions else s
+                for s in skills
+            ]
         learned = {s.slug: self.store.learned(s.slug) for s in skills}
         return _Index(skills, learned)
 
-    def rank(self, query: str, recent: tuple[str, ...] = ()) -> list[Match]:
+    def overlay(self) -> dict[str, str]:
+        if self.main_descriptions is None:
+            return {}
+        try:
+            return self.main_descriptions()
+        except Exception:  # an overlay never breaks a chat turn
+            logger.warning("skill description overlay unavailable", exc_info=True)
+            return {}
+
+    def rank(
+        self,
+        query: str,
+        recent: tuple[str, ...] = (),
+        descriptions: dict[str, str] | None = None,
+    ) -> list[Match]:
         groups: list[dict[str, float]] = []
         for text, weight in ((query, 1.0), *zip(recent, RECENT_WEIGHTS, strict=False)):
             groups.extend(_groups(text or "", weight))
         if not groups:
             return []
-        index = self._index()
+        index = self._index(descriptions)
         return [
             Match(index.skills[i], units, cover) for units, cover, i in index.score(groups, query)
         ]
 
-    def suggest(self, query: str, recent: tuple[str, ...] = ()) -> tuple[list[Match], bool]:
-        """The few skills that fit, and whether the first fits clearly enough to load now."""
+    def suggest(
+        self,
+        query: str,
+        recent: tuple[str, ...] = (),
+        *,
+        main: bool = False,
+        descriptions: dict[str, str] | None = None,
+    ) -> tuple[list[Match], bool]:
+        """The few skills that fit, and whether the first fits clearly enough to load now.
+        ``main``: the Brain's main chat, where applied descriptions (5H, M4) count."""
+        if descriptions is None and main:
+            descriptions = self.overlay()
         try:
-            ranked = self.rank(query, recent)
+            ranked = self.rank(query, recent, descriptions)
         except Exception:  # never break a chat turn
             logger.warning("skill ranking failed", exc_info=True)
             return [], False

@@ -348,9 +348,14 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     (vault / "notes" / "truoc.md").write_text("trước\n", encoding="utf-8")
     profile = settings.data_dir / "user_profile.md"  # 5F table F1: carried by backups
     profile.write_text("Hồ sơ trước\n", encoding="utf-8")
+    # 5H version files: one server folder like ma_nguon-mau, carried as core/improvement/
+    blob = settings.data_dir / "improvement" / ("a" * 64) / (("b" * 64) + ".enc")
+    blob.parent.mkdir(parents=True)
+    blob.write_text("enc:truoc", encoding="ascii")
     backup, _ = core.backup.service.create(actor="t")
     (vault / "notes" / "sau.md").write_text("sau\n", encoding="utf-8")
     profile.write_text("Hồ sơ sau\n", encoding="utf-8")
+    blob.write_text("enc:sau", encoding="ascii")
 
     info = restore.stage(settings, backup.path, None, actor="t", source="local")
     assert restore.pending(settings) == info
@@ -366,6 +371,7 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     assert (restored / "truoc.md").exists()
     assert not (restored / "sau.md").exists()
     assert profile.read_text(encoding="utf-8") == "Hồ sơ trước\n"
+    assert blob.read_text(encoding="ascii") == "enc:truoc"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert (settings.brain_keys_dir / f"{brain.id}.key").exists()
     done = restore.done(settings)
@@ -378,6 +384,7 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     assert restore.apply_pending(settings) == "undo"
     assert (restored / "sau.md").exists()
     assert profile.read_text(encoding="utf-8") == "Hồ sơ sau\n"
+    assert blob.read_text(encoding="ascii") == "enc:sau"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert restore.done(settings) is None
 

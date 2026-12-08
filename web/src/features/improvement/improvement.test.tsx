@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { jsonResponse, routedFetch } from '../../test-utils';
+import { AgentProcedures } from './AgentProcedures';
+import { GovernancePanel } from './GovernancePanel';
+import { parseRoutingCases, VerifiedDialog } from './VerifiedDialog';
+
+const POLICY = { mode: 'suggest', version: 0, capabilities: { capture: true, manual_apply: true, trial: false, activation: false } };
+const TARGET = {
+  target_id: `imt_${'a'.repeat(24)}`,
+  kind: 'skill',
+  slug: 'bao-gia',
+  source_hash: 'h',
+  status: 'live',
+  generation: 1,
+  revision_id: 'imr_x',
+  updated_at: '2026-12-07T10:00:00',
+  drift: '',
+};
+
+let api: ReturnType<typeof routedFetch>;
+
+beforeEach(async () => {
+  api = routedFetch({
+    'GET /api/improvement/policy': () => jsonResponse(200, POLICY),
+    'GET /api/improvement/targets': () => jsonResponse(200, []),
+    'POST /api/improvement/targets/capture': () => jsonResponse(200, { target_id: TARGET.target_id, generation: 1 }),
+    'GET /api/improvement/governance': () => jsonResponse(200, { live: [], count: 0, grants: 0, policy: POLICY }),
+    'GET /api/improvement/needs': () => jsonResponse(200, [{ family: 'skill:bao-gia', score: 21.5, sources: ['repeated_failure'] }]),
+    'GET /api/improvement/procedures': () =>
+      jsonResponse(200, {
+        procedures: [
+          { procedure_id: `ipr_${'b'.repeat(24)}`, agent_slug: 'ban-hang', text: 'Luôn hỏi số lượng trước.', source: 'owner', status: 'draft', created_at: '2026-12-07T10:00:00' },
+        ],
+        overlays: [],
+        bundles: [],
+      }),
+    'GET /api/improvement/imports': () => jsonResponse(200, []),
+    [`POST /api/improvement/procedures/ipr_${'b'.repeat(24)}/apply`]: () => jsonResponse(200, { pointer_id: 'iao_x' }),
+  });
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('csrf');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Cải tiến có kiểm chứng', () => {
+  it('reads routing test questions written one per line', () => {
+    expect(parseRoutingCases('+ báo giá máy in\n- thời tiết\n~ viết email => soan-email\n\n')).toEqual([
+      { query: 'báo giá máy in', kind: 'positive' },
+      { query: 'thời tiết', kind: 'negative' },
+      { query: 'viết email', kind: 'competing', expected: 'soan-email' },
+    ]);
+  });
+
+  it('offers to track a skill that is not tracked yet', async () => {
+    render(<VerifiedDialog slug="bao-gia" name="Báo giá" onClose={() => undefined} />);
+    const button = await screen.findByRole('button', { name: 'Bắt đầu theo dõi' });
+    await userEvent.click(button);
+    await waitFor(() =>
+      expect(api.fn.mock.calls.some(([url, init]) => String(url).endsWith('/api/improvement/targets/capture') && init?.method === 'POST')).toBe(true),
+    );
+    const body = JSON.parse(String(api.fn.mock.calls.find(([url]) => String(url).endsWith('/targets/capture'))?.[1]?.body)) as Record<string, string>;
+    expect(body.kind).toBe('skill');
+    expect(body.event_key).toMatch(/^ui-/);
+  });
+
+  it('shows the tabs once the skill is tracked', async () => {
+    api.queue('GET /api/improvement/targets', jsonResponse(200, [TARGET]));
+    api.queue(`GET /api/improvement/targets/${TARGET.target_id}/cases`, jsonResponse(200, []));
+    render(<VerifiedDialog slug="bao-gia" name="Báo giá" onClose={() => undefined} />);
+    expect(await screen.findByRole('tab', { name: 'Bộ ca' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Mô tả' })).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có ca nào.')).toBeInTheDocument();
+  });
+
+  it('applies a procedure only after it was read against the rules', async () => {
+    render(<AgentProcedures slug="ban-hang" others={[]} />);
+    const apply = await screen.findByRole('button', { name: 'Áp dụng' });
+    expect(apply).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Đã đọc và đối chiếu với luật của Cộng sự' }));
+    expect(apply).toBeEnabled();
+    await userEvent.click(apply);
+    await waitFor(() =>
+      expect(api.fn.mock.calls.some(([url, init]) => String(url).includes('/procedures/ipr_') && init?.method === 'POST')).toBe(true),
+    );
+  });
+
+  it('shows the policy and what to improve first', async () => {
+    render(<GovernancePanel />);
+    expect(await screen.findByText('skill:bao-gia')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Bật (gợi ý, mọi thay đổi chờ duyệt)' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Tạm dừng tất cả' })).toBeDisabled();
+  });
+});

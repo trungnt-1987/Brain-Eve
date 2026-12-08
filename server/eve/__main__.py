@@ -224,6 +224,7 @@ def cmd_keys(args: argparse.Namespace) -> int:
 
 def _rotate_core(core: CoreState) -> str:
     """New master key; secrets and TOTP re-encrypted; old keys dropped once that succeeded."""
+    from eve.improvement.blobs import rotate_all
     from eve.security import vault
     from eve.security.columns import CORE_ENCRYPTED, reencrypt
 
@@ -231,6 +232,8 @@ def _rotate_core(core: CoreState) -> str:
     count = vault.add_rotation_key(path)
     fresh = vault.Vault.from_file(path)
     done = reencrypt(core.db, CORE_ENCRYPTED, fresh.rotate)
+    # Version files of "Cải tiến có kiểm chứng" (5H) use the master key, like ma_nguon-mau.
+    done["improvement files"] = rotate_all(core.settings.data_dir / "improvement", fresh.rotate)
     core.audit.record("keys.rotate", "success", actor="cli", details=done)
     vault.drop_old_keys(path)
     return f"{count} keys -> 1, re-encrypted {_counts(done)}"
