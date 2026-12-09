@@ -25,7 +25,7 @@ Làm theo thứ tự, mỗi bước xong mới sang bước sau.
 3. Google Drive: sửa **Tên thư mục trên Google Drive** nếu muốn (mặc định `Eve Brain Backup`), bấm
    **Kết nối**, nhập mã 6 số. Eve hiện một link, mã QR và **Mã ngắn**: mở link trên điện thoại hoặc máy
    tính, đăng nhập Google, nhập mã ngắn, cho phép. Màn hình tự chuyển sang **Đã kết nối**.
-4. OneDrive (tuỳ chọn, làm đích dự phòng): **Kết nối** như trên. Bản sao lưu nằm trong thư mục ứng
+4. OneDrive (tuỳ chọn, làm đích dự phòng; dòng này chỉ hiện khi máy chủ đã có ứng dụng OneDrive): **Kết nối** như trên. Bản sao lưu nằm trong thư mục ứng
    dụng `Apps/<tên ứng dụng>` của OneDrive.
 5. **Lịch sao lưu tự động**: chọn **Giờ sao lưu**, bật công tắc. Từ đó Eve tự sao lưu mỗi ngày rồi gửi
    lên các đám mây đã kết nối; máy tắt đúng giờ thì chạy bù một lần khi bật lại.

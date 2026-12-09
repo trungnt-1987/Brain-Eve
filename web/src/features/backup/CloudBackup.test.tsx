@@ -76,9 +76,10 @@ describe('CloudBackup', () => {
     const user = userEvent.setup();
     const { rerender } = render(<CloudBackup data={CLOUD} onChange={onChange} onRestarting={vi.fn()} />);
 
-    // Not connectable yet; OneDrive has no app on this server.
+    // Not connectable yet; OneDrive has no app on this server, so it is not listed at all.
     expect(screen.getByRole('button', { name: 'Kết nối' })).toBeDisabled();
-    expect(screen.getByText(/chưa có ứng dụng OneDrive/)).toBeInTheDocument();
+    expect(screen.queryByText('OneDrive')).not.toBeInTheDocument();
+    expect(screen.queryByText(/chưa có ứng dụng/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Tải Tệp khoá khôi phục' }));
     const form = screen.getByRole('form');
@@ -180,5 +181,23 @@ describe('CloudBackup', () => {
     await user.type(within(form).getByLabelText(/Mã xác thực/), '555666');
     await user.click(within(form).getByRole('button', { name: 'Quay lại dữ liệu trước khi khôi phục' }));
     await waitFor(() => expect(onRestarting).toHaveBeenCalled());
+  });
+
+  it('hides a cloud without an app, but keeps a connected one and shows OneDrive once it has an app', () => {
+    const [google, onedrive] = READY.targets;
+    if (!google || !onedrive) throw new Error('fixture');
+    const only = (microsoft: Partial<typeof onedrive>): CloudStatus => ({
+      ...READY,
+      targets: [google, { ...onedrive, ...microsoft }],
+    });
+    const { rerender } = render(<CloudBackup data={only({})} onChange={vi.fn()} onRestarting={vi.fn()} />);
+    expect(screen.queryByText('OneDrive')).not.toBeInTheDocument();
+    expect(screen.getByText(/Đăng nhập đám mây bằng link/)).toBeInTheDocument();
+    rerender(
+      <CloudBackup data={only({ connected: true, account: 'a@b.c' })} onChange={vi.fn()} onRestarting={vi.fn()} />,
+    );
+    expect(screen.getByText('OneDrive')).toBeInTheDocument();
+    rerender(<CloudBackup data={only({ available: true })} onChange={vi.fn()} onRestarting={vi.fn()} />);
+    expect(screen.getByText('OneDrive')).toBeInTheDocument();
   });
 });
