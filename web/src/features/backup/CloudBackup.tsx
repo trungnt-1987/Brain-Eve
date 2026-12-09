@@ -744,15 +744,20 @@ export function CloudBackup({
   onRestarting: () => void;
 }) {
   const { t } = useTranslation();
+  // A cloud whose app is not set up on this server is hidden (and shows up by itself once the
+  // server has its app). One that is connected stays visible so it can be disconnected. If none
+  // is usable, keep the first row so the owner sees why there is nothing to connect.
+  const usable = data.targets.filter((target) => target.available || target.connected);
+  const shown = usable.length > 0 ? usable : data.targets.slice(0, 1);
   return (
     <section className="panel cl-panel" aria-labelledby="cl-title">
       <h3 id="cl-title">
         <Cloud aria-hidden="true" className="gh-icon" /> {t('cloud.title')}
       </h3>
-      <p className="muted gh-help">{t('cloud.help')}</p>
+      <p className="muted gh-help">{t(shown.length > 1 ? 'cloud.help' : 'cloud.helpOne')}</p>
       <KeyBox data={data} onChange={onChange} />
       <ul className="bk-list">
-        {data.targets.map((target) => (
+        {shown.map((target) => (
           <TargetRow key={target.provider} target={target} data={data} onChange={onChange} onRestarting={onRestarting} />
         ))}
         <li className="bk-target bk-target-dev">

@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### v0.0.3 Sao lưu đám mây: ẩn đích chưa có ứng dụng (09/12)
+
+- Trang **Sao lưu**: một đám mây mà máy chủ chưa có ứng dụng (client ID) thì **không hiện dòng** nữa (hiện nay là OneDrive); khi máy chủ có ứng dụng, dòng tự hiện lại. Đám mây đã kết nối vẫn hiện để có thể ngắt kết nối. Chỉ đổi phần hiển thị, toàn bộ mã OneDrive giữ nguyên.
+
 ### v0.0.3 Đợt 5, phần 5H: Cải tiến có kiểm chứng (07/12)
 
 - **Kho phiên bản và bộ ca** (M0-M1, như mẫu): trên trang Kỹ năng, nút **Cải tiến có kiểm chứng** lưu bản gốc bất biến của kỹ năng, rồi viết ca kiểm tra chấm bằng mã (có chứa, không chứa, biểu thức, bằng đúng, khoá JSON, số ký tự, chủ tự xác nhận); như mẫu, chủ chọn loại ca (ca luyện, ca niêm phong, ca giữ nguyên) và khoá nguồn cho từng ca (bảng giữ/bỏ 5H, I7). Tệp được nhận diện theo inode như mẫu: lưu kỹ năng là tệp mới, theo dõi lại từ đầu (I5).

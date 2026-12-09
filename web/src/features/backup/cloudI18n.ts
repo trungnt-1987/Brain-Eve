@@ -6,6 +6,7 @@ import i18n from '../../i18n';
 const vi = {
   title: 'Sao lưu lên đám mây',
   help: 'Đăng nhập Google Drive (đích chính) và/hoặc OneDrive (đích dự phòng) bằng link và mã ngắn, Eve tự gửi mỗi bản sao lưu lên đó. Bản lên đám mây được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ.',
+  helpOne: 'Đăng nhập đám mây bằng link và mã ngắn, Eve tự gửi mỗi bản sao lưu lên đó. Bản lên đám mây được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ.',
   loadFailed: 'Không tải được trạng thái sao lưu đám mây.',
   failed: 'Chưa thực hiện được. Vui lòng thử lại.',
   keyTitle: 'Tệp khoá khôi phục',
@@ -93,6 +94,7 @@ const vi = {
 const en: typeof vi = {
   title: 'Back up to the cloud',
   help: 'Sign in to Google Drive (primary) and/or OneDrive (standby) with a link and a short code, and Eve sends every backup there. Cloud copies are encrypted with the code in the recovery file before they leave the server.',
+  helpOne: 'Sign in to a cloud with a link and a short code, and Eve sends every backup there. Cloud copies are encrypted with the code in the recovery file before they leave the server.',
   loadFailed: 'Could not load the cloud backup status.',
   failed: 'That did not work. Please try again.',
   keyTitle: 'Recovery file',
