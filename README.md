@@ -25,7 +25,8 @@ sudo bash eve-cai-dat.sh
 
 Thay `X.Y.Z` bằng bản mới nhất ở mục **Releases** (bộ cài một lệnh có từ v0.0.3). Bộ cài tự cài các gói còn thiếu, kiểm chữ ký bản
 phát hành, chạy Eve và in một mã thiết lập dùng một lần để tạo tài khoản chủ trên trình duyệt. Bản
-mới về sau: vào **Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**. Chi tiết:
+mới về sau: vào **Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**. Khi bộ cài hỏi, dấu vân tay
+khoá ký bản phát hành phải là `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
 [docs/deploy/cai-dat-mot-lenh.md](docs/deploy/cai-dat-mot-lenh.md).
 
 ## Báo lỗi

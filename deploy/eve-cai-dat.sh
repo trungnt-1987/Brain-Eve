@@ -403,7 +403,8 @@ if [ ! -s "$SIGNERS" ]; then
     [ -n "$EXPECT_FP" ] || die "Với --tu-dong cần --van-tay SHA256:… của khoá ký."
     [ "$FP" = "$EXPECT_FP" ] || die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
   else
-    say "  So dấu vân tay trên với dấu vân tay khoá ký mà bạn giữ (ssh-keygen -lf eve_release_signing.pub)."
+    say "  So dấu vân tay trên với dấu vân tay công bố trong README.md của kho Eve"
+    say "  (người phát hành tự kiểm bằng: ssh-keygen -lf eve_release_signing.pub)."
     ask "Khớp thì gõ co" ""
     [ "$REPLY" = "co" ] || die "Không ghim khoá ký. Dừng cài đặt."
   fi
