@@ -170,6 +170,9 @@ export function BackupPage() {
   const last = data.last_backup;
   // The daily time Eve runs by itself (2E, D1) wins over eve-backup.timer when it is on.
   const inServer = Boolean(cloud?.schedule.enabled && cloud.next_run);
+  // No schedule in Eve and no sign of the host timer: backups are by hand, so promise no next
+  // run and do not send the owner to systemctl (v0.0.3 release check).
+  const manual = !inServer && data.timer_seen === false;
   const test = data.last_restore_test;
   const waitMin = (kind: JobKind) => Math.ceil((data.wait_seconds[kind] ?? 0) / 60);
   const button = (kind: JobKind, label: string, Icon: typeof ArchiveIcon) => {
@@ -221,6 +224,12 @@ export function BackupPage() {
               <strong>{when(cloud?.next_run ?? '')}</strong>
               <span className="bk-sub">{t('backup.nextInServer')}</span>
             </div>
+          ) : manual ? (
+            <div className="bk-tile">
+              <span className="bk-label">{t('backup.next')}</span>
+              <strong>{t('backup.nextOff')}</strong>
+              <span className="bk-sub">{t('backup.nextOffHint')}</span>
+            </div>
           ) : (
             <div className={`bk-tile${data.stale ? ' bk-warn' : ''}`}>
               <span className="bk-label">{t('backup.next')}</span>
@@ -240,7 +249,11 @@ export function BackupPage() {
             )}
           </div>
         </div>
-        {data.stale && <p className="conn-warn">{t(inServer ? 'backup.staleInServer' : 'backup.stale')}</p>}
+        {data.stale && (
+          <p className="conn-warn">
+            {t(inServer ? 'backup.staleInServer' : manual ? 'backup.staleManual' : 'backup.stale')}
+          </p>
+        )}
         <div className="bk-actions">
           {button('backup', t('backup.run'), ArchiveIcon)}
           {button('restore_test', t('backup.runTest'), ShieldCheck)}
