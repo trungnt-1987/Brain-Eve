@@ -209,6 +209,15 @@ describe('SetupPage', () => {
     await stepOne(userEvent.setup());
     expect(await screen.findByRole('alert')).toHaveTextContent('5 phút');
   });
+  it('offers only the clouds the server has an app for', async () => {
+    serve({ ...PENDING, clouds: ['google'] });
+    const user = userEvent.setup();
+    render(<SignInGate onSignedIn={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Khôi phục từ bản sao lưu' }));
+    expect(screen.getByRole('radio', { name: 'Google Drive' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'OneDrive' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Thư mục sao lưu của máy chủ này/ })).toBeInTheDocument();
+  });
   it('restores an earlier Eve from a backup before any account exists', async () => {
     const begin = vi.fn<Handler>(() =>
       jsonResponse(200, {

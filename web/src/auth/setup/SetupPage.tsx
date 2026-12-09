@@ -14,7 +14,7 @@ import type { TFunction } from 'i18next';
 import { ApiError } from '../../api';
 import { RecoveryCodes } from '../../components/RecoveryCodes';
 import { AuthLayout } from '../AuthLayout';
-import { beginSetup, finishSetup, type SetupBegin } from './setupApi';
+import { beginSetup, finishSetup, type SetupBegin, type SetupRestoreSource } from './setupApi';
 import { SetupRestore } from './SetupRestore';
 import './i18n';
 import './setup.css';
@@ -54,7 +54,7 @@ export function SetupNoCode({ onReload }: { onReload: () => void }) {
   );
 }
 
-export function SetupPage({ onDone }: { onDone: () => void }) {
+export function SetupPage({ onDone, clouds }: { onDone: () => void; clouds?: SetupRestoreSource[] }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [code, setCode] = useState('');
@@ -129,7 +129,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
   }
 
   if (restoring) {
-    return <SetupRestore onBack={() => setRestoring(false)} onDone={onDone} />;
+    return <SetupRestore clouds={clouds} onBack={() => setRestoring(false)} onDone={onDone} />;
   }
 
   if (step === 3) {

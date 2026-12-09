@@ -8,6 +8,7 @@
 ### v0.0.3 Sao lưu đám mây: ẩn đích chưa có ứng dụng (09/12)
 
 - Trang **Sao lưu**: một đám mây mà máy chủ chưa có ứng dụng (client ID) thì **không hiện dòng** nữa (hiện nay là OneDrive); khi máy chủ có ứng dụng, dòng tự hiện lại. Đám mây đã kết nối vẫn hiện để có thể ngắt kết nối. Chỉ đổi phần hiển thị, toàn bộ mã OneDrive giữ nguyên.
+- Trang **Khôi phục từ bản sao lưu** lúc thiết lập lần đầu cũng chỉ cho chọn đám mây máy chủ có ứng dụng (`GET /api/auth/setup` thêm trường `clouds`; máy chủ cũ không gửi trường này thì trang hiện đủ như trước).
 
 ### v0.0.3 Đợt 5, phần 5H: Cải tiến có kiểm chứng (07/12)
 

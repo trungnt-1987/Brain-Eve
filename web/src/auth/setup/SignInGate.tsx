@@ -36,7 +36,7 @@ export function SignInGate({ onSignedIn, notice }: Props) {
   }
   if (status !== 'unknown' && !status.has_owner) {
     return status.code_pending ? (
-      <SetupPage onDone={load} />
+      <SetupPage onDone={load} clouds={status.clouds} />
     ) : (
       <SetupNoCode onReload={load} />
     );

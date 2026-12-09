@@ -114,12 +114,29 @@ def test_status_without_and_with_code(client: TestClient, state: AppState) -> No
         "has_owner": False,
         "code_pending": False,
         "expires_at": None,
+        "clouds": [],
     }
     _setup(state).issue()
     body = client.get("/api/auth/setup").json()
     assert body["has_owner"] is False
     assert body["code_pending"] is True
     assert body["expires_at"]
+
+
+def test_status_lists_only_clouds_with_an_app(
+    client: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The restore page offers a cloud only when .env has its client ID."""
+    google_only = state.settings.model_copy(
+        update={"cloud_google_client_id": "gid.apps.googleusercontent.com"}
+    )
+    monkeypatch.setattr(state, "settings", google_only)
+    assert client.get("/api/auth/setup").json()["clouds"] == ["google"]
+    both = google_only.model_copy(
+        update={"cloud_microsoft_client_id": "00000000-0000-0000-0000-000000000000"}
+    )
+    monkeypatch.setattr(state, "settings", both)
+    assert client.get("/api/auth/setup").json()["clouds"] == ["google", "microsoft"]
 
 
 @pytest.mark.usefixtures("one_totp_step")
@@ -168,6 +185,7 @@ def test_no_setup_once_an_owner_exists(
         "has_owner": True,
         "code_pending": False,
         "expires_at": None,
+        "clouds": [],
     }
     login(client, owner_secret)  # the real owner is untouched
 
