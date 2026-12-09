@@ -7,6 +7,8 @@ export interface SetupStatus {
   has_owner: boolean;
   code_pending: boolean;
   expires_at: string | null;
+  /** Clouds this server has an app for (client ID in .env); older servers leave it out. */
+  clouds?: SetupRestoreSource[];
 }
 
 export interface SetupBegin {

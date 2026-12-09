@@ -30,6 +30,12 @@ const POLL_MS = 2000;
 const KNOWN = ['wrong_setup_code', 'conflict', 'rate_limited'];
 const SOURCES: SetupRestoreSource[] = ['google', 'microsoft', 'local'];
 
+/** The choices shown: the clouds the server has an app for (`clouds` from the setup status), then
+ * this server's folder. An older server sends no list: all of them, as before. */
+function restoreSources(clouds?: SetupRestoreSource[]): SetupRestoreSource[] {
+  return clouds ? SOURCES.filter((item) => item === 'local' || clouds.includes(item)) : SOURCES;
+}
+
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('setup.error.generic');
   if (KNOWN.includes(err.code)) {
@@ -39,11 +45,20 @@ function errorText(err: unknown, t: TFunction): string {
   return err.message || t('setup.error.generic');
 }
 
-export function SetupRestore({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+export function SetupRestore({
+  clouds,
+  onBack,
+  onDone,
+}: {
+  clouds?: SetupRestoreSource[];
+  onBack: () => void;
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
+  const sources = restoreSources(clouds);
   const [code, setCode] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [source, setSource] = useState<SetupRestoreSource>('google');
+  const [source, setSource] = useState<SetupRestoreSource>(sources[0] ?? 'local');
   const [view, setView] = useState<SetupRestoreView | null>(null);
   const [location, setLocation] = useState('');
   const [archives, setArchives] = useState<SetupRestoreArchive[] | null>(null);
@@ -168,7 +183,7 @@ export function SetupRestore({ onBack, onDone }: { onBack: () => void; onDone: (
             </label>
             <fieldset className="setup-sources">
               <legend>{t('setup.restore.source')}</legend>
-              {SOURCES.map((item) => (
+              {sources.map((item) => (
                 <label key={item} className="setup-radio">
                   <input
                     type="radio"

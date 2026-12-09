@@ -98,7 +98,7 @@ Bật thêm **Snapshot Replication** cho shared folder `eve-backup` trên DSM (s
 Từ v0.0.3 chủ Eve tự kết nối Google Drive (đích chính) và OneDrive (đích dự phòng) trên màn hình
 Sao lưu bằng link và mã ngắn (OAuth device flow), không cần `rclone config`. Cách dùng trên giao
 diện: [huong-dan/13-sao-luu.md](../huong-dan/13-sao-luu.md). Việc của người quản trị chỉ là đặt
-client ID của hai ứng dụng trong `.env` (để trống thì dòng đó trên màn hình báo "chưa có ứng dụng"):
+client ID của hai ứng dụng trong `.env`. Đám mây nào để trống client ID thì không hiện trên màn hình Sao lưu và trang "Khôi phục từ bản sao lưu" (đã kết nối từ trước thì vẫn hiện để ngắt kết nối; để trống cả hai thì màn hình Sao lưu giữ dòng Google Drive báo "chưa có ứng dụng"):
 
 ```
 EVE_CLOUD_GOOGLE_CLIENT_ID=...apps.googleusercontent.com

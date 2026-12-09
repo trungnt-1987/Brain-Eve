@@ -48,6 +48,9 @@ class SetupStatusOut(BaseModel):
     #: A setup code is waiting to be used.
     code_pending: bool
     expires_at: datetime | None = None
+    #: Clouds "Khôi phục từ bản sao lưu" may sign in to: those this server has an app for
+    #: (a client ID in .env). The page hides the others. Empty once an owner exists.
+    clouds: list[str] = Field(default_factory=list)
 
 
 class BeginIn(BaseModel):
@@ -103,8 +106,20 @@ def setup_status(state: StateDep) -> SetupStatusOut:
     if state.auth.has_owner():
         return SetupStatusOut(has_owner=True, code_pending=False)
     status = _setup(state).status()
+    settings = state.settings
+    clouds = [
+        name
+        for name, client in (
+            ("google", settings.cloud_google_client_id),
+            ("microsoft", settings.cloud_microsoft_client_id),
+        )
+        if client
+    ]
     return SetupStatusOut(
-        has_owner=False, code_pending=status.pending, expires_at=status.expires_at
+        has_owner=False,
+        code_pending=status.pending,
+        expires_at=status.expires_at,
+        clouds=clouds,
     )
 
 
