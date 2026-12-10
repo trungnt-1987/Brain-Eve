@@ -42,7 +42,7 @@ export function ApprovalsButton({ liveVersion, screenId }: HeaderSlotProps) {
   return (
     <button
       type="button"
-      className={`icon-btn ap-button${screenId === 'approvals' ? ' current' : ''}${count > 0 ? ' has-pending' : ''}`}
+      className={`icon-btn ap-button${screenId === 'approvals' ? ' current' : ''}`}
       aria-label={label}
       title={label}
       aria-current={screenId === 'approvals' ? 'page' : undefined}
