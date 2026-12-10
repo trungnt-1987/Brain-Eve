@@ -104,7 +104,21 @@
 .upd-news-rel { display: grid; gap: 4px; }
 .upd-news-ver { font-weight: 600; }
 .upd-news .upd-items { gap: 2px; }
-.upd-buttons { gap: 8px; }
+/* "Kiểm tra lại" and "Cập nhật ngay": one row, the same size, lined up (owner 10/12/2026). The
+   columns take the width of the wider button; on a narrow phone they share the row. */
+.upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; }
+.upd-buttons > .btn-soft, .upd-buttons > .btn-primary {
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: 0.9rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.upd-buttons > .btn-primary { border-color: var(--accent); }
 
 .upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--muted); }
 .upd-pill { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
