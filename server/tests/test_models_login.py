@@ -183,10 +183,11 @@ def test_a_sign_in_without_a_backup_token_does_not_ring_the_bell(
     api: TestClient, state: AppState, models: ModelsService
 ) -> None:
     """Owner 10/12: no bell notice for a missing backup token (the card line stays)."""
-    account = _sign_in(api)["id"]
+    _sign_in(api)
     inbox = state.core.brains.default().jobs.inbox
     before = len(inbox.items(limit=100))
-    assert models.remind_backup(time.time() + 16 * 60) == [("claude_code", account)]
+    assert models.on_no_backup is None  # nothing is wired to the bell any more
+    assert models.remind_backup(time.time() + 16 * 60) == []
     assert len(inbox.items(limit=100)) == before
 
 
