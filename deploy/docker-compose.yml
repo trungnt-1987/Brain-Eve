@@ -33,6 +33,7 @@ services:
       EVE_UPDATER_STATE_DIR: /var/lib/eve/updater/state
       EVE_UPDATER_REQUESTS_DIR: /var/lib/eve/updater/requests
       EVE_ZALO_LINK_DIR: /var/lib/eve/zalo-link
+      EVE_TUNNEL_DIR: /var/lib/eve/tunnel
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
@@ -47,6 +48,9 @@ services:
       # Zalo cá nhân without setup (v0.0.4): Eve writes link.json (secret + webhook path) here
       # when the owner switches it on; only the zalo-personal sidecar also mounts it (read-only).
       - eve-zalo-link:/var/lib/eve/zalo-link
+      # Cài đặt > Truy cập từ xa (v0.0.4): Eve writes config.json, the tunnel container writes
+      # status.json back. Nothing else of Eve is shared with it.
+      - eve-tunnel:/var/lib/eve/tunnel
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
@@ -138,6 +142,35 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # Remote access (v0.0.4, as in ma_nguon-mau): turned on in Cài đặt > Truy cập từ xa, no file
+  # to write. It idles (no connection) until then; quick mode needs no Cloudflare account.
+  # The old "cloudflared" service below (profile tunnel, deploy/cloudflared.env) still works.
+  tunnel:
+    build:
+      context: ..
+      dockerfile: sidecars/tunnel/Dockerfile
+      args:
+        CLOUDFLARED_TAG: ${CLOUDFLARED_TAG:-2025.8.1}
+    image: eve-tunnel:${EVE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    # eve-server first, so it creates the shared volume with its own owner (eve, 10001).
+    depends_on:
+      eve-server:
+        condition: service_started
+    # Reads config.json (mode 640, group 10001) and writes status.json, nothing else of Eve.
+    group_add: ["10001"]
+    environment:
+      EVE_TUNNEL_DIR: /tunnel
+      EVE_TUNNEL_TARGET: http://eve-web:8080
+    volumes:
+      - eve-tunnel:/tunnel
+    # Same networks as cloudflared: reaches eve-web only; outbound to Cloudflare.
+    networks: [tunnel, egress-tunnel]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
   # Always started since v0.0.4, as in ma_nguon-mau (nothing to install): it idles, never
   # contacting Zalo, until the owner switches Zalo cá nhân on in Eve (ticking "Tôi hiểu rủi ro")
@@ -185,6 +218,8 @@ volumes:
   eve-zalo-link: {}
   # The Zalo sidecar's data, unless EVE_ZALO_DATA_PATH points at a host folder.
   eve-zalo-data: {}
+  # config.json and status.json of Remote access (eve-server and the tunnel container).
+  eve-tunnel: {}
 
 networks:
   internal:

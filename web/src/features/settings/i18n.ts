@@ -19,6 +19,7 @@ const vi = {
       models: 'Models AI',
       tools: 'Công cụ',
       backup: 'Sao lưu',
+      remote: 'Truy cập từ xa',
       update: 'Cập nhật',
       back: 'Cài đặt',
     },
@@ -31,6 +32,7 @@ const vi = {
       models: 'Model chính, Model dự phòng và nơi Eve chạy AI.',
       tools: 'Công cụ Eve được dùng, mức quyền và plugin trên máy chủ.',
       backup: 'Trạng thái, lịch sử và nơi lưu bản sao lưu.',
+      remote: 'Mở Eve từ bất cứ đâu qua Cloudflare Tunnel, không cần mở cổng hay sửa tệp.',
       update: 'Bản đang chạy, bản mới và ghi chú phát hành.',
     },
     profile: {
@@ -439,6 +441,7 @@ const en: typeof vi = {
       models: 'AI Models',
       tools: 'Tools',
       backup: 'Backup',
+      remote: 'Remote access',
       update: 'Updates',
       back: 'Settings',
     },
@@ -450,6 +453,7 @@ const en: typeof vi = {
       models: 'The main Model, the fallbacks and where Eve runs AI.',
       tools: 'The tools Eve may use, their permission level and server plugins.',
       backup: 'Status, history and where backups are kept.',
+      remote: 'Reach Eve from anywhere through a Cloudflare Tunnel, with no open port and no file to edit.',
       update: 'The running version, new versions and their release notes.',
     },
     profile: {

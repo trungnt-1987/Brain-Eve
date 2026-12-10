@@ -46,6 +46,7 @@ from eve.mcp.routes import router as mcp_router
 from eve.media.routes import router as images_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
+from eve.remote.routes import router as remote_router
 from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
@@ -92,8 +93,10 @@ def create_fastapi(core: CoreState) -> FastAPI:
         github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
         # The daily backup at the time chosen on the Backup screen, when switched on (A5).
         daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
+        # Remote access (v0.0.4): webhooks follow the tunnel's address when it changes.
+        remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
         yield
-        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily)
+        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily, remote)
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -167,6 +170,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(backup_router)
     app.include_router(github_sync_router)
     app.include_router(cloud_router)
+    app.include_router(remote_router)
     app.include_router(audit_router)
     app.include_router(voice_router)
     app.include_router(images_router)
@@ -200,7 +204,14 @@ def build_app(
         )
     core = build_core(settings, db, vault)
     app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
-    return install_web_security(app, settings, core.api_limiter), core.brains.default()
+    secured = install_web_security(
+        app,
+        settings,
+        core.api_limiter,
+        extra_hosts=core.remote.hosts,
+        extra_origins=core.remote.origins,
+    )
+    return secured, core.brains.default()
 
 
 def create_app() -> ASGIApp:

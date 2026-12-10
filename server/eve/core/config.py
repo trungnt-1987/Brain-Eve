@@ -346,6 +346,15 @@ class Settings(BaseSettings):
             "for the whole server."
         ),
     )
+    tunnel_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder shared with the tunnel container only (Docker volume eve-tunnel, v0.0.4). Eve "
+            "writes config.json there when the owner turns Remote access on in Settings; the "
+            "container runs cloudflared and writes status.json back. Empty: no Remote access "
+            "section (use EVE_PUBLIC_URL and the cloudflared profile instead)."
+        ),
+    )
     zalo_link_dir: Path | None = Field(
         default=None,
         description=(

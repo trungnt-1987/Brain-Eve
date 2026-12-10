@@ -103,6 +103,7 @@ from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
 from eve.providers.service import ModelsService
+from eve.remote.tunnel import RemoteAccess
 from eve.resonance.auto import AutoService
 from eve.resonance.goals import GoalService
 from eve.resonance.tools import ResonanceTools
@@ -172,6 +173,8 @@ class CoreState:
     voice: VoiceService = field(init=False)
     #: Cài đặt > Tạo ảnh (5D, K2): shared by every Brain; each Brain counts its own pictures.
     image_settings: ImageSettingsStore = field(init=False)
+    #: Cài đặt > Truy cập từ xa (v0.0.4): the Cloudflare Tunnel run by the tunnel container.
+    remote: RemoteAccess = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -186,6 +189,7 @@ class CoreState:
         )
         self.voice = VoiceService(self.settings, self.db, self.secrets, self.models, self.audit)
         self.image_settings = ImageSettingsStore(self.db)
+        self.remote = RemoteAccess(self.settings, self.secrets, self.audit)
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -418,6 +422,24 @@ class CoreState:
                 self.scheduled_backup()
             except Exception:  # pragma: no cover - logged, tried next minute
                 logger.exception("backup schedule failed")
+            await asyncio.sleep(every)
+
+    async def remote_loop(self, every: float = 5.0) -> None:
+        """Background task of the server: when the public address changes (Remote access turned
+        on, off, or a quick tunnel restarted with a new address), Telegram and Zalo Bot register
+        their webhook at the new one; without an address they go back to polling by themselves."""
+        last: str | None = None
+        while True:
+            try:
+                current = await asyncio.to_thread(self.remote.public_url)
+                if current != last:
+                    if current is not None:
+                        logger.info("public address changed: registering webhooks again")
+                        for brain in self.brains.all():
+                            await brain.channels.address_changed()
+                    last = current
+            except Exception:  # pragma: no cover - logged, tried again next round
+                logger.exception("remote access check failed")
             await asyncio.sleep(every)
 
     def update_busy(self) -> bool:
@@ -916,6 +938,10 @@ class AppState:
         brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
+        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.0.4).
+        tooling.servers.redirect_source = lambda: (
+            f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
+        )
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
         # Skills (v0.0.3 A8): one folder per skill, counters in a sidecar next to the database.
@@ -938,7 +964,9 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
-        channels = ChannelService(db, secrets, audit, chat, settings, accounts=core.db)
+        channels = ChannelService(
+            db, secrets, audit, chat, settings, accounts=core.db, public_url=core.remote.public_url
+        )
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
             tooling.hub.add_provider(ZaloTools(zalo, brain))  # M12a, 3D: as in ma_nguon-mau
@@ -1344,7 +1372,9 @@ class AppState:
         except EveError as exc:
             logger.warning("zalo link: %s", exc.message, extra={"brain": self.brain_id})
         # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
-        for cid in self.channels.pollable():
+        # Started for every channel that can poll: each one idles while Eve has a public
+        # address (Remote access may be turned on and off while the server runs).
+        for cid in self.channels.poll_candidates():
             self._tasks.append(
                 asyncio.create_task(self.channels.poll_loop(cid), name=f"eve-poll-{name}-{cid}")
             )

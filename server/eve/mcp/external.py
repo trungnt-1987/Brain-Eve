@@ -294,6 +294,17 @@ class _Connection:
 class ExternalServers:
     """CRUD for MCP servers, their tool listings, connections and OAuth."""
 
+    @property
+    def oauth_redirect_url(self) -> str | None:
+        """Where OAuth servers send the browser back (``/api/mcp/oauth/callback``)."""
+        if self._redirect:
+            return self._redirect
+        return self.redirect_source() if self.redirect_source is not None else None
+
+    @oauth_redirect_url.setter
+    def oauth_redirect_url(self, value: str | None) -> None:
+        self._redirect = value
+
     def __init__(
         self,
         db: Database,
@@ -312,7 +323,9 @@ class ExternalServers:
         self._audit = audit
         self.log_dir = log_dir
         self.timeout = timeout
-        self.oauth_redirect_url = oauth_redirect_url
+        self._redirect = oauth_redirect_url
+        #: Since v0.0.4 the address may come from Remote access, known only at run time.
+        self.redirect_source: Callable[[], str | None] | None = None
         self._connector = connector or default_connector(log_dir)
         self._connections: dict[str, _Connection] = {}
         self._tools: dict[str, list[RemoteTool]] = {}
@@ -540,7 +553,8 @@ class ExternalServers:
 
         if not self.oauth_redirect_url:
             raise McpServerError(
-                "OAuth MCP servers need a public address: set EVE_PUBLIC_URL (Cloudflare Tunnel)"
+                "OAuth MCP servers need a public address: turn on Settings > Remote access "
+                "(or set EVE_PUBLIC_URL)"
             )
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
