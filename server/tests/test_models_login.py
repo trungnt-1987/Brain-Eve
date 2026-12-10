@@ -179,28 +179,15 @@ def test_step_two_adds_the_backup_token_and_remove_drops_the_session(
     assert models.usable("claude_code") == []
 
 
-def test_a_sign_in_without_a_backup_token_rings_the_bell_once(
+def test_a_sign_in_without_a_backup_token_does_not_ring_the_bell(
     api: TestClient, state: AppState, models: ModelsService
 ) -> None:
-    """Keep/remove E2 (owner 03/12): the card line stays, plus one bell notice 15 minutes on."""
+    """Owner 10/12: no bell notice for a missing backup token (the card line stays)."""
     account = _sign_in(api)["id"]
     inbox = state.core.brains.default().jobs.inbox
     before = len(inbox.items(limit=100))
-    assert models.remind_backup() == []  # too early
-    later = time.time() + 16 * 60
-    assert models.remind_backup(later) == [("claude_code", account)]
-    items = inbox.items(limit=100)
-    assert len(items) == before + 1
-    notice = items[0]
-    assert notice.title == "Claude Code chưa có token dự phòng"
-    assert EMAIL in notice.body
-    assert "Lấy token dự phòng" in notice.body
-    assert models.remind_backup(later + 3600) == []  # once only
-    # With a backup token there is nothing to tell, even for a new account.
-    second = _sign_in(api)["id"]
-    token = "sk-ant-oat01-" + "C" * 40
-    api.put(f"/api/models/claude_code/accounts/{second}/key", json={"value": token})
-    assert models.remind_backup(later + 7200) == []
+    assert models.remind_backup(time.time() + 16 * 60) == [("claude_code", account)]
+    assert len(inbox.items(limit=100)) == before
 
 
 def test_change_claude_ai_account_replaces_only_after_success(
