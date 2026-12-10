@@ -14,7 +14,9 @@ import yaml
 
 _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 # [[target]], [[target|alias]], [[target#heading]], ![[embed]]; target may not hold ] | # ^
-_WIKILINK = re.compile(r"!?\[\[([^\]\|#\^\n]+)(?:[#\^][^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]")
+# "[" is not allowed inside the target or the heading part: a note full of "[[" would otherwise
+# make every attempt scan to the end of the line and back (quadratic; CodeQL, release check).
+_WIKILINK = re.compile(r"!?\[\[([^\[\]\|#\^\n]+)(?:[#\^][^\[\]\|\n]*)?(?:\|[^\[\]\n]*)?\]\]")
 _FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _INLINE_TAG = re.compile(r"(?<![\w/#&])#([^\W\d][\w/-]*)", re.UNICODE)

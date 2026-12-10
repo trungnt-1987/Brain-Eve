@@ -387,9 +387,9 @@ class JobsModule:
 NOTICE_CHARS = 600
 PUSH_LINE_CHARS = 120
 _FENCE = re.compile(r"```.*?```", re.S)
-_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
-_WIKILINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]+)\]\]")
-_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_IMAGE = re.compile(r"!\[([^\[\]]*)\]\([^()]*\)")
+_WIKILINK = re.compile(r"\[\[(?:[^\[\]|]*\|)?([^\[\]]+)\]\]")  # no "[" inside: linear on "[[[["
+_LINK = re.compile(r"\[([^\[\]]+)\]\([^()]*\)")
 _MARKS = re.compile(r"(^|\s)(#{1,6}|>|[-*+]|\d+\.)\s+", re.M)
 _INLINE = re.compile(r"[*_`~]+")
 _HEADING = re.compile(r"^\s*#{1,6}\s")
