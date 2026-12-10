@@ -4,7 +4,8 @@
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
 FROM python:3.12-slim-bookworm AS build
-# Optional extras, e.g. --build-arg EVE_EXTRAS=claude-code (adds ~360 MB for Claude Code).
+# Optional extras (--build-arg EVE_EXTRAS=...). Claude Code is always installed since v0.0.4;
+# an old EVE_EXTRAS=claude-code still works (that extra is empty now).
 ARG EVE_EXTRAS=""
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src

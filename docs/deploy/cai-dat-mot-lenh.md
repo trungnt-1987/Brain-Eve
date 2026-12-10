@@ -75,8 +75,9 @@ Bộ cài làm những gì: tạo tài khoản sở hữu mã (người gọi `s
 đặt mã ở `/opt/brain-eve`
 (không thừa kế ACL) và lấy bản phát hành đã ký mới nhất, tạo `.env`, thư mục dữ liệu đúng quyền,
 build, khoá chủ, CSDL, tự chạy khi khởi động (`eve-compose.service`), và trình cập nhật (kiểm tra mỗi
-ngày 03:00, nút "Cập nhật ngay"). Không kèm Claude Code (D4): ai cần thì bật `EVE_EXTRAS=claude-code`
-trong `.env` rồi build lại.
+ngày 03:00, nút "Cập nhật ngay"). Từ v0.0.4 bản build luôn kèm Claude Code (đăng nhập Claude bằng
+tài khoản Pro/Max ở trang Models), giống bản mẫu; không cần bật gì thêm. Quyết định D4 cũ (không
+kèm, phải đặt `EVE_EXTRAS=claude-code`) đã bỏ ngày 10/12/2026.
 
 Tuỳ chọn: `sudo bash eve-cai-dat.sh --help`. Chạy không hỏi (ví dụ qua script):
 `--tu-dong --van-tay SHA256:… --mang lan|may-nay`.

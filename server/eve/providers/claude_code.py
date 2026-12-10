@@ -237,7 +237,7 @@ class ClaudeCodeProvider(Provider):
             from claude_agent_sdk import ClaudeAgentOptions, query
         except ImportError as exc:  # pragma: no cover - depends on the install
             raise ProviderError(
-                "claude-agent-sdk is not installed (pip install 'brain-eve[claude-code]')"
+                "claude-agent-sdk is not installed (pip install ./server, then rebuild eve-server)"
             ) from exc
         return (self._query or query), ClaudeAgentOptions
 

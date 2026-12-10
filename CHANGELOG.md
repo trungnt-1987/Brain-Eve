@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Thay đổi
+
+- **Claude Code luôn có sẵn trong bản build**, giống bản mẫu: đăng nhập Claude bằng tài khoản Pro/Max ở trang Models dùng được ngay sau khi cài hoặc cập nhật, không phải thêm `EVE_EXTRAS=claude-code` vào `.env` nữa (bỏ quyết định D4). Ảnh `eve-server` nặng thêm khoảng 430 MB (SDK 0.2.190) với máy chưa bật trước đây; dòng `EVE_EXTRAS=claude-code` cũ để lại không sao.
+
 ## [0.0.3] - 2026-12-10
 
 Bản phát hành thứ tư và là bản đầu tiên mở cho người thử nghiệm: kho mã công khai, cài bằng một lệnh, cập nhật bằng nút "Cập nhật ngay". Gồm toàn bộ phạm vi v0.0.3 (Đợt 1 đến Đợt 5). Chi tiết phát hành: `docs/release/v0.0.3.md`. Bản này vẫn đang thử nghiệm: chưa dùng cho dữ liệu quan trọng.

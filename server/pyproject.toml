@@ -45,13 +45,17 @@ dependencies = [
   # process. MIT-CMU (HPND); its wheels bundle libjpeg-turbo, libpng, libwebp, zlib and others
   # under permissive licences.
   "pillow>=13,<14",
+  # Claude Code provider (EVE-018): signs in with a Claude Pro/Max account and runs the Claude Code
+  # runtime that ships with the SDK (about 430 MB with SDK 0.2.190). Always installed, as in the
+  # reference project (owner 10/12/2026); before v0.0.4 it was the opt-in extra below.
+  "claude-agent-sdk>=0.2.184,<0.3",
 ]
 
 [project.optional-dependencies]
-# Claude Code provider (EVE-018). Needs the Claude Code runtime that ships with the SDK.
-claude-code = ["claude-agent-sdk>=0.2.184,<0.3"]
+# Empty since v0.0.4 (Claude Code is a normal dependency now): kept so that an old .env with
+# EVE_EXTRAS=claude-code, or `pip install 'brain-eve[claude-code]'`, still builds.
+claude-code = []
 dev = [
-  "claude-agent-sdk>=0.2.184,<0.3",
   "pytest>=8.3",
   "pytest-cov>=6.0",
   "ruff>=0.8",
