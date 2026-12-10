@@ -74,8 +74,10 @@ describe('ApprovalsButton', () => {
         <HeaderSlot name="approvals" liveVersion={0} screenId={null} />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('button', { name: 'Phê duyệt (2 việc chờ)' })).toBeInTheDocument();
+    const button = await screen.findByRole('button', { name: 'Phê duyệt (2 việc chờ)' });
     expect(screen.getByText('2')).toBeInTheDocument();
+    // Items waiting: the button rings like the bell (owner 10/12/2026).
+    expect(button).toHaveClass('ap-button', 'has-pending');
   });
 });
 
