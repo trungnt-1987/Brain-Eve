@@ -157,11 +157,20 @@ describe('UpdatePage', () => {
     expect(within(items[0] as HTMLElement).getByText('Mới')).toBeInTheDocument();
     expect(within(items[1] as HTMLElement).getByText('Mới')).toBeInTheDocument();
     expect(within(items[2] as HTMLElement).getByText('Đang dùng')).toBeInTheDocument();
-    // Every group open, with its icon; features first, notes as "Cần biết".
+    // Only the line of each version shows; a click opens what it changed (owner 10/12/2026).
+    expect(within(timeline).queryAllByRole('heading', { level: 5 })).toHaveLength(0);
+    const toggle = within(items[0] as HTMLElement).getByRole('button', { name: 'v0.0.2' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.setup().click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(items[1] as HTMLElement).queryAllByRole('heading', { level: 5 })).toHaveLength(0);
+    // Every group of the opened version, with its icon; features first, notes as "Cần biết".
     const groups = within(items[0] as HTMLElement).getAllByRole('heading', { level: 5 }).map((h) => h.textContent);
     expect(groups).toEqual(['Tính năng1', 'Bảo mật1', 'Cần biết1']);
     expect(within(items[0] as HTMLElement).getByText('Có nút Kiểm tra lại.')).toBeInTheDocument();
     expect(within(timeline).queryByRole('navigation')).not.toBeInTheDocument();
+    await userEvent.setup().click(toggle);
+    expect(within(timeline).queryAllByRole('heading', { level: 5 })).toHaveLength(0);
   });
 
   it('says on the version in use when this server moved to it (K2)', async () => {
@@ -231,7 +240,9 @@ describe('UpdatePage', () => {
     });
     api.queue('GET /api/system/update', jsonResponse(200, info({ latest: evil, newer: [evil], earlier: [] })));
     const { container } = renderPage();
-    expect(await screen.findAllByText('<img src=x onerror=alert(1)>')).toHaveLength(2);
+    expect(await screen.findAllByText('<img src=x onerror=alert(1)>')).toHaveLength(1);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'v0.0.1' }));
+    expect(screen.getAllByText('<img src=x onerror=alert(1)>')).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
   });
 

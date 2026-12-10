@@ -164,11 +164,16 @@ function appliedRun(release: Release, history: HistoryEntry[]): HistoryEntry | n
   return runs.reduce<HistoryEntry | null>((best, h) => (best === null || when(h) > when(best) ? h : best), null);
 }
 
-/** "Lịch sử phiên bản" (A10): every version on one line, newest first, as in the sample. */
+/**
+ * "Lịch sử phiên bản" (A10): every version on one line, newest first, as in the sample. Since
+ * 10/12/2026 (owner) only the line of each version shows; a click on a version opens what it
+ * changed, in a box that scrolls when it is long, and the list scrolls too.
+ */
 function Timeline({ info }: { info: UpdateInfo }) {
   const { t } = useTranslation();
   const id = useId();
   const [page, setPage] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
   const { running, newer } = info;
   const releases = [...newer, ...info.earlier];
   const newTags = new Set(newer.map((r) => r.tag));
@@ -195,14 +200,29 @@ function Timeline({ info }: { info: UpdateInfo }) {
         <p className="muted">{t('update.timeline.none')}</p>
       ) : (
         <ol className="upd-tl">
-          {shown.map((release) => {
+          {shown.map((release, index) => {
             const isNew = newTags.has(release.tag);
             const current = !isNew && inUse(release, running);
             const applied = current ? appliedRun(release, info.apply.history) : null;
+            const expanded = open === release.tag;
+            const detail = `${id}-d${String(at * PAGE_SIZE + index)}`;
             return (
-              <li key={release.tag} className={`upd-tl-item${isNew ? ' new' : ''}${current ? ' cur' : ''}`}>
+              <li
+                key={release.tag}
+                className={`upd-tl-item${isNew ? ' new' : ''}${current ? ' cur' : ''}${expanded ? ' open' : ''}`}
+              >
                 <div className="upd-tl-top">
-                  <h4 className="upd-tl-ver">v{release.version}</h4>
+                  <h4 className="upd-tl-ver">
+                    <button
+                      type="button"
+                      className="upd-tl-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={detail}
+                      onClick={() => setOpen(expanded ? null : release.tag)}
+                    >
+                      <ChevronRight aria-hidden="true" />v{release.version}
+                    </button>
+                  </h4>
                   {release.date && <span className="muted">{releaseDate(release.date)}</span>}
                   {isNew && <span className="upd-pill new">{t('update.timeline.new')}</span>}
                   {current && <span className="upd-pill ok">{t('update.timeline.current')}</span>}
@@ -215,7 +235,11 @@ function Timeline({ info }: { info: UpdateInfo }) {
                     })}
                   </p>
                 )}
-                <Changes release={release} />
+                {expanded && (
+                  <div id={detail} className="upd-tl-detail">
+                    <Changes release={release} />
+                  </div>
+                )}
               </li>
             );
           })}
