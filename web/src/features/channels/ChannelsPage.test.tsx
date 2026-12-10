@@ -313,9 +313,9 @@ describe('ChannelsPage', () => {
     api.queue('GET /api/channels', jsonResponse(200, [polling, messenger, ZALO]));
     const { user, panel } = await openTab('Telegram');
     expect(within(panel).queryByText('chưa đăng ký webhook')).toBeNull();
-    expect(within(panel).queryByText(/Cloudflare Tunnel/)).toBeNull();
+    expect(within(panel).queryByText(/Truy cập từ xa/)).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Messenger' }));
-    expect(within(screen.getByRole('tabpanel')).getByText(/Cloudflare Tunnel/)).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByText(/Truy cập từ xa/)).toBeInTheDocument();
   });
 
   it('keeps the Messenger webhook address and path change folded away', async () => {

@@ -358,7 +358,7 @@ def test_zalo_oa_send_refreshes_token(state: AppState, recorder: Recorder) -> No
     with pytest.raises(ChannelSendError, match=r"\-201"):
         asyncio.run(adapter.send("zu1", "hi"))
     recorder.handler = lambda _: httpx.Response(200, json={"error": -14014})
-    with pytest.raises(ChannelError, match="authorize the OA again"):
+    with pytest.raises(ChannelError, match="connect the OA again"):
         asyncio.run(adapter.refresh_tokens())
 
 

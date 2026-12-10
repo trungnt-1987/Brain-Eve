@@ -145,8 +145,8 @@ class ZaloOaAdapter(ChannelAdapter):
             refresh = result.get("refresh_token")
             if not isinstance(access, str) or not isinstance(refresh, str):
                 raise ChannelError(
-                    "Zalo OA: token refresh failed; authorize the OA again and set "
-                    "channel.zalo_oa.access_token and channel.zalo_oa.refresh_token"
+                    "Zalo OA: token refresh failed; connect the OA again with the sign-in button "
+                    "on the Channels screen"
                 )
             self._secrets.set(self.secret_name("refresh_token"), refresh, actor="channels")
             self._secrets.set(self.secret_name("access_token"), access, actor="channels")

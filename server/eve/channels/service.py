@@ -49,6 +49,7 @@ from eve.channels.base import (
 )
 from eve.channels.messenger import MessengerAdapter
 from eve.channels.models import ChannelState
+from eve.channels.oauth import ChannelOAuth
 from eve.channels.telegram import TelegramAdapter
 from eve.channels.whatsapp import WhatsAppAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
@@ -92,7 +93,7 @@ def _register_secrets() -> None:
     old bot's deliveries stop being accepted until the webhook is registered again.
     """
     for cls in CHANNELS:
-        for key in cls.required_secrets:
+        for key in cls.required_secrets + cls.extra_secrets:
             clears = (cls.secret_name("webhook_secret"),) if cls.auto_webhook else ()
             secrets_registry.register(
                 cls.secret_name(key),
@@ -216,8 +217,11 @@ class ChannelService:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         accounts: Database | None = None,
+        public_url: Callable[[], str | None] | None = None,
     ) -> None:
         self._db = db
+        #: The public address: EVE_PUBLIC_URL or, since v0.0.4, the Remote access tunnel's.
+        self._public_url = public_url
         # The owner's account lives in the core database (ADR 0012); ``db`` is the Brain's.
         self._accounts = accounts or db
         self._secrets = secrets_store
@@ -244,6 +248,29 @@ class ChannelService:
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
         self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
+        #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.0.4).
+        self.oauth = ChannelOAuth(self, transport)
+
+    @property
+    def settings(self) -> Settings:
+        """Server settings (read by the sign-in helper)."""
+        return self._settings
+
+    @property
+    def secrets(self) -> SecretStore:
+        """This Brain's secret store."""
+        return self._secrets
+
+    @property
+    def audit(self) -> AuditLog:
+        """This Brain's audit log."""
+        return self._audit
+
+    def public_url(self) -> str | None:
+        """The public HTTPS address of Eve, None when there is none."""
+        if self._public_url is not None:
+            return self._public_url()
+        return self._settings.public_url
 
     # -- management ---------------------------------------------------------------------------
 
@@ -301,7 +328,7 @@ class ChannelService:
                 row.pair_code_hash and row.pair_expires_at and row.pair_expires_at > now
             ),
             webhook_path=path,
-            webhook_url=f"{self._settings.public_url}{path}" if self._settings.public_url else None,
+            webhook_url=f"{base}{path}" if (base := self.public_url()) else None,
             received_count=row.received_count,
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
@@ -777,8 +804,32 @@ class ChannelService:
             adapter.can_poll
             and adapter.available
             and self._settings.channel_polling
-            and not self._settings.public_url
+            and not self.public_url()
         )
+
+    def poll_candidates(self) -> list[str]:
+        """Channels that may poll at some point: their loop idles while there is an address."""
+        return [
+            cid
+            for cid, adapter in self.adapters.items()
+            if adapter.can_poll and adapter.available and self._settings.channel_polling
+        ]
+
+    async def address_changed(self) -> None:
+        """The public address changed: switched-on Telegram and Zalo Bot register their webhook
+        at the new one (the platform would keep sending to the old address otherwise)."""
+        for cid, adapter in self.adapters.items():
+            if not adapter.auto_webhook or not adapter.available or adapter.missing_secrets():
+                continue
+            try:
+                if not (await asyncio.to_thread(self.get, cid)).enabled:
+                    continue
+                await self.register_webhook(cid, actor=None)
+            except EveError as exc:
+                logger.warning(
+                    "webhook not registered at the new address",
+                    extra={"channel": cid, "code": exc.code},
+                )
 
     def pollable(self) -> list[str]:
         """Channels that poll while they are switched on."""
