@@ -7,11 +7,16 @@
 
 ### Lưu ý khi cập nhật
 
+- **Chép trình cập nhật một lần cuối** (máy cài từ v0.0.3 trở về trước): làm `docs/ops/trinh-cap-nhat.md` mục 7.6 với `eve-v0.0.4`, có thêm unit `eve-updater-install.service`. Từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm thì nút Cập nhật ngay vẫn chạy như cũ.
 - **Không phải làm gì tay.** Máy đã cài Zalo cá nhân bằng `zalo-personal-setup.sh`: lần chạy đầu, container Zalo tự chép đăng nhập cũ từ `volumes/zalo-personal` sang volume mới, không phải quét QR lại (thư mục cũ giữ nguyên).
-- **Build lâu hơn lần đầu:** ảnh `eve-server` có thêm Claude Code (khoảng 430 MB) và trình cập nhật build cả container `zalo-personal`.
+- **Build lâu hơn lần đầu:** ảnh `eve-server` có thêm Claude Code (khoảng 430 MB); trình cập nhật build cả container `zalo-personal` và container mới `tunnel` (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật).
 
 ### Thay đổi
 
+- **Trình cập nhật tự cập nhật chính nó:** sau mỗi lần cập nhật thành công, script và unit của trình cập nhật được lấy từ tag đã kiểm chữ ký, chạy thử rồi mới thay (giữ bản cũ `*.prev`; tệp đã sửa tay để nguyên; quay lại bản trước không hạ trình cập nhật). Bỏ bước chép tay mục 7.6.
+- **Cài đặt gọn hơn:** lệnh cài luôn lấy bộ cài mới nhất (`https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh`), không phải tra số bản; bộ cài có sẵn khoá ký bản phát hành nên tự ghim, không còn hỏi so dấu vân tay.
+- **Truy cập từ xa bật ngay trên giao diện**, giống bản mẫu: **Cài đặt > Hệ thống > Truy cập từ xa**, chọn **Nhanh** (không cần tài khoản Cloudflare, địa chỉ `...trycloudflare.com`) hoặc **Tên miền riêng** (dán token tunnel hoặc cả dòng lệnh Cloudflare đưa), bấm **Bật**, nhập mật khẩu hoặc mã PIN. Eve tự nhận địa chỉ mới cho Host/Origin, webhook các kênh, nút đăng nhập kênh và MCP OAuth; Telegram, Zalo Bot tự đăng ký webhook lại khi địa chỉ đổi. Không còn phải sửa `cloudflared.env`, `EVE_PUBLIC_URL`, `EVE_ALLOWED_HOSTS`. Container mới `tunnel` nằm chờ, không kết nối khi chưa bật; cách cũ (profile `tunnel`, `EVE_PUBLIC_URL`) vẫn chạy và được ưu tiên nếu đã đặt.
+- **Zalo OA và Messenger kết nối bằng nút đăng nhập**, giống bản mẫu: Kênh nhắn tin > Zalo OA (hoặc Messenger) > **Kết nối nhanh**: nhập App ID, App secret, bấm **Kết nối với Zalo** / **Đăng nhập Facebook**, cho phép trên trang của nền tảng. Zalo: Eve tự lấy access token và refresh token (không còn chép từ API Explorer). Messenger: chọn Page, Eve tự lấy Page token dài hạn, tự tạo verify token và tự đăng ký webhook. Cần địa chỉ công khai HTTPS; nhập tay vẫn có trong mục **Nhập tay (nâng cao)**. Bắt đầu cần mật khẩu hoặc mã PIN; token không bao giờ về trình duyệt.
 - **Tìm kiếm web bật sẵn, không cần khoá** (rà soát so với bản mẫu 10/12): như bản mẫu, Eve tìm bằng nguồn tốt nhất đang có (nguồn chọn trong `EVE_WEB_SEARCH_PROVIDER`, Brave nếu có khoá, SearXNG tự dựng), nguồn nào lỗi thì tự chuyển sang nguồn kế, cuối cùng là DuckDuckGo (không khoá). `EVE_WEB_SEARCH_PROVIDER=none` để tắt.
 - **Bớt dòng `.env`:** thông báo đẩy trên Safari và máy chủ MCP có OAuth tự dùng `EVE_PUBLIC_URL`; không cần đặt `EVE_PUSH_SUBJECT` hay `EVE_MCP_OAUTH_REDIRECT_URL` nữa (vẫn ghi đè được).
 - **Sao lưu bằng tay không bị cảnh báo:** màn hình Sao lưu chỉ cảnh báo khi lịch tự động đang bật mà không chạy; chưa bật lịch là lựa chọn của người dùng.

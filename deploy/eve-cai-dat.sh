@@ -38,6 +38,10 @@ SIGNERS=/etc/eve-updater/allowed_signers
 GITHUB_ED25519_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 # Khoá ký kho apt của Docker (https://docs.docker.com/engine/install/ubuntu/).
 DOCKER_GPG_FP="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+# Khoá công khai ký bản phát hành (v0.0.4): ghim sẵn trong bộ cài, không phải so dấu vân tay bằng
+# tay nữa. Dấu vân tay công bố trong README.md; khoá vẫn phải ký hợp lệ một tag thì mới được ghim.
+RELEASE_SIGNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJl5Emfe68zHjynXuoQwP5e7f45r0ZO4eVchcKL4kmL8"
+RELEASE_FP="SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U"
 
 OWNER=""
 PORT=""
@@ -136,7 +140,7 @@ uninstall() {
   say "GIỮ LẠI: $DIR (mã và dữ liệu trong deploy/volumes), $SIGNERS, /var/backups/eve-updater, deploy key."
   ask "Gõ go để gỡ" "$( [ "$AUTO" = 1 ] && echo go )"
   [ "$REPLY" = "go" ] || die "Không gỡ gì."
-  for u in eve-updater-apply.path eve-updater-apply.service eve-updater-check.path eve-updater-check.timer eve-updater-check.service eve-compose.service; do
+  for u in eve-updater-apply.path eve-updater-apply.service eve-updater-install.service eve-updater-check.path eve-updater-check.timer eve-updater-check.service eve-compose.service; do
     if [ -e "/etc/systemd/system/$u" ]; then
       run systemctl disable --now "$u" || true
       rm -f "/etc/systemd/system/$u"
@@ -384,10 +388,15 @@ elif [ -n "$SIGNER_FILE" ]; then
   line="$(python3 -I -c "$signer_check" pub <"$SIGNER_FILE")" || die "$SIGNER_FILE phải có đúng một khoá ssh-ed25519."
   printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="tệp $SIGNER_FILE"
 else
-  line=""
-  for t in "${TAGS[@]}"; do line="$(signer_from_tag "$t" 2>/dev/null)" && break; line=""; done
-  [ -n "$line" ] || die "Không tag nào có chữ ký SSH bằng khoá ssh-ed25519. Dùng --khoa-ky để đưa khoá công khai vào."
-  printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="chữ ký của tag $t"
+  # Khoá ghim sẵn (v0.0.4) trước; chỉ khi nó không ký tag nào (đổi khoá) mới lấy từ chữ ký của tag.
+  printf 'release@eve namespaces="git" %s\n' "$RELEASE_SIGNER" >"$NEW_SIGNERS"; SIGNER_SRC="khoá ghim sẵn trong bộ cài"
+  embedded=""; for t in "${TAGS[@]}"; do tag_ok "$t" "$NEW_SIGNERS" && { embedded="$t"; break; }; done
+  if [ -z "$embedded" ]; then
+    line=""
+    for t in "${TAGS[@]}"; do line="$(signer_from_tag "$t" 2>/dev/null)" && break; line=""; done
+    [ -n "$line" ] || die "Không tag nào có chữ ký SSH bằng khoá ssh-ed25519. Dùng --khoa-ky để đưa khoá công khai vào."
+    printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="chữ ký của tag $t"
+  fi
 fi
 chmod 644 "$NEW_SIGNERS"
 if [ ! -s "$SIGNERS" ]; then
@@ -399,7 +408,11 @@ if [ ! -s "$SIGNERS" ]; then
   say ""
   say "  Khoá ký bản phát hành (lấy từ $SIGNER_SRC, đã ký hợp lệ $signed):"
   say "    $FP"
-  if [ "$AUTO" = 1 ]; then
+  if [ -n "$EXPECT_FP" ] && [ "$FP" != "$EXPECT_FP" ]; then
+    die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
+  elif [ "$SIGNER_SRC" = "khoá ghim sẵn trong bộ cài" ] && [ "$FP" = "$RELEASE_FP" ]; then
+    say "  Khớp dấu vân tay công bố trong README.md: ghim, không cần hỏi."
+  elif [ "$AUTO" = 1 ]; then
     [ -n "$EXPECT_FP" ] || die "Với --tu-dong cần --van-tay SHA256:… của khoá ký."
     [ "$FP" = "$EXPECT_FP" ] || die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
   else
@@ -433,7 +446,7 @@ ok "Bản $TAG (chữ ký hợp lệ)"
 # ------------------------------------------------------------------------------- 6. .env, cổng, mạng (D3, K5)
 step "6/9 Cấu hình (.env)"
 ENV="$DIR/deploy/.env"
-port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+port_busy() { grep -q . < <(ss -ltnH "sport = :$1" 2>/dev/null); }
 port_owner() { ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | head -1; }
 if [ -f "$ENV" ]; then
   PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV" | tail -1)"; PORT="${PORT:-8080}"
@@ -519,11 +532,11 @@ step "8/9 Cài trình cập nhật"
 install -d -o root -g root -m 755 /usr/local/lib/eve-updater
 install -o root -g root -m 644 "$DIR/deploy/updater/eve_updater.py" /usr/local/lib/eve-updater/
 install -d -o root -g root -m 700 /var/backups/eve-updater
-for u in eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path; do
+for u in eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path eve-updater-install.service; do
   sed -e "s|/opt/brain-eve|$DIR|g" -e "s/^User=CHANGE_ME$/User=$OWNER/" "$DIR/deploy/systemd/$u" >"/etc/systemd/system/$u"
 done
 run systemctl daemon-reload
-run systemd-analyze verify /etc/systemd/system/eve-updater-{check,apply}.service || warn "systemd-analyze có cảnh báo (xem nhật ký)."
+run systemd-analyze verify /etc/systemd/system/eve-updater-{check,apply,install}.service || warn "systemd-analyze có cảnh báo (xem nhật ký)."
 run systemctl start eve-updater-check.service || warn "Lần kiểm tra đầu chưa thành công (xem: journalctl -u eve-updater-check)."
 run systemctl enable --now eve-updater-check.timer eve-updater-check.path
 run systemctl start eve-updater-apply.service || warn "Bước cập nhật chưa sẵn sàng (xem: journalctl -u eve-updater-apply)."

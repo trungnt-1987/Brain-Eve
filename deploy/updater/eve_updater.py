@@ -2124,6 +2124,188 @@ class Apply:
         run.finish("reverted" if run.touched else "failed", error)
 
 
+# ------------------------------------------------------------------------------ install-self
+# v0.0.4: before, a release that changed the updater needed the manual step of
+# docs/ops/trinh-cap-nhat.md 7.6. Now eve-updater-install.service (OnSuccess= of the apply unit)
+# runs this after every successful update: the files come from the signed tag HEAD is on, via
+# `git show` as the checkout's owner, never from the working tree (ADR 0013, section 8).
+LIB = Path("/usr/local/lib/eve-updater")
+UNIT_DIR = Path("/etc/systemd/system")
+SELF_SCRIPT = "eve_updater.py"
+#: The only files this step writes (the tag cannot name others).
+SELF_UNITS = (
+    "eve-updater-check.service",
+    "eve-updater-check.timer",
+    "eve-updater-check.path",
+    "eve-updater-apply.service",
+    "eve-updater-apply.path",
+    "eve-updater-install.service",
+)
+DEFAULT_CHECKOUT = "/opt/brain-eve"
+INSTALLED_NAME = "installed.json"
+#: Older releases looked at to tell "as installed" from "changed by hand".
+SELF_HISTORY = 20
+SELFTEST_TIMEOUT = 60
+
+
+def _show(repo: Path, tag: str, path: str) -> str | None:
+    try:
+        return git(repo, "show", f"refs/tags/{tag}:{path}")
+    except GitError:
+        return None
+
+
+def render_unit(text: str, repo: Path, user: str | None) -> str:
+    """A unit as the installer writes it: the checkout's path and the owner in User=."""
+    text = text.replace(DEFAULT_CHECKOUT, str(repo))
+    if user:
+        text = re.sub(r"(?m)^User=CHANGE_ME$", f"User={user}", text)
+    return text
+
+
+def installed_user(unit_dir: Path) -> str | None:
+    """The account in User= of the check unit installed now (the installer put it there)."""
+    try:
+        text = (unit_dir / "eve-updater-check.service").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    found = re.search(r"(?m)^User=([a-z_][a-z0-9_-]{0,31})$", text)
+    return found.group(1) if found and found.group(1) != "CHANGE_ME" else None
+
+
+def _write_root_file(path: Path, body: str) -> None:
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def install_self(
+    repo: Path,
+    signers: Path | None,
+    *,
+    lib: Path = LIB,
+    unit_dir: Path = UNIT_DIR,
+    reload: Callable[[], None] | None = None,
+    python: str = sys.executable,
+) -> int:
+    """Put the updater of the signed release HEAD is on in place. 0 when done or nothing to do,
+    1 when the new script failed its self test (nothing replaced)."""
+    pinned, why = trusted_signers(signers)
+    if pinned is None:
+        logger.info("install-self: no trusted signing keys (%s): nothing installed", why)
+        return 0
+    head = git(repo, "rev-parse", "HEAD").strip()
+    tags = _tags(repo)
+    current = next(
+        (t for t, c, _ in tags if c == head and tag_signed(repo, t, pinned)), None
+    )
+    if current is None:
+        logger.info("install-self: HEAD is not on a signed release: nothing installed")
+        return 0
+    older = [t for t, _, _ in tags if _version(t) < _version(current)][:SELF_HISTORY]
+    user = installed_user(unit_dir)
+    files = [(SELF_SCRIPT, f"deploy/updater/{SELF_SCRIPT}", lib / SELF_SCRIPT, False)]
+    files += [(u, f"deploy/systemd/{u}", unit_dir / u, True) for u in SELF_UNITS]
+    plan: list[tuple[Path, str]] = []
+    for name, source, dest, unit in files:
+        new = _show(repo, current, source)
+        if new is None:
+            continue
+        if unit:
+            new = render_unit(new, repo, user)
+        try:
+            old: str | None = dest.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            old = None
+        if old == new:
+            continue
+        if old is not None:
+            # Replaced only when it is exactly what an older release installed: a file changed
+            # by hand (paths, ReadWritePaths) or one of a newer release (after "go back") stays.
+            pristine = False
+            for tag in older:
+                text = _show(repo, tag, source)
+                if text is not None and (render_unit(text, repo, user) if unit else text) == old:
+                    pristine = True
+                    break
+            if not pristine:
+                logger.warning("install-self: %s differs from every older release: left as it is", name)
+                continue
+        plan.append((dest, new))
+    if not plan:
+        logger.info("install-self: the updater of %s is in place", current)
+        return 0
+    script = next((body for dest, body in plan if dest.name == SELF_SCRIPT), None)
+    if script is not None:
+        trial = lib / f".{SELF_SCRIPT}.new"
+        _write_root_file(trial, script)
+        try:
+            done = subprocess.run(  # noqa: S603  # nosec B603 - fixed arguments, no shell
+                [python, "-I", str(trial), "selftest"],
+                capture_output=True,
+                timeout=SELFTEST_TIMEOUT,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            done = None
+        trial.unlink(missing_ok=True)
+        if done is None or done.returncode != 0:
+            logger.error("install-self: the updater of %s failed its self test: kept the old one", current)
+            return 1
+    written: list[Path] = []
+    try:
+        for dest, body in plan:
+            if dest.exists():
+                shutil.copy2(dest, dest.with_name(dest.name + ".prev"))
+            _write_root_file(dest, body)
+            written.append(dest)
+    except OSError:
+        logger.exception("install-self: could not write the new files: putting the old ones back")
+        for dest in written:
+            prev = dest.with_name(dest.name + ".prev")
+            if prev.exists():
+                os.replace(prev, dest)
+        return 1
+    if any(dest.parent == unit_dir for dest in written):
+        try:
+            (reload or _daemon_reload)()
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("install-self: systemctl daemon-reload failed")
+    record = {
+        "schema": SCHEMA,
+        "tag": current,
+        "commit": head,
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "files": sorted(str(d) for d in written),
+    }
+    _write_root_file(lib / INSTALLED_NAME, json.dumps(record, indent=1))
+    logger.info("install-self: installed the updater of %s (%d files)", current, len(written))
+    return 0
+
+
+def _daemon_reload() -> None:
+    subprocess.run(  # noqa: S603  # nosec B603 - fixed arguments, no shell
+        ["/usr/bin/systemctl", "daemon-reload"], check=True, timeout=120, capture_output=True
+    )
+
+
+def selftest() -> int:
+    """What install-self runs on a new copy before it replaces the old one."""
+    ok = (
+        TAG_RE.match("eve-v1.2.3") is not None
+        and _version("eve-v1.2.3") == (1, 2, 3)
+        and render_unit("User=CHANGE_ME\n/opt/brain-eve", Path("/srv/x"), "u") == "User=u\n/srv/x"
+    )
+    return 0 if ok else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eve-updater", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -2140,12 +2322,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     act.add_argument("--signers", type=Path, default=SIGNERS)
     act.add_argument("--private", type=Path, default=PRIVATE)
     act.add_argument("--backups", type=Path, default=BACKUPS)
+    own = sub.add_parser("install-self", help="put the updater of the running release in place (root)")
+    own.add_argument("--repo", type=Path, required=True)
+    own.add_argument("--signers", type=Path, default=SIGNERS)
+    sub.add_parser("selftest", help="sanity check of this copy (run by install-self)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
+    if args.command == "selftest":
+        return selftest()
     repo = args.repo.resolve()
     if args.command == "check":
         os.umask(0o022)
         return check(repo, args.state, args.requests, fetch=not args.no_fetch, signers=args.signers)
+    if args.command == "install-self":
+        if os.geteuid() != 0:
+            logger.error("install-self runs as root (eve-updater-install.service)")
+            return 2
+        try:
+            repo_owner = Owner.of_repo(repo)
+        except (RefusedError, OSError, KeyError):
+            logger.error("the checkout must belong to an ordinary account, never root")
+            return 2
+        with run_git_as(repo_owner):
+            return install_self(repo, args.signers)
     if os.geteuid() != 0:
         logger.error("the apply step runs as root (eve-updater-apply.service)")
         return 2

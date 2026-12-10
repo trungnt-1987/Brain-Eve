@@ -372,6 +372,16 @@ bằng script cũ được chép đăng nhập sang volume mới tự động (x
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 
+**Từ v0.0.4 việc này tự động.** Sau mỗi lần cập nhật thành công, `eve-updater-install.service`
+(gọi bằng `OnSuccess=` của bước cập nhật) lấy script và các unit **từ tag đã kiểm chữ ký** bằng
+`git show` (không lấy từ thư mục làm việc), chạy thử script mới (`selftest`) rồi mới thay, giữ bản
+cũ là `*.prev` trong cùng thư mục, rồi `systemctl daemon-reload`. Chỉ đi tới (quay lại bản trước
+không hạ trình cập nhật), và tệp nào đã sửa tay (khác mọi bản phát hành cũ) thì để nguyên, ghi vào
+nhật ký (`journalctl -u eve-updater-install`). Lần ghi gần nhất: `/usr/local/lib/eve-updater/installed.json`.
+
+Máy cài từ v0.0.3 trở về trước chưa có unit này: làm các lệnh dưới **một lần** với `eve-v0.0.4`
+(thêm `eve-updater-install.service` vào vòng `for`), từ đó về sau không phải làm nữa.
+
 Script của root không tự đổi theo kho (đó là chủ ý). Khi `CHANGELOG.md` của bản mới ghi có sửa
 trình cập nhật, sau khi cập nhật xong, lấy script **từ tag đã kiểm chữ ký**, không lấy từ thư mục làm
 việc (thay `X.Y.Z` bằng bản vừa lên):
@@ -382,7 +392,7 @@ git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=/etc/eve-updater/allowed_sig
 git show eve-vX.Y.Z:deploy/updater/eve_updater.py > /tmp/eve_updater.py
 diff /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py
 sudo install -o root -g root -m 644 /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py && rm /tmp/eve_updater.py
-for u in eve-updater-apply.service eve-updater-apply.path eve-updater-check.service; do git show eve-vX.Y.Z:deploy/systemd/$u | sudo tee /etc/systemd/system/$u >/dev/null; done
+for u in eve-updater-apply.service eve-updater-apply.path eve-updater-check.service eve-updater-install.service; do git show eve-vX.Y.Z:deploy/systemd/$u | sudo tee /etc/systemd/system/$u >/dev/null; done
 sudo sed -i "s/^User=CHANGE_ME$/User=$USER/" /etc/systemd/system/eve-updater-check.service
 sudo systemctl daemon-reload
 ```
