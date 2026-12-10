@@ -475,7 +475,7 @@ export function UpdatePage() {
               </span>
             )}
           </div>
-          <dl className="upd-facts">
+          <dl className="upd-facts upd-facts-row">
             <div>
               <dt>{t('update.running.version')}</dt>
               <dd>
