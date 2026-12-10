@@ -62,3 +62,20 @@ def test_render_roundtrip() -> None:
 
 def test_fold_removes_vietnamese_diacritics() -> None:
     assert fold("Sao LƯU Đà Nẵng") == "sao luu da nang"
+
+
+def test_wikilinks_stay_fast_on_many_brackets() -> None:
+    """A note full of "[[" must not take quadratic time (CodeQL, v0.0.3 release check)."""
+    import time
+
+    from eve.jobs.module import answer_line
+    from eve.voice.mouth import speakable
+
+    started = time.monotonic()
+    assert extract_wikilinks("[[" * 50_000) == []
+    links = extract_wikilinks("x [[Note A]] [[b#h|alias]] ![[img.png]] [[[[c]]")
+    assert links == ["Note A", "b", "img.png", "c"]
+    answer_line("[[" * 50_000)
+    answer_line("[a](" * 20_000)
+    speakable("![" * 4_000)
+    assert time.monotonic() - started < 2.0
