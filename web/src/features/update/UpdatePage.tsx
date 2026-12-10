@@ -573,16 +573,14 @@ export function UpdatePage() {
               <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
               {t('update.check.again')}
             </button>
-            {latest && (
-              <UpdateNow
-                latest={latest}
-                apply={info.apply}
-                following={following}
-                onAsked={followRun}
-                onError={(text) => setNote({ text, bad: true })}
-                describedBy={`${id}-why`}
-              />
-            )}
+            <UpdateNow
+              latest={latest ?? null}
+              apply={info.apply}
+              following={following}
+              onAsked={followRun}
+              onError={(text) => setNote({ text, bad: true })}
+              describedBy={`${id}-why`}
+            />
           </div>
           {latest && <UpdateBlocked apply={info.apply} following={following} id={`${id}-why`} />}
           <p className={note?.bad ? 'error' : 'muted'} role="status" aria-live="polite">

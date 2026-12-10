@@ -239,7 +239,10 @@ describe('UpdatePage', () => {
     api.queue('GET /api/system/update', jsonResponse(200, info({ available: false, newer: [], latest: release('0.0.0') })));
     renderPage();
     expect(await screen.findByText('Đang là bản mới nhất')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cập nhật ngay' })).not.toBeInTheDocument();
+    // Always beside "Kiểm tra lại" (owner 10/12/2026), off when nothing is newer.
+    const now = screen.getByRole('button', { name: 'Cập nhật ngay' });
+    expect(now).toBeDisabled();
+    expect(now).toHaveAttribute('title', 'Đang là bản mới nhất.');
   });
 
   it('explains a failed check in words, never with the raw code', async () => {

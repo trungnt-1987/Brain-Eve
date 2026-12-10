@@ -13,6 +13,7 @@
 
 ### Thay đổi
 
+- **Nút Cập nhật ngay luôn nằm cạnh Kiểm tra lại** trong khung Kiểm tra bản mới; khi đang là bản mới nhất thì nút mờ, rê chuột vào thấy lý do.
 - **Trình cập nhật tự cập nhật chính nó:** sau mỗi lần cập nhật thành công, script và unit của trình cập nhật được lấy từ tag đã kiểm chữ ký, chạy thử rồi mới thay (giữ bản cũ `*.prev`; tệp đã sửa tay để nguyên; quay lại bản trước không hạ trình cập nhật). Bỏ bước chép tay mục 7.6.
 - **Cài đặt gọn hơn:** lệnh cài luôn lấy bộ cài mới nhất (`https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh`), không phải tra số bản; bộ cài có sẵn khoá ký bản phát hành nên tự ghim, không còn hỏi so dấu vân tay.
 - **Truy cập từ xa bật ngay trên giao diện**, giống bản mẫu: **Cài đặt > Hệ thống > Truy cập từ xa**, chọn **Nhanh** (không cần tài khoản Cloudflare, địa chỉ `...trycloudflare.com`) hoặc **Tên miền riêng** (dán token tunnel hoặc cả dòng lệnh Cloudflare đưa), bấm **Bật**, nhập mật khẩu hoặc mã PIN. Eve tự nhận địa chỉ mới cho Host/Origin, webhook các kênh, nút đăng nhập kênh và MCP OAuth; Telegram, Zalo Bot tự đăng ký webhook lại khi địa chỉ đổi. Không còn phải sửa `cloudflared.env`, `EVE_PUBLIC_URL`, `EVE_ALLOWED_HOSTS`. Container mới `tunnel` nằm chờ, không kết nối khi chưa bật; cách cũ (profile `tunnel`, `EVE_PUBLIC_URL`) vẫn chạy và được ưu tiên nếu đã đặt.
