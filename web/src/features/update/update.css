@@ -31,7 +31,6 @@
 .upd-before ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .upd-before li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; }
 .upd-before li svg { width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
-.upd-sub { margin-top: 4px; }
 
 .upd-changes { display: grid; gap: 12px; }
 .upd-group-title { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; margin: 0 0 4px; }
@@ -44,11 +43,6 @@
 .upd-items b { font-weight: 600; }
 .upd-sum { display: block; color: var(--muted); font-size: 0.9rem; }
 
-.upd-release { border: 1px solid var(--line); border-radius: var(--r); padding: 0 14px; }
-.upd-release > summary { cursor: pointer; padding: 10px 0; font-weight: 600; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.upd-release[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
-.upd-release[open] { padding-bottom: 12px; }
-.upd-current { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--ok-soft); color: var(--ok); margin-left: 6px; }
 
 .upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .upd-actions .btn-primary, .upd-actions .btn-soft { display: inline-flex; align-items: center; gap: 6px; }
@@ -64,10 +58,10 @@
 .collapsed .nav-link .nav-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
 
 /* PR11b: update now, progress, rollback, history. */
-.upd-confirm { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
-.upd-run.bad { border-color: var(--warn); }
-.upd-run h3 svg { color: var(--brand-strong); }
-.upd-run.bad h3 svg { color: var(--warn); }
+.upd-run { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.upd-run h4 { display: flex; align-items: center; gap: 8px; }
+.upd-run h4 svg { width: 18px; height: 18px; color: var(--brand-strong); }
+.upd-run.bad h4 svg { color: var(--warn); }
 .upd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .upd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: center; }
 .upd-step svg { width: 18px; height: 18px; color: var(--muted); }
@@ -87,8 +81,11 @@
 .upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
 
-/* M12: the running version and the last check side by side, the same height. */
-.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: stretch; }
+/* M12: the running version and the last check side by side (v0.0.3: the check card grows with
+   the news, so each card keeps its own height). */
+.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+/* Narrow cards: the label above its value, so dates and versions are not broken over lines. */
+.upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .upd-pair > .panel { align-content: start; }
 .upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
 .upd-about > summary::-webkit-details-marker { display: none; }
@@ -96,3 +93,37 @@
 .upd-about[open] > summary::before { transform: rotate(90deg); }
 .upd-about[open] { gap: 12px; }
 .upd-about h4 { margin-top: 8px; }
+
+/* v0.0.3 Đợt 1 (A9, A10, K1-K3): the check card holds "Có gì mới", what to know, both buttons
+   and the progress; one timeline of every version, as in the sample. */
+.upd-group-title svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.upd-features .upd-group-title svg { color: var(--brand-strong); }
+.upd-fixes .upd-group-title svg { color: var(--ok); }
+.upd-security .upd-group-title svg, .upd-notes .upd-group-title svg, .upd-notes .upd-kind { color: var(--warn); }
+.upd-news { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; background: var(--brand-soft); }
+.upd-news-rel { display: grid; gap: 4px; }
+.upd-news-ver { font-weight: 600; }
+.upd-news .upd-items { gap: 2px; }
+.upd-buttons { gap: 8px; }
+
+.upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--muted); }
+.upd-pill { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.upd-pill.new { background: var(--brand-soft); color: var(--brand-strong); }
+.upd-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.upd-tl { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+.upd-tl-item { position: relative; display: grid; gap: 8px; padding: 0 0 22px 28px; }
+.upd-tl-item::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: -8px; width: 2px; background: var(--line); }
+.upd-tl-item:last-child { padding-bottom: 4px; }
+.upd-tl-item:last-child::before { display: none; }
+.upd-tl-item::after { content: ''; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); box-sizing: border-box; }
+.upd-tl-item.new::after { background: var(--brand); border-color: var(--brand); }
+.upd-tl-item.cur::after { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.upd-tl-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.upd-tl-ver { font-size: 1rem; }
+.upd-tl-applied { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--ok); }
+.upd-tl-applied svg { width: 16px; height: 16px; flex: none; }
+.upd-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.upd-pager button { display: inline-flex; align-items: center; gap: 4px; }
+.upd-pager svg { width: 16px; height: 16px; }
+.upd-history > summary svg { width: 18px; height: 18px; color: var(--muted); }
+.upd-history > summary { font-weight: 600; min-height: 44px; }

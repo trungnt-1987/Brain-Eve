@@ -153,18 +153,24 @@ def test_editor_session_history_and_restore(
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None
-    empty = hook("anything")
+    empty = hook("anything", can_load=False)
     assert isinstance(empty, ContextUsed)
     assert empty.text == ""
     assert empty.items == []
+    # With tools every switched-on skill is named (v0.0.3 A8), nothing is loaded.
+    named = hook("anything")
+    assert isinstance(named, ContextUsed)
+    assert "eve_use_skill" in named.text
+    assert named.items == []
     state.brain.init()
     state.brain.write("memory/me.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
-    used = hook("xin chào")
+    used = hook("xin chào", can_load=False)
     assert isinstance(used, ContextUsed)
-    assert used.text.startswith("\n\n## Ký ức (memory)")
+    # v0.0.3 Đợt 5 (H14): the memory index comes first, then the pinned memory itself
+    assert used.text.startswith("\n\n## Bộ nhớ dài hạn (chỉ mục)")
+    assert "\n\n## Ký ức (memory)" in used.text
     assert "Gọi chủ là anh." in used.text
     # The chat learns which notes were used, never their text.
-    assert [(i["kind"], i["path"], i["learned"]) for i in used.items] == [
-        ("memory", "memory/me.md", False)
-    ]
-    assert set(used.items[0]) == {"kind", "path", "title", "learned"}
+    memories = [i for i in used.items if i["path"] == "memory/me.md"]
+    assert [(i["kind"], i["learned"]) for i in memories] == [("memory", False)]
+    assert set(memories[0]) == {"kind", "path", "title", "learned"}

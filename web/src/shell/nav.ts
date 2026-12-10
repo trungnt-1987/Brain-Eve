@@ -7,6 +7,7 @@
 // "Học và kết nối"; MCP, channels and webhooks are the three tabs of one "Kết nối" screen; the
 // admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
 // account button at the foot. Screens that are not built yet are not in the menu.
+// v0.0.3 A4 (owner 05/12 U1): Team sits in "Công việc & học tập", right after Nhiệm vụ.
 // M12 (owner, 02/12): Dự án and Nhiệm vụ fold into a group "Công việc" above "Học và kết nối".
 // M12 (owner, 03/12): "Kết nối" splits into three screens of that group: Kết nối MCP, Kênh nhắn tin
 // and Webhook; the old tab addresses /connections/channels and /connections/webhooks send there.
@@ -19,14 +20,21 @@ import {
   Brain,
   BriefcaseBusiness,
   FolderOpen,
+  FolderTree,
+  Headset,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
   MessagesSquare,
   Plug,
+  Repeat,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquareKanban,
+  Users,
+  UsersRound,
+  Wand2,
   Webhook,
 } from 'lucide-react';
 
@@ -35,13 +43,20 @@ export type ScreenId =
   | 'projects'
   | 'overview'
   | 'brain'
+  | 'files'
   | 'learning'
+  | 'partners'
+  | 'chatbots'
+  | 'skills'
   | 'tasks'
+  | 'teams'
+  | 'recurring'
   | 'connections'
   | 'channels'
   | 'webhooks'
   | 'settings'
-  | 'notifications';
+  | 'notifications'
+  | 'approvals';
 
 export interface Screen {
   id: ScreenId;
@@ -54,13 +69,22 @@ export const SCREENS: readonly Screen[] = [
   { id: 'chat', path: '/chat', icon: MessageCircle },
   { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
+  { id: 'teams', path: '/teams', icon: Users },
+  { id: 'recurring', path: '/recurring', icon: Repeat },
   { id: 'brain', path: '/brain', icon: Brain },
+  { id: 'files', path: '/files', icon: FolderTree },
   { id: 'learning', path: '/learning', icon: Sparkles },
+  { id: 'partners', path: '/partners', icon: UsersRound },
+  // Chatbot (v0.0.3 Đợt 3, 3A; Q10): customer bots made from a Cộng sự.
+  { id: 'chatbots', path: '/chatbots', icon: Headset },
+  { id: 'skills', path: '/skills', icon: Wand2 },
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: MessagesSquare },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },
+  // Behind the "Phê duyệt" button next to the bell (v0.0.3 Đợt 3, 3A), not in the sidebar.
+  { id: 'approvals', path: '/approvals', icon: ShieldCheck },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
@@ -74,12 +98,12 @@ export interface NavGroup {
 }
 
 /** Rows that stand alone at the top of the sidebar: what the owner uses every day (G1). */
-export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain];
+export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain, BY_ID.files];
 
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
- * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
+ * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.teams, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.chatbots, BY_ID.skills] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

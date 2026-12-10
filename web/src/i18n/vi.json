@@ -19,7 +19,10 @@
     },
     "greeting": "Xin chào, tôi là Eve",
     "lead": "Đăng nhập để tiếp tục.",
-    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại."
+    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại.",
+    "code2fa": "Mã xác thực (6 số) hoặc mã khôi phục",
+    "asked2fa": "Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục.",
+    "back2fa": "Nhập lại tên và mật khẩu"
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
@@ -50,6 +53,12 @@
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
+    "steer": "Gửi thêm vào câu trả lời đang chạy",
+    "steered": "Nói thêm khi đang trả lời",
+    "notice": {
+      "reconnecting": "Kết nối tới ChatGPT bị ngắt, đang kết nối lại…",
+      "https": "Đang tới ChatGPT qua HTTPS (WebSocket không ổn định trên máy chủ này)."
+    },
     "status": {
       "cancelled": "đã dừng",
       "error": "lỗi"
@@ -281,7 +290,7 @@
       "menu": "Thêm vào tin nhắn",
       "close": "Đóng",
       "items": {
-        "attach": "Đính kèm file hoặc ảnh",
+        "attach": "Đính kèm file",
         "folder": "Ghim thư mục làm việc",
         "github": "Repository GitHub",
         "undo": "Hoàn tác thay đổi của Eve",
@@ -290,10 +299,10 @@
         "connect": "Kết nối",
         "assistant": "Gọi trợ lý hoặc quy trình",
         "suggest": "Gợi ý câu tiếp theo",
-        "plan": "Kế hoạch việc dài"
+        "plan": "Kế hoạch việc dài",
+        "draw": "Tạo ảnh"
       },
       "soon": {
-        "attach": "Gửi kèm tệp, ảnh cho Eve đọc",
         "folder": "Cho Eve làm việc trong một thư mục",
         "github": "Đọc mã từ một repository",
         "undo": "Quay lại thay đổi Eve đã làm",
@@ -320,6 +329,119 @@
       "plain": "Lý do: {{detail}}",
       "status": "Lý do (HTTP {{status}}): {{detail}}",
       "statusOnly": "Lý do: Model trả về HTTP {{status}}"
+    },
+    "files": {
+      "list": "Tệp gửi kèm câu hỏi",
+      "sent": "Tệp đã gửi kèm",
+      "reading": "Đang đọc…",
+      "ready": "Đã đọc",
+      "cut": "Đã đọc (tệp dài, chỉ lấy phần đầu)",
+      "remove": "Bỏ tệp {{name}}",
+      "wait": "Chờ đọc xong tệp rồi gửi.",
+      "tooMany": "Mỗi câu hỏi gửi kèm tối đa {{count}} tệp.",
+      "tooLarge": "Tệp quá lớn.",
+      "badType": "Chỉ đọc được PDF, Word, Excel, TXT, MD, CSV và ảnh JPG, PNG, WebP, GIF.",
+      "unreadable": "Không đọc được tệp này.",
+      "tooManyImages": "Mỗi câu hỏi gửi kèm tối đa {{count}} ảnh.",
+      "imageReady": "Ảnh đã sẵn sàng",
+      "badImage": "Không đọc được ảnh này (JPG, PNG, WebP, GIF)."
+    },
+    "receipts": {
+      "title": "Thay đổi Eve đã làm",
+      "undo": "Hoàn tác",
+      "undoing": "Đang hoàn tác…",
+      "undone": "Đã hoàn tác",
+      "undoConflict": "Không hoàn tác được: nội dung đã đổi sau đó. Mở lịch sử của ghi chú để khôi phục.",
+      "undoFailed": "Không hoàn tác được. Thử lại sau."
+    },
+    "slash": {
+      "title": "Lệnh và kỹ năng",
+      "group": {
+        "commands": "Lệnh",
+        "agents": "Cộng sự",
+        "workflows": "Quy trình",
+        "skills": "Kỹ năng"
+      },
+      "cmd": {
+        "new": "Hội thoại mới",
+        "reset": "Reset phiên",
+        "stop": "Dừng",
+        "help": "Danh sách lệnh",
+        "status": "Tình trạng hội thoại",
+        "model": "Xem hoặc đổi Model",
+        "brain": "Xem hoặc chuyển Brain",
+        "retry": "Gửi lại câu hỏi gần nhất",
+        "usage": "Token đã dùng hôm nay và từ trước tới nay",
+        "tasks": "Mở Nhiệm vụ",
+        "compact": "Nén hội thoại ngay",
+        "memory": "Mở Tự học (bộ nhớ)",
+        "export": "Tải hội thoại về"
+      },
+      "help": "Lệnh phiên và lệnh hệ thống chỉ chạy khi đứng đầu ô nhập. Kỹ năng gọi được cả giữa câu, ví dụ \"viết /ten-ky-nang về cuộc họp\". Kết quả lệnh chỉ hiện trên màn hình này, không gửi cho Model và không lưu vào hội thoại.",
+      "close": "Đóng",
+      "statusModel": "Model: {{value}}",
+      "statusFollow": "theo thứ tự trên trang Models (MAIN: {{main}})",
+      "statusBrain": "Brain: {{name}}",
+      "statusMessages": "Số tin: {{count}}",
+      "statusBusy": "Đang trả lời: {{value}}",
+      "yes": "có",
+      "no": "không",
+      "modelList": "Model đang kết nối (gõ /model tên-model để đổi):",
+      "modelPicked": "Đã chọn {{label}} · {{model}} cho câu hỏi tiếp theo.",
+      "modelMany": "Có nhiều Model khớp \"{{q}}\", gõ rõ hơn:",
+      "modelNone": "Không có Model nào khớp \"{{q}}\".",
+      "brainList": "Các Brain (gõ /brain tên để chuyển):",
+      "brainMany": "Có nhiều Brain khớp \"{{q}}\", gõ rõ hơn:",
+      "brainNone": "Không có Brain nào khớp \"{{q}}\".",
+      "current": "đang mở",
+      "retryNone": "Hội thoại này chưa có câu hỏi nào để gửi lại.",
+      "exportNone": "Chưa có hội thoại nào để tải về.",
+      "usageToday": "Hôm nay: {{input}} token vào, {{output}} token ra, {{turns}} câu trả lời",
+      "usageTotal": "Từ trước tới nay: {{input}} token vào, {{output}} token ra, {{turns}} câu trả lời",
+      "usageModels": "Dùng nhiều nhất:",
+      "usageEstimated": "Một số Model không báo số token, Eve ước tính theo độ dài chữ.",
+      "usageNoCost": "Eve chưa có bảng giá nên chỉ đếm token, không tính tiền.",
+      "compactNone": "Chưa có hội thoại nào để nén.",
+      "compactBusy": "Đang trả lời, chờ xong rồi nén.",
+      "compactRunning": "Đang nén hội thoại…",
+      "compactSmall": "Hội thoại còn ngắn, không có gì để nén.",
+      "compactDone": "Đã nén {{count}} tin cũ thành một bản tóm tắt ({{model}}). Giữ nguyên {{kept}} tin gần nhất; lượt sau gửi bản tóm tắt thay cho các tin đã nén.",
+      "compactFailed": "Không nén được: {{error}}",
+      "failed": "Lệnh không chạy được: {{error}}"
+    },
+    "memoryClaim": "Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng ghi nhớ của Brain này không đổi gì. Nhắn lại \"nhớ giúp: ...\" hoặc \"quên ...\" để Eve làm thật.",
+    "pictures": {
+      "sent": "Ảnh gửi kèm",
+      "drawn": "Ảnh Eve đã tạo",
+      "open": "Mở ảnh cỡ đầy đủ",
+      "saving": "Đang lưu ảnh…",
+      "cleaned": "Ảnh cũ đã được dọn khỏi bộ não"
+    },
+    "draw": {
+      "title": "Tạo ảnh",
+      "prompt": "Mô tả ảnh",
+      "promptHint": "Ví dụ: logo tối giản hình chiếc lá màu xanh, nền trắng",
+      "aspect": "Khung ảnh",
+      "aspects": {
+        "square": "Vuông",
+        "landscape": "Ngang",
+        "portrait": "Dọc"
+      },
+      "quality": "Chất lượng",
+      "references": "Ảnh mẫu để làm theo (tối đa {{count}})",
+      "used": "Hôm nay bộ não này đã tạo {{used}}/{{max}} ảnh.",
+      "off": "Tạo ảnh đang tắt trong Cài đặt > Tạo ảnh.",
+      "working": "Đang tạo ảnh, có thể mất một phút…",
+      "drawing": "Đang tạo…",
+      "submit": "Tạo ảnh",
+      "errors": {
+        "needsChatgpt": "Cần đăng nhập tài khoản ChatGPT ở Models AI để tạo ảnh.",
+        "limit": "Đã hết lượt tạo ảnh hôm nay (đổi giới hạn ở Cài đặt > Tạo ảnh).",
+        "invalid": "Yêu cầu chưa hợp lệ: cần mô tả ảnh và tối đa 4 ảnh mẫu.",
+        "failed": "Không tạo được ảnh. Thử lại sau.",
+        "failedWhy": "Không tạo được ảnh. Lý do: {{reason}}",
+        "open": "Đã tạo ảnh nhưng không mở được cuộc trò chuyện."
+      }
     }
   },
   "tools": {
@@ -413,11 +535,16 @@
     "title": "Tự học",
     "open": "Tự học và cải tiến",
     "category": {
+      "user": "Về người dùng",
       "preference": "Sở thích",
-      "profile": "Hồ sơ",
-      "project": "Dự án",
-      "fact": "Dữ kiện",
-      "instruction": "Chỉ dẫn"
+      "business": "Công việc",
+      "decision": "Quyết định",
+      "reference": "Nơi tra cứu",
+      "instruction": "Chỉ dẫn",
+      "profile": "Về người dùng",
+      "project": "Công việc",
+      "fact": "Công việc",
+      "wiki": "Trang Wiki"
     },
     "action": {
       "write": "Ghi/sửa ghi chú",
@@ -450,6 +577,9 @@
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
+    "partners": "Cộng sự",
+    "chatbots": "Chatbot",
+    "skills": "Kỹ năng",
     "settings": "Cài đặt",
     "notifications": "Thông báo",
     "projects": "Dự án",
@@ -464,7 +594,11 @@
     "update": "Cập nhật",
     "short": {
       "chat": "Làm việc"
-    }
+    },
+    "recurring": "Việc định kỳ",
+    "files": "Tệp tin",
+    "approvals": "Phê duyệt",
+    "teams": "Team"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -624,7 +758,8 @@
     "display": "Hiển thị",
     "groups": {
       "look": "Giao diện",
-      "region": "Ngôn ngữ và khu vực"
+      "region": "Ngôn ngữ và khu vực",
+      "brain": "Second Brain"
     },
     "where": {
       "browser": "Trình duyệt này",
@@ -691,6 +826,12 @@
       "serverUnknown": "Mặc định của máy chủ",
       "common": "Hay dùng",
       "all": "Tất cả múi giờ"
+    },
+    "graph": {
+      "label": "Đồ thị bộ não",
+      "hint": "Tắt thì trang Second Brain chỉ hiện danh sách ghi chú, không dựng đồ thị (nhẹ máy hơn).",
+      "on": "Bật đồ thị",
+      "off": "Tắt đồ thị"
     }
   },
   "sub": {
@@ -698,12 +839,19 @@
     "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
+    "partners": "Trợ lý và quy trình làm việc riêng, Eve Core điều phối",
+    "chatbots": "Bot trả lời khách trên Telegram và Zalo bằng giọng một Cộng sự",
+    "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
     "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger, WhatsApp",
     "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
-    "notifications": "Cập nhật và tin từ Eve"
+    "notifications": "Cập nhật và tin từ Eve",
+    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
+    "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về",
+    "approvals": "Việc chatbot và Team chờ bạn quyết",
+    "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
@@ -731,6 +879,7 @@
       "mismatch": "Hai lần nhập PIN không khớp.",
       "weak_pin": "PIN phải đủ 6 số và không dễ đoán (như 111111, 123456, 121212).",
       "wrong_code": "Mã xác thực không đúng hoặc đã dùng. Chờ mã mới rồi thử lại.",
+      "wrong_secret": "Mật khẩu hoặc PIN không đúng.",
       "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "generic": "Không lưu được. Vui lòng thử lại."
@@ -738,7 +887,12 @@
     "lockOn": "Đang bật",
     "lockOff": "Đang tắt",
     "lockOffSaved": "Đã tắt tự động khoá.",
-    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới; tắt PIN thì không cần."
+    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần.",
+    "aboutTitle": "Hồ sơ người dùng",
+    "aboutLead": "Cách bạn muốn được xưng hô, ngôn ngữ, cách trình bày và mức chi tiết. Mọi Brain đọc phần này trước ghi nhớ riêng; ghi nhớ của Brain được ưu tiên khi hai bên khác nhau. Có thể sửa bằng cách nói trong chat.",
+    "aboutPlaceholder": "Ví dụ: Trả lời bằng tiếng Việt, ngắn gọn, dùng bảng khi so sánh.",
+    "aboutCount": "{{count}}/{{max}} ký tự",
+    "aboutSave": "Lưu hồ sơ"
   },
   "lock": {
     "title": "Eve đang khoá",
@@ -768,6 +922,13 @@
     "confirmTitle": "Xác nhận",
     "secretLabel": "Mật khẩu hoặc mã PIN",
     "wrongSecret": "Mật khẩu hoặc PIN không đúng."
+  },
+  "recovery": {
+    "title": "Mã khôi phục",
+    "lead": "Chép 10 mã này ra chỗ an toàn ngay (giấy, trình quản lý mật khẩu). Chúng chỉ hiện một lần. Mất điện thoại thì đăng nhập bằng một mã ở ô mã xác thực; mỗi mã dùng được một lần.",
+    "copy": "Chép tất cả",
+    "copied": "Đã chép",
+    "done": "Tôi đã lưu xong"
   },
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
@@ -1103,7 +1264,22 @@
       "mode": "Kiểu đồ thị",
       "mode3d": "Quả cầu 3D",
       "mode2d": "Phẳng 2D",
-      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D",
+      "cats": "Thư mục lớn nhất",
+      "projects": "Dự án",
+      "projectTitle": "{{name}}: {{count}} ghi chú gắn với dự án. Bấm để rọi sáng",
+      "catTitle": "{{name}}: {{count}} ghi chú, {{pct}}% bộ não. Bấm để rọi sáng cụm này",
+      "root": "(gốc)",
+      "caps": "Năng lực của bộ não",
+      "agents": "Cộng sự",
+      "skills": "Kỹ năng",
+      "workflows": "Quy trình",
+      "overlayHide": "Ẩn nhãn thư mục và dải năng lực",
+      "overlayShow": "Hiện nhãn thư mục và dải năng lực",
+      "timelapse": "Chiếu lại quá trình bộ não lớn lên",
+      "timelapseStop": "Dừng chiếu lại",
+      "timelapseFail": "Không lấy được ngày tạo của ghi chú.",
+      "off": "Đồ thị đang tắt trong Cài đặt > Hiển thị."
     },
     "groups": {
       "label": "Lọc theo nhóm",
@@ -1235,5 +1411,34 @@
       "library": "Thư viện MCP"
     },
     "attention": "cần xem"
+  },
+  "images": {
+    "section": "Tạo ảnh",
+    "lead": "Eve tạo ảnh bằng tài khoản ChatGPT đã đăng nhập ở Models AI. Ảnh được lưu trong bộ não và có trong bản sao lưu.",
+    "loadError": "Không tải được cài đặt tạo ảnh.",
+    "saved": "Đã lưu",
+    "saveError": "Không lưu được",
+    "account": {
+      "label": "Tài khoản ChatGPT",
+      "ready": "Đã có tài khoản ChatGPT đăng nhập. Gói Free có thể bị từ chối tạo ảnh.",
+      "missing": "Chưa có tài khoản ChatGPT đăng nhập.",
+      "link": "Mở Models AI"
+    },
+    "used": "Hôm nay: {{used}}/{{max}} ảnh",
+    "usedOff": "Đang tắt",
+    "daily": {
+      "label": "Số ảnh mỗi ngày",
+      "hint": "Mỗi bộ não tạo tối đa bấy nhiêu ảnh một ngày. 0 = tắt tạo ảnh."
+    },
+    "dailyBad": "Nhập số nguyên từ 0 đến {{max}}.",
+    "quality": {
+      "label": "Chất lượng mặc định",
+      "hint": "Dùng khi lúc tạo ảnh không chọn. Chất lượng cao chậm hơn và tốn lượt hơn."
+    },
+    "qualities": {
+      "low": "Thấp",
+      "medium": "Vừa",
+      "high": "Cao"
+    }
   }
 }

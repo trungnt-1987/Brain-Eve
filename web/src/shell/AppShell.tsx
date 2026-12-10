@@ -15,6 +15,9 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
+import { AccountNudges } from '../features/welcome/AccountNudges';
+import '../features/approvals/ApprovalsButton';
+import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
@@ -33,6 +36,12 @@ import { useBrains } from '../brains/BrainsContext';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
+import { PartnersPage } from '../features/partners/PartnersPage';
+import { ChatbotsPage } from '../features/chatbots/ChatbotsPage';
+import { TeamsPage } from '../features/teams/TeamsPage';
+import { FilesPage } from '../features/files/FilesPage';
+import { RecurringPage } from '../features/recurring/RecurringPage';
+import { SkillsPage } from '../features/skills/SkillsPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
@@ -47,8 +56,10 @@ import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/di
 import { useIsDark, useTheme } from '../ui/theme';
 import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
+import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
 import { BRAND_NAME, EveLockup } from './Logo';
+import { startPresence } from '../pwa/presence';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
@@ -192,6 +203,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     },
     [navigate, refresh],
   );
+
+  // Which chat this page shows, for the phone (2E table N4).
+  useEffect(() => startPresence(), []);
 
   useEffect(() => {
     refresh();
@@ -375,6 +389,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         <header className="topbar">
           <BrainPicker />
           <div className="topbar-actions">
+            {/* "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A). */}
+            <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
             <BellMenu
               unread={unread}
               liveVersion={liveVersion}
@@ -405,12 +421,14 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
+          <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
             <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="brain" element={<BrainPage />} />
+            <Route path="files" element={<FilesPage />} />
             <Route path="tasks" element={<TasksPage />} />
             {/* Nhắc hẹn is the "Eve làm" tab of Nhiệm vụ since round 10 (B3). */}
             <Route path="reminders" element={<Navigate to="/tasks?tab=eve" replace />} />
@@ -419,7 +437,14 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               element={<NotificationsPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
+            {/* "Phê duyệt" next to the bell (v0.0.3 Đợt 3, 3A): owner only. */}
+            <Route path="approvals" element={<ApprovalsPage liveVersion={liveVersion} />} />
             <Route path="learning" element={<LearningPage />} />
+            <Route path="partners" element={<PartnersPage />} />
+            <Route path="chatbots" element={<ChatbotsPage />} />
+            <Route path="teams" element={<TeamsPage />} />
+            <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
+            <Route path="recurring" element={<RecurringPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
             {['connections', 'connections/:tab'].map((path) => (
@@ -452,7 +477,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      <BottomBar ref={moreRef} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       <NoticeToasts state={toasts} onOpen={openNotice} />
       <ShortcutsHotkey />
       <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />

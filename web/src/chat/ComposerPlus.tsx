@@ -5,7 +5,8 @@
 // Eve can already do works, the rest is greyed with "Sắp có" and one line on what it will do,
 // as Settings shows sections that are not built yet (M9.2 G5).
 //
-// Working today: "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
+// Working today: "Đính kèm file" (v0.0.3: PDF, Word, Excel, TXT, MD, CSV read as text; pictures
+// from Đợt 5, 5D), "Tạo ảnh" (5D: Eve's own row, not in ma_nguon-mau's menu), "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
 // the Second Brain, so only for a new chat) and "Kết nối" (opens the Kết nối screen).
 import {
   Bot,
@@ -13,6 +14,7 @@ import {
   FileText,
   FolderOpen,
   GitBranch,
+  ImagePlus,
   type LucideIcon,
   ListChecks,
   Paperclip,
@@ -34,6 +36,7 @@ import { useDialogKeys } from '../features/learning/dialog';
 
 type ItemId =
   | 'attach'
+  | 'draw'
   | 'folder'
   | 'github'
   | 'undo'
@@ -55,14 +58,15 @@ interface Item {
 
 /** Same order as the sample's menu. */
 export const PLUS_ITEMS: readonly Item[] = [
-  { id: 'attach', icon: Paperclip, keys: 'Ctrl+U' },
+  { id: 'attach', icon: Paperclip, keys: 'Ctrl+U', ready: true },
+  { id: 'draw', icon: ImagePlus, ready: true },
   { id: 'folder', icon: FolderOpen },
   { id: 'github', icon: GitBranch },
   { id: 'undo', icon: Undo2 },
   { id: 'note', icon: BookOpen, ready: true },
-  { id: 'commands', icon: SquareSlash, keys: '/' },
+  { id: 'commands', icon: SquareSlash, keys: '/', ready: true },
   { id: 'connect', icon: Plug, ready: true },
-  { id: 'assistant', icon: Bot },
+  { id: 'assistant', icon: Bot, ready: true },
   { id: 'suggest', icon: Lightbulb },
   { id: 'plan', icon: ListChecks },
 ];
@@ -72,9 +76,26 @@ interface Props {
   started: boolean;
   disabled: boolean;
   onAttachNote: (note: { path: string; title: string }) => void;
+  /** Files picked with "Đính kèm file" or Ctrl+U. */
+  onAttachFiles: (files: File[]) => void;
+  /** "Lệnh và kỹ năng": put "/" in the box, which opens the "/" menu (v0.0.3 A8). */
+  onSlash?: () => void;
+  /** "Tạo ảnh": opens the drawing box (5D); without it the row is not shown. */
+  onDraw?: () => void;
 }
 
-export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
+/** What "Đính kèm file" accepts: the types the server can read as text (as Dự án) and pictures
+ * the Models can look at (5D). */
+export const IMAGE_TYPES = '.jpg,.jpeg,.png,.webp,.gif';
+export const ATTACH_TYPES = `.pdf,.docx,.xlsx,.txt,.md,.csv,${IMAGE_TYPES}`;
+
+/** A picture by its name, as the server decides (eve.media.image_prep.is_image_name). */
+export function isImageName(name: string): boolean {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 && IMAGE_TYPES.split(',').includes(name.slice(dot).toLowerCase());
+}
+
+export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, onSlash, onDraw }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -82,6 +103,20 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Ctrl+U (Cmd+U) opens the file picker, as in ma_nguon-mau.
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'u') {
+        event.preventDefault();
+        fileInput.current?.click();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [disabled]);
 
   // The menu: focus on the first row; arrows, Home and End move; Esc or a click outside closes.
   useEffect(() => {
@@ -120,12 +155,29 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
 
   function choose(id: ItemId) {
     setOpen(false);
-    if (id === 'note') setPicker(true);
+    if (id === 'attach') fileInput.current?.click();
+    else if (id === 'note') setPicker(true);
     else if (id === 'connect') void navigate('/connections');
+    else if (id === 'commands') onSlash?.();
+    else if (id === 'assistant') void navigate('/partners');
+    else if (id === 'draw') onDraw?.();
   }
 
   return (
     <div className="cx-plus" ref={box}>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        accept={ATTACH_TYPES}
+        data-testid="attach-input"
+        onChange={(event) => {
+          const picked = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          if (picked.length) onAttachFiles(picked);
+        }}
+      />
       <button
         type="button"
         ref={button}
@@ -142,7 +194,7 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
       </button>
       {open && (
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
-          {PLUS_ITEMS.map(({ id, icon: Icon, ready, keys }) => {
+          {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
             const blocked = id === 'note' && started;
             const off = !ready || blocked;
             return (
@@ -191,7 +243,7 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
 }
 
 /** Find a note of this Brain by its title or words, and attach it. */
-function NotePicker({
+export function NotePicker({
   onClose,
   onPick,
 }: {

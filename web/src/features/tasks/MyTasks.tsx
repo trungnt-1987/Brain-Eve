@@ -3,7 +3,7 @@
 // "Của tôi" on the Nhiệm vụ page (round 10): filter chips with counts (B1), project and label
 // filters, Bảng / Danh sách / Lịch (B2, E5), the four columns Để sau, Cần làm, Đang làm, Xong
 // (C1) with drag and drop or Alt+arrow keys, the card drawer (C6) and "Hoàn tác" (K1).
-import { Plus } from 'lucide-react';
+import { CalendarDays, CircleCheck, Folder, Inbox, List, type LucideIcon, Plus, Sun, Clock, CalendarRange } from 'lucide-react';
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -32,6 +32,7 @@ import { CardDrawer } from './CardDrawer';
 import { CardFace } from './CardFace';
 import { allDayIso, dayKey, type Filter, FILTERS, matchesFilter, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
+import { PhoneBar, PhoneRow } from './phone';
 import { TasksCalendar } from './TasksCalendar';
 import { type Undo } from './UndoToasts';
 
@@ -39,6 +40,16 @@ const EMPTY: Board = { backlog: [], todo: [], doing: [], done: [] };
 export type View = 'board' | 'list' | 'calendar';
 const VIEW_KEY = 'eve.tasks.view';
 const PHONE = '(max-width: 700px)';
+
+/** The lists on the phone's first screen (04/12, like ma_nguon-mau): icon and colour of each. */
+const PHONE_LISTS: Record<Filter, [LucideIcon, string]> = {
+  all: [List, 'all'],
+  today: [Sun, 'today'],
+  upcoming: [CalendarRange, 'week'],
+  overdue: [Clock, 'over'],
+  nodate: [Inbox, 'nodate'],
+  done: [CircleCheck, 'done'],
+};
 
 /** The saved view, else Bảng on a computer and Danh sách on a phone (round 10, B2). */
 export function initialView(): View {
@@ -75,9 +86,11 @@ interface Props {
   compact?: boolean;
   /** Go to the "Eve làm" tab (a run picked on the calendar). */
   onShowEve: () => void;
+  /** A phone: lists first, one list at a time (04/12). */
+  phone?: boolean;
 }
 
-export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) {
+export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = false }: Props) {
   const { t } = useTranslation();
   const display = useDisplay();
   const timeZone = zoneOrDevice(currentOptions().timeZone);
@@ -89,14 +102,21 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
   const [older, setOlder] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   // "Quá hạn" on the Overview opens the page on that chip: /tasks?filter=overdue.
-  const [filter, setFilter] = useState<Filter>(() => {
+  const [chosenFilter, setFilter] = useState<Filter>(() => {
     const asked = params.get('filter');
     return (FILTERS as readonly string[]).includes(asked ?? '') ? (asked as Filter) : 'all';
   });
-  const [project, setProject] = useState('');
+  const [chosenProject, setProject] = useState('');
   const [label, setLabel] = useState('');
   const [chosen, setView] = useState<View>(initialView);
-  const view: View = compact && chosen === 'board' ? 'list' : chosen;
+  // On a phone the list comes from the address: ?list=today, ?list=calendar, ?list=proj:<id>;
+  // "Quá hạn" on the Overview (?filter=overdue) opens that list.
+  const phoneList = phone ? (params.get('list') ?? params.get('filter')) : null;
+  const phoneFilter = (FILTERS as readonly string[]).includes(phoneList ?? '') ? (phoneList as Filter) : 'all';
+  const phoneProject = phoneList?.startsWith('proj:') ? phoneList.slice(5) : '';
+  const filter: Filter = phone ? phoneFilter : chosenFilter;
+  const project = phone ? phoneProject : chosenProject;
+  const view: View = phone ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -241,7 +261,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
       const today = dayKey(new Date(), timeZone);
       // A task added while "Hôm nay" is chosen is due today, so it stays in sight.
       const due = filter === 'today' ? { due_at: allDayIso(today), due_all_day: true } : {};
-      await createCard({ title, ...(projectId ? { project_id: projectId } : {}), ...due });
+      const into = projectId ?? (project && project !== 'none' ? project : undefined);
+      await createCard({ title, ...(into ? { project_id: into } : {}), ...due });
       setError(null);
     } catch (err) {
       setError(jobErrorMessage(err, t));
@@ -310,18 +331,81 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
     saveView(next);
   };
 
+  const home = phone && !phoneList;
+  const goList = (list: string | null) => {
+    const next = new URLSearchParams(params);
+    next.delete('filter');
+    next.delete('card');
+    if (list) next.set('list', list);
+    else next.delete('list');
+    setParams(next);
+  };
+  const phoneTitle =
+    phoneList === 'calendar'
+      ? t('tasks.page.views.calendar')
+      : phoneProject
+        ? (projects.get(phoneProject)?.name ?? t('tasks.phone.projects'))
+        : t(`tasks.filters.${filter}`);
+  // Open cards per project, for the "Dự án" rows (only on the page of all tasks).
+  const openByProject = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const c of COLUMNS.filter((col) => col !== 'done').flatMap((col) => board[col])) {
+      if (c.project_id && !hidden.has(c.id)) out.set(c.project_id, (out.get(c.project_id) ?? 0) + 1);
+    }
+    return out;
+  }, [board, hidden]);
+  const shownProjects = [...projects.values()].filter((p) => !p.archived && !p.deleted_at);
+
+  const phoneHome = (
+    <>
+      <nav className="tk-pcards" aria-label={t('tasks.phone.lists')}>
+        {FILTERS.map((f) => (
+          <PhoneRow
+            key={f}
+            icon={PHONE_LISTS[f][0]}
+            tone={PHONE_LISTS[f][1]}
+            label={t(`tasks.filters.${f}`)}
+            count={f === 'done' ? null : counts[f]}
+            onOpen={() => goList(f)}
+          />
+        ))}
+        <PhoneRow icon={CalendarDays} tone="cal" label={t('tasks.page.views.calendar')} onOpen={() => goList('calendar')} />
+      </nav>
+      {!projectId && shownProjects.length > 0 && (
+        <>
+          <h3 className="tk-psec">{t('tasks.phone.projects')}</h3>
+          <nav className="tk-pcards" aria-label={t('tasks.phone.projects')}>
+            {shownProjects.map((p) => (
+              <PhoneRow
+                key={p.id}
+                icon={Folder}
+                label={p.name}
+                count={openByProject.get(p.id) ?? 0}
+                onOpen={() => goList(`proj:${p.id}`)}
+              />
+            ))}
+          </nav>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div className={openId ? 'tk-mine tk-with-drawer' : 'tk-mine'}>
       <div className="tk-main">
-        <div className="tk-filters" role="group" aria-label={t('tasks.filters.label')}>
-          {FILTERS.map((f) => (
-            <button key={f} type="button" className="tk-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {t(`tasks.filters.${f}`)} <span className="tk-count">{counts[f]}</span>
-            </button>
-          ))}
-        </div>
+        {phone && phoneList && <PhoneBar title={phoneTitle} onBack={() => goList(null)} />}
+        {!phone && (
+          <div className="tk-filters" role="group" aria-label={t('tasks.filters.label')}>
+            {FILTERS.map((f) => (
+              <button key={f} type="button" className="tk-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {t(`tasks.filters.${f}`)} <span className="tk-count">{counts[f]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!home && (!phone || labels.length > 0 || (filter === 'overdue' && counts.overdue > 0)) && (
         <div className="tk-toolbar">
-          {!projectId && <ProjectFilter projects={projects} value={project} onChange={setProject} />}
+          {!projectId && !phone && <ProjectFilter projects={projects} value={project} onChange={setProject} />}
           {labels.length > 0 && (
             <label className="proj-filter">
               <span>{t('tasks.page.label')}</span>
@@ -341,14 +425,17 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
             </button>
           )}
           <span className="spacer" />
-          <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
-            {(compact ? (['list', 'calendar'] as const) : (['board', 'list', 'calendar'] as const)).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}>
-                {t(`tasks.page.views.${v}`)}
-              </button>
-            ))}
-          </div>
+          {!phone && (
+            <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
+              {(compact ? (['list', 'calendar'] as const) : (['board', 'list', 'calendar'] as const)).map((v) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}>
+                  {t(`tasks.page.views.${v}`)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+        )}
         <form onSubmit={(e) => void add(e)} className="tk-new">
           <input
             aria-label={t('tasks.page.newCard')}
@@ -372,7 +459,9 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
           {t('tasks.card.dragHint')}
         </p>
 
-        {view === 'board' && (
+        {home && phoneHome}
+
+        {!home && view === 'board' && (
           <div className="tk-board">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);
@@ -410,7 +499,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
           </div>
         )}
 
-        {view === 'list' && (
+        {!home && view === 'list' && (
           <div className="tk-list">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);
@@ -440,7 +529,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve }: Props) 
           </div>
         )}
 
-        {view === 'calendar' && (
+        {!home && view === 'calendar' && (
           <TasksCalendar
             cards={all.filter((c) => matchesFilter(c, filter, now, timeZone))}
             jobs={jobs}

@@ -54,14 +54,43 @@ const PREFS: NotifyPrefs = {
     system: { bell: true, push: true, channel: false },
     learning: { bell: true, push: true, channel: false },
     learning_digest: { bell: true, push: false, channel: false },
+    loop: { bell: true, push: false, channel: true },
   },
   read_days: 90,
   archived_days: 30,
+  push_daily: 8,
+  digest: true,
+  turn_done: 'long',
+};
+
+const POLICY = {
+  groups: [
+    { group: 'reminder', mode: 'all', set_by: 'default', default: 'all', dropped: 0 },
+    { group: 'job', mode: 'important', set_by: 'eve', default: 'important', dropped: 2 },
+  ],
+  rules: [{ group: 'job', sig: 'ban tin #', rule: 'mute', set_by: 'eve', label: 'Bản tin 5' }],
+  changes: [
+    {
+      id: 'abcdef123456',
+      at: 1764900000,
+      kind: 'rule',
+      target: 'job|ban tin #',
+      from: null,
+      to: 'mute',
+      set_by: 'eve',
+      reason: 'Bạn bấm Không cần báo.',
+      label: 'Bản tin 5',
+      undone: false,
+      text: 'Loại tin "Bản tin 5" không báo nữa.',
+    },
+  ],
+  stats: [{ day: '2026-12-06', loud: 3, quiet: 1, drop: 0, push: 2, held: 0, digest: 0 }],
+  push_today: 2,
 };
 
 const COUNTS = {
-  views: { unread: 1, all: 3, archived: 0 },
-  categories: { reminder: 1, job: 1, job_error: 0, webhook: 0, system: 1, learning: 0, learning_digest: 0 },
+  views: { unread: 1, all: 3, archived: 0, filtered: 1 },
+  categories: { reminder: 1, job: 1, job_error: 0, webhook: 0, system: 1, learning: 0, learning_digest: 0, loop: 0 },
 };
 
 let api: ReturnType<typeof routedFetch>;
@@ -110,6 +139,12 @@ beforeEach(async () => {
         { id: OTHER.id, label: OTHER.label, unread: 3 },
       ]),
     'GET /api/auth/notify': () => jsonResponse(200, PREFS),
+    'GET /api/notify/policy': () => jsonResponse(200, POLICY),
+    'PUT /api/notify/policy/groups/job': () =>
+      jsonResponse(200, { ...POLICY, groups: [POLICY.groups[0], { ...POLICY.groups[1], mode: 'urgent', set_by: 'owner' }] }),
+    'POST /api/notify/policy/undo': () => jsonResponse(200, { ...POLICY, rules: [] }),
+    'POST /api/inbox/3/feedback': () =>
+      jsonResponse(200, { item: { ...CARD_ITEM, feedback: 'not_needed' }, changes: POLICY.changes }),
     'PATCH /api/auth/notify': (init) => {
       const change = JSON.parse(String(init?.body)) as Partial<NotifyPrefs>;
       return jsonResponse(200, { ...PREFS, ...change, routes: { ...PREFS.routes, ...(change.routes ?? {}) } });
@@ -320,15 +355,17 @@ describe('the Thông báo page (T2, T3)', () => {
     expect(calls('GET /api/inbox/counts').at(-1)?.url).toBe('/api/inbox/counts?view=all');
   });
 
-  it('opens the source of a notice and marks it read; a notice with no source unfolds', async () => {
+  it('opens the source of a notice and marks it read; a notice with no source opens in Eve Core', async () => {
     const user = setup();
+    api.queue('POST /api/inbox/2/ask-core', jsonResponse(200, { conversation_id: 'c'.repeat(32), path: '/partners?p=core&c=cc' }));
     const changed = page();
     await user.click(await screen.findByRole('button', { name: 'Tóm tắt xong' }));
-    expect(screen.getByRole('button', { name: 'Tóm tắt xong' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Thu gọn' })).toBeInTheDocument();
+    expect(await screen.findByTestId('where')).toHaveTextContent('/partners?p=core&c=cc');
+    expect(calls('POST /api/inbox/2/ask-core')).toHaveLength(1);
     expect(calls('PATCH /api/inbox/2')).toHaveLength(0); // it was read already
     await user.click(screen.getByRole('button', { name: 'Nhắc việc: Trả phí' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1');
+    // The move happens after the click's async handler: wait for it (flaky under load before).
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1'));
     await waitFor(() => expect(calls('PATCH /api/inbox/3')).toEqual([{ url: '/api/inbox/3', body: { read: true } }]));
     expect(changed).toHaveBeenCalled();
   });
@@ -371,7 +408,9 @@ describe('the Thông báo page (T2, T3)', () => {
 
   it('shows the notice a push points to, under "Tất cả"', async () => {
     page('/notifications?item=2');
-    expect(await screen.findByRole('button', { name: 'Tóm tắt xong' })).toHaveAttribute('aria-expanded', 'true');
+    const title = await screen.findByRole('button', { name: 'Tóm tắt xong' });
+    expect(title.closest('li')).toHaveClass('focus');
+    expect(title.closest('li')?.querySelector('.nt-body')).toHaveClass('open');
     expect(calls('GET /api/inbox')[0]?.url).toBe('/api/inbox?view=all&limit=50');
   });
 });
@@ -404,10 +443,12 @@ describe('Settings › Thông báo (T4, T5, T8)', () => {
     const user = setup();
     api.queue('PATCH /api/auth/notify', jsonResponse(500, { error: { code: 'internal', message: 'down' } }));
     settings();
-    const bell = await screen.findByRole('switch', { name: 'Chuông cho Hệ thống' });
-    await user.click(bell);
+    const sw = await screen.findByRole('switch', { name: 'Điện thoại cho Hệ thống' });
+    await user.click(sw);
     expect(await screen.findByText(/Không lưu được/)).toBeInTheDocument();
-    expect(bell).toBeChecked();
+    expect(sw).toBeChecked();
+    // The bell is the filter's job now (2E): no bell switch per kind.
+    expect(screen.queryByRole('switch', { name: 'Chuông cho Hệ thống' })).toBeNull();
   });
 
   it('changes how long old notices stay', async () => {
@@ -416,6 +457,53 @@ describe('Settings › Thông báo (T4, T5, T8)', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Xoá tin đã đọc sau' }), '0');
     await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ read_days: 0 }));
     expect(screen.getByRole('combobox', { name: 'Xoá tin đã lưu trữ sau' })).toHaveValue('30');
+  });
+});
+
+describe('the bell filter (2E)', () => {
+  it('sets the phone budget and the digest', async () => {
+    const user = setup();
+    inApp(<NotifySettings />, '/settings');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Tối đa lên điện thoại mỗi ngày' }), '0');
+    await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ push_daily: 0 }));
+    await user.click(screen.getByRole('switch', { name: 'Bản tin gộp lúc 11:30 và 17:30' }));
+    await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ digest: false }));
+    await user.click(screen.getByRole('switch', { name: 'Báo mọi câu trả lời chat' }));
+    await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ turn_done: 'all' }));
+  });
+
+  it('shows the groups, rules, changes and seven days, and saves a level', async () => {
+    const user = setup();
+    inApp(<NotifySettings />, '/settings');
+    const job = await screen.findByRole('combobox', { name: 'Mức báo cho Kết quả việc' });
+    expect(job).toHaveValue('important');
+    expect(screen.getByText(/Eve chỉnh theo phản hồi · Đã bỏ 2 tin/)).toBeInTheDocument();
+    expect(screen.getByText('Loại tin "Bản tin 5" không báo nữa.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '7 ngày qua' })).toBeInTheDocument();
+    await user.selectOptions(job, 'urgent');
+    await waitFor(() => expect(calls('PUT /api/notify/policy/groups/job')[0]?.body).toEqual({ mode: 'urgent' }));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/notify/policy/undo')[0]?.body).toEqual({ id: 'abcdef123456' }));
+    expect(await screen.findByText('Chưa có luật riêng nào.')).toBeInTheDocument();
+  });
+
+  it('takes "Không cần báo" under a notice in the bell and offers Hoàn tác', async () => {
+    const user = setup();
+    inApp(<BellMenu unread={1} liveVersion={0} onChanged={() => undefined} current={false} />);
+    await user.click(await screen.findByRole('button', { name: /Thông báo, \d+ chưa đọc/ }));
+    const box = await screen.findByRole('dialog', { name: 'Thông báo' });
+    const group = await within(box).findByRole('group', { name: /Thông báo này có cần không\? Nhắc việc: Trả phí/ });
+    await user.click(within(group).getByRole('button', { name: 'Không cần báo' }));
+    await waitFor(() => expect(calls('POST /api/inbox/3/feedback')[0]?.body).toEqual({ value: 'not_needed' }));
+    expect(await within(group).findByText(/không báo nữa/)).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Không cần báo' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(group).getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/notify/policy/undo')).toHaveLength(1));
+    // "Đã lọc (1)" and the filter panel.
+    await user.click(within(box).getByRole('button', { name: 'Đã lọc (1)' }));
+    await waitFor(() => expect(calls('GET /api/inbox').some((c) => c.url.includes('view=filtered'))).toBe(true));
+    await user.click(within(box).getByRole('button', { name: 'Bộ lọc' }));
+    expect(await within(box).findByRole('region', { name: 'Bộ lọc thông báo' })).toBeInTheDocument();
   });
 });
 

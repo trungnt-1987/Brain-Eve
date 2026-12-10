@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Tự học (M9 PR8b, round 11): what Eve learned by itself and the changes it proposes.
 // H1: a summary line and three tabs; "Chờ duyệt" opens first while proposals wait.
-// Links: ?tab=review|memories|activity, ?proposal=<id> (from a notice, H8).
+// Links: ?tab=review|memories|lessons|activity, ?proposal=<id> (from a notice, H8).
 // M12 (owner, 02/12): the on/off switch sits on the summary line, after the state, with a green
 // dot while learning is on and a red one while it is off (it was "Tạm dừng tự học" in Hoạt động).
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -22,14 +22,16 @@ import {
 import { formatDateTime } from '../../ui/datetime';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { GovernancePanel } from '../improvement/GovernancePanel';
 import { ActivityTab } from './ActivityTab';
+import { LessonsTab } from './L2Panels';
 import './i18n';
 import './learning.css';
 import { MemoriesTab } from './MemoriesTab';
 import { isPending, ReviewTab } from './ReviewTab';
 
-type Tab = 'review' | 'memories' | 'activity';
-const TABS: Tab[] = ['review', 'memories', 'activity'];
+type Tab = 'review' | 'memories' | 'lessons' | 'activity' | 'improve';
+const TABS: Tab[] = ['review', 'memories', 'lessons', 'activity', 'improve'];
 
 function Summary({
   status,
@@ -211,7 +213,9 @@ export function LearningPage() {
         {tab === 'memories' && (
           <MemoriesTab memories={memories} setMemories={setMemories} undo={undo} initial={initialMemory} />
         )}
+        {tab === 'lessons' && <LessonsTab />}
         {tab === 'activity' && <ActivityTab status={status} onSettings={adopt} />}
+        {tab === 'improve' && <GovernancePanel />}
       </div>
       <UndoToasts undo={undo} />
     </section>

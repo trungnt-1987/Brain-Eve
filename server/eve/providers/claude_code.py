@@ -2,10 +2,11 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Claude Code provider (EVE-018) through ``claude-agent-sdk``.
 
-Security defaults for v0.0.0: every built-in tool (Bash, Read, Write, Edit, web...) is turned
-off, no settings or CLAUDE.md files are loaded from disk, one turn only, and the working folder
-is an empty sandbox under ``data/``. Tools come back in M3 through the MCP Hub, where risky
-calls wait for the owner's confirmation.
+Security defaults: every built-in tool (Bash, Read, Write, Edit, web...) stays off, no settings
+or CLAUDE.md files are loaded from disk, and the working folder is an empty sandbox under
+``data/``. Since v0.0.3 (B2) Eve's own tools reach Claude Code through an in-process MCP server
+("eve"): each call goes through the same MCP Hub as every other card (levels, secret guard,
+the owner's confirmation for ``full`` tools, audit), and only those tools are allowed.
 
 Credentials: a token from ``claude setup-token`` (one per account on the Models page). It is
 passed only in the child process environment, never on disk. Since EVE-100 Claude Code no
@@ -19,7 +20,10 @@ session is skipped until the CLI writes it again (a new sign-in), as in ma_nguon
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import threading
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
@@ -32,6 +36,11 @@ from eve.providers.base import (
     ProviderRequest,
     Role,
     TextDelta,
+    ToolCall,
+    ToolCallEvent,
+    ToolDoneEvent,
+    ToolRunner,
+    ToolSpec,
     Usage,
     UsageEvent,
 )
@@ -71,6 +80,40 @@ def session_lost(folder: Path) -> bool:
 def mark_session_lost(folder: Path) -> None:
     with _LOST_LOCK:
         _LOST[str(folder)] = _stamp(folder)
+
+
+#: Name of the in-process MCP server that carries Eve's tools; Claude sees ``mcp__eve__<tool>``.
+MCP_SERVER = "eve"
+
+
+def bridge_tools(
+    specs: list[ToolSpec] | tuple[ToolSpec, ...],
+    runner: ToolRunner,
+    emit: Callable[[ProviderEvent], None],
+    tool_cls: Any,
+) -> list[Any]:
+    """One SDK MCP tool per Eve tool. A call is shown, run through ``runner`` (the MCP Hub)
+    and its result handed back to Claude; nothing runs outside Eve's pipeline."""
+
+    def make(spec: ToolSpec) -> Any:
+        async def handler(args: dict[str, Any]) -> dict[str, Any]:
+            call = ToolCall(id=f"cc_{uuid.uuid4().hex[:12]}", name=spec.name, arguments=args or {})
+            emit(ToolCallEvent(call))
+            try:
+                text, status = await runner(call)
+            except Exception:  # the hub never raises for tool problems; be safe anyway
+                text, status = f"Tool {spec.name!r} failed unexpectedly.", "error"
+            emit(ToolDoneEvent(call, status, text))
+            return {"content": [{"type": "text", "text": text}], "is_error": status != "ok"}
+
+        return tool_cls(
+            name=spec.name,
+            description=spec.description,
+            input_schema=spec.parameters or {"type": "object", "properties": {}},
+            handler=handler,
+        )
+
+    return [make(spec) for spec in specs]
 
 
 #: ``AssistantMessage.error`` values of the agent SDK and the kind each one is.
@@ -114,12 +157,38 @@ def render_transcript(request: ProviderRequest) -> str:
     return "\n".join(lines)
 
 
+def _prompt(request: ProviderRequest) -> str | AsyncIterator[dict[str, Any]]:
+    """The prompt: plain text, or one streamed user message when the question carries
+    pictures (5D; Claude Code reads image blocks of a streamed message)."""
+    text = render_transcript(request)
+    last = request.messages[-1] if request.messages else None
+    if last is None or last.role is not Role.USER or not last.images:
+        return text
+    content: list[dict[str, Any]] = [
+        {"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data}}
+        for i in last.images
+    ]
+    content.append({"type": "text", "text": text})
+
+    async def one() -> AsyncIterator[dict[str, Any]]:
+        yield {
+            "type": "user",
+            "message": {"role": "user", "content": content},
+            "parent_tool_use_id": None,
+            "session_id": "default",
+        }
+
+    return one()
+
+
 class ClaudeCodeProvider(Provider):
     """Claude via the Claude Code runtime."""
 
     id = "claude_code"
     label = "Claude Code"
-    supports_tools = False  # built-in tools disabled until the MCP Hub (M3)
+    supports_tools = True  # Eve's tools only, through the in-process MCP server (v0.0.3 B2)
+    supports_images = True
+    runs_tools = True
     supports_effort = True
 
     def __init__(
@@ -172,6 +241,12 @@ class ClaudeCodeProvider(Provider):
             ) from exc
         return (self._query or query), ClaudeAgentOptions
 
+    @staticmethod
+    def _mcp_parts() -> tuple[Any, Any]:
+        from claude_agent_sdk import SdkMcpTool, create_sdk_mcp_server
+
+        return SdkMcpTool, create_sdk_mcp_server
+
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         ways = self._attempts()
         if not ways:
@@ -199,13 +274,30 @@ class ClaudeCodeProvider(Provider):
         effort = claude_effort(request.model, request.effort)
         if effort:
             extra["effort"] = effort  # passed to the CLI as --effort
+        queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        allowed: list[str] = []
+        if request.tools and request.tool_runner is not None:
+            tool_cls, make_server = self._mcp_parts()
+            sdk_tools = bridge_tools(
+                list(request.tools),
+                request.tool_runner,
+                lambda event: queue.put_nowait(("event", event)),
+                tool_cls,
+            )
+            extra["mcp_servers"] = {MCP_SERVER: make_server(MCP_SERVER, tools=sdk_tools)}
+            allowed = [f"mcp__{MCP_SERVER}__{t.name}" for t in request.tools]
+        # Only Eve's own MCP server: never MCP servers from a user config on the machine
+        # (security review 2A, L3). Older SDKs without the option load none anyway
+        # (setting_sources=[]).
+        if "strict_mcp_config" in getattr(options_cls, "__dataclass_fields__", {}):
+            extra["strict_mcp_config"] = True
         options = options_cls(
             model=request.model,
             system_prompt=request.system or "",
-            tools=[],
-            allowed_tools=[],
+            tools=[],  # Claude Code's own tools (Bash, files, web) stay off
+            allowed_tools=allowed,
             setting_sources=[],
-            max_turns=1,
+            max_turns=(request.max_tool_rounds + 1) if allowed else 1,
             include_partial_messages=True,
             cwd=str(self._workspace),
             env=env,
@@ -215,45 +307,76 @@ class ClaudeCodeProvider(Provider):
         fallback: list[str] = []
         usage: Usage | None = None
         stop = "end_turn"
-        messages = query(prompt=render_transcript(request), options=options)
-        while True:
+        messages = query(prompt=_prompt(request), options=options)
+
+        async def pump() -> None:
+            # SDK messages and tool events share one queue: a tool runs while the SDK waits
+            # for its result, so its events cannot come from the loop that reads messages.
             try:
-                message = await anext(messages)
-            except StopAsyncIteration:
-                break
-            except ProviderError:
-                raise
-            except Exception as exc:
-                # The CLI says why it stopped in words: a limit or a lost sign-in lets the
-                # next account or card take over (EVE-100).
-                raise _failure(str(exc)) from exc
-            kind = type(message).__name__
-            if kind == "StreamEvent":
-                event = getattr(message, "event", {}) or {}
-                delta = event.get("delta") or {}
-                if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
-                    streamed = True
-                    yield TextDelta(str(delta.get("text", "")))
-            elif kind == "AssistantMessage":
-                error = getattr(message, "error", None)
-                if error:
-                    raise _failure(str(error), _SDK_ERRORS.get(str(error), "other"))
-                for block in getattr(message, "content", []) or []:
-                    if type(block).__name__ == "TextBlock":
-                        fallback.append(str(getattr(block, "text", "")))
-            elif kind == "ResultMessage":
-                if getattr(message, "is_error", False):
-                    raise _failure(str(getattr(message, "result", "") or ""))
-                raw = getattr(message, "usage", None) or {}
-                usage = Usage(
-                    input_tokens=int(raw.get("input_tokens") or 0)
-                    + int(raw.get("cache_read_input_tokens") or 0)
-                    + int(raw.get("cache_creation_input_tokens") or 0),
-                    output_tokens=int(raw.get("output_tokens") or 0),
-                )
-                stop = str(getattr(message, "stop_reason", None) or "end_turn")
+                async for item in messages:
+                    await queue.put(("message", item))
+            except BaseException as exc:
+                await queue.put(("error", exc))
+            else:
+                await queue.put(("end", None))
+
+        reader = asyncio.ensure_future(pump())
+        try:
+            while True:
+                tag, message = await queue.get()
+                if tag == "end":
+                    break
+                if tag == "error":
+                    if isinstance(message, ProviderError):
+                        raise message
+                    # The CLI says why it stopped in words: a limit or a lost sign-in lets the
+                    # next account or card take over (EVE-100).
+                    raise _failure(str(message)) from message
+                if tag == "event":
+                    yield message
+                    continue
+                async for out in self._handle(message, fallback):
+                    if isinstance(out, TextDelta):
+                        streamed = True
+                    yield out
+                kind = type(message).__name__
+                if kind == "ResultMessage":
+                    raw = getattr(message, "usage", None) or {}
+                    usage = Usage(
+                        input_tokens=int(raw.get("input_tokens") or 0)
+                        + int(raw.get("cache_read_input_tokens") or 0)
+                        + int(raw.get("cache_creation_input_tokens") or 0),
+                        output_tokens=int(raw.get("output_tokens") or 0),
+                    )
+                    stop = str(getattr(message, "stop_reason", None) or "end_turn")
+        finally:
+            if not reader.done():
+                reader.cancel()
+            with contextlib.suppress(BaseException):
+                await reader
         if not streamed and fallback:
             yield TextDelta("".join(fallback))
         if usage:
             yield UsageEvent(usage)
         yield Done(stop_reason=stop, usage=usage or Usage(), model=str(request.model))
+
+    @staticmethod
+    async def _handle(message: Any, fallback: list[str]) -> AsyncGenerator[ProviderEvent, None]:
+        """Events of one SDK message (text pieces); errors raise :class:`ProviderError`."""
+        kind = type(message).__name__
+        if kind == "StreamEvent":
+            event = getattr(message, "event", {}) or {}
+            delta = event.get("delta") or {}
+            if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                yield TextDelta(str(delta.get("text", "")))
+        elif kind == "AssistantMessage":
+            error = getattr(message, "error", None)
+            if error:
+                raise _failure(str(error), _SDK_ERRORS.get(str(error), "other"))
+            for block in getattr(message, "content", []) or []:
+                if type(block).__name__ == "TextBlock":
+                    fallback.append(str(getattr(block, "text", "")))
+        elif kind == "ResultMessage" and getattr(message, "is_error", False):
+            if getattr(message, "subtype", "") == "error_max_turns":
+                return  # out of tool rounds: the answer so far stands, as on other cards
+            raise _failure(str(getattr(message, "result", "") or ""))

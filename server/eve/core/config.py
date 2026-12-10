@@ -198,6 +198,35 @@ class Settings(BaseSettings):
     #: (``client_version``, required by OpenAI; newer models are only listed for newer
     #: versions). Raise it when OpenAI's Codex moves on (M12, as Codex CLI 0.173.0 does).
     chatgpt_client_version: str = Field(default="0.173.0", pattern=r"^\d{1,3}\.\d{1,4}\.\d{1,4}$")
+    # Codex (v0.0.3 Đợt 5, 5C): the ChatGPT card answers the owner through OpenAI's own Codex
+    # runtime, pinned in the server image; Eve's tools reach it only through Eve's MCP Hub.
+    #: The Codex program. Missing: the card answers in text only, as before.
+    codex_bin: Path = Path("/usr/local/bin/codex")
+    #: ``on``: owner chats, assistants, teams and scheduled work go through Codex when the
+    #: program is there; ``off``: never (text only).
+    codex_mode: str = Field(default="on", pattern=r"^(on|off)$")
+    #: ``auto``: WebSocket like Codex, HTTPS for 3 days after it broke here; ``http``; ``ws``.
+    codex_transport: str = Field(default="auto", pattern=r"^(auto|http|ws)$")
+    #: A Codex process left idle this long is stopped (it is kept warm for the next turn).
+    codex_idle_seconds: int = Field(default=300, ge=0, le=3600)
+    #: Most memory warm Codex processes may hold together (MB); also at most 25% of free RAM.
+    codex_pool_mb: int = Field(default=1200, ge=0, le=16384)
+    # Voice (v0.0.3 Đợt 5, 5E). Piper reads answers aloud inside the server, no account.
+    #: The Piper program. Missing: Piper is not offered in Cài đặt > Giọng nói.
+    piper_bin: Path = Path("/opt/piper/bin/piper")
+    #: Folder of Piper voices (``<name>.onnx`` with its ``<name>.onnx.json``).
+    piper_voices_dir: Path = Path("/opt/piper/voices")
+    #: Speech-to-text and read-aloud calls per minute for the account.
+    voice_per_minute: int = Field(default=20, ge=1, le=600)
+    #: Models used to turn a recording into words (OpenAI and Groq keys).
+    voice_openai_model: str = Field(default="gpt-4o-mini-transcribe", max_length=100)
+    voice_groq_model: str = Field(default="whisper-large-v3-turbo", max_length=100)
+    # Pictures of the chats (v0.0.3 Đợt 5, 5D; bảng giữ/bỏ 5D, D1 = like ma_nguon-mau): the
+    # vault's attachments/YYYY-MM/ is cleaned like a cache. 0 turns a rule off.
+    #: Pictures older than this many days are removed.
+    media_max_age_days: int = Field(default=30, ge=0, le=3650)
+    #: When the pictures of one Brain pass this size (MB), the oldest are removed.
+    media_max_mb: int = Field(default=300, ge=0, le=1_000_000)
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"
@@ -244,11 +273,11 @@ class Settings(BaseSettings):
 
     # MCP Hub, plugins and tools (EVE-025..030)
     chat_tools_enabled: bool = Field(
-        default=False,
+        default=True,
         description=(
-            "Let the model call tools during a chat (MCP, plugins, web, files, project memory). "
-            "Off by default since 26/11/2026 (owner's call): answers use the Second Brain "
-            "context only. The Tools screen still manages tools for later."
+            "Let the model call tools during a chat (MCP, plugins, web, files, Second Brain). "
+            "On by default again since v0.0.3 (B1, owner's call 05/12/2026); false switches "
+            "every chat, Cộng sự and background job to no tools."
         ),
     )
     tools_default_mode: str = Field(
@@ -258,7 +287,8 @@ class Settings(BaseSettings):
     )
     tool_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
     tool_confirm_timeout_seconds: float = Field(default=120.0, ge=10, le=900)
-    tool_grant_max_minutes: int = Field(default=15, ge=0, le=60)
+    #: 0 since v0.0.3 (B1): every ``full`` call asks, no "allow for N minutes" offer.
+    tool_grant_max_minutes: int = Field(default=0, ge=0, le=60)
     tool_max_rounds: int = Field(default=8, ge=1, le=32)
     tool_result_max_chars: int = Field(default=8000, ge=1000, le=200_000)
     tool_result_ttl_hours: int = Field(default=24, ge=1, le=24 * 7)
@@ -317,6 +347,25 @@ class Settings(BaseSettings):
         description="Sidecar control URL on the private Docker network.",
     )
     messenger_graph_version: str = Field(default="v23.0", pattern=r"^v\d{1,2}\.\d$")
+    sandbox_socket: Path = Field(
+        default=Path("/run/eve-sandbox/agent.sock"),
+        description=(
+            "Unix socket of the shared eve-sandbox container (v0.0.3 2F, V5): runs skill "
+            "scripts, audit checks and Team acceptance commands with no network."
+        ),
+    )
+    audit_max_upload_mb: int = Field(
+        default=95,
+        ge=1,
+        le=100,
+        description=(
+            "Largest .zip of code uploaded for the security-audit skill (2F). Kept under 100 MB "
+            "so it passes a Cloudflare Tunnel; nginx allows 101 MB on that route."
+        ),
+    )
+    sandbox_timeout_s: int = Field(
+        default=300, ge=5, le=3600, description="Longest a sandbox command may run."
+    )
 
     @field_validator("public_url")
     @classmethod
@@ -362,12 +411,30 @@ class Settings(BaseSettings):
         description="Provider for extraction. Unset = the conversation's own provider, so chat "
         "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
     )
-    learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
-    learning_min_user_messages: int = Field(default=2, ge=1, le=100)
+    #: Quiet time before a batch: 15 minutes as in ma_nguon-mau (v0.0.3 Đợt 5, H20 (c)).
+    learning_idle_minutes: int = Field(default=15, ge=1, le=1440)
+    #: Owner messages a chat needs before a batch; the yield rule moves it between 1 and 4
+    #: (H20 (d)). Greetings, "ok" and "cảm ơn" do not count.
+    learning_min_user_messages: int = Field(default=1, ge=1, le=100)
     learning_min_confidence: float = Field(default=0.7, ge=0.0, le=1.0)
     learning_max_per_run: int = Field(default=5, ge=1, le=20)
     learning_sweep_seconds: int = Field(default=60, ge=10, le=3600)
-    learning_transcript_chars: int = Field(default=24000, ge=2000, le=200000)
+    #: Characters one batch reads (~48,000 as in ma_nguon-mau, H20 (e)); the rest is read by
+    #: the next batch.
+    learning_transcript_chars: int = Field(default=48000, ge=2000, le=200000)
+    #: Characters kept of one message in a batch (H21); longer messages are cut.
+    learning_message_chars: int = Field(default=3000, ge=500, le=20000)
+    #: Seconds between two automatic batches (H20 (f)).
+    learning_min_interval_seconds: int = Field(default=90, ge=0, le=3600)
+    #: Cap of the memory index read every chat turn (v0.0.3 Đợt 5, H14, as in ma_nguon-mau).
+    memory_index_max: int = Field(default=20000, ge=2000, le=200000)
+    #: GitHub repository the "report" of eve_improve opens a prefilled issue on (v0.0.3 Đợt 5,
+    #: H19). Empty = no report link.
+    report_repo: str = Field(
+        default="trungnt-1987/Brain-Eve",
+        max_length=140,
+        pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+    )
 
     # Background work (EVE-037..040)
     timezone: str = Field(default="Asia/Ho_Chi_Minh", description="Default zone for reminders.")
@@ -390,6 +457,15 @@ class Settings(BaseSettings):
     push_show_body: bool = Field(
         default=False, description="Put item text in notifications (visible on lock screens)."
     )
+    long_turn_notify_s: int = Field(
+        default=180,
+        ge=0,
+        le=86400,
+        description=(
+            "A chat answer that took at least this many seconds also goes to the bell and the "
+            "phone (2E table N4, ma_nguon-mau turn_done_notice). 0 = never."
+        ),
+    )
     webhook_max_body_bytes: int = Field(default=64 * 1024, ge=1024, le=1024 * 1024)
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
@@ -397,6 +473,14 @@ class Settings(BaseSettings):
     # -- projects (EVE-095) --
     project_max_file_mb: int = Field(
         default=20, ge=1, le=100, description="Largest file the owner may add to a project."
+    )
+
+    # -- Tệp tin page (v0.0.3 C6) --
+    files_max_upload_mb: int = Field(
+        default=100,
+        ge=1,
+        le=500,
+        description="Largest file the owner may upload on the Tệp tin page.",
     )
 
     # Second Brain and backup (M4)
@@ -430,6 +514,13 @@ class Settings(BaseSettings):
         default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
     )
     rclone_bin: str = "rclone"
+    # One-click cloud backup (v0.0.3 A5): the Google Cloud and Microsoft Entra apps of Eve. A
+    # device-flow app cannot keep a secret, so these ship with Eve (Google calls its value a
+    # "client secret" but treats it as public for this kind of app). Empty: the button says the
+    # server has no app for that cloud yet.
+    cloud_google_client_id: str = Field(default="", max_length=200)
+    cloud_google_client_secret: str = Field(default="", max_length=200)
+    cloud_microsoft_client_id: str = Field(default="", max_length=200)
 
     # Hệ thống > Cập nhật (M9 PR11a, ADR 0013): folders shared with the updater on the host.
     updater_state_dir: Path | None = Field(

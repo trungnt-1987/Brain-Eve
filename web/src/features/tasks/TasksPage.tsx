@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router';
 
 import { EveTab } from './EveTab';
 import { MyTasks } from './MyTasks';
+import { usePhone } from './phone';
 import { UndoToasts, useUndo } from './UndoToasts';
 
 export type TaskTab = 'mine' | 'eve';
@@ -27,11 +28,15 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
   const [params, setParams] = useSearchParams();
   const tab: TaskTab = params.get(tabKey) === 'eve' ? 'eve' : 'mine';
   const undo = useUndo();
+  // On a phone, the page of all tasks shows its lists first (04/12); a project's panel stays as it is.
+  const phone = usePhone() && !compact;
 
   function show(next: TaskTab, card?: string) {
     const p = new URLSearchParams(params);
     if (next === 'mine') p.delete(tabKey);
     else p.set(tabKey, next);
+    p.delete('list');
+    p.delete('filter');
     if (card) p.set('card', card);
     else p.delete('card');
     setParams(p);
@@ -40,7 +45,7 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
   const id = (name: TaskTab) => `tk-tab-${projectId ? 'p-' : ''}${name}`;
 
   return (
-    <div className={compact ? 'tk-page tk-compact' : 'tk-page'}>
+    <div className={compact ? 'tk-page tk-compact' : phone ? 'tk-page tk-phone' : 'tk-page'}>
       <div className="tabs" role="tablist" aria-label={t('tasks.page.tabsLabel')}>
         {TABS.map((name) => (
           <button
@@ -59,9 +64,9 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
       </div>
       <div id="tk-tabpanel" role="tabpanel" aria-labelledby={id(tab)}>
         {tab === 'mine' ? (
-          <MyTasks projectId={projectId} undo={undo} compact={compact} onShowEve={() => show('eve')} />
+          <MyTasks projectId={projectId} undo={undo} compact={compact} phone={phone} onShowEve={() => show('eve')} />
         ) : (
-          <EveTab projectId={projectId} undo={undo} onOpenCard={(card) => show('mine', card)} />
+          <EveTab projectId={projectId} undo={undo} phone={phone} onOpenCard={(card) => show('mine', card)} />
         )}
       </div>
       <UndoToasts undo={undo} />

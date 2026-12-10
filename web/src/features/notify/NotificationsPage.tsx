@@ -23,11 +23,12 @@ import {
   listNotices,
   MAX_QUERY,
   PAGE_SIZE,
-  sourcePath,
+  openTarget,
   type View,
   VIEWS,
 } from './api';
 import './i18n';
+import { FeedbackButtons } from './filter';
 import { CategoryIcon, categoryLabel, type DayGroup, dayGroup } from './kinds';
 import './notify.css';
 
@@ -176,14 +177,10 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
     });
   }
 
-  function open(item: InboxItem) {
-    if (hasSource(item)) {
-      if (!item.read) void act(() => patchInbox(item.id, { read: true }), false);
-      navigate(sourcePath(item));
-      return;
-    }
-    toggle(item.id);
-    if (!item.read) void act(() => patchInbox(item.id, { read: true }));
+  async function open(item: InboxItem) {
+    if (!item.read) void act(() => patchInbox(item.id, { read: true }), false);
+    // A notice with no screen of its own opens in the Eve Core chat (2E table N1).
+    navigate(await openTarget(item));
   }
 
   function remove(item: InboxItem) {
@@ -300,8 +297,8 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                       <button
                         type="button"
                         className="nt-title"
-                        aria-expanded={hasSource(item) ? undefined : isOpen}
-                        onClick={() => open(item)}
+                        title={hasSource(item) ? undefined : t('notify.page.askCore')}
+                        onClick={() => void open(item)}
                       >
                         {item.title}
                       </button>
@@ -313,6 +310,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                     </div>
                     <p className="nt-meta">
                       <span>{categoryLabel(item.category, t)}</span>
+                      {item.filtered && <span className="nt-why">{t(`notify.filter.why.${item.filtered}`)}</span>}
                       <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
                         {group === 'earlier' ? formatDateTime(item.created_at) : formatTime(item.created_at)}
                       </time>
@@ -324,6 +322,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                         {isOpen ? t('notify.page.less') : t('notify.page.more')}
                       </button>
                     )}
+                    <FeedbackButtons item={item} />
                   </div>
                   <div className="nt-actions">
                     <button

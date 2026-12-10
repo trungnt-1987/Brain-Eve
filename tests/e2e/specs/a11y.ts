@@ -20,6 +20,7 @@ export const SCREENS: { path: string; heading: string }[] = [
   { path: '/notifications', heading: 'Notifications' },
   { path: '/settings/display', heading: 'Settings' },
   { path: '/settings/notify', heading: 'Settings' },
+  { path: '/settings/voice', heading: 'Settings' },
   { path: '/settings/account', heading: 'Settings' },
   { path: '/settings/shortcuts', heading: 'Settings' },
   { path: '/settings/about', heading: 'Settings' },

@@ -18,13 +18,16 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
 from eve.brain.store import InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.core.notify import Category
-from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View
+from eve.core.notify_policy import Group as NoticeGroup
+from eve.core.notify_policy import Mode as NoticeMode
+from eve.core.notify_policy import describe
+from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View, cite_text
 from eve.jobs.kanban import (
     MAX_CARDS_PER_COLUMN,
     MAX_LINKS,
@@ -84,6 +87,10 @@ class JobCreate(BaseModel):
     payload: str = Field(min_length=1, max_length=4000)
     provider: str | None = Field(default=None, max_length=32)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    #: "Tự làm rồi báo": Chỉ đọc / Được ghi / Toàn quyền, and "Nhớ kết quả lần trước". A new
+    #: one is "Toàn quyền" as in ma_nguon-mau (2C keep/remove table K2, 05/12).
+    tool_mode: Literal["readonly", "safe", "full"] = "full"
+    remember_last: bool = False
 
 
 class JobPatch(BaseModel):
@@ -95,6 +102,8 @@ class JobPatch(BaseModel):
     provider: str | None = Field(default=None, max_length=32)
     enabled: bool | None = None
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    tool_mode: Literal["readonly", "safe", "full"] | None = None
+    remember_last: bool | None = None
 
 
 class JobOut(BaseModel):
@@ -121,6 +130,9 @@ class JobOut(BaseModel):
     card_id: str | None = None
     skip_until: datetime | None = None
     running: bool = False
+    tool_mode: str = "readonly"
+    remember_last: bool = False
+    next_runs: list[datetime] = []
 
     @classmethod
     def of(cls, view: JobView) -> JobOut:
@@ -257,6 +269,8 @@ def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
         provider=body.provider,
         actor=session.username,
         project_id=body.project_id,
+        tool_mode=body.tool_mode,
+        remember_last=body.remember_last,
     )
     return JobOut.of(view)
 
@@ -283,6 +297,8 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
         provider=body.provider,
         enabled=body.enabled,
         actor=session.username,
+        tool_mode=body.tool_mode,
+        remember_last=body.remember_last,
         **extra,
     )
     return JobOut.of(view)
@@ -671,6 +687,12 @@ class InboxOut(BaseModel):
     read: bool
     archived: bool
     created_at: datetime
+    #: The filter's group and priority, why it did not ring (None: it rang) and the owner's
+    #: feedback (2E).
+    group: str = "other"
+    priority: str = "important"
+    filtered: str | None = None
+    feedback: str | None = None
 
     @classmethod
     def of(cls, view: InboxView) -> InboxOut:
@@ -756,6 +778,165 @@ def delete_inbox(item_id: int, state: StateDep, _: SessionDep) -> Response:
     """Delete an item."""
     state.jobs.inbox.delete(item_id)
     return Response(status_code=204)
+
+
+# -- notification filter (v0.0.3 Đợt 2, 2E) ------------------------------------------------------
+
+
+class FeedbackIn(BaseModel):
+    """ "Nên báo" (``needed``) or "Không cần báo" (``not_needed``); None takes it back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Literal["needed", "not_needed"] | None
+
+
+class PolicyOut(BaseModel):
+    """The filter as the bell's "Bộ lọc" and Settings > Thông báo show it."""
+
+    groups: list[dict[str, Any]]
+    rules: list[dict[str, Any]]
+    changes: list[dict[str, Any]]
+    stats: list[dict[str, Any]]
+    push_today: int
+
+
+class FeedbackOut(BaseModel):
+    item: InboxOut
+    #: What Eve changed because of it, each with a sentence and an id for "Hoàn tác".
+    changes: list[dict[str, Any]]
+
+
+class ModeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: NoticeMode
+
+
+class RuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    group: NoticeGroup
+    sig: str = Field(min_length=1, max_length=100)
+    rule: Literal["mute", "always"] | None
+    label: str = Field(default="", max_length=120)
+
+
+class UndoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[0-9a-f]{12}$")
+
+
+def _policy_out(state: Any) -> PolicyOut:
+    policy = state.core.notify_policy
+    status = policy.status()
+    for change in status["changes"]:
+        change["text"] = describe(change)
+    stats = policy.stats()
+    return PolicyOut(**status, stats=stats, push_today=stats[-1]["push"] if stats else 0)
+
+
+def _audit_policy(state: Any, actor: str, change: dict[str, Any] | None, action: str) -> None:
+    if change is None:
+        return
+    state.core.audit.record(
+        "notify.policy",
+        "success",
+        actor=actor,
+        target=str(change.get("target") or "")[:100],
+        details={"action": action, "kind": change.get("kind"), "to": change.get("to")},
+    )
+
+
+@router.post("/api/inbox/{item_id}/feedback")
+def inbox_feedback(
+    item_id: int, body: FeedbackIn, state: StateDep, session: SessionDep
+) -> FeedbackOut:
+    """ "Nên báo" / "Không cần báo" under a notice (N11). The filter learns from it: the kind
+    is muted or made to always ring, and a group the owner keeps rating moves one notch; every
+    change can be undone in "Bộ lọc"."""
+    item = state.jobs.inbox.get(item_id)
+    if body.value is None or body.value == item.feedback:
+        return FeedbackOut(
+            item=InboxOut.of(state.jobs.inbox.set_feedback(item_id, None)), changes=[]
+        )
+    changes = state.core.notify_policy.react(
+        item.group,
+        item.title,
+        priority=item.priority,
+        filtered=item.filtered is not None,
+        axis=body.value,
+    )
+    for change in changes:
+        if change.get("set_by") == "owner":
+            _audit_policy(state, session.username, change, "feedback")
+        change["text"] = describe(change)
+    view = state.jobs.inbox.set_feedback(item_id, body.value)
+    return FeedbackOut(item=InboxOut.of(view), changes=changes)
+
+
+class CiteOut(BaseModel):
+    conversation_id: str
+    path: str
+
+
+@router.post("/api/inbox/{item_id}/ask-core")
+def inbox_ask_core(item_id: int, state: StateDep, session: SessionDep) -> CiteOut:
+    """A notice with no screen of its own opens in the Eve Core chat (2E table N1, as
+    ma_nguon-mau): it is copied there once with its group, Brain and time, so the owner can
+    ask about it at once. The notice itself never changes."""
+    item = state.jobs.inbox.get(item_id)
+    try:
+        brain = state.core.registry.get(state.brain_id).label
+    except EveError:
+        brain = ""
+    zone = state.core.auth.owner_timezone() or state.settings.timezone
+    conv_id = state.chat.cite_in_core(
+        session.user_id,
+        f"inbox:{item.id}",
+        cite_text(item, brain=brain, zone=zone),
+        untrusted=item.untrusted,
+    )
+    if not item.read:
+        state.jobs.inbox.mark(item.id, read=True)
+    return CiteOut(conversation_id=conv_id, path=f"/partners?p=core&c={conv_id}")
+
+
+@router.get("/api/notify/policy")
+def notify_policy(state: StateDep, _: SessionDep) -> PolicyOut:
+    """Each group's mode, the per-kind rules, recent changes and the last seven days."""
+    return _policy_out(state)
+
+
+@router.put("/api/notify/policy/groups/{group}")
+def notify_set_mode(
+    group: NoticeGroup, body: ModeIn, state: StateDep, session: SessionDep
+) -> PolicyOut:
+    """The owner sets a group's mode (Tất cả, Đáng chú ý trở lên, Chỉ tin khẩn, Tắt)."""
+    change = state.core.notify_policy.set_mode(group, body.mode, set_by="owner", reason="")
+    _audit_policy(state, session.username, change, "mode")
+    return _policy_out(state)
+
+
+@router.post("/api/notify/policy/rules")
+def notify_set_rule(body: RuleIn, state: StateDep, session: SessionDep) -> PolicyOut:
+    """The owner sets or removes the rule of one kind."""
+    change = state.core.notify_policy.set_rule(
+        body.group, body.sig, body.rule, set_by="owner", label=body.label, reason=""
+    )
+    _audit_policy(state, session.username, change, "rule")
+    return _policy_out(state)
+
+
+@router.post("/api/notify/policy/undo")
+def notify_undo(body: UndoIn, state: StateDep, session: SessionDep) -> PolicyOut:
+    """ "Hoàn tác" one change. A change something later overtook is refused."""
+    change = state.core.notify_policy.undo(body.id)
+    if change is None:
+        raise ConflictError("this change was undone already or something changed after it")
+    _audit_policy(state, session.username, change, "undo")
+    return _policy_out(state)
 
 
 def _sse(event: str, data: object) -> str:
@@ -898,6 +1079,49 @@ async def push_test(state: StateDep, _: SessionDep) -> Count:
     """Send a test notification to every registered browser."""
     sent = await state.jobs.push.send_all(PushMessage("Eve: thử thông báo", tag="eve-test"))
     return Count(count=sent)
+
+
+class PresenceIn(BaseModel):
+    """One open page: which chat it shows and whether the owner is in front of it (N4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tab: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    conversation: str | None = Field(default=None, max_length=64, pattern=r"^[0-9a-f]*$")
+    active: bool
+
+
+@router.post("/api/push/presence", status_code=204)
+def push_presence(body: PresenceIn, state: StateDep, _: BackgroundSessionDep) -> Response:
+    """A page reports the chat it shows, so an answer in it does not buzz any device (2E table
+    N4). Never counts as the owner being active."""
+    state.core.presence.report(body.tab, body.conversation, body.active)
+    return Response(status_code=204)
+
+
+class EngageIn(BaseModel):
+    """The owner tapped (``open``) or swiped away (``close``) one push (N2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nid: str = Field(pattern=r"^[0-9a-f]{32}$")
+    ev: Literal["open", "close"]
+
+
+@router.post("/api/push/engage", status_code=204)
+def push_engage(body: EngageIn, request: Request, state: StateDep) -> Response:
+    """Sent by the service worker, which has the session cookie but not the page's CSRF token:
+    the push's own 128-bit id is what proves it came from that push, and the only effect is one
+    data point for learning (2E table N2, as ma_nguon-mau). A signed-out browser is refused."""
+    state.auth.validate(
+        request.cookies.get(cookie_name(state.settings.secure_cookies)),
+        allow_locked=True,
+        touch=False,
+    )
+    row = state.core.notify_policy.engage(body.nid, body.ev)
+    if row is not None and body.ev == "close":
+        state.core.learn_from_pushes()
+    return Response(status_code=204)
 
 
 # -- webhooks (management) -------------------------------------------------------------------

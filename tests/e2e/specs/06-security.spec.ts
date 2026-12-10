@@ -138,9 +138,10 @@ test('wrong logins get one generic error without internal detail', async ({
   for (let i = 0; i < 3; i++) {
     await page.getByLabel('Username').fill('nobody_here');
     await page.getByLabel('Password').fill('Wrong-password-123');
-    await page.getByLabel(/Two-factor code/).fill('000000');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
+    // A wrong password never reaches the two-factor step (v0.0.3 Đợt 5, 5B).
+    await expect(page.getByLabel(/Two-factor code/)).toHaveCount(0);
   }
   await expect(page.getByRole('alert')).not.toContainText('Traceback');
   await ctx.close();

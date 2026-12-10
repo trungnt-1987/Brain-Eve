@@ -13,6 +13,12 @@ network. It is the only part that talks to Zalo; Eve never holds the Zalo cookie
   Each account has a nickname the owner chooses and its own encrypted login in the sidecar.
   One of them is the *chat* account, the one this channel talks through; every logged-in
   account serves Eve's Zalo tools (:mod:`eve.tools.zalo`).
+* Zalo cá nhân đầy đủ (v0.0.3 Đợt 3, 3D, like ma_nguon-mau's javis-zalo 1.12.0): the sidecar
+  keeps every kind of entry (photos, files, voice, stickers, links, own messages, reactions,
+  recalls, group joins and join requests), searches its 30-day history, reads labels and join
+  requests, sends files, reactions and quoted replies, downloads media, and sends
+  ``{"type": "feed", "account": ..., "kinds": [...], "cursor": ...}`` when an account has new
+  entries: a wake-up with no content, for the chatbot inbox (3A/3B) to read through the API.
 
 Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` and
 ``X-Eve-Signature: v1=HMAC(secret, "<ts>." + body)``) with secret
@@ -29,13 +35,15 @@ text is read; login data is stored encrypted.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
 
 import httpx
@@ -52,6 +60,8 @@ from eve.channels.base import (
 from eve.core.db import utcnow
 from eve.core.errors import EveError
 
+logger = logging.getLogger(__name__)
+
 TOLERANCE_SECONDS = 300
 STATES = frozenset({"logged_out", "qr", "scanned", "logged_in", "unknown"})
 _QR = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]{16,200000}$")
@@ -60,6 +70,103 @@ ACCOUNT_ID = re.compile(r"^[a-f0-9]{12}$")
 ACCOUNT_STATES = STATES | {"error"}
 _THREAD_ID = re.compile(r"^[0-9]{1,40}$")
 _ISO = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z$")
+_MSG_ID = re.compile(r"^[0-9]{1,40}$")
+_KIND = re.compile(r"^[a-z][a-z_.]{0,29}$")
+_HTTPS = re.compile(r"^https://[^\s]{1,1990}$")
+#: Media and file transfers carry up to 25 MB (base64 in the signed body).
+TRANSFER_TIMEOUT = 120.0
+FILE_MAX_BYTES = 25 * 1024 * 1024
+
+
+def _text(value: object, limit: int) -> str:
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def _opt_id(value: object) -> str | None:
+    text = str(value) if isinstance(value, (str, int)) else ""
+    return text if _MSG_ID.match(text) else None
+
+
+def entry_view(item: object) -> dict[str, Any] | None:
+    """One sidecar entry, checked field by field (the sidecar is trusted less than Eve: its
+    content comes from other people). Media addresses are not passed on: zalo_media fetches
+    them through the sidecar by message id."""
+    if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+        return None
+    if not _THREAD_ID.match(str(item.get("thread_id", ""))):
+        return None
+    kind = str(item.get("kind") or "text")
+    out: dict[str, Any] = {
+        "seq": item["seq"] if isinstance(item.get("seq"), int) else None,
+        "thread_id": str(item["thread_id"]),
+        "type": "group" if item.get("thread_type") == "group" else "user",
+        "kind": kind if _KIND.match(kind) else "other",
+        "msg_id": _opt_id(item.get("msg_id")),
+        "sender_id": _opt_id(item.get("sender_id")) or "",
+        "sender_name": _text(item.get("sender_name"), 100),
+        "text": item["text"][:4000],
+        "at": _stamp(item.get("at")),
+    }
+    if item.get("from_self") is True:
+        out["from_self"] = True
+    for flag in ("replayed", "recovered"):
+        if item.get(flag) is True:
+            out[flag] = True
+    if item.get("group_name"):
+        out["group_name"] = _text(item.get("group_name"), 100)
+    attachment = item.get("attachment")
+    if isinstance(attachment, dict):
+        size = attachment.get("size")
+        out["attachment"] = {
+            "name": _text(attachment.get("name"), 200) or None,
+            "title": _text(attachment.get("title"), 300) or None,
+            "ext": _text(attachment.get("ext"), 10) or None,
+            "size": size if isinstance(size, int) and size > 0 else None,
+            "downloadable": isinstance(attachment.get("url"), str)
+            and bool(_HTTPS.match(attachment["url"])),
+        }
+    reply = item.get("reply_to")
+    if isinstance(reply, dict):
+        out["reply_to"] = {
+            "msg_id": _opt_id(reply.get("msg_id")),
+            "sender_id": _opt_id(reply.get("sender_id")),
+            "sender_name": _text(reply.get("sender_name"), 100) or None,
+            "text": _text(reply.get("text"), 500) or None,
+        }
+    mentions = item.get("mentions")
+    if isinstance(mentions, list):
+        out["mentions"] = [m for m in (_opt_id(x) for x in mentions[:50]) if m]
+    reaction = item.get("reaction")
+    if isinstance(reaction, dict):
+        out["reaction"] = {
+            "name": _text(reaction.get("name"), 30) or None,
+            "removed": reaction.get("removed") is True,
+        }
+    target = item.get("target")
+    if isinstance(target, dict):
+        out["target_msg_id"] = _opt_id(target.get("msg_id"))
+    actor = _opt_id(item.get("actor_id"))
+    if actor:
+        out["added_by"] = actor
+    return out
+
+
+def sync_view(raw: object) -> dict[str, Any] | None:
+    """Coverage of a read: whether a message from the period could be missing."""
+    if not isinstance(raw, dict):
+        return None
+    gaps = raw.get("gaps")
+    return {
+        "complete": raw.get("complete") is True,
+        "connected": raw.get("connected") is True,
+        "tracking_since": _stamp(raw.get("tracking_since")),
+        "gaps": [
+            {"from": _stamp(g.get("from")), "to": _stamp(g.get("to"))}
+            for g in (gaps if isinstance(gaps, list) else [])[:5]
+            if isinstance(g, dict)
+        ],
+    }
+
 
 DISABLED = (
     "Zalo personal is off: deploy the zalo-personal sidecar and set "
@@ -135,6 +242,55 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self.unavailable_reason = "" if self.available else DISABLED
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
+        self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
+        self._feeds: dict[str, dict[str, Any]] = {}
+        self._removed_listeners: list[Callable[[str], None]] = []
+
+    def on_account_removed(self, listener: Callable[[str], None]) -> None:
+        """Call ``listener`` with the account id after an account is removed."""
+        self._removed_listeners.append(listener)
+
+    # -- live feed (3D) -----------------------------------------------------------------------
+
+    def on_feed(self, listener: Callable[[dict[str, Any]], None]) -> None:
+        """Call ``listener`` with ``{account, kinds, cursor, connected, at}`` when an account has
+        new entries (the chatbot inbox, 3A/3B). Listeners must not block."""
+        self._feed_listeners.append(listener)
+
+    def feed_state(self) -> dict[str, dict[str, Any]]:
+        """The latest wake-up per account."""
+        return {key: dict(value) for key, value in self._feeds.items()}
+
+    def _feeds_in(self, data: Mapping[str, Any]) -> None:
+        """One wake-up event lists the accounts with new entries (at most every 5 seconds)."""
+        items = data.get("accounts")
+        for item in (items if isinstance(items, list) else [])[:50]:
+            if isinstance(item, dict):
+                self._feed(item)
+
+    def _feed(self, data: Mapping[str, Any]) -> None:
+        account = str(data.get("account", ""))
+        cursor = data.get("cursor")
+        kinds = data.get("kinds")
+        if not ACCOUNT_ID.match(account) or not isinstance(cursor, int):
+            return
+        wake = {
+            "account": account,
+            "kinds": [
+                k
+                for k in (kinds if isinstance(kinds, list) else [])[:20]
+                if isinstance(k, str) and _KIND.match(k)
+            ],
+            "cursor": cursor,
+            "connected": data.get("connected") is True,
+            "at": utcnow().isoformat(),
+        }
+        self._feeds[account] = wake
+        for listener in list(self._feed_listeners):
+            try:
+                listener(dict(wake))
+            except Exception:  # one listener must not stop the webhook
+                logger.warning("zalo feed listener failed", exc_info=True)
 
     # -- inbound ----------------------------------------------------------------------------
 
@@ -156,6 +312,9 @@ class ZaloPersonalAdapter(ChannelAdapter):
             return []  # "op" marks Eve's own commands to the sidecar: never accept them back
         if data.get("type") == "status":
             self._update_session(data)
+            return []
+        if data.get("type") == "feed":
+            self._feeds_in(data)
             return []
         if data.get("type") != "message":
             return []
@@ -211,14 +370,16 @@ class ZaloPersonalAdapter(ChannelAdapter):
             action=action,
         )
 
-    async def _command(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _command(
+        self, path: str, payload: dict[str, Any], timeout: float = HTTP_TIMEOUT
+    ) -> dict[str, Any]:
         """An account command. Unlike :meth:`_call`, the sidecar's error code reaches the
         owner (e.g. ``busy``, ``not_allowed``), so the web UI can say what went wrong."""
         if not self.available:
             raise ChannelError(self.unavailable_reason)
         body, headers = self._signed(path, payload)
         try:
-            async with self.client(HTTP_TIMEOUT) as client:
+            async with self.client(timeout) as client:
                 response = await client.post(
                     f"{self._settings.zalo_personal_url}{path}", content=body, headers=headers
                 )
@@ -279,65 +440,312 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return await self._one("/accounts/chat", {"id": self._account_id(account_id)})
 
     async def account_remove(self, account_id: str) -> None:
-        await self._command("/accounts/remove", {"id": self._account_id(account_id)})
+        aid = self._account_id(account_id)
+        await self._command("/accounts/remove", {"id": aid})
+        for listener in list(self._removed_listeners):
+            try:
+                listener(aid)  # e.g. delete the account's downloaded media (review 3D, 7)
+            except Exception:  # one listener must not fail the removal
+                logger.warning("zalo account removal listener failed", exc_info=True)
 
-    async def account_threads(self, account_id: str, query: str) -> list[dict[str, Any]]:
-        payload = {"id": self._account_id(account_id), "query": query[:100]}
+    async def account_threads(
+        self, account_id: str, query: str, kind: str = "all"
+    ) -> list[dict[str, Any]]:
+        payload = {
+            "id": self._account_id(account_id),
+            "query": query[:100],
+            "type": kind if kind in {"user", "group"} else "all",
+        }
         raw = (await self._command("/accounts/threads", payload)).get("threads")
         out = []
         for item in raw if isinstance(raw, list) else []:
             if isinstance(item, dict) and _THREAD_ID.match(str(item.get("thread_id", ""))):
-                out.append(
-                    {
-                        "thread_id": str(item["thread_id"]),
-                        "type": "group" if item.get("thread_type") == "group" else "user",
-                        "name": str(item.get("name") or "")[:100],
-                        "last_at": _stamp(item.get("last_at")),
-                    }
-                )
+                row: dict[str, Any] = {
+                    "thread_id": str(item["thread_id"]),
+                    "type": "group" if item.get("thread_type") == "group" else "user",
+                    "name": str(item.get("name") or "")[:100],
+                    "last_at": _stamp(item.get("last_at")),
+                }
+                if isinstance(item.get("members"), int):
+                    row["members"] = item["members"]
+                out.append(row)
         return out[:50]
 
-    async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int, limit: int
-    ) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "id": self._account_id(account_id),
-            "since": since,
-            "limit": limit,
-        }
-        if thread_id:
-            payload["thread_id"] = thread_id
-        data = await self._command("/accounts/messages", payload)
+    @staticmethod
+    def _entries(data: Mapping[str, Any]) -> list[dict[str, Any]]:
         raw = data.get("messages")
-        messages = []
-        for item in raw if isinstance(raw, list) else []:
-            if not isinstance(item, dict) or not isinstance(item.get("text"), str):
-                continue
-            messages.append(
-                {
-                    "thread_id": str(item.get("thread_id", ""))[:40],
-                    "type": "group" if item.get("thread_type") == "group" else "user",
-                    "sender_id": str(item.get("sender_id", ""))[:40],
-                    "sender_name": str(item.get("sender_name") or "")[:100],
-                    "text": item["text"][:4000],
-                    "at": _stamp(item.get("at")),
-                }
-            )
-        cursor = data.get("cursor")
-        return {"messages": messages, "cursor": cursor if isinstance(cursor, int) else since}
+        views = [entry_view(item) for item in raw] if isinstance(raw, list) else []
+        return [view for view in views if view is not None]
 
-    async def account_send(self, account_id: str, thread_id: str, text: str, kind: str) -> None:
-        if not _THREAD_ID.match(thread_id):
-            raise ZaloAccountError("invalid_thread", 400)
+    async def account_messages(
+        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+    ) -> dict[str, Any]:
+        """New entries after ``since`` (None: after the zalo_mark_read cursor)."""
+        payload: dict[str, Any] = {"id": self._account_id(account_id), "limit": limit}
+        if since is not None:
+            payload["since"] = since
+        if thread_id:
+            payload["thread_id"] = self._thread(thread_id)
+        data = await self._command("/accounts/messages", payload)
+        cursor = data.get("cursor")
+        return {
+            "messages": self._entries(data),
+            "cursor": cursor if isinstance(cursor, int) else (since or 0),
+            "sync": sync_view(data.get("sync")),
+        }
+
+    async def account_mark_read(self, account_id: str, cursor: int) -> dict[str, Any]:
+        payload = {"id": self._account_id(account_id), "cursor": max(0, int(cursor))}
+        data = await self._command("/accounts/mark_read", payload)
+        discarded = data.get("discarded")
+        return {"discarded": discarded if isinstance(discarded, int) else 0}
+
+    async def account_history(
+        self,
+        account_id: str,
+        *,
+        thread_id: str | None = None,
+        sender_id: str | None = None,
+        since_ms: int | None = None,
+        until_ms: int | None = None,
+        text: str | None = None,
+        kinds: list[str] | None = None,
+        limit: int = 50,
+        before: int | None = None,
+    ) -> dict[str, Any]:
+        """The 30-day history: one thread, one sender, a time range, a text, some kinds."""
+        payload: dict[str, Any] = {"id": self._account_id(account_id), "limit": limit}
+        if thread_id:
+            payload["thread_id"] = self._thread(thread_id)
+        if sender_id:
+            payload["sender_id"] = self._thread(sender_id)
+        for key, value in (("from", since_ms), ("until", until_ms), ("before", before)):
+            if value is not None:
+                payload[key] = int(value)
+        if text:
+            payload["text"] = text[:200]
+        if kinds:
+            payload["kinds"] = [k for k in kinds[:20] if _KIND.match(k)]
+        data = await self._command("/accounts/history", payload)
+        cursor = data.get("cursor")
+        return {
+            "messages": self._entries(data),
+            "cursor": cursor if isinstance(cursor, int) else None,
+            "has_more": data.get("has_more") is True,
+            "sync": sync_view(data.get("sync")),
+        }
+
+    async def account_labels(
+        self, account_id: str, thread_id: str | None, refresh: bool
+    ) -> list[dict[str, Any]]:
+        payload: dict[str, Any] = {"id": self._account_id(account_id), "refresh": refresh}
+        if thread_id:
+            payload["thread_id"] = self._thread(thread_id)
+        raw = (await self._command("/accounts/labels", payload)).get("labels")
+        out = []
+        for label in raw if isinstance(raw, list) else []:
+            if not isinstance(label, dict) or not _text(label.get("name"), 100):
+                continue
+            row: dict[str, Any] = {
+                "name": _text(label.get("name"), 100),
+                "emoji": _text(label.get("emoji"), 10),
+            }
+            threads = label.get("threads")
+            if isinstance(threads, list):
+                row["threads"] = [
+                    {
+                        "thread_id": str(t["thread_id"]),
+                        "type": "group" if t.get("thread_type") == "group" else "user",
+                    }
+                    for t in threads[:2000]
+                    if isinstance(t, dict) and _THREAD_ID.match(str(t.get("thread_id", "")))
+                ]
+            out.append(row)
+        return out[:100]
+
+    async def account_join_requests(self, account_id: str, group_id: str) -> list[dict[str, Any]]:
+        payload = {"id": self._account_id(account_id), "thread_id": self._thread(group_id)}
+        raw = (await self._command("/accounts/join_requests", payload)).get("requests")
+        return [
+            {"user_id": str(r["user_id"]), "name": _text(r.get("name"), 100)}
+            for r in (raw if isinstance(raw, list) else [])[:500]
+            if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
+        ]
+
+    async def account_review_join(
+        self, account_id: str, group_id: str, user_ids: list[str], approve: bool
+    ) -> list[dict[str, Any]]:
         payload = {
             "id": self._account_id(account_id),
-            "thread_id": thread_id,
+            "thread_id": self._thread(group_id),
+            "user_ids": [self._thread(u) for u in user_ids[:100]],
+            "action": "approve" if approve else "reject",
+        }
+        raw = (await self._command("/accounts/review_join", payload)).get("results")
+        return [
+            {"user_id": str(r["user_id"]), "outcome": _text(r.get("outcome"), 30)}
+            for r in (raw if isinstance(raw, list) else [])[:100]
+            if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
+        ]
+
+    async def account_block(self, account_id: str, user_id: str, on: bool) -> None:
+        """Block (or unblock) a person on Zalo, from the Hộp thư's "Chặn" (owner only)."""
+        payload = {"id": self._account_id(account_id), "user_id": self._thread(user_id), "on": on}
+        result = await self._command("/accounts/block", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not block")
+
+    async def account_leave_group(self, account_id: str, group_id: str) -> None:
+        """Leave a Zalo group, from the Hộp thư's "Rời nhóm" (owner only)."""
+        payload = {"id": self._account_id(account_id), "thread_id": self._thread(group_id)}
+        result = await self._command("/accounts/leave_group", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not leave the group")
+
+    async def account_friend_requests(self, account_id: str) -> list[dict[str, Any]]:
+        """Friend requests waiting on the account, with the introduction they carry."""
+        payload = {"id": self._account_id(account_id)}
+        raw = (await self._command("/accounts/friend_requests", payload)).get("requests")
+        return [
+            {
+                "user_id": str(r["user_id"]),
+                "name": _text(r.get("name"), 100),
+                "message": _text(r.get("message"), 500),
+                "at": _stamp(r.get("at")),
+            }
+            for r in (raw if isinstance(raw, list) else [])[:100]
+            if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
+        ]
+
+    async def account_accept_friend(self, account_id: str, user_id: str) -> None:
+        payload = {"id": self._account_id(account_id), "user_id": self._thread(user_id)}
+        result = await self._command("/accounts/friend_accept", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not accept the request")
+
+    async def account_typing(
+        self, account_id: str, thread_id: str, kind: str, *, bot: bool = False
+    ) -> None:
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
+            "thread_type": "group" if kind == "group" else "user",
+        }
+        if bot:
+            payload["purpose"] = "bot"
+        await self._command("/accounts/typing", payload)
+
+    async def account_react(
+        self,
+        account_id: str,
+        thread_id: str,
+        kind: str,
+        msg_id: str,
+        reaction: str,
+        *,
+        bot: bool = False,
+    ) -> None:
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
+            "thread_type": "group" if kind == "group" else "user",
+            "msg_id": self._thread(msg_id),
+            "reaction": reaction[:20],
+        }
+        if bot:
+            payload["purpose"] = "bot"
+        result = await self._command("/accounts/react", payload)
+        if result.get("status") != "sent":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not react")
+
+    async def account_send_file(
+        self, account_id: str, thread_id: str, kind: str, name: str, data: bytes, caption: str
+    ) -> None:
+        if not data or len(data) > FILE_MAX_BYTES:
+            raise ZaloAccountError("too_large", 413)
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
+            "thread_type": "group" if kind == "group" else "user",
+            "name": name[:120],
+            "data": base64.b64encode(data).decode("ascii"),
+            "caption": caption[:2000],
+        }
+        result = await self._command("/accounts/send_file", payload, timeout=TRANSFER_TIMEOUT)
+        if result.get("status") != "sent":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not send the file")
+
+    async def account_media(self, account_id: str, thread_id: str, msg_id: str) -> dict[str, Any]:
+        """The bytes of a message's photo, voice, video or file (at most 25 MB)."""
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
+            "msg_id": self._thread(msg_id),
+        }
+        data = await self._command("/accounts/media", payload, timeout=TRANSFER_TIMEOUT)
+        raw = data.get("data")
+        try:
+            blob = base64.b64decode(raw, validate=True) if isinstance(raw, str) else b""
+        except ValueError:
+            blob = b""
+        if not blob or len(blob) > FILE_MAX_BYTES:
+            raise ChannelSendError("Zalo cá nhân: the sidecar gave no media")
+        return {
+            "kind": _text(data.get("kind"), 20) or "file",
+            "name": _text(data.get("name"), 200) or None,
+            "ext": _text(data.get("ext"), 10) or None,
+            "content_type": _text(data.get("content_type"), 100),
+            "at": _stamp(data.get("at")),
+            "sender_id": _opt_id(data.get("sender_id")),
+            "data": blob,
+        }
+
+    @staticmethod
+    def _thread(value: str) -> str:
+        if not _THREAD_ID.match(str(value)):
+            raise ZaloAccountError("invalid_thread", 400)
+        return str(value)
+
+    async def account_send(
+        self,
+        account_id: str,
+        thread_id: str,
+        text: str,
+        kind: str,
+        *,
+        reply_to: str | None = None,
+        styles: list[dict[str, Any]] | None = None,
+        bot: bool = False,
+        owner: bool = False,
+        mention: tuple[str, str] | None = None,
+    ) -> str | None:
+        """Send a text; returns Zalo's id of the sent message when known. ``bot``: a chatbot's
+        reply (only to a chat that wrote in the last 24 hours; not counted against the tools'
+        hourly cap, v0.0.3 Đợt 3 Q4). ``owner``: the owner's own reply from the Hộp thư (to a
+        friend or a chat the account has talked with; not counted either). ``mention``:
+        ``(uid, name)`` tagged at the start of a group message (3B, ma_nguon-mau 0.65.7)."""
+        payload: dict[str, Any] = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
             "text": text,
             "thread_type": "group" if kind == "group" else "user",
         }
+        if reply_to:
+            payload["reply_to"] = self._thread(reply_to)
+        if styles:
+            payload["styles"] = styles[:100]
+        if owner:
+            payload["purpose"] = "owner"
+        elif bot:
+            payload["purpose"] = "bot"
+        if mention and kind == "group" and _THREAD_ID.match(str(mention[0])):
+            name = _text(mention[1], 80)
+            if name:
+                payload["mention"] = {"uid": str(mention[0]), "name": name}
         result = await self._command("/accounts/send", payload)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
+        return _opt_id(result.get("msg_id"))
 
     async def send(self, chat_id: str, text: str) -> None:
         result = await self._call("/send", {"thread_id": chat_id, "text": text}, "send")

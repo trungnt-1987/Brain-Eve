@@ -187,3 +187,14 @@ export const moveChat = (conversationId: string, projectId: string | null) =>
   request<Conversation>('PATCH', `/api/chat/conversations/${encodeURIComponent(conversationId)}`, {
     project_id: projectId,
   });
+
+/** A project label over the Second Brain graph: its linked notes and its own folder. */
+export interface GraphProjectLabel {
+  id: string;
+  name: string;
+  color: string;
+  folder: string;
+  notes: string[];
+}
+
+export const graphProjectLabels = () => request<GraphProjectLabel[]>('GET', '/api/projects/graph');

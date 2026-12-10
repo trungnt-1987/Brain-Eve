@@ -16,28 +16,45 @@ from fastapi import FastAPI, Request, Response
 from starlette.types import ASGIApp
 
 from eve import __version__
+from eve.agents.routes import router as agents_router
+from eve.approvals.routes import router as approvals_router
+from eve.audit.routes import router as audit_router
 from eve.auth.routes import router as auth_router
+from eve.auth.setup_routes import router as setup_router
+from eve.backup.cloud_routes import router as cloud_router
+from eve.backup.github_routes import router as github_sync_router
 from eve.backup.routes import router as backup_router
+from eve.backup.setup_restore import router as setup_restore_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
 from eve.brains.routes import router as brains_router
 from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
+from eve.chatbots.inbox_routes import router as chatbot_inbox_router
+from eve.chatbots.routes import router as chatbots_router
 from eve.core.config import Environment, Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
+from eve.files.routes import router as files_router
+from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
+from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
+from eve.media.routes import router as images_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
+from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
 from eve.security.web import client_ip, install_web_security
+from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.system.routes import router as system_router
+from eve.teams.routes import router as teams_router
+from eve.voice.routes import router as voice_router
 
 logger = logging.getLogger("eve.app")
 
@@ -69,10 +86,17 @@ def create_fastapi(core: CoreState) -> FastAPI:
         tokens = asyncio.create_task(core.models.remind_loop(), name="eve-models-tokens")
         # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
         announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
+        # The phone's digest at 11:30 and 17:30 (v0.0.3 Đợt 2, 2E N12).
+        digest = asyncio.create_task(core.digest_loop(), name="eve-notify-digest")
+        # Automatic two-way sync with GitHub, when the owner switched it on (2E).
+        github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
+        # The daily backup at the time chosen on the Backup screen, when switched on (A5).
+        daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
         yield
-        for task in (sweeper, announcer, picks, local, tokens):
+        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily)
+        for task in tasks:
             task.cancel()
-        for task in (sweeper, announcer, picks, local, tokens):
+        for task in tasks:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         # A "Kết nối Claude" left open stops with the server.
@@ -117,18 +141,35 @@ def create_fastapi(core: CoreState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
+    app.include_router(setup_router)
+    app.include_router(setup_restore_router)
     app.include_router(brains_router)
     app.include_router(brain_router)
+    app.include_router(files_router)
     app.include_router(models_router)
     app.include_router(chat_router)
     app.include_router(mcp_router)
     app.include_router(learning_router)
+    app.include_router(improvement_router)
     app.include_router(jobs_router)
+    app.include_router(loops_router)
+    app.include_router(resonance_router)
     app.include_router(channels_router)
     app.include_router(projects_router)
     app.include_router(secrets_router)
+    app.include_router(skills_router)
+    app.include_router(agents_router)
+    app.include_router(approvals_router)
+    app.include_router(chatbots_router)
+    app.include_router(chatbot_inbox_router)
+    app.include_router(teams_router)
     app.include_router(system_router)
     app.include_router(backup_router)
+    app.include_router(github_sync_router)
+    app.include_router(cloud_router)
+    app.include_router(audit_router)
+    app.include_router(voice_router)
+    app.include_router(images_router)
     return app
 
 

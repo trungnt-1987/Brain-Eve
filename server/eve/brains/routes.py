@@ -114,7 +114,7 @@ class TiesOut(BaseModel):
 
 
 class TotpBody(BaseModel):
-    code: str = Field(default="", max_length=12)
+    code: str = Field(default="", max_length=256)
 
 
 class BrainList(BaseModel):
@@ -256,7 +256,7 @@ class ExportBody(BaseModel):
     """``knowledge`` needs nothing more; ``full`` needs a TOTP code and a password (Z2)."""
 
     kind: Literal["knowledge", "full"] = "knowledge"
-    code: str = Field(default="", max_length=12)
+    code: str = Field(default="", max_length=256)
     password: str = Field(default="", max_length=1024)
 
 

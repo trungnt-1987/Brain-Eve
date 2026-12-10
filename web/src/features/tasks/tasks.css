@@ -308,3 +308,53 @@
   .tk-cal-large .tk-cal-day { min-height: 56px; padding: 3px; }
   .tk-cal-large .tk-cal-badge { font-size: 0; padding: 0; width: 8px; height: 8px; }
 }
+
+/* Nhiệm vụ on a phone (04/12, laid out like ma_nguon-mau): the two tabs as one switch, the lists
+   as rows of one card, one list at a time under a bar with a back button. */
+.tk-phone > .tabs {
+  gap: 4px; padding: 4px; border: 0; border-radius: 12px; background: var(--surface-2); overflow: visible;
+}
+.tk-phone > .tabs > button {
+  flex: 1; min-height: 44px; border: 0; border-radius: 9px; justify-content: center; font-weight: 600;
+}
+.tk-phone > .tabs > button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.tk-phone .tk-pcards {
+  display: flex; flex-direction: column; margin-top: 12px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+}
+.tk-phone .tk-pl {
+  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none;
+  color: var(--ink); font: inherit; font-size: 1rem; text-align: left; cursor: pointer;
+}
+.tk-phone .tk-pl:last-child { border-bottom: 0; }
+.tk-phone .tk-pl:active { background: var(--surface-2); }
+.tk-phone .tk-pl-ic { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.tk-phone .tk-pl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-phone .tk-pl-n {
+  min-width: 24px; padding: 0 7px; border-radius: 999px; background: var(--surface-2);
+  color: var(--muted); font-size: 0.8rem; font-weight: 700; line-height: 1.7; text-align: center;
+}
+.tk-phone .tk-pl-chev { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.tk-tone-all { color: var(--teal) !important; }
+.tk-tone-today { color: #d97706 !important; }
+.tk-tone-week { color: #8b5cf6 !important; }
+.tk-tone-over { color: var(--err) !important; }
+.tk-tone-done { color: var(--ok) !important; }
+.tk-tone-cal, .tk-tone-rep { color: var(--brand) !important; }
+.tk-tone-err { color: var(--warn) !important; }
+.tk-phone .tk-psec {
+  margin: 20px 4px 0; color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.tk-phone .tk-pbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 8px 0 4px; }
+.tk-phone .tk-pback {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; background: none; color: var(--ink); cursor: pointer;
+}
+.tk-phone .tk-pback svg { width: 24px; height: 24px; }
+.tk-phone .tk-ptitle {
+  margin: 0; overflow: hidden; font-size: 1.1rem; text-align: center; text-overflow: ellipsis; white-space: nowrap;
+}
+.tk-check { display: flex; gap: 8px; align-items: center; }
+.tk-level { align-self: flex-start; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.76rem; }
+.tk-level-full { border-color: var(--warn, var(--line)); font-weight: 600; }

@@ -1,0 +1,1044 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The Chatbot page (v0.0.3 Đợt 3, 3A; Q10: in "Công việc & học tập"). Tabs Bot and Kênh now;
+// Hội thoại and Thống kê come with 3B. A bot is made from a Cộng sự, starts off, and a raised
+// level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
+
+import { formatDateTime } from "../../ui/datetime";
+import { type AgentSummary, listAgents } from "../partners/api";
+import {
+  type Account,
+  addTelegram,
+  addZalo,
+  allowChats,
+  type Audience,
+  type Bot,
+  type BotEvent,
+  type BotInput,
+  type Chat,
+  type ChannelRow,
+  checkAccount,
+  createBot,
+  deleteBot,
+  ignoreChats,
+  type Level,
+  listChannels,
+  listChats,
+  listChatbots,
+  RAISED,
+  removeAccount,
+  resolveEvent,
+  type ReplyWhen,
+  setBotEnabled,
+  setNoBot,
+  stuckEvents,
+  type TryResult,
+  tryBot,
+  updateBot,
+  type ZaloChoice,
+  zaloChoices,
+} from "./api";
+import { InboxTab } from "./InboxTab";
+import { JudgePanel } from "./JudgePanel";
+import { StatsTab } from "./StatsTab";
+import "./i18n";
+import "./chatbots.css";
+
+type Tab = "inbox" | "bots" | "channels" | "stats";
+const TABS: Tab[] = ["inbox", "bots", "channels", "stats"];
+const LEVELS: Level[] = ["suggest", "read_docs", "auto", "full"];
+const AUDIENCES: Audience[] = ["nhom", "chon", "all"];
+const REPLY: ReplyWhen[] = ["mention", "always", "auto"];
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+// ------------------------------------------------------------------------------------ form
+interface FormProps {
+  bot: Bot | null;
+  agents: AgentSummary[];
+  accounts: Account[];
+  onSaved: () => void;
+  onCancel: () => void;
+}
+
+function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(bot?.name ?? "");
+  const [agent, setAgent] = useState(bot?.agent_slug ?? agents[0]?.slug ?? "");
+  const [accountIds, setAccountIds] = useState<string[]>(
+    bot?.account_ids ?? [],
+  );
+  const [audience, setAudience] = useState<Audience>(bot?.audience ?? "nhom");
+  const [replyWhen, setReplyWhen] = useState<ReplyWhen>(
+    bot?.reply_when ?? "mention",
+  );
+  const [level, setLevel] = useState<Level>(bot?.level ?? "suggest");
+  const [risk, setRisk] = useState(false);
+  const [allDay, setAllDay] = useState(!bot?.hours.from);
+  const [from, setFrom] = useState(bot?.hours.from ?? "08:00");
+  const [to, setTo] = useState(bot?.hours.to ?? "21:00");
+  const [days, setDays] = useState<number[]>(
+    bot?.hours.days ?? [0, 1, 2, 3, 4, 5, 6],
+  );
+  const [yieldMin, setYieldMin] = useState(
+    bot?.yield_minutes == null ? "" : String(bot.yield_minutes),
+  );
+  const [quiet, setQuiet] = useState(String(bot?.quiet_wait_s ?? 5));
+  const [groupTyping, setGroupTyping] = useState(bot?.group_typing ?? true);
+  const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
+  const [profile, setProfile] = useState(bot?.customer_profile ?? true);
+  const [friends, setFriends] = useState(bot?.accept_friends ?? false);
+  const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
+  const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const needsRisk =
+    (RAISED.includes(level) && bot?.level !== level) ||
+    (audience === "all" && bot?.audience !== "all");
+  const dayNames = t("chatbots.form.days", { returnObjects: true }) as string[];
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (needsRisk && !risk) {
+      setError(t("chatbots.form.riskNeeded"));
+      return;
+    }
+    const body: BotInput = {
+      name: name.trim(),
+      agent_slug: agent,
+      account_ids: accountIds,
+      audience,
+      reply_when: replyWhen,
+      level,
+      risk_ack: risk,
+      hours: allDay ? {} : { from, to, days },
+      quiet_wait_s: Math.max(0, Math.min(60, Number(quiet) || 0)),
+      group_typing: groupTyping,
+      avatar_hint: avatarHint,
+      customer_profile: profile,
+      accept_friends: friends,
+      skip_labels: labels
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+      judge_aliases: aliases
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .slice(0, 10),
+    };
+    if (yieldMin.trim() === "") body.clear_yield = true;
+    else body.yield_minutes = Math.max(0, Math.min(240, Number(yieldMin) || 0));
+    setBusy(true);
+    setError("");
+    try {
+      if (bot) await updateBot(bot.id, body);
+      else await createBot(body);
+      onSaved();
+    } catch (err) {
+      setError(t("chatbots.failed", { message: errorText(err) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="cb-form"
+      onSubmit={(e) => void save(e)}
+      aria-label={
+        bot
+          ? t("chatbots.form.titleEdit", { name: bot.name })
+          : t("chatbots.form.titleNew")
+      }
+    >
+      <h2>
+        {bot
+          ? t("chatbots.form.titleEdit", { name: bot.name })
+          : t("chatbots.form.titleNew")}
+      </h2>
+      <label>
+        {t("chatbots.form.name")}
+        <input
+          value={name}
+          maxLength={60}
+          required
+          placeholder={t("chatbots.form.namePlaceholder")}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label>
+        {t("chatbots.agent")}
+        <select
+          value={agent}
+          required
+          onChange={(e) => setAgent(e.target.value)}
+        >
+          {agents.map((a) => (
+            <option key={a.slug} value={a.slug}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <fieldset>
+        <legend>{t("chatbots.form.accounts")}</legend>
+        {accounts.length === 0 && (
+          <p className="cb-muted">{t("chatbots.form.noAccounts")}</p>
+        )}
+        {accounts.map((a) => {
+          const taken = a.bot_id !== null && a.bot_id !== bot?.id;
+          return (
+            <label key={a.id} className="cb-check">
+              <input
+                type="checkbox"
+                disabled={taken}
+                checked={accountIds.includes(a.id)}
+                onChange={(e) =>
+                  setAccountIds(
+                    e.target.checked
+                      ? [...accountIds, a.id]
+                      : accountIds.filter((x) => x !== a.id),
+                  )
+                }
+              />
+              {a.channel_name} · {a.label}
+              {taken && (
+                <span className="cb-muted"> ({t("chatbots.form.usedBy")})</span>
+              )}
+            </label>
+          );
+        })}
+      </fieldset>
+      <fieldset>
+        <legend>{t("chatbots.form.audience")}</legend>
+        {AUDIENCES.map((v) => (
+          <label key={v} className="cb-check">
+            <input
+              type="radio"
+              name="audience"
+              checked={audience === v}
+              onChange={() => setAudience(v)}
+            />
+            {t(`chatbots.form.aud.${v}`)}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>{t("chatbots.form.replyWhen")}</legend>
+        {REPLY.map((v) => (
+          <label key={v} className="cb-check">
+            <input
+              type="radio"
+              name="reply_when"
+              checked={replyWhen === v}
+              onChange={() => setReplyWhen(v)}
+            />
+            {t(`chatbots.form.rw.${v}`)}
+          </label>
+        ))}
+        {replyWhen === "auto" && (
+          <>
+            <p className="cb-muted">{t("chatbots.form.judgeNote")}</p>
+            <label>
+              {t("chatbots.form.judgeAliases")}
+              <input
+                value={aliases}
+                maxLength={450}
+                onChange={(e) => setAliases(e.target.value)}
+              />
+              <span className="cb-muted">
+                {t("chatbots.form.judgeAliasesHint")}
+              </span>
+            </label>
+          </>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>{t("chatbots.form.level")}</legend>
+        {LEVELS.map((v) => (
+          <label key={v} className="cb-check">
+            <input
+              type="radio"
+              name="level"
+              checked={level === v}
+              onChange={() => setLevel(v)}
+            />
+            {t(`chatbots.form.lv.${v}`)}
+          </label>
+        ))}
+      </fieldset>
+      {needsRisk && (
+        <label className="cb-check cb-risk">
+          <input
+            type="checkbox"
+            checked={risk}
+            onChange={(e) => setRisk(e.target.checked)}
+          />
+          {t("chatbots.form.risk")}
+        </label>
+      )}
+      <fieldset>
+        <legend>{t("chatbots.form.hours")}</legend>
+        <label className="cb-check">
+          <input
+            type="checkbox"
+            checked={allDay}
+            onChange={(e) => setAllDay(e.target.checked)}
+          />
+          {t("chatbots.form.allDay")}
+        </label>
+        {!allDay && (
+          <div className="cb-row">
+            <label>
+              {t("chatbots.form.from")}{" "}
+              <input
+                type="time"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("chatbots.form.to")}{" "}
+              <input
+                type="time"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+            {dayNames.map((d, i) => (
+              <label key={d} className="cb-check">
+                <input
+                  type="checkbox"
+                  checked={days.includes(i)}
+                  onChange={(e) =>
+                    setDays(
+                      e.target.checked
+                        ? [...days, i].sort()
+                        : days.filter((x) => x !== i),
+                    )
+                  }
+                />
+                {d}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      <div className="cb-row">
+        <label>
+          {t("chatbots.form.yield")}
+          <input
+            type="number"
+            min={0}
+            max={240}
+            value={yieldMin}
+            placeholder="10"
+            onChange={(e) => setYieldMin(e.target.value)}
+          />
+          <span className="cb-muted">{t("chatbots.form.yieldHint")}</span>
+        </label>
+        <label>
+          {t("chatbots.form.quiet")}
+          <input
+            type="number"
+            min={0}
+            max={60}
+            value={quiet}
+            onChange={(e) => setQuiet(e.target.value)}
+          />
+        </label>
+      </div>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={groupTyping}
+          onChange={(e) => setGroupTyping(e.target.checked)}
+        />
+        {t("chatbots.form.groupTyping")}
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={profile}
+          onChange={(e) => setProfile(e.target.checked)}
+        />
+        {t("chatbots.form.customerProfile")}
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={avatarHint}
+          onChange={(e) => setAvatarHint(e.target.checked)}
+        />
+        {t("chatbots.form.avatarHint")}{" "}
+        <span className="cb-muted">{t("chatbots.form.avatarLater")}</span>
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={friends}
+          onChange={(e) => setFriends(e.target.checked)}
+        />
+        {t("chatbots.form.acceptFriends")}{" "}
+        <span className="cb-muted">{t("chatbots.form.acceptFriendsHint")}</span>
+      </label>
+      <label>
+        {t("chatbots.form.skipLabels")}
+        <input
+          value={labels}
+          maxLength={500}
+          placeholder={t("chatbots.form.skipLabelsHint")}
+          onChange={(e) => setLabels(e.target.value)}
+        />
+      </label>
+      {error && <p className="cb-error">{error}</p>}
+      <div className="cb-actions">
+        <button
+          type="submit"
+          className="primary"
+          disabled={busy || !name.trim() || !agent}
+        >
+          {bot ? t("chatbots.form.save") : t("chatbots.form.create")}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t("chatbots.form.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------------------------ one bot
+function BotDetail({ bot, onChanged }: { bot: Bot; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [stuck, setStuck] = useState<BotEvent[]>([]);
+  const [question, setQuestion] = useState("");
+  const [asGroup, setAsGroup] = useState(false);
+  const [trial, setTrial] = useState<TryResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    Promise.all([listChats(bot.id, true), stuckEvents(bot.id)])
+      .then(([c, s]) => {
+        setChats(c);
+        setStuck(s);
+      })
+      .catch((err: unknown) =>
+        setError(t("chatbots.failed", { message: errorText(err) })),
+      );
+  }, [bot.id, t]);
+
+  useEffect(load, [load]);
+
+  async function act(run: () => Promise<unknown>) {
+    setError("");
+    try {
+      await run();
+      load();
+      onChanged();
+    } catch (err) {
+      setError(t("chatbots.failed", { message: errorText(err) }));
+    }
+  }
+
+  async function runTrial(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setTrial(null);
+    try {
+      setTrial(
+        await tryBot(bot.id, question.trim(), asGroup ? "group" : "private"),
+      );
+    } catch (err) {
+      setError(t("chatbots.failed", { message: errorText(err) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="cb-detail">
+      <section>
+        <h3>{t("chatbots.pending.title")}</h3>
+        {chats.length === 0 && (
+          <p className="cb-muted">{t("chatbots.pending.none")}</p>
+        )}
+        <ul className="cb-list">
+          {chats.map((c) => (
+            <li key={`${c.account_id}:${c.chat_id}`}>
+              <span>
+                {c.chat_type === "group"
+                  ? t("chatbots.pending.group")
+                  : t("chatbots.pending.person")}
+                : {c.title || c.chat_id}
+                <span className="cb-muted">
+                  {" "}
+                  · {t("chatbots.pending.count", { count: c.pending_count })}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void act(() => allowChats(bot.id, [c.chat_id]))}
+              >
+                {t("chatbots.pending.allow")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void act(() => ignoreChats(bot.id, [c.chat_id]))}
+              >
+                {t("chatbots.pending.ignore")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>{t("chatbots.stuck.title")}</h3>
+        <p className="cb-muted">{t("chatbots.stuck.hint")}</p>
+        {stuck.length === 0 && (
+          <p className="cb-muted">{t("chatbots.stuck.none")}</p>
+        )}
+        <ul className="cb-list">
+          {stuck.map((ev) => (
+            <li key={ev.id}>
+              <span className="cb-quote">{ev.text}</span>
+              <span className="cb-muted">{formatDateTime(ev.at)}</span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void act(() => resolveEvent(bot.id, ev.id))}
+              >
+                {t("chatbots.stuck.done")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>{t("chatbots.trial.title")}</h3>
+        <p className="cb-muted">{t("chatbots.trial.hint")}</p>
+        <form className="cb-row" onSubmit={(e) => void runTrial(e)}>
+          <input
+            value={question}
+            maxLength={4000}
+            placeholder={t("chatbots.trial.placeholder")}
+            aria-label={t("chatbots.trial.placeholder")}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+          <label className="cb-check">
+            <input
+              type="checkbox"
+              checked={asGroup}
+              onChange={(e) => setAsGroup(e.target.checked)}
+            />
+            {t("chatbots.trial.asGroup")}
+          </label>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !question.trim()}
+          >
+            {t("chatbots.trial.run")}
+          </button>
+        </form>
+        {trial && (
+          <div className="cb-trial">
+            {trial.status === "error" && (
+              <p className="cb-error">
+                {t("chatbots.trial.error", { reason: trial.reason })}
+              </p>
+            )}
+            {trial.status !== "error" && trial.parts.length === 0 && (
+              <p className="cb-muted">{t("chatbots.trial.silent")}</p>
+            )}
+            {trial.parts.map((p, i) => (
+              <p key={i} className="cb-bubble">
+                {p}
+              </p>
+            ))}
+            {trial.docs.length > 0 && (
+              <p className="cb-muted">
+                {t("chatbots.trial.docs", { list: trial.docs.join(", ") })}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+      {error && <p className="cb-error">{error}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------ bots tab
+function BotsTab({
+  bots,
+  accounts,
+  onChanged,
+}: {
+  bots: Bot[];
+  accounts: Account[];
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [editing, setEditing] = useState<Bot | "new" | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [judging, setJudging] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    listAgents()
+      .then((r) => setAgents(r.agents))
+      .catch(() => setAgents([]));
+  }, []);
+
+  async function act(run: () => Promise<unknown>) {
+    setError("");
+    try {
+      await run();
+      onChanged();
+    } catch (err) {
+      setError(t("chatbots.failed", { message: errorText(err) }));
+    }
+  }
+
+  if (editing !== null) {
+    return (
+      <BotForm
+        bot={editing === "new" ? null : editing}
+        agents={agents}
+        accounts={accounts}
+        onCancel={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          onChanged();
+        }}
+      />
+    );
+  }
+
+  const label = (id: string) => accounts.find((a) => a.id === id);
+  return (
+    <div className="cb-tab">
+      <p className="cb-intro">{t("chatbots.intro")}</p>
+      <div className="cb-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={agents.length === 0}
+          onClick={() => setEditing("new")}
+        >
+          {t("chatbots.newBot")}
+        </button>
+        {agents.length === 0 && (
+          <span className="cb-muted">{t("chatbots.noAgents")}</span>
+        )}
+      </div>
+      {bots.length === 0 && <p className="cb-muted">{t("chatbots.empty")}</p>}
+      <ul className="cb-bots">
+        {bots.map((b) => (
+          <li key={b.id} className="cb-card">
+            <div className="cb-head">
+              <h2>{b.name}</h2>
+              <span className={`cb-chip ${b.enabled ? "on" : ""}`}>
+                {b.enabled ? t("chatbots.on") : t("chatbots.off")}
+              </span>
+              <span className="cb-chip">{b.level_name}</span>
+            </div>
+            <p className="cb-muted">
+              {t("chatbots.agent")}:{" "}
+              {agents.find((a) => a.slug === b.agent_slug)?.name ??
+                b.agent_slug}{" "}
+              · {t("chatbots.folder", { folder: b.folder })}
+            </p>
+            <p className="cb-muted">
+              {b.account_ids.length === 0
+                ? t("chatbots.noAccount")
+                : t("chatbots.accountsOf", {
+                    list: b.account_ids
+                      .map(
+                        (id) =>
+                          `${label(id)?.channel_name ?? ""} ${label(id)?.label ?? id}`,
+                      )
+                      .join(", "),
+                  })}
+            </p>
+            {(b.pending > 0 || b.stuck > 0) && (
+              <p className="cb-notice">
+                {b.pending > 0 &&
+                  t("chatbots.pendingCount", { count: b.pending })}
+                {b.pending > 0 && b.stuck > 0 && " · "}
+                {b.stuck > 0 && t("chatbots.stuckCount", { count: b.stuck })}
+              </p>
+            )}
+            <div className="cb-actions">
+              <button
+                type="button"
+                className={b.enabled ? "secondary" : "primary"}
+                onClick={() => void act(() => setBotEnabled(b.id, !b.enabled))}
+              >
+                {b.enabled ? t("chatbots.turnOff") : t("chatbots.turnOn")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setEditing(b)}
+              >
+                {t("chatbots.edit")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={open === b.id}
+                onClick={() => setOpen(open === b.id ? null : b.id)}
+              >
+                {t("chatbots.trial.title")} · {t("chatbots.pending.title")} ·{" "}
+                {t("chatbots.stuck.title")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={judging === b.id}
+                onClick={() => setJudging(judging === b.id ? null : b.id)}
+              >
+                {t("chatbots.judge.open")}
+              </button>
+              <button
+                type="button"
+                className="secondary danger"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      t("chatbots.deleteConfirm", { name: b.name }),
+                    )
+                  )
+                    return;
+                  void act(() => deleteBot(b.id));
+                }}
+              >
+                {t("chatbots.delete")}
+              </button>
+            </div>
+            {open === b.id && <BotDetail bot={b} onChanged={onChanged} />}
+            {judging === b.id && (
+              <JudgePanel
+                bot={b}
+                onClose={() => setJudging(null)}
+                onChanged={onChanged}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="cb-error">{error}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------ channels tab
+function ChannelsTab({
+  bots,
+  accounts,
+  onChanged,
+}: {
+  bots: Bot[];
+  accounts: Account[];
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [token, setToken] = useState("");
+  const [tgLabel, setTgLabel] = useState("");
+  const [zalo, setZalo] = useState<ZaloChoice[]>([]);
+  const [zaloPick, setZaloPick] = useState("");
+  const [rows, setRows] = useState<Record<string, ChannelRow>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    zaloChoices()
+      .then(setZalo)
+      .catch(() => setZalo([]));
+  }, []);
+
+  const loadRows = useCallback(
+    () =>
+      listChannels()
+        .then((list) => setRows(Object.fromEntries(list.map((r) => [r.id, r]))))
+        .catch(() => setRows({})),
+    [],
+  );
+
+  useEffect(() => {
+    void loadRows();
+  }, [loadRows, accounts]);
+
+  async function act(run: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      await run();
+      onChanged();
+      void loadRows();
+      return true;
+    } catch (err) {
+      setError(t("chatbots.failed", { message: errorText(err) }));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const added = new Set(
+    accounts
+      .filter((a) => a.channel === "zalo_personal")
+      .map((a) => a.external_id),
+  );
+  const free = zalo.filter((z) => !added.has(z.id));
+  return (
+    <div className="cb-tab">
+      <p className="cb-intro">{t("chatbots.channels.intro")}</p>
+      {accounts.length === 0 && (
+        <p className="cb-muted">{t("chatbots.channels.empty")}</p>
+      )}
+      <ul className="cb-bots">
+        {accounts.map((a) => {
+          const row = rows[a.id];
+          return (
+            <li key={a.id} className="cb-card">
+              <div className="cb-head">
+                <h2>{a.label}</h2>
+                <span className="cb-chip">{a.channel_name}</span>
+                {a.channel === "telegram" && (
+                  <span className="cb-muted">@{a.external_id}</span>
+                )}
+              </div>
+              <p className="cb-muted">
+                {a.bot_id
+                  ? t("chatbots.channels.servesBot", {
+                      name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
+                    })
+                  : t("chatbots.channels.free")}
+                {" · "}
+                {a.last_ok_at
+                  ? t("chatbots.channels.ok", {
+                      when: formatDateTime(a.last_ok_at),
+                    })
+                  : t("chatbots.channels.never")}
+              </p>
+              {row && (
+                <p className="cb-muted">
+                  {t("chatbots.channels.counts", {
+                    chats: row.chats,
+                    you: row.needs_you,
+                  })}
+                </p>
+              )}
+              {a.last_error && <p className="cb-error">{a.last_error}</p>}
+              {!a.bot_id && row && (
+                <label className="cb-check">
+                  <input
+                    type="checkbox"
+                    checked={row.no_bot}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      void act(() => setNoBot(a.id, on));
+                    }}
+                  />
+                  {t("chatbots.channels.noBot")}
+                </label>
+              )}
+              <div className="cb-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => checkAccount(a.id))}
+                >
+                  {t("chatbots.channels.check")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary danger"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        t("chatbots.channels.removeConfirm", { name: a.label }),
+                      )
+                    )
+                      return;
+                    void act(() => removeAccount(a.id));
+                  }}
+                >
+                  {t("chatbots.channels.remove")}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        className="cb-form"
+        aria-label={t("chatbots.channels.addTelegram")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(() => addTelegram(token.trim(), tgLabel.trim())).then(
+            (ok) => {
+              if (ok) {
+                setToken("");
+                setTgLabel("");
+              }
+            },
+          );
+        }}
+      >
+        <h2>{t("chatbots.channels.addTelegram")}</h2>
+        <label>
+          {t("chatbots.channels.token")}
+          <input
+            type="password"
+            autoComplete="off"
+            value={token}
+            maxLength={200}
+            required
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("chatbots.channels.label")}
+          <input
+            value={tgLabel}
+            maxLength={60}
+            onChange={(e) => setTgLabel(e.target.value)}
+          />
+        </label>
+        <p className="cb-muted">{t("chatbots.channels.groupsNote")}</p>
+        <div className="cb-actions">
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !token.trim()}
+          >
+            {t("chatbots.channels.add")}
+          </button>
+        </div>
+      </form>
+      <form
+        className="cb-form"
+        aria-label={t("chatbots.channels.addZalo")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(() => addZalo(zaloPick, ""));
+        }}
+      >
+        <h2>{t("chatbots.channels.addZalo")}</h2>
+        {free.length === 0 ? (
+          <p className="cb-muted">{t("chatbots.channels.zaloNone")}</p>
+        ) : (
+          <select
+            value={zaloPick}
+            required
+            aria-label={t("chatbots.channels.addZalo")}
+            onChange={(e) => setZaloPick(e.target.value)}
+          >
+            <option value="" />
+            {free.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.name} {z.owner_chat ? t("chatbots.channels.zaloOwner") : ""}
+              </option>
+            ))}
+          </select>
+        )}
+        <p className="cb-muted">{t("chatbots.channels.zaloNote")}</p>
+        <div className="cb-actions">
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !zaloPick}
+          >
+            {t("chatbots.channels.add")}
+          </button>
+        </div>
+      </form>
+      {error && <p className="cb-error">{error}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------ page
+export function ChatbotsPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab");
+  const tab: Tab = TABS.includes(asked as Tab) ? (asked as Tab) : "inbox";
+  const [bots, setBots] = useState<Bot[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [needsYou, setNeedsYou] = useState(0);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    listChatbots()
+      .then((data) => {
+        setBots(data.bots);
+        setAccounts(data.accounts);
+        setError("");
+      })
+      .catch(() => setError(t("chatbots.loadFailed")));
+  }, [t]);
+
+  useEffect(load, [load]);
+
+  return (
+    <div className="cb-page">
+      <div className="cb-tabs" role="tablist" aria-label={t("chatbots.tabs")}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setParams(id === "inbox" ? {} : { tab: id })}
+          >
+            {t(`chatbots.tab.${id}`)}
+            {id === "inbox" && needsYou > 0 && (
+              <span
+                className="cb-badge"
+                aria-label={t("chatbots.needsYouBadge", { n: needsYou })}
+              >
+                {needsYou}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {error && <p className="cb-error">{error}</p>}
+      {tab === "inbox" && (
+        <InboxTab accounts={accounts} onNeedsYou={setNeedsYou} />
+      )}
+      {tab === "bots" && (
+        <BotsTab bots={bots} accounts={accounts} onChanged={load} />
+      )}
+      {tab === "channels" && (
+        <ChannelsTab bots={bots} accounts={accounts} onChanged={load} />
+      )}
+      {tab === "stats" && <StatsTab accounts={accounts} />}
+    </div>
+  );
+}

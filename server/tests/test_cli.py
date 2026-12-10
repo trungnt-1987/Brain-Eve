@@ -27,10 +27,15 @@ def test_full_cli_flow(
     monkeypatch.setattr("getpass.getpass", lambda _: "correct horse battery staple")
     assert cli.main(["owner", "create", "trung"]) == 0
     out = capsys.readouterr().out
-    assert "otpauth://totp/Eve:trung" in out
+    # Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B): off unless asked for.
+    assert "Two-factor sign-in: off" in out
+    assert "otpauth://" not in out
     assert cli.main(["owner", "create", "other"]) == 1
     assert cli.main(["owner", "unlock", "trung"]) == 0
     assert cli.main(["owner", "reset-totp", "trung"]) == 0
+    out = capsys.readouterr().out
+    assert "otpauth://totp/Eve:trung" in out
+    assert out.count("-") >= 20  # ten recovery codes such as ABCD-EFGH-JKMN
     assert cli.main(["owner", "reset-password", "trung"]) == 0
     assert cli.main(["keys", "rotate"]) == 0
     assert "core: 2 keys -> 1, re-encrypted 0 secrets.ciphertext, 1 users.totp_secret_enc" in (
@@ -38,9 +43,9 @@ def test_full_cli_flow(
     )
     assert cli.main(["db", "current"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "core: c0006_profile"
+    assert lines[0] == "core: c0008_two_factor"
     brain_id, rest = lines[1].split(" ", 1)
-    assert rest == "Bộ não chính: 0017_chat_left_local"
+    assert rest == "Bộ não chính: 0034_improvement"
     # A Brain key alone, then every key (ADR 0012 section 5).
     assert cli.main(["keys", "rotate", "--brain", brain_id]) == 0
     out = capsys.readouterr().out
@@ -57,7 +62,7 @@ def test_full_cli_flow(
     assert cli.main(["db", "current"]) == 0
     assert capsys.readouterr().out.strip().splitlines()[1].endswith(": 0011_chat_list")
     assert cli.main(["db", "upgrade"]) == 0
-    assert f"{brain_id}: 0017_chat_left_local" in capsys.readouterr().out
+    assert f"{brain_id}: 0034_improvement" in capsys.readouterr().out
     assert cli.main(["db", "downgrade", "base", "--core"]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0
@@ -132,3 +137,24 @@ def test_learn_commands(env: Settings, capsys: pytest.CaptureFixture[str]) -> No
     assert cli.main(["learn", "sweep"]) == 0
     assert cli.main(["learn", "prune"]) == 0
     assert "pruned 0 evidence row(s)" in capsys.readouterr().out
+
+
+def test_owner_create_from_installer(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The installer pipes the password on standard input (never in ``ps`` or the log)."""
+    import io
+
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    with pytest.raises(SystemExit) as none:
+        cli.main(["owner", "exists"])
+    assert none.value.code == 3
+    monkeypatch.setattr("sys.stdin", io.StringIO("a generated long password 42\n"))
+    assert cli.main(["owner", "create", "admin", "--password-stdin", "--generated", "--2fa"]) == 0
+    out = capsys.readouterr().out
+    assert "otpauth://totp/Eve:admin" in out
+    assert "a generated long password" not in out
+    assert cli.main(["owner", "exists"]) == 0
+    assert cli.main(["owner", "reset-totp", "admin", "--off"]) == 0
+    assert "two-factor sign-in is off" in capsys.readouterr().out

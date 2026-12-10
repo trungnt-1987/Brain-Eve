@@ -72,7 +72,8 @@ def _user_ids(state: AppState, owner_id: int, cid: str) -> list[int]:
 
 def _learner(state: AppState, answer: str, **overrides: Any) -> LearningService:
     state.chat.registry.override("learner", lambda: FakeProvider(chunks=[answer]))
-    settings = state.settings.model_copy(update={"learning_provider": "learner", **overrides})
+    update = {"learning_provider": "learner", "learning_min_interval_seconds": 0, **overrides}
+    settings = state.settings.model_copy(update=update)
     return LearningService(
         state.db, state.brain, state.chat.registry, state.learning.evidence, state.audit, settings
     )
@@ -251,11 +252,11 @@ def test_runtime_marks_learned_and_skips_rejected(state: AppState, brain: BrainS
     evidence.record("memory.deleted", "memory/old.md")
     runtime = ContextRuntime(BrainContext(brain), evidence)
 
-    pack = runtime.build("sao lưu NAS")
+    pack = runtime.build("sao lưu NAS", can_load=False)
     assert pack.paths[0] == "memory/pin.md"
     assert "memory/learned/2026-11-18-nas.md" in pack.paths
     assert pack.skipped == ["memory/old.md"]
-    text = runtime.hook("sao lưu NAS")
+    text = runtime.hook_detailed("sao lưu NAS", can_load=False).text
     assert "chưa được chủ xác nhận" in text
     assert "- NAS: Anh dùng Synology" in text
     assert evidence.counts()["context.used"] == 2
@@ -304,7 +305,8 @@ def test_extract_writes_memories_and_is_idempotent(
     assert path.startswith("memory/learned/")
     assert path.endswith("-cong-cu-mikrotik.md")
     note = brain.read(path)
-    assert note.frontmatter["source"] == "eve-learning"
+    assert note.frontmatter["origin"] == "eve-learned"
+    assert note.frontmatter["type"] == "preference"
     assert note.frontmatter["messages"] == [first]
     assert "pinned" not in note.frontmatter
     assert brain.history(path)[0].message.startswith("eve-learning: remember")
@@ -373,15 +375,16 @@ def test_extract_provider_error_is_recorded(
 
 
 def test_pending_and_sweep(state: AppState, owner_id: int, brain: BrainStore) -> None:
-    one = _chat(state, owner_id, "Chỉ một câu")
+    one = _chat(state, owner_id, "Cảm ơn nhé!")
     two = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    assert learner.pending() == []  # not idle yet
-    later = utcnow() + timedelta(minutes=11)
-    assert learner.pending(now=later) == [two]
-    assert one not in learner.pending(now=later)
+    assert learner.pending() == []  # not idle yet (15 minutes, H20 (c))
+    assert learner.pending(now=utcnow() + timedelta(minutes=11)) == []
+    later = utcnow() + timedelta(minutes=16)
+    assert learner.pending(now=later) == [one, two]
     results = asyncio.run(learner.sweep(now=later))
-    assert [(r.conversation_id, r.status) for r in results] == [(two, "empty")]
+    # A chat of only thanks is closed without a Model call (H20 (c)).
+    assert [(r.conversation_id, r.status) for r in results] == [(one, "trivial"), (two, "empty")]
     assert learner.pending(now=later) == []
 
 
@@ -467,21 +470,21 @@ def _eval(
 
 def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     brain.write(
-        "skills/sao-luu.md",
+        "skills/sao-luu/SKILL.md",
         "Các bước sao lưu NAS.",
-        {"triggers": ["sao lưu"], "description": "backup"},
+        {"name": "Sao lưu", "description": "Sao lưu NAS định kỳ."},
         actor="t",
     )
-    _eval(brain, "backup", "nhắc anh sao lưu", ["skills/sao-luu.md"])
+    _eval(brain, "backup", "nhắc anh sao lưu", ["skills/sao-luu/SKILL.md"])
     service = ImprovementService(state.db, brain, EvidenceStore(state.db), state.audit)
 
     good = service.create(
         title="Thêm bước kiểm tra",
         rationale="Hay quên kiểm tra",
-        target_path="skills/sao-luu.md",
+        target_path="skills/sao-luu/SKILL.md",
         action="write",
         body="Các bước sao lưu NAS.\n4. Kiểm tra bản sao lưu.",
-        frontmatter={"triggers": ["sao lưu"], "description": "backup"},
+        frontmatter={"name": "Sao lưu", "description": "Sao lưu NAS định kỳ."},
         actor="trung",
     )
     assert good.status == "draft"
@@ -495,20 +498,20 @@ def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     assert tested.report["cases"] == 1
     assert tested.report["harness2"]["vendored"] in (True, False)
     assert (
-        brain.read("skills/sao-luu.md").body.strip() == "Các bước sao lưu NAS."
+        brain.read("skills/sao-luu/SKILL.md").body.strip() == "Các bước sao lưu NAS."
     )  # live vault untouched
 
     applied = service.approve(good.id, actor="trung")
     assert applied.status == "applied"
     assert applied.applied_commit
-    assert "Kiểm tra bản sao lưu" in brain.read("skills/sao-luu.md").body
+    assert "Kiểm tra bản sao lưu" in brain.read("skills/sao-luu/SKILL.md").body
     with pytest.raises(ConflictError):
         service.reject(good.id, actor="trung")
 
     rolled = service.rollback(good.id, actor="trung")
     assert rolled.status == "rolled_back"
     assert rolled.rollback_commit
-    assert "Kiểm tra" not in brain.read("skills/sao-luu.md").body
+    assert "Kiểm tra" not in brain.read("skills/sao-luu/SKILL.md").body
     with pytest.raises(ConflictError):
         service.rollback(good.id, actor="trung")
 
@@ -516,7 +519,7 @@ def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     bad = service.create(
         title="Xoá kỹ năng",
         rationale="",
-        target_path="skills/sao-luu.md",
+        target_path="skills/sao-luu/SKILL.md",
         action="delete",
         body=None,
         frontmatter=None,
@@ -793,7 +796,7 @@ def test_pending_is_not_starved_by_finished_conversations(
             )
     fresh = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    assert learner.pending(now=utcnow() + timedelta(minutes=11)) == [fresh]
+    assert learner.pending(now=utcnow() + timedelta(minutes=16)) == [fresh]
 
 
 def test_sweep_survives_failures_and_missing_git(
@@ -801,7 +804,7 @@ def test_sweep_survives_failures_and_missing_git(
 ) -> None:
     cid = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    later = utcnow() + timedelta(minutes=11)
+    later = utcnow() + timedelta(minutes=16)
     shutil.rmtree(state.brain.root / ".git")
     assert asyncio.run(learner.sweep(now=later)) == []  # no git vault: quiet no-op
     state.brain.init()
@@ -860,7 +863,7 @@ def test_partial_write_keeps_what_was_written(
             _memory("FortiGate", "Văn phòng của anh dùng FortiGate 60F.", [ids[1]]),
         ),
     )
-    real_write = brain.write
+    real_write = brain.write_many
     calls = {"n": 0}
 
     def flaky(*args: Any, **kwargs: Any) -> Any:
@@ -869,7 +872,7 @@ def test_partial_write_keeps_what_was_written(
             raise GitError("commit failed")
         return real_write(*args, **kwargs)
 
-    monkeypatch.setattr(brain, "write", flaky)
+    monkeypatch.setattr(brain, "write_many", flaky)
     result = asyncio.run(learner.extract(cid))
     assert result.status == "partial"
     assert len(result.written) == 1

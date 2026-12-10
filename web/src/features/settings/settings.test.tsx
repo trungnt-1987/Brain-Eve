@@ -80,6 +80,10 @@ describe('Settings frame', () => {
       'Models AI',
       'Hiển thị',
       'Thông báo',
+      // Cài đặt > Giọng nói (v0.0.3 Đợt 5, 5E).
+      'Giọng nói',
+      // Cài đặt > Tạo ảnh (5D).
+      'Tạo ảnh',
       'Phím tắt',
       'Bộ não',
       'Sao lưu',

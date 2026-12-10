@@ -1,14 +1,39 @@
-# Eve One
+# Eve
 
-Eve One là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude và các
-mô hình khác, gọi công cụ qua MCP Hub có phân quyền, lưu kiến thức thành ghi chú Markdown
+Eve (Eve Brain) là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude, ChatGPT
+và các Models khác, gọi công cụ qua MCP Hub có phân quyền, lưu kiến thức thành ghi chú Markdown
 tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Messenger.
 
 *Eve is a self-hosted AI assistant and second brain. Project documents are in Vietnamese;
 code, comments and commit messages are in English.*
 
-> Trạng thái: **v0.0.0 bản ứng viên** (mốc M8: kiểm thử tổng, chờ chủ dự án duyệt phát hành).
-> Dùng thử được trên máy chủ riêng; xem [giới hạn đã biết](docs/release/v0.0.0.md#4-giới-hạn-đã-biết).
+> [!WARNING]
+> **Đang thử nghiệm.** Eve đang ở giai đoạn thử nghiệm (v0.0.x): giao diện, dữ liệu và cách cài còn
+> thay đổi. **Chưa dùng cho dữ liệu quan trọng**; tự sao lưu dữ liệu của mình. Phần mềm cung cấp
+> "nguyên trạng", không bảo hành (giấy phép MIT).
+>
+> *Testing phase: not for important data yet. Provided as is, without warranty.*
+
+## Cài đặt
+
+Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve-vX.Y.Z/deploy/eve-cai-dat.sh
+sudo bash eve-cai-dat.sh
+```
+
+Thay `X.Y.Z` bằng bản mới nhất ở mục **Releases** (bộ cài một lệnh có từ v0.0.3). Bộ cài tự cài các gói còn thiếu, kiểm chữ ký bản
+phát hành, chạy Eve và in một mã thiết lập dùng một lần để tạo tài khoản chủ trên trình duyệt. Bản
+mới về sau: vào **Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**. Khi bộ cài hỏi, dấu vân tay
+khoá ký bản phát hành phải là `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
+[docs/deploy/cai-dat-mot-lenh.md](docs/deploy/cai-dat-mot-lenh.md).
+
+## Báo lỗi
+
+- Lỗi và góp ý: mở **Issues** của kho theo mẫu báo lỗi. Không dán mật khẩu, khoá API, mã thiết lập
+  hay dữ liệu riêng tư vào Issue.
+- Lỗ hổng bảo mật: **không** mở Issue công khai; báo kín theo [SECURITY.md](SECURITY.md).
 
 ## Cấu trúc repo
 

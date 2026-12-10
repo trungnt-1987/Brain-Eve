@@ -7,8 +7,10 @@ import {
   Check,
   ClipboardPlus,
   Copy,
+  FileText,
   NotebookPen,
   Pencil,
+  Undo2,
   User,
   Wrench,
 } from 'lucide-react';
@@ -16,7 +18,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import type { ChatMessage, ContextNote } from '../api';
+import { type ChatAttachment, type ChatMessage, type ChatReceipt, chatImageUrl, type ContextNote } from '../api';
+import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
+import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
+import { ReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
@@ -32,8 +37,17 @@ export interface LiveTool {
 
 interface Props {
   message: ChatMessage;
+  /** The chat the message is in: its pictures are read from there (5D). */
+  conversationId?: string | null;
   /** The answer still being written: text so far, tools running, notes used. */
-  live?: { tools: LiveTool[]; compacting: boolean; context: ContextNote[] };
+  live?: {
+    tools: LiveTool[];
+    compacting: boolean;
+    context: ContextNote[];
+    receipts?: ChatReceipt[];
+    /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
+    notice?: string | null;
+  };
   locale: string;
   busy: boolean;
   /** Edit this question (user messages that are already stored). */
@@ -43,6 +57,110 @@ interface Props {
   onCreateTask?: (message: ChatMessage) => Promise<string | null>;
   /** Card names for the line saying another card answered (EVE-100). */
   labels?: Record<string, string>;
+  /** "Hoàn tác" on a change a tool made for this answer (v0.0.3 B3). */
+  onUndo?: (message: ChatMessage, index: number) => Promise<void>;
+  /** An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4). */
+  resonance?: MessageResonanceProps;
+  /** "Theo đuổi tin này" under the owner's message in an assistant's chat (bảng 2C B5). */
+  pursue?: PursueMessageProps;
+}
+
+/**
+ * What tools changed for this answer, one line each: "Đã tạo ghi chú «…» · Hoàn tác". While the
+ * answer is written the lines show without the button: the change is undone from the stored
+ * answer, so the server only takes back what it recorded (v0.0.3 B3).
+ */
+function Receipts({
+  items,
+  onUndo,
+}: {
+  items: ChatReceipt[];
+  onUndo?: (index: number) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<number | null>(null);
+  if (items.length === 0) return null;
+  return (
+    <ul className="cx-receipts" aria-label={t('chat.receipts.title')}>
+      {items.map((item, index) => (
+        <li key={index} className={item.undone ? 'undone' : undefined}>
+          <Check aria-hidden="true" />
+          <span>{item.label}</span>
+          {item.undone ? (
+            <small>{t('chat.receipts.undone')}</small>
+          ) : (
+            onUndo &&
+            item.undo && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => {
+                  setBusy(index);
+                  void onUndo(index).finally(() => setBusy(null));
+                }}
+              >
+                <Undo2 aria-hidden="true" />
+                {busy === index ? t('chat.receipts.undoing') : t('chat.receipts.undo')}
+              </button>
+            )
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Pictures of a message (5D): sent with the question or drawn by Eve. A stored one opens full
+ * size from the chat; one still being sent shows this tab's copy; one drawn while the answer is
+ * written shows once the answer is stored.
+ */
+function Pictures({
+  items,
+  conversationId,
+  stored,
+  label,
+}: {
+  items: ChatAttachment[];
+  conversationId?: string | null;
+  stored: boolean;
+  label: string;
+}) {
+  const { t } = useTranslation();
+  /** Pictures the server no longer has: cleaned after 30 days or past the size cap (D1). */
+  const [gone, setGone] = useState<string[]>([]);
+  if (items.length === 0) return null;
+  return (
+    <ul className="cx-pictures" aria-label={label}>
+      {items.map((item) => {
+        const url = stored && conversationId ? chatImageUrl(conversationId, item.id) : null;
+        const src = item.preview ?? url;
+        const ratio = item.width && item.height ? `${item.width} / ${item.height}` : undefined;
+        const lost = () => setGone((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
+        return (
+          <li key={item.id}>
+            {gone.includes(item.id) ? (
+              <span className="cx-picture-wait" style={{ aspectRatio: ratio }}>
+                {t('chat.pictures.cleaned')}
+              </span>
+            ) : src ? (
+              url ? (
+                <a href={url} target="_blank" rel="noopener noreferrer" title={t('chat.pictures.open')}>
+                  <img src={src} alt={item.name} loading="lazy" style={{ aspectRatio: ratio }} onError={lost} />
+                </a>
+              ) : (
+                <img src={src} alt={item.name} style={{ aspectRatio: ratio }} />
+              )
+            ) : (
+              <span className="cx-picture-wait" style={{ aspectRatio: ratio }} role="status">
+                {t('chat.pictures.saving')}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /**
@@ -61,7 +179,19 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels }: Props) {
+export function MessageView({
+  message,
+  conversationId,
+  live,
+  busy,
+  onEdit,
+  onSaveNote,
+  onCreateTask,
+  labels,
+  onUndo,
+  resonance,
+  pursue,
+}: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -104,10 +234,16 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           <time dateTime={message.created_at} title={!mine && message.model ? message.model : undefined}>
             {time}
           </time>
+          {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
         </header>
         <MessageReroute message={message} labels={labels} />
         {live && <RunningTools tools={live.tools} />}
         {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
+        {live?.notice && (
+          <p className="muted" role="status">
+            {t(`chat.notice.${live.notice}`, { defaultValue: '' })}
+          </p>
+        )}
 
         {editing !== null ? (
           <form
@@ -143,7 +279,25 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             </div>
           </form>
         ) : mine ? (
-          <p className="cx-user-text">{message.content}</p>
+          <>
+            <p className="cx-user-text">{message.content}</p>
+            <Pictures
+              items={(message.meta?.attachments ?? []).filter((f) => f.kind === 'image')}
+              conversationId={conversationId}
+              stored={message.id > 0}
+              label={t('chat.pictures.sent')}
+            />
+            {(message.meta?.attachments ?? []).some((f) => f.kind !== 'image') && (
+              <ul className="cx-files cx-files-sent" aria-label={t('chat.files.sent')}>
+                {message.meta?.attachments?.filter((f) => f.kind !== 'image').map((f) => (
+                  <li key={f.id} className="cx-file">
+                    <FileText aria-hidden="true" />
+                    <span className="cx-file-name">{f.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ) : message.content ? (
           <Markdown text={message.content} />
         ) : live ? (
@@ -154,10 +308,30 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           </p>
         ) : null}
 
+        {!mine && (
+          <Pictures
+            items={message.meta?.images ?? []}
+            conversationId={conversationId}
+            stored={!live && message.id > 0}
+            label={t('chat.pictures.drawn')}
+          />
+        )}
+        {!mine && (
+          <Receipts
+            items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}
+            onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
+          />
+        )}
+        {!mine && !live && message.meta?.memory_claim && (
+          <p className="cx-memory-claim" role="note">
+            {t('chat.memoryClaim')}
+          </p>
+        )}
         {!mine && !live && (
           <>
             <MessageError message={message} />
             <MessageFooter message={message} />
+            {resonance && message.id > 0 && message.status === 'complete' && <MessageResonance {...resonance} />}
           </>
         )}
 
@@ -167,6 +341,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
             </button>
+            {!mine && message.content && <ReadAloud id={`msg-${message.id}`} text={message.content} />}
             {mine && onEdit && (
               <button type="button" onClick={() => setEditing(message.content)} disabled={busy}>
                 <Pencil aria-hidden="true" />
@@ -196,6 +371,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             )}
           </div>
         )}
+        {mine && pursue && !live && editing === null && message.id > 0 && <PursueMessage {...pursue} />}
         {saved && (
           <p className="cx-saved" role="status">
             {t('chat.savedAs')} <Link to={`/brain?note=${encodeURIComponent(saved)}`}>{saved}</Link>

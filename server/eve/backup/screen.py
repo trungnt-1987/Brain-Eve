@@ -27,6 +27,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from eve.backup.archive import _NAME, list_backups
+from eve.backup.cloud import CloudBackup
 from eve.backup.rclone import provider_of, remote_providers
 from eve.backup.service import BackupBusyError, BackupService
 from eve.core.config import Settings
@@ -40,6 +41,9 @@ MIN_GAP_SECONDS = 600.0
 DOWNLOAD_SECONDS = 60.0
 #: A daily backup older than this means the timer did not run (24 h + delay + margin).
 STALE_HOURS = 26
+#: A backup made from the command line (``eve-backup.timer`` runs ``eve backup create``) this
+#: recently means the host timer is set up, so the screen may show its next run.
+TIMER_SEEN_DAYS = 7
 SYNOLOGY_STATUS = "in_development"
 _ACTIONS = ("backup.create", "backup.push", "backup.restore_test")
 _PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][^\s\\/:'\"]+)+[\\/]?")
@@ -81,6 +85,9 @@ class BackupStatus:
     remote_keep_days: int
     last_backup: dict[str, Any] | None
     stale: bool
+    #: A command-line backup (the host's eve-backup.timer) succeeded in the last 7 days. Without
+    #: it the server cannot know of any timer, so the screen does not promise a next run.
+    timer_seen: bool
     last_restore_test: dict[str, Any] | None
     archives: list[dict[str, Any]]
     targets: list[dict[str, Any]]
@@ -110,8 +117,15 @@ class BackupScreen:
         self._started: dict[str, float] = {}
         self._task: asyncio.Task[None] | None = None
         self._downloads: dict[str, _Download] = {}
+        #: One-click cloud backup (v0.0.3 A5), set by the core state.
+        self.cloud: CloudBackup | None = None
 
     # -- status -----------------------------------------------------------------------------
+
+    @property
+    def busy(self) -> bool:
+        """A backup or restore test is running (a restore waits for it)."""
+        return self._running is not None
 
     def next_run(self, now: datetime | None = None) -> datetime:
         """Next daily run of eve-backup.timer in the owner's zone (it adds up to 10 min)."""
@@ -171,6 +185,12 @@ class BackupScreen:
         good = [e for e in events if e.action == "backup.create" and e.outcome == "success"]
         newest_ok = good[0].ts.replace(tzinfo=UTC) if good else None
         stale = newest_ok is None or now - newest_ok > timedelta(hours=STALE_HOURS)
+        timer_seen = any(
+            e.actor == "cli"
+            and now - (e.ts.replace(tzinfo=UTC) if e.ts.tzinfo is None else e.ts)
+            <= timedelta(days=TIMER_SEEN_DAYS)
+            for e in good
+        )
         archives = [
             {
                 "name": item.path.name,
@@ -202,6 +222,7 @@ class BackupScreen:
             remote_keep_days=self.settings.backup_remote_keep_days,
             last_backup=last_backup,
             stale=stale,
+            timer_seen=timer_seen,
             last_restore_test=last_test,
             archives=archives,
             targets=targets,
@@ -259,8 +280,9 @@ class BackupScreen:
                 report = self.service.restore_test(actor=job.actor)
                 return report.ok, report.archive
             backup, _ = self.service.create(actor=job.actor)
+            cloud_ok = self._cloud(job.actor)
             if not self.settings.backup_targets:
-                return True, backup.path.name
+                return cloud_ok, backup.path.name
             try:
                 results = self.service.push(actor=job.actor)
             except Exception as exc:
@@ -281,7 +303,22 @@ class BackupScreen:
                 )
                 return False, f"{backup.path.name}: {message}"
             failed = [r.remote for r in results if not r.ok]
-            return not failed, backup.path.name
+            return not failed and cloud_ok, backup.path.name
+
+    def _cloud(self, actor: str) -> bool:
+        """Copy to the clouds connected on this screen (v0.0.3 A5). True when none failed."""
+        if self.cloud is None:
+            return True
+        try:
+            results = self.cloud.push(
+                self.service.backup_dir,
+                keep_days=self.settings.backup_remote_keep_days,
+                actor=actor,
+            )
+        except Exception:
+            logger.exception("cloud backup push failed")
+            return False
+        return all(r.ok for r in results)
 
     # -- download ---------------------------------------------------------------------------
 

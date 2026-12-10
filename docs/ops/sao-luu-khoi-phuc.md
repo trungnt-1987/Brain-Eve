@@ -28,6 +28,8 @@ Tệp `eve-backup-<YYYYMMDDTHHMMSSZ>.tar.gz` (giờ UTC):
 |---|---|---|
 | `db/eve.db` | SQLite online backup API | Nhất quán kể cả khi Eve đang chạy |
 | `vault/` | Toàn bộ vault **kèm `.git`** | Giữ được lịch sử để rollback ghi chú |
+| `core/user_profile.md` | Chép tệp | Hồ sơ người dùng (v0.0.3 Đợt 5), chỉ có khi đã viết hồ sơ |
+| `core/improvement/` | Chép tệp | Tệp phiên bản của Cải tiến có kiểm chứng (v0.0.3 Đợt 5, 5H), mã hoá bằng khoá chính, mỗi Brain một thư mục con; chỉ có khi đã theo dõi kỹ năng hay Cộng sự |
 | `manifest.json` | SHA-256 + kích thước từng tệp | Dùng để kiểm tra toàn vẹn |
 
 ## 3. Các lệnh
@@ -91,7 +93,41 @@ sudo mount -a && sudo chown 10001:10001 /mnt/nas-eve && sudo chmod 700 /mnt/nas-
 Bật thêm **Snapshot Replication** cho shared folder `eve-backup` trên DSM (snapshot hằng ngày, giữ
 30) để chống ransomware xoá bản sao lưu. (IP `192.168.1.10` ở trên là ví dụ; thay bằng IP thật.)
 
-### Bước 3. Remote mã hoá: Google Drive và OneDrive (một chính, một dự phòng)
+### Bước 3. Sao lưu đám mây bấm nút (v0.0.3, cách khuyên dùng)
+
+Từ v0.0.3 chủ Eve tự kết nối Google Drive (đích chính) và OneDrive (đích dự phòng) trên màn hình
+Sao lưu bằng link và mã ngắn (OAuth device flow), không cần `rclone config`. Cách dùng trên giao
+diện: [huong-dan/13-sao-luu.md](../huong-dan/13-sao-luu.md). Việc của người quản trị chỉ là đặt
+client ID của hai ứng dụng trong `.env`. Đám mây nào để trống client ID thì không hiện trên màn hình Sao lưu và trang "Khôi phục từ bản sao lưu" (đã kết nối từ trước thì vẫn hiện để ngắt kết nối; để trống cả hai thì màn hình Sao lưu giữ dòng Google Drive báo "chưa có ứng dụng"):
+
+```
+EVE_CLOUD_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+EVE_CLOUD_GOOGLE_CLIENT_SECRET=...
+EVE_CLOUD_MICROSOFT_CLIENT_ID=00000000-0000-0000-0000-000000000000
+```
+
+| Ứng dụng | Đăng ký ở đâu | Cài đặt cần có |
+|---|---|---|
+| Google | Google Cloud Console, một project riêng | Bật **Google Drive API**; OAuth consent screen kiểu External, scope `drive.file`; tạo OAuth client kiểu **TVs and Limited Input devices** (client này có client secret, Google không coi đó là bí mật thật). Chế độ **Testing**: tối đa 100 người dùng thử, đăng nhập hết hạn sau 7 ngày; dùng lâu dài cần chuyển sang **Production** (cần trang chính sách quyền riêng tư công khai) |
+| Microsoft | Microsoft Entra admin center > App registrations | **Supported account types**: Personal Microsoft accounts only; **Authentication > Allow public client flows**: Yes; **API permissions**: Microsoft Graph, Delegated, `Files.ReadWrite.AppFolder`, `offline_access`. Tên ứng dụng là tên thư mục `Apps/<tên>` trong OneDrive |
+
+Cách Eve làm (để rà soát):
+
+- Google chỉ xin `drive.file` (Eve chỉ thấy tệp và thư mục do Eve tạo); OneDrive chỉ xin thư mục
+  ứng dụng. Token lưu trong kho bí mật chung, mã hoá bằng khoá chủ (`sync.cloud.<dịch vụ>.token`).
+- Mỗi lần chạy, Eve viết một `rclone.conf` tạm (quyền 0600) từ token và mã khôi phục, xoá sau khi
+  chạy, và lưu lại token đã được làm mới. `volumes/keys/rclone.conf` của cách cũ không bị đụng.
+- Mã hoá bật sẵn: remote `crypt` với mật khẩu là **mã khôi phục** (30 ký tự ngẫu nhiên, khoảng 150
+  bit) và salt suy ra từ mã đó. Chủ phải tải **Tệp khoá khôi phục** (mã + `master.key` + khoá từng
+  bộ não) và nhập lại mã trước khi kết nối. Tắt mã hoá cần TOTP và tích ô rủi ro.
+- Lịch: **Lịch sao lưu tự động** chạy trong máy chủ Eve (kiểm tra mỗi phút, lỡ giờ thì chạy bù một
+  lần). Bật lịch này thì không cần `eve-backup.timer` ở bước 4; giữ cả hai cũng được (việc sao lưu
+  dùng chung khoá tệp nên không chạy chồng).
+- Sau mỗi lần sao lưu (bằng nút, theo lịch hoặc `eve backup create`), bản mới được gửi lên các đám
+  mây đã kết nối, kiểm tra bằng `rclone cryptcheck` (hoặc `check` khi tắt mã hoá) và dọn bản cũ hơn
+  `EVE_BACKUP_REMOTE_KEEP_DAYS`. Đăng nhập bị thu hồi thì dòng đó hiện "cần đăng nhập lại".
+
+### Bước 3b. Remote mã hoá tự cấu hình bằng rclone (cách cũ, vẫn dùng được)
 
 1. Tạo cấu hình bằng trình hỏi đáp của rclone (bí mật không đi qua lịch sử shell):
 
@@ -150,12 +186,33 @@ bị xoá hẳn (việc xoá hẳn chờ khi đang có việc sao lưu). Chỉ t
 | Đích đám mây | Nhãn Chính / Dự phòng, nhận biết Google Drive hay OneDrive từ `rclone.conf` (chỉ đọc khoá `type` và `remote`), lần gửi cuối và lỗi |
 | Tải về | Cần mã TOTP; liên kết dùng một lần trong 60 giây. Bản tải về **chưa mã hoá** (có lịch sử trò chuyện): cất nơi an toàn, xoá khi xong. Nhật ký ghi `backup.download_offer` và `backup.download` |
 
-Lịch và số bản giữ lại chỉ xem trên màn hình, đổi bằng cấu hình máy chủ. Khôi phục thật vẫn làm
-bằng lệnh ở mục 5 vì phải dừng Eve One.
+Số bản giữ lại đổi bằng cấu hình máy chủ. Từ v0.0.3 màn hình có thêm khung **Sao lưu lên đám mây**
+(bước 3), nút **Khôi phục** cho từng bản và **Đồng bộ với GitHub (2 chiều)**; mục "Đích rclone tự
+cấu hình" chỉ hiện khi có đích đặt bằng `EVE_BACKUP_*_REMOTE`.
 Khi M3 (việc nền) xong, kết quả sẽ được đẩy vào Inbox; hiện tại xem bằng
 `journalctl -u eve-backup -u eve-restore-test --since -2d`.
 
 ## 5. Khôi phục thật (khi mất dữ liệu)
+
+### Cách 1 (v0.0.3): trên giao diện
+
+- **Eve đang chạy:** màn Sao lưu > **Khôi phục** ở bản cần lấy (bản trên máy chủ hoặc **Xem bản trên
+  đám mây**), nhập TOTP. Bản từ máy khác cần thêm Tệp khoá khôi phục của máy đó.
+- **Máy mới (chưa có tài khoản chủ):** tạo mã thiết lập (`docker compose run --rm eve-server eve owner
+  setup-code`), mở Eve > **Thiết lập lần đầu** > **Khôi phục từ bản sao lưu**: mã thiết lập + Tệp khoá
+  khôi phục + Google Drive / OneDrive (đăng nhập bằng mã ngắn) hoặc tệp `eve-backup-….tar.gz` đã chép
+  vào thư mục sao lưu của máy chủ.
+
+Cả hai đều làm cùng một việc: tải bản về (nếu ở đám mây), kiểm tra toàn vẹn, giải nén vào
+`<thư mục sao lưu>/.khoi-phuc/<giờ>/`, ghi `restore-pending.json` rồi khởi động lại máy chủ. Lúc khởi
+động, trước khi mở cơ sở dữ liệu và chạy migration, lệnh `eve backup apply-restore` (gọi trong
+`server-entrypoint.sh` và trong `eve serve`) chuyển dữ liệu đang có (`core.db`, `brains/`, `master.key`,
+khoá bộ não) sang `<data>/.truoc-khoi-phuc-<giờ>/` và đưa dữ liệu của bản sao lưu vào. Chỉ nhận bản
+định dạng 2 (v0.0.2 trở đi). **Quay lại dữ liệu trước khi khôi phục** (TOTP) làm ngược lại ở lần
+khởi động sau; dữ liệu của lần khôi phục cũng được để riêng, không bị xoá. Thư mục `.truoc-khoi-phuc-*`
+không tự xoá: xoá bằng tay khi chắc chắn không cần quay lại.
+
+### Cách 2: bằng lệnh trên máy chủ
 
 > **Cảnh báo:** các bước này thay dữ liệu đang chạy. Làm theo đúng thứ tự, giữ lại thư mục cũ
 > đến khi chắc chắn Eve chạy đúng.

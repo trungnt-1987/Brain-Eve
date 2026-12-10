@@ -4,9 +4,12 @@
 // The server checks the value; this only collects it. ``mode`` picks what is asked (M12, owner
 // 03/12): a TOTP code (default), the password or PIN ("secret"), or nothing but the button
 // ("none", for actions that only keep the confirm box, such as turning a plugin on).
+// With two-factor sign-in off (optional since v0.0.3 Đợt 5, 5B) "totp" asks for the password
+// or PIN instead, which the server then checks in its place.
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useTwoFactorOn } from '../auth/twoFactor';
 import './totp.css';
 
 export type ConfirmMode = 'totp' | 'secret' | 'none';
@@ -30,7 +33,7 @@ export interface TotpPromptProps {
 }
 
 export function TotpPrompt({
-  mode = 'totp',
+  mode: asked = 'totp',
   title,
   help,
   children,
@@ -43,6 +46,8 @@ export function TotpPrompt({
   onCancel,
 }: TotpPromptProps) {
   const { t } = useTranslation();
+  const twoFactor = useTwoFactorOn();
+  const mode: ConfirmMode = asked === 'totp' && !twoFactor ? 'secret' : asked;
   const [code, setCode] = useState('');
 
   const filled = mode === 'none' || (mode === 'secret' ? code.length > 0 : code.length === 6);

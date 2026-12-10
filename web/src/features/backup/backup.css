@@ -60,3 +60,65 @@
 /* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
 .bk-tile.bk-warn { border-color: var(--warn); }
 .bk-keep { margin: 0 0 8px; font-size: 0.88rem; }
+
+/* Two-way sync with GitHub (v0.0.3 Đợt 2, 2E). */
+.gh-sync { display: grid; gap: 10px; }
+.gh-sync h3 { display: flex; align-items: center; gap: 8px; }
+.gh-icon { width: 18px; height: 18px; color: var(--brand); }
+.gh-help { margin: 0; max-width: 90ch; }
+.gh-steps summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.gh-steps ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.9rem; max-width: 90ch; }
+.gh-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 14px; }
+.gh-form label { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; }
+.gh-form input, .gh-form select { width: 100%; min-width: 0; }
+.gh-switches { display: grid; gap: 6px; }
+.gh-switch { display: inline-flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+.gh-switches small { max-width: 90ch; }
+@media (pointer: coarse) { .gh-switch { min-height: 44px; } } /* touch target, WCAG 2.5.5 (P5) */
+.gh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.gh-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.88rem; }
+.gh-last { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.gh-last > span:not(.bk-label) { overflow-wrap: anywhere; }
+.gh-conflicts ul, .gh-brains ul { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.88rem; }
+.gh-conflicts code, .gh-brains code { overflow-wrap: anywhere; }
+.gh-brains summary, .gh-conflicts summary { cursor: pointer; font-size: 0.9rem; }
+
+/* One-click cloud backup, recovery key and restoring (v0.0.3 Đợt 2, 2E). */
+.cl-panel { display: grid; gap: 12px; }
+.cl-panel h3 { display: flex; align-items: center; gap: 8px; }
+.cl-box { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.cl-box-todo { border-color: var(--warn); background: var(--warn-soft); }
+.cl-box h4 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+.cl-box h4 svg { width: 16px; height: 16px; color: var(--brand); }
+.cl-box p { margin: 0; max-width: 90ch; }
+.cl-steps { margin: 0; padding-left: 20px; display: grid; gap: 2px; font-size: 0.9rem; }
+.cl-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.cl-row button svg { width: 15px; height: 15px; }
+.cl-keyactions { display: grid; gap: 8px; }
+.cl-code { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 0.9rem; }
+.cl-code code { font-family: var(--f-mono); font-size: 0.95rem; letter-spacing: 0.04em; overflow-wrap: anywhere; user-select: all; }
+.cl-field { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; flex: 1 1 260px; max-width: 460px; }
+.cl-field input { width: 100%; min-width: 0; }
+.cl-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.cl-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.88rem; }
+.cl-check input { margin-top: 3px; }
+.cl-target .bk-target-main { gap: 4px; flex: 1; }
+.cl-off { color: var(--muted) !important; }
+.cl-ext { width: 12px; height: 12px; vertical-align: -1px; }
+.cl-signin { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--brand); border-radius: var(--r-sm); justify-items: start; }
+.cl-signin p { margin: 0; }
+.cl-signin-body { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+/* The QR code stays black on white in the dark theme too, so every phone can read it. */
+.cl-signin img { width: 150px; height: 150px; background: #fff; border-radius: 6px; padding: 4px; }
+.cl-signin-text { display: grid; gap: 4px; min-width: 0; }
+.cl-signin-text a { overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 4px; }
+.cl-signin-text a svg { width: 13px; height: 13px; }
+.cl-usercode { font-family: var(--f-mono); font-size: 1.3rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; }
+.cl-archives { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.88rem; }
+.cl-archives li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.cl-archives li:last-child { border-bottom: 0; }
+.cl-archives button { margin-left: auto; }
+.cl-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--ok); border-radius: var(--r-sm); background: var(--surface-2); }
+.cl-banner > form { flex-basis: 100%; }
+.bk-cell-action .bk-small svg { width: 14px; height: 14px; }
+.cl-mid { align-items: center; }

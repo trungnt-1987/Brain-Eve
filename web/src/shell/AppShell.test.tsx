@@ -159,11 +159,13 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell();
     const banner = within(screen.getByRole('banner'));
-    // The top bar keeps the Brain picker, the bell, light/dark (M12 03/12, beside the lock) and Lock.
+    // The top bar keeps the Brain picker, "Phê duyệt" (Đợt 3, 3A), the bell, light/dark (M12 03/12,
+    // beside the lock) and Lock.
     // The picker is named by hidden text (WCAG 2.5.3), the others by aria-label.
     const names = banner.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.querySelector('.visually-hidden')?.textContent);
     expect(names).toEqual([
       'Bộ não đang dùng: Brain chính. Mở danh sách',
+      expect.stringMatching(/^Phê duyệt/),
       expect.stringMatching(/^Thông báo/),
       'Chuyển sang chế độ Tối',
       'Khoá màn hình',
@@ -239,9 +241,15 @@ describe('AppShell', () => {
       'Tổng quan',
       'Trò chuyện cùng Eve',
       'Second Brain',
+      'Tệp tin',
       'Dự án',
       'Nhiệm vụ',
+      'Team',
+      'Việc định kỳ',
       'Tự học',
+      'Cộng sự',
+      'Chatbot',
+      'Kỹ năng',
       'Kết nối MCP',
       'Kênh nhắn tin',
       'Webhook',
@@ -587,24 +595,26 @@ describe('AppShell', () => {
       return within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' }));
     }
 
-    it('has Overview, Chat, Tasks, Notifications with the unread number, and More', async () => {
+    it('reads Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan from left to right, without Thông báo', async () => {
       renderShell('/tasks');
+      const items = [...screen.getByRole('navigation', { name: 'Điều hướng nhanh' }).querySelectorAll('.bb-item')];
+      expect(items.map((el) => el.getAttribute('aria-label') ?? el.textContent)).toEqual([
+        'Thêm, mở toàn bộ menu',
+        'Dự án',
+        'Nhiệm vụ',
+        'Làm việc',
+        'Tổng quan',
+      ]);
+      expect(bar().getByRole('link', { name: 'Dự án' })).toHaveAttribute('href', '/projects');
       expect(bar().getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/overview');
       expect(bar().getByRole('link', { name: 'Làm việc' })).toHaveAttribute('href', '/chat');
       expect(bar().getByRole('link', { name: 'Nhiệm vụ' })).toHaveAttribute('aria-current', 'page');
-      const notices = await bar().findByRole('link', { name: 'Thông báo, 1 chưa đọc' });
-      expect(notices).toHaveAttribute('href', '/notifications');
-      expect(within(notices).getByText('1')).toBeInTheDocument();
       expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveAttribute('aria-expanded', 'false');
+      // Notifications live on the bell of the top bar only (owner 04/12).
+      expect(bar().queryByRole('link', { name: /Thông báo/ })).toBeNull();
+      expect(await screen.findByRole('button', { name: /Thông báo/ })).toBeInTheDocument();
       // The ☰ button of the top bar is gone: "Thêm" is the one way to the whole menu.
       expect(screen.queryByRole('button', { name: 'Mở menu' })).toBeNull();
-    });
-
-    it('shows 99+ for a large unread number', async () => {
-      for (let i = 0; i < 3; i += 1) api.queue('GET /api/inbox/unread-count', jsonResponse(200, { count: 250 }));
-      renderShell();
-      const notices = await bar().findByRole('link', { name: 'Thông báo, 250 chưa đọc' });
-      expect(within(notices).getByText('99+')).toBeInTheDocument();
     });
 
     it('"Thêm" opens the drawer with the focus inside, Escape gives it back to "Thêm"', async () => {

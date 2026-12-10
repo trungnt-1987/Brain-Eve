@@ -23,12 +23,13 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Check, Copy, ImageOff } from 'lucide-react';
-import { type ComponentPropsWithoutRef, memo, type ReactNode, useMemo, useState } from 'react';
+import { Children, type ComponentPropsWithoutRef, isValidElement, memo, type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
+import { DataviewBlock } from '../notes/DataviewBlock';
 import { remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
 import { copyText } from './copy';
 import './markdown.css';
@@ -189,36 +190,75 @@ export interface WikiLinks {
 
 const WIKI_REMARK = [remarkGfm, remarkWikiLinks];
 
+/** A note shown in its panel: its task boxes save into it and its query blocks run (C7). */
+export interface NoteTasks {
+  path: string;
+  /** Tick or untick the task on ``line`` (1-based, in ``text``); ``raw`` is that line. */
+  onToggle: (line: number, checked: boolean, raw: string) => void;
+  onOpenNote?: (path: string) => void;
+}
+
+interface HastNode {
+  position?: { start?: { line?: number } };
+}
+
 /** One answer rendered as Markdown. Raw HTML stays visible as text (an answer about an HTML or
  * XML config must not lose its tags) but is never turned into elements. */
-export const Markdown = memo(function Markdown({ text, wiki }: { text: string; wiki?: WikiLinks }) {
+export const Markdown = memo(function Markdown({ text, wiki, tasks }: { text: string; wiki?: WikiLinks; tasks?: NoteTasks }) {
   const components = useMemo<Components>(() => {
-    if (!wiki) return COMPONENTS;
-    function NoteLink(props: ComponentPropsWithoutRef<'a'>) {
-      const href = props.href ?? '';
-      if (!href.startsWith(WIKI_HREF)) return <SafeLink {...props} />;
-      const target = decodeWiki(href.slice(WIKI_HREF.length));
-      if (target === null) return <span>{props.children}</span>;
-      const missing = wiki?.missing(target) ?? false;
-      return (
-        <button
-          type="button"
-          className={missing ? 'md-wiki missing' : 'md-wiki'}
-          onClick={() => wiki?.open(target)}
-        >
-          {props.children}
-        </button>
-      );
+    let base: Components = COMPONENTS;
+    if (wiki) {
+      function NoteLink(props: ComponentPropsWithoutRef<'a'>) {
+        const href = props.href ?? '';
+        if (!href.startsWith(WIKI_HREF)) return <SafeLink {...props} />;
+        const target = decodeWiki(href.slice(WIKI_HREF.length));
+        if (target === null) return <span>{props.children}</span>;
+        const missing = wiki?.missing(target) ?? false;
+        return (
+          <button type="button" className={missing ? 'md-wiki missing' : 'md-wiki'} onClick={() => wiki?.open(target)}>
+            {props.children}
+          </button>
+        );
+      }
+      base = { ...base, a: NoteLink };
     }
-    return { ...COMPONENTS, a: NoteLink };
-  }, [wiki]);
+    if (!tasks) return base;
+    const lines = text.split('\n');
+    function TaskItem({ node, children, ...rest }: ComponentPropsWithoutRef<'li'> & { node?: HastNode }) {
+      const line = node?.position?.start?.line;
+      const isTask = String(rest.className ?? '').includes('task-list-item') && typeof line === 'number';
+      if (!isTask) return <li {...rest}>{children}</li>;
+      const raw = lines[(line as number) - 1] ?? '';
+      const boxed = Children.map(children, (child) => {
+        if (isValidElement<{ type?: string; checked?: boolean }>(child) && child.props.type === 'checkbox') {
+          const checked = Boolean(child.props.checked);
+          return (
+            <input
+              type="checkbox"
+              checked={checked}
+              aria-label={raw.replace(/^\s*([-*+]|\d+[.)])\s+\[.\]\s+/, '')}
+              onChange={() => tasks?.onToggle(line as number, !checked, raw)}
+            />
+          );
+        }
+        return child;
+      });
+      return <li {...rest}>{boxed}</li>;
+    }
+    function QueryOrCode(props: ComponentPropsWithoutRef<'pre'>) {
+      const child = Array.isArray(props.children) ? props.children[0] : props.children;
+      const className =
+        child && typeof child === 'object' && 'props' in child ? String((child.props as { className?: string }).className ?? '') : '';
+      const lang = /language-([\w-]+)/.exec(className)?.[1] ?? '';
+      if (lang === 'dataview' || lang === 'tasks' || lang === 'dataviewjs')
+        return <DataviewBlock source={textOf(props.children).replace(/\n$/, '')} lang={lang} onOpenNote={tasks?.onOpenNote} />;
+      return <CodeBlock {...props} />;
+    }
+    return { ...base, li: TaskItem as Components['li'], pre: QueryOrCode };
+  }, [wiki, tasks, text]);
   return (
     <div className="md">
-      <ReactMarkdown
-        remarkPlugins={wiki ? WIKI_REMARK : REMARK}
-        rehypePlugins={REHYPE as never}
-        components={components}
-      >
+      <ReactMarkdown remarkPlugins={wiki ? WIKI_REMARK : REMARK} rehypePlugins={REHYPE as never} components={components}>
         {text}
       </ReactMarkdown>
     </div>

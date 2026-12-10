@@ -357,3 +357,56 @@ describe('links between tasks, chats and notes (round 10, C4 and G2)', () => {
     expect(urlOf(call)).toBe('/api/kanban/linked?kind=note&target=mang%2Fvlan.md');
   });
 });
+
+describe('Nhiệm vụ on a phone (04/12)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  });
+
+  it('shows the lists first, one row each with its count, and opens one list under a back bar', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    const late = await screen.findByRole('button', { name: /^Quá hạn/ });
+    await waitFor(() => expect(late).toHaveTextContent('1'));
+    const rows = within(screen.getByRole('navigation', { name: 'Danh sách việc' })).getAllByRole('button');
+    expect(rows.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual([
+      'Tất cả',
+      'Hôm nay',
+      'Sắp tới',
+      'Quá hạn',
+      'Chưa có hạn',
+      'Đã xong',
+      'Lịch',
+    ]);
+    expect(screen.queryByRole('group', { name: 'Lọc việc' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).not.toBeInTheDocument();
+    await user.click(late);
+    expect(screen.getByRole('heading', { level: 2, name: 'Quá hạn' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dời tất cả sang hôm nay' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Quay lại các danh sách' }));
+    expect(screen.getByRole('navigation', { name: 'Danh sách việc' })).toBeInTheDocument();
+  });
+
+  it('"Eve làm" lists its parts and opens one at a time', async () => {
+    const user = setup();
+    renderAt('/tasks?tab=eve');
+    const rows = within(await screen.findByRole('navigation', { name: 'Danh sách việc' })).getAllByRole('button');
+    expect(rows.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual([
+      'Lời nhắc',
+      'Việc định kỳ',
+      'Chạy lỗi',
+      'Việc nền của hệ thống',
+      'Lịch',
+    ]);
+    await user.click(screen.getByRole('button', { name: /^Chạy lỗi/ }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Chạy lỗi' })).toBeInTheDocument();
+    expect(await screen.findByText('Không gửi được')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Lời nhắc/ })).not.toBeInTheDocument();
+  });
+});

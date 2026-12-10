@@ -6,3 +6,5 @@ b4e54cac4df92cf386343c21ea601e258c38905a:server/tests/test_log.py:github-pat:26
 f44c5aa2a1d0178fdaf585dccf58a291697a41eb:server/tests/test_models_routing.py:generic-api-key:974
 fa39bf581df5a60ff065997e75284dfb7fcd9642:server/tests/test_chatgpt.py:jwt:399
 f262ff09cc49215448ca1cbcf7d3e342d6d1335c:server/tests/test_chatgpt.py:jwt:810
+# 05/12/2026 B3 full-history scan (gitleaks 8.28, all refs): an argument named `password`, not a secret.
+404e38a5a2f6fda947b0c05a96b5c57ba0edd38d:server/eve/brains/transfer.py:generic-api-key:509

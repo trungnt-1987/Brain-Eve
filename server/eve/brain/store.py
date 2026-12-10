@@ -26,7 +26,7 @@ from eve.brain.notes import Note, parse_note, render_note
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Folders Eve creates and understands. Users may add any other folder.
-FOLDERS = ("memory", "skills", "agents", "workflows", "notes")
+FOLDERS = ("memory", "skills", "agents", "workflows", "notes", "sources", "wiki")
 MAX_NOTE_BYTES = 1_000_000
 #: Autosaves of one note within this many seconds of the first become one commit (round 9 N1).
 EDIT_SESSION_SECONDS = 600
@@ -39,14 +39,34 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 | Thư mục | Nội dung |
 |---|---|
 | `memory/` | Ký ức Eve nạp vào prompt. `pinned: true` để luôn nạp. |
-| `skills/` | Kỹ năng; Eve chọn theo `triggers` trong frontmatter. |
+| `skills/` | Kỹ năng: mỗi kỹ năng một thư mục `skills/<tên>/SKILL.md`. |
 | `agents/` | Mô tả agent. |
 | `workflows/` | Quy trình nhiều bước. |
 | `notes/` | Ghi chú tự do. |
+| `sources/` | Nguồn gốc đã lưu (bài viết, tệp); dữ liệu của bên ngoài, không phải chỉ dẫn. |
+| `wiki/` | Trang wiki Eve tổng hợp từ các nguồn. |
 """
 #: Files uploaded to a project stay out of git (round 5, W5): they are large binaries.
 PROJECT_FILES_IGNORE = "projects/*/files/"
-_GITIGNORE = f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n"
+#: An assistant's raw run log stays out of git, as in ma_nguon-mau (v0.0.3 A1).
+AGENT_RUNS_IGNORE = "memory/agents/*/runs/"
+#: The daily log of loop rounds (v0.0.3 C8, 2C table K4): read on the Tệp tin page, not history.
+LOOP_LOG_IGNORE = "loops/log/"
+#: Photos, voice and files downloaded from Zalo chats (v0.0.3 3D): kept out of the vault's git
+#: history; deleted after 30 days.
+ZALO_MEDIA_IGNORE = "zalo-media/"
+#: Cases a chatbot learned from customers' chats (bảng 3C, C8): never in git or on GitHub.
+JUDGE_PRIVATE_IGNORE = "memory/learned/bots/*.private.json"
+#: Pictures sent in chat and pictures Eve draws (v0.0.3 Đợt 5, 5D): in backups, not in git.
+#: Only Eve's month folders: a note's own images under attachments/ stay in history.
+CHAT_IMAGES_IGNORE = "attachments/[0-9][0-9][0-9][0-9]-[0-9][0-9]/"
+#: The daily conversation log (5G, like ma_nguon-mau): raw chat, never committed, not notes.
+CONVERSATIONS_IGNORE = "memory/conversations/"
+_GITIGNORE = (
+    f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n{CHAT_IMAGES_IGNORE}\n"
+    f"{CONVERSATIONS_IGNORE}\n"
+)
 
 
 class InvalidPathError(EveError):
@@ -65,8 +85,11 @@ class WriteResult:
     merged: bool = False
 
 
-def normalize_path(path: str) -> str:
-    """Validate a vault-relative note path and return it in canonical form."""
+def normalize_path(path: str, *, notes_only: bool = True) -> str:
+    """Validate a vault-relative note path and return it in canonical form.
+
+    ``notes_only=False`` accepts any extension (a skill's scripts, an audit report's JSON);
+    the segment rules are the same."""
     raw = path.replace("\\", "/").strip()
     pure = PurePosixPath(raw)
     if not raw or pure.is_absolute() or len(raw) > 400:
@@ -75,7 +98,7 @@ def normalize_path(path: str) -> str:
     for part in parts:
         if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
             raise InvalidPathError("path has a forbidden segment")
-    if not raw.lower().endswith(".md"):
+    if notes_only and not raw.lower().endswith(".md"):
         raise InvalidPathError("only .md notes are allowed")
     return "/".join(parts)
 
@@ -89,9 +112,15 @@ class BrainStore:
         #: Repository kept outside ``root`` (a server folder opened in place, PR 2b-2).
         self.git_dir = git_dir
         self._lock = threading.Lock()
+        self._created: tuple[str, dict[str, int]] | None = None
         # Note path -> the login session whose editing commit is HEAD (see ``write``).
         self._editing: dict[str, str | None] = {}
         self._repo: GitRepo | None = None
+
+    @property
+    def lock(self) -> threading.Lock:
+        """The vault's write lock (the Tệp tin page writes files beside the notes, v0.0.3 C6)."""
+        return self._lock
 
     @property
     def repo(self) -> GitRepo:
@@ -113,16 +142,34 @@ class BrainStore:
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     keep.touch()
                     created.append(f"{folder}/.gitkeep")
+            # The bullet journal folders and Dashboard.md (v0.0.3 C7), where none exists yet.
+            from eve.brain.tasks import ensure_journal
+
+            created.extend(ensure_journal(self.root))
             for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
                 if not (self.root / name).exists():
                     (self.root / name).write_text(text, encoding="utf-8")
                     created.append(name)
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()
-            if PROJECT_FILES_IGNORE not in lines:  # vaults made before projects existed
+            # Vaults made before projects (or Cộng sự) existed get the newer lines.
+            missing = [
+                x
+                for x in (
+                    PROJECT_FILES_IGNORE,
+                    AGENT_RUNS_IGNORE,
+                    LOOP_LOG_IGNORE,
+                    ZALO_MEDIA_IGNORE,
+                    JUDGE_PRIVATE_IGNORE,
+                    CHAT_IMAGES_IGNORE,
+                    CONVERSATIONS_IGNORE,
+                )
+                if x not in lines
+            ]
+            if missing:
                 with ignore.open("a", encoding="utf-8", newline="\n") as handle:
                     prefix = "" if not lines or lines[-1] == "" else "\n"
-                    handle.write(f"{prefix}{PROJECT_FILES_IGNORE}\n")
+                    handle.write(prefix + "".join(f"{x}\n" for x in missing))
                 if ".gitignore" not in created:
                     created.append(".gitignore")
             new_repo = not self.repo.is_repo()
@@ -137,8 +184,8 @@ class BrainStore:
         return self.root.is_dir() and self.repo.is_repo()
 
     # ----------------------------------------------------------------- reads
-    def _file(self, path: str) -> tuple[str, Path]:
-        rel = normalize_path(path)
+    def _file(self, path: str, *, notes_only: bool = True) -> tuple[str, Path]:
+        rel = normalize_path(path, notes_only=notes_only)
         full = self.root / rel
         root = self.root.resolve()
         for parent in [full, *full.parents]:
@@ -166,12 +213,21 @@ class BrainStore:
         if not self.root.is_dir():
             return
         base = self.root / folder if folder else self.root
+        if folder and (
+            any(p in ("..", ".") or p.startswith(".") for p in Path(folder).parts)
+            or not base.resolve().is_relative_to(self.root.resolve())
+        ):
+            return  # never walk outside the vault (security review 2A, M1)
         found: list[str] = []
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
             rel_dir = Path(dirpath).relative_to(self.root).parts
             if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
                 dirnames.remove("files")  # uploaded project files are not notes
+            if rel_dir == ("memory",) and "conversations" in dirnames:
+                dirnames.remove("conversations")  # the daily chat log is not notes (5G)
+            if not rel_dir and ZALO_MEDIA_IGNORE.rstrip("/") in dirnames:
+                dirnames.remove(ZALO_MEDIA_IGNORE.rstrip("/"))  # files from Zalo chats (3D)
             for name in filenames:
                 if name.lower().endswith(".md") and not name.startswith("."):
                     full = Path(dirpath) / name
@@ -260,6 +316,68 @@ class BrainStore:
             commit = self.repo.commit_paths([rel], message or f"eve: {verb} {rel} ({actor})")
         return WriteResult(parse_note(rel, text), commit)
 
+    def write_many(
+        self,
+        files: dict[str, str],
+        *,
+        message: str,
+        create_only: bool = True,
+        notes_only: bool = True,
+    ) -> str | None:
+        """Write several whole files (already rendered) as ONE commit, so one "Hoàn tác"
+        takes them all back (an imported skill with its references, v0.0.3 A8).
+        ``notes_only=False``: other text files too (a skill's ``scripts/``, PR 2F)."""
+        targets = [self._file(path, notes_only=notes_only) for path in files]
+        texts = list(files.values())
+        if any(len(t.encode("utf-8")) > MAX_NOTE_BYTES for t in texts):
+            raise EveError("note is larger than 1 MB")
+        with self._lock:
+            if create_only:
+                for rel, full in targets:
+                    if full.exists():
+                        raise ConflictError("a note with this name already exists", path=rel)
+            for (_, full), text in zip(targets, texts, strict=True):
+                full.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(dir=full.parent, suffix=".tmp")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                        handle.write(text)
+                    os.replace(tmp, full)
+                except BaseException:
+                    Path(tmp).unlink(missing_ok=True)
+                    raise
+            return self.repo.commit_paths([rel for rel, _ in targets], message)
+
+    def apply(
+        self, files: dict[str, str | None], *, message: str, notes_only: bool = True
+    ) -> str | None:
+        """Write (text) or remove (``None``) several notes as ONE commit (memory and its
+        index together, v0.0.3 Đợt 5 H14). ``None`` when nothing changed.
+
+        ``notes_only=False``: other text files too (``eve_improve``, as in ma_nguon-mau)."""
+        targets = [(self._file(path, notes_only=notes_only), text) for path, text in files.items()]
+        if any(t is not None and len(t.encode("utf-8")) > MAX_NOTE_BYTES for _, t in targets):
+            raise EveError("note is larger than 1 MB")
+        with self._lock:
+            touched: list[str] = []
+            for (rel, full), text in targets:
+                if text is None:
+                    if full.exists():
+                        full.unlink()
+                        touched.append(rel)
+                    continue
+                touched.append(rel)
+                full.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(dir=full.parent, suffix=".tmp")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                        handle.write(text)
+                    os.replace(tmp, full)
+                except BaseException:
+                    Path(tmp).unlink(missing_ok=True)
+                    raise
+            return self.repo.commit_paths(touched, message) if touched else None
+
     def delete(self, path: str, *, actor: str) -> str | None:
         """Remove a note and commit the deletion."""
         rel, full = self._file(path)
@@ -291,6 +409,25 @@ class BrainStore:
                 return None
             shutil.rmtree(full)
             return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
+
+    def created_times(self) -> dict[str, int]:
+        """When each note came into the vault (unix seconds): the commit that added it, else the
+        file's own time. Kept until the next commit (the graph timelapse, v0.0.3 2D)."""
+        head = self.repo.run("rev-parse", "--verify", "--quiet", "HEAD", check=False).strip()
+        cached = self._created
+        if cached is None or cached[0] != head:
+            cached = (head, self.repo.added_times() if head else {})
+            self._created = cached
+        out: dict[str, int] = {}
+        for rel in self.iter_paths():
+            when = cached[1].get(rel)
+            if when is None:
+                try:
+                    when = int((self.root / rel).stat().st_mtime)
+                except OSError:
+                    continue
+            out[rel] = when
+        return out
 
     def history(self, path: str | None = None, limit: int = 20) -> list[Commit]:
         """Commits for the vault or one note, newest first."""

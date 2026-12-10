@@ -8,9 +8,13 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | Mục | Có gì | Lưu ở đâu |
 |---|---|---|
 | **Hiển thị** | **Chế độ màu** (Sáng, Tối, Hệ thống, Theo giờ), **Bảng màu** (6 bảng), **Cỡ chữ**, **Ngôn ngữ**, **Định dạng ngày**, **Định dạng giờ**, **Múi giờ** | Mỗi dòng ghi rõ "Trình duyệt này" hay "Mọi thiết bị" |
-| **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử** | Từng trình duyệt |
-| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mã xác thực 6 số), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Nhật ký bảo mật** | Máy chủ |
+| **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử**; **Bộ lọc thông báo** (mức báo từng nhóm, luật riêng, thay đổi gần đây, thống kê 7 ngày) | Thông báo đẩy: từng trình duyệt; bộ lọc: máy chủ |
+| **Giọng nói** | **Nói thành chữ**: bật/tắt ChatGPT, OpenAI, Groq, Gemini (Eve thử từ trên xuống, chỉ dịch vụ đã kết nối ở Models AI), **Ngôn ngữ khi nói**, **Sửa câu sau khi nghe** (Model chạy nền thêm dấu câu). **Đọc to**: **Giọng đọc** (giọng của trình duyệt, FPT.AI cần **Khoá API FPT.AI**, Piper chạy trong máy chủ), giọng, **Tốc độ đọc**, **Tự đọc câu trả lời mới**, **Nghe thử** | Máy chủ (tên giọng trình duyệt có trên từng thiết bị) |
+| **Tạo ảnh** | Tài khoản ChatGPT dùng để tạo ảnh (đã đăng nhập hay chưa), số ảnh đã tạo hôm nay, **Số ảnh mỗi ngày** (mỗi bộ não, 0 là tắt, mặc định 30), **Chất lượng mặc định** (Thấp, Vừa, Cao) | Máy chủ |
+| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mật khẩu hiện tại; thêm mã 6 số nếu đã bật xác thực 2 lớp), **Xác thực 2 lớp** (bật bằng mật khẩu và mã QR, nhận 10 mã khôi phục; tắt cần mật khẩu và mã hiện tại hoặc mã khôi phục; tạo bộ mã khôi phục mới), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Khoá khôi phục sao lưu** (xem mã, tải lại tệp: cần mật khẩu và mã 6 số); **Nhật ký bảo mật** | Máy chủ |
 | **Phím tắt** | Danh sách phím theo màn hình (cũng mở bằng `?`) | |
+
+Ở mọi chỗ trong tài liệu ghi "cần mã xác thực" hay "mã 6 số": khi tài khoản chưa bật xác thực 2 lớp, Eve hỏi **mật khẩu hoặc PIN** thay cho mã đó (v0.0.3 Đợt 5, ADR 0020).
 
 ## Hệ thống
 
@@ -19,16 +23,20 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | **Bộ não** | Tạo, đổi tên, sắp xếp, **Đặt mặc định**, **Tạm dừng** / **Chạy lại**, **Xuất** (**Chỉ tri thức (.zip)** hoặc **Toàn bộ (.eve-brain, mã hoá)**: cần mật khẩu tệp và mã xác thực, tệp tự xoá khỏi máy chủ sau 30 phút), nhập, **Xoá** (vào Thùng rác 30 ngày) |
 | **Models AI** | Model chính (MAIN) và Model dự phòng theo **Thứ tự dùng**, khoá API, đăng nhập gói (Claude, ChatGPT), Ollama, Model cho việc nền. Xem [models/huong-dan-models.md](../models/huong-dan-models.md) |
 | **Công cụ** | Mọi công cụ Eve được dùng: mức quyền (Chỉ đọc, An toàn, Toàn quyền), bật/tắt từng công cụ, plugin trên máy chủ. Xem [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
-| **Sao lưu** | Trạng thái, lịch, các bản sao lưu đã có (giữ tối đa N bản), nơi lưu. Xem [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
-| **Cập nhật** | Bản đang chạy, bản mới và ghi chú phát hành, **Cập nhật ngay**, quay lại bản trước; cuối trang có **Giới thiệu và giấy phép**. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
+| **Sao lưu** | Trạng thái, sao lưu lên Google Drive / OneDrive bằng link và mã ngắn, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục (có quay lại), đồng bộ GitHub 2 chiều, các bản sao lưu đã có. Xem [13-sao-luu.md](13-sao-luu.md) và [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
+| **Cập nhật** | Bản đang chạy; khung **Kiểm tra bản mới** có "Có gì mới", điều cần biết, nút **Kiểm tra lại** và **Cập nhật ngay** (bấm là chạy); quay lại bản trước; **Lịch sử phiên bản** dạng dòng thời gian (bản mới, bản đang dùng); cuối trang là nhật ký cập nhật trên máy. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
 
 ## Việc hay làm
 
 | Việc | Cách làm |
 |---|---|
 | Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
+| Bật xác thực 2 lớp | Tài khoản và bảo mật > **Xác thực 2 lớp** > **Bật xác thực 2 lớp** > nhập mật khẩu > quét mã QR bằng ứng dụng xác thực > nhập mã 6 số > chép 10 mã khôi phục ra chỗ an toàn |
+| Mất điện thoại có ứng dụng xác thực | Đăng nhập, ở ô mã nhập một **mã khôi phục** (mỗi mã dùng một lần); vào Xác thực 2 lớp tắt rồi bật lại với điện thoại mới. Mất cả mã khôi phục: quản trị máy chủ chạy `docker compose exec eve-server eve owner reset-totp <tên> --off` |
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |
+| Đưa Eve sang máy mới | Máy mới: **Thiết lập lần đầu** > **Khôi phục từ bản sao lưu** (xem [13-sao-luu.md](13-sao-luu.md)) |
+| Dùng giọng FPT.AI | Đăng ký ở console.fpt.ai, tạo khoá API > Giọng nói > **Khoá API FPT.AI** > dán > **Lưu khoá** > **Giọng đọc**: FPT.AI > chọn giọng > **Nghe thử**. Gói miễn phí đọc 100.000 ký tự mỗi tháng |
 | Đổi giao diện tối theo giờ | Hiển thị > **Chế độ màu** > Theo giờ > **Sáng từ**, **Tối từ** |
 
 ## Lưu ý an toàn

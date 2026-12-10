@@ -37,7 +37,12 @@
 .nt-pop-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 6px; border-bottom: 1px solid var(--line); }
 .nt-pop-title { flex: 1; display: grid; font-weight: 600; line-height: 1.25; }
 .nt-pop-sub { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
-.nt-pop-item { display: flex; align-items: center; gap: 2px; }
+.nt-pop-item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.nt-pop-item .nt-fb { flex-basis: 100%; padding: 0 8px 4px 36px; }
+.nt-pop-item.filtered .nt-pop-row { opacity: 0.85; }
+.nt-pop-filtered { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; min-height: 0; }
+.nt-pop-filter { overflow: auto; min-height: 0; padding: 0 2px; }
+.nt-pop-head .icon-btn[aria-pressed='true'] { background: var(--brand-soft); color: var(--brand-strong); }
 .nt-pop-item .nt-pop-row { flex: 1; min-width: 0; }
 .nt-pop-del { flex: none; color: var(--muted); }
 .nt-pop-del svg { width: 15px; height: 15px; }
@@ -214,3 +219,38 @@
   /* :checked sets the background shorthand, which resets the clip; set it again. */
   .nt-switch:checked { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--btn); }
 }
+
+/* ---- the bell's filter (2E): feedback under a notice and the "Bộ lọc" panel ---- */
+.nt-fb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 0.75rem; }
+.nt-fb-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; min-height: 24px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted);
+  font: inherit; font-size: 0.75rem; cursor: pointer;
+}
+.nt-fb-btn svg { width: 12px; height: 12px; }
+.nt-fb-btn:hover { border-color: var(--brand); color: var(--brand-strong); }
+.nt-fb-btn[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
+.nt-fb-note { color: var(--muted); }
+.nt-fb-change { display: inline; }
+.nt-link { padding: 0; border: 0; background: transparent; color: var(--brand-strong); font: inherit; text-decoration: underline; cursor: pointer; }
+.nt-filter { display: grid; gap: 8px; }
+.nt-filter-h { margin: 8px 0 0; font-size: 0.9rem; }
+.nt-filter-groups, .nt-filter-rules, .nt-filter-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.nt-filter-groups li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.nt-filter-groups label { display: grid; line-height: 1.25; }
+.nt-filter-groups b { font-weight: 500; }
+.nt-filter-groups small, .nt-filter-changes small, .nt-rule-label small { color: var(--muted); font-size: 0.75rem; }
+.nt-filter-groups select { flex: none; max-width: 55%; }
+.nt-filter-rules li, .nt-filter-changes li { display: flex; align-items: center; gap: 8px; }
+.nt-filter-changes li > span, .nt-rule-label { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.nt-rule { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; background: var(--surface-2); }
+.nt-rule-mute { color: var(--muted); }
+.nt-rule-always { color: var(--brand-strong); background: var(--brand-soft); }
+.nt-undo { flex: none; }
+.nt-undone { flex: none; color: var(--muted); }
+.nt-stats { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.nt-stats th, .nt-stats td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.nt-stats th[scope='row'], .nt-stats thead th:first-child { text-align: left; }
+.nt-filter.compact .set-hint { font-size: 0.75rem; }
+.nt-why { color: var(--muted); font-style: italic; }
+.nt-main .nt-fb { margin-top: 6px; }

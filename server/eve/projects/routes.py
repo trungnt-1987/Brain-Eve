@@ -123,7 +123,7 @@ class ProjectPatch(BaseModel):
 class TrashIn(BaseModel):
     """Deleting a project needs a fresh TOTP code (round 5, Y1)."""
 
-    code: str = Field(min_length=6, max_length=12)
+    code: str = Field(min_length=1, max_length=256)
 
 
 class InstructionsIO(BaseModel):
@@ -224,6 +224,22 @@ def meta(state: StateDep, _: SessionDep) -> ProjectsMeta:
         max_file_bytes=state.projects.max_file_bytes,
         trash_days=TRASH_DAYS,
     )
+
+
+class GraphLabelOut(BaseModel):
+    id: str
+    name: str
+    color: str
+    #: The project's own folder in the vault (instructions, memory).
+    folder: str
+    #: Notes linked to the project as knowledge.
+    notes: list[str]
+
+
+@router.get("/graph")
+def graph_labels(state: StateDep, info: SessionDep) -> list[GraphLabelOut]:
+    """Project labels over the Second Brain graph: click one to light up its notes."""
+    return [GraphLabelOut(**x) for x in state.projects.graph_labels(info.user_id)]
 
 
 @router.get("")

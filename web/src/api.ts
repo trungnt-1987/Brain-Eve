@@ -22,6 +22,28 @@ export interface SessionInfo {
   display_name?: string;
   /** Where the profile picture is served; null = the letter avatar. */
   avatar_url?: string | null;
+  /** Sign-in asks for a code from the authenticator app (optional since v0.0.3 Đợt 5, 5B). */
+  two_factor?: boolean;
+  /** Unused recovery codes; 0 while two-factor is off. */
+  recovery_left?: number;
+  /** Show the welcome screen (new account, not finished or skipped yet). */
+  welcome?: boolean;
+  /** The installer made the password: suggest changing it. */
+  generated_password?: boolean;
+  /** Show the reminder to turn two-factor on. */
+  two_factor_reminder?: boolean;
+}
+
+/** Answer of the calls that hand out recovery codes, shown once. */
+export interface RecoveryCodesResult extends SessionInfo {
+  recovery_codes: string[];
+}
+
+export interface TwoFactorStart {
+  secret: string;
+  uri: string;
+  /** The URI as an SVG QR code in a data: URL. */
+  qr: string;
 }
 
 /** What the server said about the session on some request: it locked, or it is gone. */
@@ -198,6 +220,29 @@ export async function requestBytes<T>(
   return (await response.json()) as T;
 }
 
+/** POST JSON and get audio back (Đọc to, v0.0.3 Đợt 5, 5E). */
+export async function requestAudio(path: string, body: unknown, signal?: AbortSignal): Promise<Blob> {
+  const headers: Record<string, string> = { Accept: 'audio/*', 'Content-Type': 'application/json' };
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  lastActivitySent = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
+  }
+  reportResponse(response);
+  if (!response.ok) throw await toApiError(response, path);
+  return response.blob();
+}
+
 export async function getSession(): Promise<SessionInfo | null> {
   try {
     const info = await request<SessionInfo>('GET', '/api/auth/session');
@@ -209,7 +254,9 @@ export async function getSession(): Promise<SessionInfo | null> {
   }
 }
 
-export async function login(username: string, password: string, totp: string): Promise<SessionInfo> {
+/** Sign in. ``totp`` is only needed when the account has two-factor on: without it a right
+ * password answers ``totp_required`` and the page asks for the code. */
+export async function login(username: string, password: string, totp = ''): Promise<SessionInfo> {
   const info = await request<SessionInfo>('POST', '/api/auth/login', { username, password, totp });
   setCsrfToken(info.csrf_token);
   return info;
@@ -218,6 +265,40 @@ export async function login(username: string, password: string, totp: string): P
 function keep(info: SessionInfo): SessionInfo {
   setCsrfToken(info.csrf_token);
   return info;
+}
+
+/** Step 1 of "Bật xác thực 2 lớp": the password, then a new secret to scan. */
+export function startTwoFactor(password: string): Promise<TwoFactorStart> {
+  return request<TwoFactorStart>('POST', '/api/auth/2fa/start', { password });
+}
+
+/** Step 2: a code from the new secret turns two-factor on; recovery codes come back once. */
+export async function enableTwoFactor(totp: string): Promise<RecoveryCodesResult> {
+  const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/enable', { totp });
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** Turn two-factor off with the password and a current code or a recovery code. */
+export async function disableTwoFactor(password: string, totp: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/disable', { password, totp }));
+}
+
+/** A new set of recovery codes after the password; the old set stops working. */
+export async function renewRecoveryCodes(password: string): Promise<RecoveryCodesResult> {
+  const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/recovery', { password });
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** "Để sau" on the reminder to turn two-factor on. */
+export async function remindTwoFactorLater(): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/later'));
+}
+
+/** The welcome screen was finished or skipped. */
+export async function finishWelcome(): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/welcome/done'));
 }
 
 /** Lock this session now (the Khoá button, or the idle timer). */
@@ -297,6 +378,8 @@ export interface DisplayPrefs {
   hour12: boolean | null;
   timezone: string | null;
   palette: Palette | null;
+  /** The Second Brain graph; false shows the list only (v0.0.3 2D). */
+  graph?: boolean | null;
 }
 
 export interface DisplayResponse extends DisplayPrefs {
@@ -381,6 +464,8 @@ export interface Conversation {
   /** The local card the chat left after it failed: the way back is offered once it answers
    * again (table (a) B2). */
   left_local?: string | null;
+  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chat is on the Cộng sự page. */
+  persona?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -424,6 +509,20 @@ export interface ChatMessage {
     reroute?: Reroute[];
     /** Failed answers on a local card: that card, so the chat asks to go to the cloud (B2). */
     local?: string;
+    /** Changes a tool made for this answer, each with "Hoàn tác" (v0.0.3 B3). */
+    receipts?: ChatReceipt[];
+    /** The answer said it remembered or forgot something but nothing changed (v0.0.3 Đợt 5). */
+    memory_claim?: boolean;
+    /** Files attached to this question (v0.0.3 Wiki); pictures too (5D). */
+    attachments?: ChatAttachment[];
+    /** Pictures Eve drew for this answer (5D). */
+    images?: ChatAttachment[];
+    /** A report of a goal the assistant works on (v0.0.3 Q4). */
+    goal?: { id: number; revision: number; report: string };
+    /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
+    auto?: { kind: string };
+    /** Words the owner added while the answer was running (ChatGPT through Codex, 5C). */
+    steered?: boolean;
   } | null;
   created_at: string;
 }
@@ -447,7 +546,13 @@ export function listProviders(): Promise<ProviderList> {
  * The chat screen picks one in its project menu (feedback 26/11).
  */
 /** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
-export function listConversations(scope = 'none', archived = false): Promise<Conversation[]> {
+/** ``persona``: the chats of one assistant, workflow or Eve Core (Cộng sự page); without it
+ * only the main chats, which belong to none of them. */
+export function listConversations(scope = 'none', archived = false, persona?: string): Promise<Conversation[]> {
+  if (persona) {
+    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}`;
+    return request<Conversation[]>('GET', `/api/chat/conversations${q}`);
+  }
   const query =
     scope === 'all'
       ? '?limit=100'
@@ -498,8 +603,119 @@ export function deleteConversation(conversationId: string): Promise<void> {
   return request<undefined>('DELETE', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
 }
 
+export interface CompactResult {
+  summarized: number;
+  kept: number;
+  model: string | null;
+}
+
+/** "/compact": summarise the chat now; the newest two messages stay as they are. */
+export function compactConversation(conversationId: string): Promise<CompactResult> {
+  return request<CompactResult>('POST', `/api/chat/conversations/${encodeURIComponent(conversationId)}/compact`);
+}
+
+export interface UsageTotals {
+  input: number;
+  output: number;
+  turns: number;
+  estimated: boolean;
+}
+
+export interface ChatUsage {
+  today: UsageTotals;
+  total: UsageTotals;
+  models: { model: string; input: number; output: number }[];
+}
+
+/** "/usage": tokens since the start of the caller's day and in all. */
+export function chatUsage(since: Date): Promise<ChatUsage> {
+  return request<ChatUsage>('GET', `/api/chat/usage?since=${encodeURIComponent(since.toISOString())}`);
+}
+
 export function searchMessages(query: string): Promise<SearchHit[]> {
   return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
+}
+
+/** One change a tool made in a chat: what it did, and whether the owner took it back. */
+export interface ChatReceipt {
+  tool: string;
+  label: string;
+  undo?: { kind: string; sha?: string; id?: string } | null;
+  undone?: boolean;
+}
+
+/** A file staged for a question: its text is read on the server; images come later. */
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  /** ``image`` for a picture (v0.0.3 Đợt 5, 5D); otherwise the file's type. */
+  kind: string;
+  size: number;
+  chars?: number;
+  truncated?: boolean;
+  /** Pictures: the cleaned file's type, its size in pixels and where the Brain keeps it. */
+  mime?: string;
+  width?: number;
+  height?: number;
+  path?: string;
+  /** In this tab only: the picked file shown before the chat has an id. */
+  preview?: string;
+}
+
+/** A picture of one of the owner's chats (sent with a question or drawn by Eve). */
+export function chatImageUrl(conversationId: string, imageId: string): string {
+  return brainPath(`/api/chat/conversations/${encodeURIComponent(conversationId)}/images/${encodeURIComponent(imageId)}`);
+}
+
+/** Cài đặt > Tạo ảnh (5D). */
+export interface ImageSettings {
+  daily_max: number;
+  quality: 'low' | 'medium' | 'high';
+}
+
+export interface ImagesView {
+  settings: ImageSettings;
+  used_today: number;
+  available: boolean;
+}
+
+export function getImageSettings(): Promise<ImagesView> {
+  return request<ImagesView>('GET', '/api/images/settings');
+}
+
+export function saveImageSettings(settings: ImageSettings): Promise<ImagesView> {
+  return request<ImagesView>('PUT', '/api/images/settings', settings);
+}
+
+export interface DrawRequest {
+  prompt: string;
+  aspect: 'square' | 'landscape' | 'portrait';
+  quality?: 'low' | 'medium' | 'high';
+  references: string[];
+  conversation_id?: string;
+}
+
+/** "Tạo ảnh" in the "+" menu: draws with ChatGPT and records it in a chat. */
+export function drawImage(body: DrawRequest): Promise<{ conversation_id: string; image: ChatAttachment }> {
+  return request<{ conversation_id: string; image: ChatAttachment }>('POST', '/api/images/generate', body);
+}
+
+/** "Hoàn tác" under an answer: take back the change at ``index`` of that message. */
+export function undoReceipt(conversationId: string, messageId: number, index: number): Promise<void> {
+  return request<undefined>(
+    'POST',
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}/receipts/${index}/undo`,
+  );
+}
+
+/** Stage one file for the next question ("+" > Đính kèm tệp). */
+export function uploadAttachment(file: File, signal?: AbortSignal): Promise<ChatAttachment> {
+  return requestBytes<ChatAttachment>(
+    'POST',
+    `/api/chat/attachments?name=${encodeURIComponent(file.name)}`,
+    file,
+    signal,
+  );
 }
 
 export function currentCsrfToken(): string | null {

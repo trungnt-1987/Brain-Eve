@@ -49,6 +49,7 @@ export const DISPLAY_DEFAULTS = {
   hour12: null,
   timezone: null,
   palette: null,
+  graph: null,
   server_timezone: 'Asia/Ho_Chi_Minh',
 };
 

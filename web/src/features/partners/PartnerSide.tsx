@@ -1,0 +1,971 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The right column of the Cộng sự page: Eve Core's Model and chats; an assistant's settings,
+// documents, chats and what it learned; a workflow's progress, steps and run history, or the
+// form that creates or edits one (as in ma_nguon-mau doc 07).
+import { ArrowDown, ArrowUp, BookOpen, ChevronDown, ChevronRight, FileText, Link2, MessageSquare, Pin, PinOff, Plus, X } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import { ApiError } from '../../api';
+import { NotePicker } from '../../chat/ComposerPlus';
+import type { ToolMode } from '../../chat/socket';
+import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
+import { formatDateTime } from '../../ui/datetime';
+import { ModelSelect, useProviders } from '../models/ModelSelect';
+import { AutoSection, GoalsSection, MethodSection, PresentationSection, ReviewerSection } from '../resonance/ResonancePanels';
+import { listSkills, type SkillSummary } from '../skills/api';
+import {
+  addAgentFile,
+  addAgentLink,
+  addLesson,
+  type AgentDetail,
+  type AgentInput,
+  type AgentSummary,
+  type CoreState,
+  createAgent,
+  createWorkflow,
+  editLesson,
+  getAgent,
+  getRun,
+  type Lesson,
+  listLessons,
+  listRuns,
+  pinAsset,
+  removeAsset,
+  restoreLesson,
+  revokeLesson,
+  setCoreModel,
+  updateAgent,
+  updateWorkflow,
+  workflowExportUrl,
+  type WorkflowInput,
+  type WorkflowRun,
+  type WorkflowStep,
+  type WorkflowSummary,
+} from './api';
+import { AgentProcedures } from '../improvement/AgentProcedures';
+
+const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
+const VARS = { input: '{{input}}', prev: '{{prev}}', interpolation: { escapeValue: false } };
+
+interface Props {
+  persona: string;
+  creating: 'agent' | 'workflow' | null;
+  agents: AgentSummary[];
+  workflows: WorkflowSummary[];
+  core: CoreState | null;
+  onCreated: (key: string) => void;
+  onCancelCreate: () => void;
+  onChanged: () => Promise<void>;
+  onToast: (text: string, back?: () => unknown) => void;
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export function PartnerSide({ persona, creating, agents, workflows, core, onCreated, onCancelCreate, onChanged, onToast }: Props) {
+  const view = usePersonaView();
+  const slug = persona.split(':')[1] ?? '';
+  let body;
+  if (creating === 'agent') body = <AgentForm onDone={(s) => onCreated(`agent:${s}`)} onCancel={onCancelCreate} />;
+  else if (creating === 'workflow')
+    body = <WorkflowEditor agents={agents} onDone={(s) => onCreated(`workflow:${s}`)} onCancel={onCancelCreate} />;
+  else if (persona === 'core') body = <CorePanel core={core} view={view} onChanged={onChanged} />;
+  else if (persona.startsWith('agent:'))
+    body = <AgentPanel key={slug} slug={slug} agents={agents} view={view} onChanged={onChanged} onToast={onToast} />;
+  else {
+    const flow = workflows.find((w) => w.slug === slug);
+    body = flow ? <WorkflowPanel key={slug} flow={flow} agents={agents} view={view} onChanged={onChanged} /> : null;
+  }
+  return <aside className="cx-side pt-side">{body}</aside>;
+}
+
+function ChatsSection({ view }: { view: PersonaView | null }) {
+  const { t } = useTranslation();
+  if (!view) return null;
+  return (
+    <section aria-labelledby="pt-chats">
+      <h3 id="pt-chats">
+        <MessageSquare aria-hidden="true" />
+        {t('partners.agent.chats')}
+      </h3>
+      <button type="button" className="cx-ghost pt-small" disabled={view.busy} onClick={() => view.open(null)}>
+        <Plus aria-hidden="true" />
+        {t('partners.agent.newChat')}
+      </button>
+      {view.chats.length === 0 ? (
+        <p className="muted">{t('partners.agent.noChats')}</p>
+      ) : (
+        <ul className="pt-chat-list">
+          {view.chats.slice(0, 30).map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                aria-current={c.id === view.activeId ? 'true' : undefined}
+                disabled={view.busy}
+                onClick={() => view.open(c)}
+              >
+                <span>{c.title || t('chat.untitled')}</span>
+                <small>{formatDateTime(c.updated_at)}</small>
+                {c.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ToolsSection({ view }: { view: PersonaView | null }) {
+  const { t } = useTranslation();
+  if (!view?.toolsEnabled) return null;
+  return (
+    <section aria-labelledby="pt-tools">
+      <label id="pt-tools" htmlFor="pt-tool-mode" className="cx-field">
+        {t('partners.agent.tools')}
+      </label>
+      <select
+        id="pt-tool-mode"
+        value={view.toolMode}
+        disabled={view.busy}
+        onChange={(e) => view.onToolMode(e.target.value as ToolMode)}
+      >
+        {TOOL_MODES.map((mode) => (
+          <option key={mode} value={mode}>
+            {t(`chat.toolModes.${mode}`)}
+          </option>
+        ))}
+      </select>
+      <p className="muted">{t(`chat.side.modeHelp.${view.toolMode}`)}</p>
+    </section>
+  );
+}
+
+function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: PersonaView | null; onChanged: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const providers = useProviders();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <section aria-labelledby="pt-core">
+        <h3 id="pt-core">{t('partners.core.model')}</h3>
+        <ModelSelect
+          id="pt-core-model"
+          providers={providers}
+          provider={core?.provider ?? ''}
+          model={core?.model ?? ''}
+          emptyLabel={t('partners.core.followOrder')}
+          onChange={(p, m) => {
+            setCoreModel(p || null, m || null)
+              .then(() => onChanged())
+              .then(() => setError(null))
+              .catch((err: unknown) => setError(message(err)));
+          }}
+        />
+        <p className="muted">{t('partners.core.modelHelp')}</p>
+        {error && (
+          <p className="error" role="alert">
+            {t('partners.saveFailed', { message: error })}
+          </p>
+        )}
+      </section>
+      <ToolsSection view={view} />
+      <ChatsSection view={view} />
+    </>
+  );
+}
+
+/** The settings form; without ``agent`` it creates one. Ctrl+S saves (sample). */
+function AgentForm({
+  agent,
+  onDone,
+  onCancel,
+}: {
+  agent?: AgentDetail;
+  onDone: (slug: string) => void;
+  onCancel?: () => void;
+}) {
+  const { t } = useTranslation();
+  const providers = useProviders();
+  const [skills, setSkills] = useState<SkillSummary[] | null>(null);
+  const start = useMemo<AgentInput>(
+    () => ({
+      name: agent?.name ?? '',
+      role: agent?.role ?? '',
+      prompt: agent?.prompt ?? '',
+      skills: agent?.skills ?? [],
+      provider: agent?.provider ?? '',
+      model: agent?.model ?? '',
+      tags: agent?.tags ?? [],
+    }),
+    [agent],
+  );
+  const [form, setForm] = useState<AgentInput>(start);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const dirty = JSON.stringify(form) !== JSON.stringify(start);
+
+  useEffect(() => {
+    let live = true;
+    listSkills()
+      .then((rows) => live && setSkills(rows.filter((s) => s.enabled)))
+      .catch(() => live && setSkills([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function save(event?: FormEvent) {
+    event?.preventDefault();
+    if (!form.name.trim()) {
+      setError(t('partners.agent.needName'));
+      return;
+    }
+    setState('saving');
+    try {
+      const done = agent
+        ? await updateAgent(agent.slug, { ...form, base_hash: agent.content_hash })
+        : await createAgent(form);
+      setError(null);
+      setState('saved');
+      onDone(done.slug ?? agent?.slug ?? '');
+    } catch (err) {
+      setState('idle');
+      setError(err instanceof ApiError && err.status === 409 ? t('partners.changed') : t('partners.saveFailed', { message: message(err) }));
+    }
+  }
+
+  function onKey(event: KeyboardEvent<HTMLFormElement>) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void save();
+    }
+  }
+
+  const set = (patch: Partial<AgentInput>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setState('idle');
+  };
+
+  const untrusted = Boolean(agent?.untrusted);
+  return (
+    <form className="pt-form" onSubmit={(e) => void save(e)} onKeyDown={onKey}>
+      <h3>{agent ? t('partners.agent.settings') : t('partners.newAgent')}</h3>
+      {untrusted && (
+        <p className="pt-warn" role="note">
+          {t('partners.untrusted')}
+        </p>
+      )}
+      <label htmlFor="pt-name">{t('partners.agent.name')}</label>
+      <input id="pt-name" value={form.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
+      <label htmlFor="pt-role">{t('partners.agent.role')}</label>
+      <input id="pt-role" value={form.role} maxLength={300} onChange={(e) => set({ role: e.target.value })} />
+      <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
+      <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
+      <fieldset className="pt-skills">
+        <legend>{t('partners.agent.skills')}</legend>
+        {skills !== null && skills.length === 0 && <p className="muted">{t('partners.agent.noVaultSkills')}</p>}
+        {(skills ?? []).map((s) => (
+          <label key={s.slug} className="pt-check" title={s.description}>
+            <input
+              type="checkbox"
+              checked={form.skills.includes(s.slug)}
+              onChange={(e) =>
+                set({ skills: e.target.checked ? [...form.skills, s.slug] : form.skills.filter((x) => x !== s.slug) })
+              }
+            />
+            {s.name}
+          </label>
+        ))}
+      </fieldset>
+      <label htmlFor="pt-model">{t('partners.agent.model')}</label>
+      <ModelSelect
+        id="pt-model"
+        providers={providers}
+        provider={form.provider}
+        model={form.model}
+        emptyLabel={t('partners.agent.modelDefault')}
+        onChange={(provider, model) => set({ provider, model })}
+      />
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="pt-savebar">
+        <span className={dirty ? 'pt-dirty' : 'muted'}>
+          {state === 'saving' ? t('partners.saving') : dirty ? t('partners.unsaved') : state === 'saved' || agent ? t('partners.saved') : ''}
+        </span>
+        {onCancel && (
+          <button type="button" className="cx-ghost pt-small" onClick={onCancel}>
+            {t('partners.agent.cancel')}
+          </button>
+        )}
+        <button
+          type="submit"
+          className="cx-primary pt-small"
+          disabled={state === 'saving' || (agent !== undefined && !dirty && !untrusted)}
+        >
+          {untrusted && !dirty ? t('partners.trust') : agent ? t('partners.agent.save') : t('partners.agent.create')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AgentPanel({
+  slug,
+  agents,
+  view,
+  onChanged,
+  onToast,
+}: {
+  slug: string;
+  agents: AgentSummary[];
+  view: PersonaView | null;
+  onChanged: () => Promise<void>;
+  onToast: (text: string, back?: () => unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const [agent, setAgent] = useState<AgentDetail | null>(null);
+  const [lessons, setLessons] = useState<Lesson[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [link, setLink] = useState({ url: '', label: '' });
+  const [rule, setRule] = useState('');
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [detail, learned] = await Promise.all([getAgent(slug), listLessons(slug)]);
+      setAgent(detail);
+      setLessons(learned);
+      setError(null);
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([getAgent(slug), listLessons(slug)])
+      .then(([detail, learned]) => {
+        if (!live) return;
+        setAgent(detail);
+        setLessons(learned);
+      })
+      .catch((err: unknown) => live && setError(message(err)));
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  // A finished answer may have taught a lesson: the list shows it.
+  const chatsSeen = view?.chats.map((c) => c.updated_at).join('|');
+  useEffect(() => {
+    if (chatsSeen === undefined) return;
+    listLessons(slug)
+      .then(setLessons)
+      .catch(() => undefined);
+  }, [chatsSeen, slug]);
+
+  async function act(run: () => Promise<unknown>) {
+    try {
+      await run();
+      setError(null);
+    } catch (err) {
+      setError(message(err));
+    }
+    await load();
+    await onChanged();
+  }
+
+  if (!agent) return error ? <p className="error pt-pad">{error}</p> : <p className="muted pt-pad">{t('common.loading')}</p>;
+
+  return (
+    <>
+      <AgentForm key={agent.content_hash} agent={agent} onDone={() => void act(async () => undefined)} />
+      <section aria-labelledby="pt-docs">
+        <h3 id="pt-docs">
+          <BookOpen aria-hidden="true" />
+          {t('partners.agent.docs')}
+        </h3>
+        <p className="muted">{t('partners.agent.docsHelp')}</p>
+        <ul className="pt-assets">
+          {agent.file_list.map((f) => (
+            <li key={f.path} className={f.exists ? undefined : 'muted'}>
+              <FileText aria-hidden="true" />
+              <Link to={`/brain?note=${encodeURIComponent(f.path)}`}>{f.name || f.path}</Link>
+              {!f.exists && <small>{t('partners.agent.missing')}</small>}
+              <button
+                type="button"
+                className="cx-icon"
+                aria-pressed={f.pinned}
+                aria-label={t(f.pinned ? 'partners.agent.unpin' : 'partners.agent.pin')}
+                title={t(f.pinned ? 'partners.agent.unpin' : 'partners.agent.pin')}
+                onClick={() => void act(() => pinAsset(slug, 'file', f.path, !f.pinned))}
+              >
+                {f.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                className="cx-icon"
+                aria-label={t('partners.agent.remove')}
+                title={t('partners.agent.remove')}
+                onClick={() => void act(() => removeAsset(slug, 'file', f.path))}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+          {agent.link_list.map((l) => (
+            <li key={l.url}>
+              <Link2 aria-hidden="true" />
+              <a href={l.url} target="_blank" rel="noopener noreferrer">
+                {l.label || l.url}
+              </a>
+              <button
+                type="button"
+                className="cx-icon"
+                aria-label={t('partners.agent.remove')}
+                title={t('partners.agent.remove')}
+                onClick={() => void act(() => removeAsset(slug, 'link', l.url))}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="cx-ghost pt-small" onClick={() => setPicking(true)}>
+          <FileText aria-hidden="true" />
+          {t('partners.agent.addNote')}
+        </button>
+        <form
+          className="pt-inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!/^https?:\/\//i.test(link.url.trim())) return;
+            void act(async () => {
+              await addAgentLink(slug, link.url.trim(), link.label.trim());
+              setLink({ url: '', label: '' });
+            });
+          }}
+        >
+          <input
+            type="url"
+            value={link.url}
+            maxLength={2000}
+            placeholder={t('partners.agent.linkUrl')}
+            aria-label={t('partners.agent.linkUrl')}
+            onChange={(e) => setLink({ ...link, url: e.target.value })}
+          />
+          <input
+            value={link.label}
+            maxLength={120}
+            placeholder={t('partners.agent.linkLabel')}
+            aria-label={t('partners.agent.linkLabel')}
+            onChange={(e) => setLink({ ...link, label: e.target.value })}
+          />
+          <button type="submit" className="cx-ghost pt-small">
+            {t('partners.agent.addLink')}
+          </button>
+        </form>
+        {picking && (
+          <NotePicker
+            onClose={() => setPicking(false)}
+            onPick={(note) => {
+              setPicking(false);
+              void act(() => addAgentFile(slug, note.path, note.title));
+            }}
+          />
+        )}
+      </section>
+      <ToolsSection view={view} />
+      <ChatsSection view={view} />
+      <AutoSection slug={slug} />
+      <GoalsSection slug={slug} refreshKey={chatsSeen} />
+      <ReviewerSection slug={slug} candidates={agents} />
+      <MethodSection slug={slug} refreshKey={chatsSeen} />
+      <PresentationSection slug={slug} refreshKey={chatsSeen} />
+      <section aria-labelledby="pt-learned">
+        <h3 id="pt-learned">{t('partners.agent.learned')}</h3>
+        <p className="muted">{t('partners.agent.learnedHelp')}</p>
+        {lessons !== null && lessons.length === 0 && <p className="muted">{t('partners.agent.noLessons')}</p>}
+        <ul className="pt-lessons">
+          {(lessons ?? []).map((l) => (
+            <li key={l.id}>
+              {editing?.id === l.id ? (
+                <form
+                  className="pt-inline"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const text = editing.text.trim();
+                    if (text)
+                      void act(async () => {
+                        await editLesson(slug, l.id, text);
+                        setEditing(null);
+                      });
+                  }}
+                >
+                  <input
+                    value={editing.text}
+                    maxLength={300}
+                    aria-label={t('partners.agent.edit')}
+                    onChange={(e) => setEditing({ id: l.id, text: e.target.value })}
+                  />
+                  <button type="submit" className="cx-ghost pt-small">
+                    {t('partners.agent.save2')}
+                  </button>
+                </form>
+              ) : (
+                <p>{l.text}</p>
+              )}
+              <small className="muted">
+                {t(`partners.agent.where.${l.where}`, { defaultValue: l.where })} ·{' '}
+                {t(`partners.agent.source.${l.source}`, { defaultValue: l.source })} · {formatDateTime(l.created_at)}
+              </small>
+              <span className="pt-inline">
+                <button type="button" className="cx-ghost pt-small" onClick={() => setEditing({ id: l.id, text: l.text })}>
+                  {t('partners.agent.edit')}
+                </button>
+                <button
+                  type="button"
+                  className="cx-ghost pt-small"
+                  onClick={() =>
+                    void act(async () => {
+                      await revokeLesson(slug, l.id);
+                      onToast(t('partners.agent.revoked'), () => restoreLesson(slug, l.id).then(() => load()));
+                    })
+                  }
+                >
+                  {t('partners.agent.revoke')}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="pt-inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = rule.trim();
+            if (!text) return;
+            void act(async () => {
+              await addLesson(slug, text);
+              setRule('');
+            });
+          }}
+        >
+          <input
+            value={rule}
+            maxLength={300}
+            placeholder={t('partners.agent.addRule')}
+            aria-label={t('partners.agent.addRule')}
+            onChange={(e) => setRule(e.target.value)}
+          />
+          <button type="submit" className="cx-ghost pt-small">
+            {t('partners.agent.addRuleButton')}
+          </button>
+        </form>
+      </section>
+      <AgentProcedures slug={agent.slug} others={agents.map((a) => ({ slug: a.slug, name: a.name }))} />
+      <section aria-labelledby="pt-memory">
+        <h3 id="pt-memory">{t('partners.agent.memory')}</h3>
+        <Link className="cx-side-link" to={`/brain?note=${encodeURIComponent(agent.memory_path)}`}>
+          {t('partners.agent.memoryOpen', { path: agent.memory_path })}
+        </Link>
+        {agent.workflows.length > 0 && (
+          <p className="muted">{t('partners.agent.usedBy', { list: agent.workflows.join(', ') })}</p>
+        )}
+      </section>
+      {error && (
+        <p className="error pt-pad" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function statusText(t: (key: string) => string, status: string): string {
+  return t(`partners.workflow.status.${status}`);
+}
+
+function WorkflowPanel({
+  flow,
+  agents,
+  view,
+  onChanged,
+}: {
+  flow: WorkflowSummary;
+  agents: AgentSummary[];
+  view: PersonaView | null;
+  onChanged: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [runs, setRuns] = useState<WorkflowRun[] | null>(null);
+  const [open, setOpen] = useState<WorkflowRun | null>(null);
+  const run = view?.run ?? null;
+  const finished = run?.finished ?? false;
+
+  useEffect(() => {
+    let live = true;
+    listRuns(flow.slug)
+      .then((rows) => live && setRuns(rows))
+      .catch(() => live && setRuns([]));
+    return () => {
+      live = false;
+    };
+  }, [flow.slug, finished]);
+
+  if (editing)
+    return (
+      <WorkflowEditor
+        flow={flow}
+        agents={agents}
+        onDone={() => {
+          setEditing(false);
+          void onChanged();
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    );
+
+  return (
+    <>
+      {run && (
+        <section aria-labelledby="pt-progress">
+          <h3 id="pt-progress">{t('partners.workflow.progress', { number: run.number })}</h3>
+          <ol className="pt-steps">
+            {run.steps.map((s) => (
+              <li key={s.i} className={`pt-step pt-step-${s.status}`}>
+                <span>{s.name}</span>
+                <small>
+                  {statusText(t, s.status)}
+                  {s.verified === true && ` · ${t('partners.workflow.verified')}`}
+                  {s.verified === false && ` · ${t('partners.workflow.failedVerify')}`}
+                </small>
+                {s.error && <small className="error">{s.error}</small>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <section aria-labelledby="pt-wf">
+        <h3 id="pt-wf">{t('partners.workflow.steps')}</h3>
+        {flow.untrusted && (
+          <p className="pt-warn" role="note">
+            {t('partners.untrusted')}
+          </p>
+        )}
+        {flow.missing_agents.length > 0 && (
+          <p className="error">{t('partners.workflow.missing', { list: flow.missing_agents.join(', ') })}</p>
+        )}
+        <ol className="pt-steps">
+          {flow.steps.map((s, i) => (
+            <li key={i}>
+              <b>{s.agent_name || s.agent}</b>
+              <small className="muted">{s.task.slice(0, 160)}</small>
+              {s.verify_agent && (
+                <small className="muted">
+                  {t('partners.workflow.editor.verify')}: {s.verify_name || s.verify_agent} · {s.max_retries}
+                </small>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div className="pt-inline">
+          <button type="button" className="cx-ghost pt-small" onClick={() => setEditing(true)}>
+            {t('partners.workflow.edit')}
+          </button>
+          <a className="cx-ghost pt-small" href={workflowExportUrl(flow.slug)}>
+            {t('partners.workflow.export')}
+          </a>
+        </div>
+      </section>
+      <ToolsSection view={view} />
+      <ChatsSection view={view} />
+      <section aria-labelledby="pt-runs">
+        <h3 id="pt-runs">{t('partners.workflow.runs')}</h3>
+        {runs !== null && runs.length === 0 && <p className="muted">{t('partners.workflow.noRuns')}</p>}
+        <ul className="pt-runs">
+          {(runs ?? []).map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                aria-expanded={open?.id === r.id}
+                onClick={() => {
+                  if (open?.id === r.id) setOpen(null);
+                  else
+                    void getRun(r.id)
+                      .then(setOpen)
+                      .catch(() => setOpen(r));
+                }}
+              >
+                {open?.id === r.id ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                <span>{t('partners.workflow.run', { number: r.number })}</span>
+                <small>
+                  {statusText(t, r.status)} · {t('partners.workflow.seconds', { count: Math.round(r.seconds) })} ·{' '}
+                  {formatDateTime(r.started_at)}
+                </small>
+              </button>
+              {open?.id === r.id && <RunDetail run={open} view={view} />}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function RunDetail({ run, view }: { run: WorkflowRun; view: PersonaView | null }) {
+  const { t } = useTranslation();
+  const chat = view?.chats.find((c) => c.id === run.conversation_id);
+  return (
+    <div className="pt-run">
+      {run.input && (
+        <p>
+          <b>{t('partners.workflow.input')}:</b> {run.input.slice(0, 400)}
+        </p>
+      )}
+      {run.steps.map((s) => (
+        <div key={s.i} className="pt-run-step">
+          <p>
+            <b>{s.agent_name || s.agent}</b> · {statusText(t, s.status)}
+            {s.verified === true && ` · ${t('partners.workflow.verified')}`}
+            {s.verified === false && ` · ${t('partners.workflow.failedVerify')}`}
+            {s.attempts > 1 && ` · ${t('partners.workflow.attempts', { count: s.attempts })}`}
+          </p>
+          {s.error && <p className="error">{s.error}</p>}
+          {s.output && <pre>{s.output.slice(0, 1200)}</pre>}
+          {s.calls.length > 0 && (
+            <details>
+              <summary>{t('partners.workflow.calls')}</summary>
+              <ul>
+                {s.calls.map((c, i) => (
+                  <li key={i}>
+                    <code>{c.tool}</code> · {c.status}
+                    {c.arguments && <pre>{c.arguments}</pre>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      ))}
+      {run.error && <p className="error">{run.error}</p>}
+      {chat && run.conversation_id !== view?.activeId && (
+        <button type="button" className="cx-ghost pt-small" onClick={() => view?.open(chat)}>
+          {t('partners.workflow.openChat')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const blankStep = (agent = ''): WorkflowStep => ({ agent, task: '', verify_agent: '', max_retries: 1 });
+
+function WorkflowEditor({
+  flow,
+  agents,
+  onDone,
+  onCancel,
+}: {
+  flow?: WorkflowSummary;
+  agents: AgentSummary[];
+  onDone: (slug: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [form, setForm] = useState<WorkflowInput>(() => ({
+    name: flow?.name ?? '',
+    description: flow?.description ?? '',
+    group: flow?.group ?? t('partners.workflow.editor.groupDefault'),
+    steps: flow?.steps.map((s) => ({ ...s })) ?? [blankStep(agents[0]?.slug)],
+  }));
+  /** An existing workflow opens with every step folded, a new one with its step open (sample). */
+  const [unfolded, setUnfolded] = useState<boolean[]>(() => form.steps.map(() => !flow));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (agents.length === 0)
+    return (
+      <section>
+        <p className="muted">{t('partners.workflow.editor.needAgent')}</p>
+        <button type="button" className="cx-ghost pt-small" onClick={onCancel}>
+          {t('partners.workflow.editor.cancel')}
+        </button>
+      </section>
+    );
+
+  const setStep = (i: number, patch: Partial<WorkflowStep>) =>
+    setForm((f) => ({ ...f, steps: f.steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) }));
+  const move = (i: number, to: number) => {
+    const swap = <T,>(list: T[]) => {
+      const next = [...list];
+      const [item] = next.splice(i, 1);
+      if (item !== undefined) next.splice(to, 0, item);
+      return next;
+    };
+    setForm((f) => ({ ...f, steps: swap(f.steps) }));
+    setUnfolded(swap);
+  };
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!form.name.trim()) return setError(t('partners.agent.needName'));
+    const empty = form.steps.findIndex((s) => !s.task.trim());
+    if (empty >= 0) return setError(t('partners.workflow.editor.needTask', { n: empty + 1 }));
+    setSaving(true);
+    try {
+      const steps = form.steps.map(({ agent, task, verify_agent, max_retries }) => ({ agent, task, verify_agent, max_retries }));
+      const body = { ...form, group: form.group.trim() || t('partners.workflow.editor.groupDefault'), steps };
+      const done = flow
+        ? await updateWorkflow(flow.slug, { ...body, base_hash: flow.content_hash })
+        : await createWorkflow(body);
+      onDone(done.slug ?? flow?.slug ?? '');
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 409 ? t('partners.changed') : t('partners.saveFailed', { message: message(err) }));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="pt-form" onSubmit={(e) => void save(e)}>
+      <h3>{flow ? t('partners.workflow.editor.titleEdit', { name: flow.name }) : t('partners.workflow.editor.titleNew')}</h3>
+      {flow?.untrusted && (
+        <p className="pt-warn" role="note">
+          {t('partners.untrusted')}
+        </p>
+      )}
+      <label htmlFor="wf-name">{t('partners.workflow.editor.name')}</label>
+      <input id="wf-name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <label htmlFor="wf-desc">{t('partners.workflow.editor.description')}</label>
+      <input id="wf-desc" value={form.description} maxLength={300} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <label htmlFor="wf-group">{t('partners.workflow.editor.group')}</label>
+      <input id="wf-group" value={form.group} maxLength={60} onChange={(e) => setForm({ ...form, group: e.target.value })} />
+      <p className="cx-field">{t('partners.workflow.editor.steps', VARS)}</p>
+      <ol className="pt-edit-steps">
+        {form.steps.map((s, i) => {
+          const name = agents.find((a) => a.slug === s.agent)?.name ?? s.agent;
+          const open = unfolded[i] ?? true;
+          return (
+            <li key={i} className="pt-edit-step">
+              <div
+                className="pt-edit-head"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setUnfolded((u) => u.map((v, k) => (k === i ? !v : v)));
+                }}
+              >
+                <b>{i + 1}</b>
+                <span className="pt-edit-sum">
+                  {name} · {s.task.slice(0, 60)}
+                </span>
+                <select
+                  aria-label={t('partners.workflow.editor.agent')}
+                  value={s.agent}
+                  onChange={(e) => setStep(i, { agent: e.target.value })}
+                >
+                  {!agents.some((a) => a.slug === s.agent) && <option value={s.agent}>{s.agent}</option>}
+                  {agents.map((a) => (
+                    <option key={a.slug} value={a.slug}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="cx-icon" disabled={i === 0} aria-label={t('partners.workflow.editor.up')} onClick={() => move(i, i - 1)}>
+                  <ArrowUp aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="cx-icon"
+                  disabled={i === form.steps.length - 1}
+                  aria-label={t('partners.workflow.editor.down')}
+                  onClick={() => move(i, i + 1)}
+                >
+                  <ArrowDown aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="cx-icon"
+                  disabled={form.steps.length === 1}
+                  aria-label={t('partners.workflow.editor.removeStep')}
+                  onClick={() => {
+                    setForm((f) => ({ ...f, steps: f.steps.filter((_, k) => k !== i) }));
+                    setUnfolded((u) => u.filter((_, k) => k !== i));
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              {open && (
+                <div className="pt-edit-body">
+                  <label htmlFor={`wf-task-${i}`}>{t('partners.workflow.editor.task')}</label>
+                  <textarea
+                    id={`wf-task-${i}`}
+                    rows={4}
+                    value={s.task}
+                    maxLength={8000}
+                    onChange={(e) => setStep(i, { task: e.target.value })}
+                  />
+                  <label htmlFor={`wf-verify-${i}`}>{t('partners.workflow.editor.verify')}</label>
+                  <select id={`wf-verify-${i}`} value={s.verify_agent} onChange={(e) => setStep(i, { verify_agent: e.target.value })}>
+                    <option value="">{t('partners.workflow.editor.noVerify')}</option>
+                    {agents.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                  {s.verify_agent && (
+                    <>
+                      <label htmlFor={`wf-retries-${i}`}>{t('partners.workflow.editor.retries')}</label>
+                      <input
+                        id={`wf-retries-${i}`}
+                        type="number"
+                        min={0}
+                        max={5}
+                        value={s.max_retries}
+                        onChange={(e) => setStep(i, { max_retries: Math.max(0, Math.min(5, Number(e.target.value) || 0)) })}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        className="cx-ghost pt-small"
+        disabled={form.steps.length >= 20}
+        onClick={() => {
+          setForm((f) => ({ ...f, steps: [...f.steps, blankStep(agents[0]?.slug)] }));
+          setUnfolded((u) => [...u, true]);
+        }}
+      >
+        {t('partners.workflow.editor.addStep')}
+      </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="pt-savebar">
+        <button type="button" className="cx-ghost pt-small" onClick={onCancel}>
+          {t('partners.workflow.editor.cancel')}
+        </button>
+        <button type="submit" className="cx-primary pt-small" disabled={saving}>
+          {t('partners.workflow.editor.save')}
+        </button>
+      </div>
+    </form>
+  );
+}

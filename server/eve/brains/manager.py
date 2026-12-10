@@ -28,6 +28,7 @@ from eve.core import migrate
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError, EveError
+from eve.improvement.blobs import brain_folder
 from eve.security.vault import Vault, init_master_key
 
 if TYPE_CHECKING:
@@ -260,10 +261,18 @@ class BrainManager:
         if free < settings.brain_min_free_mb * 1024 * 1024:
             raise DiskFullError(f"less than {settings.brain_min_free_mb} MB free on the data disk")
 
-    async def create(self, label: str, *, actor: str | None) -> BrainInfo:
-        """Add a Brain, open it and start its background work."""
+    async def create(
+        self, label: str, *, actor: str | None, brain_id: str | None = None
+    ) -> BrainInfo:
+        """Add a Brain, open it and start its background work.
+
+        ``brain_id`` is given only by the GitHub sync (2E): a Brain another machine made keeps
+        its id here, so both machines name the same folder of the repository.
+        """
         self._check_disk()
-        info = await asyncio.to_thread(self._core.registry.create, label, actor=actor)
+        info = await asyncio.to_thread(
+            self._core.registry.create, label, actor=actor, brain_id=brain_id
+        )
         state = await asyncio.to_thread(self._open_one, info)
         with self._lock:
             self._open[info.id] = state
@@ -377,7 +386,8 @@ class BrainManager:
         logger.info("brain deleted for good", extra={"brain": brain_id})
 
     def remove_files(self, paths: BrainPaths) -> None:
-        """Delete ``brains/<id>/`` and the Brain's key. Refuses anything else."""
+        """Delete ``brains/<id>/``, the Brain's key and its 5H version files. Refuses anything
+        else."""
         settings = self._core.settings
         if not valid_brain_id(paths.id):  # pragma: no cover - BrainPaths checks it too
             raise ValueError("invalid Brain id")
@@ -388,6 +398,12 @@ class BrainManager:
         elif root.exists():
             shutil.rmtree(root)
         key.unlink(missing_ok=True)
+        # The Brain's 5H version files in the shared server folder (like ma_nguon-mau).
+        blobs = brain_folder(settings.data_dir / "improvement", paths.id)
+        if blobs.is_symlink():
+            blobs.unlink()
+        elif blobs.is_dir():
+            shutil.rmtree(blobs)
 
     def purge_due(self, *, now: datetime | None = None) -> int:
         """Purge every Brain whose 30 days in the trash are over. Returns how many."""

@@ -19,7 +19,10 @@
     },
     "greeting": "Hello, I'm Eve",
     "lead": "Sign in to continue.",
-    "ended": "Your session has ended. Please sign in again."
+    "ended": "Your session has ended. Please sign in again.",
+    "code2fa": "Two-factor code (6 digits) or recovery code",
+    "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
+    "back2fa": "Change name or password"
   },
   "home": {
     "welcome": "Hello, {{username}}",
@@ -50,6 +53,12 @@
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
+    "steer": "Add to the answer that is running",
+    "steered": "Added while answering",
+    "notice": {
+      "reconnecting": "The connection to ChatGPT dropped; reconnecting…",
+      "https": "Reaching ChatGPT over HTTPS (WebSocket is unstable on this server)."
+    },
     "status": {
       "cancelled": "stopped",
       "error": "error"
@@ -281,7 +290,7 @@
       "menu": "Add to the message",
       "close": "Close",
       "items": {
-        "attach": "Attach a file or image",
+        "attach": "Attach file",
         "folder": "Pin a working folder",
         "github": "GitHub repository",
         "undo": "Undo Eve’s changes",
@@ -290,10 +299,10 @@
         "connect": "Connections",
         "assistant": "Call an assistant or workflow",
         "suggest": "Suggest the next question",
-        "plan": "Plan for long work"
+        "plan": "Plan for long work",
+        "draw": "Create picture"
       },
       "soon": {
-        "attach": "Send a file or image for Eve to read",
         "folder": "Let Eve work inside a folder",
         "github": "Read code from a repository",
         "undo": "Roll back what Eve changed",
@@ -320,6 +329,119 @@
       "plain": "Reason: {{detail}}",
       "status": "Reason (HTTP {{status}}): {{detail}}",
       "statusOnly": "Reason: the model returned HTTP {{status}}"
+    },
+    "files": {
+      "list": "Files sent with the question",
+      "sent": "Attached files",
+      "reading": "Reading…",
+      "ready": "Read",
+      "cut": "Read (long file, only the start)",
+      "remove": "Remove {{name}}",
+      "wait": "Wait until the files are read, then send.",
+      "tooMany": "Each question takes at most {{count}} files.",
+      "tooLarge": "The file is too large.",
+      "badType": "Only PDF, Word, Excel, TXT, MD, CSV and JPG, PNG, WebP, GIF pictures can be read.",
+      "unreadable": "This file cannot be read.",
+      "tooManyImages": "Each question takes at most {{count}} pictures.",
+      "imageReady": "Picture ready",
+      "badImage": "This picture cannot be read (JPG, PNG, WebP, GIF)."
+    },
+    "receipts": {
+      "title": "Changes Eve made",
+      "undo": "Undo",
+      "undoing": "Undoing…",
+      "undone": "Undone",
+      "undoConflict": "Cannot undo: it changed afterwards. Open the note's history to restore it.",
+      "undoFailed": "Cannot undo. Try again later."
+    },
+    "slash": {
+      "title": "Commands and skills",
+      "group": {
+        "commands": "Commands",
+        "agents": "Cộng sự",
+        "workflows": "Workflows",
+        "skills": "Skills"
+      },
+      "cmd": {
+        "new": "New chat",
+        "reset": "Reset session",
+        "stop": "Stop",
+        "help": "List commands",
+        "status": "Chat status",
+        "model": "See or change the Model",
+        "brain": "See or switch Brain",
+        "retry": "Send the last question again",
+        "usage": "Tokens used today and so far",
+        "tasks": "Open Tasks",
+        "compact": "Compact the chat now",
+        "memory": "Open Learning (memory)",
+        "export": "Download the chat"
+      },
+      "help": "Session and system commands run only at the start of the box. A skill can be called mid-sentence too, e.g. \"write /skill-name about the meeting\". Command results show on this screen only: they are not sent to the Model nor saved in the chat.",
+      "close": "Close",
+      "statusModel": "Model: {{value}}",
+      "statusFollow": "following the order of the Models page (MAIN: {{main}})",
+      "statusBrain": "Brain: {{name}}",
+      "statusMessages": "Messages: {{count}}",
+      "statusBusy": "Answering: {{value}}",
+      "yes": "yes",
+      "no": "no",
+      "modelList": "Connected Models (type /model name to change):",
+      "modelPicked": "{{label}} · {{model}} picked for the next question.",
+      "modelMany": "Several Models match \"{{q}}\", be more precise:",
+      "modelNone": "No Model matches \"{{q}}\".",
+      "brainList": "Brains (type /brain name to switch):",
+      "brainMany": "Several Brains match \"{{q}}\", be more precise:",
+      "brainNone": "No Brain matches \"{{q}}\".",
+      "current": "open",
+      "retryNone": "This chat has no question to send again.",
+      "exportNone": "There is no chat to download yet.",
+      "usageToday": "Today: {{input}} tokens in, {{output}} tokens out, {{turns}} answers",
+      "usageTotal": "So far: {{input}} tokens in, {{output}} tokens out, {{turns}} answers",
+      "usageModels": "Used most:",
+      "usageEstimated": "Some Models do not report tokens; Eve estimates them from the text length.",
+      "usageNoCost": "Eve has no price list yet, so it counts tokens, not money.",
+      "compactNone": "There is no chat to compact yet.",
+      "compactBusy": "An answer is running; compact after it ends.",
+      "compactRunning": "Compacting the chat…",
+      "compactSmall": "The chat is still short; there is nothing to compact.",
+      "compactDone": "Compacted {{count}} older messages into one summary ({{model}}). The {{kept}} newest stay as they are; the next turn sends the summary instead of the compacted messages.",
+      "compactFailed": "Could not compact: {{error}}",
+      "failed": "The command did not run: {{error}}"
+    },
+    "memoryClaim": "The answer above says it remembered or forgot something, but this Brain's memory did not change. Say \"remember: ...\" or \"forget ...\" again to really do it.",
+    "pictures": {
+      "sent": "Attached pictures",
+      "drawn": "Pictures Eve created",
+      "open": "Open full size",
+      "saving": "Saving picture…",
+      "cleaned": "This older picture was cleaned from the Brain"
+    },
+    "draw": {
+      "title": "Create picture",
+      "prompt": "Describe the picture",
+      "promptHint": "For example: a minimal green leaf logo on a white background",
+      "aspect": "Shape",
+      "aspects": {
+        "square": "Square",
+        "landscape": "Landscape",
+        "portrait": "Portrait"
+      },
+      "quality": "Quality",
+      "references": "Pictures to follow (up to {{count}})",
+      "used": "This Brain created {{used}}/{{max}} pictures today.",
+      "off": "Creating pictures is off in Settings > Pictures.",
+      "working": "Creating the picture, this can take a minute…",
+      "drawing": "Creating…",
+      "submit": "Create picture",
+      "errors": {
+        "needsChatgpt": "Sign in a ChatGPT account in Models AI to create pictures.",
+        "limit": "No pictures left today (change the limit in Settings > Pictures).",
+        "invalid": "The request is not valid: describe the picture and use at most 4 pictures to follow.",
+        "failed": "The picture could not be created. Try again later.",
+        "failedWhy": "The picture could not be created. Reason: {{reason}}",
+        "open": "The picture was created but the chat could not be opened."
+      }
     }
   },
   "tools": {
@@ -413,11 +535,16 @@
     "title": "Self-learning",
     "open": "Learning and improvement",
     "category": {
+      "user": "About the user",
       "preference": "Preference",
-      "profile": "Profile",
-      "project": "Project",
-      "fact": "Fact",
-      "instruction": "Instruction"
+      "business": "Work",
+      "decision": "Decision",
+      "reference": "Where to look",
+      "instruction": "Instruction",
+      "profile": "About the user",
+      "project": "Work",
+      "fact": "Work",
+      "wiki": "Wiki page"
     },
     "action": {
       "write": "Write or edit note",
@@ -450,6 +577,9 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
+    "partners": "Cộng sự",
+    "chatbots": "Chatbot",
+    "skills": "Skills",
     "settings": "Settings",
     "notifications": "Notifications",
     "projects": "Projects",
@@ -464,7 +594,11 @@
     "update": "Updates",
     "short": {
       "chat": "Work"
-    }
+    },
+    "recurring": "Recurring work",
+    "files": "Files",
+    "approvals": "Approvals",
+    "teams": "Teams"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -624,7 +758,8 @@
     "display": "Display",
     "groups": {
       "look": "Appearance",
-      "region": "Language and region"
+      "region": "Language and region",
+      "brain": "Second Brain"
     },
     "where": {
       "browser": "This browser",
@@ -691,6 +826,12 @@
       "serverUnknown": "Server default",
       "common": "Common",
       "all": "All time zones"
+    },
+    "graph": {
+      "label": "Brain graph",
+      "hint": "When off, the Second Brain page shows the note list only and never draws the graph (lighter).",
+      "on": "Graph on",
+      "off": "Graph off"
     }
   },
   "sub": {
@@ -698,12 +839,19 @@
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
+    "partners": "Your own assistants and workflows, coordinated by Eve Core",
+    "chatbots": "Bots that answer customers on Telegram and Zalo as one assistant",
+    "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
     "channels": "Talk with Eve on Telegram, Zalo, Messenger, WhatsApp",
     "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
-    "notifications": "Updates and messages from Eve"
+    "notifications": "Updates and messages from Eve",
+    "recurring": "Loops that run on a rhythm, incidents of background work and the log",
+    "files": "Every file in the brain: view, edit, upload, download",
+    "approvals": "What chatbots and Team steps wait for you to decide",
+    "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {
     "later": "Password change and device management come in a later step.",
@@ -731,6 +879,7 @@
       "mismatch": "The two PINs do not match.",
       "weak_pin": "The PIN must be 6 digits and not easy to guess (like 111111, 123456, 121212).",
       "wrong_code": "The code is wrong or already used. Wait for a new code and try again.",
+      "wrong_secret": "The password or PIN is wrong.",
       "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "generic": "Could not save. Please try again."
@@ -738,7 +887,12 @@
     "lockOn": "On",
     "lockOff": "Off",
     "lockOffSaved": "Auto-lock switched off.",
-    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not."
+    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code (the password while two-factor is off); removing it does not.",
+    "aboutTitle": "User profile",
+    "aboutLead": "How you want to be addressed, your language, layout and level of detail. Every Brain reads this before its own memory; the Brain's memory wins where they differ. You can also change it by asking in a chat.",
+    "aboutPlaceholder": "For example: Answer in English, briefly, with tables for comparisons.",
+    "aboutCount": "{{count}}/{{max}} characters",
+    "aboutSave": "Save profile"
   },
   "lock": {
     "title": "Eve is locked",
@@ -768,6 +922,13 @@
     "confirmTitle": "Confirm",
     "secretLabel": "Password or PIN",
     "wrongSecret": "The password or PIN is wrong."
+  },
+  "recovery": {
+    "title": "Recovery codes",
+    "lead": "Copy these 10 codes somewhere safe now (paper, a password manager). They are shown only once. If the phone is lost, sign in with one of them in the code box; each works once.",
+    "copy": "Copy all",
+    "copied": "Copied",
+    "done": "I have saved them"
   },
   "connections": {
     "help": "MCP servers give Eve more tools and data sources.",
@@ -1103,7 +1264,22 @@
       "mode": "Graph style",
       "mode3d": "3D sphere",
       "mode2d": "Flat 2D",
-      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown"
+      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown",
+      "cats": "Largest folders",
+      "projects": "Projects",
+      "projectTitle": "{{name}}: {{count}} notes linked to the project. Click to light them up",
+      "catTitle": "{{name}}: {{count}} notes, {{pct}}% of the brain. Click to light up this cluster",
+      "root": "(root)",
+      "caps": "What this brain can do",
+      "agents": "Agents",
+      "skills": "Skills",
+      "workflows": "Workflows",
+      "overlayHide": "Hide folder labels and the capability strip",
+      "overlayShow": "Show folder labels and the capability strip",
+      "timelapse": "Replay how the brain grew",
+      "timelapseStop": "Stop the replay",
+      "timelapseFail": "Could not read when the notes were made.",
+      "off": "The graph is turned off in Settings > Display."
     },
     "groups": {
       "label": "Filter by group",
@@ -1235,5 +1411,34 @@
       "library": "MCP library"
     },
     "attention": "needs a look"
+  },
+  "images": {
+    "section": "Pictures",
+    "lead": "Eve creates pictures with the ChatGPT account signed in on Models AI. Pictures are kept in the Brain and included in backups.",
+    "loadError": "Picture settings could not be loaded.",
+    "saved": "Saved",
+    "saveError": "Could not save",
+    "account": {
+      "label": "ChatGPT account",
+      "ready": "A ChatGPT account is signed in. The Free plan may refuse to create pictures.",
+      "missing": "No ChatGPT account is signed in.",
+      "link": "Open Models AI"
+    },
+    "used": "Today: {{used}}/{{max}} pictures",
+    "usedOff": "Off",
+    "daily": {
+      "label": "Pictures per day",
+      "hint": "Each Brain creates at most this many pictures a day. 0 turns it off."
+    },
+    "dailyBad": "Enter a whole number from 0 to {{max}}.",
+    "quality": {
+      "label": "Default quality",
+      "hint": "Used when a drawing does not pick one. High is slower and uses more of the plan."
+    },
+    "qualities": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    }
   }
 }

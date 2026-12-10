@@ -564,6 +564,13 @@ class ChannelService:
         await self.zalo().account_remove(account_id)
         await self._zalo_audit("remove", account_id, actor)
 
+    def owner_ref(self, channel_id: str) -> str | None:
+        """The paired owner's sender id on a channel (None: not paired or channel off). Chatbots
+        on the same Zalo nick leave this person to the owner channel (v0.0.3 Đợt 3 Q7)."""
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            return row.owner_ref if row is not None else None
+
     async def notify_owner(self, text: str) -> int:
         """Send a notice to the owner on every channel that is on and paired (M9 PR6 C5; every
         category the owner routes to channels since PR8, round 11 T4). Like "Gửi test", only
@@ -582,6 +589,17 @@ class ChannelService:
             if await self.deliver(adapter, owner, text):
                 sent += 1
         return sent
+
+    async def send_owner(self, channel_id: str, text: str) -> bool:
+        """Send ``text`` to the paired owner of ONE channel (a Team report back to the channel
+        that gave the job, v0.0.3 Đợt 4 4B). Nothing when the channel is off or not paired."""
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            owner = row.owner_ref if row is not None and row.enabled else None
+        adapter = self.adapters.get(channel_id)
+        if owner is None or adapter is None or not adapter.available:
+            return False
+        return await self.deliver(adapter, owner, text)
 
     # -- inbound ------------------------------------------------------------------------------
 

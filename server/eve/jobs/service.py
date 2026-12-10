@@ -9,8 +9,9 @@ no second copy of job state to drift or back up.
 Actions:
 
 * ``remind``: put the job's text in the inbox (and push it to the browser);
-* ``prompt``: send the text to a provider and put the answer in the inbox. Answers are
-  generated without tools, so a scheduled prompt cannot act on anything by itself.
+* ``prompt``: send the text to a provider and put the answer in the inbox. Since v0.0.3 (B4)
+  the answer may use ``readonly`` tools only (look up notes, read web pages), so a scheduled
+  prompt still cannot change anything by itself; a refused tool is reported in the bell.
 
 Only one Eve process may run the scheduler (``EVE_JOBS_SCHEDULER_ENABLED``); v0 runs a single
 Uvicorn worker, so this holds by default.
@@ -27,7 +28,8 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Callable
+import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -43,6 +45,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
+from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.types import Mode, ToolContext
 from eve.projects.models import Project
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -66,6 +70,19 @@ MAX_UPCOMING_AHEAD = timedelta(days=366 * 20)
 ONCE_GRACE = timedelta(hours=24)
 RECURRING_GRACE = timedelta(hours=1)
 PROMPT_SYSTEM = (
+    "You are Eve, running a scheduled task for your owner. Answer the task directly and "
+    "concisely in the owner's language. Nobody is watching, so you may only use read-only "
+    "tools (search and read the Brain, read web pages). You cannot change anything; if the "
+    "task needs a change, say exactly what is needed so the owner can do it or approve it."
+)
+#: "Tự làm rồi báo" with more than read-only tools (the owner chose the level on the form).
+PROMPT_SYSTEM_WRITE = (
+    "You are Eve, running a scheduled task for your owner. Nobody is watching. Do exactly the "
+    "task with the tools you are given, stay inside its scope, then report briefly in the "
+    "owner's language: what you did, the result, what is left."
+)
+#: Without tools (no hub wired, or tools switched off on the server).
+PROMPT_SYSTEM_NO_TOOLS = (
     "You are Eve, running a scheduled task for your owner. Answer the task directly and "
     "concisely in the owner's language. You cannot use tools in this mode."
 )
@@ -205,6 +222,10 @@ class JobView:
     card_id: str | None = None
     skip_until: datetime | None = None
     running: bool = False
+    tool_mode: str = "readonly"
+    remember_last: bool = False
+    #: The next three runs of a repeating job, shown on its card (ma_nguon-mau).
+    next_runs: tuple[datetime, ...] = ()
 
     @classmethod
     def of(cls, row: ScheduledJob, *, running: bool = False) -> JobView:
@@ -231,7 +252,37 @@ class JobView:
             card_id=row.card_id,
             skip_until=row.skip_until,
             running=running,
+            tool_mode=row.tool_mode or "readonly",
+            remember_last=bool(row.remember_last),
+            next_runs=_next_runs(row),
         )
+
+
+TOOL_MODES = {"readonly": Mode.READONLY, "safe": Mode.SAFE, "full": Mode.FULL}
+#: "Nhớ kết quả lần trước": how much of the last report goes back in (ma_nguon-mau: 2,000).
+LAST_REPORT_CHARS = 2000
+
+
+def _tool_mode(value: str) -> str:
+    if value not in TOOL_MODES:
+        raise EveError("unknown tool mode", mode=value)
+    return value
+
+
+def _next_runs(row: ScheduledJob, count: int = 3) -> tuple[datetime, ...]:
+    if not row.enabled or row.next_run_at is None or row.schedule_kind == ScheduleKind.ONCE:
+        return ()
+    found = [row.next_run_at]
+    try:
+        schedule = schedule_of(row)
+        while len(found) < count:
+            nxt = schedule.next_after(found[-1], start=_interval_start(row))
+            if nxt is None:
+                break
+            found.append(nxt)
+    except EveError:
+        return tuple(found)
+    return tuple(found)
 
 
 def schedule_of(row: ScheduledJob) -> Schedule:
@@ -279,7 +330,14 @@ class JobsService:
         #: Set by the card service: the text Eve works on for a card's job (G1), and what to
         #: do with a card when its job ends.
         self.prompt_for: Callable[[JobView], str | None] | None = None
+        #: Readonly tools for scheduled prompts (v0.0.3 B4); wired by AppState.
+        self.background_tools: BackgroundTools | None = None
         self.on_finish: Callable[[JobView, str], None] | None = None
+        #: Incidents (v0.0.3 C8): a failed run goes to Eve Core, which decides to run it again
+        #: once, tell the owner or stay quiet. Without it the failure is told here.
+        self.on_error: Callable[[JobView, str], Awaitable[None]] | None = None
+        #: Runs again after an incident (Eve Core's "retry"), waiting for the failed run.
+        self._retries: set[asyncio.Task[None]] = set()
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
         #: marked untrusted in the inbox and push, and channels get a plain notice instead.
         self.card_untrusted: Callable[[str], bool] | None = None
@@ -335,9 +393,12 @@ class JobsService:
         actor: str | None = None,
         project_id: str | None = None,
         card_id: str | None = None,
+        tool_mode: str = "readonly",
+        remember_last: bool = False,
     ) -> JobView:
         """Store and schedule a new job."""
         name, payload = self._check(name, payload, action, provider)
+        tool_mode = _tool_mode(tool_mode)
         now = self._clock()
         with self._db.session() as session:
             project = (
@@ -370,6 +431,8 @@ class JobsService:
                 created_at=now,
                 project_id=project,
                 card_id=card_id,
+                tool_mode=tool_mode,
+                remember_last=remember_last,
             )
             row.next_run_at = schedule.next_after(now, start=_interval_start(row))
             session.add(row)
@@ -390,6 +453,8 @@ class JobsService:
         enabled: bool | None = None,
         actor: str | None = None,
         project_id: str | None = _UNSET,
+        tool_mode: str | None = None,
+        remember_last: bool | None = None,
     ) -> JobView:
         """Change a job and reschedule it. ``project_id=None`` takes it out of its project."""
         now = self._clock()
@@ -416,6 +481,10 @@ class JobsService:
                 row.interval_minutes, row.timezone = schedule.interval_minutes, schedule.timezone
             if enabled is not None:
                 row.enabled = enabled
+            if tool_mode is not None:
+                row.tool_mode = _tool_mode(tool_mode)
+            if remember_last is not None:
+                row.remember_last = remember_last
             if schedule is not None or not row.enabled:
                 row.skip_until = None
             row.next_run_at = (
@@ -690,6 +759,29 @@ class JobsService:
 
     # -- running ------------------------------------------------------------------------------
 
+    def run_again(self, job_id: str) -> None:
+        """Run a job once more (Eve Core's "retry" after an incident). The incident is told
+        from inside the failed run, while the job is still busy, so the new run waits in the
+        background until that one has finished (security review 2C, L6)."""
+        task = asyncio.create_task(self._run_when_free(job_id))
+        self._retries.add(task)
+        task.add_done_callback(self._retries.discard)
+
+    async def _run_when_free(
+        self, job_id: str, *, wait_s: float = 600, step_s: float = 0.5
+    ) -> None:
+        waited = 0.0
+        while job_id in self._active:
+            if waited >= wait_s:
+                logger.warning("retry skipped: the job stayed busy", extra={"job_id": job_id})
+                return
+            await asyncio.sleep(step_s)
+            waited += step_s
+        try:
+            await self.run_job(job_id)
+        except Exception:
+            logger.exception("retry after an incident failed", extra={"job_id": job_id})
+
     async def run_job(self, job_id: str, *, manual: bool = False) -> JobView:
         """Execute a job now, record the run and put the result in the inbox."""
         if job_id in self._active:
@@ -751,15 +843,16 @@ class JobsService:
         except Exception as exc:
             status, error = RunStatus.ERROR, (str(exc) or type(exc).__name__)[:500]
             logger.warning("job failed", extra={"job_id": job.id, "error": error})
-            await asyncio.to_thread(
-                self._inbox.add,
-                InboxKind.JOB,
-                f"Lỗi: {job.name}",
-                error,
-                level=Level.ERROR,
-                source_ref=ref,
-                untrusted=untrusted,
-            )
+            if self.on_error is None:
+                await asyncio.to_thread(
+                    self._inbox.add,
+                    InboxKind.JOB,
+                    f"Lỗi: {job.name}",
+                    error,
+                    level=Level.ERROR,
+                    source_ref=ref,
+                    untrusted=untrusted,
+                )
         await asyncio.to_thread(self._close_run, run_id, status, error, output)
         view = await asyncio.to_thread(self._finish, job_id, status.value, error, manual)
         if self.on_finish is not None:
@@ -767,6 +860,11 @@ class JobsService:
                 await asyncio.to_thread(self.on_finish, view, status.value)
             except Exception:
                 logger.exception("card update after a job failed", extra={"job_id": job_id})
+        if status is RunStatus.ERROR and self.on_error is not None and error:
+            try:
+                await self.on_error(view, error)
+            except Exception:
+                logger.exception("incident after a job failed", extra={"job_id": job_id})
         return view
 
     def _untrusted(self, job: JobView) -> bool:
@@ -788,13 +886,65 @@ class JobsService:
         # The job's own card first when it names one, else the background model; then MAIN
         # and the fallbacks (EVE-100). Work the owner handed over runs on the "mid" pick.
         steps = await asyncio.to_thread(self.providers.background, "mid", pin=job.provider)
+        tools = self.background_tools
+        last = (
+            await asyncio.to_thread(self._last_report, job.id)
+            if job.remember_last and not job.card_id
+            else ""
+        )
+        if last:
+            text = f"{text}\n\n# Kết quả lần trước (chỉ báo cái mới hoặc cái đã thay đổi)\n{last}"
+        mode = TOOL_MODES.get(job.tool_mode, Mode.READONLY) if not job.card_id else Mode.READONLY
+        system = PROMPT_SYSTEM if mode is Mode.READONLY else PROMPT_SYSTEM_WRITE
         request = ProviderRequest(
             messages=[Message(Role.USER, text)],
-            system=PROMPT_SYSTEM,
+            system=system if tools is not None else PROMPT_SYSTEM_NO_TOOLS,
             max_tokens=self.prompt_max_tokens,
         )
-        completion, _ = await self.providers.complete(request, steps)
-        return completion.text.strip() or "(trống)"
+        if tools is None:
+            completion, _ = await self.providers.complete(request, steps)
+            return completion.text.strip() or "(trống)"
+        # Work on a card from a webhook holds third-party text: no egress or lasting writes
+        # without the owner (security review 2A, M2). The last report is part of the request,
+        # as in ma_nguon-mau (2C keep/remove table K3, 05/12).
+        ctx = ToolContext(
+            actor="eve",
+            conversation_id=f"job:{job.id}:{uuid.uuid4().hex[:12]}",
+            untrusted=self._untrusted(job),
+        )
+        # The owner chose "Toàn quyền" on the reminder's form: every tool runs without a question
+        # (2C keep/remove table K1).
+        result = await tools.complete(
+            self.providers,
+            steps,
+            request,
+            ctx,
+            mode=mode,
+            confirm=unattended_confirm(tools.hub, ctx) if mode is Mode.FULL else None,
+        )
+        if result.refused:
+            names = ", ".join(sorted(set(result.refused)))
+            await asyncio.to_thread(
+                self._inbox.add,
+                InboxKind.JOB,
+                f"Cần thêm quyền: {job.name}",
+                f"Việc này cần: {names}, nhưng mức quyền của nhắc hẹn không cho phép, hoặc "
+                "lời gọi cần người duyệt vì việc đã đọc nội dung bên ngoài. Hãy đổi mức quyền "
+                "của nhắc hẹn hoặc làm phần đó trong khung chat.",
+                level=Level.WARNING,
+                source_ref=f"job:{job.id}",
+            )
+        return result.text or "(trống)"
+
+    def _last_report(self, job_id: str) -> str:
+        with self._db.session() as session:
+            output = session.scalar(
+                select(JobRun.output)
+                .where(JobRun.job_id == job_id, JobRun.status == RunStatus.OK.value)
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(1)
+            )
+        return (output or "").strip()[:LAST_REPORT_CHARS]
 
     def _take_skip(self, job_id: str) -> bool:
         """Whether this scheduled run is the one the owner skipped (and forget the skip)."""

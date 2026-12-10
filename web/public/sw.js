@@ -163,6 +163,38 @@ async function keepShell(response) {
   }
 }
 
+/** Which chat a page shows to the owner (pwa/presence.ts answers); null when it does not answer
+ * within 600 ms (an older page). */
+function askChat(client) {
+  return new Promise((resolve) => {
+    let done = false;
+    const channel = new MessageChannel();
+    const finish = (value) => {
+      if (!done) {
+        done = true;
+        resolve(value);
+      }
+    };
+    channel.port1.onmessage = (event) => finish(String((event.data && event.data.conversation) || ''));
+    setTimeout(() => finish(null), 600);
+    try {
+      client.postMessage({ type: 'eve-which-chat' }, [channel.port2]);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+/** A push about one chat (2E table N4): a page of this device in front of the owner that shows
+ * that chat already shows the answer, so no notification. Another chat on screen still gets it. */
+async function chatOnScreen(conversation) {
+  const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const front = list.filter((c) => c.visibilityState === 'visible' && c.focused);
+  if (front.length === 0) return false;
+  const shown = await Promise.all(front.map(askChat));
+  return shown.some((id) => id === null || id === conversation);
+}
+
 self.addEventListener('push', (event) => {
   let data = { title: 'Eve', body: '', url: '/', tag: undefined };
   try {
@@ -170,14 +202,35 @@ self.addEventListener('push', (event) => {
   } catch {
     // keep the default text
   }
+  const nid = /^[0-9a-f]{32}$/.test(String(data.nid || '')) ? String(data.nid) : '';
   event.waitUntil(
-    self.registration.showNotification(String(data.title).slice(0, 200), {
-      body: String(data.body || '').slice(0, 1000),
-      tag: data.tag,
-      icon: '/app-icons/android-chrome-192x192.png',
-      data: { url: data.url },
-    }),
+    (async () => {
+      if (data.conversation && (await chatOnScreen(String(data.conversation)))) return;
+      await self.registration.showNotification(String(data.title).slice(0, 200), {
+        body: String(data.body || '').slice(0, 1000),
+        tag: data.tag,
+        icon: '/app-icons/android-chrome-192x192.png',
+        data: { url: data.url, nid },
+      });
+    })(),
   );
+});
+
+/** What the owner did with a push (2E table N2): a tap or a swipe teaches Eve which kinds are
+ * worth a buzz. Fire and forget: a lost report is one data point less. */
+function engage(notification, ev) {
+  const nid = notification && notification.data && notification.data.nid;
+  if (!nid) return Promise.resolve();
+  return fetch('/api/push/engage', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nid, ev }),
+  }).catch(() => undefined);
+}
+
+self.addEventListener('notificationclose', (event) => {
+  event.waitUntil(engage(event.notification, 'close'));
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -186,14 +239,16 @@ self.addEventListener('notificationclick', (event) => {
   const target = new URL(raw, self.location.origin);
   const url = target.origin === self.location.origin ? target.href : self.location.origin + '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          client.postMessage({ type: 'eve-open', url });
-          return client.focus();
+    engage(event.notification, 'open').then(() =>
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            client.postMessage({ type: 'eve-open', url });
+            return client.focus();
+          }
         }
-      }
-      return self.clients.openWindow(url);
-    }),
+        return self.clients.openWindow(url);
+      }),
+    ),
   );
 });

@@ -7,7 +7,7 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | Số | Tiêu đề | Trạng thái |
 |---|---|---|
 | [0001](0001-modular-monolith-va-cau-truc-repo.md) | Modular monolith và cấu trúc monorepo | Chấp nhận |
-| [0002](0002-ci-bao-mat-cho-repo-private.md) | CI bảo mật khi repo còn private | Chấp nhận |
+| [0002](0002-ci-bao-mat-cho-repo-private.md) | CI bảo mật khi repo còn private | Chấp nhận, bổ sung bởi 0017 |
 | [0003](0003-viet-moi-thay-vi-chep-ban-mau.md) | Viết mới thay vì chép bản mẫu | Chấp nhận |
 | [0004](0004-xac-thuc-phien-va-bao-ve-web.md) | Xác thực, phiên và bảo vệ web | Chấp nhận |
 | [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
@@ -20,3 +20,13 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0012](0012-nhieu-brain-tach-biet.md) | Nhiều Brain tách biệt: lưu trữ, khoá, định tuyến | Đề xuất |
 | [0013](0013-trinh-cap-nhat-tren-may-chu.md) | Trình cập nhật chạy trên máy chủ, tách khỏi Eve | Chấp nhận |
 | [0014](0014-doi-engine-thanh-models.md) | Đổi "Engine" thành "Models" | Chấp nhận |
+| [0015](0015-thiet-lap-lan-dau-bang-ma-mot-lan.md) | Thiết lập lần đầu bằng mã một lần | Chấp nhận |
+| [0016](0016-cai-dat-cho-nguoi-thu-bang-deploy-key.md) | Cài cho người thử bằng deploy key riêng của từng máy | Thay thế một phần bởi 0017 |
+| [0017](0017-cong-khai-kho.md) | Công khai kho Brain-Eve trong giai đoạn thử nghiệm | Chấp nhận |
+| [0020](0020-xac-thuc-2-lop-tuy-chon.md) | Xác thực 2 lớp tuỳ chọn và tài khoản tạo ngay khi cài | Chấp nhận |
+| [0021](0021-chatgpt-qua-codex.md) | Thẻ ChatGPT chạy qua chương trình Codex, chỉ làm "bộ não" | Chấp nhận |
+| [0022](0022-giong-noi.md) | Giọng nói: nói thành chữ bằng Models đã kết nối, đọc to bằng trình duyệt, FPT.AI hoặc Piper | Chấp nhận |
+| [0023](0023-bo-nho-va-vong-tu-hoc.md) | Bộ nhớ có mục lục, công cụ ghi nhớ trong chat và vòng tự học như mẫu | Chấp nhận |
+| [0024](0024-anh-trong-chat-va-tao-anh.md) | Ảnh trong chat cho mọi Model đọc được ảnh, và Tạo ảnh bằng ChatGPT | Chấp nhận |
+| [0025](0025-tu-hoc-muc-2.md) | Tự học mức 2: Wiki, Curator, học thành đề xuất, bài học Team, Cải tiến kỹ năng và học từ lỗi | Chấp nhận |
+| [0026](0026-cai-tien-co-kiem-chung.md) | Cải tiến có kiểm chứng (M0-M8): kho phiên bản, bộ ca, thử nghiệm, áp dụng theo Cộng sự | Chấp nhận |

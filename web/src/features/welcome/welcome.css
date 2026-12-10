@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+.nudge-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  border: 1px solid var(--border, #d0d4dc);
+  border-left: 4px solid var(--accent, #2f6fed);
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem;
+  margin: 0 0 1rem;
+}
+.nudge-band p {
+  margin: 0;
+}
+.nudge-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}

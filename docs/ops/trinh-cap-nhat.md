@@ -9,7 +9,7 @@ bước:
 - **Kiểm tra** (mục 1 đến 6, tài khoản sở hữu kho): `git fetch` nhánh `eve` và các tag, đọc
   `CHANGELOG.md` và kiểm chữ ký của từng bản phát hành, rồi ghi tóm tắt vào
   `deploy/volumes/updater/state/status.json` để trang Cài đặt > Hệ thống > Cập nhật hiển thị.
-- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (xác nhận) hay "Quay lại bản trước" (nhập mã TOTP),
+- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (không hỏi lại, từ v0.0.3) hay "Quay lại bản trước" (nhập mã TOTP),
   bước này sao lưu, cập nhật, kiểm tra sức khoẻ và tự quay lại khi lỗi.
 
 Cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`, chủ là root, không chạy bản
@@ -86,15 +86,22 @@ Các bước sau cần `sudo` và chạy từ thư mục `/opt/brain-eve/deploy`
 **3.1. Tạo hai thư mục giao tiếp.** Tài khoản của anh làm chủ cả hai. Nhóm 10001 (tài khoản `eve`
 trong container) được ghi vào thư mục yêu cầu, không được ghi vào thư mục trạng thái.
 
+Bước kiểm tra chạy bằng tài khoản sở hữu kho, nên tài khoản đó phải đi qua được thư mục `volumes`
+(chủ 10001, quyền `700` theo hướng dẫn triển khai). Lệnh `chmod 711` chỉ cho đi qua, không cho xem
+danh sách bên trong; `data`, `keys`, `backups` vẫn giữ `700`. Trả lại như cũ: `sudo chmod 700 volumes`
+(trình cập nhật khi đó không ghi được trạng thái).
+
 ```bash
 cd /opt/brain-eve/deploy
+sudo chmod 711 volumes
 sudo install -d -m 755  -o "$USER" -g "$(id -gn)" volumes/updater volumes/updater/state
 sudo install -d -m 2770 -o "$USER" -g 10001   volumes/updater/requests
-ls -ld volumes/updater/state volumes/updater/requests
+sudo ls -ld volumes volumes/data volumes/keys volumes/updater/state volumes/updater/requests
 ```
 
 Kết quả cần có:
 
+- `drwx--x--x 10001 10001 … volumes`, còn `data` và `keys` vẫn là `drwx------`;
 - `drwxr-xr-x <tài khoản> <nhóm của anh> … state`;
 - `drwxrws--- <tài khoản> 10001 … requests`.
 
@@ -332,16 +339,38 @@ Kết quả cần có:
 | `signers_unsafe` | Tệp hoặc thư mục khoá không thuộc root, hoặc nhóm/người khác ghi được | `sudo chown root:root …; sudo chmod 644 …` (thư mục `755`) |
 | `docker` | root không chạy được `docker compose` trong `deploy` | Mục 7.1 bước 2 |
 
+Cảnh báo không chặn (từ v0.0.3): nếu `sudo docker buildx version` báo lỗi, trang Cập nhật ghi "Máy
+chủ chưa có Docker buildx". Eve vẫn cập nhật được bằng trình build cũ (Dockerfile không dùng
+`COPY --chmod`), chỉ chậm hơn. Cài gói `docker-buildx-plugin` (Docker CE) hoặc `docker-buildx`
+(docker.io của Ubuntu). Trình cập nhật chạy Docker bằng root với `DOCKER_CONFIG` riêng, nên buildx
+cài riêng cho một tài khoản (`~/.docker/cli-plugins`) không được tính.
+
 ### 7.5. Thử trên giao diện
 
 1. Vào **Cài đặt > Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
    và ghi lý do.
-2. Bấm, đọc hộp xác nhận (sao lưu, thời gian ngừng, migration, tự quay lại), bấm **Cập nhật ngay** lần nữa.
-3. Trang hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.
-4. Xong thì bấm **Tải lại trang**. "Lịch sử cập nhật" có dòng "Xong", chuông có một thông báo, Cài
+2. Đọc ô **Cần biết trước khi cập nhật** (sao lưu, thời gian ngừng, migration, tự quay lại), rồi bấm
+   **Cập nhật ngay** (cạnh **Kiểm tra lại**). Từ v0.0.3 nút chạy luôn, không có hộp hỏi lại.
+3. Khung **Kiểm tra bản mới** hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.
+4. Xong thì bấm **Tải lại trang**. Trên **Lịch sử phiên bản**, bản mới có nhãn "Đang dùng" và dòng "Đã cập
+   nhật lên bản này"; khối gập **Nhật ký cập nhật trên máy này** có dòng "Xong", chuông có một thông báo, Cài
    đặt > Nhật ký bảo mật có `system.update` và `system.update_result`.
 
 Lần đầu, nên thử trên VM thử trước, với một tag thử do anh ký.
+
+### 7.5a. Zalo cá nhân (profile `zalo-personal`)
+
+Trình cập nhật chạy `docker compose` không kèm profile, nên container `zalo-personal` không được
+build lại, dừng hay sao lưu khi cập nhật: nó tiếp tục chạy image cũ, dữ liệu ở
+`volumes/zalo-personal` không bị đụng tới. Khi ghi chú phát hành có thay đổi trong
+`sidecars/zalo-personal`, sau khi cập nhật xong chạy thêm (tài khoản sở hữu kho, trong `deploy`):
+
+```bash
+docker compose --profile zalo-personal build zalo-personal
+docker compose --profile zalo-personal up -d zalo-personal
+```
+
+Kiểm tra: `docker compose --profile zalo-personal ps` thấy `zalo-personal` đang chạy (`Up`).
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 

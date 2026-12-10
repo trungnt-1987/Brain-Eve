@@ -12,7 +12,8 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
-  (M9 PR5, N7);
+  (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
+  chat of the Cộng sự page (v0.0.3 A1);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -28,19 +29,24 @@ import contextlib
 import json
 import logging
 import re
-from datetime import datetime
+import threading
+import time
+from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep, cookie_name
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
+from eve.chat.attachments import AttachmentError
 from eve.chat.service import ConversationView, MessageView, SearchHit
-from eve.core.errors import EveError, RateLimitedError
+from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
-from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo
+from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -52,6 +58,8 @@ WS_POLICY_VIOLATION = 1008
 WS_SESSION_ENDED = 4401
 WS_SESSION_LOCKED = 4423
 NOTE_PATH_MAX = 512
+#: Longest addition to a running answer (5C).
+STEER_MAX = 4000
 
 
 # -- models ----------------------------------------------------------------------------------
@@ -98,6 +106,9 @@ class ModelsOut(BaseModel):
     tools_enabled: bool
 
 
+PERSONA_PATTERN = r"^(core|(agent|workflow):[a-z0-9][a-z0-9-]{0,63})$"
+
+
 class ConversationOut(BaseModel):
     """A conversation. ``provider`` None: the chat follows the Models page order."""
 
@@ -115,6 +126,8 @@ class ConversationOut(BaseModel):
     unread: bool = False
     #: The local card (Ollama) this chat left after it failed there; offered back (B2).
     left_local: str | None = None
+    #: The assistant, workflow or Eve Core this chat belongs to (Cộng sự page).
+    persona: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -182,6 +195,7 @@ class ConversationCreate(BaseModel):
     model: str | None = Field(default=None, max_length=128)
     title: str = Field(default="", max_length=200)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    persona: str | None = Field(default=None, pattern=PERSONA_PATTERN)
 
 
 class ConversationPatch(BaseModel):
@@ -231,6 +245,7 @@ def list_conversations(
     project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
     outside_projects: bool = False,
     archived: bool = False,
+    persona: Annotated[str | None, Query(pattern=PERSONA_PATTERN)] = None,
 ) -> list[ConversationOut]:
     """The owner's conversations, pinned then newest first; one project's with ``project_id``.
     Archived chats are left out, and only they are listed with ``archived=true``."""
@@ -241,6 +256,7 @@ def list_conversations(
         project_id=project_id,
         outside_projects=outside_projects,
         archived=archived,
+        persona=persona,
     )
     return [ConversationOut.of(c) for c in rows]
 
@@ -256,6 +272,7 @@ def create_conversation(
         model=body.model,
         title=body.title,
         project_id=body.project_id,
+        persona=body.persona,
     )
     return ConversationOut.of(view)
 
@@ -295,6 +312,30 @@ def delete_conversation(conversation_id: str, state: StateDep, info: SessionDep)
     state.chat.delete(info.user_id, conversation_id, actor=info.username)
 
 
+@router.post("/api/chat/conversations/{conversation_id}/compact")
+async def compact_conversation(
+    conversation_id: str, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """``/compact``: summarise the chat now; the newest two messages stay as they are."""
+    result = await state.chat.compact(info.user_id, conversation_id)
+    state.audit.record(
+        "chat.compact",
+        "success",
+        actor=info.username,
+        target=conversation_id,
+        details={"summarized": result["summarized"]},
+    )
+    return result
+
+
+@router.get("/api/chat/usage")
+def chat_usage(state: StateDep, info: SessionDep, since: datetime | None = None) -> dict[str, Any]:
+    """``/usage``: tokens used since ``since`` (the start of the caller's day) and in all."""
+    if since is not None:
+        since = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+    return state.chat.usage(info.user_id, since)
+
+
 @router.get("/api/chat/conversations/{conversation_id}/messages")
 def list_messages(
     conversation_id: str,
@@ -306,6 +347,133 @@ def list_messages(
     """Messages in time order."""
     rows = state.chat.messages(info.user_id, conversation_id, limit=limit, before_id=before_id)
     return [MessageOut.of(m) for m in rows]
+
+
+@router.post(
+    "/api/chat/conversations/{conversation_id}/messages/{message_id}/receipts/{index}/undo",
+    status_code=204,
+)
+def undo_receipt(
+    conversation_id: str,
+    message_id: int,
+    index: int,
+    state: StateDep,
+    info: SessionDep,
+) -> None:
+    """ "Hoàn tác" under an answer: take back a change a tool made in this chat (v0.0.3 B3).
+
+    Only what the server recorded for that message can be undone, never an id sent by the page.
+    One undo at a time, so two clicks cannot both take the change back (review 2A, L2).
+    """
+    with _UNDO_LOCK:
+        _undo(conversation_id, message_id, index, state, info)
+
+
+_UNDO_LOCK = threading.Lock()
+
+
+def _undo(
+    conversation_id: str, message_id: int, index: int, state: AppState, info: SessionInfo
+) -> None:
+    item = state.chat.receipt(info.user_id, conversation_id, message_id, index)
+    if item.get("undone"):
+        raise ConflictError("already undone")
+    undo = item.get("undo") or {}
+    kind = undo.get("kind")
+    target = str(undo.get("sha") or undo.get("id") or "")
+    if kind == "commit":
+        try:
+            state.brain.revert(target)
+        except EveError as exc:
+            raise ConflictError(
+                "the note changed after this; open its history to restore it"
+            ) from exc
+    elif kind == "card":
+        try:
+            card = state.jobs.kanban.get(target)
+            state.jobs.tasks.delete(target, card.version, actor=info.username)
+        except NotFoundError:
+            pass  # already gone
+    elif kind == "reminder":
+        with contextlib.suppress(NotFoundError):
+            state.jobs.jobs.delete(target, actor=info.username)
+    elif kind == "memory":
+        # eve_memory (v0.0.3 Đợt 5, H1): remembered, changed or forgotten from this chat
+        try:
+            state.learning.undo_chat(target, actor=info.username)
+        except EveError as exc:
+            raise ConflictError(
+                "the memory changed after this; open it on the Tự học page to change it"
+            ) from exc
+    elif kind == "improve":
+        # eve_improve (v0.0.3 Đợt 5, H18): a change #N made on the owner's word.
+        try:
+            state.improve.undo(target, actor=info.username)
+        except EveError as exc:
+            raise ConflictError(exc.message) from exc
+    elif kind == "lesson":
+        # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
+        with contextlib.suppress(NotFoundError):
+            state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
+    elif kind == "notify":
+        # A change to the notification filter (2E, eve_notify).
+        if state.core.notify_policy.undo(target) is None:
+            raise ConflictError("this change was undone already or something changed after it")
+    else:
+        raise ConflictError("this change cannot be undone here")
+    state.chat.mark_undone(info.user_id, conversation_id, message_id, index)
+    state.audit.record(
+        "chat.undo", "success", actor=info.username, target=f"{conversation_id}:{message_id}"
+    )
+
+
+@router.post("/api/chat/attachments", status_code=201)
+async def upload_attachment(
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    name: Annotated[str, Query(min_length=1, max_length=200)],
+) -> dict[str, Any]:
+    """Stage a file for the next message ("+" > Đính kèm tệp, v0.0.3 Wiki). The body is the
+    raw file; it is streamed to disk and cut off at the size limit (as project uploads)."""
+    store = state.chat.attachments
+    if store is None:
+        raise ConflictError("attachments are not available")
+    upload = await asyncio.to_thread(store.new_upload)
+    size = 0
+    try:
+        with upload.open("wb") as handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > store.max_bytes:
+                    raise AttachmentError("tệp quá lớn", reason="too_large")
+                handle.write(chunk)
+        item = await asyncio.to_thread(store.add, upload, name)
+    finally:
+        upload.unlink(missing_ok=True)
+    state.audit.record("chat.attach", "success", actor=info.username, target=item.id)
+    return item.public()
+
+
+@router.get("/api/chat/conversations/{conversation_id}/images/{image_id}")
+def chat_image(
+    state: StateDep,
+    info: SessionDep,
+    conversation_id: str,
+    image_id: Annotated[str, Path(pattern=r"^[0-9a-z-]{8,64}$")],
+) -> FileResponse:
+    """A picture of one of the owner's chats (5D), served sandboxed and never cached."""
+    path, mime = state.chat.image_file(info.user_id, conversation_id, image_id)
+    return FileResponse(
+        path,
+        media_type=mime,
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )
 
 
 @router.get("/api/chat/search")
@@ -322,6 +490,10 @@ def search(
 # -- WebSocket -------------------------------------------------------------------------------
 
 
+#: "Eve đã trả lời xong" notices being filed (2E N4); kept so they are not collected mid-way.
+_ANSWER_TASKS: set[asyncio.Task[None]] = set()
+
+
 class _Socket:
     """One chat connection: authentication, one running answer at a time, cancellation."""
 
@@ -332,6 +504,9 @@ class _Socket:
         self.info = info
         self.task: asyncio.Task[None] | None = None
         self.cancel: CancelToken | None = None
+        self.steer: SteerBox | None = None
+        #: The chat the running answer belongs to (set by its ``start`` event).
+        self.steer_conv = ""
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
 
@@ -393,6 +568,9 @@ class _Socket:
         if note is not None and _note_path(note) is None:
             await self.error("bad_frame", "note must be the path of a .md note")
             return
+        started = time.monotonic()
+        parts: list[str] = []
+        done: dict[str, Any] | None = None
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -409,13 +587,56 @@ class _Socket:
                 replace_from=_message_id(frame.get("replace_from")),
                 effort=effort,
                 note=_note_path(note),
+                attachments=_attachment_ids(frame.get("attachments")),
+                persona=_persona(frame.get("persona")),
+                steer=self.steer,
             ):
+                if event.get("type") == "start":
+                    # Words added mid-answer must name this chat (the page may show another).
+                    self.steer_conv = str(event.get("conversation_id") or "")
+                if event.get("type") == "delta":
+                    parts.append(str(event.get("text") or ""))
+                elif event.get("type") == "done":
+                    done = event
                 await self.send(event)
+            if done is not None and done.get("status") == "complete":
+                # In the background: the socket takes the next message at once.
+                task = asyncio.create_task(
+                    asyncio.to_thread(
+                        self._answered, done, "".join(parts), time.monotonic() - started
+                    )
+                )
+                _ANSWER_TASKS.add(task)
+                task.add_done_callback(_ANSWER_TASKS.discard)
         except EveError as exc:
             await self.error(exc.code, exc.message)
         except Exception:
             logger.exception("chat reply failed")
             await self.error("internal_error", "internal server error")
+
+    def _answered(self, done: dict[str, Any], answer: str, seconds: float) -> None:
+        """Tell the owner an answer is ready when they are not reading this chat (2E N4)."""
+        conv_id = str(done.get("conversation_id") or "")
+        if not conv_id:
+            return
+        try:
+            conv = self.state.chat.get(self.info.user_id, conv_id)
+            untrusted = self.state.chat._is_untrusted(conv_id)
+        except Exception:
+            logger.warning("answered notice skipped", exc_info=True)
+            return
+        if conv.persona:
+            path = f"/partners?p={quote(conv.persona, safe=':')}&c={conv_id}"
+        else:
+            path = f"/chat?c={conv_id}"
+        self.state.jobs.chat_answered(
+            conv_id,
+            title=conv.title,
+            answer=answer,
+            seconds=seconds,
+            untrusted=untrusted,
+            path=path,
+        )
 
     async def handle(self, raw: str) -> bool:
         """Process one frame. Returns False when the socket must close."""
@@ -446,6 +667,8 @@ class _Socket:
             self.answer(frame)
         elif kind == "send":
             return await self._send(frame)
+        elif kind == "steer":
+            return await self._steer(frame)
         else:
             await self.error("bad_frame", "unknown frame type")
         return True
@@ -486,7 +709,30 @@ class _Socket:
             await self.error(err.code, err.message)
             return True
         self.cancel = CancelToken()
+        self.steer = SteerBox()
+        self.steer_conv = ""
         self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
+        return True
+
+    async def _steer(self, frame: dict[str, Any]) -> bool:
+        """Words added while an answer runs (5C). Only a card that takes them mid-answer
+        accepts them; otherwise ``steer_refused`` hands them back for the page to send as the
+        next message (never an ``error``: the answer itself goes on)."""
+        text = str(frame.get("text") or "").strip()
+        if not text or len(text) > STEER_MAX:
+            await self.send(
+                {"type": "steer_refused", "reason": "bad_text", "text": text[:STEER_MAX]}
+            )
+            return True
+        if not await self._check_session(touch=True):
+            return False
+        running = self.task is not None and not self.task.done()
+        if running and self.state.chat_limiter.hit(f"chat:{self.info.user_id}"):
+            await self.send({"type": "steer_refused", "reason": "rate_limited", "text": text})
+            return True
+        same_chat = bool(self.steer_conv) and frame.get("conversation_id") == self.steer_conv
+        if not running or not same_chat or self.steer is None or not self.steer.put(text):
+            await self.send({"type": "steer_refused", "reason": "not_now", "text": text})
         return True
 
     async def shutdown(self) -> None:
@@ -502,6 +748,19 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _persona(value: object) -> str | None:
+    """``agent:<slug>``, ``workflow:<slug>`` or ``core`` from a frame, else None."""
+    text = str(value) if isinstance(value, str) else ""
+    return text if re.fullmatch(PERSONA_PATTERN, text) else None
+
+
+def _attachment_ids(raw: Any) -> list[str] | None:
+    """Ids of staged files sent with a message (strings only, at most 10 looked at)."""
+    if not isinstance(raw, list):
+        return None
+    return [str(x)[:32] for x in raw[:10] if isinstance(x, str)]
 
 
 def _note_path(value: object) -> str | None:

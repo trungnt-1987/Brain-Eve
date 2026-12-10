@@ -14,7 +14,9 @@ import yaml
 
 _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 # [[target]], [[target|alias]], [[target#heading]], ![[embed]]; target may not hold ] | # ^
-_WIKILINK = re.compile(r"!?\[\[([^\]\|#\^\n]+)(?:[#\^][^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]")
+# "[" is not allowed inside the target or the heading part: a note full of "[[" would otherwise
+# make every attempt scan to the end of the line and back (quadratic; CodeQL, release check).
+_WIKILINK = re.compile(r"!?\[\[([^\[\]\|#\^\n]+)(?:[#\^][^\[\]\|\n]*)?(?:\|[^\[\]\n]*)?\]\]")
 _FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _INLINE_TAG = re.compile(r"(?<![\w/#&])#([^\W\d][\w/-]*)", re.UNICODE)
@@ -44,13 +46,23 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+class _NoAliasLoader(yaml.SafeLoader):
+    """``safe_load`` that refuses YAML aliases: a few hundred bytes of nested aliases (a
+    "billion laughs") would otherwise expand into billions of values when read."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("aliases are not allowed in frontmatter")
+        return super().compose_node(parent, index)
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Return ``(frontmatter, body)``. Invalid or non-mapping YAML yields ``{}``."""
     match = _FRONTMATTER.match(text)
     if not match:
         return {}, text
     try:
-        data = yaml.safe_load(match.group(1))
+        data = yaml.load(match.group(1), Loader=_NoAliasLoader)  # noqa: S506  # nosec B506
     except yaml.YAMLError:
         return {}, text
     if not isinstance(data, dict):

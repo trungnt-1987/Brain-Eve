@@ -266,7 +266,7 @@ def test_eve_works_on_a_card_and_moves_it_to_done(state: AppState, provider: Fak
         True,
     )
     [request] = provider.requests
-    assert request.tools == ()
+    assert all(t.name != "note_create" for t in request.tools)  # readonly only (v0.0.3 B4)
     prompt = request.messages[0].content
     assert "Tiêu đề: Tóm tắt log FortiGate" in prompt
     assert "- [ ] Lọc deny" in prompt

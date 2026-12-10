@@ -11,6 +11,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../api';
+import { useTwoFactorOn } from '../../auth/twoFactor';
+import { StepUpField, stepUpReady } from '../../components/StepUpField';
 import { formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
 import { type DeviceKind, listDevices, type SignedInDevice, signOutDevice, signOutOtherDevices } from './settingsApi';
@@ -32,6 +34,7 @@ export function deviceName(device: Pick<SignedInDevice['device'], 'browser' | 'o
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('settings.devices.failed');
   if (err.code === 'wrong_code') return t('settings.devices.wrongCode');
+  if (err.code === 'wrong_secret') return t('totp.wrongSecret');
   if (err.code === 'not_found') return t('settings.devices.gone');
   if (err.code === 'totp_required') return t('settings.devices.codeNow');
   if (err.code === 'account_locked' || err.code === 'rate_limited') {
@@ -46,6 +49,7 @@ type Pending = { kind: 'one'; device: SignedInDevice; name: string } | { kind: '
 export function DeviceList() {
   const { t } = useTranslation();
   useDisplay(); // dates follow the chosen format and time zone
+  const twoFactor = useTwoFactorOn();
   const id = useId();
   const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
   const [limit, setLimit] = useState<number | null>(null);
@@ -143,25 +147,20 @@ export function DeviceList() {
           <p className="muted" id={`${id}-why`}>
             {why}
           </p>
-          <label>
-            {t('settings.devices.code')}
-            <input
-              aria-describedby={`${id}-why`}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              ref={codeInput}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            />
-          </label>
+          <StepUpField
+            codeLabel={t('settings.devices.code')}
+            describedBy={`${id}-why`}
+            value={code}
+            inputRef={codeInput}
+            onChange={setCode}
+          />
         </>
       )}
       <div className="acct-actions">
         <button
           type="submit"
           className="set-danger"
-          disabled={busy || (needsCode && code.length !== 6)}
+          disabled={busy || (needsCode && !stepUpReady(code, twoFactor))}
         >
           {t('settings.devices.confirm')}
         </button>

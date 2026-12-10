@@ -86,7 +86,8 @@ _DEEPSEEK_NOTICE = (
 )
 
 CARDS: tuple[CardSpec, ...] = (
-    CardSpec("claude_code", "Claude Code", PLAN, 1_000_000, supports_tools=False, live_list=False),
+    # Eve's tools reach Claude Code through an in-process MCP server (v0.0.3 B2).
+    CardSpec("claude_code", "Claude Code", PLAN, 1_000_000, live_list=False),
     # Signed in with a ChatGPT account through Codex's sign-in (M12 D2-11; not official).
     CardSpec(
         "chatgpt",
@@ -96,7 +97,7 @@ CARDS: tuple[CardSpec, ...] = (
         default_model="gpt-5.5",
         # Shown only when OpenAI's live list cannot be read (D2-39: the list is live now).
         models=("gpt-5.4", "gpt-5.5-codex", "gpt-5.5"),
-        supports_tools=False,
+        # Eve's tools through Codex and the MCP Hub, or as function calls for bots (5C).
         oauth=True,
     ),
     CardSpec("anthropic", "Anthropic API", API, 1_000_000),

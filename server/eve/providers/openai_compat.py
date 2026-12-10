@@ -88,6 +88,11 @@ def to_openai_messages(
             )
             continue
         item: dict[str, Any] = {"role": message.role.value, "content": message.content}
+        if message.images and message.role is Role.USER:
+            item["content"] = [
+                {"type": "text", "text": message.content},
+                *({"type": "image_url", "image_url": {"url": i.data_url}} for i in message.images),
+            ]
         if message.tool_calls:
             item["tool_calls"] = [
                 {
@@ -111,6 +116,9 @@ class OpenAICompatibleProvider(Provider):
     max_tokens_field = "max_completion_tokens"
     #: Send ``reasoning_content`` back on tool-call messages (DeepSeek).
     echo_reasoning = False
+    #: Pictures go as ``image_url`` parts, as in ma_nguon-mau; a model without vision answers
+    #: with its own error, which the chat shows.
+    supports_images = True
 
     def __init__(
         self,

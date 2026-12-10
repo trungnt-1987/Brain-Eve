@@ -152,6 +152,10 @@ class PushMessage:
     body: str = ""
     url: str = "/inbox"
     tag: str | None = None
+    #: The push's id, sent back by the service worker when it is tapped or swiped away (N2).
+    nid: str | None = None
+    #: A push about one chat: a device that shows this chat to the owner stays quiet (N4).
+    conversation: str | None = None
 
     def encode(self) -> bytes:
         """JSON bytes, clipped to fit one record."""
@@ -162,6 +166,10 @@ class PushMessage:
         }
         if self.tag:
             data["tag"] = self.tag
+        if self.nid:
+            data["nid"] = self.nid
+        if self.conversation:
+            data["conversation"] = self.conversation
         raw = json.dumps(data, ensure_ascii=False).encode()
         return raw[:MAX_PAYLOAD]
 

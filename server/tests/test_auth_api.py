@@ -54,6 +54,11 @@ def test_login_session_logout(client: TestClient, owner_secret: str, clock: Cloc
         "quick_unlock_days": 7,
         "display_name": "",
         "avatar_url": None,
+        "two_factor": True,
+        "recovery_left": 10,
+        "welcome": True,
+        "generated_password": False,
+        "two_factor_reminder": False,
     }
     assert client.post("/api/auth/logout").status_code == 403  # no CSRF token
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403
@@ -86,7 +91,9 @@ def test_failures_are_indistinguishable(
     ]
     assert {r.status_code for r in responses} == {401}
     assert len({r.json()["error"]["message"] for r in responses}) == 1
-    reasons = [e.details["reason"] for e in state.audit.recent() if e.details]
+    reasons = [
+        e.details["reason"] for e in state.audit.recent() if e.details and "reason" in e.details
+    ]
     assert set(reasons) == {"unknown_user", "bad_password", "bad_totp"}
 
 
@@ -159,7 +166,7 @@ def test_owner_management(state: AppState, owner_secret: str, clock: Clock) -> N
     assert enrollment.totp_secret != owner_secret
     state.auth.reset_password("trung", "a brand new passphrase")
     result = state.auth.login(
-        "trung", "a brand new passphrase", totp.current_code(enrollment.totp_secret)
+        "trung", "a brand new passphrase", totp.current_code(enrollment.totp_secret or "")
     )
     assert state.auth.validate(result.token).username == "trung"
     assert state.auth.reencrypt_totp() == 1

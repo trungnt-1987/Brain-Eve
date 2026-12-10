@@ -21,8 +21,14 @@ import {
 
 const fetchMock = vi.fn<typeof fetch>();
 
+// The sign-in screen first asks whether the first setup is still open (A11/D2); here an owner exists.
+function ownerExists(): Response {
+  return jsonResponse(200, { has_owner: true, code_pending: false, expires_at: null });
+}
+
 // After sign-in the app loads the Brains, then the screen its data; answer those by URL.
 function fallback(key: string, init?: RequestInit): Response {
+  if (key === 'GET /api/auth/setup') return ownerExists();
   if (key === 'GET /api/brains') return jsonResponse(200, BRAINS);
   if (key === 'GET /api/auth/display') return jsonResponse(200, DISPLAY_DEFAULTS);
   if (key === 'PATCH /api/auth/display')
@@ -53,30 +59,33 @@ afterEach(() => {
   setBrain(null);
 });
 
-async function fillLogin(code = '123456') {
+async function fillLogin() {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Tên đăng nhập'), 'trung');
   await user.type(screen.getByLabelText('Mật khẩu'), 'correct horse battery');
-  await user.type(screen.getByLabelText('Mã xác thực (6 số)'), code);
   return user;
 }
+
+const CODE_LABEL = 'Mã xác thực (6 số) hoặc mã khôi phục';
 
 describe('App', () => {
   it('signs in, sends CSRF token on logout and returns to login', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(jsonResponse(200, SESSION));
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
 
-    const loginCall = fetchMock.mock.calls[1];
+    const loginCall = fetchMock.mock.calls[2];
     expect(loginCall?.[0]).toBe('/api/auth/login');
+    // Two-factor sign-in is optional (5B): no code box until the server asks for one.
     expect(JSON.parse(String(loginCall?.[1]?.body))).toEqual({
       username: 'trung',
       password: 'correct horse battery',
-      totp: '123456',
+      totp: '',
     });
 
     // Sign out from the version line at the foot of the sidebar (M12).
@@ -90,6 +99,7 @@ describe('App', () => {
   it('shows the lockout message with minutes', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(
         jsonResponse(403, { error: { code: 'account_locked', message: 'x' } }, { 'Retry-After': '600' }),
       );
@@ -100,12 +110,30 @@ describe('App', () => {
     expect(screen.getByLabelText('Mật khẩu')).toHaveValue('');
   });
 
-  it('keeps the submit button disabled until the code has 6 digits', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(401, {}));
+  it('asks for the code only when the account has two-factor on, then sends it', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
+      .mockResolvedValueOnce(ownerExists())
+      .mockResolvedValueOnce(jsonResponse(400, { error: { code: 'totp_required', message: 'x' } }))
+      .mockResolvedValueOnce(jsonResponse(200, SESSION));
     render(<App />);
-    await fillLogin('12ab3');
-    expect(screen.getByLabelText('Mã xác thực (6 số)')).toHaveValue('123');
+    expect(await screen.findByLabelText('Tên đăng nhập')).toBeInTheDocument();
+    expect(screen.queryByLabelText(CODE_LABEL)).not.toBeInTheDocument();
+    const user = await fillLogin();
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    const box = await screen.findByLabelText(CODE_LABEL);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Mật khẩu')).toHaveValue('correct horse battery');
+    await user.type(box, '123');
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled();
+    await user.type(box, '456');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
+    expect(JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body))).toEqual({
+      username: 'trung',
+      password: 'correct horse battery',
+      totp: '123456',
+    });
   });
 
   it('restores an existing session and switches language', async () => {
@@ -124,6 +152,7 @@ describe('App', () => {
   it('falls back to a generic error for unknown failures', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, {}))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(new Response('oops', { status: 502 }));
     render(<App />);
     const user = await fillLogin();

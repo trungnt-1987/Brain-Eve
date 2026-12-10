@@ -360,7 +360,7 @@
 .bell {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -372,7 +372,8 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.bell svg { width: 17px; height: 17px; }
+/* The bell icon is 5% larger than the 17 px icons of the bar (06/12). */
+.bell svg { width: calc(17px * 1.05); height: calc(17px * 1.05); }
 .bell:hover,
 .bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .bell-count {
@@ -462,7 +463,9 @@
   .side-nav { overflow: hidden auto; }
   .nav-groups { flex: none; overflow: visible; }
   .app,
-  .app.collapsed { grid-template-columns: minmax(0, 1fr); --side: 264px; }
+  .app.collapsed { grid-template-columns: minmax(0, 1fr); --side: 300px; }
+  /* Group names wrap instead of being cut on a phone with a larger text size (owner 04/12). */
+  .nav-grp-btn { white-space: normal; }
   .side {
     position: fixed;
     inset: 0 auto 0 0;
@@ -478,7 +481,6 @@
   .only-wide { display: none; }
   .content { padding: 16px; }
   .bell { padding: 0 10px; }
-  .bell-text { display: none; }
   /* The count floats on the top right corner of the bell, as in ma_nguon-mau. */
   .bell-count { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; }
 }
@@ -496,7 +498,8 @@
 @media (max-width: 720px) {
   /* On :root, so the page's own scrolling (html) sees it too: the focus and scrollIntoView stop
      above the bar instead of behind it (security review PR10b, L1). */
-  :root { --bottom-bar: calc(56px + env(safe-area-inset-bottom)); }
+  /* 5 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much). */
+  :root { --bottom-bar-lift: 5px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
@@ -507,7 +510,7 @@
     bottom: 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: calc(var(--bottom-bar-lift) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--surface);
     box-shadow: 0 -2px 10px rgb(2 8 23 / 6%);
@@ -530,33 +533,12 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .bb-item > span:last-child,
-  .bb-item > .bb-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bb-notices > .bb-label { order: 1; }
-  .bb-notices > span.bb-icon { max-width: none; overflow: visible; }
+  .bb-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bb-item svg { width: 22px; height: 22px; }
   .bb-item[aria-current='page'],
   .bb-item[aria-expanded='true'] { color: var(--brand-strong); }
   .bb-item[aria-current='page'] svg { color: var(--brand); }
   .bb-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -4px; border-radius: var(--r-sm); }
-  .bb-icon { position: relative; display: inline-grid; }
-  .bb-count {
-    position: absolute;
-    top: -6px;
-    left: 14px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    display: inline-grid;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--notice);
-    color: var(--notice-ink);
-    box-shadow: 0 0 8px var(--notice-glow);
-    font-size: 10px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
   /* Room under the content, toasts and cards for the bar. */
   .content { padding-bottom: calc(16px + var(--bottom-bar)); }
 }

@@ -98,6 +98,9 @@ class FakeDocker(eve_updater.Compose):  # type: ignore[misc,name-defined]
     def ready(self) -> bool:
         return "docker" not in self.fail
 
+    def has_buildx(self) -> bool:
+        return "buildx" not in self.fail
+
     def config(self) -> dict[str, Any]:
         binds = [
             {"type": "bind", "source": str(self.data), "target": "/var/lib/eve/data"},
@@ -543,6 +546,22 @@ def test_not_ready_without_a_list_of_keys(host: dict[str, Any]) -> None:
     _update(h)
     doc = _refused(h, "no_signers")
     assert doc["ready"] is False
+
+
+def test_missing_buildx_is_a_warning_not_a_refusal(host: dict[str, Any]) -> None:
+    """K8: without buildx compose builds with the classic builder; Eve builds there (B4)."""
+    h = host
+    _check(h)
+    _code, doc = _apply(h)
+    assert doc["warnings"] == []
+    h["docker"].fail.add("buildx")
+    _code, doc = _apply(h)
+    assert doc["ready"] is True
+    assert doc["warnings"] == ["no_buildx"]
+    h["docker"].fail.add("docker")
+    _code, doc = _apply(h)
+    assert doc["problem"] == "docker"
+    assert doc["warnings"] == []
 
 
 def test_the_same_refusal_again_is_counted(host: dict[str, Any]) -> None:

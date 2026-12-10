@@ -75,6 +75,7 @@ def test_defaults_follow_round_11() -> None:
         "system": {"bell": True, "push": True, "channel": False},
         "learning": {"bell": True, "push": True, "channel": False},
         "learning_digest": {"bell": True, "push": False, "channel": False},
+        "loop": {"bell": True, "push": False, "channel": True},
     }
     # An unknown category reads as a system notice.
     assert prefs.route("khac") == prefs.route("system")
@@ -227,17 +228,14 @@ def test_broken_stored_choices_do_not_break_the_page(api: TestClient, state: App
 # -- the bell, the lists and search -----------------------------------------------------------
 
 
-def test_bell_off_stores_the_item_as_read(state: AppState) -> None:
+def test_bell_off_now_belongs_to_the_filter(state: AppState) -> None:
+    """Since 2E the round 11 bell switch no longer silences anything by itself: it was carried
+    over once to the group's mode (see tests/test_notify_2e.py)."""
     state.jobs.prefs = lambda: _prefs(job={"bell": False, "push": False, "channel": False})
     inbox = state.jobs.inbox
-    quiet = inbox.add(InboxKind.JOB, "Kết quả")
-    loud = inbox.add(InboxKind.JOB, "Lỗi", level=Level.ERROR)
-    assert quiet.read is True
-    assert loud.read is False
-    assert (quiet.category, loud.category) == ("job", "job_error")
-    assert inbox.unread_count() == 1
-    # Still listed under "Tất cả".
-    assert {i.id for i in inbox.items(view="all")} == {quiet.id, loud.id}
+    item = inbox.add(InboxKind.JOB, "Kết quả")
+    assert item.read is False
+    assert notify.bell_off(_prefs(job={"bell": False})) == {"job"}
 
 
 def test_a_broken_bell_choice_still_rings(state: AppState) -> None:
@@ -271,7 +269,7 @@ def test_views_categories_and_counts(state: AppState) -> None:
     assert ids(view="archived", category="system") == {note.id}
     assert ids(view="all", category="learning") == set()
     counts = inbox.counts("all")
-    assert counts["views"] == {"unread": 4, "all": 5, "archived": 1}
+    assert counts["views"] == {"unread": 4, "all": 5, "archived": 1, "filtered": 0}
     assert counts["categories"] == {
         "reminder": 1,
         "job": 1,
@@ -280,6 +278,7 @@ def test_views_categories_and_counts(state: AppState) -> None:
         "system": 0,
         "learning": 0,
         "learning_digest": 0,
+        "loop": 0,
     }
     assert inbox.counts()["categories"]["job"] == 0
 
@@ -331,7 +330,7 @@ def test_inbox_api_filters(api: TestClient, state: AppState) -> None:
     found = api.get("/api/inbox", params={"view": "all", "q": "hạn mức"}).json()
     assert [i["id"] for i in found] == [failed.id]
     counts = api.get("/api/inbox/counts", params={"view": "all"}).json()
-    assert counts["views"] == {"unread": 3, "all": 3, "archived": 0}
+    assert counts["views"] == {"unread": 3, "all": 3, "archived": 0, "filtered": 0}
     assert counts["categories"]["job"] == 1
     assert api.get("/api/inbox", params={"view": "spam"}).status_code == 422
     assert api.get("/api/inbox", params={"category": "sms"}).status_code == 422
@@ -412,7 +411,7 @@ def test_prune_zero_keeps_everything(state: AppState) -> None:
     _age(state, read_old.id, read=3000)
     _age(state, archived_old.id, read=3000, archived=3000)
     assert state.jobs.prune() == 0
-    assert inbox.counts()["views"] == {"unread": 0, "all": 1, "archived": 1}
+    assert inbox.counts()["views"] == {"unread": 0, "all": 1, "archived": 1, "filtered": 0}
 
 
 # -- the phone and the messaging channels (T4, G8) ----------------------------------------------

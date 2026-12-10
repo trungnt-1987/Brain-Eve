@@ -60,6 +60,8 @@ class DisplayPrefs(BaseModel):
     hour12: bool | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     palette: Palette | None = None
+    #: The Second Brain graph (v0.0.3 2D, as ma_nguon-mau's "Đồ thị não"): False = list only.
+    graph: bool | None = None
 
     @field_validator("timezone")
     @classmethod
@@ -69,7 +71,7 @@ class DisplayPrefs(BaseModel):
         return value
 
 
-_FIELDS = ("language", "date_format", "hour12", "timezone", "palette")
+_FIELDS = ("language", "date_format", "hour12", "timezone", "palette", "graph")
 
 
 def load(raw: str | None) -> DisplayPrefs:

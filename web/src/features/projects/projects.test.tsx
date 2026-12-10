@@ -161,7 +161,8 @@ describe('ProjectPage', () => {
   async function openProject(path = `/projects/${PID}`) {
     renderAt(path);
     expect(await screen.findByRole('heading', { name: 'Mạng văn phòng' })).toBeInTheDocument();
-    const ws = FakeWebSocket.last();
+    // The chat socket may open a tick after the heading (memory and settings tabs): wait for it.
+    const ws = await waitFor(() => FakeWebSocket.last());
     act(() => ws.open());
     act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     return ws;
@@ -182,6 +183,9 @@ describe('ProjectPage', () => {
     });
     expect(screen.getByText('VLAN camera là gì?')).toBeInTheDocument();
     expect(screen.getByText(/so-do-mang\.pdf/)).toHaveTextContent('so-do-mang.pdf (đoạn 2, 5)');
+    // Đợt 5 (G9): the list is every document given to Eve, not the answer's own source.
+    expect(screen.getByText('Tài liệu đã đưa cho Eve tham khảo:')).toBeInTheDocument();
+    expect(screen.queryByText(/^Nguồn:/)).not.toBeInTheDocument();
     expect(screen.getByText('Eve đã ghi nhớ: VLAN 20 dành cho camera')).toBeInTheDocument();
 
     fetchApi.queue(`DELETE /api/projects/${PID}/memories/m1`, jsonResponse(204, null));

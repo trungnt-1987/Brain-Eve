@@ -13,7 +13,7 @@ import contextlib
 import json
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
@@ -53,6 +53,18 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class ImagePart:
+    """A picture sent with a question (v0.0.3 Đợt 5, 5D): ``data`` is base64."""
+
+    mime: str
+    data: str
+
+    @property
+    def data_url(self) -> str:
+        return f"data:{self.mime};base64,{self.data}"
+
+
+@dataclass(frozen=True)
 class Message:
     """One turn in provider-neutral form."""
 
@@ -64,6 +76,9 @@ class Message:
     #: The model's own reasoning for this turn, sent back only where the API asks for it
     #: (DeepSeek in thinking mode wants it on assistant messages that called tools).
     reasoning: str | None = None
+    #: Pictures of a question; only the question being answered carries them (5D, as in
+    #: ma_nguon-mau: history keeps plain text, so nothing heavy is resent).
+    images: tuple[ImagePart, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -77,7 +92,43 @@ class Usage:
 
 #: Thinking levels offered under the chat box (M9 PR4), from fastest to most thorough. The
 #: names follow ma_nguon-mau's Effort slider; each provider maps them onto what its API takes.
+#: Eve's tool pipeline for a provider that runs its own loop: (call) -> (text, status).
+ToolRunner = Callable[["ToolCall"], Awaitable[tuple[str, str]]]
+
 EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
+
+
+class SteerBox:
+    """Words the owner adds while an answer is still running (v0.0.3 Đợt 5, 5C).
+
+    The chat puts them in; a card that can take them mid-answer (ChatGPT through Codex) hands
+    them to the model right away and says so with :class:`SteeredEvent`. ``open`` is true only
+    while such a card is running a turn, so the chat knows whether to offer it."""
+
+    def __init__(self) -> None:
+        self._queue: asyncio.Queue[str] = asyncio.Queue()
+        self.open = False
+
+    def put(self, text: str) -> bool:
+        """Queue ``text``; False when no running turn takes it."""
+        if not self.open:
+            return False
+        self._queue.put_nowait(text)
+        return True
+
+    async def get(self) -> str:
+        return await self._queue.get()
+
+    def put_back(self, text: str) -> None:
+        """Keep ``text`` for :meth:`drain` (the turn could not take it any more)."""
+        self._queue.put_nowait(text)
+
+    def drain(self) -> list[str]:
+        """What was queued and not taken (the turn ended first)."""
+        out: list[str] = []
+        while not self._queue.empty():
+            out.append(self._queue.get_nowait())
+        return out
 
 
 @dataclass(frozen=True)
@@ -92,6 +143,18 @@ class ProviderRequest:
     #: Thinking level chosen under the chat box (one of :data:`EFFORT_LEVELS`), or None for
     #: the provider's own default. Providers that cannot set it ignore it.
     effort: str | None = None
+    #: For a provider that runs its own tool loop (:attr:`Provider.runs_tools`, Claude Code,
+    #: v0.0.3 B2): Eve's tool pipeline, called for each tool the model uses. It returns the
+    #: text the model sees and the outcome status. None: the provider offers no tools.
+    tool_runner: ToolRunner | None = field(default=None, compare=False, repr=False)
+    #: Most tool rounds the provider's own loop may take (with :attr:`tool_runner`).
+    max_tool_rounds: int = 8
+    #: Who the answer is for (5C): ``owner`` (the owner, an assistant, a team, scheduled work)
+    #: or ``bot`` (a chatbot answering customers). The ChatGPT card runs owner work through
+    #: Codex and bots through its own function calls, as in ma_nguon-mau.
+    purpose: str = "owner"
+    #: The owner's words added mid-answer (5C); None where the caller cannot take any.
+    steer: SteerBox | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -108,6 +171,20 @@ class ToolCallEvent:
 
     call: ToolCall
     type: str = "tool_call"
+
+
+@dataclass(frozen=True)
+class ToolDoneEvent:
+    """A tool the provider ran itself through :attr:`ProviderRequest.tool_runner` finished.
+
+    Comes after the :class:`ToolCallEvent` of the same call; the chat shows it and does not
+    run the call again.
+    """
+
+    call: ToolCall
+    status: str
+    text: str
+    type: str = "tool_done"
 
 
 @dataclass(frozen=True)
@@ -137,7 +214,33 @@ class Done:
     type: str = "done"
 
 
-ProviderEvent = TextDelta | ToolCallEvent | ReasoningEvent | UsageEvent | Done
+@dataclass(frozen=True)
+class SteeredEvent:
+    """Words from :attr:`ProviderRequest.steer` reached the model mid-answer (5C)."""
+
+    text: str
+    type: str = "steered"
+
+
+@dataclass(frozen=True)
+class NoticeEvent:
+    """A passing note for the chat, by code (``reconnecting``: Codex lost its connection to
+    ChatGPT and tries again; ``https``: it switched to HTTPS). Never stored."""
+
+    code: str
+    type: str = "notice"
+
+
+ProviderEvent = (
+    TextDelta
+    | ToolCallEvent
+    | ToolDoneEvent
+    | ReasoningEvent
+    | UsageEvent
+    | SteeredEvent
+    | NoticeEvent
+    | Done
+)
 
 
 @dataclass(frozen=True)
@@ -258,9 +361,16 @@ class Provider(ABC):
     id: str = ""
     label: str = ""
     supports_tools: bool = True
+    #: The provider runs the tool loop itself and calls :attr:`ProviderRequest.tool_runner`
+    #: for each tool (Claude Code through its in-process MCP server, v0.0.3 B2). The chat then
+    #: hands it the runner instead of running :class:`ToolCallEvent` calls itself.
+    runs_tools: bool = False
     offline: bool = False
     #: Whether :attr:`ProviderRequest.effort` changes anything for this provider.
     supports_effort: bool = False
+    #: Whether pictures of a question reach the model (5D). A provider without it gets a
+    #: plain line saying a picture was sent that it cannot see.
+    supports_images: bool = False
 
     def __init__(self, *, default_model: str, context_window: int, timeout: float) -> None:
         self.default_model = default_model
@@ -303,15 +413,18 @@ class Provider(ABC):
         deadline = loop.time() + self.timeout
         stream = self._stream(request)
         cancel_task = asyncio.ensure_future(cancel.wait())
+        # A card that runs Eve's tools itself (B2) waits for them, sometimes for the owner's
+        # confirmation: that time does not count against the card (the Hub has its own limits).
+        in_flight: dict[str, float] = {}
         try:
             while True:
                 remaining = deadline - loop.time()
-                if remaining <= 0:
+                if remaining <= 0 and not in_flight:
                     raise ProviderError("the provider took too long to answer", kind="down")
                 next_task = asyncio.ensure_future(anext(stream))
                 done, _ = await asyncio.wait(
                     {next_task, cancel_task},
-                    timeout=remaining,
+                    timeout=None if in_flight else remaining,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 if next_task not in done:
@@ -337,6 +450,12 @@ class Provider(ABC):
                     if not event.text:
                         continue
                     output.append(event.text)
+                elif isinstance(event, ToolCallEvent) and request.tool_runner is not None:
+                    in_flight[event.call.id] = loop.time()
+                elif isinstance(event, ToolDoneEvent):
+                    started = in_flight.pop(event.call.id, None)
+                    if started is not None:
+                        deadline += loop.time() - started
                 yield event
         except EveError:
             raise
@@ -371,15 +490,18 @@ class Provider(ABC):
         """Run to the end and return the whole answer (used by compaction and jobs)."""
         parts: list[str] = []
         calls: list[ToolCall] = []
+        ran: set[str] = set()
         async for event in self.run(request, cancel):
             if isinstance(event, TextDelta):
                 parts.append(event.text)
             elif isinstance(event, ToolCallEvent):
                 calls.append(event.call)
+            elif isinstance(event, ToolDoneEvent):
+                ran.add(event.call.id)  # the card ran it through the runner (B2)
             elif isinstance(event, Done):
                 return Completion(
                     text="".join(parts),
-                    tool_calls=tuple(calls),
+                    tool_calls=tuple(c for c in calls if c.id not in ran),
                     stop_reason=event.stop_reason,
                     usage=event.usage,
                     model=event.model,

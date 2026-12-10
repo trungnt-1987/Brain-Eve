@@ -158,6 +158,20 @@ def test_ready_and_signed_offers_update(
     assert client.get("/api/system/update").json()["latest"]["signed"] is True
 
 
+def test_buildx_warning_is_passed_on_and_never_blocks(
+    client: TestClient, folders: tuple[Path, Path], owner_secret: str
+) -> None:
+    """K8: a host without docker buildx still updates; the page only says so. Unknown warnings
+    from the file are dropped, never shown raw."""
+    login(client, owner_secret)
+    _ready(folders, warnings=["made-up", "no_buildx", "no_buildx"])
+    view = _apply_view(client)
+    assert view["warnings"] == ["no_buildx"]
+    assert view["update_blocked"] is None
+    _ready(folders, warnings="no_buildx")
+    assert _apply_view(client)["warnings"] == []
+
+
 @pytest.mark.parametrize(
     ("apply", "blocked"),
     [

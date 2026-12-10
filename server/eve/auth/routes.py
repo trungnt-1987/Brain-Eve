@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
+from eve.auth.about import ABOUT_MAX
 from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
 from eve.auth.avatar import InvalidAvatarError
 from eve.auth.devices import Kind
@@ -38,12 +39,18 @@ def cookie_name(secure: bool) -> str:
     return "__Host-eve_session" if secure else "eve_session"
 
 
+#: What confirms a step that widens what Eve may do: a 6-digit code when two-factor sign-in is
+#: on, else the password or PIN (v0.0.3 Đợt 5, 5B).
+StepUp = Annotated[str, Field(min_length=1, max_length=256)]
+
+
 class LoginRequest(BaseModel):
-    """Credentials. All three are checked before any answer is given."""
+    """Credentials. ``totp`` is the 6-digit code or a recovery code, and only needed when the
+    account has two-factor sign-in on: without it a right password gets ``totp_required``."""
 
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
-    totp: str = Field(min_length=6, max_length=8)
+    totp: str = Field(default="", max_length=32)
 
 
 class SessionResponse(BaseModel):
@@ -61,6 +68,15 @@ class SessionResponse(BaseModel):
     display_name: str = ""
     #: Where the profile picture is served, or None for the letter avatar.
     avatar_url: str | None = None
+    #: Two-factor sign-in is on (optional since v0.0.3 Đợt 5, 5B).
+    two_factor: bool = False
+    recovery_left: int = 0
+    #: Show the welcome screen (new account, not finished or skipped yet).
+    welcome: bool = False
+    #: The installer made the password: suggest changing it.
+    generated_password: bool = False
+    #: Show the reminder to turn two-factor on.
+    two_factor_reminder: bool = False
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -75,6 +91,11 @@ class SessionResponse(BaseModel):
             quick_unlock_days=info.quick_unlock_days,
             display_name=info.display_name,
             avatar_url=f"/api/auth/avatar/{info.avatar}" if info.avatar else None,
+            two_factor=info.two_factor,
+            recovery_left=info.recovery_left,
+            welcome=info.welcome,
+            generated_password=info.generated_password,
+            two_factor_reminder=info.two_factor_reminder,
         )
 
 
@@ -87,10 +108,11 @@ class UnlockRequest(BaseModel):
 
 
 class PinRequest(BaseModel):
-    """A new 6-digit PIN, confirmed with a fresh TOTP code."""
+    """A new 6-digit PIN, confirmed with a fresh TOTP code (the password when two-factor is
+    off)."""
 
     pin: str = Field(min_length=1, max_length=16)
-    totp: str = Field(min_length=6, max_length=8)
+    totp: StepUp
 
 
 class DisplayResponse(DisplayPrefs):
@@ -352,6 +374,29 @@ def save_profile(
     return _fresh(request, state)
 
 
+class AboutBody(BaseModel):
+    """The user profile (H16): how to address the person, language, layout, detail."""
+
+    about: str = Field(default="", max_length=8000)
+
+
+@router.get("/about")
+def get_about(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """The user profile every Brain reads (Cài đặt > Tài khoản, v0.0.3 Đợt 5 H16)."""
+    return {"about": state.auth.about(info.user_id), "max": ABOUT_MAX}
+
+
+@router.put("/about")
+def save_about(
+    body: AboutBody, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Save the user profile; empty removes it (audited as ``account.about``, no text)."""
+    text = state.auth.set_about(
+        info.user_id, body.about, ip=client_ip(request.scope, state.settings.trusted_proxy_header)
+    )
+    return {"about": text, "max": ABOUT_MAX}
+
+
 @router.put("/avatar")
 async def upload_avatar(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
     """Store a new profile picture: the raw bytes of a square PNG the web app made."""
@@ -414,12 +459,108 @@ def get_avatar(
 # ---- Tài khoản và bảo mật (M9 PR9, round 12 S3 to S5) --------------------------------------
 
 
+class TwoFactorStartRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class TwoFactorStartResponse(BaseModel):
+    """The new secret to scan, shown once; it only counts after ``/2fa/enable``."""
+
+    secret: str
+    uri: str
+    #: The ``otpauth://`` URI as an SVG QR code, in a ``data:`` URL.
+    qr: str
+
+
+class TwoFactorEnableRequest(BaseModel):
+    totp: str = Field(min_length=6, max_length=8)
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+    #: The current 6-digit code or a recovery code.
+    totp: str = Field(min_length=6, max_length=32)
+
+
+class RecoveryCodesResponse(SessionResponse):
+    """One-time recovery codes, shown once, with the session as it is now."""
+
+    recovery_codes: list[str]
+
+
+def _two_factor_limit(request: Request, state: AppState) -> str:
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"2fa:{ip}")
+    if wait:
+        raise RateLimitedError("too many attempts", retry_after=wait)
+    return ip
+
+
+@router.post("/2fa/start")
+def two_factor_start(
+    body: TwoFactorStartRequest, request: Request, state: StateDep, info: SessionDep
+) -> TwoFactorStartResponse:
+    """Step 1 of "Bật xác thực 2 lớp": the password, then a new secret and its QR code."""
+    from eve.auth.setup_routes import qr_data_url
+
+    ip = _two_factor_limit(request, state)
+    enrollment = state.auth.start_two_factor(info.user_id, body.password, ip=ip)
+    uri = enrollment.provisioning_uri or ""
+    return TwoFactorStartResponse(secret=enrollment.totp_secret or "", uri=uri, qr=qr_data_url(uri))
+
+
+@router.post("/2fa/enable")
+def two_factor_enable(
+    body: TwoFactorEnableRequest, request: Request, state: StateDep, info: SessionDep
+) -> RecoveryCodesResponse:
+    """Step 2: a code from the new secret turns two-factor on; the recovery codes come back
+    once."""
+    ip = _two_factor_limit(request, state)
+    codes = state.auth.enable_two_factor(info.user_id, body.totp, ip=ip)
+    return RecoveryCodesResponse(**_fresh(request, state).model_dump(), recovery_codes=codes)
+
+
+@router.post("/2fa/disable")
+def two_factor_disable(
+    body: TwoFactorDisableRequest, request: Request, state: StateDep, info: SessionDep
+) -> SessionResponse:
+    """Turn two-factor off with the password and a current or recovery code."""
+    ip = _two_factor_limit(request, state)
+    state.auth.disable_two_factor(info.user_id, body.password, body.totp, ip=ip)
+    return _fresh(request, state)
+
+
+@router.post("/2fa/recovery")
+def two_factor_recovery(
+    body: TwoFactorStartRequest, request: Request, state: StateDep, info: SessionDep
+) -> RecoveryCodesResponse:
+    """A new set of recovery codes after the password; the old set stops working."""
+    ip = _two_factor_limit(request, state)
+    codes = state.auth.renew_recovery_codes(info.user_id, body.password, ip=ip)
+    return RecoveryCodesResponse(**_fresh(request, state).model_dump(), recovery_codes=codes)
+
+
+@router.post("/2fa/later")
+def two_factor_later(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
+    """ "Để sau" on the reminder to turn two-factor on."""
+    state.auth.remind_two_factor_later(info.user_id)
+    return _fresh(request, state)
+
+
+@router.post("/welcome/done")
+def welcome_done(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
+    """The welcome screen was finished or skipped."""
+    state.auth.finish_welcome(info.user_id)
+    return _fresh(request, state)
+
+
 class PasswordRequest(BaseModel):
-    """The current password and a fresh TOTP code, and the new password."""
+    """The current password and the new one, plus a fresh TOTP or recovery code when
+    two-factor sign-in is on."""
 
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=1, max_length=256)
-    totp: str = Field(min_length=6, max_length=8)
+    totp: str = Field(default="", max_length=32)
 
 
 class PasswordResponse(SessionResponse):
@@ -506,10 +647,11 @@ def list_sessions(state: StateDep, info: SessionDep, response: Response) -> Sess
 
 
 class CodeRequest(BaseModel):
-    """A fresh two-factor code, to confirm signing out a device that signed in after this one.
-    Left out when every device concerned signed in earlier (``needs_code`` in the list)."""
+    """A fresh two-factor code (the password or PIN when two-factor is off), to confirm
+    signing out a device that signed in after this one. Left out when every device concerned
+    signed in earlier (``needs_code`` in the list)."""
 
-    totp: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
+    totp: StepUp | None = None
 
 
 def _sessions_limit(request: Request, state: AppState) -> str:

@@ -19,6 +19,7 @@ from eve import __version__
 
 if TYPE_CHECKING:
     from eve.auth.service import OwnerEnrollment
+    from eve.backup.rclone import PushResult
     from eve.backup.service import BackupService
     from eve.core.config import Settings
     from eve.state import AppState, CoreState
@@ -68,11 +69,26 @@ def _read_password(prompt: str) -> str:
     return first
 
 
+def _read_password_stdin() -> str:
+    """One line from standard input (the installer pipes it, so it never shows in ``ps``)."""
+    line = sys.stdin.readline()
+    if not line:
+        raise SystemExit("no password on standard input")
+    return line.rstrip("\r\n")
+
+
 def _print_enrollment(enrollment: OwnerEnrollment) -> None:
     print(f"User: {enrollment.username}")
+    if not enrollment.totp_secret:
+        print("Two-factor sign-in: off (turn it on in Cài đặt > Tài khoản và bảo mật).")
+        return
     print("Add this account to your authenticator app (shown once, not stored in logs):")
     print(f"  Secret: {enrollment.totp_secret}")
     print(f"  URI:    {enrollment.provisioning_uri}")
+    if enrollment.recovery_codes:
+        print("Recovery codes, each works once if the phone is lost (shown once):")
+        for code in enrollment.recovery_codes:
+            print(f"  {code}")
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -82,6 +98,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from eve.brains.split import split_on_start
 
     settings = _settings()
+    # A restore staged from the browser swaps the data in before anything opens it (A5).
+    from eve.backup.restore import apply_pending
+
+    apply_pending(settings)
     split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
     check_layout(settings)
     uvicorn.run(
@@ -204,6 +224,7 @@ def cmd_keys(args: argparse.Namespace) -> int:
 
 def _rotate_core(core: CoreState) -> str:
     """New master key; secrets and TOTP re-encrypted; old keys dropped once that succeeded."""
+    from eve.improvement.blobs import rotate_all
     from eve.security import vault
     from eve.security.columns import CORE_ENCRYPTED, reencrypt
 
@@ -211,6 +232,8 @@ def _rotate_core(core: CoreState) -> str:
     count = vault.add_rotation_key(path)
     fresh = vault.Vault.from_file(path)
     done = reencrypt(core.db, CORE_ENCRYPTED, fresh.rotate)
+    # Version files of "Cải tiến có kiểm chứng" (5H) use the master key, like ma_nguon-mau.
+    done["improvement files"] = rotate_all(core.settings.data_dir / "improvement", fresh.rotate)
     core.audit.record("keys.rotate", "success", actor="cli", details=done)
     vault.drop_old_keys(path)
     return f"{count} keys -> 1, re-encrypted {_counts(done)}"
@@ -243,13 +266,43 @@ def cmd_owner(args: argparse.Namespace) -> int:
 def _owner_action(state: AppState, args: argparse.Namespace) -> None:
     if args.action == "create":
         username = args.username or input("Username: ")
-        enrollment = state.auth.create_owner(username, _read_password("Password (12+ chars): "))
+        password = (
+            _read_password_stdin()
+            if args.password_stdin
+            else _read_password("Password (12+ chars): ")
+        )
+        enrollment = state.auth.create_owner(
+            username,
+            password,
+            two_factor=args.two_factor,
+            generated=args.generated,
+            actor="installer" if args.generated or args.password_stdin else "cli",
+        )
         _print_enrollment(enrollment)
+    elif args.action == "exists":
+        # For the installer: exit 0 when an owner exists, 3 when not (nothing is changed).
+        if not state.auth.has_owner():
+            print("no owner account")
+            raise SystemExit(3)
+        print("owner account exists")
+    elif args.action == "setup-code":
+        from eve.auth.setup_code import OwnerSetup
+
+        if state.auth.has_owner():
+            raise SystemExit("an owner account already exists: no setup code is needed")
+        code, expires = OwnerSetup(state.settings.data_dir).issue()
+        print(f"Setup code: {code}")
+        print(f"Valid until {expires:%Y-%m-%d %H:%M} UTC, once. Any earlier code no longer works.")
+        print("Open Eve in a browser and choose 'Thiết lập lần đầu' (first setup).")
     elif args.action == "reset-password":
         state.auth.reset_password(args.username, _read_password("New password: "))
         print("password changed; all sessions ended")
     elif args.action == "reset-totp":
-        _print_enrollment(state.auth.reset_totp(args.username))
+        if args.off:
+            state.auth.remove_totp(args.username)
+            print("two-factor sign-in is off; all sessions ended")
+        else:
+            _print_enrollment(state.auth.reset_totp(args.username))
     elif args.action == "unlock":
         state.auth.unlock(args.username)
         print("account unlocked")
@@ -404,6 +457,14 @@ def cmd_backup(args: argparse.Namespace) -> int:
         for line in result.errors:
             print(f"  - {line}")
         return 0 if result.ok else 2
+    if args.action == "apply-restore":
+        # The container entrypoint runs this before migrations (v0.0.3 A5).
+        from eve.backup.restore import apply_pending
+
+        applied = apply_pending(settings)
+        if applied:
+            print(f"restore applied: {applied}")
+        return 0
     # restore: extract only; swapping folders is a manual, documented step
     if not args.file or not args.target:
         raise SystemExit("usage: eve backup restore FILE TARGET_DIR")
@@ -413,13 +474,41 @@ def cmd_backup(args: argparse.Namespace) -> int:
 
 
 def _print_push(service: BackupService) -> int:
-    results = service.push()
+    """Push to the remotes set in ``.env`` and to the clouds connected on the Backup screen
+    (v0.0.3 A5), so ``eve-backup.timer`` keeps working for both."""
+    from eve.core.errors import ConfigurationError
+
+    results = service.push() if service.settings.backup_targets else []
+    clouds = _cloud_push(service)
+    if not results and clouds is None:
+        raise ConfigurationError(
+            "no backup remote configured: set EVE_BACKUP_PRIMARY_REMOTE"
+            " (and optionally EVE_BACKUP_STANDBY_REMOTE), or connect a cloud on the Backup screen"
+        )
+    results += clouds or []
     for result in results:
         role = f" ({result.role})" if result.role else ""
         print(f"{'OK' if result.ok else 'FAILED'} {result.remote}{role}: {result.message}")
         for detail in result.details:
             print(f"  {detail.strip()}")
     return 0 if all(r.ok for r in results) else 2
+
+
+def _cloud_push(service: BackupService) -> list[PushResult] | None:
+    """Results of the clouds connected on the Backup screen, ``None`` when there are none."""
+    settings = service.settings
+    if settings.legacy_database_path.exists():
+        return None
+    core = _core()
+    try:
+        if not core.cloud.connected():
+            return None
+        return core.cloud.push(
+            service.backup_dir, keep_days=settings.backup_remote_keep_days, actor="cli"
+        )
+    finally:
+        core.brains.close()
+        core.db.dispose()
 
 
 def cmd_learn(args: argparse.Namespace) -> int:
@@ -478,8 +567,30 @@ def build_parser() -> argparse.ArgumentParser:
     brains.set_defaults(func=cmd_brains)
 
     owner = sub.add_parser("owner", help="owner account management")
-    owner.add_argument("action", choices=["create", "reset-password", "reset-totp", "unlock"])
+    owner.add_argument(
+        "action",
+        choices=["create", "exists", "setup-code", "reset-password", "reset-totp", "unlock"],
+    )
     owner.add_argument("username", nargs="?")
+    owner.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="create: read the password from one line of standard input",
+    )
+    owner.add_argument(
+        "--2fa",
+        dest="two_factor",
+        action="store_true",
+        help="create: also turn two-factor sign-in on (default off, can be turned on later)",
+    )
+    owner.add_argument(
+        "--generated",
+        action="store_true",
+        help="create: the password was generated and shown once; suggest changing it",
+    )
+    owner.add_argument(
+        "--off", action="store_true", help="reset-totp: turn two-factor sign-in off instead"
+    )
     owner.set_defaults(func=cmd_owner)
 
     secret = sub.add_parser("secret", help="encrypted secrets (provider API keys, tokens)")
@@ -523,7 +634,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     backup = sub.add_parser("backup", help="backup, push to remotes, restore test")
     backup.add_argument(
-        "action", choices=["create", "push", "list", "verify", "restore-test", "restore"]
+        "action",
+        choices=["create", "push", "list", "verify", "restore-test", "restore", "apply-restore"],
     )
     backup.add_argument("file", nargs="?")
     backup.add_argument("target", nargs="?")
@@ -544,7 +656,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "func", None):
         parser.print_help()
         return 0
-    if args.command == "owner" and args.action != "create" and not args.username:
+    if (
+        args.command == "owner"
+        and args.action not in ("create", "exists", "setup-code")
+        and not args.username
+    ):
         parser.error("username is required")
     if args.command == "secret" and args.action != "list" and not args.name:
         parser.error("secret name is required")

@@ -19,6 +19,7 @@ from eve.providers.http import check_base_url
 
 if TYPE_CHECKING:
     from eve.providers.chatgpt_auth import TokenStore
+    from eve.providers.codex_run import CodexConfig
 
 
 def context_window(settings: Settings, provider_id: str) -> int:
@@ -27,6 +28,20 @@ def context_window(settings: Settings, provider_id: str) -> int:
         return settings.ollama_context_tokens
     spec = catalog.card(provider_id)
     return spec.context_window if spec else 0
+
+
+def codex_config(settings: Settings) -> CodexConfig:
+    """Codex for the ChatGPT card (v0.0.3 Đợt 5, 5C)."""
+    from eve.providers.codex_run import CodexConfig
+
+    return CodexConfig(
+        binary=settings.codex_bin,
+        root=settings.data_dir / "codex",
+        transport=settings.codex_transport,
+        idle_seconds=settings.codex_idle_seconds,
+        pool_mb=settings.codex_pool_mb,
+        enabled=settings.codex_mode == "on",
+    )
 
 
 def build_provider(
@@ -104,6 +119,7 @@ def build_provider(
             default_model=default,
             context_window=context,
             timeout=timeout,
+            codex=codex_config(settings),
         )
     if provider_id == "gemini":
         from eve.providers.gemini import GeminiProvider

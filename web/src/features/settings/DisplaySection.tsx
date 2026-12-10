@@ -55,6 +55,10 @@ export function DisplaySection() {
           <ClockRow />
           <ZoneRow />
         </div>
+        <h3 className="set-group">{t('settings.groups.brain')}</h3>
+        <div className="set-rows">
+          <GraphRow />
+        </div>
       </section>
     </>
   );
@@ -292,6 +296,30 @@ function ClockRow() {
           { value: '12', label: t('settings.clock.h12') },
         ]}
         onChange={(next) => void change({ hour12: next === '12' })}
+      />
+    </Row>
+  );
+}
+
+/** The Second Brain graph on or off, for every device (as ma_nguon-mau's "Đồ thị não"). */
+function GraphRow() {
+  const { t } = useTranslation();
+  const id = useId();
+  const display = useDisplay();
+  const [status, setStatus] = useRowStatus();
+  const change = useServerChange(setStatus);
+  const value = display.prefs.graph === false ? 'off' : 'on';
+  return (
+    <Row label={t('settings.graph.label')} hint={t('settings.graph.hint')} where="server" status={status} labelId={`${id}-l`}>
+      <Segmented<'on' | 'off'>
+        name="graph"
+        labelId={`${id}-l`}
+        value={value}
+        options={[
+          { value: 'on', label: t('settings.graph.on') },
+          { value: 'off', label: t('settings.graph.off') },
+        ]}
+        onChange={(next) => void change({ graph: next === 'on' ? null : false })}
       />
     </Row>
   );

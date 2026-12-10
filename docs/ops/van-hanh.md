@@ -47,6 +47,7 @@
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
+| Hộp cát | `docker inspect --format '{{.State.Health.Status}}' eve-eve-sandbox-1`; trong giao diện: Cài đặt > Công cụ (dòng **Hộp cát**) | Chỉ chủ xem được trên giao diện. `unhealthy` thì tập lệnh của kỹ năng và kiểm tra bảo mật mã nguồn không chạy, phần còn lại của Eve vẫn chạy |
 
 ## 4. Thao tác thường gặp
 
@@ -120,6 +121,98 @@ Tệp xuất nằm tạm trong `data/.brain-io/exports/` và tự xoá sau 30 ph
 xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `brain.purge`,
 `brain.export`, `brain.export_download`, `brain.import_upload`, `brain.import`,
 `brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
+
+### 4.5. Hộp cát eve-sandbox (v0.0.3 2F)
+
+Container `eve-sandbox` chạy lệnh không tin cậy cho Eve: tập lệnh (`scripts/`) của kỹ năng và lệnh
+kiểm tra của kỹ năng **Kiểm tra bảo mật mã nguồn**. Một hộp cát dùng chung cho cả máy chủ (Team
+của Đợt 4 cũng dùng).
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Mạng | Không có (`network_mode: none`) |
+| Quyền | Gốc hệ thống tệp chỉ đọc; bỏ mọi capability trừ CHOWN, SETUID, SETGID, KILL; `no-new-privileges` |
+| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng tên ngẫu nhiên trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt, thư mục và bộ nhớ dùng chung (System V, POSIX) của nó bị xoá. Không dọn sạch được thì hộp cát tự khởi động lại (nhật ký `restarting for a clean /scratch`) |
+| Kết nối với Eve | Socket Unix trong volume `eve-sandbox-sock`; `eve-server` gắn chỉ đọc, chỉ nhóm 10001 kết nối được |
+| Biến `.env` | `EVE_SANDBOX_MEMORY` (1g), `EVE_SANDBOX_CPUS` (1.0), `EVE_SANDBOX_DISK` (512m), `EVE_SANDBOX_SLOTS` (2), `EVE_SANDBOX_MAX_TIMEOUT` (600 giây), `EVE_SANDBOX_TIMEOUT_S` (300), `EVE_AUDIT_MAX_UPLOAD_MB` (95) |
+
+Kiểm tra nhanh sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml ps eve-sandbox
+docker compose -f deploy/docker-compose.yml exec eve-sandbox python3 -I /opt/eve-sandbox/agent.py status
+```
+
+Lệnh thứ hai in một dòng JSON có `"ok": true` cùng phiên bản Python và Node. Máy chủ ít RAM (vd
+VPS 4 GB chạy cả dịch vụ khác) có thể hạ `EVE_SANDBOX_MEMORY=512m` và `EVE_SANDBOX_SLOTS=1`.
+
+Mã nguồn tải lên để kiểm tra bảo mật nằm ở `<thư mục bộ não>/audit/<mã>/` (ngoài ghi chú, không vào
+git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ (bộ mới thay bộ cũ nhất). Model của các vai phụ lưu ở
+`<thư mục bộ não>/audit/settings.json`. Nhật ký kiểm toán ghi `audit.upload`, `audit.delete`,
+`audit.settings`. Báo cáo kiểm tra nằm trong bộ não ở `exports/security-audit/<tên mã>/run-<N>/`.
+
+### 4.6. ChatGPT qua Codex (v0.0.3 Đợt 5, 5C)
+
+Thẻ ChatGPT chạy chương trình `codex` (OpenAI Codex CLI, bản ghim 0.174.0) ngay trong container
+`eve-server`, với cấu hình khoá chặt Eve tự ghi (ADR 0021). Không cần cài gì thêm: image mới đã có
+chương trình.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Chương trình | `/usr/local/bin/codex` (root, 0755); giấy phép ở `/usr/local/share/doc/codex/` |
+| Thư mục từng tài khoản | `<data>/codex/accounts/<mã>/` (0700): `config.toml`, `auth.json` (chỉ access token), trạng thái của Codex; `workspace/` rỗng |
+| Đường truyền | `<data>/codex/transport.json` ghi lần WebSocket hỏng gần nhất (dùng HTTPS 3 ngày) |
+| Công cụ | Cổng MCP chỉ trên `127.0.0.1` trong container, khoá riêng mỗi câu trả lời |
+| Biến `.env` | `EVE_CODEX_MODE` (on), `EVE_CODEX_TRANSPORT` (auto), `EVE_CODEX_IDLE_SECONDS` (300), `EVE_CODEX_POOL_MB` (1200) |
+
+Kiểm tra nhanh sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec eve-server codex --version
+```
+
+Lệnh in `codex-cli 0.174.0`. Máy ít RAM có thể đặt `EVE_CODEX_POOL_MB=0` (không giữ tiến trình
+sẵn, mỗi câu khởi động Codex mới, chậm hơn khoảng 1-2 giây). Codex có lỗi thì đặt
+`EVE_CODEX_MODE=off`: thẻ ChatGPT quay về chỉ trả lời bằng chữ.
+
+### 4.7. Giọng nói (v0.0.3 Đợt 5, 5E)
+
+Micro trong ô chat và **Đọc to** (ADR 0022). Không cần cài gì thêm: image mới có sẵn Piper và
+giọng tiếng Việt.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Piper | `/opt/piper/bin/piper` (`piper-tts` 1.9.0, môi trường riêng, root); giọng `/opt/piper/voices/vi_VN-vais1000-medium.onnx`; giấy phép ở `/usr/local/share/doc/piper/` |
+| Khoá FPT.AI | Kho bí mật lõi, tên `voice.fpt.api_key` (nhập ở Cài đặt > Giọng nói) |
+| Micro | Chỉ chạy trên trang HTTPS (tên miền qua Cloudflare Tunnel) hoặc `localhost`; trang `http://<IP>:8080` không dùng được micro, đọc to vẫn chạy |
+| Biến `.env` | `EVE_VOICE_PER_MINUTE` (20), `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR` |
+
+Kiểm tra nhanh Piper sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec eve-server sh -c 'echo "Xin chào" | /opt/piper/bin/piper --model /opt/piper/voices/vi_VN-vais1000-medium.onnx --output_file /tmp/thu.wav && ls -l /tmp/thu.wav && rm /tmp/thu.wav'
+```
+
+Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng khoảng 100-200 MB RAM, đọc từng lượt một.
+
+### 4.8. Ảnh trong chat và Tạo ảnh (v0.0.3 Đợt 5, 5D)
+
+Gửi ảnh cho Model và tạo ảnh bằng ChatGPT (ADR 0024). Không cần cài thêm: Pillow có sẵn trong
+image máy chủ.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Nơi lưu ảnh | Vault của từng bộ não `attachments/YYYY-MM/` (ngoài git, quyền 600, có trong bản sao lưu) |
+| Số ảnh đã tạo trong ngày | `<thư mục Brain>/image-usage.json` (theo ngày của máy chủ) |
+| Cài đặt | Cài đặt > **Tạo ảnh** (bản ghi `images` trong bảng `models_settings` của CSDL lõi) |
+| Biến `.env` | `EVE_IMAGE_MODEL` (mặc định `gpt-image-2`): Model ChatGPT dùng để vẽ; `EVE_MEDIA_MAX_AGE_DAYS` (30) và `EVE_MEDIA_MAX_MB` (300): dọn ảnh chat như mẫu, 0 là tắt |
+| Nhật ký | `image.generate` (thành công/thất bại, khung, chất lượng, số ảnh mẫu, kích thước), `images.settings` |
+
+Ảnh chiếm chỗ trong bộ não: xem dung lượng bằng
+`sudo du -sh volumes/data/brains/*/vault/attachments/20*` (chạy trong `deploy/`). Muốn dọn thì xoá
+cuộc trò chuyện cũ trong giao diện (ảnh của nó bị xoá theo), không xoá tay trong thư mục. Eve tự
+dọn ảnh quá 30 ngày hoặc khi ảnh của một bộ não vượt 300 MB (tối đa 6 giờ một lần, khi có ảnh mới),
+trừ khi bật đồng bộ ảnh lên GitHub.
 
 ## 5. Cập nhật phiên bản và rollback
 
@@ -287,7 +380,8 @@ Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
        await self.clients.claim();
      })());
    });
-   // Chép nguyên hai phần self.addEventListener('push', …) và ('notificationclick', …) của sw.js hiện tại vào đây.
+   // Chép nguyên phần từ function askChat(…) tới hết tệp sw.js hiện tại vào đây (thông báo đẩy,
+   // notificationclose và notificationclick).
    ```
 
 2. Build và chạy lại theo mục 5.2. Mỗi máy nhận bản này ở lần mở Eve kế tiếp (`sw.js` không lưu đệm). Kiểm tra trên một máy: Chrome > F12 > Application > Cache storage không còn `eve-shell-v1`. Trên một máy đơn lẻ có thể xoá tay: Chrome > Cài đặt trang web > Xoá dữ liệu.

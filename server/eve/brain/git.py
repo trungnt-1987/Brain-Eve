@@ -71,6 +71,13 @@ class GitRepo:
         self.git_dir = git_dir
         self._git = binary
 
+    def ignored(self, paths: list[str]) -> set[str]:
+        """Which of ``paths`` .gitignore keeps out of git (names as given, unquoted)."""
+        if not paths:
+            return set()
+        out = self.run("-c", "core.quotePath=false", "check-ignore", "--", *paths, check=False)
+        return {line for line in out.splitlines() if line}
+
     def run(self, *args: str, check: bool = True, errors: str = "strict") -> str:
         """Run ``git <args>`` in the vault and return stdout (``errors``: how to decode it)."""
         env = {
@@ -81,6 +88,11 @@ class GitRepo:
             "GIT_CONFIG_GLOBAL": os.devnull,
             "LC_ALL": "C.UTF-8",
         }
+        # Paths are names, never patterns: "M[ab].txt" must not also match "Ma.txt".
+        # check-ignore takes no pathspec magic (it refuses the whole call) and only matches
+        # names against .gitignore, so it runs without it.
+        if "check-ignore" not in args[:3]:
+            env["GIT_LITERAL_PATHSPECS"] = "1"
         where: tuple[str, ...] = ()
         if self.git_dir is not None:
             where = (f"--git-dir={self.git_dir}", f"--work-tree={self.root}")
@@ -170,6 +182,32 @@ class GitRepo:
                 commits.append(Commit(*parts))
         return commits
 
+    def added_times(self) -> dict[str, int]:
+        """When each tracked ``.md`` file was last added (unix seconds), for the graph timelapse.
+
+        One pass over the history (newest first, so a file deleted and written again keeps the
+        date of its current copy). A file git does not know is left out.
+        """
+        out = self.run(
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--diff-filter=A",
+            "--no-renames",
+            "--format=@%ct",
+            "--name-only",
+            check=False,
+            errors="replace",
+        )
+        when = 0
+        found: dict[str, int] = {}
+        for line in out.splitlines():
+            if line.startswith("@") and line[1:].isdigit():
+                when = int(line[1:])
+            elif line.lower().endswith(".md"):
+                found.setdefault(line, when)
+        return found
+
     def in_history(self, sha: str) -> bool:
         """Whether ``sha`` is HEAD or one of its ancestors (not a commit an amend replaced)."""
         if not is_sha(sha):
@@ -179,6 +217,20 @@ class GitRepo:
         except GitError:
             return False
         return True
+
+    def parent(self, sha: str) -> str | None:
+        """The first parent of ``sha``, or None for the first commit."""
+        if not is_sha(sha):
+            raise EveError("invalid commit id")
+        out = self.run("rev-parse", "--verify", "--quiet", f"{sha}^", check=False).strip()
+        return out if is_sha(out) else None
+
+    def changed_paths(self, sha: str) -> list[str]:
+        """Files ``sha`` added, changed or removed (``-z``: names as they are)."""
+        if not is_sha(sha):
+            raise EveError("invalid commit id")
+        out = self.run("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", sha)
+        return [p for p in out.split("\0") if p]
 
     def show_file(self, sha: str, path: str, max_bytes: int | None = None) -> str | None:
         """The text of ``path`` as it was in commit ``sha``; ``None`` if it was not there.

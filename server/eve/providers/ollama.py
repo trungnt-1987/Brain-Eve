@@ -40,6 +40,7 @@ class OllamaProvider(Provider):
     """Local models through Ollama's ``/api/chat``."""
 
     id = "ollama"
+    supports_images = True
     label = "Ollama (offline)"
     offline = True
     supports_effort = True
@@ -67,6 +68,8 @@ class OllamaProvider(Provider):
             item: dict[str, Any] = {"role": message.role.value, "content": message.content}
             if message.role is Role.TOOL and message.name:
                 item["tool_name"] = message.name
+            if message.images and message.role is Role.USER:
+                item["images"] = [i.data for i in message.images]  # vision models read them
             if message.tool_calls:
                 item["tool_calls"] = [
                     {"function": {"name": c.name, "arguments": c.arguments}}

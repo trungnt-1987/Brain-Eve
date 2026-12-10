@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
-import { brainPath, type ContextNote, notifyAuth, type Reroute } from '../api';
+import { brainPath, type ChatAttachment, type ContextNote, notifyAuth, type Reroute } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_provider: string }
@@ -21,6 +21,14 @@ export type ServerEvent =
   | ({ type: 'reroute' } & Reroute)
   | { type: 'compacting' }
   | { type: 'delta'; text: string }
+  /** A passing note: ``steer_open`` (more words may go into this answer), ``reconnecting``,
+   * ``https`` (ChatGPT through Codex, v0.0.3 Đợt 5). */
+  | { type: 'notice'; code: string }
+  /** Words added mid-answer reached the model; stored as the owner's message. */
+  | { type: 'steered'; text: string; message_id: number }
+  /** Words the answer could not take: the page sends them as the next message. */
+  | { type: 'steer_refused'; reason: string; text: string }
+  | { type: 'steer_left'; texts: string[] }
   | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
   | {
       type: 'tool_confirm';
@@ -40,6 +48,30 @@ export type ServerEvent =
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }
+  /** A workflow run in a workflow chat: its steps, then each step as it runs (v0.0.3 A8). */
+  | {
+      type: 'workflow';
+      event: 'start';
+      run_id: string;
+      number: number;
+      steps: { i: number; agent: string; agent_name: string }[];
+    }
+  | {
+      type: 'workflow';
+      event: 'step';
+      i: number;
+      status: 'running' | 'done' | 'error';
+      agent_name?: string;
+      error?: string;
+      verified?: boolean | null;
+      attempts?: number;
+    }
+  /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
+  | { type: 'receipt'; id: string; tool: string; label: string }
+  /** A picture a tool drew for this answer (5D). */
+  | { type: 'image'; id: string; image: ChatAttachment }
+  /** The answer claims a memory change that no tool made (v0.0.3 Đợt 5, L43). */
+  | { type: 'memory_claim'; text: string }
   | {
       type: 'sources';
       sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
@@ -95,6 +127,10 @@ export interface SendFrame {
   replace_from?: number;
   /** Vault path of a Second Brain note attached to this question (M9 PR5, N7). */
   note?: string;
+  /** Files staged with "+" > Đính kèm tệp, read as data with this question (v0.0.3). */
+  attachments?: string[];
+  /** A new chat of this assistant, workflow or Eve Core (Cộng sự page). */
+  persona?: string;
 }
 
 export function socketUrl(location: Location = window.location): string {
@@ -154,6 +190,13 @@ export class ChatSocket {
   send(frame: SendFrame): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({ type: 'send', ...frame }));
+    return true;
+  }
+
+  /** Add words to the answer that is running (only after ``notice`` steer_open). */
+  steer(text: string, conversationId: string): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: 'steer', text, conversation_id: conversationId }));
     return true;
   }
 

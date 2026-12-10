@@ -10,7 +10,7 @@
 // again starts from 15 minutes); every card takes the full width. M12 D2-31 (owner 03/12):
 // picture and display name (ProfileEditor.tsx), "Sửa thông tin" before "Đổi mật khẩu".
 import { KeyRound, LogOut } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
@@ -20,6 +20,10 @@ import { PasswordForm } from './PasswordForm';
 import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './ProfileEditor';
 import { SecurityLog } from './SecurityLog';
 import { PageIntro } from '../../ui/PageIntro';
+import { RecoveryKeyActions } from '../backup/CloudBackup';
+import { StepUpField, stepUpReady } from '../../components/StepUpField';
+import { TwoFactorSection } from './TwoFactorSection';
+import { getAbout, saveAbout } from './settingsApi';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
@@ -34,7 +38,9 @@ interface Props {
 
 function errorKey(err: unknown): string {
   if (!(err instanceof ApiError)) return 'generic';
-  return ['weak_pin', 'wrong_code', 'account_locked', 'rate_limited'].includes(err.code) ? err.code : 'generic';
+  return ['weak_pin', 'wrong_code', 'wrong_secret', 'account_locked', 'rate_limited'].includes(err.code)
+    ? err.code
+    : 'generic';
 }
 
 export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
@@ -79,11 +85,27 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
           }}
         />
       )}
+      <AboutSection />
       <LockTime session={session} onSessionChange={onSessionChange} />
+      <TwoFactorSection session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
+      {session.role === 'owner' && <RecoveryKeySection />}
       <DeviceList />
       <SecurityLog />
     </>
+  );
+}
+
+/** View or download the cloud backup recovery key again (2E, design C1: password + TOTP). */
+function RecoveryKeySection() {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
+      <h3 id={`${id}-t`}>{t('cloud.accountTitle')}</h3>
+      <p className="muted">{t('cloud.accountLead')}</p>
+      <RecoveryKeyActions again />
+    </section>
   );
 }
 
@@ -190,7 +212,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
     }
   }
 
-  const ready = pin.length === 6 && again.length === 6 && totp.length === 6;
+  const ready = pin.length === 6 && again.length === 6 && stepUpReady(totp, Boolean(session.two_factor ?? true));
 
   /** Switch the PIN off at once: no code since M12 (owner 03/12), it only removes a way in. */
   async function removeNow() {
@@ -256,16 +278,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
               </label>
             </>
           )}
-          <label>
-            {t('account.totp')}
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(digits(e.target.value))}
-            />
-          </label>
+          <StepUpField codeLabel={t('account.totp')} value={totp} onChange={setTotp} />
           <div className="acct-actions">
             <button type="submit" disabled={busy || !ready}>
               {t('account.savePin')}
@@ -284,3 +297,78 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
     </section>
   );
 }
+
+/** "Hồ sơ người dùng" (v0.0.3 Đợt 5, H16): what every Brain reads before its own memory. */
+function AboutSection() {
+  const { t } = useTranslation();
+  const id = useId();
+  const [text, setText] = useState('');
+  const [saved, setSaved] = useState('');
+  const [max, setMax] = useState(4000);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getAbout()
+      .then((a) => {
+        if (!live) return;
+        setText(a.about);
+        setSaved(a.about);
+        setMax(a.max);
+        setLoaded(true);
+      })
+      .catch(() => live && setStatus({ ok: false, text: t('account.error.generic') }));
+    return () => {
+      live = false;
+    };
+  }, [t]);
+
+  async function save() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const next = await saveAbout(text);
+      setText(next.about);
+      setSaved(next.about);
+      setStatus({ ok: true, text: t('account.saved') });
+    } catch {
+      setStatus({ ok: false, text: t('account.error.generic') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
+      <h3 id={`${id}-t`}>{t('account.aboutTitle')}</h3>
+      <p className="muted" id={`${id}-h`}>
+        {t('account.aboutLead')}
+      </p>
+      <textarea
+        className="acct-about"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={`${id}-h`}
+        rows={5}
+        maxLength={max}
+        disabled={!loaded || busy}
+        placeholder={t('account.aboutPlaceholder')}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="acct-about-row">
+        <small className="muted">{t('account.aboutCount', { count: text.length, max })}</small>
+        <button type="button" className="btn-soft" disabled={!loaded || busy || text === saved} onClick={() => void save()}>
+          {t('account.aboutSave')}
+        </button>
+      </div>
+      {status && (
+        <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok' : 'error'}>
+          {status.text}
+        </p>
+      )}
+    </section>
+  );
+}
+

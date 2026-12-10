@@ -27,6 +27,8 @@ dependencies = [
   "alembic>=1.14,<2",
   "argon2-cffi>=23.1",
   "pyotp>=2.9,<3",
+  # QR code of the TOTP secret on the first-setup page (v0.0.3 D2). BSD-3-Clause, no dependencies.
+  "segno>=1.6,<2",
   "cryptography>=44",
   "httpx>=0.27,<1",
   "anthropic>=2.10,<3",
@@ -37,6 +39,12 @@ dependencies = [
   # Project documents (EVE-095): PDF text and safe XML parsing for .docx/.xlsx.
   "pypdf>=6.1,<8",
   "defusedxml>=0.7.1,<1",
+  # ChatGPT through Codex (v0.0.3 Đợt 5, 5C): the loopback MCP endpoint of one answer. MIT.
+  "h11>=0.16,<1",
+  # Pictures in chat (v0.0.3 Đợt 5, 5D): metadata removed and size cut, only in a limited child
+  # process. MIT-CMU (HPND); its wheels bundle libjpeg-turbo, libpng, libwebp, zlib and others
+  # under permissive licences.
+  "pillow>=13,<14",
 ]
 
 [project.optional-dependencies]

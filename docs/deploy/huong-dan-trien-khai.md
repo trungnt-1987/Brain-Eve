@@ -6,6 +6,9 @@ Môi trường đích: VM Ubuntu 26.04.1 LTS, 4 vCPU, 12 GB RAM, 100 GB, NAT (VM
 > **Phạm vi M1:** chạy Eve trong LAN qua HTTP để thử. Đưa ra internet (HTTPS, Cloudflare
 > Tunnel) làm ở EVE-052 (M7). Không mở port Eve trên FortiGate/MikroTik.
 
+> **Từ v0.0.3:** cài máy mới bằng một lệnh theo [cai-dat-mot-lenh.md](cai-dat-mot-lenh.md). Các bước
+> tay dưới đây vẫn đúng, dùng khi cần hiểu hoặc sửa từng bước.
+
 ## 0. Điều kiện tiên quyết
 
 | Hạng mục | Kiểm tra | Kết quả mong đợi |
@@ -77,6 +80,17 @@ docker compose run --rm eve-server eve owner create trung
 Nhập mật khẩu (≥ 12 ký tự, không chứa tên đăng nhập). Lệnh in ra `Secret` và `URI`:
 thêm vào Microsoft Authenticator / Google Authenticator bằng "Nhập khoá thủ công" với Secret.
 Secret chỉ hiện một lần; nếu lỡ mất, chạy `eve owner reset-totp trung`.
+
+**Cách khác, khi người dùng Eve không phải người cài:** bỏ lệnh `eve owner create` ở trên, chạy
+
+```bash
+docker compose run --rm eve-server eve owner setup-code
+```
+
+Lệnh in một mã thiết lập dạng `XXXXX-XXXXX-XXXXX-XXXXX` (dùng một lần, hết hạn sau 24 giờ). Đưa mã
+cho người dùng; sau bước 6, họ mở Eve, trang "Thiết lập lần đầu" hiện ra, họ nhập mã rồi tự đặt tên
+đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực. Người cài không biết mật khẩu và khoá
+xác thực. Xem ADR 0015.
 
 ## 6. Chạy
 

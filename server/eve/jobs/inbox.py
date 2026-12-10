@@ -15,15 +15,17 @@ import logging
 import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, update
 
 from eve.core.db import Database, fold_text, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.notify import CATEGORIES, category_of
+from eve.core.notify_policy import GROUP_NAMES, Decision, group_of, priority_of, signature
 from eve.jobs.models import InboxItem
 
 logger = logging.getLogger("eve.jobs.inbox")
@@ -36,8 +38,9 @@ MAX_QUERY = 100
 
 #: The three lists of the Thông báo page (round 11, T3): unread, everything not archived, and
 #: the archive.
-View = Literal["unread", "all", "archived"]
-VIEWS: tuple[str, ...] = ("unread", "all", "archived")
+View = Literal["unread", "all", "archived", "filtered"]
+#: ``filtered``: what the notification filter kept from ringing, not archived ("Đã lọc", 2E).
+VIEWS: tuple[str, ...] = ("unread", "all", "archived", "filtered")
 
 
 class InboxKind(StrEnum):
@@ -52,6 +55,9 @@ class InboxKind(StrEnum):
     LEARNING = "learning"
     #: Once a day, "Eve đã nhớ N điều hôm nay" (M9 PR8b, H8).
     LEARNING_DIGEST = "learning_digest"
+    #: The result of one loop round (v0.0.3 C8): on the bell and the messaging channels by
+    #: default, as ma_nguon-mau sends every round to Telegram (2C table K4).
+    LOOP = "loop"
 
 
 class Level(StrEnum):
@@ -84,6 +90,13 @@ class InboxView:
     created_at: datetime
     #: Nhắc hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ thống or Tự học (round 11, T4).
     category: str = "system"
+    #: The filter's group and priority (2E); items stored before 2E read them from their kind.
+    group: str = "other"
+    priority: str = "important"
+    #: Why it did not ring (``mode``, ``repeat``, ``muted``), None when it rang.
+    filtered: str | None = None
+    #: The owner's "Nên báo" (``needed``) or "Không cần báo" (``not_needed``).
+    feedback: str | None = None
 
     @classmethod
     def of(cls, row: InboxItem) -> InboxView:
@@ -100,6 +113,11 @@ class InboxView:
             archived=row.archived_at is not None,
             created_at=row.created_at,
             category=category_of(row.kind, row.level),
+            group=row.notice_group or group_of(row.kind, row.level, row.source_ref),
+            priority=row.priority
+            or priority_of(group_of(row.kind, row.level, row.source_ref), row.level, row.kind),
+            filtered=row.filtered,
+            feedback=row.feedback,
         )
 
 
@@ -153,9 +171,9 @@ class InboxService:
     def __init__(self, db: Database) -> None:
         self._db = db
         self.listeners: list[Callable[[InboxView], None]] = []
-        #: Whether a category rings the bell (Settings > Thông báo). An item whose bell is off
-        #: is still stored, already read, so the page lists it but it never counts or pops up.
-        self.bell: Callable[[str], bool] | None = None
+        #: The notification filter (2E, ``NotifyPolicy.decide``): whether a notice rings, is
+        #: stored quietly (already read, under "Đã lọc") or, for a group turned off, dropped.
+        self.decide: Callable[[str, str, str, str | None], Decision] | None = None
 
     def add(
         self,
@@ -166,17 +184,25 @@ class InboxService:
         level: Level = Level.INFO,
         source_ref: str | None = None,
         untrusted: bool = False,
+        group: str | None = None,
+        priority: str | None = None,
     ) -> InboxView:
         """Store an item and notify listeners. Listener errors never fail the caller.
 
         The same notice again (same source, kind, title and text) while the first one is still
         unread is not stored twice and does not ring again: the first one is returned (M12
-        D2-35, as in ma_nguon-mau). A notice without a source is always stored."""
+        D2-35, as in ma_nguon-mau). A notice without a source is always stored.
+
+        ``group`` and ``priority`` name the notice's group and priority when its kind does not
+        say enough (an assistant's suggestion, a soft goal report); the filter then decides
+        whether it rings (2E). A notice of a group the owner turned off is not stored: the
+        returned view has id 0."""
         title = _clip(title.strip(), MAX_TITLE)
         if not title:
             raise InvalidInboxItemError("title is required")
         body = _clip(body, MAX_BODY)
-        quiet = not self._rings(category_of(kind.value, level.value))
+        group = group or group_of(kind.value, level.value, source_ref)
+        priority = priority or priority_of(group, level.value, kind.value)
         with self._db.session() as session:
             if source_ref is not None:
                 same = session.scalars(
@@ -194,6 +220,25 @@ class InboxService:
                 ).first()
                 if same is not None:
                     return InboxView.of(same)
+        decision = self._decide(group, priority, title, source_ref)
+        if decision.verdict == "drop":
+            return InboxView(
+                id=0,
+                kind=kind.value,
+                level=level.value,
+                title=title,
+                body="",
+                source_ref=source_ref,
+                untrusted=untrusted,
+                read=True,
+                archived=True,
+                created_at=utcnow(),
+                category=category_of(kind.value, level.value),
+                group=decision.group,
+                priority=decision.priority,
+                filtered="off",
+            )
+        with self._db.session() as session:
             row = InboxItem(
                 kind=kind.value,
                 level=level.value,
@@ -201,7 +246,11 @@ class InboxService:
                 body=body,
                 source_ref=source_ref,
                 untrusted=untrusted,
-                read_at=utcnow() if quiet else None,
+                read_at=utcnow() if decision.filtered else None,
+                notice_group=decision.group,
+                priority=decision.priority,
+                sig=decision.sig,
+                filtered=decision.filtered,
             )
             session.add(row)
             session.flush()
@@ -213,15 +262,24 @@ class InboxService:
                 logger.exception("inbox listener failed")
         return view
 
-    def _rings(self, category: str) -> bool:
-        if self.bell is None:
-            return True
+    def _decide(self, group: str, priority: str, title: str, source: str | None) -> Decision:
+        if self.decide is None:
+            return Decision(group, priority, signature(title))
         try:
-            return self.bell(category)
+            return self.decide(group, priority, title, source)
         except Exception:
-            # A preference that cannot be read must not silence a reminder.
-            logger.warning("bell preference unreadable; ringing", exc_info=True)
-            return True
+            # A filter that cannot be read must not silence a reminder.
+            logger.warning("notification filter unreadable; ringing", exc_info=True)
+            return Decision(group, priority, signature(title))
+
+    def set_feedback(self, item_id: int, value: str | None) -> InboxView:
+        """Record the owner's "Nên báo" / "Không cần báo" on one item (None clears it)."""
+        with self._db.session() as session:
+            row = session.get(InboxItem, item_id)
+            if row is None:
+                raise NotFoundError("inbox item not found")
+            row.feedback = value
+            return InboxView.of(row)
 
     def items(
         self,
@@ -378,6 +436,8 @@ class InboxService:
 
 
 def _view_filter(view: str) -> list[ColumnElement[bool]]:
+    if view == "filtered":
+        return [InboxItem.archived_at.is_(None), InboxItem.filtered.is_not(None)]
     if view == "archived":
         return [InboxItem.archived_at.is_not(None)]
     if view == "all":
@@ -385,7 +445,7 @@ def _view_filter(view: str) -> list[ColumnElement[bool]]:
     return [InboxItem.archived_at.is_(None), InboxItem.read_at.is_(None)]
 
 
-_KNOWN_KINDS = ("reminder", "job", "webhook", "kanban", "learning", "learning_digest")
+_KNOWN_KINDS = ("reminder", "job", "webhook", "kanban", "learning", "learning_digest", "loop")
 
 
 def _category_filter(category: str) -> ColumnElement[bool]:
@@ -402,8 +462,35 @@ def _category_filter(category: str) -> ColumnElement[bool]:
         return InboxItem.kind == "learning"
     if category == "learning_digest":
         return InboxItem.kind == "learning_digest"
+    if category == "loop":
+        return InboxItem.kind == "loop"
     return not_(InboxItem.kind.in_(_KNOWN_KINDS))
 
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+CITE_NOTE = (
+    "Nội dung tại thời điểm thông báo, không phải trạng thái hiện tại. Hỏi gì tiếp cứ nhắn ở đây."
+)
+
+
+def cite_text(item: InboxView, *, brain: str = "", zone: str = "UTC") -> str:
+    """A notice put into the Eve Core chat to ask about it (2E table N1, as ma_nguon-mau's
+    "Javis Core" cite): its group, Brain and time, then the notice itself, said to be a
+    snapshot so Eve checks the live state before talking about "now"."""
+    try:
+        tz = ZoneInfo(zone or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    created = item.created_at if item.created_at.tzinfo else item.created_at.replace(tzinfo=UTC)
+    when = created.astimezone(tz).strftime("%d/%m/%Y %H:%M")
+    head = "Thông báo hệ thống" if item.kind == "system" else "Thông báo"
+    meta = " · ".join(x for x in (GROUP_NAMES.get(item.group, ""), brain, when) if x)
+    title = item.title.strip()
+    body = item.body.strip()
+    if title and body.startswith(title):
+        body = body[len(title) :].strip()
+    notice = f"**{title}**" + (f"\n{body}" if body else "")
+    return "\n\n".join((f"**{head}** · {meta}", notice, f"_{CITE_NOTE}_"))

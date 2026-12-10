@@ -9,14 +9,25 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
-import { deleteMemory, editMemory, undoMemory, type LearnedMemory } from '../../learningApi';
+import {
+  deleteMemory,
+  editMemory,
+  getMigration,
+  undoMemory,
+  undoMigration,
+  type LearnedMemory,
+  type Migration,
+} from '../../learningApi';
 import { fold } from '../../notes/search';
 import { formatDate } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import type { Undo } from '../tasks/UndoToasts';
 
 /** The kinds the server learns (eve/learning/extract.py), in the order the page shows them. */
-export const CATEGORIES = ['preference', 'profile', 'project', 'fact', 'instruction'] as const;
+/** Kinds of memory as in ma_nguon-mau (v0.0.3 Đợt 5, N4); older memories show under the new names. */
+export const CATEGORIES = ['user', 'preference', 'business', 'decision', 'reference', 'instruction'] as const;
+const OLD_KINDS: Record<string, string> = { profile: 'user', project: 'business', fact: 'business' };
+const kindOf = (m: LearnedMemory) => OLD_KINDS[m.category] ?? m.category;
 export const AUTOSAVE_MS = 2000;
 
 export function confidenceLevel(value: number): 'high' | 'mid' | 'low' {
@@ -225,14 +236,14 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
   );
   const kinds = useMemo(() => {
     const known: string[] = [...CATEGORIES];
-    for (const m of memories) if (!known.includes(m.category)) known.push(m.category);
+    for (const m of memories) if (!known.includes(kindOf(m))) known.push(kindOf(m));
     return known
-      .map((c) => ({ id: c, count: found.filter((m) => m.category === c).length }))
+      .map((c) => ({ id: c, count: found.filter((m) => kindOf(m) === c).length }))
       .filter((k) => k.count > 0 || k.id === category);
   }, [memories, found, category]);
-  const shown = category === 'all' ? found : found.filter((m) => m.category === category);
+  const shown = category === 'all' ? found : found.filter((m) => kindOf(m) === category);
   const groups = kinds
-    .map((k) => ({ id: k.id, items: shown.filter((m) => m.category === k.id) }))
+    .map((k) => ({ id: k.id, items: shown.filter((m) => kindOf(m) === k.id) }))
     .filter((g) => g.items.length > 0);
   const open = memories.find((m) => m.id === openId) ?? null;
 
@@ -282,6 +293,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
   return (
     <div className={open ? 'lrn-memories lrn-with-drawer' : 'lrn-memories'}>
       <div className="lrn-main">
+        <MigrationNote />
         <div className="lrn-search">
           <Search aria-hidden="true" />
           <input
@@ -349,6 +361,8 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
                       <p className="lrn-meta">
                         <span className={`lrn-conf lrn-conf-${level}`}>{t(`learn.memories.confidence.${level}`)}</span>
                         {m.status === 'edited' && <span>· {t('learn.memories.edited')}</span>}
+                        {m.status === 'superseded' && <span>· {t('learn.memories.superseded')}</span>}
+                        {m.origin === 'eve-chat' && <span>· {t('learn.memories.fromChat')}</span>}
                         <span>· {t('learn.memories.learned', { when: formatDate(m.created_at) })}</span>
                       </p>
                       {m.conversation_id && (
@@ -375,5 +389,50 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
         />
       )}
     </div>
+  );
+}
+
+/** "Eve đã chuyển N ghi nhớ sang cách phân loại mới · Hoàn tác" for 30 days after the move (N4). */
+function MigrationNote() {
+  const { t } = useTranslation();
+  const [info, setInfo] = useState<Migration | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    getMigration()
+      .then((m) => {
+        if (!live) return;
+        // shown for 30 days after the move (read once, when loaded)
+        const recent = m !== null && Date.now() - new Date(m.at).getTime() <= 30 * 24 * 3600 * 1000;
+        setInfo(m && (m.undone || recent) ? m : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!info || info.files <= 0) return null;
+  return (
+    <p className="lrn-note" role="status">
+      {info.undone ? t('learn.migration.undone') : t('learn.migration.done', { count: info.files })}{' '}
+      {!info.undone && (
+        <button
+          type="button"
+          className="lrn-link"
+          onClick={async () => {
+            try {
+              await undoMigration();
+              setInfo({ ...info, undone: true });
+              setError(null);
+            } catch (err) {
+              setError(t('learn.failed', { message: err instanceof Error ? err.message : String(err) }));
+            }
+          }}
+        >
+          {t('learn.migration.undo')}
+        </button>
+      )}
+      {error && <span> {error}</span>}
+    </p>
   );
 }

@@ -13,6 +13,7 @@ import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { EmptyState } from '../../ui/EmptyState';
+import { SandboxLine, useSandboxStatus } from '../audit/AuditPanel';
 import {
   disablePlugin,
   enablePlugin,
@@ -56,6 +57,7 @@ function errorText(err: unknown, fallback: string, t: (k: string) => string): st
 export function ToolsPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const sandbox = useSandboxStatus();
   const tab: Tab = params.get('tab') === 'plugins' ? 'plugins' : 'tools';
   const [counts, setCounts] = useState<{ tools?: number; plugins?: number }>({});
   const countTools = useCallback((n: number) => setCounts((c) => (c.tools === n ? c : { ...c, tools: n })), []);
@@ -89,6 +91,7 @@ export function ToolsPage() {
           ))}
         </div>
       </div>
+      <SandboxLine status={sandbox} />
       <div role="tabpanel" id={`tools-panel-${tab}`} aria-labelledby={`tools-tab-${tab}`}>
         {tab === 'tools' ? (
           <ToolsTab onCount={countTools} />

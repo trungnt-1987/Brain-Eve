@@ -10,8 +10,25 @@ Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
 |---|---|
 | Tắt công cụ | Chỉ trả lời, không gọi công cụ |
 | Chỉ đọc | Chỉ công cụ xem dữ liệu (đọc web, đọc tệp) |
-| An toàn (mặc định) | Thêm công cụ thay đổi nhỏ, chạy tự động |
-| Toàn quyền | Thêm công cụ `full`; **mỗi lần** chạy Eve hiện hộp hỏi: *Cho phép lần này*, *Cho phép 15 phút*, *Từ chối* |
+| An toàn (mặc định) | Thêm công cụ chỉ tạo mới, chạy tự động; mỗi thay đổi có dòng "Đã tạo … · Hoàn tác" |
+| Toàn quyền | Thêm công cụ `full` (sửa, xoá ghi chú...); **mỗi lần** chạy Eve hiện hộp hỏi: *Cho phép lần này*, *Từ chối* (và *Cho phép N phút* nếu `EVE_TOOL_GRANT_MAX_MINUTES` > 0) |
+
+**Công cụ Second Brain (từ v0.0.3).** Có sẵn khi trò chuyện, với mọi Model có hỗ trợ công cụ
+(Claude Code chạy công cụ của Eve qua máy chủ MCP nội bộ `eve`, các công cụ riêng của Claude Code
+bị tắt):
+
+| Công cụ | Mức | Việc |
+|---|---|---|
+| `brain_search`, `brain_read` | Chỉ đọc | Tìm, đọc ghi chú (nội dung trong `sources/` được đánh dấu là dữ liệu bên thứ ba) |
+| `eve_wiki` | Chỉ đọc | Bản đồ, tìm, đọc trang `wiki/` và `sources/` |
+| `eve_use_skill` | Chỉ đọc | Nạp nội dung một kỹ năng (cả mục hoặc toàn văn) |
+| `note_create`, `wiki_write`, `task_create`, `reminder_create`, `skill_create` | An toàn | Tạo ghi chú (`notes/`), tạo hoặc cập nhật trang `wiki/`, `sources/` (như mẫu), tạo thẻ việc, lời nhắc, kỹ năng mới; có Hoàn tác |
+
+Sau khi cuộc trò chuyện đã đọc nội dung lạ: `skill_create`, `task_create`, `reminder_create` hỏi chủ từng lần (vì chúng còn tác dụng về sau); ghi chú và trang wiki ghi ra được đánh dấu `untrusted: true` trong frontmatter, cuộc trò chuyện nào đọc lại chúng cũng bị coi là đã đọc nội dung lạ.
+| `note_update`, `note_delete` | Toàn quyền | Sửa, xoá ghi chú (không đụng `memory/`, `skills/`, `agents/`, `workflows/`, `projects/`; không xoá trong `wiki/`, `sources/`) |
+
+Việc nền chạy theo lịch (Nhiệm vụ > Eve làm) chỉ được dùng công cụ Chỉ đọc. Khi Model cần công
+cụ cao hơn, Eve không chạy mà báo chuông "Cần thêm quyền: <tên việc>".
 
 Không trả lời trong 120 giây thì Eve tự từ chối. Bấm **Dừng** cũng từ chối mọi câu hỏi đang chờ.
 
@@ -32,11 +49,11 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `EVE_CHAT_TOOLS_ENABLED` | `false` | Có cho Eve gọi công cụ khi trò chuyện không. Tắt từ 26/11/2026 theo quyết định của chủ dự án: mọi chế độ bên dưới coi như `off`, câu trả lời chỉ dựa trên ngữ cảnh Second Brain. Màn hình Công cụ vẫn dùng được để chuẩn bị |
+| `EVE_CHAT_TOOLS_ENABLED` | `true` | Có cho Eve gọi công cụ khi trò chuyện không. Bật lại từ v0.0.3 (chủ dự án quyết định 05/12/2026). `false`: mọi chế độ bên dưới coi như `off` ở mọi cuộc trò chuyện và việc nền |
 | `EVE_TOOLS_DEFAULT_MODE` | `safe` | Chế độ khi client không gửi (chỉ có tác dụng khi `EVE_CHAT_TOOLS_ENABLED=true`) |
 | `EVE_TOOL_TIMEOUT_SECONDS` | `60` | Thời gian tối đa một lần gọi |
 | `EVE_TOOL_CONFIRM_TIMEOUT_SECONDS` | `120` | Thời gian chờ chủ xác nhận |
-| `EVE_TOOL_GRANT_MAX_MINUTES` | `15` | Thời gian cho phép tối đa (0 = luôn hỏi từng lần) |
+| `EVE_TOOL_GRANT_MAX_MINUTES` | `0` | Thời gian cho phép tối đa (0 = luôn hỏi từng lần, mặc định từ v0.0.3) |
 | `EVE_TOOL_MAX_ROUNDS` | `8` | Số vòng gọi công cụ tối đa trong một lượt |
 | `EVE_TOOL_RESULT_MAX_CHARS` | `8000` | Kết quả dài hơn thì cắt, bản đầy đủ lưu mã hoá |
 | `EVE_TOOL_RESULT_TTL_HOURS` | `24` | Thời gian giữ bản đầy đủ |

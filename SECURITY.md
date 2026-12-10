@@ -8,7 +8,8 @@ answer within 7 days.
 
 ## Supported versions
 
-Eve is pre-release (v0.0.0 in development). Only the latest commit on `eve` is supported.
+Eve is in a public testing phase (v0.0.x). Only the latest release (newest signed `eve-v*` tag)
+is supported.
 
 ## Báo cáo lỗ hổng (tiếng Việt)
 

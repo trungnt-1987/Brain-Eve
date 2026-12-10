@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Kỹ năng page (v0.0.3 A8). */
+.sk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.sk-toolbar .spacer { flex: 1; }
+.sk-search { display: flex; align-items: center; gap: 6px; min-width: min(320px, 100%); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.sk-search svg { width: 16px; height: 16px; color: var(--muted); }
+.sk-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; }
+.sk-btn { display: inline-flex; align-items: center; gap: 6px; }
+.sk-btn svg { width: 16px; height: 16px; }
+.sk-help { margin: 0 0 12px; }
+.sk-layout { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.sk-groups { position: sticky; top: 8px; display: grid; gap: 2px; }
+.sk-groups button { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.sk-groups button:hover { background: var(--surface-2); }
+.sk-groups button[aria-pressed='true'] { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.sk-lists { min-width: 0; }
+.sk-group:first-child { margin-top: 0; }
+.sk-stale { font-style: italic; }
+.sk-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sk-replace { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.sk-group { margin: 16px 0; }
+.sk-group h2 { margin: 0 0 8px; font-size: 1rem; }
+.sk-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sk-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.sk-item.off { opacity: 0.65; }
+.sk-main { flex: 1; min-width: 0; }
+.sk-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sk-title > svg { width: 16px; height: 16px; color: var(--brand); }
+.sk-title code { font-size: 0.8rem; }
+.sk-badge { padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: 0.75rem; }
+.sk-badge.soft { background: var(--surface-2); color: var(--muted); }
+.sk-desc { margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sk-meta { margin: 4px 0 0; }
+.sk-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.sk-actions svg { width: 16px; height: 16px; }
+.sk-switch { display: inline-flex; margin-right: 6px; }
+.sk-link { display: inline-flex; padding: 4px 8px; color: var(--muted); }
+.sk-dialog { width: min(760px, 100%); }
+.sk-dialog-body { display: grid; gap: 10px; padding-top: 12px; }
+.sk-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.sk-form { display: grid; gap: 12px; }
+.sk-form textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.sk-form .sk-body { font-family: var(--mono, ui-monospace, monospace); font-size: 0.88rem; }
+.sk-preview { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.sk-preview dt { color: var(--muted); }
+.sk-preview dd { margin: 0; overflow-wrap: anywhere; }
+.sk-body-preview { max-height: 260px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); white-space: pre-wrap; font-size: 0.85rem; }
+@media (max-width: 860px) {
+  .sk-layout { grid-template-columns: 1fr; }
+  .sk-groups { position: static; display: flex; flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .sk-item { flex-direction: column; }
+}
+
+/* 5G H7: "Cải tiến" a skill */
+.sk-improve-json { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 0.85rem; margin: 6px 0; }
+.sk-improve-runs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sk-improve-runs li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
+.sk-improve-actions { display: flex; gap: 6px; margin-top: 6px; }
+.sk-improve-text { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 0.85rem; }
+.sk-note { margin: 0; }
+.sk-note-bad { color: var(--danger, #b42318); }

@@ -145,6 +145,46 @@ describe('ChatPage', () => {
     expect(screen.queryByText(/12\+3 tokens/)).not.toBeInTheDocument();
   });
 
+  it('adds words to a running ChatGPT answer and sends late ones next (5C)', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
+    act(() => {
+      ws.emit({
+        type: 'start',
+        conversation_id: 'c1',
+        title: 'Hỏi',
+        user_message_id: 1,
+        provider: 'chatgpt',
+        model: null,
+      });
+      ws.emit({ type: 'notice', code: 'steer_open' });
+    });
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'thêm ý');
+    await user.click(screen.getByRole('button', { name: 'Gửi thêm vào câu trả lời đang chạy' }));
+    expect(ws.sent.at(-1)).toEqual({ type: 'steer', text: 'thêm ý', conversation_id: 'c1' });
+    act(() => {
+      ws.emit({ type: 'steered', text: 'thêm ý', message_id: 5 });
+      ws.emit({ type: 'notice', code: 'reconnecting' });
+    });
+    expect(await screen.findByText('thêm ý')).toBeInTheDocument();
+    expect(screen.getByText('Nói thêm khi đang trả lời', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Kết nối tới ChatGPT bị ngắt, đang kết nối lại…')).toBeInTheDocument();
+    act(() => {
+      ws.emit({ type: 'steer_left', texts: ['muộn'] });
+      ws.emit({
+        type: 'done',
+        conversation_id: 'c1',
+        message_id: 6,
+        status: 'complete',
+        stop_reason: 'end_turn',
+        model: 'gpt-5.5',
+        usage: { input_tokens: 1, output_tokens: 1, estimated: false },
+      });
+    });
+    await waitFor(() => expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'muộn', conversation_id: 'c1' }));
+  });
+
   it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();
@@ -563,15 +603,20 @@ describe('ChatPage', () => {
     await user.click(plus);
     const menu = screen.getByRole('menu', { name: 'Thêm vào tin nhắn' });
     const rows = within(menu).getAllByRole('menuitem');
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     expect(rows[0]).toHaveFocus();
-    // Only the note picker and "Kết nối" work today; the rest say "Sắp có".
+    // Files, "Tạo ảnh" (5D), the note picker, the "/" menu, "Kết nối" and the Cộng sự work today
+    // (v0.0.3); the rest say "Sắp có".
     expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
+      'Đính kèm file',
+      'Tạo ảnh',
       'Chọn ghi chú trong bộ não',
+      'Lệnh và kỹ năng',
       'Kết nối',
+      'Gọi trợ lý hoặc quy trình',
     ]);
     await user.keyboard('{End}');
-    expect(rows[9]).toHaveFocus();
+    expect(rows[10]).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(plus).toHaveFocus();
@@ -585,6 +630,71 @@ describe('ChatPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
     expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveFocus();
+  });
+
+  it('uploads attached files and sends their ids with the question (v0.0.3)', async () => {
+    fetchApi.queue(
+      'POST /api/chat/attachments',
+      jsonResponse(201, { id: 'f1', name: 'hop-dong.pdf', kind: 'pdf', size: 10, chars: 5, truncated: false }),
+    );
+    const ws = await connected();
+    const user = userEvent.setup();
+    const file = new File(['%PDF-'], 'hop-dong.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByTestId('attach-input'), file);
+    const list = within(await screen.findByRole('list', { name: 'Tệp gửi kèm câu hỏi' }));
+    expect(await list.findByText('Đã đọc')).toBeInTheDocument();
+    const upload = fetchApi.fn.mock.calls.find(([url]) => String(url).includes('/api/chat/attachments'));
+    expect(String(upload?.[0])).toContain('name=hop-dong.pdf');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tóm tắt giúp{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp', attachments: ['f1'] });
+    // the chips leave the box and the question shows its file
+    expect(screen.queryByRole('list', { name: 'Tệp gửi kèm câu hỏi' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Tệp đã gửi kèm' })).getByText('hop-dong.pdf')).toBeInTheDocument();
+  });
+
+  it('says why a file was refused and does not send it', async () => {
+    fetchApi.queue(
+      'POST /api/chat/attachments',
+      jsonResponse(400, { error: { code: 'invalid_attachment', message: 'x', details: { reason: 'too_large' } } }),
+    );
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.upload(screen.getByTestId('attach-input'), new File(['x'], 'lon.pdf'));
+    expect(await screen.findByText('Tệp quá lớn.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
+    expect(ws.sent.at(-1)).not.toHaveProperty('attachments');
+  });
+
+  it('shows what a tool changed and takes it back with "Hoàn tác" (v0.0.3 B3)', async () => {
+    const answer = {
+      ...message(2, 'assistant', 'Đã ghi lại.'),
+      meta: {
+        receipts: [
+          { tool: 'note_create', label: 'Đã tạo ghi chú «Mạng»', undo: { kind: 'commit', sha: 'abc1234' } },
+        ],
+      },
+    };
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', jsonResponse(200, [message(1, 'user', 'Ghi lại'), answer]));
+    fetchApi.queue('POST /api/chat/conversations/c1/messages/2/receipts/0/undo', new Response(null, { status: 204 }));
+    fetchApi.queue(
+      'GET /api/chat/conversations/c1/messages',
+      jsonResponse(200, [
+        message(1, 'user', 'Ghi lại'),
+        { ...answer, meta: { receipts: [{ ...answer.meta.receipts[0], undone: true }] } },
+      ]),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    const line = within(await screen.findByRole('list', { name: 'Thay đổi Eve đã làm' }));
+    expect(line.getByText('Đã tạo ghi chú «Mạng»')).toBeInTheDocument();
+    await user.click(line.getByRole('button', { name: 'Hoàn tác' }));
+    expect(await screen.findByText('Đã hoàn tác')).toBeInTheDocument();
+    expect(
+      fetchApi.fn.mock.calls.some(
+        ([url, init]) => init?.method === 'POST' && String(url).endsWith('/messages/2/receipts/0/undo'),
+      ),
+    ).toBe(true);
   });
 
   it('drops the attached note when the owner removes it', async () => {
@@ -1071,5 +1181,135 @@ describe('ChatPage: a local Model that does not answer (table (a) B2)', () => {
     expect(await screen.findByText('Ollama đã kết nối lại.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Để sau' }));
     expect(screen.queryByText('Ollama đã kết nối lại.')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
+  const PIC = { id: 'a'.repeat(16), name: 'so-do.png', kind: 'image', size: 2000, mime: 'image/png', width: 800, height: 600 };
+
+  beforeEach(() => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:anh'), revokeObjectURL: vi.fn() }));
+  });
+
+  it('shows a picked picture, sends it and shows it in the question', async () => {
+    fetchApi.queue('POST /api/chat/attachments', jsonResponse(201, PIC));
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.upload(screen.getByTestId('attach-input'), new File(['png'], 'so-do.png', { type: 'image/png' }));
+    const list = within(await screen.findByRole('list', { name: 'Tệp gửi kèm câu hỏi' }));
+    expect(await list.findByText('Ảnh đã sẵn sàng')).toBeInTheDocument();
+    expect(list.getByRole('presentation')).toHaveAttribute('src', 'blob:anh');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Sơ đồ này có gì sai?{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', attachments: [PIC.id] });
+    const sent = within(screen.getByRole('list', { name: 'Ảnh gửi kèm' }));
+    expect(sent.getByRole('img', { name: 'so-do.png' })).toHaveAttribute('src', 'blob:anh');
+    // pictures are not listed again as files
+    expect(screen.queryByRole('list', { name: 'Tệp đã gửi kèm' })).toBeNull();
+  });
+
+  it('takes at most four pictures in one question', async () => {
+    for (let i = 0; i < 4; i += 1) fetchApi.queue('POST /api/chat/attachments', jsonResponse(201, { ...PIC, id: `${i}`.repeat(16) }));
+    await connected();
+    const user = userEvent.setup();
+    const many = Array.from({ length: 5 }, (_, i) => new File(['png'], `anh-${i}.png`, { type: 'image/png' }));
+    await user.upload(screen.getByTestId('attach-input'), many);
+    expect(await screen.findByText('Mỗi câu hỏi gửi kèm tối đa 4 ảnh.')).toBeInTheDocument();
+    const list = within(screen.getByRole('list', { name: 'Tệp gửi kèm câu hỏi' }));
+    expect(list.getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('attaches a picture pasted into the box', async () => {
+    fetchApi.queue('POST /api/chat/attachments', jsonResponse(201, { ...PIC, name: 'anh-dan.png' }));
+    await connected();
+    const shot = new File(['png'], 'image', { type: 'image/png' });
+    fireEvent.paste(screen.getByLabelText(/Nhắn cho Eve/), { clipboardData: { files: [shot] } });
+    expect(await screen.findByText('Ảnh đã sẵn sàng')).toBeInTheDocument();
+    const upload = fetchApi.fn.mock.calls.find(([url]) => String(url).includes('/api/chat/attachments'));
+    expect(String(upload?.[0])).toMatch(/name=anh-dan-\d+-1\.png/);
+  });
+
+  it('shows stored pictures from the chat', async () => {
+    fetchApi.queue(
+      'GET /api/chat/conversations/c1/messages',
+      jsonResponse(200, [
+        { ...message(1, 'user', 'Vẽ logo'), meta: { attachments: [{ ...PIC, path: 'attachments/2026-12/x.png' }] } },
+        { ...message(2, 'assistant', 'Đã tạo ảnh.'), meta: { images: [{ ...PIC, id: 'eve-img-1', name: 'logo.png' }] } },
+      ]),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    const sent = within(await screen.findByRole('list', { name: 'Ảnh gửi kèm' }));
+    expect(sent.getByRole('img', { name: 'so-do.png' })).toHaveAttribute(
+      'src',
+      `/api/chat/conversations/c1/images/${PIC.id}`,
+    );
+    const drawn = within(screen.getByRole('list', { name: 'Ảnh Eve đã tạo' }));
+    expect(drawn.getByRole('link', { name: 'logo.png' })).toHaveAttribute('href', '/api/chat/conversations/c1/images/eve-img-1');
+    // A picture cleaned from the Brain (older than 30 days, bảng 5D D1) says so.
+    fireEvent.error(sent.getByRole('img', { name: 'so-do.png' }));
+    expect(await screen.findByText('Ảnh cũ đã được dọn khỏi bộ não')).toBeInTheDocument();
+  });
+
+  it('draws a picture from the "+" menu and opens the chat it went to', async () => {
+    fetchApi.queue(
+      'GET /api/images/settings',
+      jsonResponse(200, { settings: { daily_max: 30, quality: 'medium' }, used_today: 2, available: true }),
+    );
+    fetchApi.queue(
+      'POST /api/images/generate',
+      jsonResponse(201, { conversation_id: 'c9', image: { ...PIC, id: 'eve-img-2', name: 'meo.png' } }),
+    );
+    fetchApi.queue('GET /api/chat/conversations/c9', jsonResponse(200, { ...CONV, id: 'c9', title: 'Con mèo' }));
+    fetchApi.queue(
+      'GET /api/chat/conversations/c9/messages',
+      jsonResponse(200, [
+        message(1, 'user', 'Con mèo'),
+        { ...message(2, 'assistant', 'Đã tạo ảnh.'), meta: { images: [{ ...PIC, id: 'eve-img-2', name: 'meo.png' }] } },
+      ]),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Con mèo');
+    await user.click(screen.getByRole('button', { name: 'Thêm vào tin nhắn' }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Tạo ảnh/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo ảnh' }));
+    expect(dialog.getByLabelText('Mô tả ảnh')).toHaveValue('Con mèo');
+    expect(await dialog.findByText('Hôm nay bộ não này đã tạo 2/30 ảnh.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('radio', { name: 'Ngang' }));
+    await user.click(dialog.getByRole('button', { name: 'Tạo ảnh' }));
+    const call = fetchApi.fn.mock.calls.find(([url]) => String(url).endsWith('/api/images/generate'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      prompt: 'Con mèo',
+      aspect: 'landscape',
+      quality: 'medium',
+      references: [],
+    });
+    const drawn = within(await screen.findByRole('list', { name: 'Ảnh Eve đã tạo' }));
+    expect(drawn.getByRole('img', { name: 'meo.png' })).toHaveAttribute('src', '/api/chat/conversations/c9/images/eve-img-2');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveValue('');
+  });
+
+  it('says why a picture could not be drawn', async () => {
+    fetchApi.queue(
+      'GET /api/images/settings',
+      jsonResponse(200, { settings: { daily_max: 30, quality: 'low' }, used_today: 0, available: true }),
+    );
+    fetchApi.queue(
+      'POST /api/images/generate',
+      jsonResponse(502, {
+        error: { code: 'image_generation_failed', message: 'x', details: { reason: 'refused', detail: 'not available on this plan' } },
+      }),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Thêm vào tin nhắn' }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Tạo ảnh/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo ảnh' }));
+    await user.type(dialog.getByLabelText('Mô tả ảnh'), 'Bầu trời');
+    await user.click(dialog.getByRole('button', { name: 'Tạo ảnh' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Không tạo được ảnh. Lý do: not available on this plan');
+    expect(screen.getByRole('dialog', { name: 'Tạo ảnh' })).toBeInTheDocument();
   });
 });

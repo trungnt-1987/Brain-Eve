@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The Chatbot page (v0.0.3 Đợt 3, 3A + 3B).
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../i18n";
+import { setCsrfToken } from "../../api";
+import i18n from "../../i18n";
+import { jsonResponse, routedFetch } from "../../test-utils";
+import type {
+  Account,
+  Bot,
+  Conversation,
+  ConversationDetail,
+  InboxMessage,
+} from "./api";
+import { ChatbotsPage } from "./ChatbotsPage";
+
+const ACCOUNT: Account = {
+  id: "acc_000000000001",
+  channel: "telegram",
+  channel_name: "Telegram",
+  label: "Shop",
+  external_id: "shop_bot",
+  bot_id: null,
+  last_error: "",
+  last_ok_at: null,
+  created_at: "2026-12-06T10:00:00Z",
+};
+
+function bot(extra: Partial<Bot> = {}): Bot {
+  return {
+    id: "bot_000000000001",
+    slug: "nhi",
+    folder: "chatbot/nhi",
+    name: "Nhi",
+    icon: "headset",
+    agent_slug: "tu-van",
+    enabled: false,
+    audience: "nhom",
+    reply_when: "mention",
+    level: "suggest",
+    level_name: "Chỉ đọc",
+    groups: [],
+    people: [],
+    blocked: [],
+    skip_labels: [],
+    hours: {},
+    yield_minutes: null,
+    quiet_wait_s: 5,
+    group_typing: true,
+    avatar_hint: true,
+    customer_profile: true,
+    accept_friends: false,
+    judge_aliases: [],
+    judge_trainers: [],
+    account_ids: [],
+    pending: 1,
+    stuck: 0,
+    created_at: null,
+    updated_at: null,
+    ...extra,
+  };
+}
+
+const CONV: Conversation = {
+  id: 7,
+  account_id: ACCOUNT.id,
+  account_label: "Shop",
+  channel: "telegram",
+  channel_name: "Telegram",
+  bot_id: "bot_000000000001",
+  bot_name: "Nhi",
+  chat_id: "42",
+  chat_type: "private",
+  title: "Chị Lan",
+  preview: "Còn hàng size M không?",
+  last_at: "2026-12-06T10:00:00Z",
+  last_direction: "in",
+  unread: 1,
+  pinned: false,
+  hidden: false,
+  blocked: false,
+  mode: "ai",
+  waiting: true,
+  who: "you",
+  who_code: "waiting",
+  has_draft: false,
+  phone: "",
+  tags: [],
+};
+
+const DETAIL: ConversationDetail = {
+  ...CONV,
+  note: "",
+  draft: null,
+  profile: {},
+  pins: [],
+  ai_allowed: true,
+  pending: false,
+};
+
+const MESSAGE: InboxMessage = {
+  id: 1,
+  direction: "in",
+  sender_id: "42",
+  sender_name: "Chị Lan",
+  text: "Còn hàng size M không?",
+  kind: "text",
+  error: "",
+  skip_reason: "",
+  skip_label: "",
+  pinned: false,
+  at: "2026-12-06T10:00:00Z",
+};
+
+const PERIOD = {
+  customer: 12,
+  ai: 9,
+  owner: 2,
+  chats: 4,
+  wait_avg_s: 90,
+  by_bot: { bot_000000000001: { ai: 9, owner: 2 } },
+  by_channel: { telegram: { customer: 12, ai: 9, owner: 2 } },
+  truncated: false,
+};
+
+let api: ReturnType<typeof routedFetch>;
+const posted: { path: string; body: unknown }[] = [];
+
+beforeEach(async () => {
+  posted.length = 0;
+  const record = (path: string, reply: unknown) => (init?: RequestInit) => {
+    posted.push({ path, body: JSON.parse(String(init?.body ?? "{}")) });
+    return jsonResponse(200, reply);
+  };
+  api = routedFetch({
+    "GET /api/chatbots": () =>
+      jsonResponse(200, { bots: [bot()], accounts: [ACCOUNT] }),
+    "GET /api/agents": () =>
+      jsonResponse(200, {
+        agents: [
+          {
+            slug: "tu-van",
+            name: "Tư vấn viên",
+            role: "",
+            skills: [],
+            tags: [],
+            provider: "",
+            model: "",
+            files: 0,
+            links: 0,
+          },
+        ],
+        tags: [],
+        core: {},
+      }),
+    "GET /api/chatbots-accounts/zalo": () => jsonResponse(200, []),
+    "POST /api/chatbots": record("create", bot()),
+    "POST /api/chatbots/bot_000000000001/enabled": record(
+      "enabled",
+      bot({ enabled: true }),
+    ),
+    "GET /api/chatbots/bot_000000000001/chats?pending=true": () =>
+      jsonResponse(200, [
+        {
+          account_id: ACCOUNT.id,
+          chat_id: "-100",
+          chat_type: "group",
+          title: "Đại lý",
+          pending: true,
+          pending_count: 3,
+          ignored: false,
+          allowed: false,
+          blocked: false,
+          last_customer_at: null,
+          last_bot_at: null,
+        },
+      ]),
+    "GET /api/chatbots/bot_000000000001/events?kind=stuck&open_only=true": () =>
+      jsonResponse(200, []),
+    "POST /api/chatbots/bot_000000000001/allow": record("allow", bot()),
+    "POST /api/chatbots/bot_000000000001/try": record("try", {
+      status: "answer",
+      reason: "",
+      answer: "Dạ shop mở 8h",
+      parts: ["Dạ shop mở 8h"],
+      docs: ["chatbot/nhi/gio.md"],
+    }),
+    "GET /api/chatbots/bot_000000000001/judge": () =>
+      jsonResponse(200, {
+        active: true,
+        stats: { decisions: 1, silent: 1, labeled: 0, cases: 0, lessons: 1 },
+        decisions: [
+          {
+            id: 5,
+            account_id: ACCOUNT.id,
+            chat_id: "-100",
+            at: "2026-12-06T10:00:00Z",
+            text: "Áo thun còn size XL không?",
+            sender: "Lan",
+            sender_id: "555",
+            sender_role: "new",
+            level: "none",
+            candidate: true,
+            verdict: "silent",
+            score: 0.5,
+            threshold: 0.6,
+            reason: "",
+            code: "below_threshold",
+            label: null,
+            reaction: "",
+          },
+        ],
+        trainers: [],
+        aliases: [],
+        lessons: [
+          { id: 1, text: "Không chen chuyện riêng", source: "", at: "" },
+        ],
+        cases: [],
+        tuning: {},
+        profile: { text: "Đảm nhiệm:\n- tư vấn áo thun", by_owner: false },
+        changes: [],
+        last_review: null,
+      }),
+    "POST /api/chatbots/bot_000000000001/judge/label": record("label", {}),
+    "POST /api/chatbots/bot_000000000001/judge/trainers": record(
+      "trainers",
+      bot(),
+    ),
+    "POST /api/chatbots-accounts": record("account", ACCOUNT),
+    "GET /api/chatbot-inbox": () =>
+      jsonResponse(200, {
+        items: [CONV],
+        total: 1,
+        who_counts: { you: 1, ai: 0, owner: 0, log: 0 },
+        you_total: 1,
+        you_by_account: { [ACCOUNT.id]: 1 },
+      }),
+    "GET /api/chatbot-inbox/tags": () => jsonResponse(200, []),
+    "GET /api/chatbot-inbox/7": () => jsonResponse(200, DETAIL),
+    "GET /api/chatbot-inbox/7/messages": () => jsonResponse(200, [MESSAGE]),
+    "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
+    "POST /api/chatbot-inbox/7/read": record("read", null),
+    "POST /api/chatbot-inbox/7/reply": record("reply", { taken_over: true }),
+    "GET /api/chatbot-inbox/channels": () =>
+      jsonResponse(200, [
+        {
+          id: ACCOUNT.id,
+          channel: "telegram",
+          channel_name: "Telegram",
+          label: "Shop",
+          bot_id: "",
+          bot_name: "",
+          bot_enabled: false,
+          no_bot: false,
+          chats: 3,
+          needs_you: 1,
+          last_error: "",
+        },
+      ]),
+    [`POST /api/chatbot-inbox/channels/${ACCOUNT.id}/no-bot`]: record(
+      "no-bot",
+      null,
+    ),
+    "GET /api/chatbot-inbox/insights": () =>
+      jsonResponse(200, {
+        days: 7,
+        now: PERIOD,
+        before: { ...PERIOD, customer: 5, wait_avg_s: null },
+        needs_you: 1,
+        bot_names: { bot_000000000001: "Nhi" },
+      }),
+  });
+  vi.stubGlobal("fetch", api.fn);
+  setCsrfToken("tok");
+  await i18n.changeLanguage("vi");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function page(path = "/chatbots") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <ChatbotsPage />
+    </MemoryRouter>,
+  );
+}
+
+describe("ChatbotsPage", () => {
+  it("lists bots, turns one on, allows a waiting group and tries a question", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    expect(
+      await screen.findByRole("heading", { name: "Nhi" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 cuộc chat chờ cho phép")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bật bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "enabled")?.body).toEqual({
+        on: true,
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Thử · Chờ cho phép/ }),
+    );
+    expect(await screen.findByText(/Đại lý/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cho phép" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "allow")?.body).toEqual({
+        chat_ids: ["-100"],
+        on: true,
+      }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Nhập câu một khách có thể hỏi" }),
+      "Mấy giờ mở cửa?",
+    );
+    await user.click(screen.getByRole("button", { name: "Thử" }));
+    expect(await screen.findByText("Dạ shop mở 8h")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tài liệu đã dùng: chatbot/nhi/gio.md"),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the Bộ phán xử, labels a silence and makes a bot owner", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Bộ phán xử" }));
+    expect(
+      await screen.findByText("Áo thun còn size XL không?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Chưa đủ chắc · điểm 0.50 \/ ngưỡng 0.60/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Không chen chuyện riêng")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sai" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "label")?.body).toEqual({
+        decision_id: 5,
+        thumb: "down",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Đặt làm chủ bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "trainers")?.body).toEqual({
+        sender_id: "555",
+        on: true,
+      }),
+    );
+  });
+
+  it("needs the risk tick for Toàn quyền before creating", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const form = screen.getByRole("form", { name: "Bot mới" });
+    await user.type(
+      within(form).getByRole("textbox", { name: "Tên bot" }),
+      "Mai",
+    );
+    await user.click(within(form).getByRole("radio", { name: /Toàn quyền/ }));
+    await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
+    expect(
+      await within(form).findByText(
+        "Cần đánh dấu xác nhận rủi ro cho mức quyền hoặc phạm vi này.",
+      ),
+    ).toBeInTheDocument();
+    expect(posted.find((p) => p.path === "create")).toBeUndefined();
+    await user.click(
+      within(form).getByRole("checkbox", { name: /Tôi hiểu rủi ro/ }),
+    );
+    await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "create")).toBeDefined(),
+    );
+    const body = posted.find((p) => p.path === "create")?.body as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({
+      name: "Mai",
+      agent_slug: "tu-van",
+      level: "full",
+      risk_ack: true,
+      hours: {},
+      clear_yield: true,
+    });
+  });
+
+  it("adds a Telegram bot with a token that is not shown again", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=channels");
+    expect(
+      await screen.findByRole("heading", { name: "Shop" }),
+    ).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Thêm bot Telegram" });
+    const token = within(form).getByLabelText("Token từ @BotFather");
+    expect(token).toHaveAttribute("type", "password");
+    await user.type(token, "123:abc");
+    await user.click(within(form).getByRole("button", { name: "Thêm" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "account")?.body).toEqual({
+        channel: "telegram",
+        token: "123:abc",
+        label: "",
+      }),
+    );
+    await waitFor(() => expect(token).toHaveValue(""));
+    expect(
+      screen.getByText(/Chưa có tài khoản Zalo cá nhân/),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on Hội thoại, shows who needs you and takes over with a reply", async () => {
+    const user = userEvent.setup();
+    page();
+    const tab = await screen.findByRole("tab", { name: /Hội thoại/ });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByLabelText("1 cuộc chat đang cần bạn"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Cần bạn (1)" }),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(
+      await within(chat).findByText("Còn hàng size M không?"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "read")?.body).toEqual({
+        read: true,
+      }),
+    );
+    await user.type(
+      within(chat).getByRole("textbox", { name: "Nhập tin gửi khách" }),
+      "Dạ còn ạ",
+    );
+    await user.click(within(chat).getByRole("button", { name: "Gửi" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "reply")?.body).toEqual({
+        text: "Dạ còn ạ",
+      }),
+    );
+    expect(
+      await within(chat).findByText("Đã tiếp quản: bot im ở cuộc chat này."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the Thống kê figures next to the period before", async () => {
+    page("/chatbots?tab=stats");
+    expect(await screen.findByText("Đang cần bạn")).toBeInTheDocument();
+    expect(screen.getAllByText("12").length).toBeGreaterThan(0);
+    expect(screen.getByText("kỳ trước: 5")).toBeInTheDocument();
+    expect(screen.getByText("2 phút")).toBeInTheDocument();
+    expect(screen.getByText("kỳ trước: -")).toBeInTheDocument();
+    const byChannel = screen.getByRole("table", { name: "Theo kênh" });
+    expect(within(byChannel).getByText("Telegram")).toBeInTheDocument();
+    const byBot = screen.getByRole("table", { name: "Theo bot" });
+    expect(within(byBot).getByText("Nhi")).toBeInTheDocument();
+  });
+
+  it("marks a channel without a bot as Không cần bot", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=channels");
+    expect(
+      await screen.findByText("3 cuộc chat · 1 cần bạn"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: /Không cần bot/ }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "no-bot")?.body).toEqual({
+        on: true,
+      }),
+    );
+  });
+});

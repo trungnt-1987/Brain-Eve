@@ -5,6 +5,332 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-10
+
+Bản phát hành thứ tư và là bản đầu tiên mở cho người thử nghiệm: kho mã công khai, cài bằng một lệnh, cập nhật bằng nút "Cập nhật ngay". Gồm toàn bộ phạm vi v0.0.3 (Đợt 1 đến Đợt 5). Chi tiết phát hành: `docs/release/v0.0.3.md`. Bản này vẫn đang thử nghiệm: chưa dùng cho dữ liệu quan trọng.
+
+### Lưu ý khi cập nhật
+
+<!-- Đặt đầu mục: trang Cập nhật chỉ đọc 12 mục ### đầu tiên của mỗi bản (MAX_SECTIONS). -->
+
+- **Từ v0.0.2 lên: 19 migration** (Bộ não `0018_agents` đến `0034_improvement`, lõi `c0007_notify_state`, `c0008_two_factor`), chạy tự động khi khởi động; lần khởi động đầu lâu hơn thường lệ. Kỹ năng dạng ghi chú phẳng được chuyển vào thư mục một lần (một commit trong mỗi bộ não). Sao lưu trước như mọi lần cập nhật.
+- **Container mới `eve-sandbox`** chạy thường trực (không mạng, mặc định tối đa 1 GB RAM và 1 CPU); `docker compose up -d` tự tạo nó. Trình cập nhật mới theo dõi cả container này.
+- **Build cần mạng và lâu hơn.** Ảnh `eve-server` tải chương trình Codex (GitHub) và giọng đọc Piper (huggingface.co) lúc build; kiểm tra đĩa trống trước khi cập nhật (`df -h`).
+- **Máy ít RAM** (khoảng 4 GB, chạy chung dịch vụ khác): hộp cát tối đa 1 GB và tiến trình Codex giữ sẵn tối đa 1,2 GB. Có thể hạ `EVE_SANDBOX_MEMORY` (ví dụ `512m`) và `EVE_CODEX_POOL_MB` trong `.env`; tính năng không đổi.
+- **Chép lại trình cập nhật sau khi cập nhật** (bản này sửa trình cập nhật: theo dõi `eve-sandbox`, báo khi thiếu Docker buildx): làm theo `docs/ops/trinh-cap-nhat.md` mục 7.6 với `eve-v0.0.3`. Không chép thì nút Cập nhật ngay vẫn chạy như cũ.
+- **Sao lưu đám mây cần ứng dụng Google của chính máy chủ:** đặt `EVE_CLOUD_GOOGLE_CLIENT_ID` và `EVE_CLOUD_GOOGLE_CLIENT_SECRET` trong `.env` theo `docs/ops/sao-luu-khoi-phuc.md`; chưa đặt thì dòng Google Drive không hiện. **OneDrive chưa được thử thật** và chỉ hiện khi đặt `EVE_CLOUD_MICROSOFT_CLIENT_ID`.
+- **Sao lưu theo lịch:** bật ở **Sao lưu > Lịch sao lưu tự động** (hoặc cài `eve-backup.timer` như trước); không bật thì chỉ có bản sao lưu khi bấm Sao lưu ngay.
+- **Micro (Giọng nói) và thông báo đẩy cần HTTPS** (tên miền qua Cloudflare Tunnel); qua `http://<IP>:8080` hai phần này không chạy.
+- **Xác thực 2 lớp:** tài khoản đã bật giữ nguyên; người dùng có thể tắt trong Cài đặt > Tài khoản và bảo mật.
+
+### Tính năng chính
+
+- **Cộng sự, Kỹ năng và Quy trình.** Trợ lý riêng có vai trò, Model, tài liệu và bài học; trang Kỹ năng và Quy trình nhiều bước; menu "/" trong chat; công cụ chat bật sẵn với dòng "Hoàn tác".
+- **Chatbot cho khách.** Bot trên Telegram và Zalo cá nhân nói bằng giọng một Cộng sự, có Hộp thư (Hội thoại, Kênh, Thống kê), bộ phán xử nhóm và nút **Phê duyệt** dùng chung cạnh chuông.
+- **Team.** Nhóm chat giữa người dùng và các trợ lý, có Điều phối, giao việc, tài liệu của team, trợ lý tự lên tiếng và nghiệm thu kết quả.
+- **Sao lưu đám mây bấm nút.** Sao lưu mã hoá lên Google Drive, tệp khoá khôi phục, lịch sao lưu tự động có chạy bù, khôi phục ngay từ trang thiết lập lần đầu; đồng bộ bộ não lên kho GitHub riêng.
+- **Chuông thông báo Đợt 2.** Bộ lọc 13 nhóm tin, tin đã lọc, tóm tắt 11:30 và 17:30, báo khi câu trả lời chat dài xong.
+- **Thẻ ChatGPT chạy qua Codex.** Dùng được công cụ của Eve, ghi nhớ dự án, nói thêm khi đang trả lời.
+- **Ảnh trong chat và Tạo ảnh.** Gửi kèm ảnh cho mọi Model đọc được ảnh (ảnh được làm sạch, bỏ thông tin vị trí); tạo ảnh bằng tài khoản ChatGPT.
+- **Giọng nói.** Micro trong ô chat (chuyển giọng nói thành chữ) và đọc to câu trả lời; micro cần HTTPS.
+- **Tự học mức 2 và Cải tiến có kiểm chứng.** Bộ nhớ có mục lục, ghi nhớ trong chat, wiki học, Curator, học từ lỗi, cải tiến kỹ năng có bộ ca kiểm tra.
+- **Tệp tin, Việc định kỳ, Auto và Cộng hưởng.** Trang Tệp tin, Task và Dataview trong ghi chú, việc lặp có Sự cố, trợ lý tự thức theo nhịp, mục tiêu theo đuổi đến khi đạt.
+- **Zalo cá nhân đầy đủ.** Đọc mọi loại tin, lịch sử, tìm kiếm, nhãn, gửi tệp; mỗi lần gửi vẫn chờ chủ xác nhận.
+- **Cài đặt và tài khoản.** Bộ cài một lệnh, trang Cập nhật theo mẫu, tạo tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, hộp Chào mừng.
+
+### Sửa lỗi (rà soát trước phát hành, 09/12)
+
+- **Trang Sao lưu không còn hứa một lần chạy khi chưa có lịch.** Khi Lịch sao lưu tự động đang tắt và máy chủ chưa từng sao lưu bằng `eve-backup.timer` trong 7 ngày qua, ô "Lần chạy tiếp theo" ghi **Chưa bật** kèm cách bật, và cảnh báo 26 giờ chỉ nhắc bấm Sao lưu ngay hoặc bật lịch, không còn nhắc `eve-backup.timer` hay `systemctl`. API `GET /api/backup` thêm trường `timer_seen`.
+
+### Phụ thuộc (09/12)
+
+- Công cụ build của web: `cross-spawn` 7.1.2 và `minimatch` 11.0.12 (đóng 4 cảnh báo Dependabot; chỉ dùng lúc phát triển, không nằm trong ảnh Docker).
+
+### v0.0.3 Sao lưu đám mây: ẩn đích chưa có ứng dụng (09/12)
+
+- Trang **Sao lưu**: một đám mây mà máy chủ chưa có ứng dụng (client ID) thì **không hiện dòng** nữa (hiện nay là OneDrive); khi máy chủ có ứng dụng, dòng tự hiện lại. Đám mây đã kết nối vẫn hiện để có thể ngắt kết nối. Chỉ đổi phần hiển thị, toàn bộ mã OneDrive giữ nguyên.
+- Trang **Khôi phục từ bản sao lưu** lúc thiết lập lần đầu cũng chỉ cho chọn đám mây máy chủ có ứng dụng (`GET /api/auth/setup` thêm trường `clouds`; máy chủ cũ không gửi trường này thì trang hiện đủ như trước).
+
+### v0.0.3 Đợt 5, phần 5H: Cải tiến có kiểm chứng (07/12)
+
+- **Kho phiên bản và bộ ca** (M0-M1, như mẫu): trên trang Kỹ năng, nút **Cải tiến có kiểm chứng** lưu bản gốc bất biến của kỹ năng, rồi viết ca kiểm tra chấm bằng mã (có chứa, không chứa, biểu thức, bằng đúng, khoá JSON, số ký tự, chủ tự xác nhận); như mẫu, chủ chọn loại ca (ca luyện, ca niêm phong, ca giữ nguyên) và khoá nguồn cho từng ca (bảng giữ/bỏ 5H, I7). Tệp được nhận diện theo inode như mẫu: lưu kỹ năng là tệp mới, theo dõi lại từ đầu (I5).
+- **Thử nghiệm** (M2): tối đa 2 bản sửa (tự viết hoặc **Eve viết giúp**), vùng cho sửa theo byte UTF-8. Như mẫu trên máy chủ, không có trình chạy thử (không nút So sánh, bảng giữ/bỏ 5H I1): áp dụng là "thử thủ công, chưa chứng minh tốt hơn".
+- **Áp dụng cho một Cộng sự** (M2E-M3): duyệt đúng thay đổi, áp dụng cho một Cộng sự (tệp kỹ năng không đổi), tuỳ chọn theo tỉ lệ cuộc trò chuyện, chấm Đạt/Không đạt, 2 lần không đạt là tạm dừng, đủ 7 ngày và 10 lần chấm mới dùng cho tất cả; Hoàn tác bất cứ lúc nào.
+- **Mô tả kỹ năng** (M4): thử mô tả mới bằng bộ chọn kỹ năng của Eve, chỉ dùng ở cuộc trò chuyện chính.
+- **Quy trình đã duyệt của Cộng sự** (M5-M6): đoạn quy trình thêm vào lời dặn ở nơi chọn (trò chuyện riêng, Team, Quy trình nhiều bước), gói kỹ năng + quy trình tất cả hoặc không gì, đề xuất cho Cộng sự khác.
+- **Team > Phép thử** (M7): chụp cấu hình Team trước và sau một thay đổi, ghi kết quả.
+- **Tự học > Cải tiến** (M8): bật/tắt, những gì đang áp dụng, **Tạm dừng tất cả**, nên cải tiến gì trước, xuất/nhập gói quy trình.
+- Tự chạy thử và tự kích hoạt luôn tắt như mẫu. Tệp phiên bản ở thư mục chung `<data>/improvement/` như mẫu (mỗi Brain một thư mục con, khoá chính, có trong bản sao lưu ở `core/improvement/`, `eve keys rotate` xoay); mỗi loại con trỏ một bảng như mẫu; bản xuất bộ não không mang dữ liệu Cải tiến.
+- ADR 0026. ISMS: tài sản TS85; rủi ro R176-R179.
+
+### v0.0.3 Đợt 5, phần 5G: Tự học mức 2 (07/12)
+
+- **Wiki học như mẫu** (bảng giữ/bỏ 5F, F5; H12): Eve gộp điều mới vào trang có sẵn (tên trùng hoặc gần trùng), ghi nguồn `[[conversations/<ngày>]]` (bảng giữ/bỏ 5G, G1), điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới vào `wiki/index.md` (mục **Tự học**), mỗi lần ghi thêm một dòng `wiki/log.md`. Cả mẻ là một commit, Hoàn tác được.
+- **Hướng dẫn cho Eve khi học** (H9): Tự học > **Hoạt động**, tối đa 12 dòng Eve đọc trước mỗi lần học.
+- **Curator** (H13), mặc định tắt: bật thì mỗi 24 giờ sắp lại mục lục bộ nhớ và soát wiki (trang trùng, trang lẻ, liên kết hỏng, mâu thuẫn còn mở), đưa tối đa 8 gợi ý vào Hoạt động và chuông; không tự sửa gì. Nút **Chạy ngay**.
+- **Kỹ năng, Cộng sự, Quy trình, Việc** học từ trò chuyện (H5, H20): mỗi loại có công tắc riêng, mặc định tắt. Bật thì Kỹ năng, Cộng sự, Quy trình thành đề xuất chạy thử rồi **Chờ duyệt**; Việc thành thẻ **Chưa làm** và chờ ở nút **Phê duyệt**: Duyệt là Eve làm ngay, Từ chối là xoá thẻ (G2; tối đa 3 mỗi mẻ). Nút **Học thêm** cũng học các loại này như mẫu (G7). Không ghi đè, không đụng kỹ năng hệ thống, kỹ năng đã tắt hay tệp có `learn_lock: true`; Cộng sự chỉ được thêm luật.
+- **Bài học trong Team** (H6): bài học Cộng sự rút ra khi làm việc trong team chỉ dùng trong đúng team đó. Cộng sự góp ý cho tin của đồng đội (`peer_feedback`, tối đa 3 mỗi lượt); người nhận đọc góp ý một lần ở lượt sau, như lời tham khảo, không phải yêu cầu của chủ.
+- **Nhật ký hội thoại theo ngày** (G1, như mẫu): mỗi lượt chat ghi thêm vào `memory/conversations/<ngày>.md` (che bí mật, tin dài bị cắt giữa), không vào git, không lên GitHub, có trong bản sao lưu.
+- Theo bảng giữ/bỏ 5G (cả 7 điểm như mẫu): bài học Team ghi cả từ lượt đã đọc nguồn ngoài (G3); góp ý của đồng đội không đóng khung, không mang dấu nguồn ngoài (G4); Học từ lỗi chấm mọi chat trên Model nền, bản chép tự hết hạn (G5); không giới hạn số đề xuất mỗi mẻ và tệp phụ của Wiki (G6).
+- **Tab Bài học** (K5) ở trang Tự học: mọi bài học đang dùng của các Cộng sự (chat riêng, Team, với khách), nguồn, nút **Thu hồi**.
+- **Cải tiến kỹ năng** (H7): Kỹ năng > nút **Cải tiến** trên kỹ năng của bộ não. Dán 13-40 ví dụ có đáp án (`skills/<slug>/examples.json`); Eve thử viết bản tốt hơn, chấm bằng mã trên ví dụ niêm phong; chỉ kết quả **Tốt hơn** mới có **Áp dụng** (một commit, **Hoàn tác** được).
+- **Học từ lỗi** (H8, lựa chọn 1), mặc định tắt: Model nền chấm lượt có dùng Kỹ năng, Cộng sự hay Quy trình (tối đa 40 lần mỗi ngày); đủ 3 lỗi thì Eve chạy thử bản sửa trên ca kiểm thử kín (tối đa 1 lần mỗi ngày), bản tốt hơn vào **Chờ duyệt**, không tự áp dụng.
+- API mới: `GET /api/learning/curator`, `POST /api/learning/curator/run`, `GET /api/learning/lessons`, `GET /api/learning/skill-runs/{slug}`, `PUT /api/learning/skill-runs/{slug}/examples`, `POST /api/learning/skill-runs/{slug}`, `POST /api/learning/skill-runs/run/{id}/{cancel|apply|undo}`, `GET /api/learning/auto`; `PATCH /api/learning/settings` nhận thêm `guidance`, `curator_on`, `auto_fix`. Migration Brain `0033_learning_l2`.
+- ADR 0025. ISMS: tài sản TS84; rủi ro R171-R175.
+
+### v0.0.3 Đợt 5, phần 5D: Ảnh trong chat và Tạo ảnh (07/12)
+
+- **Gửi kèm ảnh** (bảng Đợt 5, G3): "+" > **Đính kèm file**, `Ctrl` + `U`, kéo thả hoặc dán ảnh vào ô nhắn; JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi, có ảnh xem trước. Mọi Model đọc được ảnh nhận ảnh (ChatGPT qua Codex, Claude API, Claude Code, Gemini, OpenAI và máy chủ tương thích, Ollama); Model không xem được ảnh nói rõ điều đó. Ảnh chỉ đi kèm câu hỏi hiện tại.
+- **Làm sạch ảnh** (K1): ảnh được đọc và ghi lại bằng Pillow 13 ngay trong máy chủ như mẫu (bảng giữ/bỏ 5D, D4), bỏ EXIF (vị trí, máy chụp), xoay đúng chiều, cạnh dài tối đa 1.568 điểm ảnh, tối đa 4,5 MB; chặn bom giải nén.
+- **Mắt mượn** (D2, như mẫu): Model không xem được ảnh nhận mô tả ảnh do thẻ khác đã kết nối viết (thẻ CHÍNH, rồi ChatGPT, rồi Claude Code); không thẻ nào xem được thì Model nói rõ là không xem được.
+- Ảnh người dùng gửi không đánh dấu cuộc trò chuyện "đã đọc nguồn ngoài" (D3, như mẫu); tệp đính kèm vẫn đánh dấu.
+- **Lưu ảnh trong bộ não** (G4): `attachments/YYYY-MM/`, ngoài git, có trong bản sao lưu, lên GitHub chỉ khi bật đồng bộ ảnh. Xoá cuộc trò chuyện hoặc sửa câu hỏi thì ảnh của các tin bị bỏ cũng bị xoá. Ảnh hiện trong tin nhắn, bấm để mở cỡ đầy đủ. **Dọn ảnh cũ** như mẫu (D1): ảnh quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá (không dọn khi bật đồng bộ ảnh lên GitHub); tin có ảnh đã dọn hiện "Ảnh cũ đã được dọn khỏi bộ não".
+- **Tạo ảnh** (G5) bằng tài khoản ChatGPT đã đăng nhập: công cụ `eve_generate_image` (mức An toàn, chạy cả trong việc lặp và Team như mẫu (D6), ảnh mẫu là ảnh của cuộc trò chuyện) và nút **Tạo ảnh** trong menu "+" (mô tả, khung Vuông/Ngang/Dọc, chất lượng, tối đa 4 ảnh mẫu). Gói Free có thể bị từ chối: Eve hiện lý do.
+- **Cài đặt > Tạo ảnh**: số ảnh mỗi ngày cho mỗi bộ não (mặc định 30, 0 là tắt, K2), chất lượng mặc định. Nhật ký `image.generate` không ghi mô tả ảnh (K3).
+- API mới: `GET /api/chat/conversations/{id}/images/{image}`, `GET|PUT /api/images/settings`, `POST /api/images/generate`; sự kiện chat `image`. Biến mới: `EVE_IMAGE_MODEL`, `EVE_MEDIA_MAX_AGE_DAYS`, `EVE_MEDIA_MAX_MB`.
+- Phụ thuộc mới: Pillow 13 (MIT-CMU). ADR 0024. ISMS: tài sản TS83; rủi ro R167-R170.
+
+### v0.0.3 Đợt 4, phần 4E: Nghiệm thu việc của Team (07/12)
+
+- **Nghiệm thu** (bảng Đợt 4 F1, S1-S3, như team acceptance của mẫu): tab **Việc** > mở việc > **Nghiệm thu** để đặt tiêu chí: **Có file**, **File có nội dung** (số ký tự, cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt**, **Trưởng nhóm tự xác nhận**; tối đa 12 tiêu chí, 0–5 vòng sửa (mặc định 2). Chỉ chủ đặt được, trợ lý không có lệnh nào đặt tiêu chí.
+- Việc có tiêu chí: team gửi kết quả thì Eve kiểm sản phẩm trong nền (**Đang kiểm sản phẩm**). Đạt thì xong; chưa đạt thì team nhận bước sửa với đúng các dòng chưa đạt rồi kiểm lại; hết vòng sửa thì dừng ở **Chưa đạt nghiệm thu** (đặt lại tiêu chí để kiểm lại sản phẩm đó, hoặc **Thử lại**); có điều chưa rõ hoặc cần chủ xác nhận thì **Chờ nghiệm thu** với thẻ **Đạt** / **Chưa đạt** trong chat và chuông báo.
+- Lệnh kiểm tra chạy trong hộp cát `eve-sandbox` không mạng, trên bản sao (thư mục làm việc của team, file của tiêu chí, file lệnh nhắc tới), giữ mã thoát và 4.000 ký tự cuối đầu ra. Quyết định của chủ gắn với lần sửa yêu cầu, lần kiểm và SHA-256 của sản phẩm đã kiểm, mỗi khoá chỉ quyết một lần; mục Nghiệm thu báo file đổi sau khi đã nghiệm thu.
+- Bảng giữ/bỏ 7: E1 giữ (khoá bộ kiểm lúc lưu tiêu chí). E2 như mẫu: chưa đạt thì người đã nộp kết quả nhận lại đúng bước đó (thường là Tổng hợp). E3 như mẫu: không còn bỏ tệp bí mật khỏi lần kiểm và hộp cát. E4 như mẫu: **Cài đặt Team** > **Chất lượng và nghiệm thu** (Nghiệm thu mặc định, cách áp dụng giới hạn lượt cũ, mức tham khảo USD chỉ để theo dõi, mẫu nghiệm thu có phiên bản, mức dùng Model của team và của việc). E5 như mẫu: nghiệm thu đạt, chưa đạt cuối cùng và chủ bấm Đạt ghi tín hiệu vào nhịp của trợ lý.
+- API mới: `GET|PUT /api/teams/{id}/jobs/{job}/acceptance`, `POST /api/teams/{id}/jobs/{job}/acceptance/decide`, `GET /api/teams/{id}/quality`, `PUT /api/teams/{id}/quality-policy`, `PUT /api/teams/{id}/acceptance-template`, `GET /api/teams/{id}/jobs/{job}/usage`. Migration `0032_team_acceptance`.
+- ISMS: tài sản TS77; rủi ro R144, R145, R146.
+
+### v0.0.3 Đợt 5, phần 5F: Bộ nhớ có mục lục, ghi nhớ trong chat và vòng tự học (07/12)
+
+- **Mục lục bộ nhớ** `memory/MEMORY.md` (ADR 0023): Eve tự dựng sau mỗi lần ghi, gom theo loại, dài quá `EVE_MEMORY_INDEX_MAX` thì rút gọn và tách sang `memory/muc-luc-*.md`. Model có công cụ chỉ nhận mục lục và tự đọc ghi nhớ cần dùng; Model không có công cụ nhận mục lục và 8 ghi nhớ khớp nhất.
+- **Loại ghi nhớ mới** như mẫu: Về người dùng, Sở thích, Công việc, Quyết định, Nơi tra cứu (Chỉ dẫn vẫn chờ duyệt). Sở thích và Quyết định có "Vì sao" và "Áp dụng". Ghi nhớ Eve đã học được chuyển một lần sang loại mới (một commit, có Hoàn tác); tệp người dùng tự viết không bị sửa.
+- **Ghi nhớ trong chat** (công cụ `eve_memory`): dặn "nhớ giúp", "sửa lại", "quên điều đó đi" là Eve làm ngay, kèm nút Hoàn tác dưới câu trả lời. Câu trả lời nói đã ghi nhớ mà không ghi thì có dòng cảnh báo. Việc nền chỉ đọc được; team và chatbot không dùng.
+- **Hồ sơ người dùng** (Cài đặt > Tài khoản): một tệp `user_profile.md` trong thư mục dữ liệu như mẫu (mỗi bản cài là của một người, dữ liệu độc lập), tối đa 4.000 ký tự, Eve đọc trong mọi cuộc trò chuyện và sửa được khi được dặn. Tệp có trong bản sao lưu (`core/user_profile.md`).
+- **Sửa trợ lý, kỹ năng, quy trình bằng lời** (công cụ `eve_improve`): mỗi lần sửa có mã `#N`, Hoàn tác được; sửa được mọi tệp chữ trong các khu vực cho phép; lượt không phải của chủ (trừ việc lặp chủ đã đặt) chỉ tạo đề xuất chờ duyệt. **Báo lỗi**: Eve soạn link GitHub Issue điền sẵn (kho `EVE_REPORT_REPO`), người dùng tự bấm gửi.
+- **Vòng tự học** (Tự học > Hoạt động): chế độ **Tự ghi**, **Đề xuất**, **Chạy thử**; công tắc Ghi nhớ và Wiki (Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau); bỏ qua lời chào và "ok"; ngưỡng số tin tự chỉnh 1-4 (báo khi đổi); mẻ tối đa 48.000 ký tự, mỗi tin cắt 3.000 ký tự và che bí mật; hai mẻ cách nhau ít nhất 90 giây; chờ khi Model học đang nghỉ; nút **Dừng**, **Hoàn tác lần học gần nhất**; chỉ số, nhật ký theo ngày và danh sách commit.
+- **Nguồn học mới**: chat trong dự án (điều về dự án vào ghi nhớ của dự án; chế độ Đề xuất tạo đề xuất loại "Ghi nhớ dự án"), kết quả việc lặp (ghi thẳng như mẫu), trang Wiki mới trong `wiki/`. Chat từ kênh và chatbot được học như chat thường (như mẫu). Sau khi người dùng nói Eve "học sai", mẻ kế tiếp dùng Model chính của thẻ.
+- Mặc định mới: chờ 15 phút im lặng (`EVE_LEARNING_IDLE_MINUTES`), từ 1 tin (`EVE_LEARNING_MIN_USER_MESSAGES`), mẻ 48.000 ký tự (`EVE_LEARNING_TRANSCRIPT_CHARS`). Biến mới: `EVE_LEARNING_MESSAGE_CHARS`, `EVE_LEARNING_MIN_INTERVAL_SECONDS`, `EVE_MEMORY_INDEX_MAX`, `EVE_REPORT_REPO`.
+- Migration Brain `0031_learning_modes`. ISMS: tài sản TS82; rủi ro R162-R166.
+- Bảng giữ/bỏ 5C, C3 (như mẫu): khi thẻ Model lỗi lúc chưa có chữ nào tới người dùng, Eve chuyển sang thẻ kế tiếp kể cả khi thẻ đó đã tự chạy công cụ (Codex, Claude Code).
+
+### v0.0.3 Đợt 4, phần 4D: Trợ lý tự lên tiếng, emoji và Mục tiêu phòng ban (07/12)
+
+- **Tự lên tiếng** (bảng Đợt 4 M1, như bộ xét của mẫu): tin chủ nhắn không gọi `@` ai thì ngoài người trả lời chính, Eve dùng Model nền xét các trợ lý còn lại theo dấu hiệu (được gọi tên, việc đang mở, từ khoá vai trò, câu hỏi cho cả team, vừa góp lời) và độ hăng hái: tối đa 1 người tự lên tiếng mỗi tin (nhãn **tự lên tiếng**), có thể "chờ thêm" rồi xét lại (tối đa 30 phút, sau đó hỏi lại cho rõ hoặc thôi); xét cả tin trợ lý trả lời nhau (sâu 2 tầng). Giới hạn mới trong **Cài đặt Team**: lượt xét mỗi ngày (40), số trợ lý tự lên tiếng mỗi tin (1), số emoji mỗi tin (2), **Khi Auto của trợ lý tắt** (vẫn xét bằng Model / chỉ xét bằng mã, như mẫu). Đặt hai số về 0 thì vẫn xét như mẫu, chỉ không ai nói hay thả emoji.
+- **Emoji của trợ lý** (M1): trợ lý thả 👍 ❤️ 😂 😮 😢 😡 dưới tin, do bộ xét chọn hoặc tự thả trong lượt trả lời và khi làm việc; trợ lý cũng hỏi được đồng đội (`ask_peer`). Emoji của chủ để bản sau (F5).
+- **Tab Lên tiếng**: độ hăng hái từng trợ lý (Ít nói, Vừa, Hăng hái), quyết định gần đây với lý do và điểm, nút **Lẽ ra nên nói** / **Lẽ ra nên im**; đánh giá đổi ngưỡng khi Auto của trợ lý bật (như mẫu), không thì chỉ lưu. Hỏi "sao @Tên không trả lời?" thì tin có link tới quyết định đó.
+- **Mục tiêu phòng ban** (bảng Đợt 4 M2, như mandate của mẫu, mặc định tắt): tab **Mục tiêu** đặt mục tiêu, nguồn theo dõi (`folder:`, `kanban`, `mcp:`, `test:` chạy trong hộp cát), cách đo, phạm vi, chu kỳ, giới hạn mỗi ngày và mức tự quyết cho từng loại cơ hội (tự mở việc, mở việc chờ duyệt, chỉ đề xuất, chỉ theo dõi). Thẻ **Cơ hội** trong chat với **Tạo việc** / **Bỏ qua**; các phiên bản; **Bật**, **Tạm dừng**, **Tắt**, **Thu hồi**.
+- API mới: `GET /api/teams/{id}/judge`, `PUT /api/teams/{id}/judge/members/{slug}`, `POST /api/teams/{id}/judge/decisions/{id}/label`, `GET /api/teams/{id}/reactions`, `GET|PUT /api/teams/{id}/mandate`, `POST /api/teams/{id}/mandate/status`, `POST /api/teams/{id}/mandate/revoke`, `POST /api/teams/{id}/opportunities/{id}`. Migration `0030_team_judge`.
+- ISMS: tài sản TS75, TS76; rủi ro R142, R143.
+
+### v0.0.3 Đợt 5, phần 5E: Giọng nói (07/12)
+
+- **Micro trong ô chat**: bấm để nói (tối đa 5 phút), bấm lần nữa để chuyển thành chữ. Chữ vào ô chat để đọc và sửa trước khi gửi. Eve dùng tài khoản đã kết nối ở Models AI theo thứ tự ChatGPT (đăng nhập) → OpenAI → Groq → Gemini (ADR 0022). Micro chỉ chạy trên trang HTTPS (hoặc localhost).
+- **Đọc to** dưới mỗi câu trả lời (bấm lần nữa để dừng), và tuỳ chọn **Tự đọc câu trả lời mới**.
+- **Cài đặt > Giọng nói**: bật/tắt từng dịch vụ nói thành chữ, ngôn ngữ, **Sửa câu sau khi nghe** (Model chạy nền thêm dấu câu, tắt mặc định), giọng đọc (**giọng trình duyệt** mặc định, **FPT.AI** với khoá riêng, **Piper** chạy ngay trong máy chủ), giọng và tốc độ, **Nghe thử**.
+- Bản ghi âm chỉ nằm trong bộ nhớ của một yêu cầu, không ghi đĩa, bỏ ngay khi có chữ. Nhật ký chỉ ghi dịch vụ đã dùng và số ký tự, không ghi nội dung.
+- Image máy chủ có thêm **Piper** (`piper-tts` 1.9.0, GPL-3.0, chạy như chương trình riêng) và giọng tiếng Việt `vi_VN-vais1000-medium` (dữ liệu VAIS-1000, CC BY 4.0), ghim SHA-256, khoảng 250 MB. Không dùng Edge TTS hay OpenAI TTS.
+- nginx: `Permissions-Policy` cho phép micro trên chính trang Eve (`microphone=(self)`), CSP thêm `media-src 'self' blob:`; đường `/api/voice/transcribe` nhận tối đa 26 MB.
+- Biến mới: `EVE_VOICE_PER_MINUTE`, `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR`.
+- ISMS: tài sản TS81; rủi ro R158-R161.
+
+### v0.0.3 Đợt 5, phần 5C: thẻ ChatGPT chạy qua Codex, dùng được công cụ (07/12)
+
+- **Thẻ ChatGPT** (đăng nhập gói ChatGPT) nay chạy qua chương trình **Codex** chính thức của OpenAI (như mẫu, ADR 0021): dùng được công cụ của Eve, ghi nhớ dự án, Cộng sự, Team, Việc lặp, Quy trình. Codex chỉ làm "bộ não": không chạy lệnh, không sửa tệp, không tìm web riêng; mọi công cụ đi qua MCP Hub của Eve với cùng mức quyền và cùng hộp hỏi **Toàn quyền**.
+- **Nói thêm khi đang trả lời**: khi ChatGPT đang viết, gõ thêm rồi bấm nút gửi (**Gửi thêm vào câu trả lời đang chạy**) hoặc `Enter` thì câu đó đi thẳng vào câu trả lời đang chạy (tin hiện dòng "Nói thêm khi đang trả lời"). Không đưa vào kịp thì Eve gửi thành câu hỏi kế tiếp.
+- **Ghi nhớ dự án luôn có** trong chat dự án (bảng Đợt 5, G2): Eve ghi nhớ khi được dặn "hãy nhớ…" ở mọi mức dùng công cụ, kể cả Tắt công cụ và khi máy chủ tắt công cụ chat; chat đã đọc dữ liệu bên ngoài thì vẫn hỏi trước.
+- **Chatbot** dùng ChatGPT gọi công cụ kiểu hàm (không qua Codex). Codex không chạy được thì thẻ ChatGPT vẫn trả lời bằng chữ như trước.
+- Tiến trình Codex được **giữ sẵn** 5 phút sau mỗi câu (câu sau trả lời nhanh hơn), trong giới hạn RAM. Đường WebSocket hỏng thì tự dùng HTTPS 3 ngày; ô chat hiện "Đang kết nối lại".
+- Eve vẫn là bên duy nhất làm mới đăng nhập ChatGPT (Codex không bao giờ nhận refresh token). Xoá tài khoản hoặc Ngắt kết nối thẻ ChatGPT xoá luôn thư mục Codex của tài khoản.
+- Image máy chủ có thêm chương trình `codex` 0.174.0 (Apache-2.0, khoảng 290 MB), tải lúc dựng image và kiểm SHA-256; giấy phép ở `licenses/` và trong image. Biến mới: `EVE_CODEX_MODE`, `EVE_CODEX_TRANSPORT`, `EVE_CODEX_IDLE_SECONDS`, `EVE_CODEX_POOL_MB`, `EVE_CODEX_BIN`.
+- Phụ thuộc mới: `h11` (MIT) cho cổng MCP nội bộ của từng câu trả lời (chỉ `127.0.0.1`).
+- ISMS: tài sản TS80; rủi ro R153-R157.
+
+### v0.0.3 Đợt 5, phần 5B: tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, Chào mừng (07/12)
+
+- **Trình cài** hỏi cài để tự dùng hay cho người khác. Tự dùng: hỏi tên đăng nhập (mặc định `admin`) và mật khẩu; bấm Enter (hoặc `--tu-dong`) thì Eve tự tạo mật khẩu 20 ký tự và in ra **một lần** (không ghi nhật ký, không vào `.env`). Cho người khác (`--cho-nguoi-khac`): in mã thiết lập dùng một lần như trước.
+- **Xác thực 2 lớp không còn bắt buộc** (ADR 0020). Tài khoản chưa bật chỉ cần tên và mật khẩu; tài khoản đã bật thì trang đăng nhập hỏi thêm mã 6 số (hoặc mã khôi phục) sau khi mật khẩu đúng.
+- **Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp**: **Bật** (mật khẩu, quét mã QR, nhập một mã, nhận 10 **mã khôi phục** hiện một lần), **Tắt** (mật khẩu và mã hiện tại hoặc mã khôi phục), **Tạo bộ mã khôi phục mới**. Mọi thay đổi và mỗi lần đăng nhập bằng mã khôi phục đều báo lên chuông.
+- Khi chưa bật 2 lớp, các bước nhạy cảm (xoá dự án, Toàn quyền, quay lại bản cũ, đặt PIN, đăng xuất thiết bị mới hơn...) hỏi **mật khẩu hoặc PIN** thay cho mã 6 số.
+- Trang **Thiết lập lần đầu**: ô "Bật xác thực 2 lớp ngay" (mặc định không tích).
+- Sau lần đăng nhập đầu: hộp **Chào mừng** (tên hiển thị, Model chính, múi giờ; Bỏ qua được). Sau đó dải nhắc **Nên bật xác thực 2 lớp** (Để sau = 30 ngày) và nhắc đổi mật khẩu do trình cài tạo.
+- Dòng lệnh: `eve owner create --password-stdin [--2fa] [--generated]`, `eve owner exists`, `eve owner reset-totp <tên> --off` (tắt 2 lớp khi mất cả điện thoại và mã khôi phục).
+- CSDL lõi: migration `c0008_two_factor`. Sổ rủi ro R150-R152.
+
+### v0.0.3 Đợt 5, phần 5A: sửa lỗi "Nguồn" trong chat dự án (07/12)
+
+- Sửa: câu trả lời lấy từ ghi nhớ của dự án vẫn ghi "Nguồn" là một tệp PDF. Danh sách dưới câu trả lời là mọi tài liệu đã đưa cho Eve, nên nay ghi đúng là **"Tài liệu đã đưa cho Eve tham khảo"**.
+- Lời nhắc tách riêng **Ghi nhớ của dự án** (khối rào riêng, ghi rõ không phải tài liệu) và từng tài liệu (đúng tên tệp). Khi được hỏi thông tin lấy từ đâu, Eve nói đúng tên tài liệu, hoặc nói rõ là từ ghi nhớ của dự án, hoặc từ hiểu biết chung; không đoán tên tài liệu.
+- Ghi nhớ của dự án trong lời nhắc nay cũng qua bộ rào dữ liệu (NFKC, đổi `<` `>`) như tài liệu.
+
+### v0.0.3 Đợt 4, phần 4C: Tài liệu của team, kỹ năng "/" và việc trợ lý tự mở (07/12)
+
+- **Tab Tài liệu** của mỗi team (bảng Đợt 4 F4, như khung thông tin team của mẫu): **Tải tệp lên** (lưu ở `team-files/<mã team>/` của Brain), tìm và **Gắn** tệp hay thư mục của Brain, **Gắn link**; **Thư mục làm việc** của team. Mọi lượt của team đọc các tài liệu (tệp chữ, `.pdf`, `.docx`, `.xlsx` đọc phần đầu, tối đa 6.000 ký tự mỗi tệp, 24.000 mỗi lượt), thấy cây thư mục làm việc (2 tầng), tên ảnh và địa chỉ link. Tối đa 50 tài liệu mỗi team; bỏ khỏi team không xoá tệp; xoá team xoá danh sách.
+- **Nguồn ngoài**: tệp tải lên, tệp lấy từ web, tin Zalo đã lưu, tệp trích chữ và link được đặt trong khung dữ liệu riêng, lượt đọc chúng được coi là "đã đọc nội dung ngoài" (cổng duyệt của team giữ hành động ra ngoài và lần ghi ở các chế độ duyệt thường).
+- **Nút đính kèm trong ô nhắn của team** (bảng 5 F3, như mẫu): gửi tối đa 10 tệp kèm một tin; tệp vào thư mục tải lên của team và vào tab Tài liệu. **Trong chat của team** (bảng 5 F4, như mẫu): tab Tài liệu tự liệt kê tệp trợ lý đã tạo hay nhắc tới và link đã gửi trong chat, chỉ để xem (không nạp vào lời nhắc của team). Theo bảng 5, giữ như Eve: tệp tải lên là nguồn ngoài (F1), lưu ở `team-files/` (F2), chữ PDF/Word/Excel lưu trong CSDL (F5), mô tả ảnh làm ở Đợt 5 (F6), tab Tài liệu (F7).
+- **Kỹ năng "/"** trong ô nhắn của team (F11): gõ `/` để chọn kỹ năng của Brain; `/ten-ky-nang` trong tin hay mô tả việc đưa hướng dẫn của kỹ năng vào lượt của trợ lý (tối đa 3 mỗi lượt).
+- **Việc trợ lý tự mở** (F7, như mẫu 0.452): nhắn nhờ làm việc trong chat, trợ lý đang trả lời mở một việc cho team (một việc mỗi tin của chủ, Điều phối và thành viên cùng trả lời một tin chỉ mở một lần). Mặc định 5 việc mỗi ngày (theo múi giờ của Brain), đổi ở **Cài đặt Team** > **Giới hạn** (0 = tắt); hết lượt thì Điều phối gửi **Đề xuất việc**.
+- **Sửa theo rà soát bảo mật độc lập 4C** (1 Cao, 1 Trung bình, 3 Thấp): tệp trong `team-files/` là nguồn ngoài với mọi công cụ đọc, tìm của Eve (cả chat chính); tài liệu nguồn ngoài, link, ảnh chỉ được liệt kê (chưa nạp chữ) vẫn đánh dấu lượt "đã đọc nội dung ngoài", thư mục làm việc trong vùng nguồn ngoài cũng vậy; tên tệp, thư mục, link không xuống dòng được trong lời nhắc (link có dấu cách, xuống dòng bị từ chối); `/kỹ năng` trong các bước của việc chỉ lấy từ lời của chủ (không từ mô tả việc trợ lý viết); team đã lưu trữ không đổi tài liệu, thư mục; ghi nhật ký cả bỏ tài liệu, đặt thư mục (kèm đường dẫn, link); cây thư mục chỉ xem tối đa 1.000 mục mỗi thư mục. Trợ lý tự mở việc ở mọi mức tự quyết, kể cả "Hỏi tôi trước", giữ như mẫu (đặt 0 ở **Việc trợ lý tự mở mỗi ngày** để tắt).
+- Migration `0029_team_docs` (bảng `team_docs`, cột `teams.folder`). ISMS: tài sản TS74, rủi ro R140-R141. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
+### v0.0.3 Đợt 4, phần 4B: Team dùng nút Phê duyệt, giao việc và quản lý team bằng lời (06/12)
+
+- **Thẻ duyệt của Team vào nút Phê duyệt** dùng chung của Đợt 3: mỗi lời gọi bị giữ là một mục riêng (đúng công cụ và tham số sẽ chạy), cùng kế hoạch, kết quả bước, câu hỏi của trợ lý. Quyết ở nút **Phê duyệt** hay tab **Chờ duyệt** của team đều đi qua một chỗ (so-và-đặt, khoá mỗi lần bấm), chạy đúng một lần; **Thu hồi** thẻ đã duyệt chưa chạy. Thẻ của Team không hết hạn (như mẫu, bảng 4 P7). Sửa yêu cầu, huỷ việc, lưu trữ, xoá team rút các mục còn chờ khỏi Phê duyệt. Quyết thẻ Team chỉ chủ Brain.
+- **Giao việc từ chat** (bảng Đợt 4 F2): trong chat chính, Telegram, Zalo cá nhân, "giao cho team … làm …" thành một việc của team như **Giao việc** (nhắm một người: "Giao cho @Tên"); gửi lại cùng yêu cầu không tạo việc thứ hai. Việc báo về đúng chat đã giao một lần cho mỗi trạng thái (xong kèm kết quả, chờ Phê duyệt, dừng, huỷ); việc giao từ kênh thì kênh chỉ nhận dòng trạng thái, kết quả xem ở trang Team (bảng 4 P2).
+- **Quản lý team bằng lời** (F3), công cụ `eve_team` (như `javis_team` của mẫu), dùng được cả từ Telegram, Zalo: xem team, trợ lý, tạo team (kèm tạo trợ lý mới), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục, hỏi việc tới đâu; bớt thành viên và xoá team (chỉ team đã lưu trữ) cần chủ đồng ý rõ. Trợ lý trong team và Chatbot không dùng được; việc hẹn giờ, lời nhắc chỉ xem và giao việc (bảng 4 P5).
+- **Sửa theo rà soát bảo mật độc lập 4B** (1 Cao, 3 Trung bình, 4 Thấp): việc hẹn giờ không tạo, sửa, xoá team được; kênh đọc trạng thái việc mà không đọc được nội dung; mỗi thẻ là một mục Phê duyệt riêng (không gộp thẻ của hai việc); quyết định bị lỡ do lỗi được áp lại, thẻ không vào được Phê duyệt vẫn báo chuông; báo cáo chạy riêng, mỗi lần gửi kênh tối đa 20 giây; mã yêu cầu gắn theo từng chat. Theo bảng 4, chủ chọn làm như mẫu ở bốn điểm còn lại (P1 kênh quản lý được team, P3 team "tự làm, không hỏi" chạy luôn cả việc giao từ kênh, P4 không giới hạn số việc giao bằng lời, P6 không giới hạn số thẻ mỗi bước): rủi ro R137 ghi nhận mức còn lại.
+- Migration `0028_team_queue` (`team_approvals.queue_id`, `team_jobs.origin`). ISMS: tài sản TS73, rủi ro R137-R139. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
+### v0.0.3 Đợt 3, phần 3C: Bộ phán xử nhóm (06/12)
+
+- **Tự đánh giá** trong nhóm nay đi qua **Bộ phán xử** như mẫu: nhận ra bot được gọi (tag, trả lời, tên khác do chủ đặt, tên tài khoản), lọc thô không tốn Model, Model nền cho điểm so với ngưỡng của từng nhóm (mặc định 0,60, tự chỉnh trong ±0,25), chờ 20 giây khi tự lên tiếng, không có tài liệu thì im, lỗi thì im.
+- **Học**: hỏi lại sau khi bot im, "đừng chen", cảm ơn, thả cảm xúc Zalo vào câu bot, Tiếp quản, Nhờ A.I. trả lời, nút **Đúng/Sai**; **chủ bot** dạy bài học và tên gọi ngay trong nhóm; giới hạn 3 nhãn/giờ mỗi người lạ, 50 ca/ngày mỗi bot.
+- **Hồ sơ vai** và 12 ca khởi đầu soạn từ Cộng sự (Model nền), soạn lại khi Cộng sự đổi; chủ sửa được.
+- **Tự soát hằng ngày** bằng Model chính: tối đa 3 thay đổi có bằng chứng, chuông báo, tự hoàn lại khi tệ hơn; **Hoàn lại** bằng tay.
+- Bảng **Bộ phán xử** ở thẻ Bot; lý do im ở Hội thoại; hai công cụ chat chỉ của chủ `eve_chatbot_judge`, `eve_chatbot_judge_tune` (bot khách không có).
+- Sửa: tin chủ nhắn tay trên Zalo có thể được ghi trước tin khách ở Hội thoại (nay ghi đúng thứ tự).
+- Cơ sở dữ liệu: migration `0027_chatbot_judge` (10 bảng, chữ thường như mẫu, bảng 3C C1). Xuất dữ liệu khách có thêm phần bộ phán xử.
+- **Bản sao "đã học"** trong bộ não (bảng 3C, C8, như mẫu): `memory/learned/bots/<bot>.json` (hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; theo bộ não lên GitHub) và `<bot>.private.json` (ca học từ chat của khách; không vào git, không lên GitHub). Chép bộ não sang máy khác hoặc khôi phục: bot cùng tên nhận lại những phần còn trống. Xoá khách, Quên hết, xoá bot cập nhật bản sao ngay.
+- Theo bảng 3C: chữ lưu thường, ca của chủ và nhật ký thay đổi giữ mãi (C1); không giới hạn lượt hỏi Model (C2); học như mẫu, đếm trong bộ nhớ, 50 ca/ngày mỗi bot (C3); tên gọi dạy trong nhóm nhận mọi tên (C5); thả cảm xúc chỉ dặn Model (C6).
+- Rà soát bảo mật độc lập 3C (0 Cao, 4 Trung bình, 5 Thấp, đã sửa hết): xoá dữ liệu khách xoá cả ca chủ/tự soát thêm từ tin của họ và chữ trong nhật ký thay đổi; dọn dữ liệu mỗi giờ; thay đổi sai khuôn của tự soát không làm hỏng cả lần; khối dữ liệu không giả được (NFKC, đổi `<` `>`), vai người nói do Eve đặt; tự soát đổi ngưỡng cần nhãn; nhóm bị chặn không học. (Giới hạn lượt hỏi Model, tên gọi ≥ 4 chữ cái và giới hạn thả cảm xúc đã bỏ theo bảng 3C.)
+- ISMS: tài sản TS72; rủi ro R134-R136.
+
+### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
+
+- Sửa: "Kết nối Claude" / đăng nhập Claude Code trên máy chủ đang mở nhiều tệp (trên 1024) kết thúc ngay, không có đường dẫn đăng nhập (theo dõi terminal bằng `poll` thay cho `select`).
+- **Hội thoại** (thẻ mặc định của trang Chatbot, số "Cần bạn" trên thẻ): mọi cuộc chat của các kênh, chia **Cần bạn**, **A.I. đang xử lý**, **Bạn đang xử lý**, **Chỉ ghi lại** (máy chủ tính, như mẫu); lọc theo tài khoản, thẻ, trạng thái, loại chat; tìm theo tên, số điện thoại, email, tin cuối. Ba chế độ mỗi chat: **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (nháp mã hoá; Gửi, Bỏ, Viết lại theo ý), **Tôi trả lời**. Gửi tay ở chat A.I. đang trả lời là **tiếp quản**. **Nhờ A.I. trả lời tin này**, **A.I. soạn theo ý này**. Câu chủ duyệt có thể cho bot học (`chatbot/<tên-bot>/da-xac-nhan.md`, 300 câu).
+- **Thông tin** mỗi chat: số điện thoại và email bot tự nhận ra, hồ sơ, ghi chú riêng của chủ (mã hoá), thẻ màu, tin đã ghim (tối đa 20), **Chỉ dặn cho khách này** (tối đa 10 câu, đưa vào lời dặn bot). Ghim, ẩn, chưa đọc, chặn (Zalo chặn luôn trên Zalo), rời nhóm Zalo, xoá, xuất JSON, xoá dữ liệu khách.
+- **Bàn với Cộng sự**: hỏi riêng Cộng sự về một khách, nhận tin gợi ý và bài học; lưu bài học cho mọi khách (phạm vi "customers" của Cộng sự) hoặc chỉ khách này.
+- **Kênh**: kênh chưa gắn bot vẫn ghi lại hội thoại (chỉ ghi lại); **Không cần bot**; số cuộc chat và số cần bạn. Xoá bot giữ hội thoại; xoá kênh xoá hội thoại của kênh.
+- **Thống kê**: hôm nay / 7 / 30 ngày, theo tài khoản; tin khách, câu A.I., câu chủ, thời gian chờ trung bình, so với kỳ trước, theo bot và theo kênh.
+- **Zalo**: câu trả lời trong nhóm gắn tên người vừa nhắn; chủ trả lời từ Hội thoại tới mọi người đã có trong lịch sử (không tính vào giới hạn của công cụ); bot tự nhận lời mời kết bạn khi bật (tắt mặc định, tối đa 10 mỗi giờ).
+- API `/api/chatbot-inbox/*` (chỉ chủ). Cơ sở dữ liệu: migration `0026_chatbot_inbox`.
+- ISMS: tài sản TS71; rủi ro R130-R133; TS69, R126 cập nhật.
+
+### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
+
+- **Nút Phê duyệt** cạnh chuông (câu Q3 ngày 05/12): hàng chờ dùng chung cho Chatbot (và các bước Team của Đợt 4). Mỗi mục hiện đúng thao tác và đối số sẽ chạy; **Duyệt** chạy đúng một lần, **Yêu cầu sửa** (cần ghi chú), **Từ chối** (lý do tuỳ chọn), **Thu hồi**; hết hạn sau 72 giờ; mục mới vào chuông nhóm "Câu hỏi". API `GET /api/approvals`, `GET /api/approvals/count`, `POST /api/approvals/{id}/decide`.
+- **Trang Chatbot** (thanh bên > Công việc & học tập > **Chatbot**, câu Q10): thẻ **Bot** và **Kênh** (Hội thoại, Thống kê ở 3B). Bot nói bằng giọng một Cộng sự, chỉ đọc tài liệu của Cộng sự đó và thư mục `chatbot/<tên-bot>/` (Eve tạo sẵn và thêm vào Tài liệu của Cộng sự, câu Q1); tài liệu trong `rieng-theo-nhom/<mã chat>/` chỉ cho đúng chat đó. Bốn mức quyền Chỉ đọc, Đọc tài liệu, Được ghi (lưu ghi chép cho chủ vào `ghi-chep/` của bot), Toàn quyền (mọi công cụ khác, kể cả tạo việc và lời nhắc, vào Phê duyệt; tối đa 20 việc chờ mỗi bot). Phạm vi trả lời, khi nào nói trong nhóm (gọi tên/tag/trả lời tin, mọi tin, tự đánh giá), giờ trực, nhường khi chủ tự nhắn tay, chờ khách gõ xong, nhãn Zalo bỏ qua, **Chờ cho phép**, **Bot bí**, **Thử**. Bot mới luôn tắt; nâng mức hoặc "mọi cuộc chat" cần xác nhận rủi ro.
+- **Hồ sơ khách** (câu Q6): tên, **Xưng hô**, ghi chú ngắn; Model nền viết lại khi khách im 15 phút; xưng hô chủ đặt không bị ghi đè. Tin nhắn, hồ sơ, câu Bot bí mã hoá; xuất và xoá theo từng khách (câu Q5). API `/api/chatbots`, `/api/chatbots-accounts`.
+- **Telegram cho Chatbot**: mỗi bot một luồng hỏi tin (long polling), `/id` trả mã nhóm, nhận biết tag, trả lời tin của bot, lệnh `/lệnh@tên_bot`; từ chối token trùng bot kênh của chủ.
+- **Zalo cá nhân cho Chatbot**: chạy theo tín hiệu tin mới của 3D; bỏ tin cũ phát lại, sticker, cảm xúc, thu hồi; người đã ghép đôi với Eve vẫn nói chuyện với Eve (câu Q7); tin chính tài khoản tự gõ thì bot nhường; tài khoản mới chỉ trả lời tin từ lúc thêm. Sidecar: tin, "đang soạn", cảm xúc của bot không tính vào giới hạn gửi theo giờ (câu Q4), vẫn giãn cách, chỉ tới chat đã nhắn trong 24 giờ (bảng 3A A3).
+- ISMS: tài sản TS69, TS70; rủi ro R125-R129.
+- Hướng dẫn: `docs/huong-dan/16-chatbot.md`.
+
+### v0.0.3 Đợt 4, phần 4A: Team (06/12)
+
+- **Team** (thanh bên > Công việc & học tập > **Team**, ngay sau Nhiệm vụ; bảng Đợt 4 U1): nhóm chat giữa người dùng (**Trưởng nhóm**) và các trợ lý của Cộng sự, một trợ lý làm **Điều phối** (R1). Không gọi `@` thì Điều phối trả lời; `@Tên` gọi đúng người, `@all` gọi cả team, tối đa 3 người mỗi tin; lượt trò chuyện chỉ chữ; tin trùng (bấm hai lần) chỉ lưu một lần; **Dừng trả lời**.
+- **Giao việc:** Điều phối lập kế hoạch và giao từng phần (`<!-- EVE_TEAM: {"op": "assign", ...} -->`), thành viên làm phần của mình với công cụ của Eve, nhờ đồng đội (`request_help`), xin ý kiến (`ask_approval`), Điều phối tổng hợp **Kết quả việc**. Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu**, **Huỷ việc**, **Thử lại**, **Cho thêm lượt**, xem từng bước. Chuông báo khi xong việc, khi việc dừng, khi Điều phối gọi `@Trưởng nhóm` hay đề xuất việc.
+- **Cài đặt Team** trong mỗi team (R2-R5, V1): 4 chế độ duyệt (**Chỉ hành động ra ngoài** mặc định, **Thêm duyệt kế hoạch**, **Duyệt mọi bước**, **Team tự làm, không hỏi** phải xác nhận); 3 mức của Điều phối (**Hỏi tôi trước** cho team mới, **Tự làm, báo tôi**, **Tự quản cả team** phải xác nhận); giới hạn lượt, bước, độ sâu nhờ nhau mặc định **Không giới hạn**; thành viên; **Quyết định đã ghim** (tối đa 20, mọi lượt đọc); lưu trữ, xoá (xác nhận).
+- **Cổng duyệt của team:** đọc, tìm, ghi ghi chú, tạo thẻ việc chạy tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu bị giữ trước khi chạy thành thẻ ở tab **Chờ duyệt** (**Duyệt**, **Yêu cầu sửa**, **Từ chối**), quyết một lần; Eve chạy đúng lời gọi đã duyệt một lần. Phần 4B chuyển các thẻ này sang nút **Phê duyệt** dùng chung của Đợt 3.
+- **Khởi động lại** (V4): lượt chưa gọi Model chạy lại, phần đang làm tự chạy tiếp (tối đa 2 lần), hành động ra ngoài đã chạy không lặp lại. **Model không dùng được công cụ** (V3): việc dừng và báo đổi Model trong Cộng sự. Mỗi Model tối đa 3 lượt cùng lúc (gói thuê bao) hoặc 6 (khoá API); tạo từ team thứ 5 trở lên thì trang báo nguy cơ quá tải (V2).
+- API mới `/api/teams*` (chỉ phiên của chủ, có CSRF), nhật ký kiểm toán `team.*`; migration `0023_teams`. Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự.
+- ADR 0018; ISMS: tài sản TS68, rủi ro R122-R124. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
+### v0.0.3 Đợt 3, phần 3D: Zalo cá nhân đầy đủ (06/12)
+
+- **Zalo cá nhân đầy đủ như javis-zalo** (câu Q11 ngày 05/12): sidecar giữ mọi loại tin (ảnh, tệp, tin thoại, video, sticker, liên kết, tin của chính tài khoản, tin trả lời kèm tin được trích, nhắc tên, cảm xúc, thu hồi, vào/rời nhóm, xin vào nhóm) trong lịch sử mã hoá 30 ngày; sau mỗi lần kết nối lấy lại tin trong lúc mất kết nối; nhật ký đồng bộ cho biết khoảng nào có thể thiếu tin (`sync` trong mọi kết quả đọc); báo Eve khi có tin mới (chỉ tín hiệu, không nội dung) cho Hộp thư Chatbot.
+- **15 công cụ Zalo** (thêm 11): `zalo_history`, `zalo_search`, `zalo_group_joins`, `zalo_labels`, `zalo_join_requests` (chỉ đọc); `zalo_mark_read`, `zalo_typing`, `zalo_media` (an toàn; media vào `zalo-media/` của bộ não, ngoài git, tự xoá sau 30 ngày, đọc luôn chữ PDF/Word/Excel); `zalo_send_file`, `zalo_react`, `zalo_review_join_requests` (toàn quyền, chủ xác nhận từng lần). `zalo_send` thêm trả lời trích tin và định dạng chữ; `zalo_threads` thêm nhóm và lọc theo loại.
+- Như mẫu (bảng giữ/bỏ 3D, D2): công cụ gửi tin, tệp, cảm xúc, "đang soạn" tới được mọi cuộc chat của tài khoản, không giới hạn số lần mỗi giờ; mỗi lần gửi vẫn chờ chủ xác nhận và sidecar vẫn giãn cách 3 giây, tối đa 60 tin mỗi giờ. Tải media chỉ từ máy chủ Zalo qua `https`, chặn địa chỉ nội bộ, tối đa 25 MB.
+- **Sửa theo rà soát bảo mật độc lập 3D** (0 Cao, 4 Trung bình, 4 Thấp, đã sửa hết): tệp tải từ Zalo không thành ghi chú tin cậy (thư mục `zalo-media/` bị loại khỏi ghi chú, đọc lại thì đánh dấu không tin cậy, `.md` lưu thành `.txt`); tải media dùng đúng cách phân giải tên trên Node 20+ và từ chối nếu có bất kỳ địa chỉ nội bộ nào, chỉ `zdn.vn`/`zadn.vn`, tối đa 60 giây; báo tin mới tối đa 5 giây một lần cho mọi tài khoản, lùi lại khi Eve bận; thân lớn chỉ đọc khi có tiêu đề ký hợp lệ, tối đa 2 cùng lúc; "đang soạn" tối đa 60 lần/giờ; `zalo_mark_read` hỏi khi chat không tin cậy; xoá tài khoản xoá luôn media; dừng nối lại lịch sử ngay khi đăng xuất.
+- ISMS: tài sản TS67; rủi ro R119-R121; R02 cập nhật.
+- Hướng dẫn: mục "Zalo cá nhân đầy đủ" trong `docs/channels/zalo-ca-nhan.md`.
+
+### v0.0.3 Đợt 2, phần 2F: hộp cát dùng chung, Kiểm tra bảo mật mã nguồn (06/12)
+
+- **Hộp cát `eve-sandbox`** (container mới, bảng 4 V5): chạy lệnh không tin cậy cho Eve, không có mạng, gốc chỉ đọc, mỗi lệnh một người dùng riêng trên bản sao tạm, giới hạn thời gian, bộ nhớ, CPU, dung lượng, số tiến trình; giữ mã thoát và 4.000 ký tự cuối của đầu ra. Dùng chung cho cả máy chủ (Team của Đợt 4 dùng lại). Biến `.env`: `EVE_SANDBOX_MEMORY`, `EVE_SANDBOX_CPUS`, `EVE_SANDBOX_DISK`, `EVE_SANDBOX_SLOTS`, `EVE_SANDBOX_MAX_TIMEOUT`, `EVE_SANDBOX_TIMEOUT_S`. Trình cập nhật theo dõi thêm container này. Trạng thái ở **Cài đặt > Công cụ**; API `GET /api/sandbox/status`.
+- **Tập lệnh của kỹ năng** (bảng 2A K4): nhập kỹ năng nay giữ tập lệnh (`.py`, `.js`, `.cjs`, `.mjs`, `.sh`) và tệp chữ (`.txt`, `.json`, `.yaml`, `.csv`, `.toml`); Eve chạy chúng chỉ trong hộp cát (công cụ `eve_sandbox_run`).
+- **Kỹ năng hệ thống Kiểm tra bảo mật mã nguồn** (`security-audit` của Cloudflare, MIT; bảng 3 G3): hai chế độ hướng dẫn và kiểm toán đầy đủ 6 giai đoạn. Tải mã lên dạng `.zip` từ nút **Mã cần kiểm tra** trên dòng kỹ năng (chỉ chủ; bảng 4 V4): thư mục làm việc ngoài bộ não, tự xoá sau 7 ngày, tối đa 5 bộ (`EVE_AUDIT_MAX_UPLOAD_MB`, mặc định 95); **Bắt đầu kiểm tra** mở chat với lời nhờ viết sẵn. Công cụ mới: `eve_audit_read` (đọc, tìm trong mã; tệp bí mật chỉ liệt kê tên), `eve_audit_report` (ghi báo cáo vào `exports/security-audit/<tên>/run-<N>/`, kiểm định dạng bằng tập lệnh Node của kỹ năng trong hộp cát), `eve_audit_delegate` (vai kiểm chứng chạy lượt mới, chỉ đọc mã và chạy hộp cát). API `GET/POST /api/audit/workspaces`, `DELETE /api/audit/workspaces/{id}`.
+- **Theo bảng giữ/bỏ 2F (chủ chọn 06/12):** tải bộ mã thứ 6 thì bộ cũ nhất tự bị xoá (A2); chọn **Model cho các vai phụ** của kiểm toán đầy đủ trong cửa sổ Mã cần kiểm tra, API `PUT /api/audit/settings` (A4); `eve_audit_read` tìm bằng biểu thức chính quy Python, chạy ở tiến trình con giới hạn 10 giây, dòng cắt ở 1.000 ký tự (A6). Các câu còn lại giữ như đề xuất.
+- CI: chạy thử ảnh hộp cát (không mạng, uid riêng, hết giờ) với BuildKit và trình build cũ.
+- ISMS: tài sản TS66; rủi ro R115-R118. THIRD_PARTY_NOTICES: mục 6 (security-audit, Cloudflare, MIT), ghi chú Node.js trong ảnh hộp cát.
+- Hướng dẫn: `docs/huong-dan/14-kiem-tra-bao-mat.md`, mục Lưu ý an toàn của `09-ky-nang.md`, mục 4.5 của `docs/ops/van-hanh.md`.
+
+### v0.0.3 Đợt 2, phần 2E (06/12)
+
+- **Đồ thị: nhãn Dự án** (chủ yêu cầu 06/12): dưới nhãn thư mục lớn nhất có một nhãn cho mỗi dự án đang hoạt động (màu của dự án, số ghi chú); bấm để rọi sáng các ghi chú gắn với dự án và ghi chú trong thư mục riêng của dự án. API `GET /api/projects/graph`.
+- **Chuông thông báo:** nút chỉ còn biểu tượng chuông và số tin chưa đọc, chuông to hơn 5% (chủ yêu cầu 06/12); bên trái chuông có chỗ sẵn cho nút **Phê duyệt** (Đợt 3 gắn vào).
+- **Bộ lọc thông báo** (theo mã nguồn mẫu): 13 nhóm tin, mỗi nhóm một mức **Tất cả**, **Đáng chú ý trở lên**, **Chỉ tin khẩn**, **Tắt**; tin dưới mức vào **Đã lọc** (kèm lý do), tin lặp lại chỉ báo lại sau vài giờ; **Thông báo này có cần không?** dưới mỗi tin để Eve chỉnh mức từng nhóm, **Thay đổi gần đây** có **Hoàn tác**; luật riêng **Không báo** / **Luôn báo** cho từng loại tin; thông báo đẩy tối đa 8 tin mỗi ngày, phần còn lại gom vào **Bản tin** 11:30 và 17:30; thống kê 7 ngày. Chủ chỉnh bộ lọc bằng lời trong chat (`eve_notify`). Tin khẩn Eve không bao giờ tự giấu. Công tắc "chuông" cũ theo từng loại được chuyển một lần sang mức nhóm.
+- **Chuông, phần mẫu có thêm** (bảng 2E, N1-N4): bấm một tin không có màn riêng thì tin được chép một lần (kèm nhóm, bộ não, giờ) vào chat **Eve Core** để hỏi tiếp ngay (`POST /api/inbox/{id}/ask-core`); việc nền báo khẩn hơn nửa số lần chạy gần đây bị hạ xuống "đáng chú ý"; **Eve trả lời xong** sau từ 3 phút (`EVE_LONG_TURN_NOTIFY_S`) thì vào chuông và lên điện thoại, công tắc **Báo mọi câu trả lời chat** cho mọi câu trả lời, không báo khi đang xem đúng cuộc trò chuyện đó ở bất kỳ thiết bị nào (`POST /api/push/presence`), mỗi cuộc trò chuyện tối đa 1 lần trong 10 phút; Eve học từ việc chạm hay vuốt bỏ thông báo đẩy (`POST /api/push/engage`): loại tin 5 lần liền không mở, hoặc mở dưới 20% trong 10 lần, bị Eve tắt báo (có Hoàn tác, chuông báo việc này), tin khẩn không bao giờ bị tính.
+- **Đồng bộ với GitHub (2 chiều)** trên màn Sao lưu (theo mã nguồn mẫu): mọi bộ não vào một repository riêng tư (bộ não mặc định ở thư mục `main`), token fine-grained, tự đồng bộ mỗi 1-24 giờ, **Đồng bộ ngay**, **Kiểm tra kết nối**, tuỳ chọn đồng bộ ảnh; bộ não mới hoặc bị xoá ở máy khác được tạo / đưa vào Thùng rác; xung đột giữ cả hai bản (`.conflict-*`); lỗi 2 lần liên tiếp thì chuông báo.
+- **Sao lưu lên đám mây bấm nút** (thiết kế A1-D2 ngày 03/12): kết nối Google Drive (đích chính, thư mục `Eve Brain Backup` đổi tên được) và OneDrive (đích dự phòng, thư mục ứng dụng) bằng link, mã ngắn và mã QR; **Tệp khoá khôi phục** (mã + khoá) phải tải và nhập lại mã trước khi kết nối; mã hoá bật sẵn, tắt cần TOTP và tích ô rủi ro; **Lịch sao lưu tự động** chạy trong máy chủ, lỡ giờ thì chạy bù; **Mở thư mục**; `eve backup create --push` cũng gửi lên các đám mây đã kết nối. Người quản trị đặt `EVE_CLOUD_GOOGLE_CLIENT_ID`, `EVE_CLOUD_GOOGLE_CLIENT_SECRET`, `EVE_CLOUD_MICROSOFT_CLIENT_ID`.
+- **Khôi phục từ giao diện:** nút **Khôi phục** cho bản trên máy chủ và bản trên đám mây (TOTP), Eve khởi động lại với dữ liệu đã chọn, dữ liệu cũ giữ lại và có **Quay lại dữ liệu trước khi khôi phục**; **Khôi phục từ bản sao lưu** ở màn **Thiết lập lần đầu** của máy mới (mã thiết lập + Tệp khoá khôi phục). Lệnh mới `eve backup apply-restore` chạy khi khởi động, trước migration.
+- **Tài khoản và bảo mật > Khoá khôi phục sao lưu:** xem mã, tải lại tệp khoá (mật khẩu + TOTP).
+- ISMS: tài sản TS63 (sao lưu đám mây), TS64 (đồng bộ GitHub), TS65 (bộ lọc thông báo); rủi ro R110-R114.
+- Hướng dẫn: `docs/huong-dan/13-sao-luu.md`, mục Thông báo trong `04-nhiem-vu.md`, bước 3 và mục 5 của `docs/ops/sao-luu-khoi-phuc.md`.
+
+### v0.0.3 Đợt 2, phần 2D: Tệp tin, Task và Dataview, Đồ thị (05/12)
+
+- **Tệp tin** (trang mới ngay dưới Second Brain, theo mã nguồn mẫu): mọi tệp trong bộ não; tìm theo tên hoặc nội dung (không dấu); tạo thư mục, tệp; sửa tệp chữ có chống ghi đè; xem ảnh và PDF; tải lên nhiều tệp (`EVE_FILES_MAX_UPLOAD_MB`, mặc định 100); tải về; nén thư mục thành `.zip` (hỏi trước khi trên 200 MB, tối đa 2 GB / 20.000 tệp); đổi tên; xoá có **Hoàn tác**. Mỗi thay đổi là một commit git.
+- **Task và Dataview:** bấm ô vuông ở chế độ Xem để đánh dấu việc (thêm/bỏ `✅ ngày`), menu gợi ý ngày và ưu tiên khi gõ việc, khối ` ```tasks ` và ` ```dataview ` (TASK, LIST, TABLE; FROM, WHERE, SORT, LIMIT) chạy trong ghi chú trên chỉ mục ghi chú của máy chủ (`/api/brain/mdindex`, ETag, tối đa 20.000 ghi chú); không chạy `dataviewjs`; nút **+ Việc** ghi vào `Task Inbox.md`; bộ sổ Bullet Journal `00 - Dashboard` … `04 - Future Log` cho mọi bộ não (chỉ tạo khi chưa có thư mục cùng loại).
+- **Đồ thị:** nhãn 8 thư mục lớn nhất (số ghi chú, % bộ não, bấm để rọi sáng cụm), dải Cộng sự · Kỹ năng · Quy trình, nút con mắt ẩn lớp phủ, timelapse theo ngày ghi chú vào bộ não; **Cài đặt > Hiển thị > Đồ thị bộ não** bật/tắt cho mọi thiết bị.
+- ISMS: tài sản TS62; rủi ro R108 (trang Tệp tin), R109 (Task và Dataview).
+- Hướng dẫn: `docs/huong-dan/12-tep-tin.md`, mục Đồ thị và Task/Dataview trong `05-second-brain.md`.
+
+### v0.0.3 Đợt 2, phần 2C: Việc định kỳ, Auto, Cộng hưởng (05/12)
+
+- **Việc định kỳ** (trang mới trong Công việc & học tập, ba thẻ Việc | Sự cố | Nhật ký, theo mã nguồn mẫu): việc lặp ở `loops/<mã>.md` với nhịp (ít nhất 5 phút), giờ im lặng, số vòng tối đa mỗi ngày, báo vào chuông; ba chế độ **Đề xuất** (chỉ đọc, mặc định), **Tự làm** (ghi nháp), **Toàn quyền** (xác nhận một lần cho đúng nội dung ghi chú); kiểm chứng chỉ đọc sau mỗi vòng, mặc định coi là sai; 3 vòng lỗi liên tiếp thì tự tạm dừng; cả máy chủ một vòng một lúc; **Chạy ngay**, **Dừng vòng đang chạy**, chuyển bộ não, xem mọi bộ não; việc mới (cả tạo qua chat bằng `eve_loop_save`) luôn tắt cho tới khi chủ bật.
+- **Sự cố:** lỗi của việc lặp, nhắc hẹn Tự làm rồi báo và việc Eve làm trên thẻ được gom theo nguyên nhân; lỗi thoáng qua chạy lại một lần, lỗi chỉ chủ gỡ được thì báo chuông.
+- **Nhắc hẹn Tự làm rồi báo:** chọn mức quyền (Toàn quyền mặc định như mẫu, An toàn, Chỉ đọc), **Nhớ kết quả lần trước** (kết quả cũ là một phần lời nhắc như mẫu), hiện ba lần chạy tới.
+- **Nhật ký việc lặp theo ngày** `loops/log/<ngày>.md` (không vào git) và loại thông báo mới **Việc lặp** (chuông và kênh nhắn tin bật sẵn) như mẫu.
+- **Auto** (theo pulse của mã nguồn mẫu): trợ lý tự thức theo nhịp 15 phút … 1 tháng (bắt đầu 1 ngày, nhanh nhất 1 giờ, tối đa 12 lần một ngày), chỉ nhắn khi đáng, tự đặt **mốc kiểm lại** (`eve_checkback`); nhịp dày lên hay giãn ra theo 6 biểu tượng cảm xúc dưới câu trả lời và tin bị bỏ qua, ngủ đông khi im lặng lâu. Bật Auto hỏi xác nhận mỗi lần; khi tự thức trợ lý dùng mọi công cụ ở mức Toàn quyền, không hỏi lại; Auto chỉ tắt khi chủ tắt. Lần thức có thêm **cơ hội**: mục tiêu chờ chủ, tạm dừng hay bị chặn quá 24 giờ được nhắc một lần.
+- **Cộng hưởng:** **Mục tiêu** có tiêu chí đạt, trợ lý làm trong nền, tự chấm, báo kết quả, chỉ ghi ghi chú kết quả khi được cho phép và không ghi đè bản chủ đã sửa (`eve_goal` trong chat luôn chờ cho phép ghi); **Tin này thế nào?** (Hữu ích / Chưa ổn kèm lý do) dưới tin báo; chê cùng kiểu hai lần thì trợ lý đề xuất **Bài học trình bày** (ngắn gọn hơn / nhắn ít hơn), chỉ áp dụng khi chủ bấm, tự hết hạn sau 14 ngày.
+- **Cộng hưởng đủ như mẫu (bảng giữ/bỏ 2C K7):** khung mục tiêu (cách hiểu, lời của chủ, thời hạn, giai đoạn Tìm hiểu trước / Làm sản phẩm, kiểu Đạt một lần / Duy trì, giả định, ràng buộc, chỉ tiêu, câu hỏi còn mở; hạn chót và chỉ tiêu từ chat phải trích đúng lời chủ); tiêu chí theo người kiểm (**Code kiểm** số ký tự và cụm từ bắt buộc, **Chủ xác nhận** với nút Đạt / Cần chỉnh, như mẫu; tiêu chí kiểu "Model chấm" cũ chuyển thành Chủ xác nhận); **Điều kiện phải giữ** do code kiểm, vi phạm thì dừng và báo; sản phẩm đã nộp có mã sha256 và **Xem trước**, trợ lý nộp từ chat bằng `eve_submit_deliverable`, ghi lại khi ghi chú kết quả bị xoá; mục tiêu Duy trì kiểm định kỳ, lệch thì làm lại; **Người review** là trợ lý khác (hạn mức chia đôi, tối đa 2 vòng sửa, **Bỏ yêu cầu review**); **Cách làm đã thử**: làm mãi chưa đạt thì thử cách "Rà đủ ý trước khi trả" trên trường hợp cũ và mới, chỉ áp dụng khi tốt hơn, **Quay lại cách cũ**.
+- **Theo bảng giữ/bỏ 2C (chủ chọn như mẫu, 05/12):** việc nền Toàn quyền (việc lặp, nhắc hẹn, Auto) tự cho phép mọi lời gọi (K1), thông báo của vòng đã đọc nội dung bên ngoài vẫn mang dấu đó; Auto không tự tắt khi trợ lý bị sửa (K9).
+- **Sau rà soát bảo mật độc lập:** mốc kiểm lại đặt từ hội thoại có nội dung lạ giữ dấu đó; Bật việc lặp kèm băm nội dung đang hiện; mục tiêu không ghi đè ghi chú có sẵn (nút Ghi bản nháp); Làm tiếp không trả lại quyền ghi đã thu hồi; chạy lại sau sự cố nay chạy thật sau khi lần lỗi kết thúc.
+- **Theo bảng 2C bảng 2 (chủ chọn 06/12):** bỏ loại tiêu chí "Model chấm" như mẫu (chỉ còn Code kiểm và Chủ xác nhận; tiêu chí cũ kiểu Model chấm chuyển thành Chủ xác nhận, B2); nút **Theo đuổi tin này** dưới tin của chủ trong chat với trợ lý: trợ lý lập một mục tiêu từ tin đó bằng một lượt gọi Model chỉ chữ, cách hiểu phải trích đúng lời trong tin, mỗi tin một mục tiêu (bấm lại trả mục tiêu đã có), API `POST /api/goal-requests`; API `POST /api/goals/{id}/assign` gán một lần mục tiêu của trợ lý đã xoá cho trợ lý khác (so revision, không mang người review, quyền ghi phải cho lại) (B5); migration `0021_goal_source`.
+- ISMS: tài sản TS61; rủi ro R105 (việc lặp và nhắc hẹn Toàn quyền chạy không người xem), R106 (Auto), R107 (Cộng hưởng đủ như mẫu).
+- Hướng dẫn: `docs/huong-dan/11-viec-dinh-ky.md`, mục Auto và Cộng hưởng trong `10-cong-su.md`.
+
+### v0.0.3 Đợt 2, phần 2B: Cộng sự, Eve Core, Quy trình, menu "/" (05/12)
+
+- **Cộng sự** (trang mới trong Công việc & học tập, hai tab Trợ lý | Quy trình như mẫu): trợ lý ở `agents/<mã>.md` (tên, vai trò, system prompt, skills, Model, tag, tài liệu & link có ghim nội dung tối đa 2.000 ký tự mỗi ghi chú, 6.000 tổng); chat riêng với từng trợ lý, không lẫn vào danh sách chat chính; số tin chưa đọc, ghim, tắt thông báo (1 giờ, 4 giờ, đến 8:00 sáng, đến khi mở lại); tìm không dấu, lọc tag, đổi tên và xoá tag; xuất/nhập `.zip` (trợ lý kèm skill, quy trình kèm trợ lý và skill; bên nhận giữ bản của mình khi trùng); xoá hỏi xác nhận như mẫu, trợ lý đang được chatbot dùng thì chưa xoá được.
+- **Bài học và luật chủ dặn** (theo `agent_lessons` của mã nguồn mẫu): trợ lý tự ghi bài học theo nơi trò chuyện (riêng, Team, khi trả lời khách, mọi nơi), mỗi lượt nạp tối đa 12 bài học của đúng nơi đó, tối đa 40 bài đang dùng mỗi nơi, mỗi bài tối đa 300 ký tự; tab **Đã học** để thêm luật, sửa, thu hồi (có Hoàn tác; bài đã thu hồi không tự học lại); luật nói thẳng trong chat vào mục `## Luật chủ dặn` của `memory/agents/<mã>/MEMORY.md` (một commit, có Hoàn tác). Không học gì từ hội thoại có nội dung lạ hoặc khi Tự học đang tạm dừng.
+- **Eve Core:** trợ lý điều phối ghim đầu danh sách, biết mọi trợ lý và quy trình, tạo hay sửa chúng bằng lời (công cụ `eve_agent_save`, `eve_workflow_save` ở mức An toàn, có Hoàn tác); Model riêng của Core.
+- **Quy trình** ở `workflows/<mã>.md`: các bước giao cho từng trợ lý với `{{input}}`, `{{prev}}`; bước kiểm chứng bằng trợ lý khác, mặc định coi kết quả là sai, trả JSON, đóng-khi-lỗi, sửa lại 0–5 lần; trình sửa có ↑ ↓ ✕ và gập/mở bước; tiến độ từng bước khi chạy; **Lịch sử chạy** ghi mọi lời gọi công cụ; lần chạy bị ngắt do khởi động lại được đánh dấu "Đã dừng"; nhật ký chạy của từng trợ lý ở `memory/agents/<mã>/runs/` (không vào git).
+- **Menu "/"** trong ô chat (như mẫu): lệnh phiên `/new` `/reset` `/stop` và lệnh hệ thống `/help` `/status` `/model` `/brain` `/retry` `/usage` `/tasks` `/compact` `/memory` `/export` (chỉ ở đầu ô, kết quả chỉ hiện trên màn hình, không lưu), Cộng sự, Quy trình, Kỹ năng; `/mã-kỹ-năng` gọi kỹ năng cả ở giữa câu. "+" > **Lệnh và kỹ năng** và **Gọi trợ lý hoặc quy trình** dùng được.
+- **An toàn khi có nội dung lạ:** lần chạy quy trình không tự cho phép công cụ bị chặn vì nội dung lạ mà hỏi chủ (không ai trả lời thì từ chối), và không tự học sau khi một bước đọc nội dung lạ; trợ lý, quy trình, kỹ năng nhập từ `.zip` hoặc tạo trong hội thoại có nội dung lạ mang dấu chưa tin cậy (kỹ năng nhập tắt sẵn, bỏ ghim tài liệu, xem trước vai trò và nội dung trước khi nhập) đến khi chủ bấm **Lưu và tin cậy**.
+- ISMS: tài sản TS60 (Cộng sự, quy trình, bài học); rủi ro R103 (chạy quy trình bằng tay tự cho phép công cụ), R104 (bài học tự học bị đầu độc).
+- Hướng dẫn: `docs/huong-dan/10-cong-su.md`.
+
+### v0.0.3 Đợt 2, phần 2A: công cụ chat, Kỹ năng, Wiki (05/12)
+
+- **Công cụ chat bật sẵn** (`EVE_CHAT_TOOLS_ENABLED=true`): Eve tìm, đọc ghi chú; ở mức An toàn tạo ghi chú, trang wiki, thẻ việc, lời nhắc, kỹ năng mới; sửa và xoá ghi chú là Toàn quyền, hỏi từng lần (`EVE_TOOL_GRANT_MAX_MINUTES` mặc định 0). Thư mục `memory/`, `skills/`, `agents/`, `workflows/`, `projects/` không ghi được qua công cụ.
+- **Dòng "Đã tạo … · Hoàn tác"** dưới câu trả lời cho mỗi thay đổi công cụ làm; hoàn tác qua máy chủ (git revert, xoá thẻ, xoá lời nhắc), chỉ đúng thay đổi đã ghi.
+- **Claude Code dùng công cụ của Eve** qua máy chủ MCP nội bộ `eve` (công cụ riêng của Claude Code tắt); cùng mức quyền, hộp hỏi và Hoàn tác như Model khác.
+- **Việc nền theo lịch** được dùng công cụ Chỉ đọc; cần quyền cao hơn thì báo chuông "Cần thêm quyền".
+- **Kỹ năng** (trang mới trong Công việc & học tập, cột nhóm bên trái như mẫu): kỹ năng ở `skills/<mã>/SKILL.md` (tệp phẳng cũ được chuyển tự động, một commit); bật/tắt, thêm, sửa, sao chép kỹ năng hệ thống, xoá sau khi hỏi xác nhận (như mẫu), xuất `.zip`, nhập `.zip`/`.skill`/`SKILL.md` sau khi xem trước (chỉ lấy `.md`; trùng tên thì chọn ghi đè hoặc thêm mới), "Tạo bằng lời" trong chat. Eve chọn kỹ năng theo tên và mô tả như mã nguồn mẫu (gợi ý tối đa 3, tự nạp khi rõ ràng, công cụ `eve_use_skill`), đếm lượt dùng ("đã dùng N lần, gần nhất …", "chưa thấy dùng" khi chưa dùng lần nào sau 30 ngày); câu hỏi tiếng Việt tìm được cả kỹ năng viết bằng tiếng Anh (bảng khái niệm). 5 kỹ năng hệ thống: eve-builder, ghi-chu, ingest-source, query-wiki, lint-wiki.
+- **Wiki:** thư mục `sources/` và `wiki/` cho mọi bộ não; công cụ `eve_wiki` (bản đồ, tìm, đọc; chỉ mục FTS riêng); nội dung `sources/` luôn được coi là dữ liệu bên thứ ba.
+- **Đính kèm file trong chat** ("+" > Đính kèm file, `Ctrl`+`U`): PDF, Word, Excel, TXT, MD, CSV, tối đa 5 tệp một câu, đọc chữ trên máy chủ, giữ 3 ngày. Viết "lưu vào nguồn" để Eve chép tệp vào `sources/` (một commit, có Hoàn tác) rồi viết trang `wiki/`. Ảnh để bản sau.
+- ISMS: tài sản TS58 (tệp đính kèm), TS59 (kỹ năng); rủi ro R100 (công cụ chat bật sẵn), R101 (tệp đính kèm), R102 (kỹ năng nhập).
+
+### Công khai kho (05/12)
+
+- **Kho Brain-Eve chuyển sang công khai** trong giai đoạn thử nghiệm (ADR 0017). Bộ cài mặc định lấy mã qua https, không cần deploy key; deploy key chỉ còn dùng khi cài từ một kho riêng (`--repo git@github.com:…`).
+- **Báo lỗi:** mẫu báo lỗi trong Issues (phiên bản, máy, các bước, ảnh; nhắc không dán bí mật); lỗ hổng bảo mật báo kín theo `SECURITY.md`.
+- **README:** khung "Đang thử nghiệm, chưa dùng cho dữ liệu quan trọng", cách cài một lệnh, nơi báo lỗi.
+- **Thống kê lượt tải:** workflow hằng ngày lưu số lượt clone và lượt xem vào `thong-ke/luot-tai.csv` trên nhánh `thong-ke` (GitHub chỉ giữ 14 ngày); cần secret `EVE_TRAFFIC_TOKEN`.
+
+### Nền phát hành v0.0.3 Đợt 1 (05/12)
+
+- **Thiết lập lần đầu bằng mã một lần:** khi Eve chưa có tài khoản chủ, trang đăng nhập thành trang "Thiết lập lần đầu". Người cài Eve tạo mã thiết lập (`eve owner setup-code`, dùng một lần, hết hạn sau 24 giờ, nhập sai 5 lần thì mã bị huỷ); người dùng nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực ngay trên trình duyệt. Người cài không biết mật khẩu và khoá xác thực. Lệnh `eve owner create` cũ vẫn dùng được.
+- **Trang Cập nhật theo mẫu:** khung "Kiểm tra bản mới" có "Có gì mới" (2 bản mới nhất, mỗi bản 3 dòng), ô "Cần biết trước khi cập nhật", nút **Kiểm tra lại** và **Cập nhật ngay** cạnh nhau và tiến trình ngay bên dưới. **Cập nhật ngay** chạy luôn, không còn hộp hỏi lại (máy chủ vẫn sao lưu, kiểm tra sức khoẻ và tự quay lại; "Quay lại bản trước" vẫn cần mã TOTP). "Lịch sử phiên bản" là một dòng thời gian gồm mọi bản (chấm xanh dương nhãn Mới, chấm xanh lá nhãn Đang dùng, nhóm thay đổi có biểu tượng, 20 bản một trang), bản đang dùng ghi lúc máy này cập nhật lên nó. Nhật ký các lần chạy gập lại ở cuối trang.
+- **Cài bằng một lệnh** (`sudo bash eve-cai-dat.sh`): bộ cài kiểm tra máy, tự cài gói còn thiếu từ kho apt chính thức (Docker kèm buildx, compose), lấy mã qua https (kho riêng thì tạo deploy key chỉ đọc riêng cho máy, xem mục "Công khai kho"), lấy bản phát hành đã ký mới nhất, ghim khoá ký sau khi so dấu vân tay, hỏi mở Eve cho mạng LAN hay chỉ máy này, dùng cổng 8080 hoặc tự đề xuất cổng trống nếu 8080 bận, build, chạy, cài trình cập nhật và in mã thiết lập. Khoá ký chỉ nhận một khoá `ssh-ed25519` và phải ký hợp lệ một tag trước khi được ghim; tag được kiểm như trình cập nhật. Chạy lại không hỏng và không đổi phiên bản; bản mới đến qua nút Cập nhật ngay; ngừng cho một máy bằng cách xoá deploy key của máy đó; `--go` gỡ (giữ dữ liệu). Hướng dẫn: `docs/deploy/cai-dat-mot-lenh.md`, ADR 0016.
+- **Docker:** quyền tệp (`eve-entrypoint`, `nginx.conf`) đặt bằng `RUN` trong bước build thay vì `COPY --chmod`, để build đúng cả khi Docker không có buildx và khi thư mục mã có quyền 0700/ACL chặt (lỗi cập nhật VPS 04/12).
+- **Trình cập nhật báo khi máy chủ thiếu Docker buildx** (không chặn cập nhật): trang Cập nhật hiện một dòng nhắc cài gói buildx.
+- **Quét bí mật toàn bộ lịch sử Git** (gitleaks, mọi nhánh và PR): 1 cảnh báo sai (tên tham số `password`), đã ghi vào `.gitleaksignore`.
+
+### Giao diện điện thoại (04/12)
+
+- Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.
+- Nhiệm vụ trên điện thoại sắp xếp như mã nguồn mẫu: hai thẻ "Của tôi" / "Eve làm" thành một công tắc; mỗi danh sách (Tất cả, Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong, Lịch; bên Eve làm: Lời nhắc, Việc định kỳ, Chạy lỗi, Việc nền của hệ thống, Lịch) là một hàng có số đếm, chạm vào mở riêng danh sách đó với nút quay lại; các dự án đang mở có nhóm "Dự án" riêng. Máy tính giữ nguyên.
+- Menu trên điện thoại rộng hơn (300 px); tên nhóm dài như "CÔNG VIỆC & HỌC TẬP" xuống dòng thay vì bị cắt chữ.
+- Tài liệu (05/12): hướng dẫn sử dụng và bảng kiểm điện thoại ghi đúng thanh dưới mới.
+
+### Phụ thuộc (EVE-120, 04/12)
+
+- Gộp các PR Dependabot #93 (`@axe-core/playwright` 4.14.1), #95 (`highlight.js` 11.12.0), #96 (`react-router` 8.5.3, không cần sửa mã) và phần `vite` 8.4.0, `vitest` 5.1.2 của #94.
+- Giữ TypeScript 5.9: TypeScript 7 chưa hợp với `typescript-eslint` (cần <6.1). Dependabot bỏ qua bản lớn của TypeScript cho đến khi `typescript-eslint` hỗ trợ.
+- Sửa test Dự án chập chờn ("no socket"): chờ kết nối chat mở xong rồi mới dùng.
+
 ## [0.0.2] - 2026-12-04
 
 Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (giao diện Đợt 3, Zalo cá nhân nhiều tài khoản, cập nhật phụ thuộc). Chi tiết phát hành: `docs/release/v0.0.2.md`.

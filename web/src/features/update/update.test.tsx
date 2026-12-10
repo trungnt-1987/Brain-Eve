@@ -49,6 +49,7 @@ function applyInfo(extra: Partial<ApplyInfo> = {}): ApplyInfo {
     run: null,
     history: [],
     rollback: null,
+    warnings: [],
     ...extra,
   };
 }
@@ -103,31 +104,35 @@ describe('UpdatePage', () => {
     expect(await screen.findByRole('heading', { name: 'Trình cập nhật chưa được cài' })).toBeInTheDocument();
     expect(screen.getByText('Chưa kiểm tra lần nào')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeDisabled();
-    expect(screen.queryByRole('heading', { name: /Bản mới/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Có gì mới' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chưa có thông tin bản phát hành\. Trình cập nhật ghi/)).toBeInTheDocument();
   });
 
-  it('shows the new version, what to know first and what it brings', async () => {
+  it('shows what is new, what to know first and both buttons in the check card (A9, K1)', async () => {
     api.queue('GET /api/system/update', jsonResponse(200, info()));
     const seen = vi.fn();
     window.addEventListener(UPDATE_EVENT, seen);
     renderPage();
-    const news = await screen.findByRole('region', { name: 'Bản mới v0.0.2' });
-    expect(screen.getByText('Có bản mới v0.0.2')).toBeInTheDocument();
-    expect(within(news).getByText('Phát hành ngày 01/12/2026')).toBeInTheDocument();
-    expect(within(news).getByText(/Cập nhật lên bản mới nhất cũng mang theo 1 bản/)).toBeInTheDocument();
-    const before = within(news).getByRole('note');
+    const check = await screen.findByRole('region', { name: 'Kiểm tra bản mới' });
+    expect(screen.getAllByText('Có bản mới v0.0.2').length).toBeGreaterThan(0);
+    const news = within(check).getByRole('group', { name: 'Có gì mới' });
+    expect(within(news).getByText('v0.0.2', { exact: false })).toBeInTheDocument();
+    // A few lines of each new version, features first, no notes.
+    expect(within(news).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Trang mới ở 0.0.2',
+      'Vá lỗi đọc tệp',
+      'Trang mới ở 0.0.1',
+      'Vá lỗi đọc tệp',
+    ]);
+    const before = within(check).getByRole('note', { name: 'Cần biết trước khi cập nhật' });
+    expect(within(before).getByText(/Eve tự sao lưu dữ liệu và khoá/)).toBeInTheDocument();
     expect(within(before).getByText(/Có 2 thay đổi cơ sở dữ liệu/)).toBeInTheDocument();
     expect(within(before).getByText(/ngừng khoảng 1 đến 3 phút/)).toBeInTheDocument();
     // The notes of every newer version, here one from each.
     expect(within(before).getAllByText('Đổi cổng')).toHaveLength(2);
-    // Features come before fixes and security, whatever order the notes had.
-    const groups = within(news).getAllByRole('heading', { level: 5 }).map((h) => h.textContent);
-    expect(groups.slice(0, 2)).toEqual(['Tính năng1', 'Bảo mật1']);
-    expect(within(news).getByText('Trang mới ở 0.0.2')).toBeInTheDocument();
-    expect(within(news).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();
-    expect(within(news).getByText('v0.0.1', { exact: false })).toBeInTheDocument();
-    const earlier = screen.getByRole('region', { name: 'Các bản trước' });
-    expect(within(earlier).getByText('đang chạy')).toBeInTheDocument();
+    // "Kiểm tra lại" and "Cập nhật ngay" side by side.
+    expect(within(check).getByRole('button', { name: 'Kiểm tra lại' })).toBeEnabled();
+    expect(within(check).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();
     expect(screen.getByText('5feee48')).toBeInTheDocument();
     expect(seen).toHaveBeenCalled();
     expect((seen.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({
@@ -138,13 +143,95 @@ describe('UpdatePage', () => {
     window.removeEventListener(UPDATE_EVENT, seen);
   });
 
+  it('lists every version on one timeline, new ones and the one in use marked (A10)', async () => {
+    api.queue('GET /api/system/update', jsonResponse(200, info()));
+    renderPage();
+    const timeline = await screen.findByRole('region', { name: 'Lịch sử phiên bản' });
+    expect(within(timeline).getByText('Đang dùng v0.0.0')).toBeInTheDocument();
+    expect(within(timeline).getByText('Có bản mới v0.0.2')).toBeInTheDocument();
+    const [first, second, third] = within(timeline)
+      .getAllByRole('listitem')
+      .filter((li) => li.classList.contains('upd-tl-item'));
+    const items = [first, second, third].map((li) => li as HTMLElement);
+    expect(items.map((li) => within(li).getByRole('heading', { level: 4 }).textContent)).toEqual(['v0.0.2', 'v0.0.1', 'v0.0.0']);
+    expect(within(items[0] as HTMLElement).getByText('Mới')).toBeInTheDocument();
+    expect(within(items[1] as HTMLElement).getByText('Mới')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByText('Đang dùng')).toBeInTheDocument();
+    // Every group open, with its icon; features first, notes as "Cần biết".
+    const groups = within(items[0] as HTMLElement).getAllByRole('heading', { level: 5 }).map((h) => h.textContent);
+    expect(groups).toEqual(['Tính năng1', 'Bảo mật1', 'Cần biết1']);
+    expect(within(items[0] as HTMLElement).getByText('Có nút Kiểm tra lại.')).toBeInTheDocument();
+    expect(within(timeline).queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('says on the version in use when this server moved to it (K2)', async () => {
+    const entry = {
+      id: 'u1',
+      action: 'update' as const,
+      by: 'trung',
+      requested_at: '2026-12-04T03:40:00Z',
+      finished_at: '2026-12-04T03:44:00Z',
+      result: 'success' as const,
+      error: null,
+      origin: { version: '0.0.0', tag: 'eve-v0.0.0', commit: 'aaa' },
+      target: { version: '0.0.1', tag: 'eve-v0.0.1', commit: 'bbb' },
+      migrations: 0,
+      data_restored: false,
+      count: 1,
+    };
+    const running = { version: '0.0.1', commit: '001aaaa', built_at: null, tag: 'eve-v0.0.1' };
+    api.queue(
+      'GET /api/system/update',
+      jsonResponse(
+        200,
+        info({
+          running,
+          newer: [release('0.0.2')],
+          earlier: [release('0.0.1'), release('0.0.0')],
+          apply: applyInfo({ history: [{ ...entry, id: 'u0', result: 'reverted' }, entry] }),
+        }),
+      ),
+    );
+    renderPage();
+    const timeline = await screen.findByRole('region', { name: 'Lịch sử phiên bản' });
+    expect(within(timeline).getAllByText(/^Đã cập nhật lên bản này: .* · Thành công$/)).toHaveLength(1);
+    const log = screen.getByText('Nhật ký cập nhật trên máy này (2)');
+    expect(log.closest('details')).not.toHaveAttribute('open');
+  });
+
+  it('says when the server has no Docker buildx, and still lets the update run (K8)', async () => {
+    api.queue('GET /api/system/update', jsonResponse(200, info({ apply: applyInfo({ warnings: ['no_buildx'] }) })));
+    renderPage();
+    const check = await screen.findByRole('region', { name: 'Kiểm tra bản mới' });
+    expect(within(check).getByText(/Máy chủ chưa có Docker buildx/)).toBeInTheDocument();
+    expect(within(check).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();
+  });
+
+  it('shows 20 versions a page with Mới hơn / Cũ hơn', async () => {
+    const many = Array.from({ length: 23 }, (_, i) => release(`0.${String(30 - i)}.0`));
+    api.queue(
+      'GET /api/system/update',
+      jsonResponse(200, info({ available: false, newer: [], earlier: many, latest: many[0] ?? null, running: { version: '0.30.0', commit: null, built_at: null, tag: 'eve-v0.30.0' } })),
+    );
+    renderPage();
+    const timeline = await screen.findByRole('region', { name: 'Lịch sử phiên bản' });
+    const pager = within(timeline).getByRole('navigation', { name: 'Trang lịch sử phiên bản' });
+    expect(within(pager).getByText('1–20 trên 23 bản')).toBeInTheDocument();
+    expect(within(pager).getByRole('button', { name: 'Mới hơn' })).toBeDisabled();
+    expect(within(timeline).getByText('Đã mới nhất')).toBeInTheDocument();
+    await userEvent.setup().click(within(pager).getByRole('button', { name: 'Cũ hơn' }));
+    expect(within(pager).getByText('21–23 trên 23 bản')).toBeInTheDocument();
+    expect(within(timeline).getByRole('heading', { name: 'v0.8.0' })).toBeInTheDocument();
+    expect(within(pager).getByRole('button', { name: 'Cũ hơn' })).toBeDisabled();
+  });
+
   it('shows release notes as text, never as markup', async () => {
     const evil = release('0.0.1', {
       sections: [{ kind: 'features', title: 'Tính năng', items: [{ title: '<img src=x onerror=alert(1)>', summary: '<b>x</b>' }] }],
     });
     api.queue('GET /api/system/update', jsonResponse(200, info({ latest: evil, newer: [evil], earlier: [] })));
     const { container } = renderPage();
-    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+    expect(await screen.findAllByText('<img src=x onerror=alert(1)>')).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
   });
 
@@ -214,7 +301,7 @@ describe('UpdatePage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
-    expect(await screen.findByRole('region', { name: 'Bản mới v0.0.2' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Có gì mới' })).toBeInTheDocument();
   });
 });
 

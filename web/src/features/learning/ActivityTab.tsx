@@ -18,6 +18,8 @@ import {
   type SettingsChange,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { AutoFixCard, CuratorCard, GuidanceCard } from './L2Panels';
+import { DiaryCards, FiguresLine, LoopCard, useMetrics } from './LoopPanels';
 
 type Field = 'idle_minutes' | 'min_confidence' | 'max_per_run';
 
@@ -125,6 +127,8 @@ export function ActivityTab({ status, onSettings }: Props) {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [version, setVersion] = useState(0);
+  const metrics = useMetrics(version);
 
   useEffect(() => {
     let active = true;
@@ -164,6 +168,20 @@ export function ActivityTab({ status, onSettings }: Props) {
 
   return (
     <div className="lrn-activity">
+      {metrics && <FiguresLine metrics={metrics} />}
+      {settings && (
+        <LoopCard
+          settings={settings}
+          running={(status.running ?? []).length > 0}
+          saving={saving}
+          onChange={(c) => void change(c)}
+          onNote={setNote}
+          onUndone={() => setVersion((v) => v + 1)}
+        />
+      )}
+      {settings && <GuidanceCard key={settings.guidance ?? ''} settings={settings} saving={saving} onChange={(c) => void change(c)} />}
+      {settings && <CuratorCard settings={settings} saving={saving} onChange={(c) => void change(c)} />}
+      {settings && <AutoFixCard settings={settings} saving={saving} onChange={(c) => void change(c)} />}
       {settings && (
         <section className="lrn-card" aria-labelledby="lrn-set-title">
           <div className="lrn-card-head">
@@ -213,6 +231,7 @@ export function ActivityTab({ status, onSettings }: Props) {
           </div>
         )}
       </section>
+      <DiaryCards version={version} />
       <details className="lrn-tech">
         <summary>{t('learn.activity.tech')}</summary>
         <dl className="lrn-facts">
