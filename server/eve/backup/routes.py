@@ -59,6 +59,7 @@ class StatusOut(BaseModel):
     remote_keep_days: int
     last_backup: dict[str, Any] | None
     stale: bool
+    timer_seen: bool
     last_restore_test: dict[str, Any] | None
     archives: list[dict[str, Any]]
     targets: list[dict[str, Any]]
@@ -84,6 +85,7 @@ def _status(core: CoreState) -> StatusOut:
         remote_keep_days=data.remote_keep_days,
         last_backup=data.last_backup,
         stale=data.stale,
+        timer_seen=data.timer_seen,
         last_restore_test=data.last_restore_test,
         archives=data.archives,
         targets=data.targets,

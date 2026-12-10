@@ -5,6 +5,47 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-10
+
+Bản phát hành thứ tư và là bản đầu tiên mở cho người thử nghiệm: kho mã công khai, cài bằng một lệnh, cập nhật bằng nút "Cập nhật ngay". Gồm toàn bộ phạm vi v0.0.3 (Đợt 1 đến Đợt 5). Chi tiết phát hành: `docs/release/v0.0.3.md`. Bản này vẫn đang thử nghiệm: chưa dùng cho dữ liệu quan trọng.
+
+### Lưu ý khi cập nhật
+
+<!-- Đặt đầu mục: trang Cập nhật chỉ đọc 12 mục ### đầu tiên của mỗi bản (MAX_SECTIONS). -->
+
+- **Từ v0.0.2 lên: 19 migration** (Bộ não `0018_agents` đến `0034_improvement`, lõi `c0007_notify_state`, `c0008_two_factor`), chạy tự động khi khởi động; lần khởi động đầu lâu hơn thường lệ. Kỹ năng dạng ghi chú phẳng được chuyển vào thư mục một lần (một commit trong mỗi bộ não). Sao lưu trước như mọi lần cập nhật.
+- **Container mới `eve-sandbox`** chạy thường trực (không mạng, mặc định tối đa 1 GB RAM và 1 CPU); `docker compose up -d` tự tạo nó. Trình cập nhật mới theo dõi cả container này.
+- **Build cần mạng và lâu hơn.** Ảnh `eve-server` tải chương trình Codex (GitHub) và giọng đọc Piper (huggingface.co) lúc build; kiểm tra đĩa trống trước khi cập nhật (`df -h`).
+- **Máy ít RAM** (khoảng 4 GB, chạy chung dịch vụ khác): hộp cát tối đa 1 GB và tiến trình Codex giữ sẵn tối đa 1,2 GB. Có thể hạ `EVE_SANDBOX_MEMORY` (ví dụ `512m`) và `EVE_CODEX_POOL_MB` trong `.env`; tính năng không đổi.
+- **Chép lại trình cập nhật sau khi cập nhật** (bản này sửa trình cập nhật: theo dõi `eve-sandbox`, báo khi thiếu Docker buildx): làm theo `docs/ops/trinh-cap-nhat.md` mục 7.6 với `eve-v0.0.3`. Không chép thì nút Cập nhật ngay vẫn chạy như cũ.
+- **Sao lưu đám mây cần ứng dụng Google của chính máy chủ:** đặt `EVE_CLOUD_GOOGLE_CLIENT_ID` và `EVE_CLOUD_GOOGLE_CLIENT_SECRET` trong `.env` theo `docs/ops/sao-luu-khoi-phuc.md`; chưa đặt thì dòng Google Drive không hiện. **OneDrive chưa được thử thật** và chỉ hiện khi đặt `EVE_CLOUD_MICROSOFT_CLIENT_ID`.
+- **Sao lưu theo lịch:** bật ở **Sao lưu > Lịch sao lưu tự động** (hoặc cài `eve-backup.timer` như trước); không bật thì chỉ có bản sao lưu khi bấm Sao lưu ngay.
+- **Micro (Giọng nói) và thông báo đẩy cần HTTPS** (tên miền qua Cloudflare Tunnel); qua `http://<IP>:8080` hai phần này không chạy.
+- **Xác thực 2 lớp:** tài khoản đã bật giữ nguyên; người dùng có thể tắt trong Cài đặt > Tài khoản và bảo mật.
+
+### Tính năng chính
+
+- **Cộng sự, Kỹ năng và Quy trình.** Trợ lý riêng có vai trò, Model, tài liệu và bài học; trang Kỹ năng và Quy trình nhiều bước; menu "/" trong chat; công cụ chat bật sẵn với dòng "Hoàn tác".
+- **Chatbot cho khách.** Bot trên Telegram và Zalo cá nhân nói bằng giọng một Cộng sự, có Hộp thư (Hội thoại, Kênh, Thống kê), bộ phán xử nhóm và nút **Phê duyệt** dùng chung cạnh chuông.
+- **Team.** Nhóm chat giữa người dùng và các trợ lý, có Điều phối, giao việc, tài liệu của team, trợ lý tự lên tiếng và nghiệm thu kết quả.
+- **Sao lưu đám mây bấm nút.** Sao lưu mã hoá lên Google Drive, tệp khoá khôi phục, lịch sao lưu tự động có chạy bù, khôi phục ngay từ trang thiết lập lần đầu; đồng bộ bộ não lên kho GitHub riêng.
+- **Chuông thông báo Đợt 2.** Bộ lọc 13 nhóm tin, tin đã lọc, tóm tắt 11:30 và 17:30, báo khi câu trả lời chat dài xong.
+- **Thẻ ChatGPT chạy qua Codex.** Dùng được công cụ của Eve, ghi nhớ dự án, nói thêm khi đang trả lời.
+- **Ảnh trong chat và Tạo ảnh.** Gửi kèm ảnh cho mọi Model đọc được ảnh (ảnh được làm sạch, bỏ thông tin vị trí); tạo ảnh bằng tài khoản ChatGPT.
+- **Giọng nói.** Micro trong ô chat (chuyển giọng nói thành chữ) và đọc to câu trả lời; micro cần HTTPS.
+- **Tự học mức 2 và Cải tiến có kiểm chứng.** Bộ nhớ có mục lục, ghi nhớ trong chat, wiki học, Curator, học từ lỗi, cải tiến kỹ năng có bộ ca kiểm tra.
+- **Tệp tin, Việc định kỳ, Auto và Cộng hưởng.** Trang Tệp tin, Task và Dataview trong ghi chú, việc lặp có Sự cố, trợ lý tự thức theo nhịp, mục tiêu theo đuổi đến khi đạt.
+- **Zalo cá nhân đầy đủ.** Đọc mọi loại tin, lịch sử, tìm kiếm, nhãn, gửi tệp; mỗi lần gửi vẫn chờ chủ xác nhận.
+- **Cài đặt và tài khoản.** Bộ cài một lệnh, trang Cập nhật theo mẫu, tạo tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, hộp Chào mừng.
+
+### Sửa lỗi (rà soát trước phát hành, 09/12)
+
+- **Trang Sao lưu không còn hứa một lần chạy khi chưa có lịch.** Khi Lịch sao lưu tự động đang tắt và máy chủ chưa từng sao lưu bằng `eve-backup.timer` trong 7 ngày qua, ô "Lần chạy tiếp theo" ghi **Chưa bật** kèm cách bật, và cảnh báo 26 giờ chỉ nhắc bấm Sao lưu ngay hoặc bật lịch, không còn nhắc `eve-backup.timer` hay `systemctl`. API `GET /api/backup` thêm trường `timer_seen`.
+
+### Phụ thuộc (09/12)
+
+- Công cụ build của web: `cross-spawn` 7.1.2 và `minimatch` 11.0.12 (đóng 4 cảnh báo Dependabot; chỉ dùng lúc phát triển, không nằm trong ảnh Docker).
+
 ### v0.0.3 Sao lưu đám mây: ẩn đích chưa có ứng dụng (09/12)
 
 - Trang **Sao lưu**: một đám mây mà máy chủ chưa có ứng dụng (client ID) thì **không hiện dòng** nữa (hiện nay là OneDrive); khi máy chủ có ứng dụng, dòng tự hiện lại. Đám mây đã kết nối vẫn hiện để có thể ngắt kết nối. Chỉ đổi phần hiển thị, toàn bộ mã OneDrive giữ nguyên.
@@ -272,7 +313,7 @@
 
 - **Thiết lập lần đầu bằng mã một lần:** khi Eve chưa có tài khoản chủ, trang đăng nhập thành trang "Thiết lập lần đầu". Người cài Eve tạo mã thiết lập (`eve owner setup-code`, dùng một lần, hết hạn sau 24 giờ, nhập sai 5 lần thì mã bị huỷ); người dùng nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực ngay trên trình duyệt. Người cài không biết mật khẩu và khoá xác thực. Lệnh `eve owner create` cũ vẫn dùng được.
 - **Trang Cập nhật theo mẫu:** khung "Kiểm tra bản mới" có "Có gì mới" (2 bản mới nhất, mỗi bản 3 dòng), ô "Cần biết trước khi cập nhật", nút **Kiểm tra lại** và **Cập nhật ngay** cạnh nhau và tiến trình ngay bên dưới. **Cập nhật ngay** chạy luôn, không còn hộp hỏi lại (máy chủ vẫn sao lưu, kiểm tra sức khoẻ và tự quay lại; "Quay lại bản trước" vẫn cần mã TOTP). "Lịch sử phiên bản" là một dòng thời gian gồm mọi bản (chấm xanh dương nhãn Mới, chấm xanh lá nhãn Đang dùng, nhóm thay đổi có biểu tượng, 20 bản một trang), bản đang dùng ghi lúc máy này cập nhật lên nó. Nhật ký các lần chạy gập lại ở cuối trang.
-- **Cài bằng một lệnh** (`sudo bash eve-cai-dat.sh`): bộ cài kiểm tra máy, tự cài gói còn thiếu từ kho apt chính thức (Docker kèm buildx, compose), tạo deploy key chỉ đọc riêng cho máy ngay trên máy (người cài dán khoá công khai vào GitHub, Settings > Deploy keys), lấy bản phát hành đã ký mới nhất, ghim khoá ký sau khi so dấu vân tay, hỏi mở Eve cho mạng LAN hay chỉ máy này, dùng cổng 8080 hoặc tự đề xuất cổng trống nếu 8080 bận, build, chạy, cài trình cập nhật và in mã thiết lập. Khoá ký chỉ nhận một khoá `ssh-ed25519` và phải ký hợp lệ một tag trước khi được ghim; tag được kiểm như trình cập nhật. Chạy lại không hỏng và không đổi phiên bản; bản mới đến qua nút Cập nhật ngay; ngừng cho một máy bằng cách xoá deploy key của máy đó; `--go` gỡ (giữ dữ liệu). Hướng dẫn: `docs/deploy/cai-dat-mot-lenh.md`, ADR 0016.
+- **Cài bằng một lệnh** (`sudo bash eve-cai-dat.sh`): bộ cài kiểm tra máy, tự cài gói còn thiếu từ kho apt chính thức (Docker kèm buildx, compose), lấy mã qua https (kho riêng thì tạo deploy key chỉ đọc riêng cho máy, xem mục "Công khai kho"), lấy bản phát hành đã ký mới nhất, ghim khoá ký sau khi so dấu vân tay, hỏi mở Eve cho mạng LAN hay chỉ máy này, dùng cổng 8080 hoặc tự đề xuất cổng trống nếu 8080 bận, build, chạy, cài trình cập nhật và in mã thiết lập. Khoá ký chỉ nhận một khoá `ssh-ed25519` và phải ký hợp lệ một tag trước khi được ghim; tag được kiểm như trình cập nhật. Chạy lại không hỏng và không đổi phiên bản; bản mới đến qua nút Cập nhật ngay; ngừng cho một máy bằng cách xoá deploy key của máy đó; `--go` gỡ (giữ dữ liệu). Hướng dẫn: `docs/deploy/cai-dat-mot-lenh.md`, ADR 0016.
 - **Docker:** quyền tệp (`eve-entrypoint`, `nginx.conf`) đặt bằng `RUN` trong bước build thay vì `COPY --chmod`, để build đúng cả khi Docker không có buildx và khi thư mục mã có quyền 0700/ACL chặt (lỗi cập nhật VPS 04/12).
 - **Trình cập nhật báo khi máy chủ thiếu Docker buildx** (không chặn cập nhật): trang Cập nhật hiện một dòng nhắc cài gói buildx.
 - **Quét bí mật toàn bộ lịch sử Git** (gitleaks, mọi nhánh và PR): 1 cảnh báo sai (tên tham số `password`), đã ghi vào `.gitleaksignore`.

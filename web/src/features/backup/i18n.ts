@@ -68,6 +68,9 @@ const vi = {
     downloadStarted: 'Đã bắt đầu tải về. Liên kết chỉ dùng được một lần trong 60 giây.',
     restoreNote: 'Khôi phục thay toàn bộ dữ liệu hiện tại và khởi động lại Eve; dữ liệu hiện tại được giữ để quay lại. Cách khôi phục bằng lệnh trên máy chủ: xem docs/ops/sao-luu-khoi-phuc.md.',
     nextInServer: 'Theo Lịch sao lưu tự động bên dưới',
+    nextOff: 'Chưa bật',
+    nextOffHint: 'Bật Lịch sao lưu tự động bên dưới, hoặc bấm Sao lưu ngay',
+    staleManual: 'Chưa có bản sao lưu mới trong 26 giờ qua. Bấm Sao lưu ngay, hoặc bật Lịch sao lưu tự động bên dưới để Eve tự sao lưu mỗi ngày.',
     staleInServer: 'Chưa có bản sao lưu mới trong 26 giờ qua dù lịch tự động đang bật: xem lần sao lưu gần nhất và nhật ký máy chủ. Bấm Sao lưu ngay vẫn tạo được bản sao lưu.',
   },
 };
@@ -137,6 +140,9 @@ const en: typeof vi = {
     downloadStarted: 'Download started. The link works once, for 60 seconds.',
     restoreNote: 'Restoring replaces all current data and restarts Eve; the current data is kept to go back to. Restoring by command on the server: see docs/ops/sao-luu-khoi-phuc.md.',
     nextInServer: 'From Automatic backup below',
+    nextOff: 'Not on',
+    nextOffHint: 'Turn on Automatic backup below, or press Back up now',
+    staleManual: 'No new backup in the last 26 hours. Press Back up now, or turn on Automatic backup below so Eve backs up every day.',
     staleInServer: 'No new backup in the last 26 hours although the automatic backup is on: check the last backup and the server log. Back up now still makes a backup.',
   },
 };

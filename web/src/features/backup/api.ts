@@ -41,6 +41,9 @@ export interface BackupStatus {
   last_backup: { at: string; ok: boolean; file: string | null; size: number | null; actor: string | null } | null;
   /** No good backup in the last 26 hours: the daily timer probably did not run. */
   stale: boolean;
+  /** A command-line backup (the host's eve-backup.timer) succeeded in the last 7 days. Older
+   * servers do not send it: treat that as a timer, as before. */
+  timer_seen?: boolean;
   last_restore_test: { at: string; ok: boolean; file: string; errors: string[] } | null;
   archives: Archive[];
   targets: Target[];

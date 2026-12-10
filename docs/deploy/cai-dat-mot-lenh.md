@@ -45,8 +45,9 @@ rồi chép lên máy (WinSCP hoặc `scp`).
    sudo bash eve-cai-dat.sh
    ```
 
-2. **Dấu vân tay khoá ký:** so với dấu vân tay của khoá ký bạn giữ
-   (`ssh-keygen -lf eve_release_signing.pub`), khớp thì gõ `co`. Đây là lúc ghim khoá: mọi bản cập
+2. **Dấu vân tay khoá ký:** so với dấu vân tay công bố của khoá ký bản phát hành Eve,
+   `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U` (ghi cả trong `README.md` và trang Releases; người phát hành tự kiểm bằng
+   `ssh-keygen -lf eve_release_signing.pub`), khớp thì gõ `co`. Đây là lúc ghim khoá: mọi bản cập
    nhật sau chỉ được cài khi ký bằng khoá này.
 3. **Mở Eve thế nào:** `1` chỉ máy này (127.0.0.1, mặc định; dùng kèm Cloudflare Tunnel hoặc đường
    hầm SSH) hoặc `2` mạng LAN.

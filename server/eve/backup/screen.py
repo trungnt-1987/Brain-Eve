@@ -41,6 +41,9 @@ MIN_GAP_SECONDS = 600.0
 DOWNLOAD_SECONDS = 60.0
 #: A daily backup older than this means the timer did not run (24 h + delay + margin).
 STALE_HOURS = 26
+#: A backup made from the command line (``eve-backup.timer`` runs ``eve backup create``) this
+#: recently means the host timer is set up, so the screen may show its next run.
+TIMER_SEEN_DAYS = 7
 SYNOLOGY_STATUS = "in_development"
 _ACTIONS = ("backup.create", "backup.push", "backup.restore_test")
 _PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][^\s\\/:'\"]+)+[\\/]?")
@@ -82,6 +85,9 @@ class BackupStatus:
     remote_keep_days: int
     last_backup: dict[str, Any] | None
     stale: bool
+    #: A command-line backup (the host's eve-backup.timer) succeeded in the last 7 days. Without
+    #: it the server cannot know of any timer, so the screen does not promise a next run.
+    timer_seen: bool
     last_restore_test: dict[str, Any] | None
     archives: list[dict[str, Any]]
     targets: list[dict[str, Any]]
@@ -179,6 +185,12 @@ class BackupScreen:
         good = [e for e in events if e.action == "backup.create" and e.outcome == "success"]
         newest_ok = good[0].ts.replace(tzinfo=UTC) if good else None
         stale = newest_ok is None or now - newest_ok > timedelta(hours=STALE_HOURS)
+        timer_seen = any(
+            e.actor == "cli"
+            and now - (e.ts.replace(tzinfo=UTC) if e.ts.tzinfo is None else e.ts)
+            <= timedelta(days=TIMER_SEEN_DAYS)
+            for e in good
+        )
         archives = [
             {
                 "name": item.path.name,
@@ -210,6 +222,7 @@ class BackupScreen:
             remote_keep_days=self.settings.backup_remote_keep_days,
             last_backup=last_backup,
             stale=stale,
+            timer_seen=timer_seen,
             last_restore_test=last_test,
             archives=archives,
             targets=targets,

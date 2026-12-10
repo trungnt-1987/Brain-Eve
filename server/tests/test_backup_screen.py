@@ -180,6 +180,7 @@ def test_screen_status_jobs_and_limits(
     state.core.backup.service.rclone = Rclone("rclone", conf, CryptRunner())
     empty = api.get("/api/backup").json()
     assert empty["stale"] is True
+    assert empty["timer_seen"] is False
     assert empty["archives"] == []
     assert empty["synology"] == "in_development"
     assert [(t["role"], t["provider"], t["last_push"]) for t in empty["targets"]] == [
@@ -195,6 +196,8 @@ def test_screen_status_jobs_and_limits(
     assert body["last_jobs"]["backup"]["ok"] is True
     assert body["stale"] is False
     assert body["last_backup"]["actor"] == "trung"
+    # A backup from the screen says nothing about a host timer.
+    assert body["timer_seen"] is False
     name = body["archives"][0]["name"]
     assert body["archives"][0]["restore_test"] is None
     assert all(t["last_push"]["ok"] for t in body["targets"])
@@ -289,6 +292,9 @@ def test_next_run_and_staleness(state: AppState, settings: Settings) -> None:
     later = datetime.now(UTC) + timedelta(hours=27)
     assert state.core.backup.status(later).stale is True
     assert state.core.backup.status().stale is False
+    # eve-backup.timer runs "eve backup create" (actor cli): the timer counts as set up for 7 days.
+    assert state.core.backup.status().timer_seen is True
+    assert state.core.backup.status(datetime.now(UTC) + timedelta(days=8)).timer_seen is False
     assert isinstance(state.core.audit, AuditLog)
 
 

@@ -105,6 +105,16 @@ describe('BackupPage', () => {
     expect(screen.getByText(/Chưa có bản sao lưu nào/)).toBeInTheDocument();
   });
 
+  it('promises no next run when backups are made by hand (no schedule, no host timer)', async () => {
+    api.queue('GET /api/backup', jsonResponse(200, { ...IDLE, targets: [], stale: true, timer_seen: false }));
+    render(<BackupPage />);
+    expect(await screen.findByText('Chưa bật')).toBeInTheDocument();
+    expect(screen.getByText(/Bật Lịch sao lưu tự động bên dưới, hoặc bấm Sao lưu ngay/)).toBeInTheDocument();
+    expect(screen.queryByText(/eve-backup.timer/)).toBeNull();
+    expect(screen.queryByText(/systemctl/)).toBeNull();
+    expect(screen.getByText(/để Eve tự sao lưu mỗi ngày/)).toBeInTheDocument();
+  });
+
   it('starts a backup, follows it in the background and says when it is done', async () => {
     const job = { kind: 'backup' as const, actor: 'trung', started_at: '2026-11-26T10:00:00Z', finished_at: null, ok: null, summary: '' };
     const running = {
