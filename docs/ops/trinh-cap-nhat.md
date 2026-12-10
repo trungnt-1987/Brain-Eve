@@ -358,19 +358,16 @@ cài riêng cho một tài khoản (`~/.docker/cli-plugins`) không được tí
 
 Lần đầu, nên thử trên VM thử trước, với một tag thử do anh ký.
 
-### 7.5a. Zalo cá nhân (profile `zalo-personal`)
+### 7.5a. Zalo cá nhân (container `zalo-personal`)
 
-Trình cập nhật chạy `docker compose` không kèm profile, nên container `zalo-personal` không được
-build lại, dừng hay sao lưu khi cập nhật: nó tiếp tục chạy image cũ, dữ liệu ở
-`volumes/zalo-personal` không bị đụng tới. Khi ghi chú phát hành có thay đổi trong
-`sidecars/zalo-personal`, sau khi cập nhật xong chạy thêm (tài khoản sở hữu kho, trong `deploy`):
+Từ v0.0.4 container `zalo-personal` là một phần của bộ Docker (không còn profile riêng): trình
+cập nhật build lại, dừng và chạy lại nó như các container khác, không cần lệnh thêm. Nó không nằm
+trong danh sách theo dõi sức khoẻ của trình cập nhật (`eve-server`, `eve-web`, `eve-sandbox`), nên
+Zalo lỗi không làm hỏng một lần cập nhật. Dữ liệu đăng nhập nằm trong volume `eve-zalo-data` (hoặc
+thư mục trong `EVE_ZALO_DATA_PATH`), không bị đụng tới.
 
-```bash
-docker compose --profile zalo-personal build zalo-personal
-docker compose --profile zalo-personal up -d zalo-personal
-```
-
-Kiểm tra: `docker compose --profile zalo-personal ps` thấy `zalo-personal` đang chạy (`Up`).
+Tới v0.0.3 container này chạy bằng profile `zalo-personal` và trình cập nhật bỏ qua nó; máy đã cài
+bằng script cũ xem [zalo-ca-nhan.md](../channels/zalo-ca-nhan.md) để giữ đăng nhập.
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 

@@ -192,7 +192,6 @@ class CoreState:
         self.models.on_local_back = self._local_back
         # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
         self.models.on_token_soon = self._token_soon
-        self.models.on_no_backup = self._no_backup
         self.backup = BackupScreen(
             self.settings,
             self.audit,
@@ -226,19 +225,6 @@ class CoreState:
             f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
             f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
             f"{label} không bị dừng.",
-            level=Level.WARNING,
-            source_ref=f"models:{provider}",
-        )
-
-    def _no_backup(self, provider: str, account: str) -> None:
-        spec = catalog.card(provider)
-        label = spec.label if spec else provider
-        self.brains.default().jobs.inbox.add(
-            InboxKind.SYSTEM,
-            f"{label} chưa có token dự phòng",
-            f"{account} đã đăng nhập claude.ai nhưng chưa có token dự phòng. Khi phiên claude.ai "
-            f"hết hạn hoặc bị đăng xuất, {label} sẽ dừng. Vào trang Models, thẻ {label}, bấm "
-            f'"Lấy token dự phòng" ở {account}.',
             level=Level.WARNING,
             source_ref=f"models:{provider}",
         )
@@ -470,7 +456,7 @@ class CoreState:
             push=PushService(
                 db,
                 secrets,
-                subject=settings.push_subject,
+                subject=settings.resolved_push_subject,
                 allowed_hosts=settings.push_allowed_hosts,
             ),
             registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
@@ -1350,6 +1336,13 @@ class AppState:
         )
         # Customer bots (3A): Telegram long polls, Zalo cá nhân feed, customer profiles.
         self._tasks.extend(self.chatbots.start(name))
+        # Zalo cá nhân (v0.0.4): write the sidecar's link again if this Brain has the channel on,
+        # e.g. after the link volume was recreated or the secret was set by hand before.
+        try:
+            if await asyncio.to_thread(lambda: self.channels.get("zalo_personal").enabled):
+                await asyncio.to_thread(self.channels.zalo_link)
+        except EveError as exc:
+            logger.warning("zalo link: %s", exc.message, extra={"brain": self.brain_id})
         # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
         for cid in self.channels.pollable():
             self._tasks.append(

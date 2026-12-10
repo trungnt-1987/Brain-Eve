@@ -188,14 +188,21 @@ def test_sidecar_errors_and_answers_are_checked(zalo: tuple[AppState, Sidecar]) 
     assert views[0]["reason"] is None
 
 
-def test_off_when_the_sidecar_is_not_deployed(state: AppState) -> None:
+def test_no_tools_until_set_up_and_none_when_switched_off(state: AppState) -> None:
+    # Since v0.0.4 the sidecar is always deployed, but idle: no tools before Zalo is set up.
     adapter = adapter_of(state)
-    assert not adapter.available
+    assert adapter.available
     assert ZaloTools(adapter).tools() == []
-    with pytest.raises(Exception, match="Zalo personal is off"):
-        asyncio.run(state.channels.zalo_accounts())
     # Registered in every Brain: the hub knows the provider even while it offers nothing.
     assert state.tooling.hub.find("zalo_send") is None
+    off = state.settings.model_copy(update={"zalo_personal_enabled": False})
+    state.channels = ChannelService(
+        state.db, state.secrets, state.audit, state.chat, off, accounts=state.core.db
+    )
+    state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET)
+    assert ZaloTools(adapter_of(state)).tools() == []
+    with pytest.raises(Exception, match="Zalo personal is switched off"):
+        asyncio.run(state.channels.zalo_accounts())
 
 
 def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, Sidecar]) -> None:

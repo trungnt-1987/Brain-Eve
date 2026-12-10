@@ -28,7 +28,7 @@ import socket
 from collections.abc import Awaitable, Callable, Sequence
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 import httpx
 
@@ -232,8 +232,55 @@ class WebFetcher:
         return f"{header}{UNTRUSTED_NOTE}\n\n{text}"
 
 
+class _DuckResults(HTMLParser):
+    """Titles, links and snippets of DuckDuckGo's plain HTML results page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.results: list[dict[str, str]] = []
+        self._field: str | None = None
+        self._depth = 0
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._field is not None:
+            self._depth += 1
+            return
+        found = dict(attrs)
+        classes = (found.get("class") or "").split()
+        if tag == "a" and "result__a" in classes:
+            href = _duck_target(found.get("href") or "")
+            self.results.append({"title": "", "url": href, "snippet": ""})
+            self._field, self._depth, self._text = "title", 0, []
+        elif "result__snippet" in classes and self.results:
+            self._field, self._depth, self._text = "snippet", 0, []
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._field is None:
+            return
+        if self._depth:
+            self._depth -= 1
+            return
+        self.results[-1][self._field] = " ".join("".join(self._text).split())
+        self._field = None
+
+    def handle_data(self, data: str) -> None:
+        if self._field is not None:
+            self._text.append(data)
+
+
+def _duck_target(href: str) -> str:
+    """DuckDuckGo wraps the real address in ``//duckduckgo.com/l/?uddg=...``."""
+    parts = urlsplit("https:" + href if href.startswith("//") else href)
+    if parts.hostname and parts.hostname.endswith("duckduckgo.com") and parts.path == "/l/":
+        target = parse_qs(parts.query).get("uddg")
+        return target[0] if target else ""
+    return href
+
+
 class WebSearch:
-    """Search through Brave Search API or an owner-run SearXNG."""
+    """Search through DuckDuckGo (the default: no key, no sign-up, as in the reference project),
+    Brave Search API or an owner-run SearXNG."""
 
     def __init__(
         self,
@@ -257,7 +304,7 @@ class WebSearch:
             return bool(self._searxng)
         if self.provider == "brave":
             return bool(self._key())
-        return False
+        return self.provider == "duckduckgo"
 
     async def search(self, query: str, count: int) -> list[dict[str, str]]:
         """Results as title/url/snippet."""
@@ -281,6 +328,23 @@ class WebSearch:
                     }
                     for i in items[:count]
                 ]
+            if self.provider == "duckduckgo":
+                response = await client.post(
+                    "https://html.duckduckgo.com/html/",
+                    data={"q": query, "kl": "wt-wt"},
+                    headers={"User-Agent": USER_AGENT},
+                )
+                response.raise_for_status()
+                parser = _DuckResults()
+                parser.feed(response.text[:2_000_000])
+                found = [
+                    r
+                    for r in parser.results
+                    # Real results only: no ads (duckduckgo.com/y.js) or relative links.
+                    if r["url"].startswith(("https://", "http://"))
+                    and not (urlsplit(r["url"]).hostname or "").endswith("duckduckgo.com")
+                ]
+                return found[:count]
             if self.provider == "searxng" and self._searxng:
                 response = await client.get(
                     f"{self._searxng}/search", params={"q": query, "format": "json"}

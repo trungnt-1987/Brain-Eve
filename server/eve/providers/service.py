@@ -103,13 +103,10 @@ LOCAL_BACK_AFTER = 5
 TOKEN_DAYS = 365
 #: From this many days before a plan token runs out, the bell reminds once a day (round 14 B1).
 TOKEN_REMIND_DAYS = 7
-#: How often the reminders look (token expiry, a missing backup token). Both send at most once.
+#: How often the token-expiry reminder looks (it sends at most once a day per account).
 REMIND_EVERY_S = 300
-#: A Claude Code account signed in to claude.ai without a backup token gets one bell notice this
-#: long after the sign-in, as in ma_nguon-mau (keep/remove E2, owner 03/12: card line and bell).
-NO_BACKUP_AFTER_S = 15 * 60
-#: Marks the "no backup token" notice in ``RoutingDoc.reminded`` ("card:account#backup").
-_BACKUP_MARK = "#backup"
+#: Never a notice about a missing backup token (owner 10/12/2026): it is the user's choice;
+#: the account menu offers it, nothing else asks for it.
 MAX_KEY_LENGTH = 4096
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -374,9 +371,6 @@ class ModelsService:
         #: Called with the card, the account's name and the day a plan token runs out, once a
         #: day from :data:`TOKEN_REMIND_DAYS` before (the default Brain's bell).
         self.on_token_soon: Callable[[str, str, date], None] | None = None
-        #: Called with the card and the account's name once, when a claude.ai sign-in has had
-        #: no backup token for :data:`NO_BACKUP_AFTER_S` (the default Brain's bell).
-        self.on_no_backup: Callable[[str, str], None] | None = None
 
     # -- the document ------------------------------------------------------------------------
 
@@ -1383,55 +1377,11 @@ class ModelsService:
             self._change(mark, None)
         return sent
 
-    def remind_backup(self, now: float | None = None) -> list[tuple[str, str]]:
-        """Tell the owner once about each claude.ai sign-in that still has no backup token
-        :data:`NO_BACKUP_AFTER_S` after it was made. A new sign-in to the same account, or a
-        backup token added and later removed, does not ring again. Returns the pairs told."""
-        now = time.time() if now is None else now
-        doc = self.doc()
-        names = self._names()
-        due: list[tuple[str, str, str]] = []
-        for spec in catalog.CARDS:
-            if spec.kind != catalog.PLAN or spec.oauth:
-                continue
-            for index, account in enumerate(self.accounts(spec.id, doc), start=1):
-                key = f"{spec.id}:{account.id}{_BACKUP_MARK}"
-                if key in doc.reminded or not self._signed_in(spec, account):
-                    continue
-                if spec.secret_for(account.id) in names:
-                    continue
-                stamp = self.sessions.stamp(account.id)
-                if stamp is None or now - stamp[0] / 1e9 < NO_BACKUP_AFTER_S:
-                    continue
-                name = account.email or account.label or f"tài khoản {index}"
-                due.append((spec.id, account.id, name))
-        if not due or self.on_no_backup is None:
-            return []
-        sent: list[tuple[str, str]] = []
-        for provider, account_id, name in due:
-            try:
-                self.on_no_backup(provider, name)
-            except Exception:
-                logger.warning("a backup-token notice could not be sent", exc_info=True)
-                continue
-            sent.append((provider, account_id))
-        today = utcnow().date()
-
-        def mark(doc: RoutingDoc) -> None:
-            for card, account_id in sent:
-                doc.reminded[f"{card}:{account_id}{_BACKUP_MARK}"] = today
-
-        if sent:
-            self._change(mark, None)
-        return sent
-
     async def remind_loop(self, *, every: float = REMIND_EVERY_S) -> None:
-        """Check plan tokens now and then (one reminder a day at most per account) and sign-ins
-        without a backup token (one notice each)."""
+        """Check plan tokens now and then (one reminder a day at most per account)."""
         while True:
             try:
                 await asyncio.to_thread(self.remind_tokens)
-                await asyncio.to_thread(self.remind_backup)
             except asyncio.CancelledError:
                 raise
             except Exception:

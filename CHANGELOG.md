@@ -5,7 +5,19 @@
 
 ## [Unreleased]
 
+### Lưu ý khi cập nhật
+
+- **Đã cài Zalo cá nhân bằng `zalo-personal-setup.sh`?** Thêm `EVE_ZALO_DATA_PATH=./volumes/zalo-personal` vào `.env` trước khi cập nhật để giữ đăng nhập Zalo cũ (dữ liệu mới mặc định nằm trong volume Docker). Quên thì quét QR lại. Máy chưa từng dùng Zalo không phải làm gì.
+- **Build lâu hơn lần đầu:** ảnh `eve-server` có thêm Claude Code (khoảng 430 MB) và trình cập nhật build cả container `zalo-personal`.
+
 ### Thay đổi
+
+- **Tìm kiếm web bật sẵn, không cần khoá** (rà soát so với bản mẫu 10/12): mặc định dùng DuckDuckGo như bản mẫu; Brave/SearXNG vẫn dùng được, `EVE_WEB_SEARCH_PROVIDER=none` để tắt.
+- **Bớt dòng `.env`:** thông báo đẩy trên Safari và máy chủ MCP có OAuth tự dùng `EVE_PUBLIC_URL`; không cần đặt `EVE_PUSH_SUBJECT` hay `EVE_MCP_OAUTH_REDIRECT_URL` nữa (vẫn ghi đè được).
+- **Sao lưu bằng tay không bị cảnh báo:** màn hình Sao lưu chỉ cảnh báo khi lịch tự động đang bật mà không chạy; chưa bật lịch là lựa chọn của người dùng.
+- **Tài liệu kênh nhắn tin:** các bước Telegram, Zalo Bot làm trên web; lệnh `eve secret set` chỉ còn là cách dự phòng.
+- **Bỏ mọi lời nhắc "chưa có token dự phòng" của Claude Code** (yêu cầu 10/12): không còn thông báo chuông, không còn dòng cảnh báo trên thẻ. Token dự phòng là tuỳ chọn, ai cần thì lấy ở menu ⋯ của tài khoản.
+- **Zalo cá nhân không cần cài**, giống bản mẫu: container `zalo-personal` có sẵn trong bộ Docker và nằm chờ (không kết nối Zalo) cho tới khi bật kênh; Eve tự tạo khoá nội bộ và tự nối với container. Chỉ còn: Kết nối > Kênh nhắn tin > Zalo cá nhân > Bật (đánh dấu "Tôi hiểu rủi ro") > quét mã QR. Bỏ cờ `EVE_ZALO_PERSONAL_ENABLED=true` và script `zalo-personal-setup.sh`; `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn Zalo cá nhân. Công cụ Zalo chỉ hiện trong chat sau khi đã thiết lập Zalo trong bộ não đó.
 
 - **Claude Code luôn có sẵn trong bản build**, giống bản mẫu: đăng nhập Claude bằng tài khoản Pro/Max ở trang Models dùng được ngay sau khi cài hoặc cập nhật, không phải thêm `EVE_EXTRAS=claude-code` vào `.env` nữa (bỏ quyết định D4). Ảnh `eve-server` nặng thêm khoảng 430 MB (SDK 0.2.190) với máy chưa bật trước đây; dòng `EVE_EXTRAS=claude-code` cũ để lại không sao.
 

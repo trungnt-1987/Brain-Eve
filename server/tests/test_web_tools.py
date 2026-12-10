@@ -183,6 +183,49 @@ def test_search_providers() -> None:
     assert not WebSearch("none", key=lambda: None, searxng_url=None).configured
 
 
+DUCK_PAGE = """
+<div class="result results_links result--ad">
+  <a class="result__a" href="https://duckduckgo.com/y.js?ad_provider=x">Ad</a>
+</div>
+<div class="result results_links">
+  <h2><a rel="nofollow" class="result__a"
+     href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fvi.wikipedia.org%2Fwiki%2FH%C3%A0_N%E1%BB%99i&amp;rut=x"
+     >Hà <b>Nội</b> &amp; Wikipedia</a></h2>
+  <a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">Thủ đô của <b>Việt Nam</b>.</a>
+</div>
+<div class="result"><a class="result__a" href="https://example.org/two">Two</a>
+  <td class="result-snippet result__snippet">Second</td></div>
+<div class="result"><a class="result__a" href="/relative">Rel</a></div>
+"""
+
+
+def test_duckduckgo_is_the_default_and_needs_no_key() -> None:
+    from eve.core.config import Settings
+
+    assert Settings.model_fields["web_search_provider"].default == "duckduckgo"
+
+    def duck(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.host == "html.duckduckgo.com"
+        assert b"q=th%E1%BB%9Di+ti%E1%BA%BFt" in request.content
+        return httpx.Response(200, text=DUCK_PAGE)
+
+    s = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(duck)
+    )
+    assert s.configured
+    assert asyncio.run(s.search("thời tiết", 5)) == [
+        {
+            "title": "Hà Nội & Wikipedia",
+            "url": "https://vi.wikipedia.org/wiki/Hà_Nội",
+            "snippet": "Thủ đô của Việt Nam.",
+        },
+        {"title": "Two", "url": "https://example.org/two", "snippet": "Second"},
+    ]
+    assert len(asyncio.run(s.search("thời tiết", 1))) == 1
+    assert "web_search" in {t.name for t in web_tools(fetcher(duck), s)}
+
+
 def test_tool_wrappers() -> None:
     page = fetcher(lambda r: httpx.Response(200, text="hi", headers={"content-type": "text/plain"}))
     s = WebSearch(

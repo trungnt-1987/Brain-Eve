@@ -539,7 +539,9 @@ class ExternalServers:
         from mcp.shared.auth import AuthorizationCodeResult, OAuthClientMetadata
 
         if not self.oauth_redirect_url:
-            raise McpServerError("set EVE_MCP_OAUTH_REDIRECT_URL to use OAuth MCP servers")
+            raise McpServerError(
+                "OAuth MCP servers need a public address: set EVE_PUBLIC_URL (Cloudflare Tunnel)"
+            )
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
         holder: dict[str, str] = {}

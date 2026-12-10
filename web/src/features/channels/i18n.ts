@@ -87,7 +87,7 @@ const vi = {
     riskTitle: 'Bật Zalo cá nhân',
     riskAccept: 'Tôi hiểu rủi ro: tài khoản Zalo có thể bị khoá. Tôi chỉ dùng tài khoản Zalo phụ.',
     riskNeeded: 'Đánh dấu ô "Tôi hiểu rủi ro" để bật kênh.',
-    unavailableHelp: 'Kênh này cần container zalo-personal và cờ EVE_ZALO_PERSONAL_ENABLED=true trên máy chủ. Cách nhanh: trong thư mục deploy chạy bash zalo-personal-setup.sh (xem docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'Máy chủ đã tắt Zalo cá nhân (EVE_ZALO_PERSONAL_ENABLED=false trong .env). Xoá dòng đó rồi khởi động lại Eve để bật lại.',
     err: {
       publicUrl: 'Chưa đặt EVE_PUBLIC_URL nên chưa đăng ký webhook được.',
       refused: 'Nền tảng từ chối: token sai, hết hạn hoặc đã bị thu hồi.',
@@ -159,7 +159,7 @@ const vi = {
       remove: 'Xoá',
       removeOf: 'Xoá {{name}}',
       removeAsk: 'Xoá tài khoản {{name}} khỏi Eve? Eve đăng xuất và xoá dữ liệu đăng nhập đã lưu.',
-      setupMissing: 'Sidecar Zalo chưa cài xong: thiếu khoá nội bộ mà bước cài sidecar tạo ra.',
+      setupMissing: 'Eve chưa nối được với container Zalo: cập nhật Eve lên bản mới nhất rồi thử lại.',
       dialog: {
         title: 'Kết nối Zalo cá nhân',
         risk: 'Zalo có thể khoá tài khoản dùng API không chính thức. Nên dùng tài khoản phụ.',
@@ -276,7 +276,7 @@ const en = {
     riskTitle: 'Turn on Zalo personal',
     riskAccept: 'I understand the risk: the Zalo account can be locked. I use a secondary Zalo account only.',
     riskNeeded: 'Tick "I understand the risk" to turn the channel on.',
-    unavailableHelp: 'This channel needs the zalo-personal container and EVE_ZALO_PERSONAL_ENABLED=true on the server. Quick way: in the deploy folder run bash zalo-personal-setup.sh (see docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'Zalo personal is switched off on this server (EVE_ZALO_PERSONAL_ENABLED=false in .env). Remove that line and restart Eve to switch it back on.',
     err: {
       publicUrl: 'EVE_PUBLIC_URL is not set, so the webhook cannot be registered yet.',
       refused: 'The platform refused: the token is wrong, expired or revoked.',
@@ -347,7 +347,7 @@ const en = {
       remove: 'Remove',
       removeOf: 'Remove {{name}}',
       removeAsk: 'Remove the account {{name}} from Eve? Eve logs out and deletes the stored login data.',
-      setupMissing: 'The Zalo sidecar is not fully set up: the internal key its setup step creates is missing.',
+      setupMissing: 'Eve is not linked to the Zalo container yet: update Eve to the latest version, then try again.',
       dialog: {
         title: 'Connect Zalo personal',
         risk: 'Zalo may lock accounts that use an unofficial API. Use a secondary account.',

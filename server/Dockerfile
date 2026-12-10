@@ -71,12 +71,15 @@ ENV PATH=/opt/eve/bin:$PATH \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git rclone ca-certificates \
  && rm -rf /var/lib/apt/lists/*
+# zalo-link (v0.0.4): a new Docker volume mounted there takes this owner and mode 750; the Zalo
+# sidecar reads link.json through group 10001, nobody else.
 RUN groupadd --system --gid 10001 eve \
  && useradd --system --uid 10001 --gid eve --home-dir /var/lib/eve --shell /usr/sbin/nologin eve \
  && mkdir -p /var/lib/eve/data /var/lib/eve/keys /var/lib/eve/backups \
-    /var/lib/eve/updater/state /var/lib/eve/updater/requests \
+    /var/lib/eve/updater/state /var/lib/eve/updater/requests /var/lib/eve/zalo-link \
  && chown -R eve:eve /var/lib/eve \
- && chmod 700 /var/lib/eve/keys
+ && chmod 700 /var/lib/eve/keys \
+ && chmod 750 /var/lib/eve/zalo-link
 COPY --from=build /opt/eve /opt/eve
 # Codex: owned by root, run by the eve user with Eve's locked-down settings (codex_setup.py).
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex

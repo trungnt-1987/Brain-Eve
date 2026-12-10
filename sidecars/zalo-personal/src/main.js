@@ -1,42 +1,79 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Entry point. Configuration comes from environment variables (see deploy/zalo-personal.env.example).
+// Entry point. Eve links itself to the sidecar (src/link.js); environment variables
+// (deploy/zalo-personal.env.example) only override that or tune pacing.
 
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 
 import { AccountManager } from './accounts.js';
 import { EveClient } from './eve-client.js';
 import { SendLimiter } from './limiter.js';
+import { readLink } from './link.js';
 import { log } from './log.js';
 import { buildServer } from './server.js';
+
+const LINK_POLL_MS = 2000;
+const LINK_FOLLOW_MS = 5000;
 
 function setting(name, fallback) {
   const value = process.env[name];
   return value === undefined || value === '' ? fallback : value;
 }
 
-function readSecret() {
+/** A secret set by hand (older setup script), or '' when Eve's link supplies it. */
+function ownSecret() {
   const file = setting('EVE_SIDECAR_SECRET_FILE');
-  const secret = file ? readFileSync(file, 'utf8').trim() : setting('EVE_SIDECAR_SECRET', '');
-  if (secret.length < 32) {
-    throw new Error('EVE_SIDECAR_SECRET must be at least 32 characters (openssl rand -hex 32)');
-  }
-  return secret;
+  return file ? readFileSync(file, 'utf8').trim() : setting('EVE_SIDECAR_SECRET', '');
+}
+
+/** Until the owner switches Zalo cá nhân on, only the health check answers: the container stays
+ * healthy and idle, and Zalo is never contacted. */
+function waitForLink(file, port) {
+  return new Promise((resolve) => {
+    const server = createServer((req, res) => {
+      const ok = req.method === 'GET' && req.url === '/health';
+      res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(ok ? { ok: true, linked: false } : { error: 'not_linked' }));
+    });
+    server.listen(port, '0.0.0.0', () => log('info', 'waiting for Eve to switch Zalo on', { port }));
+    const timer = setInterval(() => {
+      const link = readLink(file);
+      if (!link) return;
+      clearInterval(timer);
+      server.close(() => resolve(link));
+      server.closeAllConnections();
+    }, LINK_POLL_MS);
+  });
 }
 
 async function main() {
-  const secret = readSecret();
+  const port = Number(setting('PORT', '3000'));
+  const linkFile = setting('EVE_LINK_FILE', '/link/link.json');
+  let secret = ownSecret();
+  let webhookPath = setting('EVE_WEBHOOK_PATH', '');
+  const linkedSecret = !secret;
+  const linkedPath = !webhookPath;
+  if (linkedSecret || linkedPath) {
+    const link = readLink(linkFile) ?? (await waitForLink(linkFile, port));
+    if (linkedSecret) secret = link.secret;
+    if (linkedPath) webhookPath = link.webhookPath;
+  }
+  if (secret.length < 32) {
+    throw new Error('EVE_SIDECAR_SECRET must be at least 32 characters (openssl rand -hex 32)');
+  }
   const { Zalo } = await import('zca-js');
   const limiters = new Map();
+  const eve = new EveClient({
+    baseUrl: setting('EVE_URL', 'http://eve-server:8000'),
+    webhookPath,
+    secret,
+  });
   const accounts = new AccountManager({
     dir: setting('DATA_DIR', '/data'),
     secret,
     createZalo: () => new Zalo({ selfListen: true, checkUpdate: false, logging: false }),
-    eve: new EveClient({
-      baseUrl: setting('EVE_URL', 'http://eve-server:8000'),
-      webhookPath: setting('EVE_WEBHOOK_PATH', ''),
-      secret,
-    }),
+    eve,
     // Message history for the Zalo tools, encrypted, in days (0 = memory only, 2 hours).
     historyDays: Number(setting('ZALO_HISTORY_DAYS', '30')),
     // Pacing and the hourly cap are per Zalo account.
@@ -54,15 +91,30 @@ async function main() {
     },
   });
   await accounts.load();
-  const port = Number(setting('PORT', '3000'));
   buildServer({ accounts, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
   await accounts.start();
   await accounts.pruneHistory();
   setInterval(() => void accounts.pruneHistory(), 3_600_000).unref();
-  const stop = () => {
+  // Follow Eve's link: a new webhook path (rotated, or Zalo moved to another Brain) applies at
+  // once; a new secret needs a fresh start (Docker restarts the container).
+  if (linkedSecret || linkedPath) {
+    setInterval(() => {
+      const link = readLink(linkFile);
+      if (!link) return;
+      if (linkedSecret && link.secret !== secret) {
+        log('info', 'eve changed the link secret: restarting');
+        stop();
+      }
+      if (linkedPath && link.webhookPath !== eve.url.pathname) {
+        eve.setPath(link.webhookPath);
+        log('info', 'eve changed the webhook path');
+      }
+    }, LINK_FOLLOW_MS).unref();
+  }
+  function stop() {
     for (const { bridge } of accounts.accounts.values()) bridge.api?.listener?.stop?.();
     process.exit(0);
-  };
+  }
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 }

@@ -29,7 +29,7 @@ Send (``full``, egress, the owner confirms every call, channel turns never reach
 Brain), ``zalo_react``, ``zalo_review_join_requests``. Any chat of the account, like ma_nguon-mau
 (keep/remove 3D, D2); the sidecar paces every send.
 
-The tools exist only while the sidecar is deployed (``EVE_ZALO_PERSONAL_ENABLED``); the owner
+The tools exist once Zalo cá nhân was set up in the Brain (it has the sidecar secret); the owner
 can switch each one off on the Tools page.
 """
 
@@ -190,7 +190,9 @@ class ZaloTools:
             self._prune_media(root)
 
     def tools(self) -> list[Tool]:
-        if not self._adapter.available:
+        # Not before Zalo cá nhân was set up in this Brain (the sidecar is always deployed since
+        # v0.0.4, but idle until then): no Zalo tools in the chats of people who never use it.
+        if not self._adapter.available or not self._adapter.linked():
             return []
         if self._brain is None:  # no Brain: nothing to send a file from or save media to
             return [t for t in self._tools if t.name not in {"zalo_send_file", "zalo_media"}]

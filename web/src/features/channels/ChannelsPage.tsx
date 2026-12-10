@@ -380,7 +380,7 @@ function ChannelPanel({
       );
   }
 
-  // Zalo personal: the sidecar's secret and webhook path are set by its setup script and the
+  // Zalo personal: Eve makes the sidecar's secret and path itself (v0.0.4), and the
   // sidecar posts on the private Docker network, so neither is shown (M12a, as ma_nguon-mau).
   const internal = ch.id === "zalo_personal";
   const guideBlock = Array.isArray(steps) ? (

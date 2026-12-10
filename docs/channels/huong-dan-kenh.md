@@ -30,38 +30,35 @@ qua. Eve gỡ webhook cũ của bot khi bắt đầu, và bỏ các tin gửi t�
 | Đã có tài khoản chủ | Đăng nhập web được | |
 | Xem trạng thái các kênh | `eve channel list` | Mỗi kênh một dòng, kèm các secret còn thiếu |
 
-Token **không bao giờ** gửi qua chat hay ghi vào `.env`. Nhập bằng lệnh (gõ ẩn, không hiện
-lên màn hình), Eve lưu mã hoá Fernet:
-
-```bash
-eve secret set channel.telegram.bot_token
-```
+Mọi bước dưới đây làm trên web: **Kết nối > Kênh nhắn tin**, mở thẻ của kênh. Token dán vào ô trên
+thẻ (chỉ ghi, Eve lưu mã hoá Fernet), **không bao giờ** gửi qua chat hay ghi vào `.env`. Lệnh
+`eve secret set ...` / `eve channel ...` trong ngoặc chỉ là cách dự phòng khi không vào được web.
 
 ## 1. Telegram (EVE-047, việc của chủ sở hữu: EVE-068)
 
 1. Trên Telegram, chat với **@BotFather** > `/newbot` > đặt tên > nhận token.
    Nên thêm: `/setjoingroups` > **Disable** (bot không vào nhóm được).
-2. `eve secret set channel.telegram.bot_token` (dán token).
-3. `eve channel enable telegram`
-4. `eve channel webhook telegram` → Eve tự gọi `setWebhook` kèm secret ngẫu nhiên.
-   Mong đợi: `telegram: webhook registered at https://...`.
-5. `eve channel pair telegram` → nhận mã, ví dụ `/pair K7M2QX9A`. Trong 10 phút, gửi đúng
-   dòng đó cho bot. Bot trả lời "Đã ghép tài khoản này với Eve".
+2. Thẻ **Telegram**: dán token vào ô **Mã bot (token)**, bấm **Lưu và bật kênh**. Có `EVE_PUBLIC_URL`
+   thì Eve tự đăng ký webhook (kèm secret ngẫu nhiên); chưa có thì Eve tự hỏi tin mới (polling).
+   (Dự phòng: `eve secret set channel.telegram.bot_token`, `eve channel enable telegram`,
+   `eve channel webhook telegram`.)
+3. Bấm **Lấy mã ghép** (dự phòng: `eve channel pair telegram`) → nhận mã, ví dụ
+   `/pair K7M2QX9A`. Trong 10 phút, gửi đúng dòng đó cho bot. Bot trả lời "Đã ghép tài khoản này với Eve".
    Gửi sai mã thì bot **im lặng** (để người lạ không biết đang mở ghép); mỗi tài khoản được sai
    tối đa 5 lần, người lạ thử sai không làm hỏng mã đang dùng. Không thấy trả lời: kiểm tra lại mã
    hoặc tạo mã mới.
-6. Thử: nhắn "Xin chào". `/new` bắt đầu hội thoại mới, `/help` xem hướng dẫn.
+4. Thử: nhắn "Xin chào". `/new` bắt đầu hội thoại mới, `/help` xem hướng dẫn.
 
 ## 2. Zalo Bot (EVE-048, việc của chủ sở hữu: EVE-069)
 
 1. Tạo bot trên Zalo Bot Platform (ứng dụng Zalo > tìm **Zalo Bot Manager**, hoặc trang
    Zalo Bot Platform), nhận **Bot Token**.
-2. `eve secret set channel.zalo_bot.bot_token`
-3. `eve channel enable zalo_bot` rồi `eve channel webhook zalo_bot`
-4. `eve channel pair zalo_bot` và gửi `/pair <mã>` cho bot.
+2. Thẻ **Zalo Bot**: dán token, bấm **Lưu và bật kênh** (dự phòng: `eve secret set
+   channel.zalo_bot.bot_token`, `eve channel enable zalo_bot`, `eve channel webhook zalo_bot`).
+3. Bấm **Lấy mã ghép** và gửi `/pair <mã>` cho bot.
 
 [Chưa xác minh] Định dạng payload Zalo Bot viết theo tài liệu công khai, chưa thử với bot thật.
-Nếu bot không trả lời sau bước 4, gửi em kết quả `eve channel list` (cột received/rejected)
+Nếu bot không trả lời sau bước 3, gửi em kết quả `eve channel list` (cột received/rejected)
 và log `docker compose logs --tail=50 eve-server` (không chứa token).
 
 ## 3. Zalo OA (EVE-049, việc của chủ sở hữu: EVE-066)
@@ -128,9 +125,9 @@ trong 24 giờ sau tin cuối của chủ tài khoản, nên câu trả lời qu
 
 ## 5. Zalo cá nhân (EVE-051, việc của chủ sở hữu: EVE-070)
 
-Dùng API không chính thức, mặc định tắt. Làm theo [zalo-ca-nhan.md](zalo-ca-nhan.md): cần tài
-khoản Zalo phụ, cờ `EVE_ZALO_PERSONAL_ENABLED`, container sidecar, đánh dấu "Tôi hiểu rủi ro" khi
-bật và đăng nhập bằng mã QR trên giao diện web.
+Dùng API không chính thức, tắt cho tới khi chủ bật. Từ v0.0.4 không cần cài gì (giống bản mẫu):
+bật kênh, đánh dấu "Tôi hiểu rủi ro", rồi đăng nhập bằng mã QR trên giao diện web với tài khoản
+Zalo phụ. Chi tiết: [zalo-ca-nhan.md](zalo-ca-nhan.md).
 
 ## Vận hành và an toàn
 

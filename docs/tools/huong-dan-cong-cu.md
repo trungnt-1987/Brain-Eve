@@ -58,18 +58,22 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 | `EVE_TOOL_RESULT_MAX_CHARS` | `8000` | Kết quả dài hơn thì cắt, bản đầy đủ lưu mã hoá |
 | `EVE_TOOL_RESULT_TTL_HOURS` | `24` | Thời gian giữ bản đầy đủ |
 | `EVE_TOOLS_FILE_ROOTS` | (trống) | Thư mục Eve được đọc, cách nhau dấu phẩy. Trống = tắt `files_*` |
-| `EVE_WEB_SEARCH_PROVIDER` | `none` | `brave` hoặc `searxng` |
+| `EVE_WEB_SEARCH_PROVIDER` | `duckduckgo` | `duckduckgo` (không cần khoá), `brave`, `searxng`, hoặc `none` để tắt |
 | `EVE_WEB_SEARXNG_URL` | (trống) | Ví dụ `http://192.168.1.30:8888` |
 | `EVE_WEB_FETCH_PORTS` | `80,443,8080,8443` | Cổng `web_fetch` được dùng |
 | `EVE_WEB_FETCH_MAX_BYTES` | `2000000` | Dung lượng tối đa một trang |
 | `EVE_PLUGINS_DIR` | `<data>/plugins` | Thư mục plugin |
 | `EVE_PLUGIN_TIMEOUT_SECONDS` | `30` | Thời gian tối đa một lần gọi plugin |
 | `EVE_PLUGIN_MEMORY_MB` | `512` | Giới hạn RAM tiến trình plugin |
-| `EVE_MCP_OAUTH_REDIRECT_URL` | (trống) | URL công khai của `/api/mcp/oauth/callback`, cần cho MCP có OAuth |
+| `EVE_MCP_OAUTH_REDIRECT_URL` | (trống) | URL công khai của `/api/mcp/oauth/callback`. Để trống thì Eve tự lấy theo `EVE_PUBLIC_URL` (từ v0.0.4) |
 
 Đổi biến xong chạy lại container: `docker compose up -d eve-server`.
 
-## 3. Bật tìm kiếm web (tuỳ chọn)
+## 3. Tìm kiếm web
+
+Từ v0.0.4 tìm kiếm web **bật sẵn**, dùng DuckDuckGo, không cần khoá hay đăng ký (như bản mẫu).
+Không cần làm gì thêm. Muốn kết quả tốt hơn hoặc không phụ thuộc DuckDuckGo thì dùng một trong
+hai cách dưới (tuỳ chọn). Muốn tắt hẳn: đặt `EVE_WEB_SEARCH_PROVIDER=none`.
 
 **Cách A, Brave Search API** (có gói miễn phí, cần đăng ký):
 
@@ -104,8 +108,8 @@ stdio nằm ở `<data>/logs/mcp-<id>.log`.
 
 ### OAuth 2.1
 
-1. Đặt `EVE_MCP_OAUTH_REDIRECT_URL=https://<tên miền Eve>/api/mcp/oauth/callback` (URL này phải
-   mở được từ trình duyệt của anh; với Cloudflare Tunnel là tên miền công khai).
+1. Eve cần địa chỉ công khai `EVE_PUBLIC_URL` (Cloudflare Tunnel); từ v0.0.4 Eve tự dùng
+   `<EVE_PUBLIC_URL>/api/mcp/oauth/callback`, không cần đặt gì thêm.
 2. Thêm máy chủ HTTP, đánh dấu **OAuth 2.1**, lưu.
 3. Bấm **Đăng nhập OAuth**: tab mới mở trang đăng nhập của nhà cung cấp. Đăng nhập trong 10 phút.
 4. Tab trả về "is connected" là xong. Token lưu mã hoá trong kho bí mật, tự làm mới.

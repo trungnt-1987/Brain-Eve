@@ -383,9 +383,6 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
       {account.session && account.session_lost && (
         <p className="warn-text small">{account.has_key ? t('models.login.lostToken') : t('models.login.lost')}</p>
       )}
-      {account.session && !account.session_lost && !account.has_key && (
-        <p className="warn-text small">{t('models.login.noBackup')}</p>
-      )}
       {menu && (
         <div className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
           <button
