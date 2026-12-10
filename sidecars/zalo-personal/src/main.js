@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 
 import { AccountManager } from './accounts.js';
 import { EveClient } from './eve-client.js';
+import { adoptLegacy } from './legacy.js';
 import { SendLimiter } from './limiter.js';
 import { readLink } from './link.js';
 import { log } from './log.js';
@@ -62,6 +63,10 @@ async function main() {
   if (secret.length < 32) {
     throw new Error('EVE_SIDECAR_SECRET must be at least 32 characters (openssl rand -hex 32)');
   }
+  const dataDir = setting('DATA_DIR', '/data');
+  if (await adoptLegacy(dataDir, setting('EVE_LEGACY_DIR', '/legacy'))) {
+    log('info', 'copied the logins of the old ./volumes/zalo-personal folder');
+  }
   const { Zalo } = await import('zca-js');
   const limiters = new Map();
   const eve = new EveClient({
@@ -70,7 +75,7 @@ async function main() {
     secret,
   });
   const accounts = new AccountManager({
-    dir: setting('DATA_DIR', '/data'),
+    dir: dataDir,
     secret,
     createZalo: () => new Zalo({ selfListen: true, checkUpdate: false, logging: false }),
     eve,

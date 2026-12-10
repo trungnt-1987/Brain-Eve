@@ -164,10 +164,11 @@ services:
       DATA_DIR: /data
       EVE_LINK_FILE: /link/link.json
     volumes:
-      # Encrypted Zalo logins and history. A Docker volume by default (made with the right owner);
-      # installs set up with the old script kept ./volumes/zalo-personal: set
-      # EVE_ZALO_DATA_PATH=./volumes/zalo-personal in .env to go on using it.
+      # Encrypted Zalo logins and history, in a Docker volume made with the right owner.
       - ${EVE_ZALO_DATA_PATH:-eve-zalo-data}:/data
+      # Installs set up with the old script (v0.0.3 and before) kept them here: copied into the
+      # empty volume on the first start, nothing to do by hand. Read-only, left as it is.
+      - ./volumes/zalo-personal:/legacy:ro
       - eve-zalo-link:/link:ro
     # zalo: Eve <-> sidecar only (not eve-web, not the "internal" proxy network).
     # egress-zalo: connection to Zalo, shared with no other service. No published port.

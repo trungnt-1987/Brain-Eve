@@ -367,7 +367,8 @@ Zalo lỗi không làm hỏng một lần cập nhật. Dữ liệu đăng nhậ
 thư mục trong `EVE_ZALO_DATA_PATH`), không bị đụng tới.
 
 Tới v0.0.3 container này chạy bằng profile `zalo-personal` và trình cập nhật bỏ qua nó; máy đã cài
-bằng script cũ xem [zalo-ca-nhan.md](../channels/zalo-ca-nhan.md) để giữ đăng nhập.
+bằng script cũ được chép đăng nhập sang volume mới tự động (xem
+[zalo-ca-nhan.md](../channels/zalo-ca-nhan.md)).
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 

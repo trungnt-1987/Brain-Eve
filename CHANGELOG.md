@@ -7,7 +7,7 @@
 
 ### Lưu ý khi cập nhật
 
-- **Đã cài Zalo cá nhân bằng `zalo-personal-setup.sh`?** Thêm `EVE_ZALO_DATA_PATH=./volumes/zalo-personal` vào `.env` trước khi cập nhật để giữ đăng nhập Zalo cũ (dữ liệu mới mặc định nằm trong volume Docker). Quên thì quét QR lại. Máy chưa từng dùng Zalo không phải làm gì.
+- **Không phải làm gì tay.** Máy đã cài Zalo cá nhân bằng `zalo-personal-setup.sh`: lần chạy đầu, container Zalo tự chép đăng nhập cũ từ `volumes/zalo-personal` sang volume mới, không phải quét QR lại (thư mục cũ giữ nguyên).
 - **Build lâu hơn lần đầu:** ảnh `eve-server` có thêm Claude Code (khoảng 430 MB) và trình cập nhật build cả container `zalo-personal`.
 
 ### Thay đổi

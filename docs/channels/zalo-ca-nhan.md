@@ -140,10 +140,11 @@ Kiểm tra trên máy chủ (thư mục `deploy`): `docker compose ps` thấy `z
 
 ### Máy đã cài Zalo bằng `zalo-personal-setup.sh` (v0.0.3 trở về trước)
 
-Không phải làm lại gì: `zalo-personal.env` (bí mật, đường dẫn) vẫn được dùng trước. Để giữ đăng
-nhập Zalo cũ, thêm vào `.env` **trước khi cập nhật** dòng
-`EVE_ZALO_DATA_PATH=./volumes/zalo-personal` (từ v0.0.4 dữ liệu mặc định nằm trong volume Docker
-`eve-zalo-data`). Quên dòng này thì chỉ cần quét QR lại. Script cũ giờ chỉ in hướng dẫn.
+Không phải làm gì: `zalo-personal.env` (bí mật, đường dẫn) vẫn được dùng trước, và lần chạy đầu sau
+khi cập nhật container tự chép đăng nhập cũ từ `volumes/zalo-personal` sang volume `eve-zalo-data`
+(chỉ khi volume còn trống; thư mục cũ giữ nguyên, gắn chỉ đọc). Không phải quét QR lại. Muốn dùng
+thẳng thư mục cũ thay cho volume: `EVE_ZALO_DATA_PATH=./volumes/zalo-personal` (tuỳ chọn). Script cũ
+giờ chỉ in hướng dẫn.
 
 ## Vận hành
 
