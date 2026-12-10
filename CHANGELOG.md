@@ -12,7 +12,7 @@
 
 ### Thay đổi
 
-- **Tìm kiếm web bật sẵn, không cần khoá** (rà soát so với bản mẫu 10/12): mặc định dùng DuckDuckGo như bản mẫu; Brave/SearXNG vẫn dùng được, `EVE_WEB_SEARCH_PROVIDER=none` để tắt.
+- **Tìm kiếm web bật sẵn, không cần khoá** (rà soát so với bản mẫu 10/12): như bản mẫu, Eve tìm bằng nguồn tốt nhất đang có (nguồn chọn trong `EVE_WEB_SEARCH_PROVIDER`, Brave nếu có khoá, SearXNG tự dựng), nguồn nào lỗi thì tự chuyển sang nguồn kế, cuối cùng là DuckDuckGo (không khoá). `EVE_WEB_SEARCH_PROVIDER=none` để tắt.
 - **Bớt dòng `.env`:** thông báo đẩy trên Safari và máy chủ MCP có OAuth tự dùng `EVE_PUBLIC_URL`; không cần đặt `EVE_PUSH_SUBJECT` hay `EVE_MCP_OAUTH_REDIRECT_URL` nữa (vẫn ghi đè được).
 - **Sao lưu bằng tay không bị cảnh báo:** màn hình Sao lưu chỉ cảnh báo khi lịch tự động đang bật mà không chạy; chưa bật lịch là lựa chọn của người dùng.
 - **Tài liệu kênh nhắn tin:** các bước Telegram, Zalo Bot làm trên web; lệnh `eve secret set` chỉ còn là cách dự phòng.

@@ -72,8 +72,8 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 ## 3. Tìm kiếm web
 
 Từ v0.0.4 tìm kiếm web **bật sẵn**, dùng DuckDuckGo, không cần khoá hay đăng ký (như bản mẫu).
-Không cần làm gì thêm. Muốn kết quả tốt hơn hoặc không phụ thuộc DuckDuckGo thì dùng một trong
-hai cách dưới (tuỳ chọn). Muốn tắt hẳn: đặt `EVE_WEB_SEARCH_PROVIDER=none`.
+Không cần làm gì thêm. Có khoá Brave hoặc SearXNG (hai cách dưới, tuỳ chọn) thì Eve dùng nguồn đó
+trước; nguồn nào lỗi thì tự chuyển sang nguồn kế, cuối cùng là DuckDuckGo. Muốn tắt hẳn: đặt `EVE_WEB_SEARCH_PROVIDER=none`.
 
 **Cách A, Brave Search API** (có gói miễn phí, cần đăng ký):
 

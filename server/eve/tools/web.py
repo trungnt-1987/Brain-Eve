@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import logging
 import re
 import socket
 from collections.abc import Awaitable, Callable, Sequence
@@ -34,6 +35,7 @@ import httpx
 
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
 
+logger = logging.getLogger(__name__)
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 MAX_REDIRECTS = 5
@@ -279,8 +281,8 @@ def _duck_target(href: str) -> str:
 
 
 class WebSearch:
-    """Search through DuckDuckGo (the default: no key, no sign-up, as in the reference project),
-    Brave Search API or an owner-run SearXNG."""
+    """Search through Brave Search API, an owner-run SearXNG, or DuckDuckGo (no key, no
+    sign-up), falling back from one to the next as the reference project does."""
 
     def __init__(
         self,
@@ -297,73 +299,93 @@ class WebSearch:
         self._transport = transport
         self.timeout = timeout
 
+    def sources(self) -> list[str]:
+        """Where to search, best first, as in the reference project: the source picked in
+        EVE_WEB_SEARCH_PROVIDER, then Brave (with a key), an own SearXNG, and DuckDuckGo last
+        (no key). A source that fails hands over to the next. Empty when switched off."""
+        if self.provider == "none":
+            return []
+        ready = {
+            "brave": bool(self._key()),
+            "searxng": bool(self._searxng),
+            "duckduckgo": True,
+        }
+        order = [self.provider, "brave", "searxng", "duckduckgo"]
+        return [name for name in dict.fromkeys(order) if ready.get(name)]
+
     @property
     def configured(self) -> bool:
-        """Whether a provider is set up."""
-        if self.provider == "searxng":
-            return bool(self._searxng)
-        if self.provider == "brave":
-            return bool(self._key())
-        return self.provider == "duckduckgo"
+        """Whether there is anywhere to search (always, unless switched off)."""
+        return bool(self.sources())
 
     async def search(self, query: str, count: int) -> list[dict[str, str]]:
-        """Results as title/url/snippet."""
+        """Results as title/url/snippet, from the first source that answers."""
+        sources = self.sources()
+        if not sources:
+            raise ToolError("web search is not configured")
+        failed: list[str] = []
         async with httpx.AsyncClient(transport=self._transport, timeout=self.timeout) as client:
-            if self.provider == "brave":
-                key = self._key()
-                if not key:
-                    raise ToolError("web search is not configured")
-                response = await client.get(
-                    "https://api.search.brave.com/res/v1/web/search",
-                    params={"q": query, "count": count},
-                    headers={"X-Subscription-Token": key, "Accept": "application/json"},
-                )
-                response.raise_for_status()
-                items = response.json().get("web", {}).get("results", [])
-                return [
-                    {
-                        "title": str(i.get("title", "")),
-                        "url": str(i.get("url", "")),
-                        "snippet": html_to_text(str(i.get("description", "")))[1],
-                    }
-                    for i in items[:count]
-                ]
-            if self.provider == "duckduckgo":
-                response = await client.post(
-                    "https://html.duckduckgo.com/html/",
-                    data={"q": query, "kl": "wt-wt"},
-                    headers={"User-Agent": USER_AGENT},
-                )
-                response.raise_for_status()
-                parser = _DuckResults()
-                parser.feed(response.text[:2_000_000])
-                found = [
-                    r
-                    for r in parser.results
-                    # Real results only: no ads (duckduckgo.com/y.js) or relative links.
-                    if r["url"].startswith(("https://", "http://"))
-                    and not (urlsplit(r["url"]).hostname or "").endswith("duckduckgo.com")
-                ]
-                return found[:count]
-            if self.provider == "searxng" and self._searxng:
-                response = await client.get(
-                    f"{self._searxng}/search", params={"q": query, "format": "json"}
-                )
-                response.raise_for_status()
-                items = response.json().get("results", [])
-                return [
-                    {
-                        "title": str(i.get("title", "")),
-                        "url": str(i.get("url", "")),
-                        "snippet": str(i.get("content", "")),
-                    }
-                    for i in items[:count]
-                ]
-        raise ToolError("web search is not configured")
+            for name in sources:
+                try:
+                    return await self._search(client, name, query, count)
+                except (httpx.HTTPError, ValueError) as exc:
+                    logger.info("web search: %s failed (%s)", name, type(exc).__name__)
+                    failed.append(f"{name}: {type(exc).__name__}")
+        raise ToolError("search failed: " + ", ".join(failed))
+
+    async def _search(
+        self, client: httpx.AsyncClient, name: str, query: str, count: int
+    ) -> list[dict[str, str]]:
+        if name == "brave":
+            response = await client.get(
+                "https://api.search.brave.com/res/v1/web/search",
+                params={"q": query, "count": count},
+                headers={"X-Subscription-Token": self._key() or "", "Accept": "application/json"},
+            )
+            response.raise_for_status()
+            items = response.json().get("web", {}).get("results", [])
+            return [
+                {
+                    "title": str(i.get("title", "")),
+                    "url": str(i.get("url", "")),
+                    "snippet": html_to_text(str(i.get("description", "")))[1],
+                }
+                for i in items[:count]
+            ]
+        if name == "searxng":
+            response = await client.get(
+                f"{self._searxng}/search", params={"q": query, "format": "json"}
+            )
+            response.raise_for_status()
+            items = response.json().get("results", [])
+            return [
+                {
+                    "title": str(i.get("title", "")),
+                    "url": str(i.get("url", "")),
+                    "snippet": str(i.get("content", "")),
+                }
+                for i in items[:count]
+            ]
+        response = await client.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": query, "kl": "wt-wt"},
+            headers={"User-Agent": USER_AGENT},
+        )
+        response.raise_for_status()
+        parser = _DuckResults()
+        parser.feed(response.text[:2_000_000])
+        found = [
+            r
+            for r in parser.results
+            # Real results only: no ads (duckduckgo.com/y.js) or relative links.
+            if r["url"].startswith(("https://", "http://"))
+            and not (urlsplit(r["url"]).hostname or "").endswith("duckduckgo.com")
+        ]
+        return found[:count]
 
 
 def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
-    """``web_fetch`` always; ``web_search`` only when a provider is configured."""
+    """``web_fetch`` always; ``web_search`` unless web search is switched off."""
 
     async def fetch_handler(args: dict[str, Any], _: ToolContext) -> str:
         url = str(args.get("url", "")).strip()
@@ -414,7 +436,7 @@ def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
             egress=True,
         )
     ]
-    if search.provider != "none":
+    if search.configured:
         tools.append(
             Tool(
                 name="web_search",

@@ -176,11 +176,43 @@ def test_search_providers() -> None:
     )
     assert s2.configured
     assert asyncio.run(s2.search("q", 3))[0]["title"] == "S"
-    none = WebSearch("brave", key=lambda: None, searxng_url=None)
-    assert not none.configured
+    # Brave picked but without a key: DuckDuckGo still answers (no key needed).
+    assert WebSearch("brave", key=lambda: None, searxng_url=None).sources() == ["duckduckgo"]
+    off = WebSearch("none", key=lambda: "k", searxng_url="http://s")
+    assert not off.configured
     with pytest.raises(ToolError):
-        asyncio.run(none.search("q", 1))
-    assert not WebSearch("none", key=lambda: None, searxng_url=None).configured
+        asyncio.run(off.search("q", 1))
+
+
+def test_a_source_that_fails_hands_over_to_the_next() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host)
+        if request.url.host == "api.search.brave.com":
+            return httpx.Response(429)
+        if request.url.host == "10.0.0.5":
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, text=DUCK_PAGE)
+
+    s = WebSearch(
+        "searxng",
+        key=lambda: "k",
+        searxng_url="http://10.0.0.5:8888",
+        transport=httpx.MockTransport(handler),
+    )
+    assert s.sources() == ["searxng", "brave", "duckduckgo"]
+    assert asyncio.run(s.search("q", 2))[0]["title"] == "Hà Nội & Wikipedia"
+    assert seen == ["10.0.0.5", "api.search.brave.com", "html.duckduckgo.com"]
+
+    def all_down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    dead = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(all_down)
+    )
+    with pytest.raises(ToolError, match="duckduckgo: ConnectError"):
+        asyncio.run(dead.search("q", 1))
 
 
 DUCK_PAGE = """
