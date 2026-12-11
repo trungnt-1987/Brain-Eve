@@ -56,7 +56,7 @@ def before_turn(
     asked = question
     if len(words(question)) < SHORT and recent:
         asked = f"{recent[0]} {question}"
-    found = docs.search(asked, k=TOP_K, budget=BUDGET)
+    found = docs.search(asked, k=TOP_K, budget=BUDGET, strict=True)
     if not found:
         return None
     text = guide_block(found, docs.rules()) + (TOOL_LINE if tools else "")

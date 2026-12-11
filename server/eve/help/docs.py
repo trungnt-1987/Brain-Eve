@@ -225,14 +225,29 @@ class HelpDocs:
         return body[:RULES_CHARS]
 
     # ------------------------------------------------------------------ search
-    def search(self, question: str, *, k: int = TOP_K, budget: int = BUDGET) -> list[Passage]:
-        """The best passages for ``question``; none when nothing matches well enough."""
+    def search(
+        self,
+        question: str,
+        *,
+        k: int = TOP_K,
+        budget: int = BUDGET,
+        floor: float = MIN_SCORE,
+        strict: bool = False,
+    ) -> list[Passage]:
+        """The best passages for ``question``; none when nothing matches well enough.
+
+        ``strict`` is for the guide put into a turn without being asked for (the Model's own
+        search stays loose): most of the words must be in the passage, at least one in its
+        title or keywords, and a one-word question must name Eve. An everyday request ("viết
+        email xin nghỉ phép", "tóm tắt giúp tôi") then brings no guide block.
+        """
         passages = self._load()[0]
         asked = [w for w in dict.fromkeys(words(question)) if w not in GENERIC]
         if not asked or not passages:
             return []
         n = len(passages)
         phrase = " ".join(re.findall(r"\w+", question.lower()))
+        named = bool(re.search(r"\beve\b", question.lower()))
         df: Counter[str] = Counter()
         df_plain: Counter[str] = Counter()
         for p in passages:
@@ -240,16 +255,18 @@ class HelpDocs:
             df_plain.update(p.plain)
         scored: list[tuple[float, int, Passage]] = []
         for p in passages:
-            score, matched = 0.0, 0
+            score, matched, keyed = 0.0, 0, 0
             for word in asked:
                 boost = KEY_BOOST if word in p.key_terms else 1.0
                 if word in p.terms:
+                    keyed += word in p.key_terms
                     score += boost * math.log(1 + n / (1 + df[word]))
                     matched += 1
                 else:
                     plain = strip_accents(word)
                     if plain in p.plain:
                         boost = KEY_BOOST if plain in p.key_plain else 1.0
+                        keyed += plain in p.key_plain
                         score += boost * WEAK * math.log(1 + n / (1 + df_plain[plain]))
                         matched += 1
             if len(phrase.split()) >= 2 and phrase in " ".join(
@@ -257,7 +274,13 @@ class HelpDocs:
             ):
                 score *= HEADING_BOOST
             need = MIN_MATCH if len(asked) >= 3 else 1
-            if matched >= need and score >= MIN_SCORE:
+            if strict and (
+                matched < math.ceil(0.75 * len(asked))
+                or keyed < 1
+                or (len(asked) == 1 and not named)
+            ):
+                continue
+            if matched >= need and score >= floor:
                 scored.append((score, matched, p))
         scored.sort(key=lambda x: (-x[0], -x[1], x[2].id))
         out: list[Passage] = []

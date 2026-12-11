@@ -288,3 +288,10 @@ def test_the_shipped_guide_answers_the_owners_questions(question: str, file: str
 )
 def test_a_greeting_brings_no_guide_block(hello: str) -> None:
     assert HelpDocs().search(hello) == []
+
+
+@pytest.mark.parametrize(
+    "everyday", ["Tóm tắt giúp anh", "tra", "viết email xin nghỉ phép", "tạo ảnh con mèo", "giá vàng hôm nay"]
+)
+def test_an_everyday_request_brings_no_guide_block(everyday: str) -> None:
+    assert before_turn(HelpDocs(), everyday) is None
