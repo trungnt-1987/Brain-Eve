@@ -37,6 +37,17 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | Bỏ một thay đổi Eve vừa làm | **Hoàn tác** ở dòng "Đã tạo …" dưới câu trả lời. Nếu ghi chú đã bị sửa sau đó, Eve báo không hoàn tác được: mở lịch sử ghi chú để khôi phục |
 | Dùng kỹ năng | Hỏi bình thường; Eve tự chọn kỹ năng hợp (tên kỹ năng hiện ở **Kỹ năng đang dùng**). Quản lý kỹ năng ở [09-ky-nang.md](09-ky-nang.md) |
 
+## Menu "+" (cạnh ô nhập)
+
+| Dòng | Làm gì |
+|---|---|
+| **Đính kèm file**, **Tạo ảnh**, **Chọn ghi chú**, **Lệnh và kỹ năng**, **Kết nối**, **Gọi trợ lý** | Như tên gọi |
+| **Gợi ý câu tiếp theo** | Bật thì Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng). Chỉ dùng Model nhẹ; lựa chọn nhớ theo trình duyệt |
+| **Kế hoạch việc dài** | Eve chia việc dài thành các bước và hiện thành danh sách đánh dấu dần |
+| **Ghim thư mục làm việc** | Chọn một thư mục (trong các thư mục quản trị viên cho phép bằng `EVE_WORK_ROOTS`; rỗng = tắt) để Eve liệt kê, đọc, tạo và sửa tệp văn bản trong đó (tối đa 1 MB mỗi tệp, không chạy lệnh). Mọi lần ghi đều ghi nhận để hoàn tác |
+| **Hoàn tác thay đổi của Eve** | Xem các tệp Eve đã sửa trong cuộc trò chuyện này và trả từng tệp về như cũ; không trả được nếu tệp đã bị sửa sau đó |
+| **Repository GitHub** | Chọn một repository (và nhánh) của bạn để Eve đọc bản sao chỉ-đọc: xem cây thư mục, đọc tệp, tìm chữ. Cần kết nối GitHub ở trang Kết nối. Không ghi gì lên GitHub |
+
 ## Quyền công cụ
 
 | Mức | Eve được làm |

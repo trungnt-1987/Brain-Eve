@@ -14,6 +14,12 @@ Thêm kết nối có token cần mật khẩu hoặc PIN. Mỗi công cụ củ
 An toàn, Toàn quyền); đổi mức hoặc tắt từng công cụ ở Cài đặt > Công cụ. Chi tiết:
 [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md).
 
+## GitHub
+
+Trang Kết nối có khung **GitHub** để dán một token (nên là Fine-grained token, chỉ quyền đọc Contents, có hạn dùng). Token dùng chung cho Sao lưu lên GitHub và dòng **Repository GitHub** trong menu "+" của cuộc trò chuyện. Lưu, thay hoặc ngắt đều hỏi mật khẩu hoặc PIN; token không bao giờ hiện lại. Báo "chưa kiểm tra được" nghĩa là lúc đó Eve không liên lạc được GitHub, không phải token hỏng. Ngắt kết nối xoá luôn các bản sao repository riêng tư và tắt Sao lưu lên GitHub; không có gì trên GitHub bị đổi.
+
+Eve tải repository dưới dạng một bản zip chỉ-đọc (tối đa khoảng 150 MB, 5 bản, giữ 7 ngày). Với repository riêng tư, phần mã Eve đọc sẽ được gửi tới Model đang dùng, như mọi nội dung khác trong cuộc trò chuyện. Nội dung repository được coi là dữ liệu của bên thứ ba, không phải lệnh.
+
 ## Kênh nhắn tin
 
 Trò chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh

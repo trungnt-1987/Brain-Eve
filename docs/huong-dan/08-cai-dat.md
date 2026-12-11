@@ -26,6 +26,10 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | **Sao lưu** | Trạng thái, sao lưu lên Google Drive / OneDrive bằng link và mã ngắn, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục (có quay lại), đồng bộ GitHub 2 chiều, các bản sao lưu đã có. Xem [13-sao-luu.md](13-sao-luu.md) và [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
 | **Cập nhật** | Bản đang chạy; khung **Kiểm tra bản mới** có "Có gì mới", điều cần biết, nút **Kiểm tra lại** và **Cập nhật ngay** (bấm là chạy); quay lại bản trước; **Lịch sử phiên bản** dạng dòng thời gian (bản mới, bản đang dùng); cuối trang là nhật ký cập nhật trên máy. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
 
+## Mức dùng
+
+**Cài đặt > Mức dùng** cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý và cuộc trò chuyện. Chỉ đếm token; Eve không tính tiền. Trả lời của chatbot, việc nền và tạo ảnh chưa được đếm.
+
 ## Việc hay làm
 
 | Việc | Cách làm |
