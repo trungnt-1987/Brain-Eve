@@ -114,3 +114,10 @@ def test_no_session_or_csrf_is_needed_and_the_body_is_checked(client: TestClient
     assert client.post(URL, json={}).status_code == 422
     empty = {"username": "a", "recovery_code": "", "new_password": "x"}
     assert client.post(URL, json=empty).status_code == 422
+
+
+def test_the_name_is_matched_like_a_sign_in(
+    client: TestClient, owner: tuple[str, list[str]]
+) -> None:
+    _, codes = owner
+    assert recover(client, codes[0], user="  Trung ") == 204

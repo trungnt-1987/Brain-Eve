@@ -461,7 +461,7 @@ async def add_google_document(
     return DocumentOut.of(view)
 
 
-.post("/{project_id}/documents/notes", status_code=201)
+@router.post("/{project_id}/documents/notes", status_code=201)
 def link_note(project_id: str, body: NoteLink, state: StateDep, info: SessionDep) -> DocumentOut:
     """Add a Second Brain note."""
     return DocumentOut.of(

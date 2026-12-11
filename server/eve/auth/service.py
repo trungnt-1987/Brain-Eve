@@ -1670,7 +1670,7 @@ class AuthService:
     def reset_password_with_recovery(
         self, username: str, code: str, new: str, *, ip: str | None = None
     ) -> None:
-        """"Quên mật khẩu" on the sign-in page (v0.4.0, B10): one unused recovery code of the
+        """Forgot password on the sign-in page (v0.4.0, B10): one unused recovery code of the
         account's two-factor sign-in sets a new password.
 
         * The code is used up for good, atomically, so it cannot be tried twice or in parallel.
@@ -1685,6 +1685,7 @@ class AuthService:
           (``eve owner reset-password``) can reset it.
         """
         now = utcnow()
+        username = username.strip().lower()
         action = "auth.password_recovery"
         wait = self.throttle.wait_seconds(ip or "unknown", now)
         if wait:
@@ -1716,6 +1717,8 @@ class AuthService:
                 update(User)
                 .where(
                     User.id == user.id,
+                    User.is_active.is_(True),
+                    User.totp_secret_enc.is_not(None),
                     User.totp_recovery == user.totp_recovery,
                     or_(User.locked_until.is_(None), User.locked_until <= now),
                 )

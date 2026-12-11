@@ -239,15 +239,15 @@ def login(
     return SessionResponse.of(state.auth.validate(result.token))
 
 
-@routerclass PasswordRecoveryRequest(BaseModel):
+class PasswordRecoveryRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     recovery_code: str = Field(min_length=1, max_length=64)
     new_password: str = Field(min_length=1, max_length=256)
 
 
-.post("/password/recover", status_code=204)
+@router.post("/password/recover", status_code=204)
 def recover_password(body: PasswordRecoveryRequest, request: Request, state: StateDep) -> None:
-    """"Quên mật khẩu": a recovery code of the two-factor sign-in sets a new password (v0.4.0,
+    """Forgot password: a recovery code of the two-factor sign-in sets a new password (v0.4.0,
     B10). Ends every session; the next sign-in still asks for a code. Same rate limits as a
     sign-in."""
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
@@ -259,7 +259,7 @@ def recover_password(body: PasswordRecoveryRequest, request: Request, state: Sta
     )
 
 
-.post("/logout", status_code=204)
+@router.post("/logout", status_code=204)
 def logout(request: Request, response: Response, state: StateDep, info: AnySessionDep) -> None:
     """End the current session. Works while locked, so a locked screen can sign out."""
     state.auth.logout(
