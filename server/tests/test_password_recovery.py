@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Forgot password: a recovery code sets a new password on the sign-in page (v0.4.0, B10)."""
+"""Forgot password: a recovery code sets a new password on the sign-in page (v0.1.0, B10)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Gợi ý câu tiếp theo" (v0.4.0): after Eve's reply the empty chat box shows a guess of the next
+// "Gợi ý câu tiếp theo" (v0.1.0): after Eve's reply the empty chat box shows a guess of the next
 // message in grey; Tab fills it in. Nothing is ever sent for the owner. The switch lives in
 // this browser (the "+" menu), the guess comes from the server, which uses only the light Model.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';

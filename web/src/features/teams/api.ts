@@ -548,7 +548,7 @@ export const putAcceptanceTemplate = (
 ) => request<Quality>('PUT', `${one(id)}/acceptance-template`, body);
 export const getJobUsage = (id: string, jobId: number) => request<Usage>('GET', `${one(id)}/jobs/${jobId}/usage`);
 
-// Share a team as one file and take one in (v0.4.0, F9).
+// Share a team as one file and take one in (v0.1.0, F9).
 export interface TeamShareAgent {
   slug: string;
   name: string;

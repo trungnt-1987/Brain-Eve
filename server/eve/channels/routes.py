@@ -304,7 +304,7 @@ def channel_handshake(
     return PlainTextResponse(answer)
 
 
-# -- sign-in button (Zalo OA, Messenger; v0.4.0) ---------------------------------------------
+# -- sign-in button (Zalo OA, Messenger; v0.1.0) ---------------------------------------------
 
 
 class OAuthStartIn(BaseModel):

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The GitHub connection and the repositories a chat reads (v0.4.0). The token is only ever sent
+// The GitHub connection and the repositories a chat reads (v0.1.0). The token is only ever sent
 // to the server; nothing here receives it back.
 import { request } from '../../api';
 

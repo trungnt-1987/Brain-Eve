@@ -1,6 +1,6 @@
 # 10. Tự học và Cải tiến
 
-Cách Eve tự rút ra điều đáng nhớ từ các cuộc trò chuyện, chế độ ghi, duyệt đề xuất, dặn Eve ghi nhớ ngay trong chat, và tab Cải tiến có kiểm chứng. Phiên bản áp dụng: v0.4.0. Từ khoá: Tự học, ghi nhớ, Eve đã nhớ, Chờ duyệt, Bài học, Học thêm, Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Curator, Học từ lỗi, Cải tiến, wiki, tự động ghi nhớ.
+Cách Eve tự rút ra điều đáng nhớ từ các cuộc trò chuyện, chế độ ghi, duyệt đề xuất, dặn Eve ghi nhớ ngay trong chat, và tab Cải tiến có kiểm chứng. Phiên bản áp dụng: v0.1.0. Từ khoá: Tự học, ghi nhớ, Eve đã nhớ, Chờ duyệt, Bài học, Học thêm, Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Curator, Học từ lỗi, Cải tiến, wiki, tự động ghi nhớ.
 
 ## Tự học
 

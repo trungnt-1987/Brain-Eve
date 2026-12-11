@@ -870,7 +870,7 @@ function MessageRow({
   );
 }
 
-/** Put the owner's emoji on an assistant's message: one button, the six open beside it (v0.4.0, F5). */
+/** Put the owner's emoji on an assistant's message: one button, the six open beside it (v0.1.0, F5). */
 function OwnerReact({
   teamId,
   messageId,

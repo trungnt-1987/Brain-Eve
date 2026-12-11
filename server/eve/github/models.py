@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A repository snapshot attached to a chat (v0.4.0)."""
+"""A repository snapshot attached to a chat (v0.1.0)."""
 
 from __future__ import annotations
 

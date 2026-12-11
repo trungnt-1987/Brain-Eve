@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``Gợi ý câu tiếp theo`` and ``Kế hoạch việc dài`` of the "+" menu (v0.4.0)."""
+"""``Gợi ý câu tiếp theo`` and ``Kế hoạch việc dài`` of the "+" menu (v0.1.0)."""
 
 from __future__ import annotations
 

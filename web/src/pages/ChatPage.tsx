@@ -115,9 +115,9 @@ interface Pending {
   notice?: string | null;
   /** Pictures tools drew so far (5D). */
   images: ChatAttachment[];
-  /** The checklist of "Kế hoạch việc dài" so far (v0.4.0). */
+  /** The checklist of "Kế hoạch việc dài" so far (v0.1.0). */
   plan?: PlanItem[];
-  /** Guide files used for this answer (v0.4.0). */
+  /** Guide files used for this answer (v0.1.0). */
   help?: { file: string; title: string; headings: string[] }[];
 }
 
@@ -269,7 +269,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
   });
   const [pending, setPending] = useState<Pending | null>(null);
-  // "Gợi ý câu tiếp theo" (v0.4.0): grey guess of the next message, shown in the empty box.
+  // "Gợi ý câu tiếp theo" (v0.1.0): grey guess of the next message, shown in the empty box.
   const [suggestOn, setSuggestOn] = useSuggestSwitch();
   const lastMessage = messages[messages.length - 1];
   const [suggestion, clearSuggestion] = useSuggest({
@@ -293,7 +293,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const [files, setFiles] = useState<StagedFile[]>([]);
   /** The "Tạo ảnh" box of the "+" menu is open (5D). */
   const [drawing, setDrawing] = useState(false);
-  /** The working folder of the open chat (v0.4.0), and which of its two boxes is open. */
+  /** The working folder of the open chat (v0.1.0), and which of its two boxes is open. */
   const [workFolder, setWorkFolder] = useState<WorkFolder | null>(null);
   const [workBox, setWorkBox] = useState<'folder' | 'changes' | 'repo' | null>(null);
   const [repos, setRepos] = useState<ChatRepo[]>([]);
@@ -855,7 +855,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
 
-  // The working folder of the open chat (v0.4.0). A new chat is made empty first, so the folder
+  // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.
   useEffect(() => {
     if (!activeId) return;

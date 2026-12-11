@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The "Theo hướng dẫn: …" line under an answer (v0.4.0): shown unless the owner switched it off
+// The "Theo hướng dẫn: …" line under an answer (v0.1.0): shown unless the owner switched it off
 // in this browser (the side panel, "Hướng dẫn đã dùng"). The answer itself is unchanged.
 import { useCallback, useSyncExternalStore } from 'react';
 

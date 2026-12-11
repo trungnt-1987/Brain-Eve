@@ -520,9 +520,9 @@ export interface ChatMessage {
     local?: string;
     /** Changes a tool made for this answer, each with "Hoàn tác" (v0.0.3 B3). */
     receipts?: ChatReceipt[];
-    /** Guide files the answer was based on, from "Hướng dẫn sử dụng Eve" (v0.4.0). */
+    /** Guide files the answer was based on, from "Hướng dẫn sử dụng Eve" (v0.1.0). */
     help?: { file: string; title: string; headings: string[] }[];
-    /** The last checklist of "Kế hoạch việc dài" in this answer (v0.4.0). */
+    /** The last checklist of "Kế hoạch việc dài" in this answer (v0.1.0). */
     plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
     /** The answer said it remembered or forgot something but nothing changed (v0.0.3 Đợt 5). */
     memory_claim?: boolean;
@@ -532,9 +532,9 @@ export interface ChatMessage {
     images?: ChatAttachment[];
     /** A report of a goal the assistant works on (v0.0.3 Q4). */
     goal?: { id: number; revision: number; report: string };
-    /** This question was asked with "/plan": the answer only read and proposed (v0.4.0). */
+    /** This question was asked with "/plan": the answer only read and proposed (v0.1.0). */
     chat_plan?: boolean;
-    /** One round of "/goal" (v0.4.0); "auto" is a round Eve started by itself. */
+    /** One round of "/goal" (v0.1.0); "auto" is a round Eve started by itself. */
     chat_goal?: { round: number; auto: boolean; state?: string; note?: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
     auto?: { kind: string };

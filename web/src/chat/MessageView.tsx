@@ -47,9 +47,9 @@ interface Props {
     compacting: boolean;
     context: ContextNote[];
     receipts?: ChatReceipt[];
-    /** Guide files used so far (v0.4.0). */
+    /** Guide files used so far (v0.1.0). */
     help?: { file: string; title: string; headings: string[] }[];
-    /** The checklist so far (eve_plan, v0.4.0). */
+    /** The checklist so far (eve_plan, v0.1.0). */
     plan?: PlanItem[];
     /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
     notice?: string | null;

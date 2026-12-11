@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Kế hoạch 2/5" (v0.4.0, "+" menu > Kế hoạch việc dài): the checklist the Model keeps on a job of
+// "Kế hoạch 2/5" (v0.1.0, "+" menu > Kế hoạch việc dài): the checklist the Model keeps on a job of
 // three or more steps with the tool eve_plan. Always open; it changes as the Model updates it.
 import { Check, Circle, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';

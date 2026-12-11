@@ -142,9 +142,9 @@ export interface SendFrame {
   attachments?: string[];
   /** A new chat of this assistant, workflow or Eve Core (Cộng sự page). */
   persona?: string;
-  /** "/plan": this turn only reads and answers with a plan (v0.4.0). */
+  /** "/plan": this turn only reads and answers with a plan (v0.1.0). */
   plan?: boolean;
-  /** "/goal": this turn is one round of working toward the goal (v0.4.0). */
+  /** "/goal": this turn is one round of working toward the goal (v0.1.0). */
   goal?: { text: string; round: number };
 }
 

@@ -494,7 +494,7 @@ def test_update_builds_while_eve_runs_backs_up_and_starts_the_new_version(
     assert doc["cooldown_until"] == (NOW + timedelta(seconds=300)).isoformat(timespec="seconds")
     assert not (h["root"] / "private" / "run.json").exists()
     assert stat.S_IMODE((h["root"] / "private" / "history.json").stat().st_mode) == 0o600
-    # The shared working folder of v0.4.0 exists before the containers start, so Docker never
+    # The shared working folder of v0.1.0 exists before the containers start, so Docker never
     # creates it for root; one that is already there is left as it is.
     work = h["data"].parent / "work"
     assert work.is_dir()

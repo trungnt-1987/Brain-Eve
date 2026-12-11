@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Tokens of customer chatbots, background jobs and pictures (v0.4.0, B7).
+"""Tokens of customer chatbots, background jobs and pictures (v0.1.0, B7).
 
 Adds ``usage_events``: one row per Model call made outside a chat (counts only). Downgrade
 drops it.

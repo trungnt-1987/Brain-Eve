@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The one GitHub connection (v0.4.0): paste a token once; Backup and "Repository GitHub" in a
+// The one GitHub connection (v0.1.0): paste a token once; Backup and "Repository GitHub" in a
 // chat both use it. The token is write-only: it is sent and forgotten, never shown again.
 import { GitBranch } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';

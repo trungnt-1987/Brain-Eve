@@ -280,12 +280,12 @@ class ChatService:
         #: A line for the prompt while saving new memories is off (H10), else "".
         self.memory_note: Callable[[], str] | None = None
         #: The guide of Eve for a question about Eve: ``(question, recent user messages, the
-        #: Model has tools) -> HelpUsed | None`` (v0.4.0, wired by the app).
+        #: Model has tools) -> HelpUsed | None`` (v0.1.0, wired by the app).
         self.help_of: Callable[[str, tuple[str, ...], bool], Any] | None = None
         self.guide: HelpDocs | None = None
-        #: The working folder of a chat and the undo of its changes (v0.4.0, wired by the app).
+        #: The working folder of a chat and the undo of its changes (v0.1.0, wired by the app).
         self.work: WorkService | None = None
-        #: The GitHub connection and the repository snapshots of chats (v0.4.0).
+        #: The GitHub connection and the repository snapshots of chats (v0.1.0).
         self.github: GitHubService | None = None
         #: Assistants, Eve Core and workflows of the Cộng sự page (v0.0.3 A1).
         self.persona: PersonaService | None = None
@@ -1270,7 +1270,7 @@ class ChatService:
         # arguments and results stay out of the database.
         meta.setdefault("tools", []).append({"name": call.name, "status": status})
         if status == "ok" and (plan := plan_of(call.name, call.arguments)) is not None:
-            meta["plan"] = plan  # the last list wins; a reload still draws the card (v0.4.0)
+            meta["plan"] = plan  # the last list wins; a reload still draws the card (v0.1.0)
         if receipt is not None:
             # "Đã tạo … · Hoàn tác" under the answer (v0.0.3 B3); kept for a reload.
             done = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
@@ -1293,7 +1293,7 @@ class ChatService:
             "source": tool.source if tool else None,
         }
         if (plan := plan_of(call.name, call.arguments)) is not None:
-            event["plan"] = plan  # the checklist card (v0.4.0)
+            event["plan"] = plan  # the checklist card (v0.1.0)
         return event
 
     async def _remember(
@@ -1806,7 +1806,7 @@ class ChatService:
                 else:
                     system += added
             if self.help_of is not None:
-                # "Hỏi Eve về chính Eve": the guide first, for every Model (v0.4.0).
+                # "Hỏi Eve về chính Eve": the guide first, for every Model (v0.1.0).
                 found = await asyncio.to_thread(self.help_of, content, recent, can_load)
                 if found is not None:
                     system += found.text
@@ -1887,7 +1887,7 @@ class ChatService:
                     *all_tools,
                     ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
                 )
-            # The folder tools exist only in a chat that has a working folder (v0.4.0).
+            # The folder tools exist only in a chat that has a working folder (v0.1.0).
             work_info = self.work.info(conv.id) if self.work is not None else None
             repos = self.github.attached(conv.id) if self.github is not None else []
             if not repos:

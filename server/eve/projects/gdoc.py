@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A Google Docs or Google Sheets link as a project document (v0.4.0, B9).
+"""A Google Docs or Google Sheets link as a project document (v0.1.0, B9).
 
 Pasting the link is all the owner does. Like ma_nguon-mau (``bot_linked_docs``) the address is
 never fetched as given: only the document id is taken from it and Eve asks Google's own export

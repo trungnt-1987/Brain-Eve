@@ -47,7 +47,7 @@ def _auto_cookies(settings: Settings) -> bool:
 
 
 def cookie_secure_for(request: HTTPConnection, settings: Settings) -> bool:
-    """Whether the session cookie set in answer to ``request`` carries Secure (v0.4.0).
+    """Whether the session cookie set in answer to ``request`` carries Secure (v0.1.0).
 
     Set in the settings (EVE_COOKIE_SECURE, or prod): as set. Otherwise Secure exactly when the
     browser says the page is on HTTPS (its Origin or Referer, or the connection itself), so the
@@ -247,7 +247,7 @@ class PasswordRecoveryRequest(BaseModel):
 
 @router.post("/password/recover", status_code=204)
 def recover_password(body: PasswordRecoveryRequest, request: Request, state: StateDep) -> None:
-    """Forgot password: a recovery code of the two-factor sign-in sets a new password (v0.4.0,
+    """Forgot password: a recovery code of the two-factor sign-in sets a new password (v0.1.0,
     B10). Ends every session; the next sign-in still asks for a code. Same rate limits as a
     sign-in."""
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)

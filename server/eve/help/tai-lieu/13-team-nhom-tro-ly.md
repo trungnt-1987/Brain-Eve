@@ -1,6 +1,6 @@
 # 13. Team: nhóm trợ lý cùng làm việc
 
-Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Cộng sự, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.4.0 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
+Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Cộng sự, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.0 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
 
 ## Khái niệm và cách làm
 

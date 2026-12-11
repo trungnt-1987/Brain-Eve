@@ -97,7 +97,7 @@ WAIT_KINDS = ("owner_message", "speaker_done", "job_change")
 JUDGE_ROLES = ("judge", "judge_related", "judge_wait")
 REACTIONS = ("like", "love", "haha", "wow", "sad", "angry")
 REACTION_EMOJI = {"like": "👍", "love": "❤️", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
-#: The owner's own emoji (v0.4.0, F5) is stored as a reaction of this name.
+#: The owner's own emoji (v0.1.0, F5) is stored as a reaction of this name.
 OWNER_REACTOR = "owner"
 REACTS_PER_TURN = 5
 ASK_PEER_PER_TURN = 2
@@ -1374,7 +1374,7 @@ class TeamJudge:
             ]
 
     def owner_react(self, team_id: str, message_id: int, value: str | None) -> list[dict[str, Any]]:
-        """The owner's emoji on an assistant's message (v0.4.0, F5); ``None`` takes it away.
+        """The owner's emoji on an assistant's message (v0.1.0, F5); ``None`` takes it away.
         One per message; the same value again leaves things as they are. It teaches the author
         like the owner's emoji in the assistant's own chat: a rhythm signal and, for praise or
         criticism, a short lesson (B6, ``on_owner_emoji``). Returns the reactions now on the

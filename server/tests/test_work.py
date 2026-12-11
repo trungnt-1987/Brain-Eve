@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A working folder for a chat and the undo of what Eve changed there (v0.4.0)."""
+"""A working folder for a chat and the undo of what Eve changed there (v0.1.0)."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Eve's Remote access container (v0.4.0): cloudflared plus a small supervisor that follows the
+# Eve's Remote access container (v0.1.0): cloudflared plus a small supervisor that follows the
 # setting Eve writes (sidecars/tunnel/supervisor.py). It idles until the owner turns Remote
 # access on in Settings. cloudflared comes from Cloudflare's own image (same pinned tag as the
 # old "tunnel" profile), so nothing is downloaded at build time.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Ghim thư mục làm việc" and "Hoàn tác thay đổi của Eve" (v0.4.0, "+" menu). The first picks
+// "Ghim thư mục làm việc" and "Hoàn tác thay đổi của Eve" (v0.1.0, "+" menu). The first picks
 // a folder inside the folders the server allows; the second lists the files Eve changed in
 // this chat and takes each back. Neither sees a real server path.
 import { ChevronRight, Folder, FolderOpen, Undo2, X } from 'lucide-react';

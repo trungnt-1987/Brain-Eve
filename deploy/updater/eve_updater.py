@@ -1858,7 +1858,7 @@ class Apply:
 
     @staticmethod
     def _ensure_work_folder(layout: Layout) -> None:
-        """The shared working folder of \"Ghim thư mục làm việc\" (v0.4.0) next to the data and
+        """The shared working folder of \"Ghim thư mục làm việc\" (v0.1.0) next to the data and
         keys folders. Created here, owned like the updater's folders and writable by the group
         Eve runs as, because Docker would otherwise create it for root and Eve could not write.
         A failure only leaves the feature off; it never stops an update."""
@@ -2152,7 +2152,7 @@ class Apply:
 
 
 # ------------------------------------------------------------------------------ install-self
-# v0.4.0: before, a release that changed the updater needed the manual step of
+# v0.1.0: before, a release that changed the updater needed the manual step of
 # docs/ops/trinh-cap-nhat.md 7.6. Now eve-updater-install.service (OnSuccess= of the apply unit)
 # runs this after every successful update: the files come from the signed tag HEAD is on, via
 # `git show` as the checkout's owner, never from the working tree (ADR 0013, section 8).

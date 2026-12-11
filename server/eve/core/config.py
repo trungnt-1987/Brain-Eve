@@ -88,7 +88,7 @@ class Settings(BaseSettings):
         default_factory=lambda: [Path("/var/lib/eve/work")],
         description=(
             "Server folders whose subfolders a chat may be pinned to as its working folder "
-            '(v0.4.0, "+" menu). Eve reads and writes text files there on the owner\'s word. '
+            '(v0.1.0, "+" menu). Eve reads and writes text files there on the owner\'s word. '
             "The default is the folder the installer mounts into the container "
             "(deploy/volumes/work); a folder that does not exist is ignored, and an empty "
             "EVE_WORK_ROOTS turns the feature off."
@@ -360,7 +360,7 @@ class Settings(BaseSettings):
     zalo_personal_enabled: bool = Field(
         default=True,
         description=(
-            "Zalo personal channel (unofficial API). On since v0.4.0, as in ma_nguon-mau: the "
+            "Zalo personal channel (unofficial API). On since v0.1.0, as in ma_nguon-mau: the "
             "owner still ticks 'I understand the risk' each time it is switched on. false = off "
             "for the whole server."
         ),
@@ -368,7 +368,7 @@ class Settings(BaseSettings):
     tunnel_dir: Path | None = Field(
         default=None,
         description=(
-            "Folder shared with the tunnel container only (Docker volume eve-tunnel, v0.4.0). Eve "
+            "Folder shared with the tunnel container only (Docker volume eve-tunnel, v0.1.0). Eve "
             "writes config.json there when the owner turns Remote access on in Settings; the "
             "container runs cloudflared and writes status.json back. Empty: no Remote access "
             "section (use EVE_PUBLIC_URL and the cloudflared profile instead)."
@@ -691,13 +691,13 @@ class Settings(BaseSettings):
     @property
     def resolved_push_subject(self) -> str | None:
         """VAPID contact: EVE_PUSH_SUBJECT, else the public address (Safari needs one; since
-        v0.4.0 nothing to set, as push only works over HTTPS anyway)."""
+        v0.1.0 nothing to set, as push only works over HTTPS anyway)."""
         return self.push_subject or self.public_url
 
     @property
     def resolved_mcp_oauth_redirect_url(self) -> str | None:
         """OAuth callback of MCP servers: EVE_MCP_OAUTH_REDIRECT_URL, else made from
-        EVE_PUBLIC_URL (since v0.4.0: nothing more to set)."""
+        EVE_PUBLIC_URL (since v0.1.0: nothing more to set)."""
         if self.mcp_oauth_redirect_url:
             return self.mcp_oauth_redirect_url
         return f"{self.public_url}/api/mcp/oauth/callback" if self.public_url else None

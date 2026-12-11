@@ -30,7 +30,7 @@ không phải tra số bản):
 curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh
 ```
 
-Cần đúng một bản cụ thể thì thay `eve` bằng tag, ví dụ `eve-v0.4.0`.
+Cần đúng một bản cụ thể thì thay `eve` bằng tag, ví dụ `eve-v0.1.0`.
 
 Kết quả cần có: tệp `eve-cai-dat.sh` trong thư mục hiện tại (`ls -l eve-cai-dat.sh`). Tệp đến qua
 https từ chính kho trên GitHub; mã Eve mà bộ cài lấy về thì được kiểm chữ ký trước khi cài (mục 3,
@@ -47,7 +47,7 @@ rồi chép lên máy (WinSCP hoặc `scp`).
    sudo bash eve-cai-dat.sh
    ```
 
-2. **Khoá ký:** từ v0.4.0 bộ cài có sẵn khoá công khai ký bản phát hành Eve (dấu vân tay
+2. **Khoá ký:** từ v0.1.0 bộ cài có sẵn khoá công khai ký bản phát hành Eve (dấu vân tay
    `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`, ghi cả trong `README.md`), kiểm nó ký hợp lệ
    tag rồi tự ghim, không hỏi. Chỉ khi khoá đó không ký tag nào (đã đổi khoá) bộ cài mới in dấu vân
    tay lấy từ chữ ký của tag để so, khớp thì gõ `co`. Mọi bản cập nhật sau chỉ được cài khi ký bằng
@@ -81,7 +81,7 @@ Bộ cài làm những gì: tạo tài khoản sở hữu mã (người gọi `s
 đặt mã ở `/opt/brain-eve`
 (không thừa kế ACL) và lấy bản phát hành đã ký mới nhất, tạo `.env`, thư mục dữ liệu đúng quyền,
 build, khoá chủ, CSDL, tự chạy khi khởi động (`eve-compose.service`), và trình cập nhật (kiểm tra mỗi
-ngày 03:00, nút "Cập nhật ngay"). Từ v0.4.0 bản build luôn kèm Claude Code (đăng nhập Claude bằng
+ngày 03:00, nút "Cập nhật ngay"). Từ v0.1.0 bản build luôn kèm Claude Code (đăng nhập Claude bằng
 tài khoản Pro/Max ở trang Models), giống bản mẫu; không cần bật gì thêm. Quyết định D4 cũ (không
 kèm, phải đặt `EVE_EXTRAS=claude-code`) đã bỏ ngày 10/12/2026.
 

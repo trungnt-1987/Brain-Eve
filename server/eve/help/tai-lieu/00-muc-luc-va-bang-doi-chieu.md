@@ -1,6 +1,6 @@
 # 00. Mục lục, cách dùng bộ tài liệu và bảng đối chiếu tên menu
 
-Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: Eve v0.4.0. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
+Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: Eve v0.1.0. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
 
 ## Cách tổ chức bộ tài liệu
 
@@ -13,8 +13,8 @@ Từ khoá: câu hỏi mẫu, trả lời mẫu, cấu trúc.
 Mỗi mục bắt đầu bằng một câu hỏi người dùng hay hỏi, kèm dòng từ khoá, rồi phần trả lời tự đủ nghĩa. Mỗi mục có thể được đọc riêng mà không cần các mục khác. Tên nút và menu giữ đúng như trên giao diện Eve.
 
 ### Tài liệu này áp dụng cho phiên bản Eve nào?
-Từ khoá: phiên bản, v0.4.0, v0.0.3, version, kiểm tra phiên bản.
-Tài liệu viết cho Eve v0.4.0. Người dùng xem phiên bản đang chạy ở chân thanh bên (dòng "Eve vX.Y.Z") hoặc Cài đặt hệ thống > Cập nhật. Nếu người dùng đang ở v0.0.3 hoặc cũ hơn, một số bước cài và vài tính năng khác; xem file 04 (mục "Khác biệt giữa v0.0.3 và v0.4.0") và file 20. Cách đánh số: bản phát hành kế tiếp sau v0.0.3 được đặt là v0.4.0 (trong tài liệu dự án cũ có thể thấy tên "v0.0.4" cho cùng bản này); các bản sửa nhỏ sau đó là v0.4.1, v0.4.2… Eve vẫn đang trong giai đoạn thử nghiệm: chưa dùng cho dữ liệu quan trọng.
+Từ khoá: phiên bản, v0.1.0, v0.0.3, version, kiểm tra phiên bản.
+Tài liệu viết cho Eve v0.1.0. Người dùng xem phiên bản đang chạy ở chân thanh bên (dòng "Eve vX.Y.Z") hoặc Cài đặt hệ thống > Cập nhật. Nếu người dùng đang ở v0.0.3 hoặc cũ hơn, một số bước cài và vài tính năng khác; xem file 04 (mục "Khác biệt giữa v0.0.3 và v0.1.0") và file 20. Cách đánh số: bản phát hành kế tiếp sau v0.0.3 được đặt là v0.1.0 (trong tài liệu dự án cũ có thể thấy tên "v0.0.4" hoặc "v0.4.0" cho cùng bản này); các bản sửa nhỏ sau đó là v0.1.1, v0.1.2… Eve vẫn đang trong giai đoạn thử nghiệm: chưa dùng cho dữ liệu quan trọng.
 
 ## Bảng đối chiếu tên menu
 

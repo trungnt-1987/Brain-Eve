@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Working folder of a chat and the undo of Eve's changes in it (v0.4.0).
+"""Working folder of a chat and the undo of Eve's changes in it (v0.1.0).
 
 Adds ``chat_repos`` (repository snapshots a chat may read), ``work_folders`` (the folder a chat is pinned to) and ``work_changes`` (each file Eve
 created, changed or deleted there, with the encrypted text it replaced). Both follow their

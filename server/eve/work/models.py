@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Tables of the working folder (v0.4.0): the folder a chat is pinned to and the changes Eve
+"""Tables of the working folder (v0.1.0): the folder a chat is pinned to and the changes Eve
 made there, each with the text it replaced (encrypted) so it can be taken back."""
 
 from __future__ import annotations

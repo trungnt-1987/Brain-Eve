@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``eve_repo_read``: look inside the repository snapshots attached to this chat (v0.4.0).
+"""``eve_repo_read``: look inside the repository snapshots attached to this chat (v0.1.0).
 
 Read-only. What comes back is code from outside Eve, so the tool is marked untrusted: a chat
 that read it asks before anything that sends data away (SR-01). Secret files (.env, keys) are

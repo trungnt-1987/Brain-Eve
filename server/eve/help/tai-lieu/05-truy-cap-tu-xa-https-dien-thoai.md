@@ -1,6 +1,6 @@
 # 05. Truy cập từ xa, HTTPS, điện thoại và ứng dụng PWA
 
-Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng, và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.4.0. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
+Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng, và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.0. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
 
 ## Chọn cách truy cập
 
@@ -17,11 +17,11 @@ Bốn cách, chọn theo nhu cầu và hạ tầng sẵn có (người dùng t�
 4) Truy cập từ xa kiểu Tên miền riêng (token Cloudflare): địa chỉ cố định dạng https://eve.<tên miền của bạn>, cần tài khoản Cloudflare và một tên miền; phù hợp khi dùng lâu dài, cần webhook ổn định cho Messenger, Zalo OA, WhatsApp.
 Câu hỏi nên hỏi ngược người dùng: Bạn chỉ dùng ở nhà hay cần cả khi ra ngoài? Có dùng điện thoại, micro, thông báo đẩy không? Có tên miền chưa? Có kết nối kênh Messenger/Zalo OA cần địa chỉ cố định không?
 
-## Truy cập từ xa (từ v0.4.0)
+## Truy cập từ xa (từ v0.1.0)
 
 ### Truy cập từ xa là gì và bật ở đâu?
 Từ khoá: Truy cập từ xa, bật truy cập từ xa, remote access, Cài đặt Hệ thống, Bật truy cập từ xa, tunnel.
-Từ v0.4.0, Cài đặt > Hệ thống > Truy cập từ xa (chỉ chủ sở hữu) cho bật đường hầm Cloudflare ngay trên giao diện, không cần sửa tệp nào trên máy chủ. Container "tunnel" có sẵn trong bộ Docker và nằm chờ, chỉ kết nối khi bật. Đường hầm tự kết nối ra ngoài nên không phải mở cổng trên router hay tường lửa. Mọi người truy cập qua địa chỉ này vẫn phải đăng nhập tài khoản Eve.
+Từ v0.1.0, Cài đặt > Hệ thống > Truy cập từ xa (chỉ chủ sở hữu) cho bật đường hầm Cloudflare ngay trên giao diện, không cần sửa tệp nào trên máy chủ. Container "tunnel" có sẵn trong bộ Docker và nằm chờ, chỉ kết nối khi bật. Đường hầm tự kết nối ra ngoài nên không phải mở cổng trên router hay tường lửa. Mọi người truy cập qua địa chỉ này vẫn phải đăng nhập tài khoản Eve.
 
 ### Cách "Nhanh (không cần tài khoản)" hoạt động thế nào?
 Từ khoá: trycloudflare, kiểu Nhanh, địa chỉ ngẫu nhiên, không cần tài khoản, địa chỉ đổi.

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The owner's emoji as praise or criticism in an assistant's lessons (v0.4.0, B6)."""
+"""The owner's emoji as praise or criticism in an assistant's lessons (v0.1.0, B6)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # 03. Tải và cài đặt Eve
 
-Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.4.0. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
+Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.0. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
 
 ## Cài đặt bằng một lệnh
 
@@ -57,7 +57,7 @@ sudo bash eve-cai-dat.sh --help liệt kê đầy đủ. Các tuỳ chọn chín
 
 ### Khoá ký bản phát hành là gì? Người cài có phải so dấu vân tay không?
 Từ khoá: khoá ký, chữ ký, dấu vân tay, fingerprint, SHA256, xác minh bản phát hành, an toàn bộ cài.
-Mọi bản phát hành Eve được ký bằng khoá SSH của người phát hành và bộ cài chỉ chạy mã đã kiểm chữ ký. Từ v0.4.0 bộ cài có sẵn khoá công khai này, tự kiểm và tự ghim nên người cài không phải so dấu vân tay. Dấu vân tay công bố để đối chiếu: SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U (cũng ghi trong README của kho). Ở bản v0.0.3 trở về trước, bộ cài hỏi người dùng so dấu vân tay này và gõ "co" nếu khớp. Mọi bản cập nhật sau đó chỉ được cài khi ký bằng đúng khoá đã ghim.
+Mọi bản phát hành Eve được ký bằng khoá SSH của người phát hành và bộ cài chỉ chạy mã đã kiểm chữ ký. Từ v0.1.0 bộ cài có sẵn khoá công khai này, tự kiểm và tự ghim nên người cài không phải so dấu vân tay. Dấu vân tay công bố để đối chiếu: SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U (cũng ghi trong README của kho). Ở bản v0.0.3 trở về trước, bộ cài hỏi người dùng so dấu vân tay này và gõ "co" nếu khớp. Mọi bản cập nhật sau đó chỉ được cài khi ký bằng đúng khoá đã ghim.
 
 ### Gỡ cài Eve như thế nào? Dữ liệu có mất không?
 Từ khoá: gỡ cài, uninstall, xoá Eve, --go, mất dữ liệu.

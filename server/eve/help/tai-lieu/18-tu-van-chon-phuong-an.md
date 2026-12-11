@@ -1,6 +1,6 @@
 # 18. Tư vấn chọn phương án phù hợp
 
-Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.4.0. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
+Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.1.0. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
 
 NGUYÊN TẮC TƯ VẤN: luôn tôn trọng quyết định của người dùng và các Model họ đang có và đang dùng. Chỉ gợi ý để tham khảo kèm lý do, không chỉ định, không ép đổi. Hỏi 3 đến 5 câu ngược trước khi gợi ý. Nói rõ ưu và nhược. Không hứa tính năng chưa có.
 

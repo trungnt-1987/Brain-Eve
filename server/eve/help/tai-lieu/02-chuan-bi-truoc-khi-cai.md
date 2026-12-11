@@ -1,6 +1,6 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.4.0. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.0. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 
@@ -10,7 +10,7 @@ Bộ cài kiểm tra và từ chối cài nếu máy không đủ: Ubuntu 24.04 
 
 ### Cấu hình khuyến nghị là gì?
 Từ khoá: cấu hình khuyến nghị, nên dùng bao nhiêu RAM, 4 GB, 8 GB, ổ đĩa.
-Khuyến nghị của tài liệu (suy ra từ các giới hạn mặc định của Eve, không phải ngưỡng chặn): từ 4 GB RAM trở lên và từ 20 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.4.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy khoảng 4 GB RAM mà chạy chung dịch vụ khác nên hạ EVE_SANDBOX_MEMORY (ví dụ 512m) và EVE_CODEX_POOL_MB trong tệp .env; tính năng không đổi.
+Khuyến nghị của tài liệu (suy ra từ các giới hạn mặc định của Eve, không phải ngưỡng chặn): từ 4 GB RAM trở lên và từ 20 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.1.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy khoảng 4 GB RAM mà chạy chung dịch vụ khác nên hạ EVE_SANDBOX_MEMORY (ví dụ 512m) và EVE_CODEX_POOL_MB trong tệp .env; tính năng không đổi.
 
 ### Có thể cài Eve trên Windows hoặc macOS không?
 Từ khoá: Windows, macOS, Mac, cài trên Windows, máy ảo, WSL.

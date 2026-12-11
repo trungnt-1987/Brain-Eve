@@ -95,7 +95,7 @@ def message(msg_id: str, text: str | None, sender: str = "u1") -> dict[str, Any]
 
 
 def test_on_by_default_and_the_server_flag_still_switches_it_off(state: AppState) -> None:
-    # v0.4.0, owner 10/12/2026: no setup, as in ma_nguon-mau; the risk box stays.
+    # v0.1.0, owner 10/12/2026: no setup, as in ma_nguon-mau; the risk box stays.
     adapter = state.channels.adapter("zalo_personal")
     assert adapter.available
     assert adapter.needs_risk_ack

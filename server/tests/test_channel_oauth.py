@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Zalo OA and Messenger connect with a sign-in button (v0.4.0, as in ma_nguon-mau)."""
+"""Zalo OA and Messenger connect with a sign-in button (v0.1.0, as in ma_nguon-mau)."""
 
 from __future__ import annotations
 

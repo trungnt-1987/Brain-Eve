@@ -634,7 +634,7 @@
 .cx-draw-refs img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
 .cx-draw-refs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* "Kế hoạch việc dài" and "Gợi ý câu tiếp theo" (v0.4.0) */
+/* "Kế hoạch việc dài" and "Gợi ý câu tiếp theo" (v0.1.0) */
 .cx-plan { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border, #d0d7de); border-radius: 8px; font-size: 0.9rem; }
 .cx-plan h4 { margin: 0 0 6px; font-size: 0.9rem; }
 .cx-plan ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -647,7 +647,7 @@
 .cx-suggest-use { border: 1px solid var(--border, #d0d7de); border-radius: 6px; background: transparent; color: var(--muted, #6b7280); font-size: 0.7rem; padding: 2px 6px; cursor: pointer; }
 .cx-guide-source { margin: 4px 0 0; font-size: 0.8rem; }
 
-/* Working folder and undo of Eve's changes (v0.4.0). */
+/* Working folder and undo of Eve's changes (v0.1.0). */
 .cx-work-current { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.875rem; }
 .cx-work-current svg { width: 16px; height: 16px; flex: none; color: var(--brand); }
 .cx-work-current span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

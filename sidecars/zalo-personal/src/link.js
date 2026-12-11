@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Zero-setup link with Eve (v0.4.0, as in ma_nguon-mau: nothing to install for Zalo cá nhân).
+// Zero-setup link with Eve (v0.1.0, as in ma_nguon-mau: nothing to install for Zalo cá nhân).
 // When the owner switches Zalo cá nhân on, eve-server writes link.json (the shared secret and the
 // webhook path of the Brain that has the channel) into a Docker volume that only eve-server and
 // this sidecar mount. The sidecar waits for that file, then follows changes to it. Settings in

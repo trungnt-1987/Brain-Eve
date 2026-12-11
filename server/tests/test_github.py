@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The GitHub connection and repository snapshots of chats (v0.4.0, F10). No network: every
+"""The GitHub connection and repository snapshots of chats (v0.1.0, F10). No network: every
 request goes to a mock transport."""
 
 from __future__ import annotations

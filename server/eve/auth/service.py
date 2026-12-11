@@ -1670,7 +1670,7 @@ class AuthService:
     def reset_password_with_recovery(
         self, username: str, code: str, new: str, *, ip: str | None = None
     ) -> None:
-        """Forgot password on the sign-in page (v0.4.0, B10): one unused recovery code of the
+        """Forgot password on the sign-in page (v0.1.0, B10): one unused recovery code of the
         account's two-factor sign-in sets a new password.
 
         * The code is used up for good, atomically, so it cannot be tried twice or in parallel.

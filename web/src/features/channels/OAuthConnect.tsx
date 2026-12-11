@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Kết nối nhanh" of Zalo OA and Messenger (v0.4.0, as in ma_nguon-mau): the owner types the
+// "Kết nối nhanh" of Zalo OA and Messenger (v0.1.0, as in ma_nguon-mau): the owner types the
 // app's id and secret, confirms with the password or PIN, allows Eve on the platform's own page
 // and comes back here. Eve then has the tokens (Zalo) or the list of Pages (Messenger); one more
 // click stores them, and for Messenger Eve also registers the webhook itself. No token is ever

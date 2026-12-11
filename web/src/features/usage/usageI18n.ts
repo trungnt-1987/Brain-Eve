@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Strings of Settings > Mức dùng (v0.4.0, F12).
+// Strings of Settings > Mức dùng (v0.1.0, F12).
 import i18n from '../../i18n';
 
 const vi = {

@@ -114,7 +114,7 @@ MICROSOFT = Provider(
     rclone_type="onedrive",
 )
 PROVIDERS: dict[str, Provider] = {p.key: p for p in (GOOGLE, MICROSOFT)}
-#: What the owner reads when the cloud refuses this server's own app (v0.4.0).
+#: What the owner reads when the cloud refuses this server's own app (v0.1.0).
 CLIENT_WRONG = {
     "google": (
         "Client secret Google không đúng (hoặc Client ID sai): "
@@ -901,7 +901,7 @@ class CloudBackup:
                 verdict = self._preflight(provider)
                 if verdict is not None:
                     # A wrong client or a revoked sign-in is told at once: rclone would retry for
-                    # minutes and only say "copy failed" (v0.4.0).
+                    # minutes and only say "copy failed" (v0.1.0).
                     result = PushResult(remote, False, verdict[1])
                     needs = verdict[0] == "login"
                     self._flag(provider.key, "client_bad", verdict[0] == "client")

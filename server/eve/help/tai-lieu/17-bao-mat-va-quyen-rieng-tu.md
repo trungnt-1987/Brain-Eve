@@ -1,6 +1,6 @@
 # 17. Bảo mật và quyền riêng tư
 
-Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm, và dữ liệu đi đâu. Phiên bản áp dụng: v0.4.0. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
+Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm, và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.0. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
 
 ## Tài khoản và đăng nhập
 

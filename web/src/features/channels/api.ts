@@ -131,7 +131,7 @@ export function removeZaloAccount(id: string): Promise<null> {
   return request<null>('DELETE', one(id));
 }
 
-// -- sign-in button (Zalo OA, Messenger; v0.4.0) --------------------------------------------
+// -- sign-in button (Zalo OA, Messenger; v0.1.0) --------------------------------------------
 
 /** Channels that connect with a sign-in button instead of pasted tokens. */
 export const OAUTH_CHANNELS = new Set(['zalo_oa', 'messenger']);

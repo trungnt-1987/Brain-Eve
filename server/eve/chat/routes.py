@@ -15,7 +15,7 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
   chat of the Cộng sự page (v0.0.3 A1); ``"plan"?: true`` makes the turn read-only and asks for a
   plan (``/plan``); ``"goal"?: {"text", "round"}`` is one round of ``/goal`` and the ``done``
-  event then carries ``goal`` (state, note, next, reason) (v0.4.0, B4);
+  event then carries ``goal`` (state, note, next, reason) (v0.1.0, B4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -547,7 +547,7 @@ def _undo(
         with contextlib.suppress(NotFoundError):
             state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
     elif kind == "folder":
-        # A file Eve wrote or edited in the chat's working folder (v0.4.0).
+        # A file Eve wrote or edited in the chat's working folder (v0.1.0).
         work = state.chat.work
         if work is None:
             raise ConflictError("working folders are not available")

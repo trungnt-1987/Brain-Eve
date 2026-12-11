@@ -273,7 +273,7 @@ def create_team(body: TeamIn, state: StateDep, info: SessionDep) -> TeamOut:
     )
 
 
-# -- share a team (v0.4.0, F9) --------------------------------------------------------------
+# -- share a team (v0.1.0, F9) --------------------------------------------------------------
 
 
 async def _share_body(request: Request) -> bytes:
@@ -841,7 +841,7 @@ def owner_reaction(
     state: StateDep,
     info: SessionDep,
 ) -> list[ReactionOut]:
-    """The owner's emoji on an assistant's message (v0.4.0, F5). One per message, the same one
+    """The owner's emoji on an assistant's message (v0.1.0, F5). One per message, the same one
     again changes nothing, ``null`` takes it away. No Model is called."""
     state.teams.get(team_id)
     rows = state.teams.judge.owner_react(team_id, message_id, body.emoji)

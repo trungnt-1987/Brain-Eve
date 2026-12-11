@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A working folder for a chat, the tools that work in it, and the undo (v0.4.0).
+"""A working folder for a chat, the tools that work in it, and the undo (v0.1.0).
 
 * Only subfolders of ``EVE_WORK_ROOTS`` can be pinned. The list is server configuration, empty
   turns the feature off, and the page only ever sees a root's position and a path inside it.

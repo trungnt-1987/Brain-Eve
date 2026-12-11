@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// A working folder for a chat and the undo of what Eve changed in it (v0.4.0). The server
+// A working folder for a chat and the undo of what Eve changed in it (v0.1.0). The server
 // never sends a folder's real path: a folder is a root's position plus a path inside it.
 import { type Conversation, request } from '../api';
 
@@ -59,7 +59,7 @@ export function undoWorkChange(id: string, change: number): Promise<void> {
   return request('POST', `${base(id)}/changes/${change}/undo`);
 }
 
-/** An empty chat, so a folder can be pinned before the first question (v0.4.0). */
+/** An empty chat, so a folder can be pinned before the first question (v0.1.0). */
 export function createEmptyChat(provider: string | null, model: string, projectId?: string): Promise<Conversation> {
   return request<Conversation>('POST', '/api/chat/conversations', {
     provider: provider || null,

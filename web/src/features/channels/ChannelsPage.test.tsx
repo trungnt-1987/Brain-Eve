@@ -173,7 +173,7 @@ describe('ChannelsPage', () => {
     expect(within(messenger).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');
-    // Eve makes the sidecar's secret and webhook path itself (v0.4.0): neither is shown
+    // Eve makes the sidecar's secret and webhook path itself (v0.1.0): neither is shown
     // (M12a, as in ma_nguon-mau). The owner field and the account list are.
     expect(within(zalo).queryByText('Webhook (nâng cao)')).toBeNull();
     expect(within(zalo).queryByLabelText('Sidecar secret')).toBeNull();

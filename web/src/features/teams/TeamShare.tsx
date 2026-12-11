@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Share a team as one file and take one in (v0.4.0, F9). The owner reads what the file holds
+// Share a team as one file and take one in (v0.1.0, F9). The owner reads what the file holds
 // (each assistant's instructions, the pinned decisions) before anything is written.
 import { Download, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';

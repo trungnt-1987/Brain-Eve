@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Writes ``usage_events`` (v0.4.0, B7). Never raises: counting must not break an answer."""
+"""Writes ``usage_events`` (v0.1.0, B7). Never raises: counting must not break an answer."""
 
 from __future__ import annotations
 

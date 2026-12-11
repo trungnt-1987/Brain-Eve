@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``Gợi ý câu tiếp theo`` (v0.4.0, "+" menu): after a reply, a guess of what the owner may type
+"""``Gợi ý câu tiếp theo`` (v0.1.0, "+" menu): after a reply, a guess of what the owner may type
 next, shown as grey text in the empty chat box (Tab fills it in; nothing is ever sent for them).
 
 Cost and safety rules, as in the sample and tightened:

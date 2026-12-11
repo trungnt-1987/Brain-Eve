@@ -19,7 +19,7 @@ const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 interface Props {
   chat: Conversation | null;
   context: ContextNote[];
-  /** Guide files used by the answer (v0.4.0). */
+  /** Guide files used by the answer (v0.1.0). */
   guides?: { file: string; title: string; headings: string[] }[];
   tools: ToolUse[];
   toolMode: ToolMode;

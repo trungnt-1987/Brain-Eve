@@ -1,6 +1,6 @@
 # 11. Kỹ năng, Công cụ, MCP, tìm kiếm web, hộp cát và Kiểm tra bảo mật mã nguồn
 
-Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.4.0. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
+Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.0. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
 
 ## Kỹ năng
 
@@ -20,7 +20,7 @@ Công cụ là việc Eve có thể làm thay lời nói, bật tắt và đặt
 
 ### Tìm kiếm web của Eve cần cấu hình gì?
 Từ khoá: web_search, tìm kiếm web, DuckDuckGo, Brave, SearXNG, tìm web mặc định, khoá tìm kiếm.
-Từ v0.4.0 tìm kiếm web bật sẵn, dùng DuckDuckGo, không cần khoá hay đăng ký. Người quản trị có thể đổi sang Brave (cần khoá API) hoặc SearXNG tự dựng trong mạng (EVE_WEB_SEARCH_PROVIDER), hoặc tắt. Trên bản v0.0.3 trở về trước, cần cấu hình thêm hoặc dùng cách khác. DuckDuckGo là dịch vụ công cộng nên có thể bị giới hạn tần suất; khi đó Eve báo lỗi tìm kiếm.
+Từ v0.1.0 tìm kiếm web bật sẵn, dùng DuckDuckGo, không cần khoá hay đăng ký. Người quản trị có thể đổi sang Brave (cần khoá API) hoặc SearXNG tự dựng trong mạng (EVE_WEB_SEARCH_PROVIDER), hoặc tắt. Trên bản v0.0.3 trở về trước, cần cấu hình thêm hoặc dùng cách khác. DuckDuckGo là dịch vụ công cộng nên có thể bị giới hạn tần suất; khi đó Eve báo lỗi tìm kiếm.
 
 ### Eve đọc trang web từ internet có an toàn không?
 Từ khoá: web_fetch, SSRF, lệnh ẩn trong trang web, đọc web an toàn, hỏi lại, rò rỉ dữ liệu.
@@ -28,7 +28,7 @@ Trang web hoặc kết quả tìm kiếm có thể chứa lệnh ẩn như "đ�
 
 ### Máy chủ MCP và plugin là gì, khi nào cần?
 Từ khoá: MCP, Thêm máy chủ MCP, stdio, HTTP, OAuth 2.1, plugin, n8n, mở rộng công cụ.
-MCP là chuẩn để nối Eve với công cụ bên ngoài (ví dụ n8n, kho dữ liệu). Công cụ > Thêm máy chủ MCP: kiểu stdio (lệnh chạy trong container Eve) hoặc HTTP (địa chỉ dạng https://…/mcp, HTTP thường chỉ dùng trong LAN). Có OAuth 2.1 cho dịch vụ yêu cầu đăng nhập; cần địa chỉ công khai (Truy cập từ xa, xem tệp 05), từ v0.4.0 không phải đặt thêm gì. Nên để mức quyền mặc định Toàn quyền (mỗi lần hỏi) rồi hạ từng công cụ chỉ đọc. Plugin là mã Python chạy trên máy chủ ở tiến trình riêng: mặc định tắt, phải đọc cảnh báo và đồng ý bật, chỉ bật plugin do mình viết hoặc đã đọc mã; sửa tệp nào của plugin cũng phải duyệt lại. Đây là tính năng nâng cao cho người quản trị.
+MCP là chuẩn để nối Eve với công cụ bên ngoài (ví dụ n8n, kho dữ liệu). Công cụ > Thêm máy chủ MCP: kiểu stdio (lệnh chạy trong container Eve) hoặc HTTP (địa chỉ dạng https://…/mcp, HTTP thường chỉ dùng trong LAN). Có OAuth 2.1 cho dịch vụ yêu cầu đăng nhập; cần địa chỉ công khai (Truy cập từ xa, xem tệp 05), từ v0.1.0 không phải đặt thêm gì. Nên để mức quyền mặc định Toàn quyền (mỗi lần hỏi) rồi hạ từng công cụ chỉ đọc. Plugin là mã Python chạy trên máy chủ ở tiến trình riêng: mặc định tắt, phải đọc cảnh báo và đồng ý bật, chỉ bật plugin do mình viết hoặc đã đọc mã; sửa tệp nào của plugin cũng phải duyệt lại. Đây là tính năng nâng cao cho người quản trị.
 
 ## Hộp cát và Kiểm tra bảo mật mã nguồn
 

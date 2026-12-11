@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``eve_plan``: the checklist of a long job ("Kế hoạch việc dài" in the "+" menu, v0.4.0; the
+"""``eve_plan``: the checklist of a long job ("Kế hoạch việc dài" in the "+" menu, v0.1.0; the
 sample's ``javis_plan``).
 
 The Model calls it on a job of three or more steps with the whole list, again each time a step

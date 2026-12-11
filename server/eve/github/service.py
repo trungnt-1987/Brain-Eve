@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The GitHub connection and the repository snapshots of chats (v0.4.0, F10 and the
+"""The GitHub connection and the repository snapshots of chats (v0.1.0, F10 and the
 "Repository GitHub" row of the "+" menu).
 
 * One token, in the slot the GitHub backup already uses, so the owner connects once. It is

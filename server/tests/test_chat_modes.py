@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/plan`` (a read-only turn) and ``/goal`` (rounds decided by code), v0.4.0 B4."""
+"""``/plan`` (a read-only turn) and ``/goal`` (rounds decided by code), v0.1.0 B4."""
 
 from __future__ import annotations
 

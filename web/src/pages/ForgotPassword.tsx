@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Quên mật khẩu?" on the sign-in page (v0.4.0, B10): a recovery code of the two-factor sign-in
+// "Quên mật khẩu?" on the sign-in page (v0.1.0, B10): a recovery code of the two-factor sign-in
 // sets a new password. It does not sign anyone in: the next sign-in still asks for a code. With
 // no recovery code left the page points to the command on the server.
 import { type FormEvent, useState } from 'react';

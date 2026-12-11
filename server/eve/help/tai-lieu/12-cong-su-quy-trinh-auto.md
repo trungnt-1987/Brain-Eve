@@ -1,6 +1,6 @@
 # 12. Cộng sự, Quy trình, Auto và Mục tiêu
 
-Cộng sự là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Cộng sự thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Cộng sự chủ động làm việc nền. Phiên bản áp dụng: v0.4.0. Từ khoá: Cộng sự, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
+Cộng sự là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Cộng sự thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Cộng sự chủ động làm việc nền. Phiên bản áp dụng: v0.1.0. Từ khoá: Cộng sự, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
 
 ## Cộng sự
 

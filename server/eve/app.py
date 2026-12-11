@@ -95,7 +95,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
         github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
         # The daily backup at the time chosen on the Backup screen, when switched on (A5).
         daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
-        # Remote access (v0.4.0): webhooks follow the tunnel's address when it changes.
+        # Remote access (v0.1.0): webhooks follow the tunnel's address when it changes.
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
         yield
         tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily, remote)

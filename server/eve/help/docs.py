@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The guide files and how a question finds its passages (v0.4.0).
+"""The guide files and how a question finds its passages (v0.1.0).
 
 Layout of each file (``tai-lieu/NN-name.md``): ``# title``, a short description, ``## group``
 lines, then blocks ``### Question`` + ``Từ khoá: a, b, c`` + the answer. A block is one passage

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Repository GitHub" in the "+" menu (v0.4.0): pick one of the owner's repositories and let
+// "Repository GitHub" in the "+" menu (v0.1.0): pick one of the owner's repositories and let
 // this chat read a snapshot of it. Nothing can be written back to GitHub.
 import { GitBranch, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';

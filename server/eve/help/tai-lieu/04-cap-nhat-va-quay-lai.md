@@ -1,6 +1,6 @@
 # 04. Cập nhật Eve và quay lại bản cũ
 
-Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi, và những điểm khác nhau giữa v0.0.3 và v0.4.0. Phiên bản áp dụng: v0.4.0. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
+Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi, và những điểm khác nhau giữa v0.0.3 và v0.1.0. Phiên bản áp dụng: v0.1.0. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
 
 ## Cập nhật bằng nút
 
@@ -18,11 +18,11 @@ Nên: đọc mục "Điều cần biết" trong khung Kiểm tra bản mới (nh
 
 ### Eve có tự cập nhật không?
 Từ khoá: tự cập nhật, tự động cập nhật, auto update, kiểm tra hằng ngày.
-Eve tự kiểm tra bản mới mỗi ngày lúc 03:00 và hiện chấm báo ở mục Cập nhật, nhưng không tự cài. Người dùng phải bấm Cập nhật ngay. Từ v0.4.0, chính trình cập nhật tự cập nhật sau mỗi lần cập nhật thành công (lấy tập lệnh từ bản đã kiểm chữ ký, chạy thử rồi mới thay), nên người dùng không phải chép tay trình cập nhật nữa.
+Eve tự kiểm tra bản mới mỗi ngày lúc 03:00 và hiện chấm báo ở mục Cập nhật, nhưng không tự cài. Người dùng phải bấm Cập nhật ngay. Từ v0.1.0, chính trình cập nhật tự cập nhật sau mỗi lần cập nhật thành công (lấy tập lệnh từ bản đã kiểm chữ ký, chạy thử rồi mới thay), nên người dùng không phải chép tay trình cập nhật nữa.
 
 ### Làm sao biết đang chạy phiên bản nào?
 Từ khoá: phiên bản đang chạy, version, kiểm tra phiên bản, mã commit.
-Nhìn dòng phiên bản ở chân thanh bên (dạng "Eve v0.4.0 · mã commit"), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
+Nhìn dòng phiên bản ở chân thanh bên (dạng "Eve v0.1.0 · mã commit"), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
 
 ### Lịch sử phiên bản xem ở đâu?
 Từ khoá: lịch sử phiên bản, version history, changelog, có gì mới.
@@ -54,12 +54,12 @@ Nút mờ vì đang là bản mới nhất, hoặc vì bước cập nhật củ
 Từ khoá: cập nhật thủ công, git pull, docker compose build, cập nhật bằng lệnh.
 Trên máy chủ, trong /opt/brain-eve/deploy: dừng (docker compose down), sao lưu thư mục volumes/data và volumes/keys, lấy bản mới (git fetch --tags rồi git checkout eve-vX.Y.Z), build (docker compose build), chạy (docker compose up -d; Eve tự chạy migration), rồi kiểm tra bằng docker compose ps và /api/health. Rollback an toàn nhất là trả lại bản sao lưu dữ liệu và checkout lại tag cũ. Nên dùng nút Cập nhật ngay vì nó làm đủ các bước này kèm kiểm chữ ký.
 
-## Khác biệt giữa v0.0.3 và v0.4.0
+## Khác biệt giữa v0.0.3 và v0.1.0
 
-### Từ v0.0.3 lên v0.4.0 có gì khác khi dùng và khi cập nhật?
-Từ khoá: v0.0.3 lên v0.4.0, khác biệt, nâng cấp, chép trình cập nhật, EVE_EXTRAS, Zalo cá nhân.
-Máy đang ở v0.0.3 trở về trước cần chép trình cập nhật một lần cuối (theo mục 7.6 trong tài liệu trình cập nhật, với tag eve-v0.4.0, thêm unit eve-updater-install.service); không làm thì nút Cập nhật ngay vẫn chạy như cũ. Bản build lần đầu lâu hơn: ảnh eve-server thêm Claude Code (khoảng 430 MB) và có thêm container tunnel (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật). Máy đã cài Zalo cá nhân bằng script cũ tự chuyển đăng nhập cũ sang volume mới, không phải quét QR lại.
+### Từ v0.0.3 lên v0.1.0 có gì khác khi dùng và khi cập nhật?
+Từ khoá: v0.0.3 lên v0.1.0, khác biệt, nâng cấp, chép trình cập nhật, EVE_EXTRAS, Zalo cá nhân.
+Máy đang ở v0.0.3 trở về trước cần chép trình cập nhật một lần cuối (theo mục 7.6 trong tài liệu trình cập nhật, với tag eve-v0.1.0, thêm unit eve-updater-install.service); không làm thì nút Cập nhật ngay vẫn chạy như cũ. Bản build lần đầu lâu hơn: ảnh eve-server thêm Claude Code (khoảng 430 MB) và có thêm container tunnel (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật). Máy đã cài Zalo cá nhân bằng script cũ tự chuyển đăng nhập cũ sang volume mới, không phải quét QR lại.
 
-### Những tính năng nào chỉ có từ v0.4.0?
-Từ khoá: tính năng v0.4.0, mới ở v0.4.0, so sánh v0.0.3 v0.4.0.
+### Những tính năng nào chỉ có từ v0.1.0?
+Từ khoá: tính năng v0.1.0, mới ở v0.1.0, so sánh v0.0.3 v0.1.0.
 (1) Claude Code luôn có sẵn trong bản build: ở v0.0.3 phải thêm EVE_EXTRAS=claude-code vào .env rồi build lại. (2) Zalo cá nhân không cần cài: ở v0.0.3 phải chạy script zalo-personal-setup.sh và đặt EVE_ZALO_PERSONAL_ENABLED=true. (3) Truy cập từ xa bật ngay trên giao diện (Cài đặt > Hệ thống > Truy cập từ xa): ở v0.0.3 phải sửa cloudflared.env và các biến EVE_PUBLIC_URL, EVE_ALLOWED_HOSTS. (4) Zalo OA và Messenger kết nối bằng nút đăng nhập (Kết nối nhanh): ở v0.0.3 phải chép token tay. (5) Tìm kiếm web DuckDuckGo bật sẵn, không cần khoá. (6) Trình cập nhật tự cập nhật. (7) Bộ cài có sẵn khoá ký nên không hỏi so dấu vân tay. (8) Thông báo đẩy Safari và MCP OAuth tự dùng địa chỉ công khai, bớt các dòng .env. (9) Màn hình Sao lưu không cảnh báo khi người dùng chỉ sao lưu bằng tay. (10) Không còn thông báo nhắc "chưa có token dự phòng" của Claude Code.

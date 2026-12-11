@@ -80,7 +80,7 @@ class ProviderRegistry:
         self.workspace = workspace or settings.data_dir / "provider-workspace"
         self.models = models or ModelsService(settings, secrets)
         self._overrides: dict[str, Callable[[], Provider]] = {}
-        #: Counts the tokens of calls made for a chatbot or a background job (v0.4.0, B7).
+        #: Counts the tokens of calls made for a chatbot or a background job (v0.1.0, B7).
         self.ledger: UsageLedger | None = None
         self._source: str | None = None
 

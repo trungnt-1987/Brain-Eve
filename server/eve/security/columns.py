@@ -52,7 +52,7 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("improvement_cases", "id", "contract_enc"),
     EncryptedColumn("improvement_trials", "id", "output_enc"),
     EncryptedColumn("improvement_experiments", "id", "failure"),
-    # The text of a file as it was before Eve changed it in a pinned working folder (v0.4.0).
+    # The text of a file as it was before Eve changed it in a pinned working folder (v0.1.0).
     EncryptedColumn("work_changes", "id", "before"),
 )
 

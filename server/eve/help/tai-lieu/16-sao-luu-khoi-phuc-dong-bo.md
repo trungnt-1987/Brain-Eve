@@ -1,6 +1,6 @@
 # 16. Sao lưu, khôi phục và đồng bộ GitHub
 
-Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.4.0. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
+Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.1.0. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
 
 ## Khái niệm
 
@@ -16,7 +16,7 @@ Cài đặt > Hệ thống > Sao lưu (chỉ chủ sở hữu): khung Trạng th
 
 ### Chuẩn bị gì để sao lưu lên Google Drive?
 Từ khoá: Google Drive, Client ID, Client secret, Google Cloud, OAuth client, TVs and Limited Input devices, drive.file, invalid_client, ứng dụng Google.
-Eve cần một ứng dụng Google (OAuth client) để xin quyền. Eve không kèm sẵn ứng dụng dùng chung: mỗi người cài Eve tự tạo trong Google Cloud Console: tạo project, bật Drive API, cấu hình Google Auth Platform (External, đưa lên In production, chỉ scope drive.file là loại không nhạy cảm), rồi tạo OAuth client loại "TVs and Limited Input devices". Sau đó đưa Client ID và Client secret cho Eve: v0.4.0 dự kiến cho dán ngay trên màn Sao lưu; nếu bản đang dùng chưa có ô này thì người quản trị đặt EVE_CLOUD_GOOGLE_CLIENT_ID và EVE_CLOUD_GOOGLE_CLIENT_SECRET trong tệp .env rồi chạy lại Eve. Secret là bí mật: không dán vào chat, không đưa lên kho mã. Nếu dán sai secret, Google báo invalid_client; từ v0.4.0 Eve báo lỗi này nhanh thay vì thử lại hàng phút.
+Eve cần một ứng dụng Google (OAuth client) để xin quyền. Eve không kèm sẵn ứng dụng dùng chung: mỗi người cài Eve tự tạo trong Google Cloud Console: tạo project, bật Drive API, cấu hình Google Auth Platform (External, đưa lên In production, chỉ scope drive.file là loại không nhạy cảm), rồi tạo OAuth client loại "TVs and Limited Input devices". Sau đó đưa Client ID và Client secret cho Eve: v0.1.0 dự kiến cho dán ngay trên màn Sao lưu; nếu bản đang dùng chưa có ô này thì người quản trị đặt EVE_CLOUD_GOOGLE_CLIENT_ID và EVE_CLOUD_GOOGLE_CLIENT_SECRET trong tệp .env rồi chạy lại Eve. Secret là bí mật: không dán vào chat, không đưa lên kho mã. Nếu dán sai secret, Google báo invalid_client; từ v0.1.0 Eve báo lỗi này nhanh thay vì thử lại hàng phút.
 
 ### Các bước sao lưu lên Google Drive lần đầu?
 Từ khoá: sao lưu đám mây lần đầu, Tải Tệp khoá khôi phục, Nhập lại mã khôi phục, Kết nối Google Drive, Mã ngắn, Lịch sao lưu tự động.
@@ -24,7 +24,7 @@ Làm lần lượt: (1) Tải Tệp khoá khôi phục (nhập mật khẩu ho�
 
 ### OneDrive và Synology có dùng được không?
 Từ khoá: OneDrive, Synology, đích dự phòng, chưa kiểm thử, ẩn OneDrive, Microsoft client ID.
-Hiện chưa nên dựa vào hai đích này. OneDrive: code có sẵn nhưng dòng OneDrive chỉ hiện khi máy chủ có ứng dụng Microsoft (Client ID) và chưa được thử nghiệm thật trong giai đoạn phát triển; v0.4.0 vẫn giữ OneDrive ẩn. Synology: ghi là "Đang phát triển", chưa kiểm thử. Khuyến nghị thực tế: dùng Google Drive làm đích ngoài máy chủ, kết hợp đồng bộ GitHub riêng tư nếu muốn thêm bản nữa. Không hứa ngày cho OneDrive hoặc Synology.
+Hiện chưa nên dựa vào hai đích này. OneDrive: code có sẵn nhưng dòng OneDrive chỉ hiện khi máy chủ có ứng dụng Microsoft (Client ID) và chưa được thử nghiệm thật trong giai đoạn phát triển; v0.1.0 vẫn giữ OneDrive ẩn. Synology: ghi là "Đang phát triển", chưa kiểm thử. Khuyến nghị thực tế: dùng Google Drive làm đích ngoài máy chủ, kết hợp đồng bộ GitHub riêng tư nếu muốn thêm bản nữa. Không hứa ngày cho OneDrive hoặc Synology.
 
 ### Mã hoá bản sao lưu là gì, tắt được không?
 Từ khoá: mã hoá sao lưu, Tệp khoá khôi phục, mất tệp khoá, tắt mã hoá, Tôi hiểu rủi ro, Google không đọc được.

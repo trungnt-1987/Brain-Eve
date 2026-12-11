@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/plan`` and ``/goal`` in the chat box (v0.4.0, B4), as in ma_nguon-mau.
+"""``/plan`` and ``/goal`` in the chat box (v0.1.0, B4), as in ma_nguon-mau.
 
 ``/plan <task>`` is one read-only turn: Eve reads what it needs and answers with a short plan
 (goal, steps, what needs the owner's approval, risks), then asks whether to go ahead. The

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A read-only client of the GitHub API (v0.4.0).
+"""A read-only client of the GitHub API (v0.1.0).
 
 Only ``GET`` on a short list of paths, to one fixed address. The token goes in the
 ``Authorization`` header of requests to ``api.github.com`` and nowhere else: the zip of a

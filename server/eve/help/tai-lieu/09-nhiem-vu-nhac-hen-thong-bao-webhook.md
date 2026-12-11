@@ -1,6 +1,6 @@
 # 09. Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo và Webhook
 
-Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.4.0. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
+Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.1.0. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
 
 ## Nhiệm vụ
 
@@ -38,7 +38,7 @@ Nút chuông ở thanh trên cùng hiện số tin chưa đọc; Xem tất cả 
 
 ### Làm sao bớt thông báo ồn?
 Từ khoá: Bộ lọc thông báo, bớt thông báo, tắt thông báo, Đã lọc, Thay đổi gần đây, dạy Eve thông báo, đừng báo nữa.
-Hộp chuông > Bộ lọc: mỗi nhóm (Nhắc lịch, Câu hỏi chờ bạn, Kết quả việc, Trợ lý chủ động, Sự cố…) chọn Tất cả, Đáng chú ý trở lên, Chỉ tin khẩn hoặc Tắt. Xem tin đã bị lọc ở Đã lọc (N), mỗi tin ghi lý do. Dưới mỗi tin có "Thông báo này có cần không?" (Cần / Không cần) để Eve chỉnh mức; thay đổi ghi ở Thay đổi gần đây và Hoàn tác được. Cũng có thể dặn Eve bằng lời trong chat, ví dụ "nhóm Kết quả việc chỉ báo tin khẩn". Từ v0.4.0 Eve không còn nhắc thiếu thứ tuỳ chọn như token dự phòng.
+Hộp chuông > Bộ lọc: mỗi nhóm (Nhắc lịch, Câu hỏi chờ bạn, Kết quả việc, Trợ lý chủ động, Sự cố…) chọn Tất cả, Đáng chú ý trở lên, Chỉ tin khẩn hoặc Tắt. Xem tin đã bị lọc ở Đã lọc (N), mỗi tin ghi lý do. Dưới mỗi tin có "Thông báo này có cần không?" (Cần / Không cần) để Eve chỉnh mức; thay đổi ghi ở Thay đổi gần đây và Hoàn tác được. Cũng có thể dặn Eve bằng lời trong chat, ví dụ "nhóm Kết quả việc chỉ báo tin khẩn". Từ v0.1.0 Eve không còn nhắc thiếu thứ tuỳ chọn như token dự phòng.
 
 ### Nút Phê duyệt cạnh chuông để làm gì?
 Từ khoá: Phê duyệt, Approvals, duyệt đề xuất, Duyệt, Từ chối, việc Eve đề xuất.

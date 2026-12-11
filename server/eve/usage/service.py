@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Usage statistics (v0.4.0, F12, Settings > "Mức dùng").
+"""Usage statistics (v0.1.0, F12, Settings > "Mức dùng").
 
 Read-only sums over what Eve already stores: the tokens of each assistant message
 (``chat_messages``), of each turn of a Team (``team_turns``, no Model name kept) and of each

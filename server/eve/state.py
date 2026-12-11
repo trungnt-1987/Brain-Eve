@@ -182,7 +182,7 @@ class CoreState:
     voice: VoiceService = field(init=False)
     #: Cài đặt > Tạo ảnh (5D, K2): shared by every Brain; each Brain counts its own pictures.
     image_settings: ImageSettingsStore = field(init=False)
-    #: Cài đặt > Truy cập từ xa (v0.4.0): the Cloudflare Tunnel run by the tunnel container.
+    #: Cài đặt > Truy cập từ xa (v0.1.0): the Cloudflare Tunnel run by the tunnel container.
     remote: RemoteAccess = field(init=False)
 
     def __post_init__(self) -> None:
@@ -651,7 +651,7 @@ class AppState:
             service.paused = lambda: self.paused
             service.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.auto.owner_id = self._owner_user_id
-        # The owner's emoji teaches the assistant a short lesson (v0.4.0, B6).
+        # The owner's emoji teaches the assistant a short lesson (v0.1.0, B6).
         taught = ReactionLessons(self.lessons)
         self.auto.on_owner_emoji = taught.apply
         self.teams.judge.on_owner_emoji = taught.apply
@@ -952,7 +952,7 @@ class AppState:
         brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
-        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.4.0).
+        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
         tooling.servers.redirect_source = lambda: (
             f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
         )
@@ -975,7 +975,7 @@ class AppState:
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
         )
-        # Counts the tokens of calls no chat message records (v0.4.0, B7).
+        # Counts the tokens of calls no chat message records (v0.1.0, B7).
         registry.ledger = UsageLedger(db)
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
@@ -989,7 +989,7 @@ class AppState:
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
-        # The checklist card of "Kế hoạch việc dài" (v0.4.0); the owner switches it in the "+" menu.
+        # The checklist card of "Kế hoạch việc dài" (v0.1.0); the owner switches it in the "+" menu.
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
@@ -1047,7 +1047,7 @@ class AppState:
         tooling.hub.register(improve_tool(ImproveTool(improve)))
         chat.about_of = core.auth.about
         chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
-        # "Hỏi Eve về chính Eve" (v0.4.0): the user guide, found before each turn and offered
+        # "Hỏi Eve về chính Eve" (v0.1.0): the user guide, found before each turn and offered
         # as the tool eve_help. Switched off with the tool in Cài đặt > Công cụ.
         guide = HelpDocs()
         chat.guide = guide
@@ -1057,7 +1057,7 @@ class AppState:
             if tooling.hub.find("eve_help") is not None
             else None
         )
-        # Working folder of a chat and the undo of what Eve changed there (v0.4.0).
+        # Working folder of a chat and the undo of what Eve changed there (v0.1.0).
         work = WorkService(
             db,
             settings,
@@ -1071,7 +1071,7 @@ class AppState:
             tooling.hub.register(tool)
         work.purge_old()
         # The GitHub connection (the token slot of the backup) and repository snapshots a chat
-        # reads, kept in a store of their own so audit uploads never push them out (v0.4.0).
+        # reads, kept in a store of their own so audit uploads never push them out (v0.1.0).
         github = GitHubService(
             db,
             core.secrets,
@@ -1082,7 +1082,7 @@ class AppState:
         )
         chat.github = github
         tooling.hub.register(repo_tool(github))
-        # Working folder of a chat and the undo of what Eve changed there (v0.4.0).
+        # Working folder of a chat and the undo of what Eve changed there (v0.1.0).
         work = WorkService(
             db,
             settings,
@@ -1430,7 +1430,7 @@ class AppState:
         )
         # Customer bots (3A): Telegram long polls, Zalo cá nhân feed, customer profiles.
         self._tasks.extend(self.chatbots.start(name))
-        # Zalo cá nhân (v0.4.0): write the sidecar's link again if this Brain has the channel on,
+        # Zalo cá nhân (v0.1.0): write the sidecar's link again if this Brain has the channel on,
         # e.g. after the link volume was recreated or the secret was set by hand before.
         try:
             if await asyncio.to_thread(lambda: self.channels.get("zalo_personal").enabled):

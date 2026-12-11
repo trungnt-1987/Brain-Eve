@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.4.0. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.0. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 
@@ -26,11 +26,11 @@ Với các Model hỗ trợ, nút Effort cạnh ô chat chọn mức "suy nghĩ"
 
 ### Kết nối Claude (Claude Code) bằng gói thuê bao thế nào?
 Từ khoá: Claude Code, đăng nhập claude.ai, Claude Pro, Claude Max, Authorize, token dự phòng, setup-token.
-Từ v0.4.0, Claude Code đã được đóng sẵn trong Eve, không cần cài thêm. Vào Models AI > thẻ Claude Code > Đăng nhập tài khoản > Đăng nhập claude.ai. Eve hiện nút Mở trang đăng nhập claude.ai; đăng nhập tài khoản Claude (gói Pro/Max), bấm Authorize, copy mã hiện ra dán vào ô "Dán mã trang claude.ai đưa" rồi bấm Đăng nhập. Eve kiểm tra bằng một câu thử rồi lưu; thẻ hiện email và gói. Link đăng nhập dùng được 15 phút; mã sai hoặc hết hạn thì bấm lại để lấy link mới.
+Từ v0.1.0, Claude Code đã được đóng sẵn trong Eve, không cần cài thêm. Vào Models AI > thẻ Claude Code > Đăng nhập tài khoản > Đăng nhập claude.ai. Eve hiện nút Mở trang đăng nhập claude.ai; đăng nhập tài khoản Claude (gói Pro/Max), bấm Authorize, copy mã hiện ra dán vào ô "Dán mã trang claude.ai đưa" rồi bấm Đăng nhập. Eve kiểm tra bằng một câu thử rồi lưu; thẻ hiện email và gói. Link đăng nhập dùng được 15 phút; mã sai hoặc hết hạn thì bấm lại để lấy link mới.
 
 ### Claude Code cần "token dự phòng" không?
 Từ khoá: token dự phòng, setup-token, Lấy token dự phòng, Để sau, phiên claude.ai hết hạn.
-Không bắt buộc. Sau bước đăng nhập, Eve có thể mở thêm bước lấy token dài hạn (dùng khi phiên claude.ai hết hạn hoặc bị từ chối): bấm Authorize, copy mã, bấm Lấy token; token lưu mã hoá, hạn khoảng 1 năm. Bấm Để sau thì vẫn dùng được; muốn lấy sau thì dùng menu ⋯ của tài khoản > Lấy token dự phòng. Từ v0.4.0 Eve không còn hiện thông báo nhắc thiếu token dự phòng. Ngoài ra có cách cứu hộ: chạy claude setup-token trên máy khác và dán token vào ô "Hoặc dán token làm ở máy khác" (không dán token vào khung chat).
+Không bắt buộc. Sau bước đăng nhập, Eve có thể mở thêm bước lấy token dài hạn (dùng khi phiên claude.ai hết hạn hoặc bị từ chối): bấm Authorize, copy mã, bấm Lấy token; token lưu mã hoá, hạn khoảng 1 năm. Bấm Để sau thì vẫn dùng được; muốn lấy sau thì dùng menu ⋯ của tài khoản > Lấy token dự phòng. Từ v0.1.0 Eve không còn hiện thông báo nhắc thiếu token dự phòng. Ngoài ra có cách cứu hộ: chạy claude setup-token trên máy khác và dán token vào ô "Hoặc dán token làm ở máy khác" (không dán token vào khung chat).
 
 ### Dùng Claude Code có bị giới hạn công cụ không, và điều khoản thuê bao ra sao?
 Từ khoá: Claude Code công cụ, điều khoản Claude, thuê bao cá nhân, dùng cho nhiều người, Claude plan terms.

@@ -1,6 +1,6 @@
 # 19. Lỗi thường gặp và cách xử lý
 
-Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.4.0. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
+Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.0. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
 
 Nguyên tắc: hỏi người dùng đang ở bản nào, cài bằng cách nào, thấy thông báo gì nguyên văn; không yêu cầu họ gửi mật khẩu, khoá, token. Nếu không chắc nguyên nhân, nói không chắc và hướng dẫn xem nhật ký hoặc báo lỗi ở Issues của kho GitHub.
 
@@ -12,7 +12,7 @@ Bộ cài kiểm tra trước khi làm: Ubuntu 24.04 hoặc 26.04, amd64 hoặc 
 
 ### Mở Eve báo {"code":"invalid_host"} hoặc "địa chỉ không được phép"?
 Từ khoá: invalid_host, Origin, EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS, địa chỉ không được phép, truy cập bằng IP khác, tên miền.
-Eve chỉ chấp nhận các địa chỉ (Host) và nguồn (Origin) được khai báo để chống giả mạo. Nguyên nhân: mở Eve bằng IP hoặc tên miền chưa có trong EVE_ALLOWED_HOSTS hoặc EVE_ALLOWED_ORIGINS trong .env. Cách xử lý: thêm địa chỉ đó (ví dụ http://<IP>:8080 vào Origins) rồi chạy docker compose up -d. Nếu dùng Truy cập từ xa của v0.4.0 thì Eve tự chấp nhận địa chỉ đó, không cần sửa .env.
+Eve chỉ chấp nhận các địa chỉ (Host) và nguồn (Origin) được khai báo để chống giả mạo. Nguyên nhân: mở Eve bằng IP hoặc tên miền chưa có trong EVE_ALLOWED_HOSTS hoặc EVE_ALLOWED_ORIGINS trong .env. Cách xử lý: thêm địa chỉ đó (ví dụ http://<IP>:8080 vào Origins) rồi chạy docker compose up -d. Nếu dùng Truy cập từ xa của v0.1.0 thì Eve tự chấp nhận địa chỉ đó, không cần sửa .env.
 
 ### Đúng mật khẩu nhưng báo sai mã 6 số (2 lớp)?
 Từ khoá: mã TOTP sai, giờ máy lệch, đồng bộ giờ, timedatectl, xác thực 2 lớp không vào được.
@@ -54,11 +54,11 @@ Kiểu Nhanh cấp địa chỉ ngẫu nhiên đổi mỗi lần đường hầm
 
 ### Kết nối Google Drive báo invalid_client hoặc chờ rất lâu?
 Từ khoá: invalid_client, Client secret sai, Google Drive không kết nối, mã ngắn, Google chưa có ứng dụng, dòng Google Drive không hiện.
-invalid_client nghĩa là Client ID hoặc Client secret của ứng dụng Google bị sai (thường do dán thiếu hoặc thừa ký tự). Tạo lại hoặc dán lại đúng; từ v0.4.0 Eve báo lỗi này nhanh. Dòng Google Drive không hiện khi máy chủ chưa có Client ID. Lưu ý: kết nối hai lần liên tiếp thì chỉ nhập mã ngắn mới nhất. Không dán secret vào chat; nếu lỡ lộ, xoá và tạo secret mới ở Google Cloud Console.
+invalid_client nghĩa là Client ID hoặc Client secret của ứng dụng Google bị sai (thường do dán thiếu hoặc thừa ký tự). Tạo lại hoặc dán lại đúng; từ v0.1.0 Eve báo lỗi này nhanh. Dòng Google Drive không hiện khi máy chủ chưa có Client ID. Lưu ý: kết nối hai lần liên tiếp thì chỉ nhập mã ngắn mới nhất. Không dán secret vào chat; nếu lỡ lộ, xoá và tạo secret mới ở Google Cloud Console.
 
 ### Trang Sao lưu hiện cảnh báo chưa chạy hoặc "eve-backup.timer"?
 Từ khoá: Lần chạy tiếp theo, eve-backup.timer, cảnh báo sao lưu 26 giờ, lịch sao lưu tự động, Chưa bật.
-Ở các bản cũ trang hiện thông tin lịch cũ khi chưa cài hẹn giờ của hệ thống. Bản v0.4.0 chỉ cảnh báo khi lịch tự động đang bật mà không chạy; chưa bật lịch thì ghi "Chưa bật" và đó là lựa chọn của người dùng. Muốn có bản tự động: bật Lịch sao lưu tự động ở màn Sao lưu.
+Ở các bản cũ trang hiện thông tin lịch cũ khi chưa cài hẹn giờ của hệ thống. Bản v0.1.0 chỉ cảnh báo khi lịch tự động đang bật mà không chạy; chưa bật lịch thì ghi "Chưa bật" và đó là lựa chọn của người dùng. Muốn có bản tự động: bật Lịch sao lưu tự động ở màn Sao lưu.
 
 ### Cập nhật thất bại hoặc nút Cập nhật ngay bị mờ?
 Từ khoá: cập nhật lỗi, Đã tự quay lại, Cần xử lý, nút mờ, trình cập nhật, bản mới không chạy.

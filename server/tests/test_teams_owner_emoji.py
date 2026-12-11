@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The owner's own emoji on an assistant's message in a Team chat (v0.4.0, F5)."""
+"""The owner's own emoji on an assistant's message in a Team chat (v0.1.0, F5)."""
 
 from __future__ import annotations
 

@@ -145,7 +145,7 @@ describe('TeamsPage', () => {
     expect(String(sent.client_msg_id)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 
-  it('lets the owner put an emoji on an assistant message and take it away (v0.4.0, F5)', async () => {
+  it('lets the owner put an emoji on an assistant message and take it away (v0.1.0, F5)', async () => {
     const owner = { id: 9, message_id: 2, reactor: 'owner', name: 'Trưởng nhóm', value: 'love', emoji: '❤️', source: 'owner' };
     api.queue(`PUT /api/teams/${TID}/messages/2/reaction`, jsonResponse(200, [owner]));
     api.queue(`PUT /api/teams/${TID}/messages/2/reaction`, jsonResponse(200, []));

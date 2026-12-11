@@ -1,6 +1,6 @@
 # 15. Kênh nhắn tin: Telegram, Zalo, Messenger, WhatsApp
 
-Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.4.0. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
+Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.0. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
 
 ## Nguyên tắc chung
 
@@ -10,7 +10,7 @@ Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo c�
 
 ### Kênh nào cần địa chỉ công khai, kênh nào không?
 Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Messenger cần HTTPS.
-Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve tự hỏi nền tảng xem có tin mới (polling, chỉ gọi ra ngoài). Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.4.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
+Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve tự hỏi nền tảng xem có tin mới (polling, chỉ gọi ra ngoài). Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
 
 ## Từng kênh
 
@@ -20,15 +20,15 @@ Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
 Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, Tôi hiểu rủi ro, sidecar, API không chính thức, khoá tài khoản.
-Từ v0.4.0 không cần cài gì thêm: bật kênh Zalo cá nhân, đánh dấu "Tôi hiểu rủi ro", Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR", quét bằng Zalo trên điện thoại. Có thể thêm nhiều tài khoản; một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
+Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, đánh dấu "Tôi hiểu rủi ro", Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR", quét bằng Zalo trên điện thoại. Có thể thêm nhiều tài khoản; một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
 
 ### Cách kết nối Zalo OA (Official Account)?
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.
-Cần OA đã xác thực và ứng dụng trên Zalo for Developers liên kết với OA, cùng địa chỉ HTTPS công khai. Từ v0.4.0 dùng nút đăng nhập: Kênh nhắn tin > Zalo OA > Kết nối nhanh: chép Địa chỉ quay lại dán vào ứng dụng Zalo (Official Account Callback URL); dán Địa chỉ webhook vào mục Webhook của ứng dụng Zalo, bật sự kiện user_send_text và chép OA Secret Key; nhập App ID, App secret key, OA secret key, bấm Kết nối với Zalo, nhập mật khẩu hoặc PIN, cho phép trên trang Zalo, rồi Lưu kết nối. Eve tự làm mới token. Cuối cùng Lấy mã ghép và nhắn /pair <mã> vào OA. Chưa kiểm chứng với tài khoản OA thật trong quá trình thử nghiệm.
+Cần OA đã xác thực và ứng dụng trên Zalo for Developers liên kết với OA, cùng địa chỉ HTTPS công khai. Từ v0.1.0 dùng nút đăng nhập: Kênh nhắn tin > Zalo OA > Kết nối nhanh: chép Địa chỉ quay lại dán vào ứng dụng Zalo (Official Account Callback URL); dán Địa chỉ webhook vào mục Webhook của ứng dụng Zalo, bật sự kiện user_send_text và chép OA Secret Key; nhập App ID, App secret key, OA secret key, bấm Kết nối với Zalo, nhập mật khẩu hoặc PIN, cho phép trên trang Zalo, rồi Lưu kết nối. Eve tự làm mới token. Cuối cùng Lấy mã ghép và nhắn /pair <mã> vào OA. Chưa kiểm chứng với tài khoản OA thật trong quá trình thử nghiệm.
 
 ### Cách kết nối Messenger (Facebook Page)?
 Từ khoá: Messenger, Facebook Page, Meta App, Đăng nhập Facebook, Kết nối Page, Valid OAuth Redirect URIs, chế độ Development.
-Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và Facebook Login, và địa chỉ HTTPS công khai. Từ v0.4.0: Kênh nhắn tin > Messenger > Kết nối nhanh: chép Địa chỉ quay lại dán vào Meta App > Facebook Login > Settings > Valid OAuth Redirect URIs; nhập App ID và App secret, bấm Đăng nhập Facebook, nhập mật khẩu hoặc PIN, cho phép Page; trang quay về Eve thì chọn Page và bấm Kết nối Page (Eve tự tạo verify token và đăng ký webhook). Lấy mã ghép rồi gửi /pair <mã> cho Page. Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App mới nhắn được, đủ cho nhu cầu của chủ sở hữu. Messenger chỉ là kênh của chủ sở hữu, chưa là chatbot cho khách; chưa kiểm chứng với tài khoản thật đầy đủ.
+Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và Facebook Login, và địa chỉ HTTPS công khai. Từ v0.1.0: Kênh nhắn tin > Messenger > Kết nối nhanh: chép Địa chỉ quay lại dán vào Meta App > Facebook Login > Settings > Valid OAuth Redirect URIs; nhập App ID và App secret, bấm Đăng nhập Facebook, nhập mật khẩu hoặc PIN, cho phép Page; trang quay về Eve thì chọn Page và bấm Kết nối Page (Eve tự tạo verify token và đăng ký webhook). Lấy mã ghép rồi gửi /pair <mã> cho Page. Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App mới nhắn được, đủ cho nhu cầu của chủ sở hữu. Messenger chỉ là kênh của chủ sở hữu, chưa là chatbot cho khách; chưa kiểm chứng với tài khoản thật đầy đủ.
 
 ### Cách kết nối WhatsApp và Zalo Bot?
 Từ khoá: WhatsApp Business Cloud, Phone number ID, verify token, Zalo Bot Platform, Bot Token, 24 giờ, chưa thử.

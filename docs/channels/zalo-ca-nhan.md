@@ -106,7 +106,7 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 
 | Biện pháp | Cách làm | Vì sao |
 |---|---|---|
-| Chủ tự bật, mỗi lần đều xác nhận | Kênh tắt cho tới khi chủ bật. Mỗi lần bật kênh hoặc thêm tài khoản phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI); `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3). Từ v0.4.0 không còn cờ `EVE_ZALO_PERSONAL_ENABLED=true` và bước cài sidecar (chủ quyết định 10/12/2026, giống bản mẫu); `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn kênh cho cả máy chủ | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
+| Chủ tự bật, mỗi lần đều xác nhận | Kênh tắt cho tới khi chủ bật. Mỗi lần bật kênh hoặc thêm tài khoản phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI); `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3). Từ v0.1.0 không còn cờ `EVE_ZALO_PERSONAL_ENABLED=true` và bước cài sidecar (chủ quyết định 10/12/2026, giống bản mẫu); `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn kênh cho cả máy chủ | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
 | Sidecar nằm chờ | Container `zalo-personal` luôn chạy nhưng chỉ trả lời kiểm tra sức khoẻ và không kết nối Zalo cho tới khi Eve ghi `link.json` (lúc chủ bật kênh hoặc thêm tài khoản) | Máy không dùng Zalo thì không có kết nối nào tới Zalo |
 | Bí mật do Eve tạo | Eve tạo bí mật dùng chung (64 ký tự hex), lưu mã hoá trong kho bí mật của Brain và ghi vào volume `eve-zalo-link`, chỉ eve-server (ghi) và sidecar (đọc, quyền nhóm 10001, tệp 640) gắn vào | Không ai phải chép tay bí mật; không lộ qua dòng lệnh hay `.env` |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
@@ -117,7 +117,7 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
 
-## Bật Zalo cá nhân (từ v0.4.0: không cần cài gì)
+## Bật Zalo cá nhân (từ v0.1.0: không cần cài gì)
 
 Giống bản mẫu: container `zalo-personal` có sẵn khi cài hoặc cập nhật Eve, không phải chạy script
 hay sửa `.env`.

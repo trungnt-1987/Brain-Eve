@@ -10,7 +10,7 @@ services:
       context: ..
       dockerfile: server/Dockerfile
       args:
-        # Optional extras. Claude Code is always in the image since v0.4.0 (no EVE_EXTRAS needed).
+        # Optional extras. Claude Code is always in the image since v0.1.0 (no EVE_EXTRAS needed).
         EVE_EXTRAS: ${EVE_EXTRAS:-}
         # Shown in Cài đặt > Giới thiệu: EVE_COMMIT=$(git rev-parse --short HEAD) docker compose build
         EVE_COMMIT: ${EVE_COMMIT:-}
@@ -45,16 +45,16 @@ services:
       - ${EVE_UPDATER_PATH:-./volumes/updater}/requests:/var/lib/eve/updater/requests
       # The shared sandbox's socket (v0.0.3 2F): connect only, the sandbox owns the folder.
       - eve-sandbox-sock:/run/eve-sandbox:ro
-      # Zalo cá nhân without setup (v0.4.0): Eve writes link.json (secret + webhook path) here
+      # Zalo cá nhân without setup (v0.1.0): Eve writes link.json (secret + webhook path) here
       # when the owner switches it on; only the zalo-personal sidecar also mounts it (read-only).
       - eve-zalo-link:/var/lib/eve/zalo-link
-      # Cài đặt > Truy cập từ xa (v0.4.0): Eve writes config.json, the tunnel container writes
+      # Cài đặt > Truy cập từ xa (v0.1.0): Eve writes config.json, the tunnel container writes
       # status.json back. Nothing else of Eve is shared with it.
       - eve-tunnel:/var/lib/eve/tunnel
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
-      # The shared working folder of "Ghim thư mục làm việc" (v0.4.0): chats pin a folder inside it.
+      # The shared working folder of "Ghim thư mục làm việc" (v0.1.0): chats pin a folder inside it.
       # The installer and the updater create it (owner = the person who installed, group 10001).
       # Not part of Eve's backups: it holds the owner's own files.
       - ${EVE_WORK_PATH:-./volumes/work}:/var/lib/eve/work
@@ -149,7 +149,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Remote access (v0.4.0, as in ma_nguon-mau): turned on in Cài đặt > Truy cập từ xa, no file
+  # Remote access (v0.1.0, as in ma_nguon-mau): turned on in Cài đặt > Truy cập từ xa, no file
   # to write. It idles (no connection) until then; quick mode needs no Cloudflare account.
   # The old "cloudflared" service below (profile tunnel, deploy/cloudflared.env) still works.
   tunnel:
@@ -179,7 +179,7 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
-  # Always started since v0.4.0, as in ma_nguon-mau (nothing to install): it idles, never
+  # Always started since v0.1.0, as in ma_nguon-mau (nothing to install): it idles, never
   # contacting Zalo, until the owner switches Zalo cá nhân on in Eve (ticking "Tôi hiểu rủi ro")
   # and scans the QR code. Eve then links it through the eve-zalo-link volume. Optional
   # settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.

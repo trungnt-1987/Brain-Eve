@@ -1,6 +1,6 @@
 # 08. Second Brain, Bộ não, Dự án và Tệp tin
 
-Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.4.0. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
+Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.0. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
 
 ## Second Brain
 

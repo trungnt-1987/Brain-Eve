@@ -194,7 +194,7 @@ def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:
     ]
 
 
-# --- v0.4.0: derived Host and Origin
+# --- v0.1.0: derived Host and Origin
 @pytest.mark.parametrize(
     "host",
     [

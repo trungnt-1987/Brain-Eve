@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Settings > Mức dùng (v0.4.0, F12): tokens and turns by period, grouped by Model, provider,
+// Settings > Mức dùng (v0.1.0, F12): tokens and turns by period, grouped by Model, provider,
 // assistant, chat or source. Counts only (Eve keeps no price list); plain divs for the chart,
 // no library.
 import { useEffect, useState } from 'react';

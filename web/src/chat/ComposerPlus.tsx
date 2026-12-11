@@ -83,10 +83,10 @@ interface Props {
   onSlash?: () => void;
   /** "Tạo ảnh": opens the drawing box (5D); without it the row is not shown. */
   onDraw?: () => void;
-  /** "Gợi ý câu tiếp theo" switch of this browser (v0.4.0); without it the row stays off. */
+  /** "Gợi ý câu tiếp theo" switch of this browser (v0.1.0); without it the row stays off. */
   suggestOn?: boolean;
   onSuggest?: (on: boolean) => void;
-  /** "Ghim thư mục làm việc" and "Hoàn tác thay đổi của Eve" (v0.4.0); without them the rows
+  /** "Ghim thư mục làm việc" and "Hoàn tác thay đổi của Eve" (v0.1.0); without them the rows
    * stay "Sắp có". The undo row needs an open chat. */
   onFolder?: () => void;
   onChanges?: () => void;

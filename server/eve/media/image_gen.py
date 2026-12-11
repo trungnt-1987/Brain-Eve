@@ -200,7 +200,7 @@ class Painter:
         self.audit = audit
         #: Cleans old chat pictures after a drawing (5D, D1); set by the app state.
         self.sweeper: PictureSweeper | None = None
-        #: Counts each picture for "Mức dùng" (v0.4.0, B7); pictures report no tokens.
+        #: Counts each picture for "Mức dùng" (v0.1.0, B7); pictures report no tokens.
         self.ledger: UsageLedger | None = None
         self._lock = threading.Lock()
 

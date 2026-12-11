@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``usage_events``: the tokens of what no chat message records (v0.4.0, B7).
+"""``usage_events``: the tokens of what no chat message records (v0.1.0, B7).
 
 One row per call to a Model made for a customer chatbot or a background job, and one per
 picture drawn. Only counts: no text, no price, no customer. Rows older than a year are

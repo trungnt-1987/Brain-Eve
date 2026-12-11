@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""GitHub connection and repository snapshots API (v0.4.0). Owner session; the connection
+"""GitHub connection and repository snapshots API (v0.1.0). Owner session; the connection
 needs the password or PIN to be set, replaced or removed. The token is never returned."""
 
 from __future__ import annotations

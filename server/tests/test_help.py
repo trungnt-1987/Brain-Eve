@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Eve's own user guide: found before a turn and offered as ``eve_help`` (v0.4.0)."""
+"""Eve's own user guide: found before a turn and offered as ``eve_help`` (v0.1.0)."""
 
 from __future__ import annotations
 

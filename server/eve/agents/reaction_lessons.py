@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The owner's emoji as praise or criticism in an assistant's lessons (v0.4.0, B6).
+"""The owner's emoji as praise or criticism in an assistant's lessons (v0.1.0, B6).
 
 An emoji the owner puts on an assistant's answer, in its own chat or in a Team, adds one short
 lesson to that assistant ("Đã học" tab), scoped to where the emoji was given:

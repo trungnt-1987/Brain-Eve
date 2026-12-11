@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""What may leave Eve inside a shared assistant (v0.4.0, F9 and B5).
+"""What may leave Eve inside a shared assistant (v0.1.0, F9 and B5).
 
 One set of rules for an assistant shared on its own and for the members of a shared Team: its
 note loses the Models it uses, its switches, local pins and paths, and a text that looks like

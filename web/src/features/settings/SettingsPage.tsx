@@ -77,11 +77,11 @@ export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
-  // Mức dùng (v0.4.0, F12): tokens by period, Model, assistant and chat.
+  // Mức dùng (v0.1.0, F12): tokens by period, Model, assistant and chat.
   { id: 'usage', icon: ChartColumn },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
-  // Truy cập từ xa (v0.4.0, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
+  // Truy cập từ xa (v0.1.0, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
   { id: 'remote', icon: Globe, ownerOnly: true },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
   { id: 'update', icon: CircleArrowUp, ownerOnly: true },

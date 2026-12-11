@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Share a Team as one file, and take one in (v0.4.0, F9).
+"""Share a Team as one file, and take one in (v0.1.0, F9).
 
 ``<team>.eve-team.zip`` holds the members (``agents/<slug>.md``), their own skills
 (``skills/<slug>/…``) and ``eve-share.json`` with the team block. An older Eve that does not

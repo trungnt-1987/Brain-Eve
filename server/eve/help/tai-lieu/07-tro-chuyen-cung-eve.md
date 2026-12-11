@@ -1,6 +1,6 @@
 # 07. Trò chuyện cùng Eve
 
-Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.4.0. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
+Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.0. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
 
 ## Màn hình Trò chuyện
 

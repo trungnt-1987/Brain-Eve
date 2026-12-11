@@ -1,6 +1,6 @@
 # 21. Phụ lục dành cho người quản trị: .env, cổng, Docker và lệnh eve
 
-Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.4.0. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
+Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.1.0. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
 
 Lưu ý: chỉ hướng dẫn thao tác trên máy chủ cho người có quyền quản trị; hầu hết việc hằng ngày làm trên giao diện web. Bộ cài một lệnh đặt mã ở /opt/brain-eve, thư mục triển khai là /opt/brain-eve/deploy (nếu cài ở thư mục khác thì dùng thư mục đó). Mọi lệnh docker compose chạy trong thư mục deploy.
 
@@ -12,7 +12,7 @@ Các container: eve-server (ứng dụng chính, không mở cổng ra ngoài), 
 
 ### Cổng và địa chỉ mặc định là gì?
 Từ khoá: cổng 8080, EVE_WEB_PORT, EVE_WEB_BIND, 127.0.0.1, 0.0.0.0, bind, mở cổng, health.
-Eve chỉ mở một cổng ra ngoài: cổng của eve-web, mặc định 8080 (EVE_WEB_PORT). Địa chỉ lắng nghe do EVE_WEB_BIND quyết định: 127.0.0.1 (chỉ máy này), IP LAN của máy, hoặc 0.0.0.0 (mọi giao diện, Docker bỏ qua UFW nên cần tường lửa mạng). Bộ cài một lệnh hỏi "Chỉ máy này" hoặc "Mạng nội bộ" và ghi vào .env. Kiểm tra nhanh: curl -s http://127.0.0.1:<cổng>/api/health trả JSON có trạng thái và version. Từ v0.4.0, khi truy cập bằng địa chỉ không phải localhost, Eve buộc đăng nhập.
+Eve chỉ mở một cổng ra ngoài: cổng của eve-web, mặc định 8080 (EVE_WEB_PORT). Địa chỉ lắng nghe do EVE_WEB_BIND quyết định: 127.0.0.1 (chỉ máy này), IP LAN của máy, hoặc 0.0.0.0 (mọi giao diện, Docker bỏ qua UFW nên cần tường lửa mạng). Bộ cài một lệnh hỏi "Chỉ máy này" hoặc "Mạng nội bộ" và ghi vào .env. Kiểm tra nhanh: curl -s http://127.0.0.1:<cổng>/api/health trả JSON có trạng thái và version. Từ v0.1.0, khi truy cập bằng địa chỉ không phải localhost, Eve buộc đăng nhập.
 
 ## Biến môi trường (.env)
 
@@ -26,7 +26,7 @@ EVE_MODELS_DEFAULT (nhà cung cấp mặc định cho cuộc trò chuyện mới
 
 ### Biến nào liên quan sao lưu, Google, kênh nhắn tin và Zalo?
 Từ khoá: EVE_BACKUP_KEEP, EVE_BACKUP_SCHEDULE, EVE_CLOUD_GOOGLE_CLIENT_ID, EVE_CLOUD_GOOGLE_CLIENT_SECRET, EVE_CHANNEL_POLLING, EVE_ZALO_PERSONAL_ENABLED.
-Sao lưu: EVE_BACKUP_PATH (nơi chứa bản sao lưu), EVE_BACKUP_KEEP (giữ 10 bản), EVE_BACKUP_SCHEDULE (giờ, ví dụ 02:30), EVE_BACKUP_REMOTE_KEEP_DAYS (90). Google Drive: EVE_CLOUD_GOOGLE_CLIENT_ID và EVE_CLOUD_GOOGLE_CLIENT_SECRET (nếu bản đang chạy chưa có ô nhập trên giao diện); EVE_CLOUD_MICROSOFT_CLIENT_ID chỉ để thử OneDrive. Kênh: EVE_CHANNEL_POLLING (true: Telegram và Zalo Bot tự hỏi tin mới khi chưa có địa chỉ công khai), EVE_CHANNEL_TOOL_MODE (readonly), EVE_CHANNEL_OWNER_RATE_PER_MINUTE (20). Zalo: EVE_ZALO_PERSONAL_ENABLED=false tắt kênh Zalo cá nhân cho cả máy chủ; từ v0.4.0 mặc định bật, không cần đặt. EVE_EXTRAS=claude-code của bản cũ có thể để nguyên, không còn tác dụng.
+Sao lưu: EVE_BACKUP_PATH (nơi chứa bản sao lưu), EVE_BACKUP_KEEP (giữ 10 bản), EVE_BACKUP_SCHEDULE (giờ, ví dụ 02:30), EVE_BACKUP_REMOTE_KEEP_DAYS (90). Google Drive: EVE_CLOUD_GOOGLE_CLIENT_ID và EVE_CLOUD_GOOGLE_CLIENT_SECRET (nếu bản đang chạy chưa có ô nhập trên giao diện); EVE_CLOUD_MICROSOFT_CLIENT_ID chỉ để thử OneDrive. Kênh: EVE_CHANNEL_POLLING (true: Telegram và Zalo Bot tự hỏi tin mới khi chưa có địa chỉ công khai), EVE_CHANNEL_TOOL_MODE (readonly), EVE_CHANNEL_OWNER_RATE_PER_MINUTE (20). Zalo: EVE_ZALO_PERSONAL_ENABLED=false tắt kênh Zalo cá nhân cho cả máy chủ; từ v0.1.0 mặc định bật, không cần đặt. EVE_EXTRAS=claude-code của bản cũ có thể để nguyên, không còn tác dụng.
 
 ## Lệnh thường dùng
 
@@ -44,7 +44,7 @@ Sao lưu: eve backup create (tạo bản), create --push (đẩy lên remote đ�
 
 ### Hộp cát, Codex và Claude Code kiểm tra ở đâu?
 Từ khoá: kiểm tra eve-sandbox, kiểm tra Claude Code, claude auth status, codex, kiểm tra container.
-Hộp cát: Cài đặt > Công cụ (dòng Hộp cát) và docker compose ps eve-sandbox. Claude Code: có sẵn trong ảnh eve-server từ v0.4.0; trạng thái đăng nhập xem ở thẻ Claude Code trong Models AI. ChatGPT: thẻ ChatGPT trong Models AI; EVE_CODEX_MODE=off để tắt chế độ Codex. Truy cập từ xa: Cài đặt > Hệ thống > Truy cập từ xa và docker compose logs tunnel. Zalo cá nhân: Kênh nhắn tin > Zalo cá nhân và docker compose logs zalo-personal.
+Hộp cát: Cài đặt > Công cụ (dòng Hộp cát) và docker compose ps eve-sandbox. Claude Code: có sẵn trong ảnh eve-server từ v0.1.0; trạng thái đăng nhập xem ở thẻ Claude Code trong Models AI. ChatGPT: thẻ ChatGPT trong Models AI; EVE_CODEX_MODE=off để tắt chế độ Codex. Truy cập từ xa: Cài đặt > Hệ thống > Truy cập từ xa và docker compose logs tunnel. Zalo cá nhân: Kênh nhắn tin > Zalo cá nhân và docker compose logs zalo-personal.
 
 ### Gỡ cài đặt hoặc dọn dẹp Eve làm thế nào?
 Từ khoá: gỡ cài đặt, xoá Eve, uninstall, --go, dọn dẹp, xoá dữ liệu.

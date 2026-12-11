@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A pasted Google Docs or Sheets link as a project document (v0.4.0, B9)."""
+"""A pasted Google Docs or Sheets link as a project document (v0.1.0, B9)."""
 
 from __future__ import annotations
 

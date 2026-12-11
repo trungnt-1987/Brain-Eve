@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Usage statistics: Settings > "Mức dùng" (v0.4.0, F12)."""
+"""Usage statistics: Settings > "Mức dùng" (v0.1.0, F12)."""
 
 from __future__ import annotations
 
