@@ -22,9 +22,9 @@ from eve.approvals.service import ApprovalService
 from eve.channels.service import ChannelService
 from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
 from eve.chatbots.inbox import Inbox
+from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
 from eve.chatbots.runtime import ChatbotRuntime, InboxActionError
 from eve.chatbots.store import AccountView, ChatbotStore, InvalidChatbotError
-from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
 from eve.chatbots.telegram import TelegramApi, TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -172,7 +172,9 @@ class Chatbots:
             actor=actor,
         )
         try:
-            await asyncio.to_thread(self.secrets.set, token_secret(account.id), page_token, actor=actor)
+            await asyncio.to_thread(
+                self.secrets.set, token_secret(account.id), page_token, actor=actor
+            )
             await asyncio.to_thread(
                 self.secrets.set, app_secret_name(account.id), app_secret, actor=actor
             )

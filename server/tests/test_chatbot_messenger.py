@@ -26,7 +26,7 @@ from eve.chatbots.store import InvalidChatbotError
 from eve.core.errors import ConflictError, NotFoundError
 from eve.state import AppState
 from tests.conftest import login
-from tests.test_chatbots import Script, drain, make_agent
+from tests.test_chatbots import Script, make_agent
 
 PAGE = "1234567890"
 PSID = "5550001111"
@@ -77,6 +77,12 @@ def event(text: str = "Xin chào", mid: str = "m.in1", **extra: Any) -> dict[str
     }
 
 
+def echo(mid: str, text: str, **extra: Any) -> dict[str, Any]:
+    """The Page speaking to the customer (Meta posts it back as an echo)."""
+    message = {"mid": mid, "text": text, "is_echo": True, **extra}
+    return {"sender": {"id": PAGE}, "recipient": {"id": PSID}, "message": message}
+
+
 def body(*events: dict[str, Any], page: str = PAGE) -> bytes:
     return json.dumps(
         {"object": "page", "entry": [{"id": page, "time": 1, "messaging": list(events)}]}
@@ -87,7 +93,9 @@ def body(*events: dict[str, Any], page: str = PAGE) -> bytes:
 
 
 def test_a_message_a_postback_and_attachments_become_events() -> None:
-    sticker = event("", mid="m.s", attachments=[{"type": "image", "payload": {"sticker_id": 369239263222822}}])
+    sticker = event(
+        "", mid="m.s", attachments=[{"type": "image", "payload": {"sticker_id": 369239263222822}}]
+    )
     got = parse(
         body(
             event("Giá bao nhiêu?"),
@@ -96,7 +104,9 @@ def test_a_message_a_postback_and_attachments_become_events() -> None:
                 "recipient": {"id": PAGE},
                 "postback": {"mid": "m.p", "title": "Xem giá", "payload": "PRICE"},
             },
-            event("", mid="m.img", attachments=[{"type": "image", "payload": {"url": "https://x"}}]),
+            event(
+                "", mid="m.img", attachments=[{"type": "image", "payload": {"url": "https://x"}}]
+            ),
             event("", mid="m.aud", attachments=[{"type": "audio", "payload": {}}]),
             event("", mid="m.q", quick_reply={"payload": "YES"}),
             sticker,
@@ -200,9 +210,7 @@ def brain(state: AppState, owner_secret: str) -> AppState:
 def add_page(brain: AppState, meta: Meta | None = None) -> tuple[str, Meta]:
     meta = meta or Meta()
     brain.chatbots.messenger.transport = httpx.MockTransport(meta)
-    view = asyncio.run(
-        brain.chatbots.add_messenger(TOKEN, APP_SECRET, "", actor="trung")
-    )
+    view = asyncio.run(brain.chatbots.add_messenger(TOKEN, APP_SECRET, "", actor="trung"))
     return view.id, meta
 
 
@@ -270,10 +278,25 @@ def test_the_handshake_needs_both_the_path_and_the_verify_token(
             "hub.challenge": "1158201444"}  # fmt: skip
     ok = client.get(f"/webhooks/chatbot/messenger/{hook}", params=good)
     assert (ok.status_code, ok.text) == (200, "1158201444")
-    assert client.get(f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.verify_token": "x"}).status_code == 401
-    assert client.get(f"/webhooks/chatbot/messenger/wrong", params=good).status_code == 401
-    assert client.get(f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.mode": "x"}).status_code == 401
-    assert client.get(f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.challenge": "<b>"}).status_code == 401
+    assert (
+        client.get(
+            f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.verify_token": "x"}
+        ).status_code
+        == 401
+    )
+    assert client.get("/webhooks/chatbot/messenger/wrong", params=good).status_code == 401
+    assert (
+        client.get(
+            f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.mode": "x"}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            f"/webhooks/chatbot/messenger/{hook}", params={**good, "hub.challenge": "<b>"}
+        ).status_code
+        == 401
+    )
 
 
 def test_a_post_must_be_signed_by_the_app_secret_of_a_page(
@@ -285,13 +308,26 @@ def test_a_post_must_be_signed_by_the_app_secret_of_a_page(
     data = body(event())
     signed = {"X-Hub-Signature-256": signature(APP_SECRET, data)}
     assert client.post(url, content=data).status_code == 401
-    assert client.post(url, content=data, headers={"X-Hub-Signature-256": signature("x" * 32, data)}).status_code == 401
-    assert client.post(f"/webhooks/chatbot/messenger/wrong", content=data, headers=signed).status_code == 401
+    assert (
+        client.post(
+            url, content=data, headers={"X-Hub-Signature-256": signature("x" * 32, data)}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post("/webhooks/chatbot/messenger/wrong", content=data, headers=signed).status_code
+        == 401
+    )
     assert client.post(url, content=data + b" ", headers=signed).status_code == 401  # body changed
     assert client.post(url, content=data, headers=signed).status_code == 200
     # Signed junk is acknowledged and dropped, never an error page.
     junk = b"not json"
-    assert client.post(url, content=junk, headers={"X-Hub-Signature-256": signature(APP_SECRET, junk)}).status_code == 200
+    assert (
+        client.post(
+            url, content=junk, headers={"X-Hub-Signature-256": signature(APP_SECRET, junk)}
+        ).status_code
+        == 200
+    )
 
 
 def test_no_page_added_means_nothing_can_be_signed(brain: AppState, client: TestClient) -> None:
@@ -341,9 +377,8 @@ def test_a_customer_message_is_answered_in_plain_text_through_the_graph(brain: A
     assert sent[0]["recipient"] == {"id": PSID}
     assert sent[0]["messaging_type"] == "RESPONSE"
     assert sent[0]["message"] == {"text": "Dạ shop mở cửa 8h ạ.", "metadata": EVE_TAG}
-    actions = [json.loads(r.content).get("sender_action") for r in meta.calls if r.method == "POST"
-               and r.url.path.endswith("/me/messages") and b"sender_action" in r.content]  # fmt: skip
-    assert "mark_seen" in actions
+    posts = [json.loads(r.content) for r in meta.calls if r.method == "POST"]
+    assert "mark_seen" in [p.get("sender_action") for p in posts]
 
 
 def test_the_same_message_twice_is_answered_once(brain: AppState) -> None:
@@ -379,10 +414,8 @@ def test_staff_answering_by_hand_makes_the_bot_yield(brain: AppState) -> None:
         wrote.append((args, kw))
 
     brain.chatbots.runtime.owner_wrote = record  # type: ignore[method-assign]
-    own = {"sender": {"id": PAGE}, "recipient": {"id": PSID},
-           "message": {"mid": "m.e1", "text": "Dạ", "is_echo": True, "metadata": EVE_TAG}}  # fmt: skip
-    staff = {"sender": {"id": PAGE}, "recipient": {"id": PSID},
-             "message": {"mid": "m.e2", "text": "Em chào chị", "is_echo": True}}  # fmt: skip
+    own = echo("m.e1", "Dạ", metadata=EVE_TAG)
+    staff = echo("m.e2", "Em chào chị")
     assert deliver(brain, body(own, staff)) == 0
     assert len(wrote) == 1
     args, kw = wrote[0]

@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
+from eve.channels.routes import _read_limited
+from eve.channels.service import GENERIC_ERROR, PAUSE_RETRY
 from eve.chatbots.judge.review import ChangeRefusedError, JudgeReviewer
 from eve.chatbots.store import (
     CHANNEL_NAMES,
@@ -28,8 +30,6 @@ from eve.chatbots.store import (
     EventView,
     InvalidChatbotError,
 )
-from eve.channels.routes import _read_limited
-from eve.channels.service import GENERIC_ERROR, PAUSE_RETRY
 from eve.core.errors import (
     AuthenticationError,
     BrainPausedError,

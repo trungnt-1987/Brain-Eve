@@ -172,7 +172,8 @@ class MessengerApi:
                 await self._sleep(RETRY_WAIT[attempt])
                 continue
             raise MessengerError(
-                EXPLAIN.get(code) or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
+                EXPLAIN.get(code)
+                or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
                 f"(HTTP {response.status_code})"
             )
         raise MessengerError("Messenger: Meta did not answer")  # pragma: no cover
