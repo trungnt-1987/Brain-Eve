@@ -39,7 +39,7 @@ from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from eve.auth.routes import SessionDep, StateDep, cookie_name
+from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
 from eve.chat.attachments import AttachmentError
@@ -796,7 +796,7 @@ async def chat_socket(ws: WebSocket) -> None:
     except EveError:
         await ws.close(code=WS_POLICY_VIOLATION)
         return
-    token = ws.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(ws, state.settings)
     try:
         info = await asyncio.to_thread(state.auth.validate, token)
     except SessionLockedError:

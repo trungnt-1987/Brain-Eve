@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field, field_validator
 
 from eve.auth.about import ABOUT_MAX
@@ -19,6 +20,7 @@ from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
 from eve.auth.layout import UiLayout
 from eve.auth.service import SessionInfo, SessionView, UnlockResult, hash_token
+from eve.core.config import Environment, Settings
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError, PermissionDeniedError, RateLimitedError
 from eve.core.notify import NotifyChange, NotifyPrefs
@@ -37,6 +39,32 @@ BACKGROUND_HEADER = "X-Eve-Background"
 def cookie_name(secure: bool) -> str:
     """``__Host-`` prefix forces Secure, Path=/ and no Domain when served over HTTPS."""
     return "__Host-eve_session" if secure else "eve_session"
+
+
+def _auto_cookies(settings: Settings) -> bool:
+    """Neither prod nor an explicit EVE_COOKIE_SECURE: the cookie follows the page's scheme."""
+    return settings.cookie_secure is None and settings.env is not Environment.PROD
+
+
+def cookie_secure_for(request: HTTPConnection, settings: Settings) -> bool:
+    """Whether the session cookie set in answer to ``request`` carries Secure (v0.0.4).
+
+    Set in the settings (EVE_COOKIE_SECURE, or prod): as set. Otherwise Secure exactly when the
+    browser says the page is on HTTPS (its Origin or Referer, or the connection itself), so the
+    same Eve works on plain http://<IP>:8080 at home and on https:// through Remote access, with
+    nothing to edit. A browser on http that got a Secure cookie would never send it back.
+    """
+    if not _auto_cookies(settings):
+        return settings.secure_cookies
+    seen = request.headers.get("origin") or request.headers.get("referer") or ""
+    return seen.lower().startswith("https://") or request.url.scheme in {"https", "wss"}
+
+
+def session_token(request: HTTPConnection, settings: Settings) -> str | None:
+    """The session cookie of this request (either name when it follows the page's scheme)."""
+    if not _auto_cookies(settings):
+        return request.cookies.get(cookie_name(settings.secure_cookies))
+    return request.cookies.get(cookie_name(True)) or request.cookies.get(cookie_name(False))
 
 
 #: What confirms a step that widens what Eve may do: a 6-digit code when two-factor sign-in is
@@ -140,7 +168,7 @@ StateDep = Annotated[AppState, Depends(get_state)]
 
 
 def _session(request: Request, state: AppState, *, allow_locked: bool, touch: bool) -> SessionInfo:
-    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(request, state.settings)
     info = state.auth.validate(
         token,
         allow_locked=allow_locked,
@@ -173,9 +201,11 @@ BackgroundSessionDep = Annotated[SessionInfo, Depends(background_session)]
 AnySessionDep = Annotated[SessionInfo, Depends(any_session)]
 
 
-def _set_cookie(response: Response, state: AppState, token: str, expires_at: datetime) -> None:
+def _set_cookie(
+    response: Response, request: Request, state: AppState, token: str, expires_at: datetime
+) -> None:
     """The cookie lives exactly as long as the session row on the server."""
-    secure = state.settings.secure_cookies
+    secure = cookie_secure_for(request, state.settings)
     response.set_cookie(
         cookie_name(secure),
         token,
@@ -196,7 +226,7 @@ def login(
     wait = state.login_limiter.hit(f"login:{ip}")
     if wait:
         raise RateLimitedError("too many login attempts", retry_after=wait)
-    old = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    old = session_token(request, state.settings)
     result = state.auth.login(
         body.username,
         body.password,
@@ -205,7 +235,7 @@ def login(
         user_agent=request.headers.get("user-agent"),
         replaces=hash_token(old) if old and old.isascii() else None,
     )
-    _set_cookie(response, state, result.token, result.expires_at)
+    _set_cookie(response, request, state, result.token, result.expires_at)
     return SessionResponse.of(state.auth.validate(result.token))
 
 
@@ -217,8 +247,14 @@ def logout(request: Request, response: Response, state: StateDep, info: AnySessi
         actor=info.username,
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
     )
-    secure = state.settings.secure_cookies
-    response.delete_cookie(cookie_name(secure), path="/", secure=secure, httponly=True)
+    if _auto_cookies(state.settings):
+        names = {cookie_name(True), cookie_name(False)}  # whichever the page used
+    else:
+        names = {cookie_name(state.settings.secure_cookies)}
+    for name in sorted(names):
+        response.delete_cookie(
+            name, path="/", secure=name == cookie_name(True), httponly=True
+        )
 
 
 @router.get("/session")
@@ -264,7 +300,7 @@ def unlock(
     else:
         raise EveError("send the PIN or the password")
     if isinstance(result, UnlockResult):
-        _set_cookie(response, state, result.token, result.expires_at)
+        _set_cookie(response, request, state, result.token, result.expires_at)
         return SessionResponse.of(result.info)
     return SessionResponse.of(result)
 
@@ -343,7 +379,7 @@ def preferences(
         body.lock_minutes,
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
     )
-    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(request, state.settings)
     return SessionResponse.of(state.auth.validate(token))
 
 
@@ -351,7 +387,7 @@ def preferences(
 
 
 def _fresh(request: Request, state: AppState) -> SessionResponse:
-    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(request, state.settings)
     return SessionResponse.of(state.auth.validate(token))
 
 
@@ -582,7 +618,7 @@ def change_password(
     result, ended = state.auth.change_password(
         info.session_id, body.current_password, body.new_password, body.totp, ip=ip
     )
-    _set_cookie(response, state, result.token, result.expires_at)
+    _set_cookie(response, request, state, result.token, result.expires_at)
     base = SessionResponse.of(result.info)
     return PasswordResponse(**base.model_dump(), sessions_ended=ended)
 
