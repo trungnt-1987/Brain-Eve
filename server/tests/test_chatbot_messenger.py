@@ -370,7 +370,7 @@ def test_a_message_without_words_or_kind_is_not_answered(brain: AppState) -> Non
     assert meta.sends() == []
 
 
-def test_a_person_of_the_staff_answering_by_hand_makes_the_bot_yield(brain: AppState) -> None:
+def test_staff_answering_by_hand_makes_the_bot_yield(brain: AppState) -> None:
     account_id, _ = add_page(brain)
     bot_id = make_bot(brain, account_id)
     wrote: list[tuple[Any, ...]] = []
@@ -396,7 +396,7 @@ def test_long_answers_are_cut_into_messages_under_the_limit(brain: AppState) -> 
     text = " ".join(["chào"] * 900)
     asyncio.run(brain.chatbots.messenger.send(account, PSID, "private", text))
     sent = [m["message"]["text"] for m in meta.sends()]
-    assert len(sent) == 2
+    assert len(sent) == 3
     assert all(len(s) <= 1900 for s in sent)
     assert " ".join(sent) == text
 
