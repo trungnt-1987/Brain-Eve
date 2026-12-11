@@ -27,7 +27,10 @@ MAX_ROUNDS = 5
 GOAL_MAX_CHARS = 800
 NOTE_MAX_CHARS = 300
 STATES = ("done", "continue", "blocked", "ask")
-_GOAL = re.compile(r"^[ \t]*EVE_GOAL:[ \t]*([a-z]+)[ \t]*(?:[:\-–—][ \t]*(.*?))?[ \t]*$", re.MULTILINE)
+_GOAL = re.compile(
+    r"^[ \t]*EVE_GOAL:[ \t]*([a-z]+)[ \t]*(?:[:\-\u2013\u2014][ \t]*(.*?))?[ \t]*$",
+    re.MULTILINE,
+)
 
 PLAN_NOTE = (
     "\n\n## Chế độ /plan\n"
@@ -98,7 +101,7 @@ def parse_goal(raw: Any) -> GoalTurn | None:
 
 def split_goal(answer: str) -> tuple[str, tuple[str, str] | None]:
     """The answer without its ``EVE_GOAL`` lines, and the last one as ``(state, note)``."""
-    found = [m for m in _GOAL.finditer(answer)]
+    found = list(_GOAL.finditer(answer))
     if not found:
         return answer, None
     clean = _GOAL.sub("", answer)

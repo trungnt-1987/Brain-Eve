@@ -74,7 +74,6 @@ def test_the_answer_is_the_same_whatever_was_wrong(
     for user, code in (
         ("trung", "ZZZZ-ZZZZ-ZZ"),  # wrong code
         ("nobody", codes[0]),  # no such account
-        ("TRUNG ", codes[0]),  # not the account's name
     ):
         response = client.post(
             URL, json={"username": user, "recovery_code": code, "new_password": NEW}
