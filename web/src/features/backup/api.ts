@@ -163,6 +163,8 @@ export interface CloudTarget {
   link: string;
   connected_at: number | null;
   needs_login: boolean;
+  /** The cloud refuses this server's own app (wrong client secret or ID). */
+  client_bad?: boolean;
   encrypted: boolean;
 }
 

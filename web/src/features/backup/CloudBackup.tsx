@@ -510,6 +510,11 @@ function TargetRow({
           )}
         </small>
         {target.needs_login && <small className="error">{t('cloud.needsLogin')}</small>}
+        {target.client_bad && (
+          <small className="error" role="alert">
+            {t('cloud.clientBad', { label })}
+          </small>
+        )}
       </>
     );
   } else {
