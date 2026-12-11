@@ -25,6 +25,7 @@ Pages; what a customer writes is data for the model, like any other channel.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
@@ -436,7 +437,8 @@ class MessengerChatbots:
         """The Page wrote: Eve's own words are ignored; a person's words make the bot yield."""
         if event.tagged:
             return
-        if event.mid and await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid):
+        ours = await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid)
+        if ours:
             return
         if not event.text:
             return
@@ -457,10 +459,8 @@ class MessengerChatbots:
         if key in self._names:
             return self._names[key]
         name = ""
-        try:
+        with contextlib.suppress(EveError, TimeoutError):
             name = await asyncio.wait_for(self.api(account).name_of(psid), 5.0)
-        except (EveError, TimeoutError):
-            pass
         if len(self._names) > 2000:
             self._names.clear()
         self._names[key] = name

@@ -100,6 +100,7 @@ def test_a_message_a_postback_and_attachments_become_events() -> None:
             event("", mid="m.aud", attachments=[{"type": "audio", "payload": {}}]),
             event("", mid="m.q", quick_reply={"payload": "YES"}),
             sticker,
+            event("", mid="m.s2", attachments=[{"type": "image", "payload": {"sticker_id": 1}}]),
         )
     )
     assert [(e.text, e.kind) for e in got] == [
@@ -108,6 +109,7 @@ def test_a_message_a_postback_and_attachments_become_events() -> None:
         ("", "photo"),
         ("", "voice"),
         ("YES", "text"),
+        ("👍", "sticker"),
         ("", "sticker"),
     ]
     assert all(e.page_id == PAGE and e.psid == PSID and not e.echo for e in got)
@@ -400,10 +402,10 @@ def test_long_answers_are_cut_into_messages_under_the_limit(brain: AppState) -> 
 
 
 def test_a_paused_brain_asks_meta_to_try_again(
-    brain: AppState, client: TestClient
+    brain: AppState, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     add_page(brain)
-    brain.core.brains.set_paused(brain.brain_id, True, actor="trung")
+    monkeypatch.setattr(type(brain), "paused", property(lambda self: True))
     hook = brain.chatbots.messenger.hook_token()
     data = body(event())
     response = client.post(
