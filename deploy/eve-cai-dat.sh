@@ -38,7 +38,7 @@ SIGNERS=/etc/eve-updater/allowed_signers
 GITHUB_ED25519_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 # Khoá ký kho apt của Docker (https://docs.docker.com/engine/install/ubuntu/).
 DOCKER_GPG_FP="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
-# Khoá công khai ký bản phát hành (v0.0.4): ghim sẵn trong bộ cài, không phải so dấu vân tay bằng
+# Khoá công khai ký bản phát hành (v0.4.0): ghim sẵn trong bộ cài, không phải so dấu vân tay bằng
 # tay nữa. Dấu vân tay công bố trong README.md; khoá vẫn phải ký hợp lệ một tag thì mới được ghim.
 RELEASE_SIGNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJl5Emfe68zHjynXuoQwP5e7f45r0ZO4eVchcKL4kmL8"
 RELEASE_FP="SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U"
@@ -424,7 +424,7 @@ elif [ -n "$SIGNER_FILE" ]; then
   line="$(python3 -I -c "$signer_check" pub <"$SIGNER_FILE")" || die "$SIGNER_FILE phải có đúng một khoá ssh-ed25519."
   printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="tệp $SIGNER_FILE"
 else
-  # Khoá ghim sẵn (v0.0.4) trước; chỉ khi nó không ký tag nào (đổi khoá) mới lấy từ chữ ký của tag.
+  # Khoá ghim sẵn (v0.4.0) trước; chỉ khi nó không ký tag nào (đổi khoá) mới lấy từ chữ ký của tag.
   printf 'release@eve namespaces="git" %s\n' "$RELEASE_SIGNER" >"$NEW_SIGNERS"; SIGNER_SRC="khoá ghim sẵn trong bộ cài"
   embedded=""; for t in "${TAGS[@]}"; do tag_ok "$t" "$NEW_SIGNERS" && { embedded="$t"; break; }; done
   if [ -z "$embedded" ]; then
@@ -516,7 +516,7 @@ else
   if [ "$NET" = lan ]; then
     IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)"
     [ -n "$IP" ] || die "Không tìm được địa chỉ IP LAN của máy này."
-    # Không ghi EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS, EVE_COOKIE_SECURE: từ v0.0.4 Eve tự nhận địa chỉ
+    # Không ghi EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS, EVE_COOKIE_SECURE: từ v0.4.0 Eve tự nhận địa chỉ
     # IP, tên một từ và tên .local, và cookie theo http/https của trang. Đổi IP không phải sửa gì.
     setenv EVE_WEB_BIND 0.0.0.0
   else
@@ -593,7 +593,7 @@ step "8/9 Cài trình cập nhật"
 UPDATER_UNITS=(eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path eve-updater-install.service)
 CHANGED=()
 if [ "$UPGRADE" = 1 ]; then
-  # Máy cài từ trước (v0.0.4): tệp lấy từ TAG đã kiểm chữ ký bằng git show, không lấy từ cây làm
+  # Máy cài từ trước (v0.4.0): tệp lấy từ TAG đã kiểm chữ ký bằng git show, không lấy từ cây làm
   # việc (bản Eve đang chạy có thể cũ hơn). Kiểm thử bản mới trước khi thay; bản cũ giữ là *.prev.
   # Cùng việc với docs/ops/trinh-cap-nhat.md mục 7.6, nhưng làm một lệnh và tính theo máy (đường
   # dẫn, tài khoản trong User=).
@@ -601,7 +601,7 @@ if [ "$UPGRADE" = 1 ]; then
   trap 'rm -rf "$UP"' EXIT
   for p in deploy/updater/eve_updater.py "${UPDATER_UNITS[@]/#/deploy/systemd/}"; do
     as_owner git -C "$DIR" show "refs/tags/$TAG:$p" >"$UP/$(basename "$p")" 2>>"$LOG" \
-      || die "Bản $TAG chưa có $p: bản phát hành mới nhất phải từ v0.0.4 trở lên để nâng trình cập nhật."
+      || die "Bản $TAG chưa có $p: bản phát hành mới nhất phải từ v0.4.0 trở lên để nâng trình cập nhật."
   done
   python3 -I "$UP/eve_updater.py" selftest >>"$LOG" 2>&1 || die "Trình cập nhật của $TAG không qua bước tự kiểm: không cài gì."
   UNIT_USER="$(sed -n 's/^User=\([a-z_][a-z0-9_-]*\)$/\1/p' /etc/systemd/system/eve-updater-check.service 2>/dev/null | head -1 || true)"

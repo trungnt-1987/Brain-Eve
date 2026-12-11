@@ -181,7 +181,7 @@ def test_invalid_username(state: AppState, username: str) -> None:
 def test_cookie_follows_the_page_scheme(
     client: TestClient, owner_secret: str, clock: Clock
 ) -> None:
-    """v0.0.4: no EVE_COOKIE_SECURE and not prod, so the cookie is Secure exactly when the
+    """v0.4.0: no EVE_COOKIE_SECURE and not prod, so the cookie is Secure exactly when the
     browser says the page is on HTTPS. A Secure cookie on plain http would never come back."""
     body = {"username": "trung", "password": PASSWORD, "totp": totp.current_code(owner_secret)}
     plain = client.post("/api/auth/login", json=body)

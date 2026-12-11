@@ -16,7 +16,7 @@ tìm kiếm và không vượt giới hạn ngữ cảnh khi trò chuyện dài.
    thành thông báo an toàn và ước lượng token khi nhà cung cấp không báo.
 2. **SDK chính thức cho Claude**: Anthropic API dùng gói `anthropic` (luồng, refusal fallback
    phía máy chủ cho model hỗ trợ, mặc định `claude-opus-5-5`). Claude Code dùng
-   `claude-agent-sdk` (tuỳ chọn cài thêm `[claude-code]`, khoảng 360 MB; từ v0.0.4 luôn cài sẵn
+   `claude-agent-sdk` (tuỳ chọn cài thêm `[claude-code]`, khoảng 360 MB; từ v0.4.0 luôn cài sẵn
    như bản mẫu, xem CHANGELOG).
    OpenAI/OpenRouter/Gemini/Ollama gọi thẳng HTTP bằng `httpx` để ít phụ thuộc.
 3. **Công cụ (tool) chưa được chạy ở M2.** Engine báo yêu cầu gọi công cụ, giao diện hiển thị,

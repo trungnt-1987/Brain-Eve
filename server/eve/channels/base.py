@@ -151,7 +151,7 @@ class ChannelAdapter(ABC):
     max_text: ClassVar[int] = 2000
     #: Secret keys (after ``channel.<id>.``) the owner must set before enabling.
     required_secrets: ClassVar[tuple[str, ...]] = ()
-    #: Optional secret keys the owner may also set (stored by the sign-in button, v0.0.4).
+    #: Optional secret keys the owner may also set (stored by the sign-in button, v0.4.0).
     extra_secrets: ClassVar[tuple[str, ...]] = ()
     #: Display names of the required secrets (shown in the web UI, round 6 D1).
     secret_labels: ClassVar[dict[str, str]] = {}

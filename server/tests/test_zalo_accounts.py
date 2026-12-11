@@ -189,7 +189,7 @@ def test_sidecar_errors_and_answers_are_checked(zalo: tuple[AppState, Sidecar]) 
 
 
 def test_no_tools_until_set_up_and_none_when_switched_off(state: AppState) -> None:
-    # Since v0.0.4 the sidecar is always deployed, but idle: no tools before Zalo is set up.
+    # Since v0.4.0 the sidecar is always deployed, but idle: no tools before Zalo is set up.
     adapter = adapter_of(state)
     assert adapter.available
     assert ZaloTools(adapter).tools() == []

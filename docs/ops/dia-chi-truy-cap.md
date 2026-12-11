@@ -1,6 +1,6 @@
 # Địa chỉ truy cập: Eve tự nhận, không phải sửa `.env`
 
-Áp dụng từ v0.0.4. Trước đây mỗi lần đổi IP của máy hay đổi cách vào (http sang https) phải sửa
+Áp dụng từ v0.4.0. Trước đây mỗi lần đổi IP của máy hay đổi cách vào (http sang https) phải sửa
 `EVE_ALLOWED_HOSTS`, `EVE_ALLOWED_ORIGINS`, `EVE_COOKIE_SECURE`. Giờ Eve tự suy ra, an toàn, khi
 `EVE_ENV` không phải `prod`.
 

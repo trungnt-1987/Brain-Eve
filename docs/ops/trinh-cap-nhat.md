@@ -360,7 +360,7 @@ Lần đầu, nên thử trên VM thử trước, với một tag thử do anh k
 
 ### 7.5a. Zalo cá nhân (container `zalo-personal`)
 
-Từ v0.0.4 container `zalo-personal` là một phần của bộ Docker (không còn profile riêng): trình
+Từ v0.4.0 container `zalo-personal` là một phần của bộ Docker (không còn profile riêng): trình
 cập nhật build lại, dừng và chạy lại nó như các container khác, không cần lệnh thêm. Nó không nằm
 trong danh sách theo dõi sức khoẻ của trình cập nhật (`eve-server`, `eve-web`, `eve-sandbox`), nên
 Zalo lỗi không làm hỏng một lần cập nhật. Dữ liệu đăng nhập nằm trong volume `eve-zalo-data` (hoặc
@@ -372,7 +372,7 @@ bằng script cũ được chép đăng nhập sang volume mới tự động (x
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 
-**Từ v0.0.4 việc này tự động.** Sau mỗi lần cập nhật thành công, `eve-updater-install.service`
+**Từ v0.4.0 việc này tự động.** Sau mỗi lần cập nhật thành công, `eve-updater-install.service`
 (gọi bằng `OnSuccess=` của bước cập nhật) lấy script và các unit **từ tag đã kiểm chữ ký** bằng
 `git show` (không lấy từ thư mục làm việc), chạy thử script mới (`selftest`) rồi mới thay, giữ bản
 cũ là `*.prev` trong cùng thư mục, rồi `systemctl daemon-reload`. Chỉ đi tới (quay lại bản trước

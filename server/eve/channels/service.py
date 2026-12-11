@@ -115,7 +115,7 @@ POLL_MIN_SECONDS = 1.0  # shortest gap between two empty polls
 POLL_RESTART_AFTER = 3  # failures in a row before the webhook is removed again
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
-#: Right after Eve links the Zalo sidecar, how long an account command waits for it (v0.0.4).
+#: Right after Eve links the Zalo sidecar, how long an account command waits for it (v0.4.0).
 ZALO_LINK_WAIT_S = 20.0
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
 GENERIC_ERROR = "invalid channel request"
@@ -220,7 +220,7 @@ class ChannelService:
         public_url: Callable[[], str | None] | None = None,
     ) -> None:
         self._db = db
-        #: The public address: EVE_PUBLIC_URL or, since v0.0.4, the Remote access tunnel's.
+        #: The public address: EVE_PUBLIC_URL or, since v0.4.0, the Remote access tunnel's.
         self._public_url = public_url
         # The owner's account lives in the core database (ADR 0012); ``db`` is the Brain's.
         self._accounts = accounts or db
@@ -248,7 +248,7 @@ class ChannelService:
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
         self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
-        #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.0.4).
+        #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.4.0).
         self.oauth = ChannelOAuth(self, transport)
 
     @property
@@ -575,7 +575,7 @@ class ChannelService:
         await self._zalo_audit("add", str(view["id"]), actor)
         return view
 
-    # -- Zalo personal without setup (v0.0.4) ---------------------------------------------------
+    # -- Zalo personal without setup (v0.4.0) ---------------------------------------------------
 
     def _zalo_elsewhere(self) -> bool:
         """Whether another open Brain has Zalo personal on (the link belongs to that Brain)."""

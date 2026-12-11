@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Zalo personal without setup (v0.0.4, owner 10/12/2026, as in ma_nguon-mau): Eve makes the
+"""Zalo personal without setup (v0.4.0, owner 10/12/2026, as in ma_nguon-mau): Eve makes the
 sidecar secret itself and writes link.json for the sidecar when the channel is switched on."""
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def test_a_brain_without_a_secret_reuses_the_one_in_the_link(state: AppState, fo
 
 
 def test_without_the_link_folder_the_secret_is_still_set_by_hand(state: AppState) -> None:
-    channels = service(state)  # zalo_link_dir unset: outside Docker, as before v0.0.4
+    channels = service(state)  # zalo_link_dir unset: outside Docker, as before v0.4.0
     assert channels.get("zalo_personal").missing_secrets == [SECRET_NAME]
     with pytest.raises(ChannelError, match="set these secrets first"):
         channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)

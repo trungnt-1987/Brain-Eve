@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/remote-access``: Cài đặt > Truy cập từ xa (v0.0.4). Owner session only.
+"""``/api/remote-access``: Cài đặt > Truy cập từ xa (v0.4.0). Owner session only.
 
 Turning the tunnel on or changing it puts Eve on the Internet, so it needs the password or PIN
 (step-up), like the sample's "set a password first". Turning it off needs nothing more.

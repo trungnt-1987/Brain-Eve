@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Runs cloudflared for Eve's "Truy cập từ xa" (v0.0.4, as ma_nguon-mau's remote_tunnel).
+"""Runs cloudflared for Eve's "Truy cập từ xa" (v0.4.0, as ma_nguon-mau's remote_tunnel).
 
 Eve has no Docker socket and a read-only root, so it cannot start cloudflared itself. This
 container does, following ``config.json`` that Eve writes in the shared folder:

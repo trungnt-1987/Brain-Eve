@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Cài đặt > Truy cập từ xa (v0.0.4): the Cloudflare Tunnel run by the tunnel container. The
+// Cài đặt > Truy cập từ xa (v0.4.0): the Cloudflare Tunnel run by the tunnel container. The
 // token is write-only: the server only says whether one is saved.
 import { request } from '../../api';
 
 export interface RemoteAccess {
-  /** The tunnel container is part of this install (Docker since v0.0.4). */
+  /** The tunnel container is part of this install (Docker since v0.4.0). */
   available: boolean;
   enabled: boolean;
   mode: 'quick' | 'token';

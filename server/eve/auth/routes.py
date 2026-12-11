@@ -47,7 +47,7 @@ def _auto_cookies(settings: Settings) -> bool:
 
 
 def cookie_secure_for(request: HTTPConnection, settings: Settings) -> bool:
-    """Whether the session cookie set in answer to ``request`` carries Secure (v0.0.4).
+    """Whether the session cookie set in answer to ``request`` carries Secure (v0.4.0).
 
     Set in the settings (EVE_COOKIE_SECURE, or prod): as set. Otherwise Secure exactly when the
     browser says the page is on HTTPS (its Origin or Referer, or the connection itself), so the

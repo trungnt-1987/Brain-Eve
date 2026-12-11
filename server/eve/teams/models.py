@@ -376,7 +376,7 @@ class TeamJudgeWait(Base):
 
 
 class TeamReaction(Base):
-    """An emoji an assistant put on a message (the owner's own emoji come in v0.0.4)."""
+    """An emoji an assistant put on a message (the owner's own emoji come in v0.4.0)."""
 
     __tablename__ = "team_reactions"
     __table_args__ = (

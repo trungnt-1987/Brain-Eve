@@ -552,7 +552,7 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
         "whatsapp",
     ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
-    # On without setup since v0.0.4 (as in ma_nguon-mau); the owner still ticks the risk box.
+    # On without setup since v0.4.0 (as in ma_nguon-mau); the owner still ticks the risk box.
     assert views["zalo_personal"].available
     assert views["zalo_personal"].needs_risk_ack
     assert views["telegram"].webhook_url is None

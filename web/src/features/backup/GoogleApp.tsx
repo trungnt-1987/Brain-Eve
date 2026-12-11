@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The Google app of the cloud backup, entered on the Backup screen (v0.0.4): the owner makes a
+// The Google app of the cloud backup, entered on the Backup screen (v0.4.0): the owner makes a
 // free OAuth client in their own Google Cloud project and pastes its Client ID and Client secret
 // here. The secret is write-only (never shown again) and saving asks for the password or PIN.
 // A server whose .env already has the two values keeps working; what is entered here wins.

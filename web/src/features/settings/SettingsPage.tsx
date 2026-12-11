@@ -77,7 +77,7 @@ export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
-  // Truy cập từ xa (v0.0.4, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
+  // Truy cập từ xa (v0.4.0, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
   { id: 'remote', icon: Globe, ownerOnly: true },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
   { id: 'update', icon: CircleArrowUp, ownerOnly: true },

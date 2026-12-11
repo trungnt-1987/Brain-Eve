@@ -2125,7 +2125,7 @@ class Apply:
 
 
 # ------------------------------------------------------------------------------ install-self
-# v0.0.4: before, a release that changed the updater needed the manual step of
+# v0.4.0: before, a release that changed the updater needed the manual step of
 # docs/ops/trinh-cap-nhat.md 7.6. Now eve-updater-install.service (OnSuccess= of the apply unit)
 # runs this after every successful update: the files come from the signed tag HEAD is on, via
 # `git show` as the checkout's owner, never from the working tree (ADR 0013, section 8).

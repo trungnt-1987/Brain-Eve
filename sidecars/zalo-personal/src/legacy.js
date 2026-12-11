@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Installs set up with the old zalo-personal-setup.sh (v0.0.3 and before) kept the Zalo logins in
-// ./volumes/zalo-personal. Since v0.0.4 they live in a Docker volume made with the right owner.
+// ./volumes/zalo-personal. Since v0.4.0 they live in a Docker volume made with the right owner.
 // On the first start with an empty volume the old folder (mounted read-only) is copied over, so
 // an update needs no .env line and no new QR scan. The old folder is left as it is.
 

@@ -324,7 +324,7 @@ class ExternalServers:
         self.log_dir = log_dir
         self.timeout = timeout
         self._redirect = oauth_redirect_url
-        #: Since v0.0.4 the address may come from Remote access, known only at run time.
+        #: Since v0.4.0 the address may come from Remote access, known only at run time.
         self.redirect_source: Callable[[], str | None] | None = None
         self._connector = connector or default_connector(log_dir)
         self._connections: dict[str, _Connection] = {}

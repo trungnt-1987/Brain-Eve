@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Connect Zalo OA and Messenger with a sign-in button (v0.0.4, as in ma_nguon-mau).
+"""Connect Zalo OA and Messenger with a sign-in button (v0.4.0, as in ma_nguon-mau).
 
-Before v0.0.4 the owner copied an access token and a refresh token from Zalo's API Explorer, or
+Before v0.4.0 the owner copied an access token and a refresh token from Zalo's API Explorer, or
 made a Messenger verify token with openssl, pasted a Page token and registered the webhook by
 hand. Now the owner types only the app's id and secret (and, for Zalo, the OA secret key), clicks
 the button, allows Eve on the platform's own page, and Eve does the rest:

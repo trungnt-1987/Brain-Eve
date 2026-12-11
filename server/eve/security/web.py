@@ -109,7 +109,7 @@ _LOCAL_SUFFIXES = (".local", ".home.arpa")
 
 
 def derived_host_ok(host: str) -> bool:
-    """A Host Eve may accept without being listed (v0.0.4), outside prod.
+    """A Host Eve may accept without being listed (v0.4.0), outside prod.
 
     DNS rebinding works because the attacker's own name (``evil.example``) starts to point at
     the server, so the browser sends ``Host: evil.example``. An IP address, a one-word name
@@ -218,7 +218,7 @@ class HostGuardMiddleware:
         self.allowed = allowed_hosts
         #: Also accept the Hosts of ``derived_host_ok`` (not in prod).
         self.derive = derive
-        #: Hosts known only at run time: the Remote access tunnel's (v0.0.4).
+        #: Hosts known only at run time: the Remote access tunnel's (v0.4.0).
         self.extra = extra
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -260,7 +260,7 @@ class OriginCheckMiddleware:
         #: Also accept an Origin that is the request's own Host (not in prod).
         self.derive = derive
         self.exempt = exempt_prefixes
-        #: Origins known only at run time: the Remote access tunnel's (v0.0.4).
+        #: Origins known only at run time: the Remote access tunnel's (v0.4.0).
         self.extra = extra
 
     def _origin_ok(self, scope: Scope) -> bool:
@@ -445,7 +445,7 @@ def install_web_security(
 ) -> ASGIApp:
     """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin.
 
-    ``extra_hosts`` / ``extra_origins``: the Remote access tunnel's address (v0.0.4).
+    ``extra_hosts`` / ``extra_origins``: the Remote access tunnel's address (v0.4.0).
     """
     wrapped: ASGIApp = OriginCheckMiddleware(
         app, settings.allowed_origins, extra=extra_origins, derive=settings.auto_hosts

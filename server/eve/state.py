@@ -173,7 +173,7 @@ class CoreState:
     voice: VoiceService = field(init=False)
     #: Cài đặt > Tạo ảnh (5D, K2): shared by every Brain; each Brain counts its own pictures.
     image_settings: ImageSettingsStore = field(init=False)
-    #: Cài đặt > Truy cập từ xa (v0.0.4): the Cloudflare Tunnel run by the tunnel container.
+    #: Cài đặt > Truy cập từ xa (v0.4.0): the Cloudflare Tunnel run by the tunnel container.
     remote: RemoteAccess = field(init=False)
 
     def __post_init__(self) -> None:
@@ -938,7 +938,7 @@ class AppState:
         brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
-        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.0.4).
+        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.4.0).
         tooling.servers.redirect_source = lambda: (
             f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
         )
@@ -1364,7 +1364,7 @@ class AppState:
         )
         # Customer bots (3A): Telegram long polls, Zalo cá nhân feed, customer profiles.
         self._tasks.extend(self.chatbots.start(name))
-        # Zalo cá nhân (v0.0.4): write the sidecar's link again if this Brain has the channel on,
+        # Zalo cá nhân (v0.4.0): write the sidecar's link again if this Brain has the channel on,
         # e.g. after the link volume was recreated or the secret was set by hand before.
         try:
             if await asyncio.to_thread(lambda: self.channels.get("zalo_personal").enabled):
