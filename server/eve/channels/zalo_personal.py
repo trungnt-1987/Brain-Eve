@@ -463,6 +463,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return text
 
     async def accounts(self) -> list[dict[str, Any]]:
+        # Before the first account is added there is no link with the sidecar yet (its secret is
+        # made then): nothing to list is an empty answer, not an error, so the screen opens clean.
+        if self.secret("sidecar_secret") is None:
+            return []
         data = await self._command("/accounts", {})
         raw = data.get("accounts")
         views = [account_view(item) for item in raw] if isinstance(raw, list) else []

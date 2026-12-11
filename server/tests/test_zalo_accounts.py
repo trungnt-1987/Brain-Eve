@@ -121,6 +121,20 @@ def zalo(state: AppState) -> tuple[AppState, Sidecar]:
     return state, sidecar
 
 
+def test_a_machine_with_no_link_yet_lists_no_accounts_instead_of_failing(
+    state: AppState, client: TestClient, owner_secret: str
+) -> None:
+    """Zalo personal is on by default (v0.1.0): the screen asks for the list before any account
+    exists, when the sidecar secret is not made yet. That is an empty list, never a 400."""
+    login(client, owner_secret)
+    adapter = adapter_of(state)
+    assert adapter.available
+    assert adapter.secret("sidecar_secret") is None
+    response = client.get("/api/channels/zalo_personal/accounts")
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+
+
 def adapter_of(state: AppState) -> ZaloPersonalAdapter:
     adapter = state.channels.adapters["zalo_personal"]
     assert isinstance(adapter, ZaloPersonalAdapter)
