@@ -173,6 +173,7 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "improvement_cases.contract_enc": 0,
         "improvement_trials.output_enc": 0,
         "improvement_experiments.failure": 0,
+        "work_changes.before": 0,
     }
     # The backup taken first is a verified format-1 archive.
     archives = list_backups(settings.resolved_backup_dir)
