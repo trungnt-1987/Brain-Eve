@@ -26,7 +26,7 @@
     "forgot": {
       "link": "Quên mật khẩu?",
       "title": "Đặt lại mật khẩu",
-      "lead": "Nhập tên đăng nhập, một mã khôi phục chưa dùng của xác thực 2 lớp và mật khẩu mới. Mã đó dùng một lần rồi hết. Mọi thiết bị sẽ bị đăng xuất; lần đăng nhập sau vẫn cần mã xác thực.",
+      "lead": "Nhập tên đăng nhập, một mã khôi phục chưa dùng và mật khẩu mới. Mã đó dùng một lần rồi hết. Mọi thiết bị sẽ bị đăng xuất; nếu tài khoản bật xác thực 2 lớp thì lần đăng nhập sau vẫn cần mã xác thực.",
       "code": "Mã khôi phục",
       "newPassword": "Mật khẩu mới (từ 12 ký tự)",
       "again": "Nhập lại mật khẩu mới",
@@ -35,8 +35,8 @@
       "submit": "Đặt mật khẩu mới",
       "submitting": "Đang đặt…",
       "back": "Quay lại đăng nhập",
-      "done": "Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới và mã xác thực.",
-      "noCodes": "Không còn mã khôi phục, hoặc tài khoản không bật xác thực 2 lớp? Chạy lệnh này trên máy chủ Eve (thay ten-dang-nhap):",
+      "done": "Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới (kèm mã xác thực nếu tài khoản có bật).",
+      "noCodes": "Không còn mã khôi phục, hoặc chưa từng tạo? Chạy lệnh này trên máy chủ Eve (thay ten-dang-nhap):",
       "command": "docker compose run --rm eve-server eve owner reset-password ten-dang-nhap"
     }
   },

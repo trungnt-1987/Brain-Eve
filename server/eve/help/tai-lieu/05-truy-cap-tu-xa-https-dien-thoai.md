@@ -41,7 +41,7 @@ Vào Cài đặt > Hệ thống > Truy cập từ xa và bấm Tắt truy cập 
 
 ### Đưa Eve ra internet có an toàn không, cần lưu ý gì?
 Từ khoá: an toàn khi ra internet, bảo mật truy cập từ xa, xác thực 2 lớp, mật khẩu mạnh, lộ Eve.
-Eve luôn yêu cầu đăng nhập, nhưng khi mở ra internet nên: đặt mật khẩu dài, bật Xác thực 2 lớp (Cài đặt chung > Tài khoản và bảo mật), cất mã khôi phục, đặt PIN riêng, bật Tự động khoá, và xem Nhật ký bảo mật định kỳ. Khi chạy ở chế độ có địa chỉ ngoài loopback, Eve buộc phải đăng nhập. Không dùng chung địa chỉ cho người lạ. Cách chỉ mở webhook (không mở giao diện web) là cấu hình thủ công ở phần Phụ lục quản trị / tài liệu Cloudflare Tunnel; chỉ nên dùng khi người quản trị hiểu rõ.
+Eve luôn yêu cầu đăng nhập, nhưng khi mở ra internet nên: đặt mật khẩu dài, có thể bật Xác thực 2 lớp (tuỳ chọn, ở Cài đặt chung > Tài khoản và bảo mật), cất mã khôi phục, đặt PIN riêng, bật Tự động khoá, và xem Nhật ký bảo mật định kỳ. Khi chạy ở chế độ có địa chỉ ngoài loopback, Eve buộc phải đăng nhập. Không dùng chung địa chỉ cho người lạ. Cách chỉ mở webhook (không mở giao diện web) là cấu hình thủ công ở phần Phụ lục quản trị / tài liệu Cloudflare Tunnel; chỉ nên dùng khi người quản trị hiểu rõ.
 
 ### Cách cũ: tự cấu hình Cloudflare Tunnel bằng .env còn dùng được không?
 Từ khoá: cloudflared.env, profile tunnel, cách cũ, EVE_COOKIE_SECURE, EVE_ENV prod, cấu hình thủ công.

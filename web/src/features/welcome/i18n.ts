@@ -18,8 +18,6 @@ const vi = {
     error: 'Chưa lưu được. Thử lại hoặc bấm Bỏ qua.',
     generated: 'Mật khẩu hiện tại do trình cài đặt tạo. Nên đổi sang mật khẩu của riêng bạn.',
     changePassword: 'Đổi mật khẩu',
-    twoFactor: 'Nên bật xác thực 2 lớp: mật khẩu lộ ra ngoài cũng chưa đủ để vào được Eve.',
-    turnOn: 'Bật ngay',
     later: 'Để sau',
   },
 };
@@ -39,8 +37,6 @@ const en: typeof vi = {
     error: 'Could not save. Try again or press Skip.',
     generated: 'The current password was made by the installer. Changing it to your own is recommended.',
     changePassword: 'Change password',
-    twoFactor: 'Turning on two-factor sign-in is recommended: a leaked password alone is then not enough to get into Eve.',
-    turnOn: 'Turn on',
     later: 'Later',
   },
 };

@@ -30,8 +30,6 @@ export interface SessionInfo {
   welcome?: boolean;
   /** The installer made the password: suggest changing it. */
   generated_password?: boolean;
-  /** Show the reminder to turn two-factor on. */
-  two_factor_reminder?: boolean;
 }
 
 /** Answer of the calls that hand out recovery codes, shown once. */
@@ -298,11 +296,6 @@ export async function renewRecoveryCodes(password: string): Promise<RecoveryCode
   const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/recovery', { password });
   setCsrfToken(info.csrf_token);
   return info;
-}
-
-/** "Để sau" on the reminder to turn two-factor on. */
-export async function remindTwoFactorLater(): Promise<SessionInfo> {
-  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/later'));
 }
 
 /** The welcome screen was finished or skipped. */

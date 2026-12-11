@@ -225,6 +225,9 @@ const vi = {
       acceptFriends: "Zalo: tự nhận lời mời kết bạn",
       acceptFriendsHint:
         "Mỗi giờ nhận tối đa 10 lời mời, chỉ trong giờ trực; lời giới thiệu kèm lời mời thành tin đầu tiên của người đó.",
+      useGuide: "Dùng tài liệu hướng dẫn Eve để trả lời",
+      useGuideHint:
+        "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
       skipLabelsHint: "Cách nhau bằng dấu phẩy, ví dụ: Gia đình, Bạn bè",
       judgeNote:
@@ -593,6 +596,9 @@ const en = {
       acceptFriends: "Zalo: accept friend requests by itself",
       acceptFriendsHint:
         "At most 10 an hour, only inside the bot's hours; the note sent with a request becomes that person's first message.",
+      useGuide: "Use the Eve guide to answer",
+      useGuideHint:
+        "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
       skipLabelsHint: "Comma separated, for example: Family, Friends",
       judgeNote:

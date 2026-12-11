@@ -81,7 +81,7 @@ def test_the_answer_is_the_same_whatever_was_wrong(
         answers.append((response.status_code, response.json()["error"]["code"]))
         assert codes[0] not in response.text
     assert set(answers) == {(400, "recovery_invalid")}
-    # An account that signs in without two-factor gets the same answer.
+    # An account with no recovery codes (the server command removed them) gets the same answer.
     state.auth.remove_totp("trung")
     assert recover(client, codes[0]) == 400
     assert audit(state, "auth.password_recovery")

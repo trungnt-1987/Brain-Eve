@@ -58,7 +58,6 @@ def test_login_session_logout(client: TestClient, owner_secret: str, clock: Cloc
         "recovery_left": 10,
         "welcome": True,
         "generated_password": False,
-        "two_factor_reminder": False,
     }
     assert client.post("/api/auth/logout").status_code == 403  # no CSRF token
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403

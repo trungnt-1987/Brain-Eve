@@ -20,7 +20,7 @@ Nguyên nhân thường gặp nhất là giờ của máy chủ hoặc điện t
 
 ### Quên mật khẩu đăng nhập thì làm sao?
 Từ khoá: quên mật khẩu, Quên mật khẩu?, mã khôi phục, đặt lại mật khẩu, reset-password, không đăng nhập được.
-Ở trang đăng nhập bấm "Quên mật khẩu?", nhập tên đăng nhập, một mã khôi phục chưa dùng của xác thực 2 lớp và mật khẩu mới (từ 12 ký tự, nhập hai lần), bấm "Đặt mật khẩu mới". Mã chỉ dùng một lần; mọi phiên đăng nhập bị thu hồi; lần đăng nhập sau vẫn cần mã 6 số hoặc mã khôi phục khác. Hết mã khôi phục hoặc chưa bật xác thực 2 lớp: người có quyền trên máy chủ chạy docker compose run --rm eve-server eve owner reset-password <tên>. Xem thêm tệp 17.
+Ở trang đăng nhập bấm "Quên mật khẩu?", nhập tên đăng nhập, một mã khôi phục chưa dùng và mật khẩu mới (từ 12 ký tự, nhập hai lần), bấm "Đặt mật khẩu mới". Mã chỉ dùng một lần; mọi phiên đăng nhập bị thu hồi; nếu tài khoản bật xác thực 2 lớp thì lần đăng nhập sau vẫn cần mã 6 số hoặc mã khôi phục khác, còn đang tắt thì mật khẩu mới là đủ. Hết mã khôi phục hoặc chưa từng tạo bộ mã (Tài khoản và bảo mật > Tạo bộ mã khôi phục mới, dùng được cả khi chưa bật xác thực 2 lớp): người có quyền trên máy chủ chạy docker compose run --rm eve-server eve owner reset-password <tên>. Xem thêm tệp 17.
 
 ### Báo Permission denied trên volumes hoặc Eve không khởi động?
 Từ khoá: Permission denied, volumes, chown 10001, master.key quyền 600, eve-server thoát mã 78, không khởi động.

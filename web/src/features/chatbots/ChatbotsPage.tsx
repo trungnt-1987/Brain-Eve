@@ -96,6 +96,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
   const [profile, setProfile] = useState(bot?.customer_profile ?? true);
   const [friends, setFriends] = useState(bot?.accept_friends ?? false);
+  const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
   const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
   const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
@@ -126,6 +127,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       avatar_hint: avatarHint,
       customer_profile: profile,
       accept_friends: friends,
+      use_guide: useGuide,
       skip_labels: labels
         .split(",")
         .map((x) => x.trim())
@@ -391,6 +393,15 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         />
         {t("chatbots.form.acceptFriends")}{" "}
         <span className="cb-muted">{t("chatbots.form.acceptFriendsHint")}</span>
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={useGuide}
+          onChange={(e) => setUseGuide(e.target.checked)}
+        />
+        {t("chatbots.form.useGuide")}{" "}
+        <span className="cb-muted">{t("chatbots.form.useGuideHint")}</span>
       </label>
       <label>
         {t("chatbots.form.skipLabels")}

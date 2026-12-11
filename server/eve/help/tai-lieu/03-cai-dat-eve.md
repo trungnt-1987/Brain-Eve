@@ -25,7 +25,7 @@ Mạng LAN (mặc định): Eve nghe ở 0.0.0.0, máy khác trong cùng mạng 
 
 ### Cài xong thì mở Eve ở đâu và đăng nhập thế nào?
 Từ khoá: mở Eve, địa chỉ Eve, đăng nhập lần đầu, localhost, 8080, tên đăng nhập, mật khẩu.
-Bộ cài in địa chỉ ở cuối: http://localhost:<cổng> khi chọn "Chỉ máy này" (mở được trên chính máy đó), hoặc http://<IP máy>:<cổng> khi chọn Mạng LAN. Đăng nhập bằng tên đăng nhập và mật khẩu đã đặt (hoặc mật khẩu Eve tự tạo, chỉ hiện một lần: nên chép lại, đăng nhập rồi đổi). Xác thực 2 lớp chưa bật khi mới cài; nên bật ở Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp.
+Bộ cài in địa chỉ ở cuối: http://localhost:<cổng> khi chọn "Chỉ máy này" (mở được trên chính máy đó), hoặc http://<IP máy>:<cổng> khi chọn Mạng LAN. Đăng nhập bằng tên đăng nhập và mật khẩu đã đặt (hoặc mật khẩu Eve tự tạo, chỉ hiện một lần: nên chép lại, đăng nhập rồi đổi). Xác thực 2 lớp chưa bật khi mới cài và là tuỳ chọn (bật hoặc tắt tuỳ nhu cầu ở Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp).
 
 ### Cài trên máy chủ không có màn hình thì mở Eve bằng cách nào?
 Từ khoá: đường hầm SSH, ssh -L, máy chủ không màn hình, truy cập từ máy khác, localhost.
@@ -35,7 +35,7 @@ Nếu chọn "Chỉ máy này" và máy chủ ở xa, từ máy tính của ngư
 
 ### Phải làm gì ngay sau khi cài xong?
 Từ khoá: sau khi cài, việc đầu tiên, khoá chủ, master.key, kết nối Model, sao lưu.
-Làm theo thứ tự: (1) đăng nhập và đổi mật khẩu nếu dùng mật khẩu tự tạo; (2) sao lưu tệp khoá chủ /opt/brain-eve/deploy/volumes/keys/master.key ra chỗ an toàn ngoài máy (mất tệp này là mất mọi bí mật như khoá API, token kênh); (3) kết nối ít nhất một Model ở Cài đặt > Models AI (file 06); (4) bật xác thực 2 lớp; (5) thiết lập sao lưu (file 16); (6) bật Truy cập từ xa nếu cần dùng ngoài mạng (file 05).
+Làm theo thứ tự: (1) đăng nhập và đổi mật khẩu nếu dùng mật khẩu tự tạo; (2) sao lưu tệp khoá chủ /opt/brain-eve/deploy/volumes/keys/master.key ra chỗ an toàn ngoài máy (mất tệp này là mất mọi bí mật như khoá API, token kênh); (3) kết nối ít nhất một Model ở Cài đặt > Models AI (file 06); (4) tuỳ nhu cầu, bật xác thực 2 lớp; (5) thiết lập sao lưu (file 16); (6) bật Truy cập từ xa nếu cần dùng ngoài mạng (file 05).
 
 ### Eve đã cài đúng chưa? Kiểm tra bằng cách nào?
 Từ khoá: kiểm tra Eve chạy, health, docker compose ps, healthy, /api/health.

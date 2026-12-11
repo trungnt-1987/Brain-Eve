@@ -105,6 +105,7 @@ class BotOut(BaseModel):
     accept_friends: bool
     judge_aliases: list[str] = []
     judge_trainers: list[str] = []
+    use_guide: bool = False
     account_ids: list[str]
     pending: int = 0
     stuck: int = 0
@@ -138,6 +139,7 @@ class BotOut(BaseModel):
             accept_friends=view.accept_friends,
             judge_aliases=view.judge_aliases,
             judge_trainers=view.judge_trainers,
+            use_guide=view.use_guide,
             account_ids=[a.id for a in view.accounts],
             pending=pending,
             stuck=stuck,
@@ -173,6 +175,7 @@ class BotIn(BaseModel):
     avatar_hint: bool | None = None
     customer_profile: bool | None = None
     accept_friends: bool | None = None
+    use_guide: bool | None = None
     judge_aliases: list[Annotated[str, Field(max_length=40)]] | None = Field(
         default=None, max_length=10
     )

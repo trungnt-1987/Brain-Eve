@@ -38,6 +38,7 @@ export interface Bot {
   avatar_hint: boolean;
   customer_profile: boolean;
   accept_friends: boolean;
+  use_guide: boolean;
   judge_aliases: string[];
   judge_trainers: string[];
   account_ids: string[];
@@ -80,6 +81,7 @@ export interface BotInput {
   avatar_hint?: boolean;
   customer_profile?: boolean;
   accept_friends?: boolean;
+  use_guide?: boolean;
   judge_aliases?: string[];
   account_ids?: string[];
 }

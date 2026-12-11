@@ -55,6 +55,7 @@ function bot(extra: Partial<Bot> = {}): Bot {
     avatar_hint: true,
     customer_profile: true,
     accept_friends: false,
+    use_guide: false,
     judge_aliases: [],
     judge_trainers: [],
     account_ids: [],
@@ -396,6 +397,55 @@ describe("ChatbotsPage", () => {
       risk_ack: true,
       hours: {},
       clear_yield: true,
+    });
+  });
+
+  it("offers the Eve guide per bot, off by default, and saves it when ticked", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const form = screen.getByRole("form", { name: "Bot mới" });
+    await user.type(
+      within(form).getByRole("textbox", { name: "Tên bot" }),
+      "Mai",
+    );
+    const guide = within(form).getByRole("checkbox", {
+      name: /Dùng tài liệu hướng dẫn Eve để trả lời/,
+    });
+    expect(guide).not.toBeChecked();
+    expect(
+      within(form).getByText(/Chỉ bật cho chatbot hỗ trợ khách hàng của chính/),
+    ).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "create")).toBeDefined(),
+    );
+    expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
+      use_guide: false,
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("form", { name: "Bot mới" }),
+      ).not.toBeInTheDocument(),
+    );
+    posted.length = 0;
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const again = screen.getByRole("form", { name: "Bot mới" });
+    await user.type(
+      within(again).getByRole("textbox", { name: "Tên bot" }),
+      "Mai",
+    );
+    await user.click(
+      within(again).getByRole("checkbox", {
+        name: /Dùng tài liệu hướng dẫn Eve để trả lời/,
+      }),
+    );
+    await user.click(within(again).getByRole("button", { name: "Tạo bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "create")).toBeDefined(),
+    );
+    expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
+      use_guide: true,
     });
   });
 

@@ -225,6 +225,7 @@ class BotView:
     accept_friends: bool = False
     judge_aliases: list[str] = field(default_factory=list)
     judge_trainers: list[str] = field(default_factory=list)
+    use_guide: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -470,6 +471,7 @@ class ChatbotStore:
             accept_friends=row.accept_friends,
             judge_aliases=_json_list(row.judge_aliases)[:MAX_ALIASES],
             judge_trainers=_json_list(row.judge_trainers)[:MAX_TRAINERS],
+            use_guide=row.use_guide,
             accounts=accounts,
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -561,7 +563,8 @@ class ChatbotStore:
             if not isinstance(value, int) or not 0 <= value <= 60:
                 raise InvalidChatbotError("quiet wait must be 0 to 60 seconds")
             out["quiet_wait_s"] = value
-        for key in ("group_typing", "avatar_hint", "customer_profile", "accept_friends"):
+        flags = ("group_typing", "avatar_hint", "customer_profile", "accept_friends", "use_guide")
+        for key in flags:
             if key in data:
                 out[key] = bool(data[key])
         return out

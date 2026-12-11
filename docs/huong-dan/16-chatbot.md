@@ -45,6 +45,11 @@ Thẻ **Bot** > **Tạo bot**:
 
 Bot mới luôn **tắt**. Bấm **Bật bot** khi đã thử xong.
 
+Ô **Dùng tài liệu hướng dẫn Eve để trả lời** tắt mặc định: bot chỉ đọc tài liệu của mình và không thấy
+tài liệu hướng dẫn của Eve. Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve; tài liệu có
+nội dung cài đặt và quản trị nên không bật cho bot khác. Khi bật, câu khách hỏi về Eve được tra sẵn
+trong tài liệu hướng dẫn (chỉ đọc) và bot trả lời dựa vào đó; bot vẫn không có công cụ `eve_help`.
+
 ### Mức quyền
 
 | Mức | Bot làm được |

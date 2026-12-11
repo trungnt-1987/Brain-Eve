@@ -103,8 +103,6 @@ class SessionResponse(BaseModel):
     welcome: bool = False
     #: The installer made the password: suggest changing it.
     generated_password: bool = False
-    #: Show the reminder to turn two-factor on.
-    two_factor_reminder: bool = False
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -123,7 +121,6 @@ class SessionResponse(BaseModel):
             recovery_left=info.recovery_left,
             welcome=info.welcome,
             generated_password=info.generated_password,
-            two_factor_reminder=info.two_factor_reminder,
         )
 
 
@@ -592,13 +589,6 @@ def two_factor_recovery(
     ip = _two_factor_limit(request, state)
     codes = state.auth.renew_recovery_codes(info.user_id, body.password, ip=ip)
     return RecoveryCodesResponse(**_fresh(request, state).model_dump(), recovery_codes=codes)
-
-
-@router.post("/2fa/later")
-def two_factor_later(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
-    """ "Để sau" on the reminder to turn two-factor on."""
-    state.auth.remind_two_factor_later(info.user_id)
-    return _fresh(request, state)
 
 
 @router.post("/welcome/done")

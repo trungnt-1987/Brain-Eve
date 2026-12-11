@@ -26,7 +26,7 @@
     "forgot": {
       "link": "Forgot your password?",
       "title": "Reset your password",
-      "lead": "Enter your username, an unused recovery code of two-factor sign-in and a new password. The code works once. Every device is signed out; the next sign-in still needs a code.",
+      "lead": "Enter your username, an unused recovery code and a new password. The code works once. Every device is signed out; if the account has two-factor sign-in on, the next sign-in still needs a code.",
       "code": "Recovery code",
       "newPassword": "New password (12 characters or more)",
       "again": "New password again",
@@ -35,8 +35,8 @@
       "submit": "Set new password",
       "submitting": "Setting…",
       "back": "Back to sign in",
-      "done": "New password set. Sign in with it and a two-factor code.",
-      "noCodes": "No recovery code left, or two-factor sign-in is off? Run this on the Eve server (replace your-username):",
+      "done": "New password set. Sign in with it (and a two-factor code if the account has one).",
+      "noCodes": "No recovery code left, or none ever made? Run this on the Eve server (replace your-username):",
       "command": "docker compose run --rm eve-server eve owner reset-password your-username"
     }
   },

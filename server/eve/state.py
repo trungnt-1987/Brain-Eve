@@ -1159,6 +1159,8 @@ class AppState:
             brain_id=paths.id,
             judge=JudgeStore(db, vault),
         )
+        # Off for every bot until its owner ticks "Dùng tài liệu hướng dẫn Eve để trả lời".
+        chatbot_runtime.guide = guide
         if chatbot_runtime.judge is not None:
             # What bots learned travels with the Brain folder (bảng 3C, C8).
             chatbot_runtime.mirror = JudgeMirror(
