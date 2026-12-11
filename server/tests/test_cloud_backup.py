@@ -228,7 +228,7 @@ def test_no_app_for_a_cloud_says_so(state: AppState) -> None:
     core = state.core
     svc = CloudBackup(core.settings, core.secrets, core.audit, http=FakeHttp())
     assert all(not t["available"] for t in svc.status([])["targets"])
-    with pytest.raises(CloudError, match="chưa có ứng dụng"):
+    with pytest.raises(CloudError, match="Chưa có ứng dụng"):
         connect(svc, "google")
 
 
@@ -649,3 +649,88 @@ def test_a_wrong_client_secret_while_signing_in_is_named(
     flow = connect(svc, "google")
     assert flow.status == "error"
     assert flow.message.startswith("Client secret Google không đúng")
+
+
+# ------------------------------------------------------------------------------- own Google app
+GID = "123-abc.apps.googleusercontent.com"
+
+
+def test_the_owner_enters_the_google_app_and_it_wins_over_env(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    assert svc.client_source("google") == "env"
+    svc.set_client("google", f" {GID} ", " GOCSPX-abc ", actor="t")
+    assert svc.client_id("google") == GID
+    assert svc.client_secret("google") == "GOCSPX-abc"
+    assert svc.client_source("google") == "ui"
+    google = next(t for t in svc.status([])["targets"] if t["provider"] == "google")
+    assert google["client_source"] == "ui" and google["client_id"] == GID
+    assert "GOCSPX-abc" not in json.dumps(svc.status([]))  # write-only
+    svc.clear_client("google", actor="t")
+    assert svc.client_source("google") == "env"
+    assert svc.client_secret("google") == "gsecret"
+
+
+def test_a_stored_client_id_never_pairs_with_the_env_secret(state: AppState) -> None:
+    core = state.core
+    svc = CloudBackup(core.settings, core.secrets, core.audit, http=FakeHttp())
+    assert svc.client_source("google") == ""
+    svc.set_client("google", GID, "s3cret", actor="t")
+    assert svc.client_secret("google") == "s3cret"
+    assert svc.status([])["targets"][0]["available"] is True
+
+
+@pytest.mark.parametrize(
+    ("client_id", "client_secret", "message"),
+    [
+        ("12345", "s", "phải kết thúc bằng"),
+        (GID, "", "không hợp lệ"),
+        (GID, "two words", "không hợp lệ"),
+        (GID, "x" * 201, "không hợp lệ"),
+    ],
+)
+def test_a_bad_google_app_is_refused(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], client_id: str, client_secret: str, message: str
+) -> None:
+    svc, _, _ = service
+    with pytest.raises(CloudError, match=message):
+        svc.set_client("google", client_id, client_secret, actor="t")
+    assert svc.client_source("google") == "env"
+
+
+def test_the_google_app_cannot_change_while_connected(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    ready_key(svc)
+    connect(svc, "google", "Eve")
+    with pytest.raises(CloudError, match="Ngắt kết nối"):
+        svc.set_client("google", GID, "s", actor="t")
+    with pytest.raises(CloudError, match="Ngắt kết nối"):
+        svc.clear_client("google", actor="t")
+    with pytest.raises(CloudError, match="Chỉ Google"):
+        svc.set_client("microsoft", GID, "s", actor="t")
+
+
+def test_client_routes_need_the_password_and_never_return_it(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    body = {"client_id": GID, "client_secret": "GOCSPX-zzz"}
+    assert client.put("/api/backup/cloud/google/client", json=body).json()["error"]["code"] == (
+        "secret_required"
+    )
+    wrong = client.put("/api/backup/cloud/google/client", json={**body, "secret": "nope-nope"})
+    assert wrong.json()["error"]["code"] == "wrong_secret"
+    ok = client.put("/api/backup/cloud/google/client", json={**body, "secret": PASSWORD})
+    assert ok.status_code == 200, ok.text
+    assert "GOCSPX-zzz" not in ok.text
+    google = next(t for t in ok.json()["targets"] if t["provider"] == "google")
+    assert google["available"] and google["client_source"] == "ui" and google["client_id"] == GID
+    assert client.put("/api/backup/cloud/nope/client", json={**body, "secret": PASSWORD}).status_code == 404
+    gone = client.request("DELETE", "/api/backup/cloud/google/client", json={"secret": PASSWORD})
+    assert gone.status_code == 200
+    assert next(t for t in gone.json()["targets"] if t["provider"] == "google")["client_source"] == ""
+    audit = [e.action for e in state.audit.recent()]
+    assert "cloud.client_set" in audit and "cloud.client_cleared" in audit

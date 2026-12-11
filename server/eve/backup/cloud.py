@@ -118,10 +118,12 @@ PROVIDERS: dict[str, Provider] = {p.key: p for p in (GOOGLE, MICROSOFT)}
 CLIENT_WRONG = {
     "google": (
         "Client secret Google không đúng (hoặc Client ID sai): "
-        "kiểm tra lại hai giá trị Google của máy chủ."
+        "nhập lại Client ID và Client secret của ứng dụng Google."
     ),
-    "microsoft": "Client ID OneDrive không đúng: kiểm tra lại giá trị OneDrive của máy chủ.",
+    "microsoft": "Client ID OneDrive không đúng: kiểm tra lại giá trị OneDrive đã cài.",
 }
+#: Every Google OAuth client ID ends like this.
+GOOGLE_ID_SUFFIX = ".apps.googleusercontent.com"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
 
@@ -347,10 +349,76 @@ class CloudBackup:
         """rclone is copying to or from a cloud right now."""
         return self._rclone.locked()
 
+    def _client_secret_name(self, provider: str, part: str) -> str:
+        return f"sync.cloud.{provider}.client_{part}"
+
+    def _stored_client(self, part: str) -> str:
+        try:
+            return self.secrets.get(self._client_secret_name("google", part)).strip()
+        except EveError:
+            return ""
+
     def client_id(self, provider: str) -> str:
+        """The app's client ID: what the owner entered on the Backup screen, else the .env value."""
         if provider == "google":
-            return self.settings.cloud_google_client_id
+            return self._stored_client("id") or self.settings.cloud_google_client_id
         return self.settings.cloud_microsoft_client_id
+
+    def client_secret(self, provider: str) -> str:
+        """Google's client secret (OneDrive has none). Entered values win over the .env ones, and
+        the two are never mixed: an ID from one source never goes with the secret of the other."""
+        if provider != "google":
+            return ""
+        if self._stored_client("id"):
+            return self._stored_client("secret")
+        return self.settings.cloud_google_client_secret
+
+    def client_source(self, provider: str) -> str:
+        """"ui" (entered on the Backup screen), "env" (.env of the server) or "" (none)."""
+        if provider == "google" and self._stored_client("id"):
+            return "ui"
+        return "env" if self.client_id(provider) else ""
+
+    def set_client(self, provider: str, client_id: str, client_secret: str, *, actor: str) -> None:
+        """Save the owner's own Google app (type "Desktop app"). Not while Google Drive is
+        connected: its sign-in belongs to the old app and would stop working."""
+        if provider != "google":
+            raise CloudError("Chỉ Google Drive nhập được ứng dụng của riêng mình.")
+        client_id, client_secret = client_id.strip(), client_secret.strip()
+        if not client_id.endswith(GOOGLE_ID_SUFFIX) or len(client_id) > 200:
+            raise CloudError(
+                f"Client ID Google phải kết thúc bằng {GOOGLE_ID_SUFFIX} (sao chép nguyên giá trị)."
+            )
+        if len(client_secret.split()) != 1 or len(client_secret) > 200:  # empty, or has a space
+            raise CloudError(
+                "Client secret Google không hợp lệ (sao chép nguyên giá trị, không có khoảng trắng)."
+            )
+        if self.state()["targets"].get(provider):
+            raise CloudError("Ngắt kết nối Google Drive trước khi đổi ứng dụng Google.")
+        self.secrets.replace_many(
+            {
+                self._client_secret_name(provider, "id"): client_id,
+                self._client_secret_name(provider, "secret"): client_secret,
+            },
+            actor=actor,
+        )
+        self._audit("cloud.client_set", actor, provider=provider)
+
+    def clear_client(self, provider: str, *, actor: str) -> None:
+        """Forget the app the owner entered (the .env one, if any, is used again)."""
+        if provider != "google":
+            raise CloudError("Chỉ Google Drive nhập được ứng dụng của riêng mình.")
+        if self.state()["targets"].get(provider):
+            raise CloudError("Ngắt kết nối Google Drive trước khi xoá ứng dụng Google.")
+        self.secrets.replace_many(
+            {},
+            forget=(
+                self._client_secret_name(provider, "id"),
+                self._client_secret_name(provider, "secret"),
+            ),
+            actor=actor,
+        )
+        self._audit("cloud.client_cleared", actor, provider=provider)
 
     def status(self, brain_ids: list[str]) -> dict[str, Any]:
         data = self.state()
@@ -365,6 +433,8 @@ class CloudBackup:
                     "label": provider.label,
                     "role": provider.role,
                     "available": bool(self.client_id(provider.key)),
+                    "client_source": self.client_source(provider.key),
+                    "client_id": self.client_id(provider.key) if provider.key == "google" else "",
                     "connected": bool(target) and self._token(provider.key) is not None,
                     "account": (target or {}).get("account", ""),
                     "folder": (target or {}).get("folder", ""),
@@ -507,7 +577,7 @@ class CloudBackup:
             raise NotFoundError("unknown cloud")
         client = self.client_id(provider)
         if not client:
-            raise CloudError(f"Bản Eve trên máy chủ này chưa có ứng dụng {spec.label}.")
+            raise CloudError(f"Chưa có ứng dụng {spec.label}: nhập Client ID và Client secret trước.")
         data = self.state()
         if purpose == "connect" and data["encrypt"] and not data["key"].get("confirmed_at"):
             raise CloudError("Tải Tệp khoá khôi phục và nhập lại mã trước khi kết nối.")
@@ -557,7 +627,7 @@ class CloudBackup:
         form = {"client_id": self.client_id(flow.provider), "device_code": flow.device_code}
         form["grant_type"] = DEVICE_GRANT
         if flow.provider == "google":
-            form["client_secret"] = self.settings.cloud_google_client_secret
+            form["client_secret"] = self.client_secret("google")
         try:
             while self.clock() < flow.expires_at:
                 await asyncio.sleep(flow.interval)
@@ -747,8 +817,8 @@ class CloudBackup:
             if provider.key == "google":
                 parser[name] = {
                     "type": "drive",
-                    "client_id": self.settings.cloud_google_client_id,
-                    "client_secret": self.settings.cloud_google_client_secret,
+                    "client_id": self.client_id("google"),
+                    "client_secret": self.client_secret("google"),
                     "scope": "drive.file",
                     "root_folder_id": target["folder_id"],
                     "token": token,
@@ -884,7 +954,7 @@ class CloudBackup:
             "client_id": self.client_id(provider.key),
         }
         if provider.key == "google":
-            form["client_secret"] = self.settings.cloud_google_client_secret
+            form["client_secret"] = self.client_secret("google")
         try:
             _, body = self.http.post(provider.token_url, form)
         except CloudError:
