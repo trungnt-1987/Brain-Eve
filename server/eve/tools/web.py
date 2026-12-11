@@ -276,10 +276,17 @@ class _DuckResults(HTMLParser):
             self._text.append(data)
 
 
+def _is_duckduckgo(host: str | None) -> bool:
+    """The host is DuckDuckGo itself: ``duckduckgo.com`` or a name under it (``html.duckduckgo.com``),
+    never a look-alike such as ``evilduckduckgo.com``."""
+    name = (host or "").lower().rstrip(".")
+    return name == "duckduckgo.com" or name.endswith(".duckduckgo.com")
+
+
 def _duck_target(href: str) -> str:
     """DuckDuckGo wraps the real address in ``//duckduckgo.com/l/?uddg=...``."""
     parts = urlsplit("https:" + href if href.startswith("//") else href)
-    if parts.hostname and parts.hostname.endswith("duckduckgo.com") and parts.path == "/l/":
+    if _is_duckduckgo(parts.hostname) and parts.path == "/l/":
         target = parse_qs(parts.query).get("uddg")
         return target[0] if target else ""
     return href
@@ -384,7 +391,7 @@ class WebSearch:
             for r in parser.results
             # Real results only: no ads (duckduckgo.com/y.js) or relative links.
             if r["url"].startswith(("https://", "http://"))
-            and not (urlsplit(r["url"]).hostname or "").endswith("duckduckgo.com")
+            and not _is_duckduckgo(urlsplit(r["url"]).hostname)
         ]
         return found[:count]
 

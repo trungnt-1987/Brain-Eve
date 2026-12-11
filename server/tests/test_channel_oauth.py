@@ -279,6 +279,14 @@ def test_api_needs_the_password_and_the_callback_finds_the_sign_in(
         follow_redirects=False,
     )
     assert expired.headers["location"].endswith("result=expired")
+    for stranger in ("evil.example", "zalo_oa%2F..%2Fx", "ZALO_OA", "messenger2"):
+        refused_channel = back.get(
+            f"/api/channels/oauth-callback/{stranger}",
+            params={"code": "x", "state": "unknown"},
+            follow_redirects=False,
+        )
+        assert refused_channel.status_code in (404, 422)
+        assert "location" not in refused_channel.headers
     assert client.get("/api/channels/zalo_oa/oauth").json()["name"] == "OA Thử"
     done = client.post("/api/channels/zalo_oa/oauth/finish", json={}, headers=headers)
     assert done.status_code == 200, done.text

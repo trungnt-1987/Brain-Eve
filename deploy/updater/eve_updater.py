@@ -302,6 +302,14 @@ def is_ancestor(repo: Path, older: str, newer: str) -> bool:
     return done.returncode == 0
 
 
+#: What the log says for each reason ``trusted_signers`` gives: fixed words only, never a path or
+#: anything read from the list of keys.
+SIGNERS_REASON_TEXT = {
+    "no_signers": "the list of signing keys is missing or empty",
+    "signers_unsafe": "the list of signing keys is not safe to trust",
+}
+
+
 def trusted_signers(path: Path | None) -> tuple[Path | None, str | None]:
     """The pinned list of keys that may sign release tags, when it is safe to trust: a regular
     file of root that neither group nor others may write, in a folder of root that only root
@@ -2226,7 +2234,8 @@ def install_self(
     1 when the new script failed its self test (nothing replaced)."""
     pinned, why = trusted_signers(signers)
     if pinned is None:
-        logger.info("install-self: no trusted signing keys (%s): nothing installed", why)
+        reason = SIGNERS_REASON_TEXT.get(why or "", "no trusted signing keys")
+        logger.info("install-self: %s: nothing installed", reason)
         return 0
     head = git(repo, "rev-parse", "HEAD").strip()
     tags = _tags(repo)
