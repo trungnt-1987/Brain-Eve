@@ -392,7 +392,7 @@ class CloudBackup:
         one_word = len(client_secret.split()) == 1  # not empty, no space inside
         if not one_word or len(client_secret) > 200:
             raise CloudError(
-                "Client secret Google không hợp lệ (sao chép nguyên giá trị, không có khoảng trắng)."
+                "Client secret Google không hợp lệ (sao chép nguyên giá trị, không có dấu cách)."
             )
         if self.state()["targets"].get(provider):
             raise CloudError("Ngắt kết nối Google Drive trước khi đổi ứng dụng Google.")
