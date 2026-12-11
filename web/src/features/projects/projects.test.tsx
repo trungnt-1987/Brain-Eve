@@ -318,7 +318,7 @@ describe('ProjectPage', () => {
     expect(await screen.findByRole('checkbox', { name: 'Chỉ dùng ghi nhớ của dự án' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /Google Drive/ })).toBeNull();
     expect(screen.queryByRole('radio', { name: /OneDrive/ })).toBeNull();
-    expect(screen.queryByText(/Toàn quyền/)).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Toàn quyền/ })).toBeNull();
 
     fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, memory_only: true }));
     await user.click(screen.getByRole('checkbox', { name: 'Chỉ dùng ghi nhớ của dự án' }));

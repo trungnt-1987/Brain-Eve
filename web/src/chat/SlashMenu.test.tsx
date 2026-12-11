@@ -68,6 +68,7 @@ describe('the "/" menu in the chat box', () => {
       'GET /api/agents': () =>
         jsonResponse(200, { agents: [], tags: [], core: { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false } }),
       'GET /api/workflows': () => jsonResponse(200, []),
+      'GET /api/chat/conversations/c1/messages': () => jsonResponse(200, []),
       'GET /api/chat/usage': () =>
         jsonResponse(200, {
           today: { input: 1200, output: 300, turns: 2, estimated: false },
