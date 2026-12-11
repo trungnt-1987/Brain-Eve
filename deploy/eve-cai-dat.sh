@@ -51,6 +51,9 @@ EXPECT_FP=""
 AUTO=0
 ACTION=install
 FOR_OTHER=0
+UPGRADE=0
+PREVIEW=0
+DIR_GIVEN=0
 
 usage() {
   cat <<'EOF'
@@ -67,6 +70,9 @@ Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
   --tu-dong            Không hỏi gì; dùng mặc định cho mọi câu hỏi (tài khoản "admin", mật khẩu tự tạo)
   --cho-nguoi-khac     Cài cho người khác: không tạo tài khoản, in mã thiết lập dùng một lần để
                        người dùng tự tạo tài khoản của họ trên trình duyệt
+  --chi-cap-nhat       Máy đã cài Eve từ trước (không qua bộ cài): chỉ cài hoặc nâng trình cập nhật lên
+                       bản phát hành đã ký mới nhất, KHÔNG build, KHÔNG khởi động lại Eve, không đụng .env và dữ liệu
+  --xem-truoc          Dùng kèm --chi-cap-nhat: chỉ cho biết tệp nào sẽ đổi, không ghi gì
   --go                 Gỡ Eve khỏi máy (dừng, bỏ tự chạy, gỡ trình cập nhật); GIỮ dữ liệu và mã
   -h, --help           In hướng dẫn này
 EOF
@@ -74,7 +80,7 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --thu-muc) DIR="${2:?}"; shift 2 ;;
+    --thu-muc) DIR="${2:?}"; DIR_GIVEN=1; shift 2 ;;
     --tai-khoan) OWNER="${2:?}"; shift 2 ;;
     --repo) REPO_URL="${2:?}"; shift 2 ;;
     --cong) PORT="${2:?}"; shift 2 ;;
@@ -84,6 +90,8 @@ while [ $# -gt 0 ]; do
     --tu-dong) AUTO=1; shift ;;
     --cho-nguoi-khac) FOR_OTHER=1; shift ;;
     --go) ACTION=uninstall; shift ;;
+    --chi-cap-nhat) UPGRADE=1; shift ;;
+    --xem-truoc) PREVIEW=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Không hiểu tuỳ chọn: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -131,6 +139,19 @@ case "$NET" in ""|lan|may-nay) ;; *) echo "--mang chỉ nhận lan hoặc may-na
 valid_port() { [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]; }
 [ -z "$PORT" ] || valid_port "$PORT" || { echo "--cong phải là số từ 1024 đến 65535." >&2; exit 2; }
 [ -z "$EXPECT_FP" ] || [[ "$EXPECT_FP" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { echo "--van-tay phải có dạng SHA256:… (43 ký tự)." >&2; exit 2; }
+[ "$UPGRADE" = 0 ] || [ "$ACTION" = install ] || { echo "--chi-cap-nhat không dùng chung với --go." >&2; exit 2; }
+[ "$PREVIEW" = 0 ] || [ "$UPGRADE" = 1 ] || { echo "--xem-truoc chỉ dùng kèm --chi-cap-nhat." >&2; exit 2; }
+if [ "$UPGRADE" = 1 ] && [ "$DIR_GIVEN" = 0 ]; then
+  # Máy cài từ trước: tìm kho mã từ unit đã cài (--repo của trình cập nhật, hoặc thư mục của eve-compose).
+  for u in eve-updater-apply.service eve-updater-check.service; do
+    found="$(sed -n 's/.*--repo \([^ ]*\).*/\1/p' "/etc/systemd/system/$u" 2>/dev/null | head -1 || true)"
+    [ -z "$found" ] || { DIR="$found"; break; }
+  done
+  if [ ! -d "$DIR/.git" ]; then
+    found="$(sed -n 's|^WorkingDirectory=\(.*\)/deploy$|\1|p' /etc/systemd/system/eve-compose.service 2>/dev/null | head -1 || true)"
+    [ -z "$found" ] || DIR="$found"
+  fi
+fi
 log "---- eve-cai-dat.sh $ACTION, thư mục $DIR"
 
 # ------------------------------------------------------------------------------- gỡ cài (--go)
@@ -171,6 +192,11 @@ step "1/9 Kiểm tra máy"
 case "${VERSION_ID:-}" in 24.04|26.04) ok "Ubuntu $VERSION_ID" ;; *) die "Chỉ hỗ trợ Ubuntu 24.04 hoặc 26.04 (máy này: $VERSION_ID)." ;; esac
 ARCH="$(dpkg --print-architecture)"
 case "$ARCH" in amd64|arm64) ok "Kiến trúc $ARCH" ;; *) die "Chỉ hỗ trợ amd64 hoặc arm64 (máy này: $ARCH)." ;; esac
+if [ "$UPGRADE" = 1 ]; then
+  [ -d "$DIR/.git" ] || die "Không thấy Eve ở $DIR (--chi-cap-nhat chỉ cho máy đã cài Eve). Chỉ rõ thư mục bằng --thu-muc."
+  command -v docker >/dev/null || die "Không thấy Docker trên máy này."
+  ok "Máy đã cài Eve ở $DIR: chỉ nâng trình cập nhật, giữ nguyên Eve đang chạy"
+else
 RAM_MB=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
 [ "$RAM_MB" -ge "$MIN_RAM_MB" ] || die "Cần ít nhất 2 GB RAM (máy này: $RAM_MB MB)."
 ok "RAM $RAM_MB MB"
@@ -178,6 +204,7 @@ probe="$DIR"; while [ ! -d "$probe" ]; do probe="$(dirname "$probe")"; done
 FREE_GB=$(( $(df -Pk "$probe" | awk 'NR==2 {print $4}') / 1024 / 1024 ))
 if [ -d "$DIR/.git" ]; then ok "Đĩa trống $FREE_GB GB (đã cài trước đó)";
 else [ "$FREE_GB" -ge "$MIN_DISK_GB" ] || die "Cần ít nhất $MIN_DISK_GB GB trống ở $probe (còn $FREE_GB GB)."; ok "Đĩa trống $FREE_GB GB"; fi
+fi
 getent hosts github.com >/dev/null || die "Không phân giải được github.com: kiểm tra mạng và DNS."
 ok "Có mạng tới github.com"
 
@@ -266,6 +293,8 @@ case "$REPO_URL" in
   git@github.com:*|ssh://git@github.com/*) USE_KEY=1 ;;
   *) USE_KEY=0 ;;
 esac
+# Máy cài từ trước: dùng đúng cách kho đang đọc (origin, core.sshCommand), không tạo khoá mới.
+[ "$UPGRADE" = 0 ] || USE_KEY=0
 SSH_DIR="$OWNER_HOME/.ssh"
 KEY="$SSH_DIR/eve-deploy-key"
 KNOWN="$SSH_DIR/eve-known-hosts"
@@ -303,6 +332,8 @@ if [ "$USE_KEY" = 1 ]; then
     ask "Thêm xong thì bấm Enter" ""
   done
   ok "Đọc được kho mã bằng deploy key"
+elif [ "$UPGRADE" = 1 ]; then
+  ok "Dùng kho $(as_owner git -C "$DIR" remote get-url origin 2>/dev/null || echo origin) như máy đang dùng"
 else
   as_owner env GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$REPO_URL" "$BRANCH" >>"$LOG" 2>&1 \
     || die "Không đọc được kho $REPO_URL (kho riêng thì dùng --repo git@github.com:… để dùng deploy key)."
@@ -326,6 +357,11 @@ if [ ! -d "$DIR/.git" ]; then
       sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$REPO_URL" "$DIR"
   fi
   ok "Đã lấy mã về $DIR"
+elif [ "$UPGRADE" = 1 ]; then
+  # Chỉ lấy tag (không đổi nhánh, không đụng cây làm việc): bản cài hiện tại giữ nguyên.
+  run as_owner git -C "$DIR" fetch --prune origin "refs/tags/eve-v*:refs/tags/eve-v*" \
+    || die "Không lấy được tag mới từ kho mã của máy này (kiểm tra mạng, hoặc quyền đọc kho nếu là kho riêng)."
+  ok "Đã lấy tag mới (giữ nguyên bản đang cài)"
 else
   run as_owner git -C "$DIR" fetch --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" "refs/tags/eve-v*:refs/tags/eve-v*"
   ok "Đã có mã ở $DIR, đã lấy tag mới"
@@ -435,7 +471,7 @@ done
 HEAD_NOW="$(as_owner git -C "$DIR" rev-parse HEAD)"
 TAG_COMMIT="$(as_owner git -C "$DIR" rev-parse "$TAG^{commit}")"
 if [ "$HEAD_NOW" != "$TAG_COMMIT" ]; then
-  if [ -f "$DIR/deploy/volumes/keys/master.key" ]; then
+  if [ -f "$DIR/deploy/volumes/keys/master.key" ] || [ "$UPGRADE" = 1 ]; then
     warn "Eve đã cài ở bản khác ($HEAD_NOW). Bộ cài không tự lên bản: dùng nút Cập nhật ngay trong Eve."
   else
     run as_owner git -C "$DIR" -c advice.detachedHead=false checkout --quiet --detach "$TAG_COMMIT"
@@ -452,6 +488,8 @@ if [ -f "$ENV" ]; then
   PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV" | tail -1)"; PORT="${PORT:-8080}"
   case "$(sed -n 's/^EVE_WEB_BIND=//p' "$ENV" | tail -1)" in 127.0.0.1|"") NET=may-nay ;; *) NET=lan ;; esac
   ok "Giữ .env đã có (cổng $PORT)"
+elif [ "$UPGRADE" = 1 ]; then
+  die "Không thấy $ENV: máy này chưa chạy Eve ở $DIR. Bỏ --chi-cap-nhat để cài mới."
 else
   PORT="${PORT:-$DEFAULT_PORT}"
   if port_busy "$PORT"; then
@@ -499,13 +537,25 @@ fi
 
 # Thư mục dữ liệu (container chạy bằng uid 10001) và thư mục trình cập nhật.
 V="$DIR/deploy/volumes"
+if [ "$UPGRADE" = 1 ]; then
+  # Máy đã chạy: không đổi quyền thư mục dữ liệu; chỉ tạo thư mục của trình cập nhật nếu còn thiếu
+  # (có sẵn thì giữ nguyên chủ và quyền đã đặt).
+  [ "$PREVIEW" = 1 ] || {
+    [ -d "$V/updater" ] || install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater"
+    [ -d "$V/updater/state" ] || install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater/state"
+    [ -d "$V/updater/requests" ] || install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
+  }
+  ok "Thư mục trình cập nhật có đủ (dữ liệu giữ nguyên quyền)"
+else
 install -d -m 711 -o 10001 -g 10001 "$V"
 for d in data keys backups; do install -d -m 700 -o 10001 -g 10001 "$V/$d"; done
 install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater" "$V/updater/state"
 install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
 ok "Thư mục dữ liệu và trình cập nhật đúng quyền"
+fi
 
 # ------------------------------------------------------------------------------- 7. build, khoá chủ, CSDL, chạy
+if [ "$UPGRADE" = 0 ]; then
 step "7/9 Build và chạy Eve (lần đầu mất khoảng 5–15 phút)"
 run compose build
 ok "Đã build"
@@ -527,14 +577,59 @@ done
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/health" || die "Eve chưa trả lời ở cổng $PORT sau 3 phút. Xem: cd $DIR/deploy && sudo docker compose logs"
 ok "Eve đang chạy, tự chạy lại khi máy khởi động"
 
+fi
 # ------------------------------------------------------------------------------- 8. trình cập nhật
 step "8/9 Cài trình cập nhật"
+UPDATER_UNITS=(eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path eve-updater-install.service)
+CHANGED=()
+if [ "$UPGRADE" = 1 ]; then
+  # Máy cài từ trước (v0.0.4): tệp lấy từ TAG đã kiểm chữ ký bằng git show, không lấy từ cây làm
+  # việc (bản Eve đang chạy có thể cũ hơn). Kiểm thử bản mới trước khi thay; bản cũ giữ là *.prev.
+  # Cùng việc với docs/ops/trinh-cap-nhat.md mục 7.6, nhưng làm một lệnh và tính theo máy (đường
+  # dẫn, tài khoản trong User=).
+  UP="$(mktemp -d)"
+  trap 'rm -rf "$UP"' EXIT
+  for p in deploy/updater/eve_updater.py "${UPDATER_UNITS[@]/#/deploy/systemd/}"; do
+    as_owner git -C "$DIR" show "refs/tags/$TAG:$p" >"$UP/$(basename "$p")" 2>>"$LOG" \
+      || die "Bản $TAG chưa có $p: bản phát hành mới nhất phải từ v0.0.4 trở lên để nâng trình cập nhật."
+  done
+  python3 -I "$UP/eve_updater.py" selftest >>"$LOG" 2>&1 || die "Trình cập nhật của $TAG không qua bước tự kiểm: không cài gì."
+  UNIT_USER="$(sed -n 's/^User=\([a-z_][a-z0-9_-]*\)$/\1/p' /etc/systemd/system/eve-updater-check.service 2>/dev/null | head -1 || true)"
+  { [ -n "$UNIT_USER" ] && [ "$UNIT_USER" != CHANGE_ME ]; } || UNIT_USER="$OWNER"
+  place() {  # place NGUỒN ĐÍCH unit|file: ghi nếu khác, giữ bản cũ là *.prev
+    local rendered="$UP/render.$(basename "$2")"
+    if [ "$3" = unit ]; then
+      sed -e "s|/opt/brain-eve|$DIR|g" -e "s/^User=CHANGE_ME$/User=$UNIT_USER/" "$1" >"$rendered"
+    else
+      cp "$1" "$rendered"
+    fi
+    if [ -f "$2" ] && cmp -s "$rendered" "$2"; then return 0; fi
+    CHANGED+=("$2")
+    if [ "$PREVIEW" = 1 ]; then
+      if [ -f "$2" ]; then say "  sẽ thay: $2"; else say "  sẽ thêm: $2"; fi
+      return 0
+    fi
+    if [ -f "$2" ]; then cp -p "$2" "$2.prev"; fi
+    install -o root -g root -m 644 "$rendered" "$2"
+  }
+  [ "$PREVIEW" = 1 ] || install -d -o root -g root -m 755 /usr/local/lib/eve-updater
+  place "$UP/eve_updater.py" /usr/local/lib/eve-updater/eve_updater.py file
+  for u in "${UPDATER_UNITS[@]}"; do place "$UP/$u" "/etc/systemd/system/$u" unit; done
+  if [ "$PREVIEW" = 1 ]; then
+    [ "${#CHANGED[@]}" -gt 0 ] || say "  Trình cập nhật đã đúng bản $TAG: không có gì để đổi."
+    say ""; say "Chỉ xem trước: chưa ghi gì. Bỏ --xem-truoc để cài."
+    exit 0
+  fi
+  [ "${#CHANGED[@]}" -eq 0 ] || ok "Đã ghi ${#CHANGED[@]} tệp từ $TAG (bản cũ giữ là *.prev)"
+  install -d -o root -g root -m 700 /var/backups/eve-updater
+else
 install -d -o root -g root -m 755 /usr/local/lib/eve-updater
 install -o root -g root -m 644 "$DIR/deploy/updater/eve_updater.py" /usr/local/lib/eve-updater/
 install -d -o root -g root -m 700 /var/backups/eve-updater
-for u in eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path eve-updater-install.service; do
+for u in "${UPDATER_UNITS[@]}"; do
   sed -e "s|/opt/brain-eve|$DIR|g" -e "s/^User=CHANGE_ME$/User=$OWNER/" "$DIR/deploy/systemd/$u" >"/etc/systemd/system/$u"
 done
+fi
 run systemctl daemon-reload
 run systemd-analyze verify /etc/systemd/system/eve-updater-{check,apply,install}.service || warn "systemd-analyze có cảnh báo (xem nhật ký)."
 run systemctl start eve-updater-check.service || warn "Lần kiểm tra đầu chưa thành công (xem: journalctl -u eve-updater-check)."
@@ -543,6 +638,16 @@ run systemctl start eve-updater-apply.service || warn "Bước cập nhật chư
 run systemctl enable eve-updater-apply.service
 run systemctl enable --now eve-updater-apply.path
 ok "Trình cập nhật: kiểm tra mỗi ngày 03:00, nút Cập nhật ngay dùng được"
+
+if [ "$UPGRADE" = 1 ]; then
+  say ""
+  say "${B}Đã nâng trình cập nhật lên bản của $TAG.${N} Eve không bị build hay khởi động lại, .env và dữ liệu giữ nguyên."
+  say "  Từ nay trình cập nhật tự cập nhật chính nó sau mỗi lần \"Cập nhật ngay\": không phải làm lại bước này."
+  say "  Eve đang ở bản $(as_owner git -C "$DIR" describe --tags --always 2>/dev/null || echo không rõ); nút Cập nhật ngay trong Eve sẽ lên $TAG."
+  [ "${#CHANGED[@]}" -eq 0 ] || say "  Bản cũ của tệp đã đổi nằm cạnh tệp mới (đuôi .prev): muốn quay lại thì chép đè rồi chạy systemctl daemon-reload."
+  say "  Nhật ký: $LOG."
+  exit 0
+fi
 
 # ------------------------------------------------------------------------------- 9. tài khoản chủ
 # Cài để tự dùng (mặc định, v0.0.3 Đợt 5, 5B): hỏi tên đăng nhập và mật khẩu ngay; Enter hoặc

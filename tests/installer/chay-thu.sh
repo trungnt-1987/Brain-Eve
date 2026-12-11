@@ -64,8 +64,32 @@ cd /srv/work && echo x >> README.md && git commit -qam "next" && git tag -s eve-
 runuser -u tester -- env HOME=/home/tester git -C /opt/brain-eve fetch --no-tags --prune origin "+refs/heads/eve:refs/remotes/origin/eve" "refs/tags/eve-v*:refs/tags/eve-v*" && runuser -u tester -- git -C /opt/brain-eve tag -l 'eve-v0.0.1*'
 SUDO_USER=tester "${INST[@]}" --tu-dong 2>&1 | tail -4
 [ "$(runuser -u tester -- git -C /opt/brain-eve describe --tags)" = eve-v0.0.9 ] || fail "installer moved an installed Eve (updates go through the updater)"
+echo "== a machine installed before the installer: --chi-cap-nhat brings the updater up and touches nothing else"
+rm -f /etc/systemd/system/eve-updater-install.service
+echo "# old" >> /usr/local/lib/eve-updater/eve_updater.py
+sed -i '/^OnSuccess=/d' /etc/systemd/system/eve-updater-apply.service
+cp /opt/brain-eve/deploy/.env /tmp/env.before
+BUILDS=$(grep -c "docker compose build" /tmp/fake-calls.log || true)
+NEWINST=/srv/work/deploy/eve-cai-dat.sh
+bash "$NEWINST" --chi-cap-nhat --xem-truoc | tail -6
+[ ! -e /etc/systemd/system/eve-updater-install.service ] || fail "--xem-truoc wrote a unit"
+grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "--xem-truoc replaced the script"
+bash "$NEWINST" --chi-cap-nhat --tu-dong | tail -6
+[ -f /etc/systemd/system/eve-updater-install.service ] || fail "install unit not added"
+grep -q "^OnSuccess=eve-updater-install.service" /etc/systemd/system/eve-updater-apply.service || fail "apply unit has no OnSuccess"
+! grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "script not replaced"
+grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py.prev || fail "old script not kept as .prev"
+grep -q "^User=tester$" /etc/systemd/system/eve-updater-check.service || fail "owner not in User="
+grep -q -- "--repo /opt/brain-eve" /etc/systemd/system/eve-updater-install.service || fail "path not rendered"
+cmp /opt/brain-eve/deploy/.env /tmp/env.before || fail ".env changed"
+[ "$(grep -c "docker compose build" /tmp/fake-calls.log || true)" = "$BUILDS" ] || fail "upgrade built the images"
+[ "$(runuser -u tester -- git -C /opt/brain-eve describe --tags)" = eve-v0.0.9 ] || fail "upgrade moved the installed Eve"
+bash "$NEWINST" --chi-cap-nhat --xem-truoc | grep -q "không có gì để đổi" || fail "second run is not a no-op"
+mkdir -p /srv/elsewhere
+bash "$NEWINST" --chi-cap-nhat --thu-muc /srv/elsewhere >/tmp/neg.out 2>&1 && fail "upgrade accepted a folder without Eve"
+grep -q "Không thấy Eve" /tmp/neg.out || fail "no clear message for a folder without Eve"
 echo "== uninstall"
 bash /tmp/eve-cai-dat.sh --go --tu-dong | tail -3
-[ "$(grep -c "systemctl start eve-updater-check.service" /tmp/fake-calls.log)" = 2 ] || fail "check not started on each run"
+[ "$(grep -c "systemctl start eve-updater-check.service" /tmp/fake-calls.log)" = 3 ] || fail "check not started on each run"
 [ ! -e /etc/systemd/system/eve-compose.service ] || fail "uninstall left eve-compose.service"
 echo "ALL OK"
