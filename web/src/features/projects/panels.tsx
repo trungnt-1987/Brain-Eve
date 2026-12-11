@@ -13,6 +13,7 @@ import {
   deleteMemory,
   editMemory,
   getInstructions,
+  addGoogleDocument,
   linkNote,
   listDocuments,
   listMemories,
@@ -136,6 +137,8 @@ export function DocumentsPanel({
   const [docs, setDocs] = useState<ProjectDocument[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [notePath, setNotePath] = useState('');
+  const [googleUrl, setGoogleUrl] = useState('');
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; summary: string } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -218,6 +221,18 @@ export function DocumentsPanel({
     });
   }
 
+  async function addGoogle(event: FormEvent) {
+    event.preventDefault();
+    const url = googleUrl.trim();
+    if (!url) return;
+    setGoogleBusy(true);
+    await run(async () => {
+      await addGoogleDocument(project.id, url);
+      setGoogleUrl('');
+    });
+    setGoogleBusy(false);
+  }
+
   return (
     <div className="proj-pane">
       <p className="muted">
@@ -250,6 +265,25 @@ export function DocumentsPanel({
         <span className="muted">{uploading ? t('projects.documents.uploading', { name: uploading }) : t('projects.documents.drop')}</span>
       </div>
       <p className="muted small">{t('projects.documents.notInGit')}</p>
+
+      <label className="proj-field-label" htmlFor="proj-google-url">
+        {t('projects.documents.linkGoogle')}
+      </label>
+      <form className="proj-row" onSubmit={(e) => void addGoogle(e)}>
+        <input
+          id="proj-google-url"
+          type="url"
+          placeholder={t('projects.documents.googlePlaceholder')}
+          maxLength={600}
+          value={googleUrl}
+          onChange={(e) => setGoogleUrl(e.target.value)}
+        />
+        <button type="submit" className="btn-soft" disabled={!googleUrl.trim() || googleBusy}>
+          <Plus aria-hidden="true" />
+          {t('projects.documents.add')}
+        </button>
+      </form>
+      <p className="muted small">{t('projects.documents.googleHelp')}</p>
 
       <label className="proj-field-label" htmlFor="proj-note-path">
         {t('projects.documents.linkNote')}

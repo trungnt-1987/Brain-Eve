@@ -135,6 +135,8 @@ export const deleteMemory = (id: string, memoryId: string) =>
 export const listDocuments = (id: string) => request<ProjectDocument[]>('GET', `${base(id)}/documents`);
 export const linkNote = (id: string, path: string) =>
   request<ProjectDocument>('POST', `${base(id)}/documents/notes`, { path });
+export const addGoogleDocument = (id: string, url: string) =>
+  request<ProjectDocument>('POST', `${base(id)}/documents/google`, { url });
 export const patchDocument = (id: string, documentId: string, summary: string) =>
   request<ProjectDocument>('PATCH', `${base(id)}/documents/${encodeURIComponent(documentId)}`, { summary });
 export const deleteDocument = (id: string, documentId: string) =>
