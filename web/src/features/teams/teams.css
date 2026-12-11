@@ -165,3 +165,12 @@
 .tm-react-btn, .tm-react-pick button { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 0 8px; min-height: 28px; font-size: 0.9rem; cursor: pointer; color: inherit; }
 .tm-react-btn[aria-pressed="true"] { border-color: var(--btn); }
 .tm-react-pick { display: inline-flex; gap: 4px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+
+/* Share / import a team (v0.4.0, F9). */
+.tm-share { width: min(620px, 100%); max-height: 90vh; overflow: auto; }
+.tm-share h3, .tm-share h4 { margin: 12px 0 4px; }
+.tm-share-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tm-share-list li { display: grid; gap: 2px; }
+.tm-share-text { margin: 4px 0 0; padding: 8px; max-height: 140px; overflow: auto; white-space: pre-wrap; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font: inherit; font-size: 0.8125rem; }
+.tm-share-pins { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.tm-share-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

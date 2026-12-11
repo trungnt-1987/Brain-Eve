@@ -117,6 +117,7 @@ import {
 import './i18n';
 import './teams.css';
 import { TeamTrialsPanel } from '../improvement/TeamTrialsPanel';
+import { ExportTeam, ImportTeam } from './TeamShare';
 
 type Tab = 'chat' | 'jobs' | 'approvals' | 'docs' | 'judge' | 'goal' | 'trial';
 /** Files sent with one message (like ma_nguon-mau's MAX_PER_SEND). */
@@ -214,6 +215,13 @@ export function TeamsPage() {
           <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" /> {t('teams.add')}
           </button>
+          <ImportTeam
+            onError={(text) => setFailed(text)}
+            onImported={(team) => {
+              void load();
+              open(team.id);
+            }}
+          />
         </div>
         {failed ? <p className="error">{failed}</p> : null}
         {list && teams.length === 0 ? (
@@ -342,6 +350,7 @@ function TeamPane({
             ))}
           </p>
         </div>
+        <ExportTeam teamId={team.id} withDecisions />
         <button type="button" className="secondary sk-btn" onClick={() => setSettings(true)}>
           <Settings2 aria-hidden="true" /> {t('teams.settings')}
         </button>
