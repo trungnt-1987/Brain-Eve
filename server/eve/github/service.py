@@ -30,6 +30,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.github.client import REF, REPO_MAX_KB, GitHubClient, GitHubError, valid_repo
 from eve.github.models import ChatRepo
+from eve.github.oauth import DeviceFlow
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 
@@ -64,6 +65,7 @@ class GitHubService:
         store: AuditWorkspaces,
         *,
         client: GitHubClient | None = None,
+        oauth: DeviceFlow | None = None,
         sync_enabled: Any = None,
         sync_off: Any = None,
     ) -> None:
@@ -72,6 +74,8 @@ class GitHubService:
         self._audit = audit
         self.store = store
         self.client = client or GitHubClient(self.token)
+        #: Sign in with a short code (None: not available, the token can still be pasted).
+        self.oauth = oauth
         #: Whether the GitHub backup is on, and a way to switch it off (wired by the app).
         self._sync_enabled = sync_enabled or (lambda: False)
         self._sync_off = sync_off or (lambda actor: None)
@@ -118,7 +122,7 @@ class GitHubService:
             return {"state": "unknown"}
         return {"state": "ok", "login": str(who["login"])[:100]}
 
-    def connect(self, token: str, *, actor: str) -> dict[str, Any]:
+    def connect(self, token: str, *, actor: str, via: str = "token") -> dict[str, Any]:
         """Check the token with GitHub, then keep it. A token GitHub does not accept is not
         stored."""
         value = (token or "").strip()
@@ -138,7 +142,10 @@ class GitHubService:
         self._listed = None
         action = "github.changed" if had and before and before != login else "github.connect"
         self._audit.record(
-            action, "success", actor=actor, details={"login": login, "kind": token_kind(value)}
+            action,
+            "success",
+            actor=actor,
+            details={"login": login, "kind": token_kind(value), "via": via},
         )
         return self.status()
 

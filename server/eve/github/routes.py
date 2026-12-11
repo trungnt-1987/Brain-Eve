@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
-from eve.core.errors import NotFoundError, PermissionDeniedError
+from eve.core.errors import EveError, NotFoundError, PermissionDeniedError
+from eve.github.oauth import DeviceFlow, DeviceFlowError
 from eve.github.service import GitHubService
 
 router = APIRouter(tags=["github"])
@@ -49,10 +50,67 @@ class AttachIn(BaseModel):
     ref: str = Field(default="", max_length=100)
 
 
+def _flow(state: Any) -> DeviceFlow:
+    flow = getattr(_service(state), "oauth", None)
+    if flow is None:
+        raise NotFoundError("GitHub sign-in is not available")
+    return flow  # type: ignore[no-any-return]
+
+
 @router.get("/api/github")
 async def github_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
     _owner(info)
-    return await asyncio.to_thread(_service(state).status)
+    status = await asyncio.to_thread(_service(state).status)
+    flow = getattr(_service(state), "oauth", None)
+    return {
+        **status,
+        "signin": {
+            "enabled": bool(flow and flow.enabled()),
+            "install_url": flow.install_url() if flow else None,
+        },
+    }
+
+
+@router.post("/api/github/oauth/start")
+async def github_signin_start(
+    body: CodeIn, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Ask GitHub for a short code. Needs the password or PIN, like pasting a token."""
+    _owner(info)
+    confirm_with_secret(state, request, info.user_id, body.code)
+    flow = _flow(state)
+    try:
+        out = await asyncio.to_thread(flow.start, info.user_id)
+    except DeviceFlowError as exc:
+        return {"status": "error", "reason": exc.reason}
+    state.core.audit.record("github.signin_start", "success", actor=info.username)
+    return {"status": "pending", **out, "install_url": flow.install_url()}
+
+
+@router.post("/api/github/oauth/poll")
+async def github_signin_poll(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """One poll. The user token stays on the server: it is checked, stored and forgotten."""
+    _owner(info)
+    flow = _flow(state)
+    try:
+        status, token = await asyncio.to_thread(flow.poll, info.user_id)
+    except DeviceFlowError as exc:
+        return {"status": "error", "reason": exc.reason}
+    if status != "done" or token is None:
+        return {"status": "pending"}
+    try:
+        connected = await asyncio.to_thread(
+            _service(state).connect, token, actor=info.username, via="device"
+        )
+    except EveError:
+        return {"status": "error", "reason": "other"}
+    return {**connected, "status": "connected"}
+
+
+@router.post("/api/github/oauth/cancel", status_code=204)
+async def github_signin_cancel(state: StateDep, info: SessionDep) -> None:
+    _owner(info)
+    _flow(state).cancel(info.user_id)
 
 
 @router.put("/api/github/token")

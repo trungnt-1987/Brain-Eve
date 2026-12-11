@@ -84,6 +84,21 @@ class Settings(BaseSettings):
             'Empty turns "Mở thư mục" off.'
         ),
     )
+    github_client_id: str = Field(
+        default="Iv23ctDE5sjhK6sclwkb",
+        description=(
+            "Public client id of Eve's GitHub App, for the sign-in with a short code (device "
+            "flow, v0.1.0). Not a secret. Empty hides the button; a fork with its own App sets "
+            "its own."
+        ),
+    )
+    github_app_slug: str = Field(
+        default="eve-brain",
+        description=(
+            "The App's name in github.com/apps/<slug>, for the link that picks the repositories "
+            "it may see. Empty hides the link."
+        ),
+    )
     work_roots: Annotated[list[Path], NoDecode] = Field(
         default_factory=lambda: [Path("/var/lib/eve/work")],
         description=(

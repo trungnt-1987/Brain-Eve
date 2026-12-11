@@ -71,6 +71,7 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
 from eve.github.tool import tool as repo_tool
 from eve.help.docs import HelpDocs
@@ -1077,6 +1078,7 @@ class AppState:
             core.secrets,
             audit,
             AuditWorkspaces(paths.root / "repos", tooling.hub.guard),
+            oauth=DeviceFlow(settings.github_client_id, settings.github_app_slug),
             sync_enabled=lambda: bool(core.github_sync.config().get("enabled")),
             sync_off=lambda actor: core.github_sync.configure(actor=actor, enabled=False),
         )
