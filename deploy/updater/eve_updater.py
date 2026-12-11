@@ -1869,13 +1869,16 @@ class Apply:
         if folder.exists() or folder.is_symlink():
             return
         try:
-            owner = (data.parent / "updater").stat().st_uid
             folder.mkdir()
             os.chmod(folder, 0o2775)
+            try:
+                owner = (data.parent / "updater").stat().st_uid
+            except OSError:
+                owner = -1  # unchanged
             os.chown(folder, owner, WORK_GID)
             os.chmod(folder, 0o2775)  # a chown may clear the setgid bit
         except OSError as exc:
-            logger.warning("cannot create the working folder %s: %s", folder, exc)
+            logger.warning("cannot set up the working folder %s: %s", folder, exc)
 
     def _sources_now(self) -> dict[str, Path]:
         """The data and keys folders the compose file of the checkout names now."""
