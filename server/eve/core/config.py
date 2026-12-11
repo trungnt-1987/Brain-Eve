@@ -103,6 +103,15 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"],
         description="Origins allowed to send state-changing requests.",
     )
+    strict_hosts: bool = Field(
+        default=False,
+        description=(
+            "Off (default, outside prod): Eve also accepts a Host that is an IP address, a one-word"
+            " name or a .local name, and an Origin equal to that Host, on top of allowed_hosts and"
+            " allowed_origins. None of these can be set by a web page on another site, so DNS"
+            " rebinding and CSRF stay shut. True: only the two lists. Prod is always strict."
+        ),
+    )
     trusted_proxy_header: str | None = Field(
         default=None,
         description="Header holding the real client IP, e.g. CF-Connecting-IP. Off by default.",
@@ -632,6 +641,11 @@ class Settings(BaseSettings):
             if plain:
                 raise ValueError(f"EVE_ALLOWED_ORIGINS must be https in prod: {plain}")
         return self
+
+    @property
+    def auto_hosts(self) -> bool:
+        """Eve derives safe Host and Origin values itself (see ``strict_hosts``)."""
+        return not self.strict_hosts and self.env is not Environment.PROD
 
     @property
     def secure_cookies(self) -> bool:

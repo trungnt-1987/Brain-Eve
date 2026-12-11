@@ -103,6 +103,74 @@ def host_allowed(host: str, allowed: Iterable[str]) -> bool:
     return False
 
 
+#: Name endings nobody can register on the public Internet: a web page on another site cannot
+#: make a browser send them (``.local`` is mDNS, ``.home.arpa`` is RFC 8375).
+_LOCAL_SUFFIXES = (".local", ".home.arpa")
+
+
+def derived_host_ok(host: str) -> bool:
+    """A Host Eve may accept without being listed (v0.0.4), outside prod.
+
+    DNS rebinding works because the attacker's own name (``evil.example``) starts to point at
+    the server, so the browser sends ``Host: evil.example``. An IP address, a one-word name
+    (``eve``, ``nas``) or a ``.local`` name cannot be an attacker's name: opening
+    ``http://192.168.1.50:8080`` sends that very address, which no other site can cause. A name
+    with dots (``eve.example.com``) is never accepted here: list it in ``EVE_ALLOWED_HOSTS`` or
+    turn on Remote access, which adds its own address.
+    """
+    name = host_without_port(host)
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        pass
+    else:
+        return True
+    if not name.isascii():
+        return False
+    labels = name.split(".")
+    if len(labels) > 1 and not name.endswith(_LOCAL_SUFFIXES):
+        return False
+    return all(
+        label and label.replace("-", "a").isalnum() and label[0] != "-" and label[-1] != "-"
+        for label in labels
+    )
+
+
+def _host_port(host: str, default: int) -> int:
+    """The port of a Host header value (already checked by ``host_without_port``)."""
+    host = host.strip()
+    if host.startswith("["):
+        rest = host[host.find("]") + 1 :]
+    elif host.count(":") == 1:
+        rest = ":" + host.partition(":")[2]
+    else:
+        rest = ""
+    return int(rest[1:]) if rest else default
+
+
+def same_origin(origin: str, host: str) -> bool:
+    """``origin`` (scheme://host[:port]) names the very ``host`` the request was sent to.
+
+    A page of another site always carries its own address in ``Origin``, so a request whose
+    Origin equals its (already checked) Host header was made from a page this server served.
+    A port the Host leaves out is the default of the Origin's scheme.
+    """
+    parts = urlsplit(origin)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return False
+    default = 443 if parts.scheme == "https" else 80
+    try:
+        origin_port = parts.port or default
+    except ValueError:
+        return False
+    name = host_without_port(host)
+    if not name or name != parts.hostname.lower():
+        return False
+    return origin_port == _host_port(host, default)
+
+
 def origin_of(url: str) -> str | None:
     """``scheme://host[:port]`` of a URL, or None if it is not http(s)."""
     parts = urlsplit(url)
@@ -144,9 +212,12 @@ class HostGuardMiddleware:
         app: ASGIApp,
         allowed_hosts: list[str],
         extra: Callable[[], Iterable[str]] | None = None,
+        derive: bool = False,
     ) -> None:
         self.app = app
         self.allowed = allowed_hosts
+        #: Also accept the Hosts of ``derived_host_ok`` (not in prod).
+        self.derive = derive
         #: Hosts known only at run time: the Remote access tunnel's (v0.0.4).
         self.extra = extra
 
@@ -155,8 +226,10 @@ class HostGuardMiddleware:
             await self.app(scope, receive, send)
             return
         host = _headers(scope).get("host", "")
-        if not host_allowed(host, self.allowed) and not (
-            self.extra is not None and host_allowed(host, self.extra())
+        if (
+            not host_allowed(host, self.allowed)
+            and not (self.derive and derived_host_ok(host))
+            and not (self.extra is not None and host_allowed(host, self.extra()))
         ):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
@@ -180,9 +253,12 @@ class OriginCheckMiddleware:
         allowed_origins: list[str],
         exempt_prefixes: tuple[str, ...] = ("/webhooks/",),
         extra: Callable[[], Iterable[str]] | None = None,
+        derive: bool = False,
     ) -> None:
         self.app = app
         self.allowed = {o.lower() for o in allowed_origins}
+        #: Also accept an Origin that is the request's own Host (not in prod).
+        self.derive = derive
         self.exempt = exempt_prefixes
         #: Origins known only at run time: the Remote access tunnel's (v0.0.4).
         self.extra = extra
@@ -196,6 +272,8 @@ class OriginCheckMiddleware:
             return False
         origin = origin.lower()
         if origin in self.allowed:
+            return True
+        if self.derive and same_origin(origin, headers.get("host", "")):
             return True
         return self.extra is not None and origin in {o.lower() for o in self.extra()}
 
@@ -369,10 +447,14 @@ def install_web_security(
 
     ``extra_hosts`` / ``extra_origins``: the Remote access tunnel's address (v0.0.4).
     """
-    wrapped: ASGIApp = OriginCheckMiddleware(app, settings.allowed_origins, extra=extra_origins)
+    wrapped: ASGIApp = OriginCheckMiddleware(
+        app, settings.allowed_origins, extra=extra_origins, derive=settings.auto_hosts
+    )
     wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
     wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
-    wrapped = HostGuardMiddleware(wrapped, settings.allowed_hosts, extra=extra_hosts)
+    wrapped = HostGuardMiddleware(
+        wrapped, settings.allowed_hosts, extra=extra_hosts, derive=settings.auto_hosts
+    )
     return ProxyHeaderGuardMiddleware(
         wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
     )
