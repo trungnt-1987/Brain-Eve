@@ -42,8 +42,8 @@ from pydantic import BaseModel, Field
 from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
-from eve.chat.attachments import AttachmentError
 from eve.chat import suggest as suggest_mod
+from eve.chat.attachments import AttachmentError
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode

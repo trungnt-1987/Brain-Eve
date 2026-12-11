@@ -48,7 +48,6 @@ from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.hub import McpHub
 from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
-from eve.tools.plan import plan_of
 from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.projects.models import Project
@@ -78,6 +77,7 @@ from eve.providers.base import (
 from eve.providers.registry import ProviderRegistry
 from eve.providers.routing import MAX_CHAT_HOPS, Step
 from eve.security.audit import AuditLog
+from eve.tools.plan import plan_of
 
 if TYPE_CHECKING:
     from eve.agents.persona import PersonaService

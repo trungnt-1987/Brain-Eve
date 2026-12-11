@@ -51,8 +51,8 @@ SYSTEM = (
 )
 
 _HIDDEN = re.compile(r"<!--.*?-->", re.S)
-_LEAD = re.compile(r"^(?:\s*(?:user|you|người dùng|bạn)\s*[:：-]\s*)", re.I)
-_QUOTES = "\"'“”‘’«»`"
+_LEAD = re.compile(r"^(?:\s*(?:user|you|người dùng|bạn)\s*[:\uff1a-]\s*)", re.I)
+_QUOTES = "\"'\u201c\u201d\u2018\u2019\u00ab\u00bb`"
 
 _cache: OrderedDict[tuple[str, int], str] = OrderedDict()
 
@@ -62,7 +62,7 @@ def clean(raw: str) -> str:
     text = _HIDDEN.sub(" ", raw or "").strip()
     text = text.splitlines()[0].strip() if text else ""
     text = _LEAD.sub("", text).strip().strip(_QUOTES).strip()
-    text = text.replace("—", "-").replace("–", "-")
+    text = text.replace("\u2014", "-").replace("\u2013", "-")
     if not text or text.upper().rstrip(".!") in {"NONE", "KHONG", "KHÔNG"}:
         return ""
     if len(text) > MAX_CHARS or len(text.split()) > MAX_WORDS or "<" in text or ">" in text:
@@ -72,10 +72,7 @@ def clean(raw: str) -> str:
 
 def _shape(role: str, content: str) -> str:
     text = _HIDDEN.sub(" ", content).strip()
-    if role == "assistant":
-        text = text[-ASSISTANT_CHARS:]
-    else:
-        text = text[:USER_CHARS]
+    text = text[-ASSISTANT_CHARS:] if role == "assistant" else text[:USER_CHARS]
     return fence_data(text)
 
 

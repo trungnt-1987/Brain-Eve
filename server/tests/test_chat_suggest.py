@@ -10,17 +10,15 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.chat import suggest
 from eve.chat.routes import SUGGEST_LIMIT
 from eve.providers.base import ToolCall
 from eve.providers.routing import Step
 from eve.state import AppState
 from eve.tools.plan import parse_plan, plan_of
-from tests.conftest import PASSWORD, login
+from tests.conftest import login
 from tests.fakes import FakeProvider
-from tests.test_chat import reply
-from tests.test_chat_tools import owner_id
+from tests.test_chat import owner_id, reply
 
 __all__ = ["owner_id"]
 
@@ -189,4 +187,3 @@ def test_the_plan_switch_turns_the_tool_off_and_is_audited(
     reply(state, int(uid), "hi", provider="fake")
     assert "eve_plan" not in {t.name for t in provider.requests[0].tools}
     assert any(e.action == "tool.configure" for e in state.audit.recent())
-    assert PASSWORD and totp  # fixtures used above
