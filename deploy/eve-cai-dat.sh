@@ -555,7 +555,7 @@ if [ "$UPGRADE" = 1 ]; then
     [ -d "$V/updater/state" ] || install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater/state"
     [ -d "$V/updater/requests" ] || install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
     # Thư mục làm việc chung (v0.1.0, "Ghim thư mục làm việc"): chủ máy bỏ tệp vào được, Eve (uid 10001) ghi được.
-    [ -d "$V/work" ] || install -d -m 2775 -o "$OWNER" -g 10001 "$V/work"
+    [ -d "$V/work" ] || install -d -m 2770 -o "$OWNER" -g 10001 "$V/work"
   }
   ok "Thư mục trình cập nhật có đủ (dữ liệu giữ nguyên quyền)"
 else
@@ -563,7 +563,7 @@ install -d -m 711 -o 10001 -g 10001 "$V"
 for d in data keys backups; do install -d -m 700 -o 10001 -g 10001 "$V/$d"; done
 install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater" "$V/updater/state"
 install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
-install -d -m 2775 -o "$OWNER" -g 10001 "$V/work"
+install -d -m 2770 -o "$OWNER" -g 10001 "$V/work"
 ok "Thư mục dữ liệu, thư mục làm việc và trình cập nhật đúng quyền"
 fi
 

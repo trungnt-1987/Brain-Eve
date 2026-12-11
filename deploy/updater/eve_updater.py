@@ -1870,13 +1870,13 @@ class Apply:
             return
         try:
             folder.mkdir()
-            os.chmod(folder, 0o2775)
+            os.chmod(folder, 0o2770)
             try:
                 owner = (data.parent / "updater").stat().st_uid
             except OSError:
                 owner = -1  # unchanged
             os.chown(folder, owner, WORK_GID)
-            os.chmod(folder, 0o2775)  # a chown may clear the setgid bit
+            os.chmod(folder, 0o2770)  # a chown may clear the setgid bit
         except OSError as exc:
             logger.warning("cannot set up the working folder %s: %s", folder, exc)
 

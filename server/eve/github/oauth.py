@@ -105,7 +105,7 @@ class DeviceFlow:
     def _reason(code: str) -> str:
         return {
             "access_denied": "denied",
-            "expired_token": "expired",
+            "expired_token": "expired",  # nosec B105  # a device-flow status word, no password
             "device_flow_disabled": "disabled",
             "incorrect_client_credentials": "client",
         }.get(code, "other")

@@ -498,7 +498,7 @@ def test_update_builds_while_eve_runs_backs_up_and_starts_the_new_version(
     # creates it for root; one that is already there is left as it is.
     work = h["data"].parent / "work"
     assert work.is_dir()
-    assert stat.S_IMODE(work.stat().st_mode) == 0o2775
+    assert stat.S_IMODE(work.stat().st_mode) == 0o2770
 
 
 def _refused(h: dict[str, Any], expect: str) -> dict[str, Any]:
