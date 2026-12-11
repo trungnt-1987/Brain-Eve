@@ -1856,7 +1856,7 @@ class Apply:
         watched = tuple(s for s in WATCHED if isinstance(services.get(s), dict))
         return Layout(images, sources, watched)
 
-    
+    @staticmethod
     def _ensure_work_folder(layout: Layout) -> None:
         """The shared working folder of \"Ghim thư mục làm việc\" (v0.4.0) next to the data and
         keys folders. Created here, owned like the updater's folders and writable by the group

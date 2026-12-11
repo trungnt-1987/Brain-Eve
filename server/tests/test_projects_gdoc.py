@@ -129,7 +129,7 @@ def test_a_document_eve_cannot_open_says_why(
     pid = new_project(api)["id"]
     fake_google(monkeypatch, **kwargs)
     response = api.post(f"{API}/{pid}/documents/google", json={"url": DOC})
-    assert response.status_code == 422
+    assert response.status_code == 400
     assert response.json()["error"]["details"]["reason"] == reason
     assert api.get(f"{API}/{pid}/documents").json() == []
 
@@ -141,7 +141,7 @@ def test_bad_links_never_reach_the_network(
     asked = fake_google(monkeypatch, body=docx_bytes("x"))
     for url in ("https://evil.example/x", "http://169.254.169.254/", "nonsense"):
         response = api.post(f"{API}/{pid}/documents/google", json={"url": url})
-        assert response.status_code == 422
+        assert response.status_code == 400
         assert response.json()["error"]["details"]["reason"] == "google_link"
     assert asked == []
 
@@ -153,7 +153,7 @@ def test_a_document_over_the_limit_is_refused(
     state.projects.max_file_bytes = 100
     fake_google(monkeypatch, body=b"PK\x03\x04" + b"x" * 500)
     response = api.post(f"{API}/{pid}/documents/google", json={"url": DOC})
-    assert response.status_code == 422
+    assert response.status_code == 400
     assert response.json()["error"]["details"]["reason"] == "too_large"
 
 

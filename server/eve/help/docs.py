@@ -44,8 +44,29 @@ READ_MAX = 20_000
 KEY_BOOST = 1.6
 #: A question that is, nearly word for word, the title of an answer ("Cài Eve như thế nào?").
 HEADING_BOOST = 3.0
-#: Words that tell nothing here: the whole guide is about Eve.
-GENERIC = frozenset({"eve", "evebrain", "brain"})
+#: Words that tell nothing here: the whole guide is about Eve, and greetings or thanks are no
+#: question about it (a "xin chào" must not bring a guide block into the turn).
+GENERIC = frozenset(
+    {
+        "eve",
+        "evebrain",
+        "brain",
+        "xin",
+        "chào",
+        "chao",
+        "hello",
+        "hi",
+        "hey",
+        "cảm",
+        "cám",
+        "ơn",
+        "thanks",
+        "thank",
+        "hôm",
+        "nay",
+        "ơi",
+    }
+)
 _HEADING = re.compile(r"^#\s+(.+)$", re.M)
 _BLOCK = re.compile(r"^###\s+(.+)$", re.M)
 _KEYWORDS = re.compile(r"^\s*Từ khoá\s*:\s*(.+)$", re.M | re.I)

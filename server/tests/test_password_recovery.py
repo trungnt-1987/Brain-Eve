@@ -91,8 +91,8 @@ def test_a_weak_password_does_not_use_up_the_code(
     client: TestClient, owner: tuple[str, list[str]]
 ) -> None:
     _, codes = owner
-    assert recover(client, codes[0], "Password123!") == 422
-    assert recover(client, codes[0], "short") == 422
+    assert recover(client, codes[0], "Password123!") == 400
+    assert recover(client, codes[0], "short") == 400
     assert recover(client, codes[0]) == 204
 
 
