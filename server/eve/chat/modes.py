@@ -114,7 +114,9 @@ def split_goal(answer: str) -> tuple[str, tuple[str, str] | None]:
 
 def _norm(text: str) -> str:
     folded = unicodedata.normalize("NFD", text.lower())
-    return re.sub(r"\W+", " ", "".join(c for c in folded if unicodedata.category(c) != "Mn")).strip()
+    return re.sub(
+        r"\W+", " ", "".join(c for c in folded if unicodedata.category(c) != "Mn")
+    ).strip()
 
 
 def decide(turn: GoalTurn, said: tuple[str, str] | None, before: str | None) -> dict[str, Any]:

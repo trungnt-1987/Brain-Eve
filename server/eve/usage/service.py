@@ -328,8 +328,8 @@ class UsageService:
                     "out": int(tout or 0),
                     "estimated": bool(estimated),
                     # Not tied to one assistant or chat: the group shows the kind of work.
-                    "assistant": f"",
-                    "chat": f"",
+                    "assistant": "",
+                    "chat": "",
                     "title": "",
                 }
             )

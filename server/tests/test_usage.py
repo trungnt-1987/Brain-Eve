@@ -140,7 +140,7 @@ def test_chatbot_background_and_picture_calls_are_counted(state: AppState, owner
     by_model = UsageService(state.db).report(owner_id, period="today", group="model")
     assert {row["key"] for row in by_model["rows"]} == {"fake-1", ""}
     by_work = UsageService(state.db).report(owner_id, period="today", group="assistant")
-    assert {row["key"] for row in by_work["rows"]} == {"", "", ""}
+    assert {row["key"] for row in by_work["rows"]} == {""}
 
 
 def test_a_ledger_that_fails_never_breaks_the_answer(state: AppState, owner_id: int) -> None:

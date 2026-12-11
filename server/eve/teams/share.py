@@ -25,12 +25,12 @@ import json
 import zipfile
 from typing import Any
 
+from eve.agents.shareclean import DROP_KEYS, clean_assets, clean_note, secret_in
 from eve.agents.store import (
     SLUG,
     SharePackage,
     parse_share_note,
 )
-from eve.agents.shareclean import DROP_KEYS, clean_assets, clean_note, secret_in
 from eve.brain.notes import render_note
 from eve.core.errors import EveError
 from eve.teams.service import DECISIONS_MAX, MAX_MEMBERS, TeamView

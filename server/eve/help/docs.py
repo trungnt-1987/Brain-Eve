@@ -252,7 +252,9 @@ class HelpDocs:
                         boost = KEY_BOOST if plain in p.key_plain else 1.0
                         score += boost * WEAK * math.log(1 + n / (1 + df_plain[plain]))
                         matched += 1
-            if len(phrase.split()) >= 2 and phrase in " ".join(re.findall(r"\w+", p.heading.lower())):
+            if len(phrase.split()) >= 2 and phrase in " ".join(
+                re.findall(r"\w+", p.heading.lower())
+            ):
                 score *= HEADING_BOOST
             need = MIN_MATCH if len(asked) >= 3 else 1
             if matched >= need and score >= MIN_SCORE:

@@ -1099,7 +1099,9 @@ class ChatService:
         with self._db.session() as session:
             meta = session.scalar(
                 select(ChatMessage.meta)
-                .where(ChatMessage.conversation_id == conversation_id, ChatMessage.role == "assistant")
+                .where(
+                    ChatMessage.conversation_id == conversation_id, ChatMessage.role == "assistant"
+                )
                 .order_by(ChatMessage.id.desc())
                 .limit(1)
             )

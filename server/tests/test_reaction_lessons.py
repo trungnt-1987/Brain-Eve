@@ -8,21 +8,19 @@ import asyncio
 
 from eve.agents.reaction_lessons import excerpt, lesson_text, tone
 from eve.state import AppState
+from tests.test_agents import Script, make_agent
 from tests.test_chat import owner_id
 from tests.test_resonance import _messages, brain
 from tests.test_teams import Play
 from tests.test_teams_4d import team_with
 from tests.test_teams_owner_emoji import agent_message
-from tests.test_agents import Script, make_agent
 
 __all__ = ["brain", "owner_id"]
 
 
 def reaction_lessons(state: AppState, slug: str) -> list[tuple[str, str, str]]:
     return [
-        (v.scope, v.source, v.text)
-        for v in state.lessons.listing(slug)
-        if v.source == "reaction"
+        (v.scope, v.source, v.text) for v in state.lessons.listing(slug) if v.source == "reaction"
     ]
 
 
@@ -38,9 +36,10 @@ def test_tones_and_excerpts() -> None:
         None,
         None,
     ]
-    assert excerpt("# Tiêu đề\n\n- ý «một» \"hai\"") == "Tiêu đề ý một hai"
+    assert excerpt('# Tiêu đề\n\n- ý «một» "hai"') == "Tiêu đề ý một hai"
     long = excerpt("từ " * 100)
-    assert len(long) <= 72 and long.endswith("…")
+    assert len(long) <= 72
+    assert long.endswith("…")
     assert "keep" not in lesson_text("praise", "x")
     assert "Chủ khen" in lesson_text("praise", "x")
     assert "chưa hài lòng" in lesson_text("criticism", "x")
@@ -53,7 +52,8 @@ def test_a_team_emoji_teaches_the_author_and_takes_it_back(brain: AppState) -> N
     judge.owner_react(tid, mid, "love")
     [(scope, source, text)] = reaction_lessons(brain, a)
     assert (scope, source) == (f"team:{tid}", "reaction")
-    assert "Chủ khen" in text and "Kết quả đây." in text
+    assert "Chủ khen" in text
+    assert "Kết quả đây." in text
     assert reaction_lessons(brain, b) == []  # only the author learns
     # The same emoji again, or laughter, changes nothing more; criticism replaces the praise.
     judge.owner_react(tid, mid, "love")

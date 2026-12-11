@@ -1690,7 +1690,9 @@ class AuthService:
         wait = self.throttle.wait_seconds(ip or "unknown", now)
         if wait:
             passwords.burn_time(new)
-            self._audit.record(action, "locked", target=username, ip=ip, details={"scope": "client"})
+            self._audit.record(
+                action, "locked", target=username, ip=ip, details={"scope": "client"}
+            )
             raise AccountLockedError("too many failed attempts", retry_after=wait)
         passwords.check_policy(new, username)
         with self._db.session() as session:
@@ -1704,7 +1706,9 @@ class AuthService:
         if user.locked_until and user.locked_until > now:
             passwords.burn_time(new)
             wait = math.ceil((user.locked_until - now).total_seconds())
-            self._audit.record(action, "locked", target=username, ip=ip, details={"scope": "account"})
+            self._audit.record(
+                action, "locked", target=username, ip=ip, details={"scope": "account"}
+            )
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
         after = totp.use_recovery(user.totp_recovery, (code or "").strip())
         if after is None:
@@ -1744,7 +1748,12 @@ class AuthService:
         self.throttle.success(ip or "unknown")
         left = len(totp.recovery_rows(after))
         self._audit.record(
-            action, "success", actor=user.username, target=user.username, ip=ip, details={"left": left}
+            action,
+            "success",
+            actor=user.username,
+            target=user.username,
+            ip=ip,
+            details={"left": left},
         )
         self._alert(
             "Mật khẩu vừa được đặt lại bằng mã khôi phục",

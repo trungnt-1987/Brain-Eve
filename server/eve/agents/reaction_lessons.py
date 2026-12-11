@@ -87,5 +87,5 @@ class ReactionLessons:
                 refs=[f"rx:{ref}"],
                 by="reaction",
             )
-        except Exception:  # noqa: BLE001 - see the docstring
+        except Exception:
             return

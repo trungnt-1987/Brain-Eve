@@ -283,6 +283,8 @@ def test_the_shipped_guide_answers_the_owners_questions(question: str, file: str
     assert file in found, (question, sorted(found))
 
 
-@pytest.mark.parametrize("hello", ["Xin chào Eve", "Chào Eve, hôm nay thế nào?", "Cảm ơn nhé", "hi eve"])
+@pytest.mark.parametrize(
+    "hello", ["Xin chào Eve", "Chào Eve, hôm nay thế nào?", "Cảm ơn nhé", "hi eve"]
+)
 def test_a_greeting_brings_no_guide_block(hello: str) -> None:
     assert HelpDocs().search(hello) == []

@@ -481,7 +481,8 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0036_usage_events" in captured.err
+        "the split of eve.db did not finish: eve.db is at revision 0036_usage_events"
+        in captured.err
     )
     assert env.legacy_database_path.exists()
     assert not (env.data_dir / "core.db").exists()

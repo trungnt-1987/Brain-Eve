@@ -87,7 +87,9 @@ async def download(doc: GoogleDoc, max_bytes: int) -> tuple[str, bytes]:
         # HTTP 4xx from Google: not shared, or not there. Anything else: unreachable.
         status = str(exc)
         raise GoogleLinkError(
-            "google_private" if status in ("HTTP 401", "HTTP 403", "HTTP 404") else "google_unreachable"
+            "google_private"
+            if status in ("HTTP 401", "HTTP 403", "HTTP 404")
+            else "google_unreachable"
         ) from exc
     except Exception as exc:
         raise GoogleLinkError("google_unreachable") from exc
