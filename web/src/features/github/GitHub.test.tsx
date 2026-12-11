@@ -211,4 +211,15 @@ describe('GitHub sign-in with a code', () => {
     expect(await screen.findByText(/Bạn đã từ chối trên GitHub/, {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.queryByText('WDJB-MJHT')).toBeNull();
   }, 15000);
+
+  it('stops asking after several failed polls and says GitHub cannot be reached', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    for (let i = 0; i < 5; i += 1) api.queue('POST /api/github/oauth/poll', jsonResponse(500, { detail: 'x' }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await askForCode(user);
+    expect(await screen.findByText(/Không liên lạc được với GitHub/, {}, { timeout: 9000 })).toBeInTheDocument();
+    expect(screen.queryByText('WDJB-MJHT')).toBeNull();
+  }, 20000);
 });

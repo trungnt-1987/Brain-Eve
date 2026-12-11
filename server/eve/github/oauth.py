@@ -65,8 +65,8 @@ class DeviceFlow:
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.client_id = client_id.strip() if _CLIENT_ID.match(client_id.strip()) else ""
-        self.app_slug = app_slug.strip() if _SLUG.match(app_slug.strip()) else ""
+        self.client_id = client_id.strip() if _CLIENT_ID.fullmatch(client_id.strip()) else ""
+        self.app_slug = app_slug.strip() if _SLUG.fullmatch(app_slug.strip()) else ""
         self._transport = transport
         self._clock = clock
         self._lock = threading.Lock()
@@ -119,7 +119,7 @@ class DeviceFlow:
         if body.get("error"):
             raise DeviceFlowError(self._reason(str(body["error"])))
         device, user = str(body.get("device_code") or ""), str(body.get("user_code") or "")
-        if not device or not _USER_CODE.match(user):
+        if not device or not _USER_CODE.fullmatch(user):
             raise DeviceFlowError("other")
         interval = _bounded(body.get("interval"), 5, 1, 60)
         expires = _bounded(body.get("expires_in"), 900, 60, 3600)
@@ -145,8 +145,11 @@ class DeviceFlow:
         if now > pending.expires_at:
             self.cancel(user_id)
             raise DeviceFlowError("expired")
-        if now < pending.next_at:
-            return "pending", None
+        with self._lock:
+            # Only one poll at a time reaches GitHub: the next one has to wait its turn.
+            if self._pending is not pending or now < pending.next_at:
+                return "pending", None
+            pending.next_at = now + pending.interval
         try:
             body = self._post(
                 "/login/oauth/access_token",
@@ -164,7 +167,9 @@ class DeviceFlow:
         if error in {"authorization_pending", "slow_down"}:
             interval = pending.interval
             if error == "slow_down":
-                interval = _bounded(body.get("interval"), pending.interval + 5, 1, 120)
+                interval = max(
+                    pending.interval + 5, _bounded(body.get("interval"), pending.interval + 5, 1, 120)
+                )
             self._later(pending, now, interval)
             return "pending", None
         if error:
@@ -174,7 +179,11 @@ class DeviceFlow:
         if not token:
             self._later(pending, now, pending.interval)
             return "pending", None
-        self.cancel(user_id)
+        with self._lock:
+            # A sign-in that was cancelled or replaced while GitHub was answering stores nothing.
+            if self._pending is not pending:
+                raise DeviceFlowError("not_started")
+            self._pending = None
         return "done", token
 
     def _later(self, pending: _Pending, now: float, interval: int) -> None:

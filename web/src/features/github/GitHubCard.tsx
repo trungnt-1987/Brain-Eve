@@ -18,6 +18,9 @@ import {
   startGitHubSignin,
 } from './api';
 
+/** The only page the code is typed on, whatever the server said. */
+const GITHUB_DEVICE_PAGE = 'https://github.com/login/device';
+
 const SIGNIN_REASONS = ['denied', 'expired', 'disabled', 'client', 'unreachable', 'github_down', 'not_started'];
 
 /** The code on screen while the owner types it on github.com. */
@@ -25,7 +28,13 @@ interface Signin {
   userCode: string;
   uri: string;
   interval: number;
+  /** When the code stops working (ms) and how many polls failed in a row. */
+  deadline: number;
+  fails: number;
 }
+
+/** Give up after this many failed polls in a row (network down, session ended...). */
+const MAX_FAILS = 5;
 
 export function GitHubCard() {
   const { t } = useTranslation();
@@ -77,10 +86,17 @@ export function GitHubCard() {
           } else if (out.status === 'error') {
             setSignin(null);
             setSigninReason(out.reason);
-          } else setSignin({ ...signin });
+          } else if (Date.now() > signin.deadline) {
+            setSignin(null);
+            setSigninReason('expired');
+          } else setSignin({ ...signin, fails: 0 });
         })
         .catch(() => {
-          if (live) setSignin({ ...signin });
+          if (!live) return;
+          if (signin.fails + 1 >= MAX_FAILS || Date.now() > signin.deadline) {
+            setSignin(null);
+            setSigninReason('unreachable');
+          } else setSignin({ ...signin, fails: signin.fails + 1 });
         });
     }, Math.max(1, signin.interval) * 1000);
     return () => {
@@ -112,7 +128,13 @@ export function GitHubCard() {
         } else {
           setSigninReason(null);
           setJustConnected(false);
-          setSignin({ userCode: out.user_code, uri: out.verification_uri, interval: out.interval });
+          setSignin({
+            userCode: out.user_code,
+            uri: GITHUB_DEVICE_PAGE,
+            interval: out.interval,
+            deadline: Date.now() + out.expires_in * 1000,
+            fails: 0,
+          });
         }
         reset();
         return;

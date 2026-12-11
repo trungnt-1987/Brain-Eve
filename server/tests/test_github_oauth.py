@@ -246,3 +246,43 @@ def test_a_refusal_is_a_reason_not_an_error_page_and_cancel_works(
     client.post("/api/github/oauth/start", json={"code": PASSWORD}, headers=headers)
     assert client.post("/api/github/oauth/cancel", headers=headers).status_code == 204
     assert client.post("/api/github/oauth/poll", headers=headers).json()["reason"] == "not_started"
+
+
+def test_a_sign_in_cancelled_while_github_answers_gives_no_token() -> None:
+    clock = Clock()
+    holder: list[DeviceFlow] = []
+
+    def github(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/login/device/code":
+            return httpx.Response(200, json=Github().code)
+        holder[0].cancel(1)  # the owner pressed Cancel while GitHub was answering
+        return httpx.Response(200, json={"access_token": USER_TOKEN})
+
+    f = DeviceFlow(CLIENT_ID, "", transport=httpx.MockTransport(github), clock=clock)
+    holder.append(f)
+    f.start(1)
+    clock.now += 5
+    with pytest.raises(DeviceFlowError) as err:
+        f.poll(1)
+    assert err.value.reason == "not_started"
+
+
+def test_a_second_poll_does_not_reach_github_while_the_first_waits() -> None:
+    github, clock = Github({"error": "authorization_pending"}), Clock()
+    f = flow(github, clock)
+    f.start(1)
+    clock.now += 5
+    assert f.poll(1) == ("pending", None)
+    assert f.poll(1) == ("pending", None)  # same moment: GitHub is asked once
+    assert len(github.calls) == 2  # the code and one poll
+
+
+def test_slow_down_never_shortens_the_wait() -> None:
+    github, clock = Github({"error": "slow_down", "interval": 1}), Clock()
+    f = flow(github, clock)
+    f.start(1)
+    clock.now += 5
+    f.poll(1)
+    clock.now += 6  # 6 < 10: still too early
+    f.poll(1)
+    assert len(github.calls) == 2

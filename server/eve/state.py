@@ -1084,19 +1084,6 @@ class AppState:
         )
         chat.github = github
         tooling.hub.register(repo_tool(github))
-        # Working folder of a chat and the undo of what Eve changed there (v0.1.0).
-        work = WorkService(
-            db,
-            settings,
-            vault,
-            tooling.hub.guard,
-            audit,
-            others=lambda: [Path(v) for v in core.registry.vault_dirs().values()],
-        )
-        chat.work = work
-        for tool in work.tools():
-            tooling.hub.register(tool)
-        work.purge_old()
         runner = WorkflowRunner(
             db,
             persona,
