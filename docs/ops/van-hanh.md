@@ -144,7 +144,9 @@ docker compose -f deploy/docker-compose.yml exec eve-sandbox python3 -I /opt/eve
 ```
 
 Lệnh thứ hai in một dòng JSON có `"ok": true` cùng phiên bản Python và Node. Máy chủ ít RAM (vd
-VPS 4 GB chạy cả dịch vụ khác) có thể hạ `EVE_SANDBOX_MEMORY=512m` và `EVE_SANDBOX_SLOTS=1`.
+VPS 4 GB chạy cả dịch vụ khác): bộ cài (từ v0.1.0) tự đặt `EVE_SANDBOX_MEMORY=512m`, `EVE_SANDBOX_DISK=256m` và
+`EVE_SANDBOX_SLOTS=1` trong `.env` khi máy dưới khoảng 5 GB RAM; máy đủ RAM giữ mặc định. Máy cài trước đó thì
+thêm ba dòng này tay. Tiến trình Codex giữ sẵn tự co theo RAM trống, không cần đặt.
 
 Mã nguồn tải lên để kiểm tra bảo mật nằm ở `<thư mục bộ não>/audit/<mã>/` (ngoài ghi chú, không vào
 git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ (bộ mới thay bộ cũ nhất). Model của các vai phụ lưu ở

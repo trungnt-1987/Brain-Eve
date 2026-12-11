@@ -50,7 +50,9 @@ echo "== first install, port 8080 busy"
 SUDO_USER=tester "${INST[@]}" --tu-dong --van-tay "$FP" --mang lan || { tail -25 /var/log/eve/eve-cai-dat.log; exit 1; }
 echo "== state"
 stat -c '%a %U %n' /opt/brain-eve /opt/brain-eve/deploy/volumes /opt/brain-eve/deploy/volumes/* /opt/brain-eve/deploy/volumes/updater/* /opt/brain-eve/deploy/.env /etc/eve-updater/allowed_signers /var/log/eve /var/log/eve/eve-cai-dat.log
-grep -E '^EVE_(WEB_BIND|WEB_PORT|ALLOWED_HOSTS|ALLOWED_ORIGINS)=' /opt/brain-eve/deploy/.env
+grep -E '^EVE_(WEB_BIND|WEB_PORT)=' /opt/brain-eve/deploy/.env
+! grep -qE '^(EVE_ALLOWED_HOSTS|EVE_ALLOWED_ORIGINS|EVE_COOKIE_SECURE)=' /opt/brain-eve/deploy/.env || fail "installer wrote hosts, origins or cookie setting"
+grep -qx 'EVE_WEB_BIND=0.0.0.0' /opt/brain-eve/deploy/.env || fail "--mang lan did not open the network"
 runuser -u tester -- git -C /opt/brain-eve describe --tags; runuser -u tester -- git -C /opt/brain-eve remote get-url origin
 ! grep -q "K7M2Q" /var/log/eve/eve-cai-dat.log || fail "setup code in the log"
 grep -qx 'EVE_WEB_PORT=8081' /opt/brain-eve/deploy/.env || fail "busy port 8080 not replaced"
@@ -64,8 +66,32 @@ cd /srv/work && echo x >> README.md && git commit -qam "next" && git tag -s eve-
 runuser -u tester -- env HOME=/home/tester git -C /opt/brain-eve fetch --no-tags --prune origin "+refs/heads/eve:refs/remotes/origin/eve" "refs/tags/eve-v*:refs/tags/eve-v*" && runuser -u tester -- git -C /opt/brain-eve tag -l 'eve-v0.0.1*'
 SUDO_USER=tester "${INST[@]}" --tu-dong 2>&1 | tail -4
 [ "$(runuser -u tester -- git -C /opt/brain-eve describe --tags)" = eve-v0.0.9 ] || fail "installer moved an installed Eve (updates go through the updater)"
+echo "== a machine installed before the installer: --chi-cap-nhat brings the updater up and touches nothing else"
+rm -f /etc/systemd/system/eve-updater-install.service
+echo "# old" >> /usr/local/lib/eve-updater/eve_updater.py
+sed -i '/^OnSuccess=/d' /etc/systemd/system/eve-updater-apply.service
+cp /opt/brain-eve/deploy/.env /tmp/env.before
+BUILDS=$(grep -c "docker compose build" /tmp/fake-calls.log || true)
+NEWINST=/srv/work/deploy/eve-cai-dat.sh
+bash "$NEWINST" --chi-cap-nhat --xem-truoc | tail -6
+[ ! -e /etc/systemd/system/eve-updater-install.service ] || fail "--xem-truoc wrote a unit"
+grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "--xem-truoc replaced the script"
+bash "$NEWINST" --chi-cap-nhat --tu-dong | tail -6
+[ -f /etc/systemd/system/eve-updater-install.service ] || fail "install unit not added"
+grep -q "^OnSuccess=eve-updater-install.service" /etc/systemd/system/eve-updater-apply.service || fail "apply unit has no OnSuccess"
+! grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "script not replaced"
+grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py.prev || fail "old script not kept as .prev"
+grep -q "^User=tester$" /etc/systemd/system/eve-updater-check.service || fail "owner not in User="
+grep -q -- "--repo /opt/brain-eve" /etc/systemd/system/eve-updater-install.service || fail "path not rendered"
+cmp /opt/brain-eve/deploy/.env /tmp/env.before || fail ".env changed"
+[ "$(grep -c "docker compose build" /tmp/fake-calls.log || true)" = "$BUILDS" ] || fail "upgrade built the images"
+[ "$(runuser -u tester -- git -C /opt/brain-eve describe --tags)" = eve-v0.0.9 ] || fail "upgrade moved the installed Eve"
+bash "$NEWINST" --chi-cap-nhat --xem-truoc | grep -q "không có gì để đổi" || fail "second run is not a no-op"
+mkdir -p /srv/elsewhere
+bash "$NEWINST" --chi-cap-nhat --thu-muc /srv/elsewhere >/tmp/neg.out 2>&1 && fail "upgrade accepted a folder without Eve"
+grep -q "Không thấy Eve" /tmp/neg.out || fail "no clear message for a folder without Eve"
 echo "== uninstall"
 bash /tmp/eve-cai-dat.sh --go --tu-dong | tail -3
-[ "$(grep -c "systemctl start eve-updater-check.service" /tmp/fake-calls.log)" = 2 ] || fail "check not started on each run"
+[ "$(grep -c "systemctl start eve-updater-check.service" /tmp/fake-calls.log)" = 3 ] || fail "check not started on each run"
 [ ! -e /etc/systemd/system/eve-compose.service ] || fail "uninstall left eve-compose.service"
 echo "ALL OK"

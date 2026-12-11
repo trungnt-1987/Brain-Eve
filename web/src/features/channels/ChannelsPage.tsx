@@ -382,7 +382,7 @@ function ChannelPanel({
       );
   }
 
-  // Zalo personal: Eve makes the sidecar's secret and path itself (v0.0.4), and the
+  // Zalo personal: Eve makes the sidecar's secret and path itself (v0.1.0), and the
   // sidecar posts on the private Docker network, so neither is shown (M12a, as ma_nguon-mau).
   const internal = ch.id === "zalo_personal";
   const guideBlock = Array.isArray(steps) ? (
@@ -441,7 +441,7 @@ function ChannelPanel({
     </div>
   );
   const where = ch.webhook_url;
-  // Zalo OA and Messenger connect with a sign-in button (v0.0.4); typing the tokens stays
+  // Zalo OA and Messenger connect with a sign-in button (v0.1.0); typing the tokens stays
   // possible, folded away.
   const oauth = OAUTH_CHANNELS.has(ch.id);
   const wrapManual = (fields: ReactNode) =>

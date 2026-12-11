@@ -32,6 +32,7 @@ from eve.chatbots.models import (
     ChatbotTag,
 )
 from eve.core.db import Base
+from eve.github.models import ChatRepo
 from eve.jobs.models import (
     CardLink,
     InboxItem,
@@ -68,6 +69,8 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.usage.models import UsageEvent
+from eve.work.models import WorkChange, WorkFolder
 
 metadata = Base.metadata
 
@@ -83,6 +86,7 @@ __all__ = [
     "CardLink",
     "ChannelState",
     "ChatMessage",
+    "ChatRepo",
     "Chatbot",
     "ChatbotAccount",
     "ChatbotAgentNote",
@@ -140,8 +144,11 @@ __all__ = [
     "TeamTurn",
     "ToolResultRecord",
     "ToolSetting",
+    "UsageEvent",
     "User",
     "WebhookEndpoint",
+    "WorkChange",
+    "WorkFolder",
     "WorkflowRun",
     "metadata",
 ]

@@ -76,6 +76,15 @@ export function latestContext(messages: readonly ChatMessage[]) {
   return [];
 }
 
+/** The guide files the newest answer was based on (the "Hướng dẫn đã dùng" panel). */
+export function latestHelp(messages: readonly ChatMessage[]) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m?.role === 'assistant') return m.meta?.help ?? [];
+  }
+  return [];
+}
+
 /** A note path for an answer saved from the chat: tro-chuyen/2026-11-26-140805-tieu-de.md */
 /** Plain ASCII words joined by "-": "Kế hoạch Đà Nẵng" -> "ke-hoach-da-nang". */
 export function slugify(text: string, max = 48): string {

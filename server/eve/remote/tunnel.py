@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Remote access from Settings (v0.0.4, as ma_nguon-mau's "Truy cập từ xa").
+"""Remote access from Settings (v0.1.0, as ma_nguon-mau's "Truy cập từ xa").
 
-Before v0.0.4 reaching Eve from outside meant creating a tunnel in Cloudflare, writing
+Before v0.1.0 reaching Eve from outside meant creating a tunnel in Cloudflare, writing
 ``deploy/cloudflared.env``, starting the ``tunnel`` profile and setting ``EVE_PUBLIC_URL``,
 ``EVE_ALLOWED_HOSTS`` and ``EVE_ALLOWED_ORIGINS`` by hand. Now the owner picks a mode in
 Cài đặt > Truy cập từ xa and Eve does the rest:
@@ -126,7 +126,7 @@ class RemoteAccess:
 
     @property
     def available(self) -> bool:
-        """Whether the tunnel container's folder is there (Docker install since v0.0.4)."""
+        """Whether the tunnel container's folder is there (Docker install since v0.1.0)."""
         return self._dir is not None and self._dir.is_dir()
 
     # -- files -------------------------------------------------------------------------------

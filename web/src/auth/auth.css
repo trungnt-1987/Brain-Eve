@@ -101,3 +101,14 @@
 .pin-del { display: grid; place-items: center; border-color: transparent; background: none; }
 .pin-del svg { width: 20px; height: 20px; }
 
+
+.auth-command {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}

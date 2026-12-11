@@ -38,6 +38,7 @@ from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.files.routes import router as files_router
+from eve.github.routes import router as github_router
 from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
@@ -55,6 +56,7 @@ from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
+from eve.usage.routes import router as usage_router
 from eve.voice.routes import router as voice_router
 
 logger = logging.getLogger("eve.app")
@@ -93,7 +95,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
         github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
         # The daily backup at the time chosen on the Backup screen, when switched on (A5).
         daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
-        # Remote access (v0.0.4): webhooks follow the tunnel's address when it changes.
+        # Remote access (v0.1.0): webhooks follow the tunnel's address when it changes.
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
         yield
         tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily, remote)
@@ -166,6 +168,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(chatbots_router)
     app.include_router(chatbot_inbox_router)
     app.include_router(teams_router)
+    app.include_router(usage_router)
+    app.include_router(github_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

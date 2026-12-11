@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Eve updater, install step (v0.0.4): after every successful run of eve-updater-apply.service
+# Eve updater, install step (v0.1.0): after every successful run of eve-updater-apply.service
 # (OnSuccess=), puts the updater of the release now running in place: the root-owned script in
 # /usr/local/lib/eve-updater and its units here, taken from the signed tag with `git show`
 # (never from the working tree). It only moves forward, skips any file changed by hand (logged),
 # test-runs the new script before replacing anything and keeps the old copies as *.prev.
-# Before v0.0.4 this was the manual step of docs/ops/trinh-cap-nhat.md section 7.6.
+# Before v0.1.0 this was the manual step of docs/ops/trinh-cap-nhat.md section 7.6.
 [Unit]
 Description=Eve updater: install the updater of the release just applied
 

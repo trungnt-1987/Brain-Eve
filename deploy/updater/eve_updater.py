@@ -136,6 +136,8 @@ HISTORY_SHOWN = 50
 #: Free room kept beside a backup or a restore, on top of the data's own size.
 SPACE_MARGIN = 256 * 1024 * 1024
 DATA_TARGET = "/var/lib/eve/data"
+#: The group Eve's container runs as (uid and gid 10001).
+WORK_GID = 10001
 KEYS_TARGET = "/var/lib/eve/keys"
 #: Images of the version before the last update (the 7-day rollback, without a build).
 ROLLBACK_TAG = "eve-rollback"
@@ -1854,6 +1856,30 @@ class Apply:
         watched = tuple(s for s in WATCHED if isinstance(services.get(s), dict))
         return Layout(images, sources, watched)
 
+    @staticmethod
+    def _ensure_work_folder(layout: Layout) -> None:
+        """The shared working folder of \"Ghim thư mục làm việc\" (v0.1.0) next to the data and
+        keys folders. Created here, owned like the updater's folders and writable by the group
+        Eve runs as, because Docker would otherwise create it for root and Eve could not write.
+        A failure only leaves the feature off; it never stops an update."""
+        data = layout.sources.get("data")
+        if data is None:
+            return
+        folder = data.parent / "work"
+        if folder.exists() or folder.is_symlink():
+            return
+        try:
+            folder.mkdir()
+            os.chmod(folder, 0o2770)  # nosemgrep  # owner and group (Eve) only, no access for others
+            try:
+                owner = (data.parent / "updater").stat().st_uid
+            except OSError:
+                owner = -1  # unchanged
+            os.chown(folder, owner, WORK_GID)
+            os.chmod(folder, 0o2770)  # a chown may clear the setgid bit  # nosemgrep
+        except OSError as exc:
+            logger.warning("cannot set up the working folder %s: %s", folder, exc)
+
     def _sources_now(self) -> dict[str, Path]:
         """The data and keys folders the compose file of the checkout names now."""
         try:
@@ -1993,6 +2019,7 @@ class Apply:
                 self._backup(run, layout)
             with run.step("start"):
                 run.touched = True
+                self._ensure_work_folder(layout)
                 self.compose.up()
             with run.step("health"):
                 error = self._health(layout, newest["version"])
@@ -2125,7 +2152,7 @@ class Apply:
 
 
 # ------------------------------------------------------------------------------ install-self
-# v0.0.4: before, a release that changed the updater needed the manual step of
+# v0.1.0: before, a release that changed the updater needed the manual step of
 # docs/ops/trinh-cap-nhat.md 7.6. Now eve-updater-install.service (OnSuccess= of the apply unit)
 # runs this after every successful update: the files come from the signed tag HEAD is on, via
 # `git show` as the checkout's owner, never from the working tree (ADR 0013, section 8).

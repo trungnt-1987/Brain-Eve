@@ -143,7 +143,7 @@
 @media (prefers-reduced-motion: reduce) { .za-spin { animation: none; } }
 .za-error { margin: 0; }
 
-/* ---- Quick connect of Zalo OA and Messenger (v0.0.4, like ma_nguon-mau) ----------------------- */
+/* ---- Quick connect of Zalo OA and Messenger (v0.1.0, like ma_nguon-mau) ----------------------- */
 .ch-oauth { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--brand-soft); }
 .ch-oauth h3 { margin: 0; font-size: 0.95rem; }
 .ch-oauth .conn-sub { margin: 0; }

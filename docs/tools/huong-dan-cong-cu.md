@@ -65,13 +65,13 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 | `EVE_PLUGINS_DIR` | `<data>/plugins` | Thư mục plugin |
 | `EVE_PLUGIN_TIMEOUT_SECONDS` | `30` | Thời gian tối đa một lần gọi plugin |
 | `EVE_PLUGIN_MEMORY_MB` | `512` | Giới hạn RAM tiến trình plugin |
-| `EVE_MCP_OAUTH_REDIRECT_URL` | (trống) | URL công khai của `/api/mcp/oauth/callback`. Để trống thì Eve tự lấy theo `EVE_PUBLIC_URL` (từ v0.0.4) |
+| `EVE_MCP_OAUTH_REDIRECT_URL` | (trống) | URL công khai của `/api/mcp/oauth/callback`. Để trống thì Eve tự lấy theo `EVE_PUBLIC_URL` (từ v0.1.0) |
 
 Đổi biến xong chạy lại container: `docker compose up -d eve-server`.
 
 ## 3. Tìm kiếm web
 
-Từ v0.0.4 tìm kiếm web **bật sẵn**, dùng DuckDuckGo, không cần khoá hay đăng ký (như bản mẫu).
+Từ v0.1.0 tìm kiếm web **bật sẵn**, dùng DuckDuckGo, không cần khoá hay đăng ký (như bản mẫu).
 Không cần làm gì thêm. Có khoá Brave hoặc SearXNG (hai cách dưới, tuỳ chọn) thì Eve dùng nguồn đó
 trước; nguồn nào lỗi thì tự chuyển sang nguồn kế, cuối cùng là DuckDuckGo. Muốn tắt hẳn: đặt `EVE_WEB_SEARCH_PROVIDER=none`.
 
@@ -108,7 +108,7 @@ stdio nằm ở `<data>/logs/mcp-<id>.log`.
 
 ### OAuth 2.1
 
-1. Eve cần địa chỉ công khai `EVE_PUBLIC_URL` (Cloudflare Tunnel); từ v0.0.4 Eve tự dùng
+1. Eve cần địa chỉ công khai `EVE_PUBLIC_URL` (Cloudflare Tunnel); từ v0.1.0 Eve tự dùng
    `<EVE_PUBLIC_URL>/api/mcp/oauth/callback`, không cần đặt gì thêm.
 2. Thêm máy chủ HTTP, đánh dấu **OAuth 2.1**, lưu.
 3. Bấm **Đăng nhập OAuth**: tab mới mở trang đăng nhập của nhà cung cấp. Đăng nhập trong 10 phút.

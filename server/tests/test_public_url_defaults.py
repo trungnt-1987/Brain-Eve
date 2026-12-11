@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""v0.0.4: no .env lines for push on Safari or OAuth MCP servers once EVE_PUBLIC_URL is set."""
+"""v0.1.0: no .env lines for push on Safari or OAuth MCP servers once EVE_PUBLIC_URL is set."""
 
 from __future__ import annotations
 

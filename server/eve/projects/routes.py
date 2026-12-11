@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import EveError
+from eve.projects import gdoc
 from eve.projects.extract import FILE_TYPES
 from eve.projects.service import (
     COLORS,
@@ -32,6 +33,7 @@ from eve.projects.service import (
     TOOL_MODES,
     TRASH_DAYS,
     DocumentView,
+    InvalidDocumentError,
     MemoryView,
     ProjectView,
 )
@@ -179,6 +181,12 @@ class DocumentOut(BaseModel):
     def of(cls, view: DocumentView) -> DocumentOut:
         """Build from a service view."""
         return cls(**asdict(view))
+
+
+class GoogleLink(BaseModel):
+    """A Google Docs or Sheets link pasted as a project document (B9)."""
+
+    url: str = Field(min_length=1, max_length=600)
 
 
 class NoteLink(BaseModel):
@@ -416,6 +424,40 @@ async def _store_upload(
     finally:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
+    return DocumentOut.of(view)
+
+
+@router.post("/{project_id}/documents/google", status_code=201)
+async def add_google_document(
+    project_id: str, body: GoogleLink, state: StateDep, info: SessionDep
+) -> DocumentOut:
+    """Add a Google Docs or Sheets document by its link (shared as \"Anyone with the link\").
+    Only the document id is used: Eve asks Google's export address itself."""
+    service = state.projects
+    try:
+        doc = gdoc.parse(body.url)
+    except gdoc.GoogleLinkError as exc:
+        raise InvalidDocumentError("link refused", reason=exc.reason) from exc
+    files = await asyncio.to_thread(service.upload_dir, info.user_id, project_id, doc.fallback_name)
+    if _UPLOADS.locked():
+        raise TooManyUploadsError("too many uploads at once; try again shortly")
+    async with _UPLOADS:
+        try:
+            name, data = await gdoc.download(doc, service.max_file_bytes)
+        except gdoc.GoogleLinkError as exc:
+            raise InvalidDocumentError("link refused", reason=exc.reason) from exc
+        fd, tmp = tempfile.mkstemp(dir=files, prefix=".upload-", suffix=".part")
+        path = Path(tmp)
+        try:
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            async with _PARSING:
+                view = await asyncio.to_thread(
+                    service.add_file, info.user_id, project_id, name, path, actor=info.username
+                )
+        finally:
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
     return DocumentOut.of(view)
 
 

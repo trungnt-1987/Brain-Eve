@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The updater installs its own new version after an update (v0.0.4, install-self)."""
+"""The updater installs its own new version after an update (v0.1.0, install-self)."""
 
 from __future__ import annotations
 

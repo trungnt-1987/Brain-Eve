@@ -66,7 +66,7 @@ và log `docker compose logs --tail=50 eve-server` (không chứa token).
 Cần: Zalo OA đã xác thực + ứng dụng trên **Zalo for Developers** liên kết với OA, và Eve có
 địa chỉ công khai HTTPS (Cloudflare Tunnel).
 
-Từ v0.0.4 kết nối bằng nút đăng nhập, không còn chép token từ API Explorer:
+Từ v0.1.0 kết nối bằng nút đăng nhập, không còn chép token từ API Explorer:
 
 1. Màn **Kênh nhắn tin > Zalo OA > Kết nối nhanh**: chép **Địa chỉ quay lại**
    (`<EVE_PUBLIC_URL>/api/channels/oauth-callback/zalo_oa`), dán vào ứng dụng Zalo > **Đăng nhập**
@@ -90,7 +90,7 @@ Nhập tay vẫn được (mục **Nhập tay (nâng cao)** hoặc `eve secret s
 Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger** và **Facebook Login**,
 và Eve có địa chỉ công khai HTTPS.
 
-Từ v0.0.4 kết nối bằng nút đăng nhập; Eve tự tạo verify token và tự đăng ký webhook:
+Từ v0.1.0 kết nối bằng nút đăng nhập; Eve tự tạo verify token và tự đăng ký webhook:
 
 1. Màn **Kênh nhắn tin > Messenger > Kết nối nhanh**: chép **Địa chỉ quay lại**
    (`<EVE_PUBLIC_URL>/api/channels/oauth-callback/messenger`), dán vào Meta App > **Facebook
@@ -137,7 +137,7 @@ trong 24 giờ sau tin cuối của chủ tài khoản, nên câu trả lời qu
 
 ## 5. Zalo cá nhân (EVE-051, việc của chủ sở hữu: EVE-070)
 
-Dùng API không chính thức, tắt cho tới khi chủ bật. Từ v0.0.4 không cần cài gì (giống bản mẫu):
+Dùng API không chính thức, tắt cho tới khi chủ bật. Từ v0.1.0 không cần cài gì (giống bản mẫu):
 bật kênh, đánh dấu "Tôi hiểu rủi ro", rồi đăng nhập bằng mã QR trên giao diện web với tài khoản
 Zalo phụ. Chi tiết: [zalo-ca-nhan.md](zalo-ca-nhan.md).
 

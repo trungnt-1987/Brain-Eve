@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
-from eve.core.config import Settings
+from eve.core.config import Environment, Settings
+from eve.security import web
 from eve.security.web import (
     ProxyHeaderGuardMiddleware,
     RateLimiter,
@@ -191,3 +192,78 @@ def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:
         "10.0.0.0/8",
         "172.31.250.0/28",
     ]
+
+
+# --- v0.1.0: derived Host and Origin
+@pytest.mark.parametrize(
+    "host",
+    [
+        "192.168.1.50:8080",
+        "10.0.0.5",
+        "[fe80::1]:8080",
+        "eve",
+        "nas-01:8080",
+        "eve.local",
+        "a.b.home.arpa",
+    ],
+)
+def test_derived_hosts_are_accepted(host: str) -> None:
+    assert web.derived_host_ok(host)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        "attacker.example",
+        "eve.example.com:8080",
+        "192.168.1.50:8080.evil.com",
+        "evil.com.local.attacker.example",
+        "-eve",
+        "eve-",
+        "ev_e",
+        "évé",
+        "eve..local",
+        ".local",
+    ],
+)
+def test_other_hosts_are_not_derived(host: str) -> None:
+    assert not web.derived_host_ok(host)
+
+
+def test_same_origin_follows_the_host_header() -> None:
+    assert web.same_origin("http://192.168.1.50:8080", "192.168.1.50:8080")
+    assert web.same_origin("https://eve.local", "eve.local")  # default 443 on both sides
+    assert web.same_origin("http://eve.local", "eve.local:80")
+    assert web.same_origin("http://[::1]:8080", "[::1]:8080")
+    assert not web.same_origin("https://eve.local", "eve.local:80")
+    assert not web.same_origin("http://192.168.1.50:8081", "192.168.1.50:8080")
+    assert not web.same_origin("http://evil.example", "192.168.1.50:8080")
+    assert not web.same_origin("null", "192.168.1.50:8080")
+    assert not web.same_origin("http://192.168.1.50:8080", "")
+
+
+def test_an_unlisted_ip_host_and_its_own_origin_work_outside_prod(client: TestClient) -> None:
+    host = "192.168.77.7:8080"
+    assert client.get("/api/health", headers={"Host": host}).status_code == 200
+    body = {"username": "x", "password": "y", "totp": "000000"}
+    same = client.post(
+        "/api/auth/login", json=body, headers={"Host": host, "Origin": f"http://{host}"}
+    )
+    assert same.status_code == 401  # got to the login check: Host and Origin were accepted
+    other = client.post(
+        "/api/auth/login", json=body, headers={"Host": host, "Origin": "http://192.168.77.8:8080"}
+    )
+    assert other.status_code == 403  # another page's Origin is still refused
+    evil = client.post(
+        "/api/auth/login", json=body, headers={"Host": host, "Origin": "https://evil.example"}
+    )
+    assert evil.status_code == 403
+
+
+def test_strict_hosts_turns_the_derivation_off(settings: Settings) -> None:
+    strict = settings.model_copy(update={"strict_hosts": True})
+    assert settings.auto_hosts
+    assert not strict.auto_hosts
+    prod = settings.model_copy(update={"env": Environment.PROD})
+    assert not prod.auto_hosts

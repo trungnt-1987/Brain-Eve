@@ -30,8 +30,6 @@ export interface SessionInfo {
   welcome?: boolean;
   /** The installer made the password: suggest changing it. */
   generated_password?: boolean;
-  /** Show the reminder to turn two-factor on. */
-  two_factor_reminder?: boolean;
 }
 
 /** Answer of the calls that hand out recovery codes, shown once. */
@@ -262,6 +260,15 @@ export async function login(username: string, password: string, totp = ''): Prom
   return info;
 }
 
+/** "Quên mật khẩu?": a recovery code of the two-factor sign-in sets a new password. */
+export async function recoverPassword(username: string, recoveryCode: string, newPassword: string): Promise<void> {
+  await request('POST', '/api/auth/password/recover', {
+    username,
+    recovery_code: recoveryCode,
+    new_password: newPassword,
+  });
+}
+
 function keep(info: SessionInfo): SessionInfo {
   setCsrfToken(info.csrf_token);
   return info;
@@ -289,11 +296,6 @@ export async function renewRecoveryCodes(password: string): Promise<RecoveryCode
   const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/recovery', { password });
   setCsrfToken(info.csrf_token);
   return info;
-}
-
-/** "Để sau" on the reminder to turn two-factor on. */
-export async function remindTwoFactorLater(): Promise<SessionInfo> {
-  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/later'));
 }
 
 /** The welcome screen was finished or skipped. */
@@ -511,6 +513,10 @@ export interface ChatMessage {
     local?: string;
     /** Changes a tool made for this answer, each with "Hoàn tác" (v0.0.3 B3). */
     receipts?: ChatReceipt[];
+    /** Guide files the answer was based on, from "Hướng dẫn sử dụng Eve" (v0.1.0). */
+    help?: { file: string; title: string; headings: string[] }[];
+    /** The last checklist of "Kế hoạch việc dài" in this answer (v0.1.0). */
+    plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
     /** The answer said it remembered or forgot something but nothing changed (v0.0.3 Đợt 5). */
     memory_claim?: boolean;
     /** Files attached to this question (v0.0.3 Wiki); pictures too (5D). */
@@ -519,6 +525,10 @@ export interface ChatMessage {
     images?: ChatAttachment[];
     /** A report of a goal the assistant works on (v0.0.3 Q4). */
     goal?: { id: number; revision: number; report: string };
+    /** This question was asked with "/plan": the answer only read and proposed (v0.1.0). */
+    chat_plan?: boolean;
+    /** One round of "/goal" (v0.1.0); "auto" is a round Eve started by itself. */
+    chat_goal?: { round: number; auto: boolean; state?: string; note?: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
     auto?: { kind: string };
     /** Words the owner added while the answer was running (ChatGPT through Codex, 5C). */

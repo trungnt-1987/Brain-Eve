@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Cài đặt > Truy cập từ xa (v0.0.4): the Cloudflare Tunnel turned on from the web."""
+"""Cài đặt > Truy cập từ xa (v0.1.0): the Cloudflare Tunnel turned on from the web."""
 
 from __future__ import annotations
 

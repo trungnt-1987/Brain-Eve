@@ -37,6 +37,9 @@ class FakeHttp:
         self.polls = 0
         self.calls: list[tuple[str, str, dict[str, Any] | None]] = []
         self.created = 0
+        #: What the token endpoint answers a refresh_token request (the push preflight).
+        self.refresh_reply: tuple[int, dict[str, Any]] = (200, {"access_token": "at-9"})
+        self.refreshes: list[dict[str, str]] = []
 
     def post(self, url: str, data: dict[str, str]) -> tuple[int, dict[str, Any]]:
         if url.endswith("/device/code") or url.endswith("/devicecode"):
@@ -48,6 +51,9 @@ class FakeHttp:
                 "expires_in": 600,
                 "interval": 0.01,
             }
+        if data["grant_type"] == "refresh_token":
+            self.refreshes.append(data)
+            return self.refresh_reply
         assert data["grant_type"] == cloud_mod.DEVICE_GRANT
         self.polls += 1
         if self.polls == 1:
@@ -222,7 +228,7 @@ def test_no_app_for_a_cloud_says_so(state: AppState) -> None:
     core = state.core
     svc = CloudBackup(core.settings, core.secrets, core.audit, http=FakeHttp())
     assert all(not t["available"] for t in svc.status([])["targets"])
-    with pytest.raises(CloudError, match="chưa có ứng dụng"):
+    with pytest.raises(CloudError, match="Chưa có ứng dụng"):
         connect(svc, "google")
 
 
@@ -587,3 +593,156 @@ def test_no_restore_while_a_backup_or_sync_runs(
     )
     assert answer.status_code == 409
     assert restore.pending(state.core.settings) is None
+
+
+# -------------------------------------------------------------------------- v0.1.0: fast errors
+def test_a_wrong_client_secret_is_told_at_once_and_rclone_does_not_run(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    svc, http, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.commands.clear()
+    http.refresh_reply = (401, {"error": "invalid_client"})
+    [result] = svc.push(tmp_path, keep_days=90, actor="t")
+    assert not result.ok
+    assert result.message.startswith("Client secret Google không đúng")
+    assert not [c for c in runner.commands if c[3] == "copy"]  # no minutes of rclone retries
+    google = svc.status([])["targets"][0]
+    assert google["client_bad"] is True
+    assert google["needs_login"] is False
+    assert http.refreshes[-1]["client_id"] == "gid.apps.googleusercontent.com"
+    # The secret is fixed: the next push runs and the flag clears.
+    http.refresh_reply = (200, {"access_token": "at-9"})
+    [again] = svc.push(tmp_path, keep_days=90, actor="t")
+    assert again.ok
+    assert svc.status([])["targets"][0]["client_bad"] is False
+
+
+def test_a_revoked_sign_in_is_found_before_rclone_runs(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    svc, http, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.commands.clear()
+    http.refresh_reply = (400, {"error": "invalid_grant"})
+    [result] = svc.push(tmp_path, keep_days=90, actor="t")
+    assert result.message == "cần đăng nhập lại"
+    assert not [c for c in runner.commands if c[3] == "copy"]
+    assert svc.status([])["targets"][0]["needs_login"] is True
+
+
+def test_a_wrong_client_secret_while_signing_in_is_named(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, http, _ = service
+    ready_key(svc)
+    original = http.post
+
+    def post(url: str, data: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        if data.get("grant_type") == cloud_mod.DEVICE_GRANT:
+            return 401, {"error": "invalid_client"}
+        return original(url, data)
+
+    http.post = post  # type: ignore[method-assign]
+    flow = connect(svc, "google")
+    assert flow.status == "error"
+    assert flow.message.startswith("Client secret Google không đúng")
+
+
+# ------------------------------------------------------------------------------- own Google app
+GID = "123-abc.apps.googleusercontent.com"
+
+
+def test_the_owner_enters_the_google_app_and_it_wins_over_env(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    assert svc.client_source("google") == "env"
+    svc.set_client("google", f" {GID} ", " GOCSPX-abc ", actor="t")
+    assert svc.client_id("google") == GID
+    assert svc.client_secret("google") == "GOCSPX-abc"
+    assert svc.client_source("google") == "ui"
+    google = next(t for t in svc.status([])["targets"] if t["provider"] == "google")
+    assert google["client_source"] == "ui"
+    assert google["client_id"] == GID
+    assert "GOCSPX-abc" not in json.dumps(svc.status([]))  # write-only
+    svc.clear_client("google", actor="t")
+    assert svc.client_source("google") == "env"
+    assert svc.client_secret("google") == "gsecret"
+
+
+def test_a_stored_client_id_never_pairs_with_the_env_secret(state: AppState) -> None:
+    core = state.core
+    svc = CloudBackup(core.settings, core.secrets, core.audit, http=FakeHttp())
+    assert svc.client_source("google") == ""
+    svc.set_client("google", GID, "s3cret", actor="t")
+    assert svc.client_secret("google") == "s3cret"
+    assert svc.status([])["targets"][0]["available"] is True
+
+
+@pytest.mark.parametrize(
+    ("client_id", "client_secret", "message"),
+    [
+        ("12345", "s", "phải kết thúc bằng"),
+        (GID, "", "không hợp lệ"),
+        (GID, "two words", "không hợp lệ"),
+        (GID, "x" * 201, "không hợp lệ"),
+    ],
+)
+def test_a_bad_google_app_is_refused(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+    client_id: str,
+    client_secret: str,
+    message: str,
+) -> None:
+    svc, _, _ = service
+    with pytest.raises(CloudError, match=message):
+        svc.set_client("google", client_id, client_secret, actor="t")
+    assert svc.client_source("google") == "env"
+
+
+def test_the_google_app_cannot_change_while_connected(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    ready_key(svc)
+    connect(svc, "google", "Eve")
+    with pytest.raises(CloudError, match="Ngắt kết nối"):
+        svc.set_client("google", GID, "s", actor="t")
+    with pytest.raises(CloudError, match="Ngắt kết nối"):
+        svc.clear_client("google", actor="t")
+    with pytest.raises(CloudError, match="Chỉ Google"):
+        svc.set_client("microsoft", GID, "s", actor="t")
+
+
+def test_client_routes_need_the_password_and_never_return_it(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    body = {"client_id": GID, "client_secret": "GOCSPX-zzz"}
+    assert client.put("/api/backup/cloud/google/client", json=body).json()["error"]["code"] == (
+        "secret_required"
+    )
+    wrong = client.put("/api/backup/cloud/google/client", json={**body, "secret": "nope-nope"})
+    assert wrong.json()["error"]["code"] == "wrong_secret"
+    ok = client.put("/api/backup/cloud/google/client", json={**body, "secret": PASSWORD})
+    assert ok.status_code == 200, ok.text
+    assert "GOCSPX-zzz" not in ok.text
+    google = next(t for t in ok.json()["targets"] if t["provider"] == "google")
+    assert google["available"] is True
+    assert google["client_source"] == "ui"
+    assert google["client_id"] == GID
+    assert (
+        client.put("/api/backup/cloud/nope/client", json={**body, "secret": PASSWORD}).status_code
+        == 404
+    )
+    gone = client.request("DELETE", "/api/backup/cloud/google/client", json={"secret": PASSWORD})
+    assert gone.status_code == 200
+    assert (
+        next(t for t in gone.json()["targets"] if t["provider"] == "google")["client_source"] == ""
+    )
+    audit = [e.action for e in state.audit.recent()]
+    assert "cloud.client_set" in audit
+    assert "cloud.client_cleared" in audit

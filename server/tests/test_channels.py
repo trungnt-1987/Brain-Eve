@@ -552,7 +552,7 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
         "whatsapp",
     ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
-    # On without setup since v0.0.4 (as in ma_nguon-mau); the owner still ticks the risk box.
+    # On without setup since v0.1.0 (as in ma_nguon-mau); the owner still ticks the risk box.
     assert views["zalo_personal"].available
     assert views["zalo_personal"].needs_risk_ack
     assert views["telegram"].webhook_url is None
@@ -675,7 +675,10 @@ def test_owner_round_trip(
     conversation = state.channels.conversation_of("telegram")
     assert conversation is not None
     offered = {t.name for t in fake.requests[0].tools}
-    assert offered == {t.name for t in state.tooling.hub.specs(Mode.READONLY)}
+    # A repository is read only in a chat that has one attached (v0.1.0).
+    assert offered == {
+        t.name for t in state.tooling.hub.specs(Mode.READONLY) if t.name != "eve_repo_read"
+    }
     # A retried delivery (same update_id) is answered only once.
     assert post_tg(client, telegram, tg_update(2, "Eve ơi")) == 200
     assert len(fake.requests) == 1

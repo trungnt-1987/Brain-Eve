@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Zero-setup link with Eve (v0.0.4): link.json written by eve-server, read by the sidecar.
+// Zero-setup link with Eve (v0.1.0): link.json written by eve-server, read by the sidecar.
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

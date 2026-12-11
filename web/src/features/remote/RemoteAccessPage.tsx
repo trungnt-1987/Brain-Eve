@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Cài đặt > Truy cập từ xa (v0.0.4, as ma_nguon-mau's "Remote access"): reach Eve from anywhere
+// Cài đặt > Truy cập từ xa (v0.1.0, as ma_nguon-mau's "Remote access"): reach Eve from anywhere
 // through a Cloudflare Tunnel, turned on here instead of editing files on the server. Quick mode
 // needs no account; own-domain mode takes the tunnel token Cloudflare shows. Turning it on asks
 // for the password or PIN; the token is never shown again.

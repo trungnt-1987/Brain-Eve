@@ -30,7 +30,7 @@ không phải tra số bản):
 curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh
 ```
 
-Cần đúng một bản cụ thể thì thay `eve` bằng tag, ví dụ `eve-v0.0.4`.
+Cần đúng một bản cụ thể thì thay `eve` bằng tag, ví dụ `eve-v0.1.0`.
 
 Kết quả cần có: tệp `eve-cai-dat.sh` trong thư mục hiện tại (`ls -l eve-cai-dat.sh`). Tệp đến qua
 https từ chính kho trên GitHub; mã Eve mà bộ cài lấy về thì được kiểm chữ ký trước khi cài (mục 3,
@@ -47,13 +47,16 @@ rồi chép lên máy (WinSCP hoặc `scp`).
    sudo bash eve-cai-dat.sh
    ```
 
-2. **Khoá ký:** từ v0.0.4 bộ cài có sẵn khoá công khai ký bản phát hành Eve (dấu vân tay
+2. **Khoá ký:** từ v0.1.0 bộ cài có sẵn khoá công khai ký bản phát hành Eve (dấu vân tay
    `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`, ghi cả trong `README.md`), kiểm nó ký hợp lệ
    tag rồi tự ghim, không hỏi. Chỉ khi khoá đó không ký tag nào (đã đổi khoá) bộ cài mới in dấu vân
    tay lấy từ chữ ký của tag để so, khớp thì gõ `co`. Mọi bản cập nhật sau chỉ được cài khi ký bằng
    khoá đã ghim.
-3. **Mở Eve thế nào:** `1` chỉ máy này (127.0.0.1, mặc định; dùng kèm Cloudflare Tunnel hoặc đường
-   hầm SSH) hoặc `2` mạng LAN.
+3. **Mở Eve thế nào:** `1` mạng LAN (mặc định, như bản Docker của mã nguồn mẫu: máy khác trong mạng
+   mở được `http://<IP máy>:cổng`; Eve luôn đòi đăng nhập, không có chế độ tắt) hoặc `2` chỉ máy này
+   (127.0.0.1, dùng kèm Cloudflare Tunnel hoặc đường hầm SSH). Bộ cài không còn ghi
+   `EVE_ALLOWED_HOSTS`, `EVE_ALLOWED_ORIGINS`, `EVE_COOKIE_SECURE`: đổi IP máy không phải sửa gì
+   (xem [Địa chỉ truy cập](../ops/dia-chi-truy-cap.md)). Máy đã có `.env` giữ nguyên cấu hình cũ.
 4. **Cổng:** mặc định 8080. Nếu 8080 đã có dịch vụ khác dùng, bộ cài báo tên dịch vụ đó và đề xuất
    cổng trống gần nhất; bấm Enter để dùng, hoặc gõ cổng khác.
 5. **Tài khoản chủ** (ADR 0020): bộ cài hỏi `1` cài để tự dùng (mặc định) hay `2` cài cho người
@@ -78,7 +81,7 @@ Bộ cài làm những gì: tạo tài khoản sở hữu mã (người gọi `s
 đặt mã ở `/opt/brain-eve`
 (không thừa kế ACL) và lấy bản phát hành đã ký mới nhất, tạo `.env`, thư mục dữ liệu đúng quyền,
 build, khoá chủ, CSDL, tự chạy khi khởi động (`eve-compose.service`), và trình cập nhật (kiểm tra mỗi
-ngày 03:00, nút "Cập nhật ngay"). Từ v0.0.4 bản build luôn kèm Claude Code (đăng nhập Claude bằng
+ngày 03:00, nút "Cập nhật ngay"). Từ v0.1.0 bản build luôn kèm Claude Code (đăng nhập Claude bằng
 tài khoản Pro/Max ở trang Models), giống bản mẫu; không cần bật gì thêm. Quyết định D4 cũ (không
 kèm, phải đặt `EVE_EXTRAS=claude-code`) đã bỏ ngày 10/12/2026.
 
@@ -96,6 +99,29 @@ bản mới trong lần kiểm tra lúc 03:00 (hoặc khi bấm **Kiểm tra l�
 3 phút và tự quay lại nếu lỗi ([trinh-cap-nhat.md](../ops/trinh-cap-nhat.md)).
 
 Chạy lại bộ cài trên máy đã cài không đổi phiên bản Eve; nó chỉ sửa những bước còn thiếu.
+
+### 4.1. Máy đã cài Eve từ trước (không qua bộ cài)
+
+Máy cài bằng tay (như VPS cài trước v0.0.3) có thể lên trình cập nhật bằng **một lệnh**, dùng chính
+bộ cài này, không build lại và không khởi động lại Eve:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh
+sudo bash eve-cai-dat.sh --chi-cap-nhat --xem-truoc   # chỉ liệt kê tệp sẽ đổi, chưa ghi gì
+sudo bash eve-cai-dat.sh --chi-cap-nhat               # làm thật
+```
+
+Bộ cài tự tìm thư mục Eve từ unit trình cập nhật đang có (hoặc `eve-compose.service`), tự lấy tài
+khoản sở hữu mã từ chính kho, rồi lấy tag đã ký mới nhất, kiểm chữ ký bằng khoá đã ghim (chưa ghim
+thì ghim như mục 3, bước 2), thử chạy trình cập nhật mới (`selftest`) và chỉ khi đạt mới thay:
+script trong `/usr/local/lib/eve-updater` và sáu unit systemd của trình cập nhật, tính theo đường
+dẫn và tài khoản của máy (`--repo`, `User=`). Tệp nào đổi thì bản cũ giữ cạnh nó với đuôi `.prev`.
+Đường dẫn khác `/opt/brain-eve`: thêm `--thu-muc /đường/dẫn`.
+
+Không đụng: `.env`, dữ liệu và khoá, quyền thư mục dữ liệu, container, bản Eve đang chạy. Từ lần
+sau trình cập nhật tự cập nhật chính nó sau mỗi lần **Cập nhật ngay**. Chạy lại lệnh khi đã đúng bản
+thì không đổi gì. Nếu máy có sửa tay `ReadWritePaths=` hoặc đường dẫn trong unit, đọc kết quả của
+`--xem-truoc` trước và sửa lại sau khi chạy (bản cũ ở `*.prev`).
 
 ## 5. Gỡ
 

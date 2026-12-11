@@ -13,6 +13,7 @@ import {
   Archive,
   Bell,
   Brain,
+  ChartColumn,
   ChevronLeft,
   CircleArrowUp,
   Cpu,
@@ -36,6 +37,7 @@ import { ModelsPage } from '../models/ModelsPage';
 import { RemoteAccessPage } from '../remote/RemoteAccessPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
+import { UsagePage } from '../usage/UsagePage';
 import { NotifySettings } from '../notify/NotifySettings';
 import { ImagesSection } from '../images/ImagesSection';
 import { VoiceSection } from '../voice/VoiceSection';
@@ -46,7 +48,7 @@ import './i18n';
 import './settings.css';
 
 export type SectionId = 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
-export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'remote' | 'update';
+export type SystemId = 'brains' | 'models' | 'usage' | 'backup' | 'tools' | 'remote' | 'update';
 
 interface Section {
   id: SectionId;
@@ -75,9 +77,11 @@ export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
+  // Mức dùng (v0.1.0, F12): tokens by period, Model, assistant and chat.
+  { id: 'usage', icon: ChartColumn },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
-  // Truy cập từ xa (v0.0.4, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
+  // Truy cập từ xa (v0.1.0, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
   { id: 'remote', icon: Globe, ownerOnly: true },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
   { id: 'update', icon: CircleArrowUp, ownerOnly: true },
@@ -208,6 +212,7 @@ function SystemSection({ id }: { id: SystemId }) {
       </div>
       {id === 'brains' && <BrainsPage />}
       {id === 'models' && <ModelsPage />}
+      {id === 'usage' && <UsagePage />}
       {id === 'backup' && <BackupPage />}
       {id === 'tools' && <ToolsPage />}
       {id === 'remote' && <RemoteAccessPage />}

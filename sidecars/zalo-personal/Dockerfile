@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Eve sidecar for a Zalo personal account (EVE-051). Always in the stack since v0.0.4; it
+# Eve sidecar for a Zalo personal account (EVE-051). Always in the stack since v0.1.0; it
 # idles until the owner switches Zalo cá nhân on in Eve (src/link.js).
 
 FROM node:26-alpine

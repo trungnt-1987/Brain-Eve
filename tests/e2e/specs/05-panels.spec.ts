@@ -106,7 +106,7 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await page.getByRole('tab', { name: 'Messenger' }).click();
   await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Messenger' })).toBeVisible();
   await page.getByRole('tab', { name: 'Zalo cá nhân' }).click();
-  // Zalo personal is always deployed since v0.0.4 (the sidecar is always there, as in ma_nguon-mau):
+  // Zalo personal is always deployed since v0.1.0 (the sidecar is always there, as in ma_nguon-mau):
   // the tab shows the owner field instead of "not deployed".
   await expect(page.getByRole('tabpanel').getByText('Owner account')).toBeVisible();
   await expect(page.getByRole('tabpanel').getByText('not deployed', { exact: true })).toHaveCount(0);

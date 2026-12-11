@@ -82,6 +82,7 @@ import {
   listJobs,
   listMessages,
   listReactions,
+  reactToMessage,
   listTeams,
   makeUploadFolder,
   type Mandate,
@@ -116,6 +117,7 @@ import {
 import './i18n';
 import './teams.css';
 import { TeamTrialsPanel } from '../improvement/TeamTrialsPanel';
+import { ExportTeam, ImportTeam } from './TeamShare';
 
 type Tab = 'chat' | 'jobs' | 'approvals' | 'docs' | 'judge' | 'goal' | 'trial';
 /** Files sent with one message (like ma_nguon-mau's MAX_PER_SEND). */
@@ -213,6 +215,13 @@ export function TeamsPage() {
           <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" /> {t('teams.add')}
           </button>
+          <ImportTeam
+            onError={(text) => setFailed(text)}
+            onImported={(team) => {
+              void load();
+              open(team.id);
+            }}
+          />
         </div>
         {failed ? <p className="error">{failed}</p> : null}
         {list && teams.length === 0 ? (
@@ -341,6 +350,7 @@ function TeamPane({
             ))}
           </p>
         </div>
+        <ExportTeam teamId={team.id} withDecisions />
         <button type="button" className="secondary sk-btn" onClick={() => setSettings(true)}>
           <Settings2 aria-hidden="true" /> {t('teams.settings')}
         </button>
@@ -441,6 +451,18 @@ function ChatPane({
   const last = useRef(0);
   const archived = team.status === 'archived';
 
+  /** The owner's emoji of one message, from the answer of the server (no wait for the poll). */
+  const setOwnerReactions = useCallback((messageId: number, rows: Reaction[]) => {
+    setReactions((old) => {
+      const next = new Map(old);
+      const others = (next.get(messageId) ?? []).filter((r) => r.reactor !== 'owner');
+      const merged = [...others, ...rows.filter((r) => r.reactor === 'owner')];
+      if (merged.length) next.set(messageId, merged);
+      else next.delete(messageId);
+      return next;
+    });
+  }, []);
+
   const poll = useCallback(async () => {
     try {
       const page = await listMessages(team.id, last.current);
@@ -454,18 +476,10 @@ function ChatPane({
       }
       setPending(page.pending);
       const placed = await listReactions(team.id, lastReaction.current);
-      const newestReaction = placed.at(-1);
-      if (newestReaction) {
-        lastReaction.current = Math.max(lastReaction.current, ...placed.map((r) => r.id));
-        setReactions((old) => {
-          const next = new Map(old);
-          for (const r of placed) {
-            const row = next.get(r.message_id) ?? [];
-            if (!row.some((x) => x.id === r.id)) next.set(r.message_id, [...row, r]);
-          }
-          return next;
-        });
-      }
+      if (placed.length) lastReaction.current = Math.max(lastReaction.current, ...placed.map((r) => r.id));
+      // The owner's own emoji come back whole each time, so one that was changed or taken away
+      // (on another device too) is followed; the assistants' are only added.
+      setReactions((old) => mergeReactions(old, placed));
     } catch (err) {
       setError(message(err));
     }
@@ -582,6 +596,7 @@ function ChatPane({
             teamId={team.id}
             msg={msg}
             reactions={reactions.get(msg.id)}
+            onReacted={(rows) => setOwnerReactions(msg.id, rows)}
             onProposal={proposal}
             onOpportunity={opportunity}
             onPin={pin}
@@ -730,6 +745,7 @@ function MessageRow({
   teamId,
   msg,
   reactions,
+  onReacted,
   onProposal,
   onOpportunity,
   onPin,
@@ -739,6 +755,7 @@ function MessageRow({
   teamId: string;
   msg: TeamMessage;
   reactions?: Reaction[];
+  onReacted: (rows: Reaction[]) => void;
   onProposal: (msg: TeamMessage, accept: boolean) => void;
   onOpportunity: (msg: TeamMessage, accept: boolean) => void;
   onPin: (msg: TeamMessage) => void;
@@ -833,6 +850,9 @@ function MessageRow({
         <OpportunityBox card={msg.meta.opportunity} archived={archived} onDecide={(accept) => onOpportunity(msg, accept)} />
       ) : null}
       {reactions?.length ? <ReactionRow reactions={reactions} /> : null}
+      {!mine && !system && msg.author.startsWith('agent:') && !archived ? (
+        <OwnerReact teamId={teamId} messageId={msg.id} current={reactions?.find((r) => r.reactor === 'owner')} onReacted={onReacted} />
+      ) : null}
       {msg.meta.judge_hint ? (
         <button type="button" className="link tm-note" onClick={() => onHint(msg.meta.judge_hint?.agent ?? '')}>
           {t('teams.hintLink', { name: msg.meta.judge_hint.name })}
@@ -850,10 +870,86 @@ function MessageRow({
   );
 }
 
+/** Put the owner's emoji on an assistant's message: one button, the six open beside it (v0.1.0, F5). */
+function OwnerReact({
+  teamId,
+  messageId,
+  current,
+  onReacted,
+}: {
+  teamId: string;
+  messageId: number;
+  current?: Reaction;
+  onReacted: (rows: Reaction[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function pick(value: string | null) {
+    setOpen(false);
+    setFailed(false);
+    try {
+      onReacted(await reactToMessage(teamId, messageId, value));
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <div className="tm-react">
+      <button
+        type="button"
+        className="tm-react-btn"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-pressed={current ? true : undefined}
+        title={current ? t('teams.react.remove', { emoji: current.emoji }) : t('teams.react.add')}
+        aria-label={current ? t('teams.react.remove', { emoji: current.emoji }) : t('teams.react.add')}
+        onClick={() => (current ? void pick(null) : setOpen((v) => !v))}
+      >
+        <span aria-hidden="true">{current ? current.emoji : '☺'}</span>
+      </button>
+      {open ? (
+        <div role="group" aria-label={t('teams.react.pick')} className="tm-react-pick">
+          {REACTION_CHOICES.map(([value, emoji]) => (
+            <button key={value} type="button" title={t(`teams.react.${value}`)} aria-label={t(`teams.react.${value}`)} onClick={() => void pick(value)}>
+              <span aria-hidden="true">{emoji}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {failed ? <span role="alert" className="err tm-note">{t('teams.react.failed')}</span> : null}
+    </div>
+  );
+}
+
+const REACTION_CHOICES: [string, string][] = [
+  ['like', '👍'],
+  ['love', '❤️'],
+  ['haha', '😂'],
+  ['wow', '😮'],
+  ['sad', '😢'],
+  ['angry', '😡'],
+];
+
+/** Fold what the server sent into what is shown: the owner's emoji are replaced, the others added. */
+function mergeReactions(old: Map<number, Reaction[]>, placed: Reaction[]): Map<number, Reaction[]> {
+  const next = new Map<number, Reaction[]>();
+  for (const [id, rows] of old) {
+    const kept = rows.filter((r) => r.reactor !== 'owner');
+    if (kept.length) next.set(id, kept);
+  }
+  for (const r of placed) {
+    const row = next.get(r.message_id) ?? [];
+    if (!row.some((x) => x.id === r.id)) next.set(r.message_id, [...row, r]);
+  }
+  return next;
+}
+
 /** The assistants' emoji under a message, one chip per emoji with who placed it. */
 function ReactionRow({ reactions }: { reactions: Reaction[] }) {
+  const { t } = useTranslation();
   const groups = new Map<string, string[]>();
-  for (const r of reactions) groups.set(r.emoji, [...(groups.get(r.emoji) ?? []), r.name]);
+  for (const r of reactions) groups.set(r.emoji, [...(groups.get(r.emoji) ?? []), r.reactor === 'owner' ? t('teams.react.you') : r.name]);
   return (
     <ul className="tm-reactions">
       {[...groups.entries()].map(([emoji, names]) => (

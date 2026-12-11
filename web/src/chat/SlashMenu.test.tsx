@@ -68,6 +68,7 @@ describe('the "/" menu in the chat box', () => {
       'GET /api/agents': () =>
         jsonResponse(200, { agents: [], tags: [], core: { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false } }),
       'GET /api/workflows': () => jsonResponse(200, []),
+      'GET /api/chat/conversations/c1/messages': () => jsonResponse(200, []),
       'GET /api/chat/usage': () =>
         jsonResponse(200, {
           today: { input: 1200, output: 300, turns: 2, estimated: false },
@@ -162,5 +163,77 @@ describe('the "/" menu in the chat box', () => {
     await user.type(box, 'del claude-haiku-5-5{Enter}');
     expect(await screen.findByText('Đã chọn Anthropic API · claude-haiku-5-5 cho câu hỏi tiếp theo.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Model: Haiku/ })).toBeInTheDocument();
+  });
+
+  const sends = (ws: FakeWebSocket) =>
+    ws.sent.filter((f) => (f as { type: string }).type === 'send') as Record<string, unknown>[];
+  const start = { type: 'start', conversation_id: 'c1', title: 't', user_message_id: 1, provider: 'anthropic', model: null };
+  const done = (goal?: unknown) => ({
+    type: 'done',
+    conversation_id: 'c1',
+    message_id: 2,
+    status: 'complete',
+    stop_reason: 'end_turn',
+    model: 'm',
+    usage: { input_tokens: 1, output_tokens: 1, estimated: false },
+    goal,
+  });
+
+  it('sends /plan as a read-only turn and only types "/plan " from the menu', async () => {
+    const ws = await open();
+    const user = userEvent.setup();
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
+    expect(leadingCommand('/plan dọn kho')).toEqual({ name: 'plan', rest: 'dọn kho' });
+    await user.type(box, '/pl');
+    await user.keyboard('{Enter}');
+    expect(box).toHaveValue('/plan ');
+    expect(sends(ws)).toHaveLength(0);
+    await user.type(box, 'dọn kho cuối tháng{Enter}');
+    expect(sends(ws)).toHaveLength(1);
+    expect(sends(ws)[0]).toMatchObject({ text: 'dọn kho cuối tháng', plan: true });
+    expect(sends(ws)[0]?.goal).toBeUndefined();
+  });
+
+  it('works toward a /goal round by round and stops when the server says so', async () => {
+    const ws = await open();
+    const user = userEvent.setup();
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
+    await user.type(box, '/goal đối soát đơn{Enter}');
+    expect(sends(ws)[0]).toMatchObject({ text: 'đối soát đơn', goal: { text: 'đối soát đơn', round: 1 } });
+    expect(screen.getByText(/Mục tiêu \(vòng 1\/5\): đối soát đơn/)).toBeInTheDocument();
+
+    act(() => {
+      ws.emit(start);
+      ws.emit(done({ round: 1, state: 'continue', note: 'còn đơn 7', next: true }));
+    });
+    await waitFor(() => expect(sends(ws)).toHaveLength(2));
+    expect(sends(ws)[1]).toMatchObject({
+      goal: { text: 'đối soát đơn', round: 2 },
+      conversation_id: 'c1',
+    });
+    expect(String(sends(ws)[1]?.text)).toContain('còn đơn 7');
+
+    // the server ends it: no third round, the reason is said
+    act(() => ws.emit(done({ round: 2, state: 'continue', note: 'còn đơn 7', next: false, reason: 'no_progress' })));
+    expect(await screen.findByText(/Hai vòng liền còn thiếu y hệt nhau/)).toBeInTheDocument();
+    expect(sends(ws)).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Tắt mục tiêu' })).not.toBeInTheDocument();
+  });
+
+  it('turns a goal off with its button and with /goal clear', async () => {
+    const ws = await open();
+    const user = userEvent.setup();
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
+    await user.type(box, '/goal xong việc{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Tắt mục tiêu' }));
+    expect(screen.queryByRole('button', { name: 'Tắt mục tiêu' })).not.toBeInTheDocument();
+    act(() => {
+      ws.emit(start);
+      ws.emit(done({ round: 1, state: 'continue', note: 'x', next: true }));
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sends(ws)).toHaveLength(1);
+    await user.type(box, '/goal clear{Enter}');
+    expect(await screen.findByText('Đã tắt mục tiêu.')).toBeInTheDocument();
   });
 });

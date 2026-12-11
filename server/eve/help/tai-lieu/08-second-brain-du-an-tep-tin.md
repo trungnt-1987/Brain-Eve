@@ -1,0 +1,51 @@
+# 08. Second Brain, Bộ não, Dự án và Tệp tin
+
+Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.0. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
+
+## Second Brain
+
+### Second Brain là gì và dữ liệu nằm ở đâu?
+Từ khoá: Second Brain là gì, ghi chú Markdown, Obsidian, git, kho ghi chú, dữ liệu ở đâu.
+Second Brain là kho ghi chú Markdown của bộ não đang mở, tương thích Obsidian và được quản lý bằng git: mọi lần sửa đều có lịch sử và khôi phục được. Eve đọc ghi chú làm ngữ cảnh khi trả lời và ghi những gì tự học được vào đây. Dữ liệu nằm trên máy của chính người dùng (trong volume dữ liệu của Eve), không gửi lên đám mây của Eve vì không có đám mây của Eve.
+
+### Tạo, soạn và liên kết ghi chú thế nào?
+Từ khoá: tạo ghi chú, Ghi chú mới, Nhật ký hôm nay, liên kết wiki, [[ ]], tự lưu, Ctrl S.
+Bấm Ghi chú mới > đặt tên, thư mục > Tạo; hoặc Nhật ký hôm nay. Chọn ghi chú > Soạn: Eve tự lưu ("Đang chờ lưu…", "Đã lưu"); Ctrl+S lưu ngay, Ctrl+B đậm, Ctrl+I nghiêng, Ctrl+K liên kết. Gõ [[Tên ghi chú]] để liên kết; liên kết tới ghi chú chưa có thì bấm để tạo. Khi hai nơi cùng sửa (Eve, máy khác hoặc Obsidian), Eve báo "Ghi chú vừa được sửa ở nơi khác" và cho chọn Dùng bản mới trên máy chủ hoặc Giữ bản bạn đang gõ.
+
+### Lấy lại bản cũ hoặc ghi chú đã xoá bằng cách nào?
+Từ khoá: Lịch sử ghi chú, Khôi phục bản này, xoá nhầm ghi chú, git history, quay lại bản cũ ghi chú.
+Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này (lưu thành một lần sửa mới, không mất bản hiện tại). Ghi chú đã xoá vẫn khôi phục được từ lịch sử git. Nên tránh ghi mật khẩu hoặc khoá API vào ghi chú vì Eve đọc ghi chú làm ngữ cảnh và gửi cho Model.
+
+### Đồ thị của Second Brain xem thế nào?
+Từ khoá: Đồ thị, graph, Quả cầu 3D, Phẳng 2D, nhãn thư mục, Dự án trên đồ thị, tắt đồ thị, đồng hồ.
+Cách xem Đồ thị có hai kiểu: Quả cầu 3D hoặc Phẳng 2D, kèm Phóng to, Thu nhỏ, Vừa khung; hoặc chuyển sang Danh sách. Có thể lọc theo nhóm (Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác). Góc trái hiện tối đa 8 thư mục lớn nhất và nhãn màu cho từng dự án đang hoạt động; bấm nhãn để rọi sáng cụm tương ứng. Nút con mắt ẩn hiện nhãn; nút đồng hồ chiếu lại quá trình bộ não lớn lên. Máy yếu có thể tắt tại Cài đặt chung > Hiển thị > Đồ thị bộ não > Tắt đồ thị.
+
+### Việc cần làm (Task) và truy vấn kiểu Dataview trong ghi chú?
+Từ khoá: Task, việc cần làm, Dataview, tasks, TASK LIST TABLE, Bullet Journal, Dashboard, Task Inbox.
+Viết việc như Obsidian: - [ ] Gọi khách 📅 2026-12-10 ⏫. Ở chế độ Xem, bấm ô vuông để đánh dấu xong, Eve lưu vào đúng ghi chú. Khối tasks hoặc dataview (TASK, LIST, TABLE, với FROM, WHERE, SORT, LIMIT) hiện danh sách việc từ nhiều ghi chú. Mỗi bộ não có sẵn bộ sổ Bullet Journal: 00 - Dashboard, 01 - Daily Log, 02 - Weekly Log, 03 - Monthly Log, 04 - Future Log. Khối dataviewjs (chạy JavaScript) không được hỗ trợ.
+
+## Bộ não (nhiều Brain)
+
+### Bộ não (Brain) là gì, khi nào nên tạo thêm?
+Từ khoá: Bộ não, Brain, nhiều bộ não, tạo bộ não, tách dữ liệu, Tạm dừng, Đặt mặc định, Xuất, mã hoá.
+Mỗi bộ não là một không gian tách biệt: ghi chú, trò chuyện, dự án, nhiệm vụ, kênh và khoá riêng. Hữu ích khi muốn tách việc cá nhân với công việc, hoặc dùng cho các mục đích khác nhau. Đổi bộ não ở nút bộ não trên thanh trên cùng; Cài đặt > Hệ thống > Bộ não cho tạo, đổi tên, sắp xếp, Đặt mặc định, Tạm dừng/Chạy lại, Xuất, nhập và Xoá (vào Thùng rác 30 ngày). Đây vẫn là một chủ sở hữu duy nhất trên một máy, không phải đa người dùng.
+
+### Xuất bộ não để mang sang nơi khác thế nào?
+Từ khoá: xuất bộ não, .eve-brain, .zip, mật khẩu tệp, nhập bộ não, chuyển bộ não.
+Cài đặt > Hệ thống > Bộ não > Xuất, hai kiểu: Chỉ tri thức (.zip) hoặc Toàn bộ (.eve-brain, mã hoá). Kiểu Toàn bộ chứa khoá của bộ não (đã mã hoá bằng mật khẩu tệp), cần mật khẩu tệp và mã xác thực; tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp nơi an toàn, không gửi qua chat hoặc email. Chuyển cả hệ thống sang máy mới thì dùng Khôi phục từ bản sao lưu (tệp 16).
+
+## Dự án
+
+### Dự án trong Eve dùng để làm gì?
+Từ khoá: Dự án, Project, Hướng dẫn dự án, Tài liệu dự án, Ghi nhớ, nguồn trích dẫn, Dự án mới.
+Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Nguồn:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng.
+
+### Tạo dự án và nạp tài liệu thế nào?
+Từ khoá: tạo dự án, tải tài liệu lên dự án, Hướng dẫn, Ghi nhớ, Thêm ghi chú từ Second Brain, Lưu trữ, Thùng rác dự án.
+Dự án mới > đặt tên, biểu tượng, màu > Tạo dự án. Thẻ Hướng dẫn: viết lời dặn Eve luôn đọc (ví dụ "trả lời theo chuẩn ISO 27001, dùng bảng") > Lưu hướng dẫn. Thẻ Tài liệu: kéo thả hoặc Tải tệp lên (PDF, Word .docx, Excel .xlsx, TXT, MD, CSV) hoặc Thêm ghi chú từ Second Brain, hoặc dán link Google Docs hay Google Sheets (chia sẻ "Bất kỳ ai có đường liên kết" ở quyền xem; Eve tải một bản sao qua địa chỉ xuất của Google, không cần nối tài khoản Google; link riêng tư thì Eve báo cần mở chia sẻ). Thẻ Ghi nhớ: điều Eve nhớ riêng cho dự án, Eve tự ghi khi được dặn "hãy nhớ…". Dự án xoá vào Thùng rác 30 ngày rồi mới xoá hẳn cùng tài liệu; có thể Ghim và Lưu trữ.
+
+## Tệp tin
+
+### Trang Tệp tin dùng để làm gì và có an toàn không?
+Từ khoá: Tệp tin, quản lý tệp, tải lên, tải về, Zip, đổi tên, xoá tệp, Hoàn tác tệp, giới hạn 100 MB.
+Trang Tệp tin (dưới Second Brain) xem và quản lý mọi tệp trong bộ não đang mở: ảnh, PDF, tệp chữ, tệp đính kèm dự án. Chỉ chủ sở hữu dùng được và không đi ra ngoài thư mục bộ não được. Có tìm theo Tên hoặc Nội dung, + Thư mục, + Tệp, Tải lên (tối đa 100 MB mỗi tệp mặc định), Tải thư mục (zip), đổi tên, xoá. Mỗi thay đổi là một lần ghi git nên Hoàn tác được ngay sau khi xoá; riêng tệp đính kèm dự án không vào git, xoá là mất và Eve hỏi xác nhận trước. Tệp ẩn như .git không hiện ra.

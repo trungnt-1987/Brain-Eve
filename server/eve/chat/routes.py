@@ -13,7 +13,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
   (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
-  chat of the Cộng sự page (v0.0.3 A1);
+  chat of the Cộng sự page (v0.0.3 A1); ``"plan"?: true`` makes the turn read-only and asks for a
+  plan (``/plan``); ``"goal"?: {"text", "round"}`` is one round of ``/goal`` and the ``done``
+  event then carries ``goal`` (state, note, next, reason) (v0.1.0, B4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -39,14 +41,17 @@ from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from eve.auth.routes import SessionDep, StateDep, cookie_name
+from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
+from eve.chat import suggest as suggest_mod
 from eve.chat.attachments import AttachmentError
+from eve.chat.modes import parse_goal
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
+from eve.security.web import RateLimiter
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -328,6 +333,132 @@ async def compact_conversation(
     return result
 
 
+#: "Gợi ý câu tiếp theo" is a Model call the owner did not type: a few a minute at most.
+SUGGEST_LIMIT = RateLimiter(limit=10)
+
+
+class SuggestIn(BaseModel):
+    conversation_id: str = Field(min_length=1, max_length=64)
+    #: The last message the browser shows; an answer for an older one is dropped.
+    last_message_id: int | None = Field(default=None, ge=1)
+
+
+@router.get("/api/chat/suggest")
+def suggest_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """Whether a light Model is picked (suggestions never use the main Model)."""
+    return {"available": suggest_mod.available(state.chat)}
+
+
+@router.post("/api/chat/suggest")
+async def suggest_next(body: SuggestIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """A guess of the owner's next message, read from the stored chat (never from the browser)."""
+    wait = SUGGEST_LIMIT.hit(f"suggest:{info.user_id}")
+    if wait:
+        raise RateLimitedError("too many suggestions", retry_after=wait)
+    return await suggest_mod.suggest_next(
+        state.chat, info.user_id, body.conversation_id, body.last_message_id
+    )
+
+
+class PlanSwitchIn(BaseModel):
+    enabled: bool
+
+
+def _plan_enabled(state: AppState) -> bool:
+    hub = state.chat.hub
+    return hub is not None and any(on for tool, _, on in hub.catalog() if tool.name == "eve_plan")
+
+
+@router.get("/api/chat/plan")
+def plan_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Kế hoạch việc dài": whether the Model may keep a checklist (the tool eve_plan)."""
+    return {"enabled": _plan_enabled(state)}
+
+
+@router.put("/api/chat/plan")
+def plan_switch(body: PlanSwitchIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    if state.chat.hub is None:
+        raise NotFoundError("tools are not available")
+    state.chat.hub.configure("eve_plan", enabled=body.enabled, actor=info.username)
+    return {"enabled": _plan_enabled(state)}
+
+
+class WorkFolderIn(BaseModel):
+    """A folder to pin: the root's position and the path inside it."""
+
+    root: int = Field(default=0, ge=0, le=50)
+    path: str = Field(default="", max_length=400)
+
+
+def _work(state: AppState) -> Any:
+    work = state.chat.work
+    if work is None:
+        raise NotFoundError("working folders are not available")
+    return work
+
+
+@router.get("/api/chat/work-folders")
+def work_folders(
+    state: StateDep,
+    info: SessionDep,
+    root: Annotated[int, Query(ge=0, le=50)] = 0,
+    path: Annotated[str, Query(max_length=400)] = "",
+) -> dict[str, Any]:
+    """Subfolders of an allowed folder, for "Ghim thư mục làm việc" (no files, no hidden)."""
+    return dict(_work(state).browse(root, path))
+
+
+class NewFolderIn(WorkFolderIn):
+    name: str = Field(min_length=1, max_length=80)
+
+
+@router.post("/api/chat/work-folders", status_code=201)
+def make_work_folder(body: NewFolderIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """A new empty folder inside an allowed folder ("Tạo thư mục mới" in the picker)."""
+    made = _work(state).make_folder(body.root, body.path, body.name, actor=info.username)
+    return {"path": made}
+
+
+@router.get("/api/chat/conversations/{conversation_id}/work-folder")
+def get_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    state.chat.get(info.user_id, conversation_id)
+    return {"folder": _work(state).info(conversation_id), "enabled": _work(state).enabled()}
+
+
+@router.put("/api/chat/conversations/{conversation_id}/work-folder")
+def pin_work_folder(
+    conversation_id: str, body: WorkFolderIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    state.chat.get(info.user_id, conversation_id)
+    folder = _work(state).pin(conversation_id, body.root, body.path, actor=info.username)
+    return {"folder": folder, "enabled": True}
+
+
+@router.delete("/api/chat/conversations/{conversation_id}/work-folder", status_code=204)
+def unpin_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -> None:
+    state.chat.get(info.user_id, conversation_id)
+    _work(state).unpin(conversation_id, actor=info.username)
+
+
+@router.get("/api/chat/conversations/{conversation_id}/changes")
+def work_changes(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Hoàn tác thay đổi của Eve": the files Eve changed in this chat, newest first."""
+    state.chat.get(info.user_id, conversation_id)
+    return {"changes": _work(state).changes(conversation_id)}
+
+
+@router.post("/api/chat/conversations/{conversation_id}/changes/{change_id}/undo", status_code=204)
+def undo_work_change(
+    conversation_id: str,
+    change_id: Annotated[int, Path(ge=1)],
+    state: StateDep,
+    info: SessionDep,
+) -> None:
+    state.chat.get(info.user_id, conversation_id)
+    with _UNDO_LOCK:
+        _work(state).undo(conversation_id, change_id, actor=info.username)
+
+
 @router.get("/api/chat/usage")
 def chat_usage(state: StateDep, info: SessionDep, since: datetime | None = None) -> dict[str, Any]:
     """``/usage``: tokens used since ``since`` (the start of the caller's day) and in all."""
@@ -415,6 +546,12 @@ def _undo(
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):
             state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
+    elif kind == "folder":
+        # A file Eve wrote or edited in the chat's working folder (v0.1.0).
+        work = state.chat.work
+        if work is None:
+            raise ConflictError("working folders are not available")
+        work.undo(conversation_id, int(target or 0), actor=info.username)
     elif kind == "notify":
         # A change to the notification filter (2E, eve_notify).
         if state.core.notify_policy.undo(target) is None:
@@ -568,6 +705,9 @@ class _Socket:
         if note is not None and _note_path(note) is None:
             await self.error("bad_frame", "note must be the path of a .md note")
             return
+        if frame.get("goal") is not None and parse_goal(frame.get("goal")) is None:
+            await self.error("bad_frame", "goal must be {text, round 1..5}")
+            return
         started = time.monotonic()
         parts: list[str] = []
         done: dict[str, Any] | None = None
@@ -590,6 +730,8 @@ class _Socket:
                 attachments=_attachment_ids(frame.get("attachments")),
                 persona=_persona(frame.get("persona")),
                 steer=self.steer,
+                plan=frame.get("plan") is True,
+                goal=parse_goal(frame.get("goal")),
             ):
                 if event.get("type") == "start":
                     # Words added mid-answer must name this chat (the page may show another).
@@ -796,7 +938,7 @@ async def chat_socket(ws: WebSocket) -> None:
     except EveError:
         await ws.close(code=WS_POLICY_VIOLATION)
         return
-    token = ws.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(ws, state.settings)
     try:
         info = await asyncio.to_thread(state.auth.validate, token)
     except SessionLockedError:

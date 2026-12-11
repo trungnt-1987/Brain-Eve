@@ -23,7 +23,11 @@ export const SYSTEM_COMMANDS = [
   'compact',
   'memory',
   'export',
+  'plan',
+  'goal',
 ] as const;
+/** Commands that need words after them: picking one from the menu only types "/plan ". */
+export const ARG_COMMANDS: readonly string[] = ['plan', 'goal'];
 export type CommandName = (typeof SESSION_COMMANDS)[number] | (typeof SYSTEM_COMMANDS)[number];
 
 const COMMANDS: readonly string[] = [...SESSION_COMMANDS, ...SYSTEM_COMMANDS];

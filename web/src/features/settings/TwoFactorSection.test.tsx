@@ -21,6 +21,8 @@ beforeEach(async () => {
       jsonResponse(200, { secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/Eve:trung', qr: 'data:image/svg+xml;base64,PHN2Zy8+' }),
     'POST /api/auth/2fa/enable': () => jsonResponse(200, { ...SESSION, two_factor: true, recovery_left: 2, recovery_codes: CODES }),
     'POST /api/auth/2fa/disable': () => jsonResponse(200, { ...SESSION, two_factor: false, recovery_left: 0 }),
+    'POST /api/auth/2fa/recovery': () =>
+      jsonResponse(200, { ...SESSION, two_factor: false, recovery_left: 2, recovery_codes: CODES }),
   });
   vi.stubGlobal('fetch', fetchMock.fn);
   setCsrfToken('tok');
@@ -67,6 +69,27 @@ describe('TwoFactorSection', () => {
     await user.click(screen.getByRole('button', { name: 'Tắt xác thực 2 lớp' }));
     expect(await screen.findByText('Đã tắt xác thực 2 lớp.')).toBeInTheDocument();
     expect(bodyOf('/api/auth/2fa/disable')).toEqual({ password: 'correct horse battery', totp: 'abcd-efgh-jkmn' });
+  });
+});
+
+describe('recovery codes with two-factor off', () => {
+  it('says there are none yet and makes a set with the password alone (they reset a forgotten password)', async () => {
+    const onSessionChange = vi.fn();
+    render(<TwoFactorSection session={{ ...SESSION, two_factor: false, recovery_left: 0 }} onSessionChange={onSessionChange} />);
+    const user = userEvent.setup();
+    expect(screen.getByText(/Chưa có mã khôi phục/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bật xác thực 2 lớp' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tạo bộ mã khôi phục mới' }));
+    await user.type(screen.getByLabelText('Mật khẩu (xác nhận là chính bạn)'), 'correct horse battery');
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(await screen.findByText('ABCD-EFGH-JKMN')).toBeInTheDocument();
+    expect(bodyOf('/api/auth/2fa/recovery')).toEqual({ password: 'correct horse battery' });
+  });
+
+  it('shows the codes left after two-factor was turned off', () => {
+    render(<TwoFactorSection session={{ ...SESSION, two_factor: false, recovery_left: 9 }} onSessionChange={vi.fn()} />);
+    expect(screen.getByText(/Còn 9 mã khôi phục\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tắt xác thực 2 lớp' })).toBeNull();
   });
 });
 

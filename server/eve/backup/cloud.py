@@ -114,6 +114,16 @@ MICROSOFT = Provider(
     rclone_type="onedrive",
 )
 PROVIDERS: dict[str, Provider] = {p.key: p for p in (GOOGLE, MICROSOFT)}
+#: What the owner reads when the cloud refuses this server's own app (v0.1.0).
+CLIENT_WRONG = {
+    "google": (
+        "Client secret Google không đúng (hoặc Client ID sai): "
+        "nhập lại Client ID và Client secret của ứng dụng Google."
+    ),
+    "microsoft": "Client ID OneDrive không đúng: kiểm tra lại giá trị OneDrive đã cài.",
+}
+#: Every Google OAuth client ID ends like this.
+GOOGLE_ID_SUFFIX = ".apps.googleusercontent.com"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
 
@@ -339,10 +349,77 @@ class CloudBackup:
         """rclone is copying to or from a cloud right now."""
         return self._rclone.locked()
 
+    def _client_secret_name(self, provider: str, part: str) -> str:
+        return f"sync.cloud.{provider}.client_{part}"
+
+    def _stored_client(self, part: str) -> str:
+        try:
+            return self.secrets.get(self._client_secret_name("google", part)).strip()
+        except EveError:
+            return ""
+
     def client_id(self, provider: str) -> str:
+        """The app's client ID: what the owner entered on the Backup screen, else the .env value."""
         if provider == "google":
-            return self.settings.cloud_google_client_id
+            return self._stored_client("id") or self.settings.cloud_google_client_id
         return self.settings.cloud_microsoft_client_id
+
+    def client_secret(self, provider: str) -> str:
+        """Google's client secret (OneDrive has none). Entered values win over the .env ones, and
+        the two are never mixed: an ID from one source never goes with the secret of the other."""
+        if provider != "google":
+            return ""
+        if self._stored_client("id"):
+            return self._stored_client("secret")
+        return self.settings.cloud_google_client_secret
+
+    def client_source(self, provider: str) -> str:
+        """ "ui" (entered on the Backup screen), "env" (.env of the server) or "" (none)."""
+        if provider == "google" and self._stored_client("id"):
+            return "ui"
+        return "env" if self.client_id(provider) else ""
+
+    def set_client(self, provider: str, client_id: str, client_secret: str, *, actor: str) -> None:
+        """Save the owner's own Google app (type "Desktop app"). Not while Google Drive is
+        connected: its sign-in belongs to the old app and would stop working."""
+        if provider != "google":
+            raise CloudError("Chỉ Google Drive nhập được ứng dụng của riêng mình.")
+        client_id, client_secret = client_id.strip(), client_secret.strip()
+        if not client_id.endswith(GOOGLE_ID_SUFFIX) or len(client_id) > 200:
+            raise CloudError(
+                f"Client ID Google phải kết thúc bằng {GOOGLE_ID_SUFFIX} (sao chép nguyên giá trị)."
+            )
+        one_word = len(client_secret.split()) == 1  # not empty, no space inside
+        if not one_word or len(client_secret) > 200:
+            raise CloudError(
+                "Client secret Google không hợp lệ (sao chép nguyên giá trị, không có dấu cách)."
+            )
+        if self.state()["targets"].get(provider):
+            raise CloudError("Ngắt kết nối Google Drive trước khi đổi ứng dụng Google.")
+        self.secrets.replace_many(
+            {
+                self._client_secret_name(provider, "id"): client_id,
+                self._client_secret_name(provider, "secret"): client_secret,
+            },
+            actor=actor,
+        )
+        self._audit("cloud.client_set", actor, provider=provider)
+
+    def clear_client(self, provider: str, *, actor: str) -> None:
+        """Forget the app the owner entered (the .env one, if any, is used again)."""
+        if provider != "google":
+            raise CloudError("Chỉ Google Drive nhập được ứng dụng của riêng mình.")
+        if self.state()["targets"].get(provider):
+            raise CloudError("Ngắt kết nối Google Drive trước khi xoá ứng dụng Google.")
+        self.secrets.replace_many(
+            {},
+            forget=(
+                self._client_secret_name(provider, "id"),
+                self._client_secret_name(provider, "secret"),
+            ),
+            actor=actor,
+        )
+        self._audit("cloud.client_cleared", actor, provider=provider)
 
     def status(self, brain_ids: list[str]) -> dict[str, Any]:
         data = self.state()
@@ -357,12 +434,15 @@ class CloudBackup:
                     "label": provider.label,
                     "role": provider.role,
                     "available": bool(self.client_id(provider.key)),
+                    "client_source": self.client_source(provider.key),
+                    "client_id": self.client_id(provider.key) if provider.key == "google" else "",
                     "connected": bool(target) and self._token(provider.key) is not None,
                     "account": (target or {}).get("account", ""),
                     "folder": (target or {}).get("folder", ""),
                     "link": (target or {}).get("link", ""),
                     "connected_at": (target or {}).get("connected_at"),
                     "needs_login": bool((target or {}).get("needs_login")),
+                    "client_bad": bool((target or {}).get("client_bad")),
                     "encrypted": (target or {}).get("encrypted", data["encrypt"]),
                 }
             )
@@ -498,7 +578,9 @@ class CloudBackup:
             raise NotFoundError("unknown cloud")
         client = self.client_id(provider)
         if not client:
-            raise CloudError(f"Bản Eve trên máy chủ này chưa có ứng dụng {spec.label}.")
+            raise CloudError(
+                f"Chưa có ứng dụng {spec.label}: nhập Client ID và Client secret trước."
+            )
         data = self.state()
         if purpose == "connect" and data["encrypt"] and not data["key"].get("confirmed_at"):
             raise CloudError("Tải Tệp khoá khôi phục và nhập lại mã trước khi kết nối.")
@@ -548,7 +630,7 @@ class CloudBackup:
         form = {"client_id": self.client_id(flow.provider), "device_code": flow.device_code}
         form["grant_type"] = DEVICE_GRANT
         if flow.provider == "google":
-            form["client_secret"] = self.settings.cloud_google_client_secret
+            form["client_secret"] = self.client_secret("google")
         try:
             while self.clock() < flow.expires_at:
                 await asyncio.sleep(flow.interval)
@@ -571,6 +653,9 @@ class CloudBackup:
                     return
                 if error in {"expired_token", "bad_verification_code"}:
                     break
+                if error in {"invalid_client", "unauthorized_client"}:
+                    flow.status, flow.message = "error", CLIENT_WRONG[flow.provider]
+                    return
                 flow.status = "error"
                 flow.message = f"{spec.label} báo lỗi: {error or status}."
                 return
@@ -735,8 +820,8 @@ class CloudBackup:
             if provider.key == "google":
                 parser[name] = {
                     "type": "drive",
-                    "client_id": self.settings.cloud_google_client_id,
-                    "client_secret": self.settings.cloud_google_client_secret,
+                    "client_id": self.client_id("google"),
+                    "client_secret": self.client_secret("google"),
                     "scope": "drive.file",
                     "root_folder_id": target["folder_id"],
                     "token": token,
@@ -813,17 +898,26 @@ class CloudBackup:
             for provider in providers:
                 encrypted = bool(data["targets"][provider.key].get("encrypted", True))
                 remote = self._remote(provider, encrypted)
-                try:
-                    [result] = rclone.push(
-                        backup_dir, [remote], keep_days=keep_days, allow_plain=not encrypted
-                    )
-                except EveError as exc:
-                    result = PushResult(remote, False, exc.message)
+                verdict = self._preflight(provider)
+                if verdict is not None:
+                    # A wrong client or a revoked sign-in is told at once: rclone would retry for
+                    # minutes and only say "copy failed" (v0.1.0).
+                    result = PushResult(remote, False, verdict[1])
+                    needs = verdict[0] == "login"
+                    self._flag(provider.key, "client_bad", verdict[0] == "client")
+                else:
+                    self._flag(provider.key, "client_bad", False)
+                    try:
+                        [result] = rclone.push(
+                            backup_dir, [remote], keep_days=keep_days, allow_plain=not encrypted
+                        )
+                    except EveError as exc:
+                        result = PushResult(remote, False, exc.message)
+                    text = " ".join(result.details)
+                    needs = "invalid_grant" in text or "token expired" in text.lower()
                 result.role = provider.role
                 result.remote = f"cloud:{provider.key}"
-                text = " ".join(result.details)
-                needs = "invalid_grant" in text or "token expired" in text.lower()
-                self._login_flag(provider.key, needs)
+                self._flag(provider.key, "needs_login", needs)
                 if needs:
                     result.message = "cần đăng nhập lại"
                 self.audit.record(
@@ -839,12 +933,41 @@ class CloudBackup:
                 results.append(result)
         return results
 
-    def _login_flag(self, provider: str, needs: bool) -> None:
+    def _flag(self, provider: str, name: str, on: bool) -> None:
         data = self.state()
         target = data["targets"].get(provider)
-        if target is not None and bool(target.get("needs_login")) != needs:
-            target["needs_login"] = needs
+        if target is not None and bool(target.get(name)) != on:
+            target[name] = on
             self._save(data)
+
+    def _preflight(self, provider: Provider) -> tuple[str, str] | None:
+        """Ask the cloud for a fresh token before rclone runs.
+
+        ``("client", message)``: the cloud refuses this server's app (wrong client secret or ID);
+        ``("login", message)``: the stored sign-in was revoked or expired. ``None``: fine, or not
+        known (no network, no refresh token): rclone then tries as before.
+        """
+        token = self._token(provider.key) or {}
+        refresh = str(token.get("refresh_token") or "")
+        if not refresh:
+            return None
+        form = {
+            "grant_type": "refresh_token",
+            "refresh_token": refresh,
+            "client_id": self.client_id(provider.key),
+        }
+        if provider.key == "google":
+            form["client_secret"] = self.client_secret("google")
+        try:
+            _, body = self.http.post(provider.token_url, form)
+        except CloudError:
+            return None
+        error = body.get("error")
+        if error in {"invalid_client", "unauthorized_client"}:
+            return "client", CLIENT_WRONG[provider.key]
+        if error == "invalid_grant":
+            return "login", "cần đăng nhập lại"
+        return None
 
     def list_archives(
         self,

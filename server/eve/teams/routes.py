@@ -5,19 +5,24 @@ a chat never approves anything, changes a setting or deletes a team."""
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from eve.agents.store import IMPORT_MAX_BYTES, read_share
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
+from eve.brain.notes import render_note
 from eve.core.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
     RateLimitedError,
 )
+from eve.state import AppState
+from eve.teams import share
 from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
     ATTACH_PER_MESSAGE,
@@ -29,6 +34,7 @@ from eve.teams.service import (
     StepView,
     TeamView,
 )
+from eve.teams.share import TeamShareError
 
 router = APIRouter(tags=["teams"])
 
@@ -265,6 +271,133 @@ def create_team(body: TeamIn, state: StateDep, info: SessionDep) -> TeamOut:
             actor=info.username,
         )
     )
+
+
+# -- share a team (v0.1.0, F9) --------------------------------------------------------------
+
+
+async def _share_body(request: Request) -> bytes:
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > IMPORT_MAX_BYTES:
+            raise TeamShareError("the file is larger than 2 MB")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _skill_exists(state: AppState) -> Any:
+    have = {s.slug for s in state.skills.all()}
+    return lambda slug: slug in have
+
+
+def _skill_text(state: AppState, slug: str) -> dict[str, str]:
+    """A Brain skill's files for a share package; system skills stay out."""
+    try:
+        skill = state.skills.get(slug)
+    except NotFoundError:
+        return {}
+    if skill.readonly:
+        return {}
+    note = state.brain.read(skill.path)
+    files = {skill.path: render_note(note.frontmatter, note.body)}
+    for ref in skill.references:
+        ref_note = state.brain.read(f"skills/{slug}/{ref}")
+        files[f"skills/{slug}/{ref}"] = render_note(ref_note.frontmatter, ref_note.body)
+    return files
+
+
+def _agent_skills(state: AppState, agent: str) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for skill in state.agents.get(agent).skills:
+        files.update(_skill_text(state, skill))
+    return files
+
+
+@router.get("/api/teams/{team_id}/export")
+def export_team_file(
+    team_id: TeamPath,
+    state: StateDep,
+    info: SessionDep,
+    decisions: Annotated[bool, Query()] = True,
+) -> Response:
+    """The team as one ``.eve-team.zip``: who is in it, their instructions and skills, and the
+    pinned decisions when asked. No chat, files, folder, limits or Models (see eve.teams.share)."""
+    team = state.teams.get(team_id)
+
+    def note_of(slug: str) -> tuple[dict[str, Any], str]:
+        found = state.agents.get(slug)
+        note = state.brain.read(found.path)
+        return dict(note.frontmatter), note.body
+
+    data = share.export_team(
+        team,
+        [d["text"] for d in state.teams.decisions(team_id)],
+        note_of,
+        lambda slug: _agent_skills(state, slug),
+        with_decisions=decisions,
+    )
+    state.audit.record(
+        "team.export", "success", actor=info.username, target=team_id, details={"bytes": len(data)}
+    )
+    name = re.sub(r"[^a-z0-9]+", "-", team.name.lower()).strip("-")[:40] or "team"
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}.eve-team.zip"'},
+    )
+
+
+@router.post("/api/teams/import/preview")
+async def preview_team_import(
+    request: Request, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """What an uploaded team file would add. Nothing is written."""
+    package = read_share(await _share_body(request))
+    return share.plan(package, state.agents.exists, _skill_exists(state))
+
+
+@router.post("/api/teams/import", status_code=201)
+async def import_team_file(
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    decisions: Annotated[bool, Query()] = False,
+) -> dict[str, Any]:
+    """Add the assistants and skills this Brain lacks, then the team. Pinned decisions only
+    with ``decisions=true``. Assistants arrive as someone else's text (``untrusted``) and skills
+    switched off; the team starts at the safest level."""
+    package = read_share(await _share_body(request))
+    block = share.read_team(package)
+    files = share.files_to_write(package, state.agents.exists, _skill_exists(state))
+    if files:
+        state.brain.write_many(files, message=f"eve: import team ({info.username})")
+    members = [m for m in block["members"] if state.agents.exists(m)]
+    if not members:
+        raise TeamShareError("none of the assistants of this team could be added")
+    leader = block["leader"] if block["leader"] in members else members[0]
+    team = state.teams.create(
+        block["name"], purpose=block["purpose"], members=members, leader=leader, actor=info.username
+    )
+    pinned = 0
+    if decisions:
+        for text in block["decisions"]:
+            state.teams.pin(team.id, actor="import", text=text)
+            pinned += 1
+    state.audit.record(
+        "team.import",
+        "success",
+        actor=info.username,
+        target=team.id,
+        details={"members": members, "added": sorted(files)[:50], "decisions": pinned},
+    )
+    return {
+        "team": TeamOut.of(team).model_dump(mode="json"),
+        "added": sorted(files),
+        "missing": [m for m in block["members"] if m not in members],
+        "decisions": pinned,
+    }
 
 
 @router.get("/api/teams/approvals")
@@ -693,6 +826,33 @@ def reactions(
         ReactionOut(name=state.teams.author_name(r["reactor"]), **r)
         for r in state.teams.judge.reactions(team_id, after=after)
     ]
+
+
+class OwnerReactionIn(BaseModel):
+    #: like, love, haha, wow, sad or angry; null takes the owner's emoji away.
+    emoji: str | None = Field(default=None, max_length=8)
+
+
+@router.put("/api/teams/{team_id}/messages/{message_id}/reaction")
+def owner_reaction(
+    team_id: TeamPath,
+    message_id: IdPath,
+    body: OwnerReactionIn,
+    state: StateDep,
+    info: SessionDep,
+) -> list[ReactionOut]:
+    """The owner's emoji on an assistant's message (v0.1.0, F5). One per message, the same one
+    again changes nothing, ``null`` takes it away. No Model is called."""
+    state.teams.get(team_id)
+    rows = state.teams.judge.owner_react(team_id, message_id, body.emoji)
+    state.audit.record(
+        "team.owner_react",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"message": message_id, "emoji": body.emoji},
+    )
+    return [ReactionOut(name=state.teams.author_name(r["reactor"]), **r) for r in rows]
 
 
 # ---------------------------------------------------------------------- 4D: department goal

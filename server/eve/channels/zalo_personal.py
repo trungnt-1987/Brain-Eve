@@ -25,7 +25,7 @@ Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` 
 ``channel.zalo_personal.sidecar_secret``, a 5-minute window and replay rejection. Every body
 carries a random nonce, so equal bodies never share a signature.
 
-Nothing to set up (v0.0.4, owner 10/12/2026, as in ma_nguon-mau): the sidecar is always in the
+Nothing to set up (v0.1.0, owner 10/12/2026, as in ma_nguon-mau): the sidecar is always in the
 Docker stack and idles until the owner switches the channel on. Eve then makes the shared secret
 itself and writes it, with the webhook path, to ``link.json`` in ``EVE_ZALO_LINK_DIR``, a volume
 only eve-server and the sidecar mount (:func:`write_link`). A secret set by hand earlier is kept.
@@ -291,7 +291,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._removed_listeners: list[Callable[[str], None]] = []
 
     def missing_secrets(self) -> list[str]:
-        # With the shared link folder (Docker, v0.0.4) Eve makes the sidecar secret itself when
+        # With the shared link folder (Docker, v0.1.0) Eve makes the sidecar secret itself when
         # the channel is switched on: nothing is left for the owner to set.
         if self._settings.zalo_link_dir is not None:
             return []
@@ -463,6 +463,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return text
 
     async def accounts(self) -> list[dict[str, Any]]:
+        # Before the first account is added there is no link with the sidecar yet (its secret is
+        # made then): nothing to list is an empty answer, not an error, so the screen opens clean.
+        if self.secret("sidecar_secret") is None:
+            return []
         data = await self._command("/accounts", {})
         raw = data.get("accounts")
         views = [account_view(item) for item in raw] if isinstance(raw, list) else []

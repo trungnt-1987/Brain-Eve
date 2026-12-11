@@ -351,11 +351,11 @@ def test_tag_without_its_notes_is_rejected(repos: dict[str, Path]) -> None:
     work = repos["work"]
     _git(work, "checkout", "-q", "eve")
     _commit(work, "later", {"y.txt": "y"})  # CHANGELOG.md still says 0.0.1
-    _git(work, "tag", "eve-v0.0.4")
-    _git(work, "push", "-q", "origin", "eve", "eve-v0.0.4")
+    _git(work, "tag", "eve-v0.1.0")
+    _git(work, "push", "-q", "origin", "eve", "eve-v0.1.0")
     _, status = _run(repos)
     assert status["check"]["error"] == "tag_rejected"
-    assert "eve-v0.0.4" not in [r["tag"] for r in status["releases"]]
+    assert "eve-v0.1.0" not in [r["tag"] for r in status["releases"]]
 
 
 def test_moved_tag_is_refused_and_deleted_tag_goes(repos: dict[str, Path]) -> None:

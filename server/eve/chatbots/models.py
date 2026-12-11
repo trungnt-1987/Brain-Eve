@@ -72,6 +72,9 @@ class Chatbot(Base):
     #: the "chủ bot" ids of people who may teach it there (JSON list, max 20).
     judge_aliases: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     judge_trainers: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    #: May read Eve's own user guide to answer (off by default: only for the bot that supports
+    #: Eve's own customers; the guide holds setup and admin text).
+    use_guide: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

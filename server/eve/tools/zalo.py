@@ -191,7 +191,7 @@ class ZaloTools:
 
     def tools(self) -> list[Tool]:
         # Not before Zalo cá nhân was set up in this Brain (the sidecar is always deployed since
-        # v0.0.4, but idle until then): no Zalo tools in the chats of people who never use it.
+        # v0.1.0, but idle until then): no Zalo tools in the chats of people who never use it.
         if not self._adapter.available or not self._adapter.linked():
             return []
         if self._brain is None:  # no Brain: nothing to send a file from or save media to

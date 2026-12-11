@@ -68,7 +68,7 @@ Bật thông báo trình duyệt cho từng thiết bị:
 
 Điều kiện: trang phải chạy qua **HTTPS** hoặc `http://localhost`. Trên VM thử nghiệm truy cập
 bằng `http://<IP>:8080` trình duyệt sẽ báo không hỗ trợ; khi có Cloudflare Tunnel (EVE-052) thì
-dùng được. Safari (iPhone/Mac) không cần đặt gì thêm (từ v0.0.4 Eve dùng `EVE_PUBLIC_URL` làm liên
+dùng được. Safari (iPhone/Mac) không cần đặt gì thêm (từ v0.1.0 Eve dùng `EVE_PUBLIC_URL` làm liên
 hệ VAPID; `EVE_PUSH_SUBJECT` chỉ để ghi đè); trên iPhone phải
 "Thêm vào Màn hình chính" trước.
 
@@ -155,7 +155,7 @@ Dùng cho GitHub (Settings → Webhooks): Payload URL = URL webhook, Content typ
 | `EVE_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ mặc định của nhắc hẹn |
 | `EVE_JOBS_SCHEDULER_ENABLED` | `true` | Chạy bộ lập lịch ở tiến trình này (chỉ một tiến trình) |
 | `EVE_JOBS_PROMPT_MAX_TOKENS` | `2048` | Giới hạn độ dài trả lời của tác vụ AI |
-| `EVE_PUSH_SUBJECT` | (trống = `EVE_PUBLIC_URL`) | Liên hệ VAPID cho Safari, không cần đặt từ v0.0.4 |
+| `EVE_PUSH_SUBJECT` | (trống = `EVE_PUBLIC_URL`) | Liên hệ VAPID cho Safari, không cần đặt từ v0.1.0 |
 | `EVE_PUSH_ALLOWED_HOSTS` | FCM, Mozilla, Apple, Windows | Máy chủ đẩy được phép gọi |
 | `EVE_PUSH_SHOW_BODY` | `false` | Hiện nội dung trong thông báo |
 | `EVE_WEBHOOK_MAX_BODY_BYTES` | `65536` | Kích thước tối đa mỗi lần gửi |

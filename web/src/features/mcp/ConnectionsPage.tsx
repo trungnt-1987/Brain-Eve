@@ -17,6 +17,7 @@ import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { EmptyState } from '../../ui/EmptyState';
 import { PageIntro } from '../../ui/PageIntro';
+import { GitHubCard } from '../github/GitHubCard';
 import {
   type CatalogEntry,
   connectServer,
@@ -168,6 +169,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
         />
       )}
 
+      {view === 'mine' && <GitHubCard />}
       {view === 'mine' && (
       <section aria-label={t('connections.mine')}>
         {servers && servers.length === 0 && (

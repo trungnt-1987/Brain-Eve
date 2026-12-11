@@ -171,6 +171,11 @@ class WebFetcher:
 
     async def fetch(self, url: str) -> tuple[str, str, bytes]:
         """Return (final URL, content type, body). Raises :class:`ToolError` when refused."""
+        final, ctype, body, _ = await self.fetch_full(url)
+        return final, ctype, body
+
+    async def fetch_full(self, url: str) -> tuple[str, str, bytes, httpx.Headers]:
+        """Like :meth:`fetch`, with the headers of the last answer."""
         async with httpx.AsyncClient(
             transport=self._transport,
             timeout=self.timeout,
@@ -205,7 +210,7 @@ class WebFetcher:
                         if len(body) > self.max_bytes:
                             del body[self.max_bytes :]
                             break
-                    return current, ctype, bytes(body)
+                    return current, ctype, bytes(body), response.headers
                 finally:
                     await response.aclose()
             raise ToolError("too many redirects")

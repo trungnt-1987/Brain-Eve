@@ -55,6 +55,7 @@ function bot(extra: Partial<Bot> = {}): Bot {
     avatar_hint: true,
     customer_profile: true,
     accept_friends: false,
+    use_guide: false,
     judge_aliases: [],
     judge_trainers: [],
     account_ids: [],
@@ -159,6 +160,12 @@ beforeEach(async () => {
         core: {},
       }),
     "GET /api/chatbots-accounts/zalo": () => jsonResponse(200, []),
+    "GET /api/chatbots-accounts/messenger/webhook": () =>
+      jsonResponse(200, {
+        url: "https://eve.example/webhooks/chatbot/messenger/hook",
+        verify_token: "verify-123",
+        events: ["messages"],
+      }),
     "POST /api/chatbots": record("create", bot()),
     "POST /api/chatbots/bot_000000000001/enabled": record(
       "enabled",
@@ -393,6 +400,55 @@ describe("ChatbotsPage", () => {
     });
   });
 
+  it("offers the Eve guide per bot, off by default, and saves it when ticked", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const form = screen.getByRole("form", { name: "Bot mới" });
+    await user.type(
+      within(form).getByRole("textbox", { name: "Tên bot" }),
+      "Mai",
+    );
+    const guide = within(form).getByRole("checkbox", {
+      name: /Dùng tài liệu hướng dẫn Eve để trả lời/,
+    });
+    expect(guide).not.toBeChecked();
+    expect(
+      within(form).getByText(/Chỉ bật cho chatbot hỗ trợ khách hàng của chính/),
+    ).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "create")).toBeDefined(),
+    );
+    expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
+      use_guide: false,
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("form", { name: "Bot mới" }),
+      ).not.toBeInTheDocument(),
+    );
+    posted.length = 0;
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const again = screen.getByRole("form", { name: "Bot mới" });
+    await user.type(
+      within(again).getByRole("textbox", { name: "Tên bot" }),
+      "Mai",
+    );
+    await user.click(
+      within(again).getByRole("checkbox", {
+        name: /Dùng tài liệu hướng dẫn Eve để trả lời/,
+      }),
+    );
+    await user.click(within(again).getByRole("button", { name: "Tạo bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "create")).toBeDefined(),
+    );
+    expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
+      use_guide: true,
+    });
+  });
+
   it("adds a Telegram bot with a token that is not shown again", async () => {
     const user = userEvent.setup();
     page("/chatbots?tab=channels");
@@ -415,6 +471,37 @@ describe("ChatbotsPage", () => {
     expect(
       screen.getByText(/Chưa có tài khoản Zalo cá nhân/),
     ).toBeInTheDocument();
+  });
+
+  it("adds a Messenger Page: shows what to paste in Meta, keeps both secrets write-only", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=channels");
+    await screen.findByRole("heading", { name: "Shop" });
+    const form = screen.getByRole("form", { name: "Thêm Page Messenger" });
+    expect(
+      await within(form).findByDisplayValue(
+        "https://eve.example/webhooks/chatbot/messenger/hook",
+      ),
+    ).toHaveAttribute("readonly");
+    expect(within(form).getByDisplayValue("verify-123")).toBeInTheDocument();
+    const token = within(form).getByLabelText("Page access token");
+    const secret = within(form).getByLabelText("App secret của ứng dụng Meta");
+    expect(token).toHaveAttribute("type", "password");
+    expect(secret).toHaveAttribute("type", "password");
+    expect(within(form).getByRole("button", { name: "Thêm" })).toBeDisabled();
+    await user.type(token, "EAAB-token");
+    await user.type(secret, "fakefakefakefakefakefakefakefake");
+    await user.click(within(form).getByRole("button", { name: "Thêm" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "account")?.body).toEqual({
+        channel: "messenger",
+        page_token: "EAAB-token",
+        app_secret: "fakefakefakefakefakefakefakefake",
+        label: "",
+      }),
+    );
+    await waitFor(() => expect(token).toHaveValue(""));
+    expect(secret).toHaveValue("");
   });
 
   it("opens on Hội thoại, shows who needs you and takes over with a reply", async () => {

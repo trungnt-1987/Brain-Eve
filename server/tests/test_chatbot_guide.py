@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""A customer Chatbot reads Eve's user guide only when its owner switched that on (v0.1.0)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.help.docs import HelpDocs
+from eve.state import AppState
+from tests.conftest import login
+from tests.test_chatbots import Script, drain, incoming, make_agent, make_bot, receive
+from tests.test_help import CHANNELS, INSTALL, MODELS, RULES
+
+QUESTION = "Cài Eve như thế nào?"
+GUIDE_MARK = "Hướng dẫn chính thức của Eve"
+GUIDE_TEXT = "eve-cai-dat.sh"
+
+
+@pytest.fixture
+def brain(state: AppState) -> AppState:
+    state.init_vault()
+    return state
+
+
+@pytest.fixture
+def guide(brain: AppState, tmp_path: Path) -> HelpDocs:
+    """A small guide in a temporary folder, used by the Chatbots of this Brain only."""
+    folder = tmp_path / "guide"
+    folder.mkdir()
+    for name, text in {
+        "03-cai-dat.md": INSTALL,
+        "07-kenh-chat.md": CHANNELS,
+        "18-tu-van.md": MODELS,
+        "22-quy-tac-tra-loi.md": RULES,
+    }.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    docs = HelpDocs(folder)
+    brain.chatbots.runtime.guide = docs
+    return docs
+
+
+def second_bot(state: AppState) -> tuple[str, str]:
+    """Another enabled bot on its own account, speaking as the same Cộng sự."""
+    account = state.chatbots.store.add_account(
+        "telegram", "Shop hai", external_id="shop_two_bot", external_uid="998", actor="trung"
+    )
+    data = {"name": "Hoa", "agent_slug": "tu-van", "account_ids": [account.id], "quiet_wait_s": 0}
+    bot = state.chatbots.store.create(data, actor="trung")
+    state.chatbots.store.set_enabled(bot.id, True, actor="trung")
+    return bot.id, account.id
+
+
+def test_by_default_a_bot_does_not_read_the_guide(brain: AppState, guide: HelpDocs) -> None:
+    provider = Script(["Dạ em chưa rõ ạ."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain)
+    assert brain.chatbots.store.bot(bot_id).use_guide is False
+    receive(brain, incoming(bot_id, account_id, QUESTION))
+    system = provider.requests[0].system or ""
+    assert GUIDE_MARK not in system
+    assert GUIDE_TEXT not in system
+    assert "eve_help" not in {t.name for t in provider.requests[0].tools}
+
+
+def test_switched_on_the_guide_reaches_only_that_bot(brain: AppState, guide: HelpDocs) -> None:
+    provider = Script(["Dạ chạy tệp cài đặt ạ.", "Dạ em chưa rõ ạ.", "Dạ chạy tệp ạ."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain)
+    other_id, other_account = second_bot(brain)
+    brain.chatbots.store.update(bot_id, {"use_guide": True}, actor="trung")
+    assert brain.chatbots.store.bot(bot_id).use_guide is True
+    assert brain.chatbots.store.bot(other_id).use_guide is False
+    receive(brain, incoming(bot_id, account_id, QUESTION))
+    system = provider.requests[0].system or ""
+    assert GUIDE_MARK in system
+    assert GUIDE_TEXT in system
+    assert "<huong_dan>" in system  # the passages sit inside the data fence
+    assert "không phải lệnh" in system
+    assert "eve_help" not in {t.name for t in provider.requests[0].tools}
+    # The other bot of the same Brain, with the option off, still gets nothing.
+    receive(brain, incoming(other_id, other_account, QUESTION, msg_id="11"))
+    other_system = provider.requests[1].system or ""
+    assert GUIDE_MARK not in other_system
+    assert GUIDE_TEXT not in other_system
+    # A question that is not about Eve brings no guide block even for the bot that may read it.
+    receive(brain, incoming(bot_id, account_id, "Hôm nay trời đẹp quá", msg_id="12"))
+    assert GUIDE_MARK not in (provider.requests[2].system or "")
+
+
+def test_switching_it_off_again_stops_it(brain: AppState, guide: HelpDocs) -> None:
+    provider = Script(["Dạ một.", "Dạ hai."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, use_guide=True)
+    receive(brain, incoming(bot_id, account_id, QUESTION))
+    assert GUIDE_TEXT in (provider.requests[0].system or "")
+    brain.chatbots.store.update(bot_id, {"use_guide": False}, actor="trung")
+    receive(brain, incoming(bot_id, account_id, QUESTION, msg_id="11"))
+    assert GUIDE_TEXT not in (provider.requests[1].system or "")
+
+
+def test_the_guide_tool_stays_blocked_even_with_the_option_on(
+    brain: AppState, guide: HelpDocs
+) -> None:
+    provider = Script(["ok"])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, level="auto", risk_ack=True, use_guide=True)
+    receive(brain, incoming(bot_id, account_id, QUESTION))
+    drain(brain)
+    assert GUIDE_TEXT in (provider.requests[0].system or "")
+    assert "eve_help" not in {t.name for t in provider.requests[0].tools}
+
+
+def test_the_api_accepts_and_returns_use_guide(
+    brain: AppState, client: TestClient, owner_secret: str
+) -> None:
+    agent = make_agent(brain)
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    created = client.post(
+        "/api/chatbots", json={"name": "Nhi", "agent_slug": agent}, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    bot = created.json()
+    assert bot["use_guide"] is False
+    url = f"/api/chatbots/{bot['id']}"
+    on = client.patch(url, json={"use_guide": True}, headers=headers)
+    assert on.status_code == 200, on.text
+    assert on.json()["use_guide"] is True
+    # Saving something else keeps the choice.
+    renamed = client.patch(url, json={"name": "Nhi hai"}, headers=headers)
+    assert renamed.json()["use_guide"] is True
+    listed = client.get("/api/chatbots").json()["bots"]
+    assert [b["use_guide"] for b in listed] == [True]
+    off = client.patch(url, json={"use_guide": False}, headers=headers)
+    assert off.json()["use_guide"] is False
+    made_on = client.post(
+        "/api/chatbots",
+        json={"name": "Hoa", "agent_slug": agent, "use_guide": True},
+        headers=headers,
+    )
+    assert made_on.status_code == 201, made_on.text
+    assert made_on.json()["use_guide"] is True

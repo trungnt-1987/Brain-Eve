@@ -10,7 +10,7 @@ Cloudflare cấp chứng chỉ TLS cho tên miền.
 Telegram/Zalo/Meta ──HTTPS──> Cloudflare ──(kết nối ra từ VM)──> cloudflared ──> eve-web (nginx) ──> eve-server
 ```
 
-## Từ v0.0.4: bật ngay trên giao diện (khuyến nghị)
+## Từ v0.1.0: bật ngay trên giao diện (khuyến nghị)
 
 Không cần sửa tệp nào trên máy chủ, giống bản mẫu:
 

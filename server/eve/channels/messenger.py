@@ -10,7 +10,7 @@
 * Replies use ``messaging_type: RESPONSE`` (inside the 24-hour window after the owner writes).
 
 Secrets: ``channel.messenger.page_token``, ``channel.messenger.app_secret`` and
-``channel.messenger.verify_token``. Since v0.0.4 the sign-in button (:mod:`eve.channels.oauth`)
+``channel.messenger.verify_token``. Since v0.1.0 the sign-in button (:mod:`eve.channels.oauth`)
 sets them all, with ``app_id`` and ``page_id``, makes the verify token itself and registers the
 webhook; typing them by hand still works.
 """

@@ -22,7 +22,23 @@
     "ended": "Your session has ended. Please sign in again.",
     "code2fa": "Two-factor code (6 digits) or recovery code",
     "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
-    "back2fa": "Change name or password"
+    "back2fa": "Change name or password",
+    "forgot": {
+      "link": "Forgot your password?",
+      "title": "Reset your password",
+      "lead": "Enter your username, an unused recovery code and a new password. The code works once. Every device is signed out; if the account has two-factor sign-in on, the next sign-in still needs a code.",
+      "code": "Recovery code",
+      "newPassword": "New password (12 characters or more)",
+      "again": "New password again",
+      "mismatch": "The two new passwords are not the same.",
+      "invalid": "The username or recovery code is not right.",
+      "submit": "Set new password",
+      "submitting": "Setting…",
+      "back": "Back to sign in",
+      "done": "New password set. Sign in with it (and a two-factor code if the account has one).",
+      "noCodes": "No recovery code left, or none ever made? Run this on the Eve server (replace your-username):",
+      "command": "docker compose run --rm eve-server eve owner reset-password your-username"
+    }
   },
   "home": {
     "welcome": "Hello, {{username}}",
@@ -55,6 +71,25 @@
     "compacting": "Summarising older messages…",
     "steer": "Add to the answer that is running",
     "steered": "Added while answering",
+    "goal": {
+      "planTag": "Plan only",
+      "tag": "Goal · round {{n}}/{{max}}",
+      "autoTag": "Eve continued by itself · round {{n}}/{{max}}",
+      "bar": "Goal (round {{n}}/{{max}}): {{text}}",
+      "off": "Turn goal off",
+      "again": "Continue the goal (round {{n}}/{{max}}). Still missing after the last round: {{missing}}",
+      "planUsage": "Type /plan and the task, for example: /plan tidy the stock room at month end. Eve only reads and proposes a plan, and does nothing outside yet.",
+      "usage": "Type /goal and a specific goal that can be checked. Eve works in rounds (at most {{max}}), checks itself, then continues. Type /goal clear to stop.",
+      "cleared": "The goal is off.",
+      "stop": {
+        "done": "The goal is reached.",
+        "blocked": "Eve cannot continue. Fix what is missing and type /goal again.",
+        "ask": "Eve needs you to decide something before it continues.",
+        "max_rounds": "All rounds ran and the goal is not reached. Look at what is missing and type /goal again to continue.",
+        "no_progress": "Two rounds in a row were missing exactly the same thing, so Eve stopped. Clear the obstacle and type /goal again.",
+        "unclear": "Eve could not say whether the goal is reached, so it stopped here."
+      }
+    },
     "notice": {
       "reconnecting": "The connection to ChatGPT dropped; reconnecting…",
       "https": "Reaching ChatGPT over HTTPS (WebSocket is unstable on this server)."
@@ -123,6 +158,7 @@
     "closePanel": "Close panel",
     "you": "You",
     "writing": "Eve is writing…",
+    "helpRunning": "Eve is looking up the user guide…",
     "toolsRunning_one": "Running {{count}} tool…",
     "toolsRunning_other": "Running {{count}} tools…",
     "copy": "Copy",
@@ -150,6 +186,9 @@
     "side": {
       "title": "About this chat",
       "memory": "Memory in use",
+      "guide": "Guide used",
+      "guideShow": "Show the \"From the guide\" line under answers",
+      "helpTool": "Eve looked up the user guide",
       "noMemory": "The latest answer used no notes.",
       "learned": "learned",
       "skills": "Skills in use",
@@ -285,6 +324,65 @@
       "goBack": "Back to {{name}}",
       "later": "Later"
     },
+    "guideSource": "From the guide: {{titles}}",
+    "suggest": {
+      "use": "Use the suggestion: {{text}}"
+    },
+    "plan": {
+      "title": "Plan",
+      "progress": "Plan {{done}}/{{count}}",
+      "done": "Done",
+      "active": "In progress",
+      "pending": "Not started"
+    },
+    "repo": {
+      "title": "GitHub repository",
+      "notConnected": "GitHub is not connected.",
+      "rejected": "GitHub no longer accepts the saved token.",
+      "openConnections": "Open Connections",
+      "search": "Find a repository",
+      "branch": "Branch, tag or commit",
+      "branchHint": "Empty = default branch",
+      "privacy": "Eve downloads a read-only copy of the repository to the Eve server to read it. For a private repository, the code Eve reads is sent to the Model you are using.",
+      "reading": "Downloading the code… this can take a while.",
+      "none": "No repository matches.",
+      "private": "Private",
+      "public": "Public",
+      "listFailed": "Could not get the list of repositories from GitHub.",
+      "failed": "Could not read this repository (too large, no access, or GitHub did not answer).",
+      "chip": "{{name}} @ {{ref}}",
+      "remove": "Remove the repository from this chat"
+    },
+
+    "folder": {
+      "title": "Pin a working folder",
+      "current": "In use: {{name}}",
+      "unpin": "Unpin folder",
+      "failed": "This folder could not be pinned.",
+      "off": "This server has no working folder yet. Update Eve to the latest version or run the installer again to create it.",
+      "notWritable": "Eve cannot write to the working folder. Run the installer again (sudo bash eve-cai-dat.sh --chi-cap-nhat) to fix the permissions.",
+      "newName": "New folder name",
+      "create": "Create folder",
+      "createFailed": "Could not create this folder (the name exists or is not valid).",
+      "root": "Root folder",
+      "where": "Location",
+      "empty": "No subfolders.",
+      "here": "Use the folder “{{name}}”",
+      "pickInside": "Open a folder, then use it",
+      "chip": "Working folder: {{name}}",
+      "gone": "This folder is no longer among the allowed folders."
+    },
+    "changes": {
+      "title": "Undo Eve’s changes",
+      "note": "Only gives back files Eve changed in this chat. Files changed anywhere else are left as they are.",
+      "failed": "It could not be done.",
+      "empty": "Eve has not changed any file in this chat.",
+      "undo": "Undo",
+      "undone": "Undone",
+      "ok": "“{{path}}” was restored.",
+      "kept": "“{{path}}” was changed after that, so it was left as it is. Undo the newer change first.",
+      "kind": { "create": "New file", "modify": "Changed", "delete": "Deleted" }
+    },
     "plus": {
       "open": "Add to the message",
       "menu": "Add to the message",
@@ -311,7 +409,16 @@
         "suggest": "Eve suggests what to ask next",
         "plan": "Split long work into steps"
       },
-      "noteNewOnly": "A note can only be attached when starting a new chat",
+      "hint": {
+        "suggest": "Eve suggests what you could type next (Tab to use it)",
+        "folder": "Let Eve read and write text files in a folder",
+        "undo": "See and restore the files Eve changed in this chat",
+        "github": "Let Eve read the code of a GitHub repository (read only)",
+        "plan": "Split a long job into steps shown as a checklist"
+      },
+      "state": { "on": "On", "off": "Off" },
+      "noteNewOnly": "A note can only be attached when a new chat starts",
+      "undoOpenOnly": "Open a chat first",
       "pickTitle": "Pick a note from the Brain",
       "pickSearch": "Search note titles or text",
       "pickNone": "No note matches.",
@@ -375,7 +482,9 @@
         "tasks": "Open Tasks",
         "compact": "Compact the chat now",
         "memory": "Open Learning (memory)",
-        "export": "Download the chat"
+        "export": "Download the chat",
+        "plan": "Only plan, do nothing yet",
+        "goal": "Keep working until the goal is reached"
       },
       "help": "Session and system commands run only at the start of the box. A skill can be called mid-sentence too, e.g. \"write /skill-name about the meeting\". Command results show on this screen only: they are not sent to the Model nor saved in the chat.",
       "close": "Close",
@@ -930,6 +1039,60 @@
     "copied": "Copied",
     "done": "I have saved them"
   },
+  "deviceCode": {
+    "label": "Sign-in code",
+    "copy": "Copy code",
+    "copied": "Copied"
+  },
+
+  "github": {
+    "title": "GitHub",
+    "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
+    "state": {
+      "none": "Not connected.",
+      "ok": "Connected as {{login}}.",
+      "rejected": "GitHub does not accept the saved token. Replace it with a new one.",
+      "unknown": "A token is saved but could not be checked right now (GitHub did not answer)."
+    },
+    "backupUses": "GitHub backup uses this same token.",
+    "connect": "Connect",
+    "replace": "Replace token",
+    "disconnect": "Disconnect",
+    "tokenLabel": "GitHub token",
+    "tokenHelp": "Use a fine-grained token with read-only access (Contents: Read) to the repositories needed, with an expiry. The token is only sent to the Eve server and is never shown again.",
+    "next": "Continue",
+    "cancel": "Cancel",
+    "confirmConnect": "Confirm to save the token",
+    "confirmConnectHelp": "Enter your password or PIN to save this token.",
+    "confirmDisconnect": "Confirm to disconnect",
+    "confirmDisconnectHelp": "Eve forgets the token, the repository list and the copies of private repositories. Nothing on GitHub changes. GitHub backup (if on) stops because it has no token.",
+    "rejectedNew": "GitHub does not accept this token.",
+    "failed": "Could not do this. Please try again later.",
+    "loadFailed": "Could not load the GitHub status.",
+    "signin": {
+      "button": "Sign in to GitHub with a code",
+      "again": "Sign in again with a code",
+      "confirm": "Confirm to sign in to GitHub",
+      "confirmHelp": "Enter your password or PIN so Eve asks GitHub for a sign-in code.",
+      "go": "Get a code",
+      "step1": "1. Open {{host}} (it opens in a new tab) and sign in to GitHub if asked:",
+      "step2": "2. Type this code and allow Eve Brain:",
+      "waiting": "Eve is waiting for you to allow it on GitHub… The code expires; get a new one if it does.",
+      "install": "Eve only sees the repositories you choose for the Eve Brain app.",
+      "installLink": "Choose repositories for Eve Brain",
+      "error": {
+        "denied": "You declined on GitHub. Press Sign in to GitHub with a code to connect.",
+        "expired": "The code expired. Press Sign in to GitHub with a code to get a new one.",
+        "disabled": "Eve's GitHub App does not have the code sign-in (Device Flow) turned on.",
+        "client": "GitHub does not recognise Eve's app (Client ID). You can still connect by pasting a token.",
+        "unreachable": "Could not reach GitHub. Check the network and try again.",
+        "github_down": "GitHub is having a problem. Try again in a few minutes.",
+        "not_started": "The sign-in has not started. Press Sign in to GitHub with a code.",
+        "other": "Could not sign in. Try again, or paste a token."
+      }
+    }
+  },
+
   "connections": {
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",

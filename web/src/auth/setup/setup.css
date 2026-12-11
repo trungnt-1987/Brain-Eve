@@ -44,7 +44,6 @@
 .setup-radio { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
 .setup-radio input { margin-top: 3px; width: auto; }
 .setup-qr a { overflow-wrap: anywhere; font-size: 0.9rem; }
-.setup-usercode { font-size: 1.4rem !important; font-weight: 700; letter-spacing: 0.08em !important; }
 .setup-spin { width: 16px; height: 16px; vertical-align: -3px; animation: setup-spin 1.2s linear infinite; }
 @keyframes setup-spin { to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .setup-spin { animation: none; } }

@@ -5,7 +5,7 @@ import i18n from '../../i18n';
 const vi = {
   remote: {
     unavailable:
-      'Bản cài này chưa có container truy cập từ xa (cài bằng Docker từ v0.0.4). Cập nhật Eve rồi mở lại mục này.',
+      'Bản cài này chưa có container truy cập từ xa (cài bằng Docker từ v0.1.0). Cập nhật Eve rồi mở lại mục này.',
     fixed: 'Máy chủ đã đặt địa chỉ cố định {{url}} (EVE_PUBLIC_URL), Eve dùng địa chỉ đó.',
     state: {
       off: 'Đang tắt',
@@ -45,7 +45,7 @@ const vi = {
 const en = {
   remote: {
     unavailable:
-      'This install has no remote access container yet (Docker installs since v0.0.4). Update Eve, then open this section again.',
+      'This install has no remote access container yet (Docker installs since v0.1.0). Update Eve, then open this section again.',
     fixed: 'The server has a fixed address {{url}} (EVE_PUBLIC_URL); Eve uses it.',
     state: {
       off: 'Off',
