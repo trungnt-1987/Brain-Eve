@@ -196,9 +196,7 @@ def test_recovery_codes_are_made_with_two_factor_off_and_reset_the_password(
 ) -> None:
     assert _login(client).status_code == 200
     assert _user(state).totp_recovery is None
-    made = client.post(
-        "/api/auth/2fa/recovery", json={"password": PASSWORD}, headers=_csrf(client)
-    )
+    made = client.post("/api/auth/2fa/recovery", json={"password": PASSWORD}, headers=_csrf(client))
     assert made.status_code == 200, made.text
     codes = made.json()["recovery_codes"]
     assert len(codes) == 10
@@ -212,9 +210,7 @@ def test_recovery_codes_are_made_with_two_factor_off_and_reset_the_password(
     )
     assert reset.status_code == 204, reset.text
     # Two-factor is off, so the new password alone signs in.
-    signed = client.post(
-        "/api/auth/login", json={"username": "trung", "password": new, "totp": ""}
-    )
+    signed = client.post("/api/auth/login", json={"username": "trung", "password": new, "totp": ""})
     assert signed.status_code == 200, signed.text
     assert signed.json()["recovery_left"] == 9
 
