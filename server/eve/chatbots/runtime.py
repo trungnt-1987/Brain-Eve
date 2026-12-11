@@ -306,7 +306,14 @@ BAD_REACTIONS = frozenset({"angry", "dislike"})
 #: Tools a customer bot never gets: the owner's own settings and assistants (Đợt 2: no eve_wiki
 #: for customer bots).
 NEVER = frozenset(
-    {"eve_wiki", "eve_notify", "eve_plan", "eve_chatbot_judge", "eve_chatbot_judge_tune"}
+    {
+        "eve_wiki",
+        "eve_notify",
+        "eve_plan",
+        "eve_help",
+        "eve_chatbot_judge",
+        "eve_chatbot_judge_tune",
+    }
 )
 #: Hub tools that run directly at "Được ghi" and "Toàn quyen": paging through a long result of
 #: this same turn. Everything that writes to the owner's Brain, tasks or reminders waits for the

@@ -18,6 +18,8 @@ const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 interface Props {
   chat: Conversation | null;
   context: ContextNote[];
+  /** Guide files used by the answer (v0.4.0). */
+  guides?: { file: string; title: string; headings: string[] }[];
   tools: ToolUse[];
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
@@ -32,6 +34,7 @@ interface Props {
 export function ContextPanel({
   chat,
   context,
+  guides = [],
   tools,
   toolMode,
   onToolMode,
@@ -75,6 +78,22 @@ export function ContextPanel({
         </h3>
         {memories.length > 0 ? noteList(memories) : <p className="muted">{t('chat.side.noMemory')}</p>}
       </section>
+
+      {guides.length > 0 && (
+        <section aria-labelledby="cx-side-guide">
+          <h3 id="cx-side-guide">
+            <BookOpen aria-hidden="true" />
+            {t('chat.side.guide')}
+          </h3>
+          <ul className="cx-notes">
+            {guides.map((g) => (
+              <li key={g.file} title={g.headings.join(' · ')}>
+                {g.title}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {skills.length > 0 && (
         <section aria-labelledby="cx-side-skills">

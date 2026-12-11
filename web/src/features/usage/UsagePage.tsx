@@ -22,9 +22,12 @@ export function UsagePage() {
 
   useEffect(() => {
     let alive = true;
-    setFailed(false);
     getUsage(period, group).then(
-      (value) => alive && setReport(value),
+      (value) => {
+        if (!alive) return;
+        setFailed(false);
+        setReport(value);
+      },
       () => alive && setFailed(true),
     );
     return () => {

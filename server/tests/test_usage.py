@@ -24,8 +24,8 @@ VN = zone("Asia/Ho_Chi_Minh")
 NOW = datetime(2026, 12, 10, 17, 30, tzinfo=UTC)
 
 
-def utc(*parts: int) -> datetime:
-    return datetime(*parts, tzinfo=UTC)  # type: ignore[arg-type]
+def utc(year: int, month: int, day: int, hour: int = 0) -> datetime:
+    return datetime(year, month, day, hour, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(

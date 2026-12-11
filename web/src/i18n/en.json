@@ -150,6 +150,7 @@
     "side": {
       "title": "About this chat",
       "memory": "Memory in use",
+      "guide": "Guide used",
       "noMemory": "The latest answer used no notes.",
       "learned": "learned",
       "skills": "Skills in use",
@@ -285,6 +286,7 @@
       "goBack": "Back to {{name}}",
       "later": "Later"
     },
+    "guideSource": "From the guide: {{titles}}",
     "suggest": {
       "use": "Use the suggestion: {{text}}"
     },

@@ -56,7 +56,7 @@ import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
 import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
-import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
+import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
 import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
@@ -112,6 +112,8 @@ interface Pending {
   images: ChatAttachment[];
   /** The checklist of "Kế hoạch việc dài" so far (v0.4.0). */
   plan?: PlanItem[];
+  /** Guide files used for this answer (v0.4.0). */
+  help?: { file: string; title: string; headings: string[] }[];
 }
 
 /** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
@@ -532,6 +534,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           break;
         case 'context':
           setPending((p) => (p ? { ...p, context: event.items } : p));
+          break;
+        case 'help':
+          setPending((p) => (p ? { ...p, help: event.items } : p));
           break;
         case 'reroute': {
           const line: Reroute = { from: event.from, to: event.to, model: event.model, reason: event.reason };
@@ -1794,6 +1799,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   context: pending.context,
                   receipts: pending.receipts,
                   plan: pending.plan,
+                  help: pending.help,
                   notice: pending.notice ?? null,
                 }}
                 locale={locale}
@@ -2093,6 +2099,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           <ContextPanel
             chat={chat}
             context={context}
+            guides={pending ? (pending.help ?? []) : latestHelp(messages)}
             tools={tools}
             toolMode={toolMode}
             onToolMode={setToolMode}

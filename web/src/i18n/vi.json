@@ -150,6 +150,7 @@
     "side": {
       "title": "Thông tin cuộc trò chuyện",
       "memory": "Ký ức đang dùng",
+      "guide": "Hướng dẫn đã dùng",
       "noMemory": "Câu trả lời gần nhất chưa dùng ghi chú nào.",
       "learned": "tự học",
       "skills": "Kỹ năng đang dùng",
@@ -285,6 +286,7 @@
       "goBack": "Chuyển về {{name}}",
       "later": "Để sau"
     },
+    "guideSource": "Theo hướng dẫn: {{titles}}",
     "suggest": {
       "use": "Dùng câu gợi ý: {{text}}"
     },

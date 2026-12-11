@@ -74,7 +74,7 @@ path = "eve/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["eve"]
-artifacts = ["eve/migrations/script.py.mako"]
+artifacts = ["eve/migrations/script.py.mako", "eve/help/tai-lieu/*.md"]
 
 [tool.ruff]
 line-length = 100

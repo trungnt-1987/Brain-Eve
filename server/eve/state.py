@@ -128,6 +128,9 @@ from eve.tools.notify import NotifyTools
 from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
 from eve.voice.service import VoiceService
+from eve.help.docs import HelpDocs
+from eve.help.tool import before_turn as help_before_turn
+from eve.help.tool import tool as help_tool
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
@@ -1032,6 +1035,16 @@ class AppState:
         tooling.hub.register(improve_tool(ImproveTool(improve)))
         chat.about_of = core.auth.about
         chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
+        # "Hỏi Eve về chính Eve" (v0.4.0): the user guide, found before each turn and offered
+        # as the tool eve_help. Switched off with the tool in Cài đặt > Công cụ.
+        guide = HelpDocs()
+        chat.guide = guide
+        tooling.hub.register(help_tool(guide))
+        chat.help_of = lambda question, recent, tools: (
+            help_before_turn(guide, question, recent, tools=tools)
+            if tooling.hub.find("eve_help") is not None
+            else None
+        )
         runner = WorkflowRunner(
             db,
             persona,

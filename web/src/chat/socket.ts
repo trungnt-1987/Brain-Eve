@@ -57,6 +57,7 @@ export type ServerEvent =
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }
+  | { type: 'help'; items: { file: string; title: string; headings: string[] }[] }
   /** A workflow run in a workflow chat: its steps, then each step as it runs (v0.0.3 A8). */
   | {
       type: 'workflow';

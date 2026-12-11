@@ -80,6 +80,7 @@ from eve.security.audit import AuditLog
 from eve.tools.plan import plan_of
 
 if TYPE_CHECKING:
+    from eve.help.docs import HelpDocs
     from eve.agents.persona import PersonaService
     from eve.projects.service import ProjectService
     from eve.workflows.runner import WorkflowRunner
@@ -274,6 +275,10 @@ class ChatService:
         self.about_of: Callable[[int], str] | None = None
         #: A line for the prompt while saving new memories is off (H10), else "".
         self.memory_note: Callable[[], str] | None = None
+        #: The guide of Eve for a question about Eve: ``(question, recent user messages, the
+        #: Model has tools) -> HelpUsed | None`` (v0.4.0, wired by the app).
+        self.help_of: Callable[[str, tuple[str, ...], bool], Any] | None = None
+        self.guide: HelpDocs | None = None
         #: Assistants, Eve Core and workflows of the Cộng sự page (v0.0.3 A1).
         self.persona: PersonaService | None = None
         self.workflows: WorkflowRunner | None = None
@@ -1732,23 +1737,21 @@ class ChatService:
                 system += about_block(await asyncio.to_thread(self.about_of, user_id))
             if self.memory_note is not None:
                 system += await asyncio.to_thread(self.memory_note)
+            # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself (eve_use_skill);
+            # one without gets the fitting skills in the prompt.
+            planned = tool_mode or (
+                Mode(project.tool_mode)
+                if project is not None and project.tool_mode
+                else Mode(self._settings.tools_default_mode)
+            )
+            can_load = (
+                self._settings.chat_tools_enabled
+                and planned is not Mode.OFF
+                and active.supports_tools
+                and self.hub is not None
+            )
+            recent = tuple(m.content for _, m in reversed(history[:-1]) if m.role is Role.USER)[:2]
             if self.context_hook is not None:
-                # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself
-                # (eve_use_skill); one without gets the fitting skills in the prompt.
-                planned = tool_mode or (
-                    Mode(project.tool_mode)
-                    if project is not None and project.tool_mode
-                    else Mode(self._settings.tools_default_mode)
-                )
-                can_load = (
-                    self._settings.chat_tools_enabled
-                    and planned is not Mode.OFF
-                    and active.supports_tools
-                    and self.hub is not None
-                )
-                recent = tuple(m.content for _, m in reversed(history[:-1]) if m.role is Role.USER)[
-                    :2
-                ]
                 added = await asyncio.to_thread(
                     functools.partial(
                         self.context_hook,
@@ -1764,6 +1767,13 @@ class ChatService:
                     used = added.items
                 else:
                     system += added
+            if self.help_of is not None:
+                # "Hỏi Eve về chính Eve": the guide first, for every Model (v0.4.0).
+                found = await asyncio.to_thread(self.help_of, content, recent, can_load)
+                if found is not None:
+                    system += found.text
+                    meta["help"] = found.items
+                    yield {"type": "help", "items": found.items}
             system += ingest_note
             if turn is not None:
                 system += turn.system

@@ -46,6 +46,8 @@ interface Props {
     compacting: boolean;
     context: ContextNote[];
     receipts?: ChatReceipt[];
+    /** Guide files used so far (v0.4.0). */
+    help?: { file: string; title: string; headings: string[] }[];
     /** The checklist so far (eve_plan, v0.4.0). */
     plan?: PlanItem[];
     /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
@@ -318,6 +320,13 @@ export function MessageView({
             stored={!live && message.id > 0}
             label={t('chat.pictures.drawn')}
           />
+        )}
+        {!mine && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
+          <p className="cx-guide-source muted">
+            {t('chat.guideSource', {
+              titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
+            })}
+          </p>
         )}
         {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
         {!mine && (
