@@ -31,6 +31,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { request } from '../api';
 import { listNotes, type NoteSummary, searchNotes } from '../brainApi';
 import { useDialogKeys } from '../features/learning/dialog';
 
@@ -67,8 +68,8 @@ export const PLUS_ITEMS: readonly Item[] = [
   { id: 'commands', icon: SquareSlash, keys: '/', ready: true },
   { id: 'connect', icon: Plug, ready: true },
   { id: 'assistant', icon: Bot, ready: true },
-  { id: 'suggest', icon: Lightbulb },
-  { id: 'plan', icon: ListChecks },
+  { id: 'suggest', icon: Lightbulb, ready: true },
+  { id: 'plan', icon: ListChecks, ready: true },
 ];
 
 interface Props {
@@ -82,6 +83,9 @@ interface Props {
   onSlash?: () => void;
   /** "Tạo ảnh": opens the drawing box (5D); without it the row is not shown. */
   onDraw?: () => void;
+  /** "Gợi ý câu tiếp theo" switch of this browser (v0.4.0); without it the row stays off. */
+  suggestOn?: boolean;
+  onSuggest?: (on: boolean) => void;
 }
 
 /** What "Đính kèm file" accepts: the types the server can read as text (as Dự án) and pictures
@@ -95,7 +99,16 @@ export function isImageName(name: string): boolean {
   return dot >= 0 && IMAGE_TYPES.split(',').includes(name.slice(dot).toLowerCase());
 }
 
-export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, onSlash, onDraw }: Props) {
+export function ComposerPlus({
+  started,
+  disabled,
+  onAttachNote,
+  onAttachFiles,
+  onSlash,
+  onDraw,
+  suggestOn,
+  onSuggest,
+}: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -104,6 +117,8 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  /** "Kế hoạch việc dài": whether the Model may keep a checklist; read when the menu opens. */
+  const [planOn, setPlanOn] = useState<boolean | null>(null);
 
   // Ctrl+U (Cmd+U) opens the file picker, as in ma_nguon-mau.
   useEffect(() => {
@@ -121,7 +136,7 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
   // The menu: focus on the first row; arrows, Home and End move; Esc or a click outside closes.
   useEffect(() => {
     if (!open) return;
-    const rows = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const rows = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
     rows()[0]?.focus();
     const onDown = (event: PointerEvent) => {
       if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
@@ -153,14 +168,38 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    request<{ enabled: boolean }>('GET', '/api/chat/plan', undefined, { background: true }).then(
+      (answer) => alive && setPlanOn(answer.enabled),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  function togglePlan() {
+    const next = !(planOn ?? true);
+    setPlanOn(next);
+    request<{ enabled: boolean }>('PUT', '/api/chat/plan', { enabled: next }).then(
+      (answer) => setPlanOn(answer.enabled),
+      () => setPlanOn(!next),
+    );
+  }
+
   function choose(id: ItemId) {
-    setOpen(false);
+    // The two switches stay open so the new state is seen.
+    if (id !== 'suggest' && id !== 'plan') setOpen(false);
     if (id === 'attach') fileInput.current?.click();
     else if (id === 'note') setPicker(true);
     else if (id === 'connect') void navigate('/connections');
     else if (id === 'commands') onSlash?.();
     else if (id === 'assistant') void navigate('/partners');
     else if (id === 'draw') onDraw?.();
+    else if (id === 'suggest') onSuggest?.(!suggestOn);
+    else if (id === 'plan') togglePlan();
   }
 
   return (
@@ -196,12 +235,14 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
           {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
             const blocked = id === 'note' && started;
-            const off = !ready || blocked;
+            const off = !ready || blocked || (id === 'suggest' && !onSuggest);
+            const state = id === 'suggest' ? suggestOn : id === 'plan' ? (planOn ?? true) : undefined;
             return (
               <button
                 key={id}
                 type="button"
-                role="menuitem"
+                role={state === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                aria-checked={state}
                 className={off ? 'cx-plus-item off' : 'cx-plus-item'}
                 aria-disabled={off || undefined}
                 title={blocked ? t('chat.plus.noteNewOnly') : !ready ? t(`chat.plus.soon.${id}`) : undefined}
@@ -214,9 +255,14 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
                   <span>{t(`chat.plus.items.${id}`)}</span>
                   {!ready && <small>{t(`chat.plus.soon.${id}`)}</small>}
                   {blocked && <small>{t('chat.plus.noteNewOnly')}</small>}
+                  {ready && (id === 'suggest' || id === 'plan') && <small>{t(`chat.plus.hint.${id}`)}</small>}
                 </span>
                 {!ready ? (
                   <span className="nav-soon">{t('shell.soon')}</span>
+                ) : state !== undefined ? (
+                  <span className={state ? 'cx-plus-state on' : 'cx-plus-state'}>
+                    {t(state ? 'chat.plus.state.on' : 'chat.plus.state.off')}
+                  </span>
                 ) : (
                   keys && (
                     <kbd className="cx-plus-kbd" aria-hidden="true">

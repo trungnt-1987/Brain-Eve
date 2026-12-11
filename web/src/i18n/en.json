@@ -285,6 +285,16 @@
       "goBack": "Back to {{name}}",
       "later": "Later"
     },
+    "suggest": {
+      "use": "Use the suggestion: {{text}}"
+    },
+    "plan": {
+      "title": "Plan",
+      "progress": "Plan {{done}}/{{count}}",
+      "done": "Done",
+      "active": "In progress",
+      "pending": "Not started"
+    },
     "plus": {
       "open": "Add to the message",
       "menu": "Add to the message",
@@ -311,6 +321,11 @@
         "suggest": "Eve suggests what to ask next",
         "plan": "Split long work into steps"
       },
+      "hint": {
+        "suggest": "Eve suggests what you may type next (Tab to use it)",
+        "plan": "Split a long job into steps shown as a checklist"
+      },
+      "state": { "on": "On", "off": "Off" },
       "noteNewOnly": "A note can only be attached when starting a new chat",
       "pickTitle": "Pick a note from the Brain",
       "pickSearch": "Search note titles or text",

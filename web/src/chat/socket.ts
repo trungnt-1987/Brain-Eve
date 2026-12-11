@@ -3,6 +3,7 @@
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
 import { brainPath, type ChatAttachment, type ContextNote, notifyAuth, type Reroute } from '../api';
+import type { PlanItem } from './PlanCard';
 
 export type ServerEvent =
   | { type: 'ready'; default_provider: string }
@@ -29,7 +30,15 @@ export type ServerEvent =
   /** Words the answer could not take: the page sends them as the next message. */
   | { type: 'steer_refused'; reason: string; text: string }
   | { type: 'steer_left'; texts: string[] }
-  | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
+  | {
+      type: 'tool_call';
+      id?: string;
+      name: string;
+      level?: ToolLevel | null;
+      source?: string | null;
+      /** The checklist of "Kế hoạch việc dài" (eve_plan). */
+      plan?: PlanItem[];
+    }
   | {
       type: 'tool_confirm';
       id: string;

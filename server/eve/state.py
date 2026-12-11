@@ -125,6 +125,7 @@ from eve.teams.service import TeamService
 from eve.teams.tools import TeamTools, chat_reporter
 from eve.tools.brain import BrainTools
 from eve.tools.notify import NotifyTools
+from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
 from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
@@ -973,6 +974,8 @@ class AppState:
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
+        # The checklist card of "Kế hoạch việc dài" (v0.4.0); the owner switches it in the "+" menu.
+        tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".

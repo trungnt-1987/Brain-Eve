@@ -285,6 +285,16 @@
       "goBack": "Chuyển về {{name}}",
       "later": "Để sau"
     },
+    "suggest": {
+      "use": "Dùng câu gợi ý: {{text}}"
+    },
+    "plan": {
+      "title": "Kế hoạch",
+      "progress": "Kế hoạch {{done}}/{{count}}",
+      "done": "Xong",
+      "active": "Đang làm",
+      "pending": "Chưa làm"
+    },
     "plus": {
       "open": "Thêm vào tin nhắn",
       "menu": "Thêm vào tin nhắn",
@@ -311,6 +321,11 @@
         "suggest": "Eve gợi ý câu hỏi tiếp theo",
         "plan": "Chia việc dài thành các bước"
       },
+      "hint": {
+        "suggest": "Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng)",
+        "plan": "Chia việc dài thành các bước, hiện thành danh sách"
+      },
+      "state": { "on": "Bật", "off": "Tắt" },
       "noteNewOnly": "Chỉ gắn được ghi chú khi bắt đầu cuộc trò chuyện mới",
       "pickTitle": "Chọn ghi chú trong bộ não",
       "pickSearch": "Tìm theo tên hoặc nội dung ghi chú",

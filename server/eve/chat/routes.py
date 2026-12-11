@@ -43,10 +43,12 @@ from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
 from eve.chat.attachments import AttachmentError
+from eve.chat import suggest as suggest_mod
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
+from eve.security.web import RateLimiter
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -326,6 +328,56 @@ async def compact_conversation(
         details={"summarized": result["summarized"]},
     )
     return result
+
+
+#: "Gợi ý câu tiếp theo" is a Model call the owner did not type: a few a minute at most.
+SUGGEST_LIMIT = RateLimiter(limit=10)
+
+
+class SuggestIn(BaseModel):
+    conversation_id: str = Field(min_length=1, max_length=64)
+    #: The last message the browser shows; an answer for an older one is dropped.
+    last_message_id: int | None = Field(default=None, ge=1)
+
+
+@router.get("/api/chat/suggest")
+def suggest_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """Whether a light Model is picked (suggestions never use the main Model)."""
+    return {"available": suggest_mod.available(state.chat)}
+
+
+@router.post("/api/chat/suggest")
+async def suggest_next(body: SuggestIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """A guess of the owner's next message, read from the stored chat (never from the browser)."""
+    wait = SUGGEST_LIMIT.hit(f"suggest:{info.user_id}")
+    if wait:
+        raise RateLimitedError("too many suggestions", retry_after=wait)
+    return await suggest_mod.suggest_next(
+        state.chat, info.user_id, body.conversation_id, body.last_message_id
+    )
+
+
+class PlanSwitchIn(BaseModel):
+    enabled: bool
+
+
+def _plan_enabled(state: AppState) -> bool:
+    hub = state.chat.hub
+    return hub is not None and any(on for tool, _, on in hub.catalog() if tool.name == "eve_plan")
+
+
+@router.get("/api/chat/plan")
+def plan_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """"Kế hoạch việc dài": whether the Model may keep a checklist (the tool eve_plan)."""
+    return {"enabled": _plan_enabled(state)}
+
+
+@router.put("/api/chat/plan")
+def plan_switch(body: PlanSwitchIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    if state.chat.hub is None:
+        raise NotFoundError("tools are not available")
+    state.chat.hub.configure("eve_plan", enabled=body.enabled, actor=info.username)
+    return {"enabled": _plan_enabled(state)}
 
 
 @router.get("/api/chat/usage")

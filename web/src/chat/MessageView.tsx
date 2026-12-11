@@ -26,6 +26,7 @@ import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
+import { type PlanItem, PlanCard } from './PlanCard';
 import { formatTime } from '../ui/datetime';
 
 export interface LiveTool {
@@ -45,6 +46,8 @@ interface Props {
     compacting: boolean;
     context: ContextNote[];
     receipts?: ChatReceipt[];
+    /** The checklist so far (eve_plan, v0.4.0). */
+    plan?: PlanItem[];
     /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
     notice?: string | null;
   };
@@ -316,6 +319,7 @@ export function MessageView({
             label={t('chat.pictures.drawn')}
           />
         )}
+        {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
         {!mine && (
           <Receipts
             items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}

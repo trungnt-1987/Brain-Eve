@@ -48,6 +48,7 @@ from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.hub import McpHub
 from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
+from eve.tools.plan import plan_of
 from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.projects.models import Project
@@ -1231,6 +1232,8 @@ class ChatService:
         # Names and outcomes only, so the chat can still show "used 2 tools" after a reload;
         # arguments and results stay out of the database.
         meta.setdefault("tools", []).append({"name": call.name, "status": status})
+        if status == "ok" and (plan := plan_of(call.name, call.arguments)) is not None:
+            meta["plan"] = plan  # the last list wins; a reload still draws the card (v0.4.0)
         if receipt is not None:
             # "Đã tạo … · Hoàn tác" under the answer (v0.0.3 B3); kept for a reload.
             done = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
@@ -1245,13 +1248,16 @@ class ChatService:
     async def _call_event(self, call: ToolCall) -> dict[str, Any]:
         """The "tool_call" event the chat shows while a tool runs."""
         tool = await asyncio.to_thread(self.hub.find, call.name) if self.hub else None
-        return {
+        event: dict[str, Any] = {
             "type": "tool_call",
             "id": call.id,
             "name": call.name,
             "level": tool.level.value if tool else None,
             "source": tool.source if tool else None,
         }
+        if (plan := plan_of(call.name, call.arguments)) is not None:
+            event["plan"] = plan  # the checklist card (v0.4.0)
+        return event
 
     async def _remember(
         self, call: ToolCall, ctx: ToolContext, project_id: str, confirm: Confirmer | None

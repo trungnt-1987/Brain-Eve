@@ -58,9 +58,11 @@ import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
+import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
+import { useSuggest, useSuggestSwitch } from '../chat/useSuggest';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
 import {
   type ChatResonance,
@@ -108,6 +110,8 @@ interface Pending {
   notice?: string | null;
   /** Pictures tools drew so far (5D). */
   images: ChatAttachment[];
+  /** The checklist of "Kế hoạch việc dài" so far (v0.4.0). */
+  plan?: PlanItem[];
 }
 
 /** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
@@ -258,6 +262,18 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
   });
   const [pending, setPending] = useState<Pending | null>(null);
+  // "Gợi ý câu tiếp theo" (v0.4.0): grey guess of the next message, shown in the empty box.
+  const [suggestOn, setSuggestOn] = useSuggestSwitch();
+  const lastMessage = messages[messages.length - 1];
+  const [suggestion, clearSuggestion] = useSuggest({
+    conversationId: activeId,
+    lastAnswerId:
+      lastMessage && lastMessage.role === 'assistant' && lastMessage.status === 'complete' && lastMessage.id > 0
+        ? lastMessage.id
+        : null,
+    quiet: pending === null && draft.trim() === '',
+    enabled: suggestOn,
+  });
   // An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4).
   const [feel, setFeel] = useState<{ id: string; data: ChatResonance } | null>(null);
   /** A note attached from the Second Brain ("Hỏi Eve về ghi chú này", round 9 N7): it goes
@@ -594,6 +610,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             p
               ? {
                   ...p,
+                  plan: event.plan ?? p.plan,
                   tools: [
                     ...p.tools,
                     { id: event.id ?? String(p.tools.length), name: event.name, status: null, preview: '' },
@@ -1238,6 +1255,11 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Tab' && !event.shiftKey && !draft && suggestion && !slashOpen) {
+      event.preventDefault();
+      takeSuggestion();
+      return;
+    }
     if (slashOpen && !event.nativeEvent.isComposing) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -1261,6 +1283,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       event.preventDefault();
       send();
     }
+  }
+
+  /** Tab (or the button): the grey guess becomes the draft; the owner still presses Send. */
+  function takeSuggestion() {
+    setDraft(suggestion);
+    clearSuggestion();
+    composer.current?.focus();
   }
 
   async function runSearch(event: FormEvent) {
@@ -1764,6 +1793,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   compacting: pending.compacting,
                   context: pending.context,
                   receipts: pending.receipts,
+                  plan: pending.plan,
                   notice: pending.notice ?? null,
                 }}
                 locale={locale}
@@ -1941,6 +1971,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 }}
                 onAttachFiles={attachFiles}
                 onDraw={persona ? undefined : () => setDrawing(true)}
+                suggestOn={suggestOn}
+                onSuggest={setSuggestOn}
               />
               <label className="visually-hidden" htmlFor="chat-input">
                 {t('chat.input')}
@@ -1951,7 +1983,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 rows={1}
                 value={draft}
                 maxLength={32000}
-                placeholder={t('chat.input')}
+                placeholder={suggestion && !draft ? suggestion : t('chat.input')}
                 onChange={(e) => {
                   setDraft(e.target.value);
                   setCaret(e.target.selectionStart ?? e.target.value.length);
@@ -1969,6 +2001,17 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
               />
+              {suggestion && !draft && (
+                <button
+                  type="button"
+                  className="cx-suggest-use"
+                  onClick={takeSuggestion}
+                  aria-label={t('chat.suggest.use', { text: suggestion })}
+                  title={t('chat.suggest.use', { text: suggestion })}
+                >
+                  Tab
+                </button>
+              )}
               <MicButton
                 disabled={connection !== 'open'}
                 onText={(heard) => {
