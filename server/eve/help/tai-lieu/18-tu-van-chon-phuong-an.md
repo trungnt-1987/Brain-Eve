@@ -14,7 +14,7 @@ Gợi ý: Nếu bạn muốn dùng 24/7 và truy cập từ điện thoại thì
 ### Nên chọn "Chỉ máy này" hay "Mạng nội bộ" khi cài?
 Từ khoá: Chỉ máy này, LAN, 127.0.0.1, chọn bind, mạng nội bộ, truy cập từ máy khác.
 Hỏi ngược: Bạn sẽ dùng Eve ngay trên máy cài hay từ máy khác? Mạng nội bộ có đáng tin cậy không? Bạn có định dùng Truy cập từ xa (Cloudflare) không?
-Nếu bạn là người dùng một mình trên máy cài hoặc dùng qua đường hầm SSH hay Truy cập từ xa, "Chỉ máy này" an toàn nhất. Nếu bạn cần mở từ máy tính khác trong nhà hoặc văn phòng, "Mạng nội bộ" tiện hơn nhưng dữ liệu đi bằng HTTP không mã hoá, nên chỉ dùng ở mạng tin cậy. Bạn có thể đổi sau.
+Nếu bạn là người dùng một mình trên máy cài hoặc dùng qua đường hầm SSH hay Truy cập từ xa, "Chỉ máy này" an toàn nhất (phải chọn lựa chọn 2 khi cài, vì mặc định của bộ cài là Mạng LAN). Nếu bạn cần mở từ máy tính khác trong nhà hoặc văn phòng, "Mạng nội bộ" (mặc định) tiện hơn, Eve vẫn luôn đòi đăng nhập, nhưng dữ liệu đi bằng HTTP không mã hoá, nên chỉ dùng ở mạng tin cậy. Bạn có thể đổi sau (EVE_WEB_BIND trong .env).
 
 ## Truy cập từ xa
 
@@ -41,7 +41,7 @@ Nếu bạn muốn dễ nhất: Telegram (không cần tên miền, tạo bot b�
 
 ### Tôi muốn bot trả lời khách thì chọn gì?
 Từ khoá: chatbot khách hàng chọn kênh, Telegram hay Zalo cho khách, mức quyền bot, bắt đầu chatbot.
-Chatbot hiện hỗ trợ Telegram và Zalo cá nhân. Hỏi ngược: Khách của bạn dùng Zalo hay Telegram? Bot chỉ hỏi đáp hay cần ghi đơn? Có tài khoản Zalo phụ không? Gợi ý bắt đầu: tạo Cộng sự với vai trò rõ, nạp tài liệu (bảng giá, chính sách), tạo bot ở mức Đọc tài liệu, dùng Thử và Bot bí vài ngày, chọn A.I. soạn tôi duyệt trước khi cho tự trả lời; chỉ nâng quyền khi cần. Nếu khách chủ yếu dùng Messenger thì hiện chưa có chatbot Messenger.
+Chatbot hỗ trợ Telegram, Zalo cá nhân và Messenger (Messenger từ v0.1.0, chưa thử với Page thật). Hỏi ngược: Khách của bạn dùng Zalo, Telegram hay Messenger? Bot chỉ hỏi đáp hay cần ghi đơn? Có tài khoản Zalo phụ không? Với Messenger: có Page Facebook riêng cho khách, ứng dụng Meta và Eve truy cập được từ internet không? Gợi ý bắt đầu: tạo Cộng sự với vai trò rõ, nạp tài liệu (bảng giá, chính sách), tạo bot ở mức Đọc tài liệu, dùng Thử và Bot bí vài ngày, chọn A.I. soạn tôi duyệt trước khi cho tự trả lời; chỉ nâng quyền khi cần. Nếu khách chủ yếu dùng Messenger: chatbot Messenger có, nhưng bot chỉ trả lời tin nhắn riêng trong 24 giờ sau tin cuối của khách và, khi ứng dụng Meta chưa được duyệt pages_messaging, chỉ người trong nhóm của ứng dụng nhận được trả lời.
 
 ## Sao lưu và dữ liệu
 

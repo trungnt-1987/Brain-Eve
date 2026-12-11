@@ -10,7 +10,7 @@ Eve có thể tự rút ra điều đáng nhớ từ các cuộc trò chuyện (
 
 ### Màn Tự học có những thẻ nào?
 Từ khoá: Chờ duyệt, Eve đã nhớ, Bài học, Hoạt động, Thu hồi, nhóm ký ức.
-Chờ duyệt: đề xuất ghi hoặc sửa ghi chú, kèm lý do và kết quả kiểm tra tự động. Eve đã nhớ: ký ức đã lưu theo nhóm Sở thích, Hồ sơ, Dự án, Dữ kiện, Chỉ dẫn; sửa hoặc bỏ từng ký ức. Bài học: bài học các Cộng sự đang dùng (tự rút ra, chủ dặn, đồng đội góp ý), lọc theo Cộng sự và nơi dùng, Thu hồi từng bài học. Hoạt động: các lần Eve đọc hội thoại và học, kèm kết quả.
+Chờ duyệt: đề xuất ghi hoặc sửa ghi chú, kèm lý do và kết quả kiểm tra tự động. Eve đã nhớ: ký ức đã lưu theo nhóm Sở thích, Hồ sơ, Dự án, Dữ kiện, Chỉ dẫn; sửa hoặc bỏ từng ký ức. Bài học: bài học các Cộng sự đang dùng (tự rút ra, chủ dặn, đồng đội góp ý, emoji khen hoặc chê của chủ), lọc theo Cộng sự và nơi dùng, Thu hồi từng bài học. Hoạt động: các lần Eve đọc hội thoại và học, kèm kết quả.
 
 ### Vòng tự học có những chế độ nào?
 Từ khoá: Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Ghi nhớ, Wiki, Kỹ năng, Cộng sự, Quy trình, Việc, Hoàn tác lần học gần nhất.

@@ -6,7 +6,7 @@ Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve
 
 ### Kênh nhắn tin của Eve là gì, ai nhắn được?
 Từ khoá: Kênh nhắn tin, nhắn Eve qua Telegram, tài khoản chủ, mã ghép, người lạ nhắn bot, kênh nào hỗ trợ.
-Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh có một thẻ (chấm màu là trạng thái). Eve chỉ trả lời chủ tài khoản đã ghép đôi: bấm Lấy mã ghép, rồi gửi /pair <mã> cho bot trong 10 phút; gửi sai mã thì bot im lặng, người lạ nhắn bot không được trả lời. Token dán vào ô chỉ-ghi, lưu mã hoá, chỉ hiện 4 ký tự cuối, cần mật khẩu hoặc PIN. Qua kênh, Eve chỉ dùng công cụ mức Chỉ đọc (kênh không có hộp xác nhận). Muốn bot trả lời khách thì xem Chatbot (tệp 14).
+Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh có một thẻ (chấm màu là trạng thái). Eve chỉ trả lời chủ tài khoản đã ghép đôi: bấm Lấy mã ghép, rồi gửi /pair <mã> cho bot trong 10 phút; gửi sai mã thì bot im lặng, người lạ nhắn bot không được trả lời. Token dán vào ô chỉ-ghi, lưu mã hoá, chỉ hiện 4 ký tự cuối, cần mật khẩu hoặc PIN. Qua kênh, Eve chỉ dùng công cụ mức Chỉ đọc (kênh không có hộp xác nhận). Muốn bot trả lời khách (Telegram, Zalo cá nhân, Messenger) thì xem Chatbot (tệp 14).
 
 ### Kênh nào cần địa chỉ công khai, kênh nào không?
 Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Messenger cần HTTPS.
@@ -28,7 +28,7 @@ Cần OA đã xác thực và ứng dụng trên Zalo for Developers liên kết
 
 ### Cách kết nối Messenger (Facebook Page)?
 Từ khoá: Messenger, Facebook Page, Meta App, Đăng nhập Facebook, Kết nối Page, Valid OAuth Redirect URIs, chế độ Development.
-Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và Facebook Login, và địa chỉ HTTPS công khai. Từ v0.1.0: Kênh nhắn tin > Messenger > Kết nối nhanh: chép Địa chỉ quay lại dán vào Meta App > Facebook Login > Settings > Valid OAuth Redirect URIs; nhập App ID và App secret, bấm Đăng nhập Facebook, nhập mật khẩu hoặc PIN, cho phép Page; trang quay về Eve thì chọn Page và bấm Kết nối Page (Eve tự tạo verify token và đăng ký webhook). Lấy mã ghép rồi gửi /pair <mã> cho Page. Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App mới nhắn được, đủ cho nhu cầu của chủ sở hữu. Messenger chỉ là kênh của chủ sở hữu, chưa là chatbot cho khách; chưa kiểm chứng với tài khoản thật đầy đủ.
+Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và Facebook Login, và địa chỉ HTTPS công khai. Từ v0.1.0: Kênh nhắn tin > Messenger > Kết nối nhanh: chép Địa chỉ quay lại dán vào Meta App > Facebook Login > Settings > Valid OAuth Redirect URIs; nhập App ID và App secret, bấm Đăng nhập Facebook, nhập mật khẩu hoặc PIN, cho phép Page; trang quay về Eve thì chọn Page và bấm Kết nối Page (Eve tự tạo verify token và đăng ký webhook). Lấy mã ghép rồi gửi /pair <mã> cho Page. Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App mới nhắn được, đủ cho nhu cầu của chủ sở hữu. Kết nối ở đây là kênh để chủ sở hữu nhắn với Eve. Từ v0.1.0 Messenger còn là kênh chatbot trả lời khách, cài riêng ở Chatbot > Kênh > Thêm Page Messenger với một Page khác (tệp 14); chưa kiểm chứng với tài khoản thật đầy đủ.
 
 ### Cách kết nối WhatsApp và Zalo Bot?
 Từ khoá: WhatsApp Business Cloud, Phone number ID, verify token, Zalo Bot Platform, Bot Token, 24 giờ, chưa thử.
@@ -43,3 +43,7 @@ Mở thẻ kênh: dòng trạng thái cho biết việc cần làm tiếp (thi�
 ### Máy chủ MCP (Kết nối > Kết nối MCP) khác kênh nhắn tin thế nào?
 Từ khoá: Kết nối MCP, Thư viện MCP, GitHub MCP, Notion, Google Drive MCP, Nhập token key, Đăng nhập OAuth.
 Kết nối MCP thêm công cụ và nguồn dữ liệu cho Eve (GitHub, Google Drive, Notion...), khác kênh nhắn tin vốn là nơi người dùng trò chuyện với Eve. Màn có hai thẻ: Đang kết nối (trạng thái sẵn sàng, chưa kết nối, lỗi, cần đăng nhập) và Thư viện MCP (danh mục dựng sẵn theo nhóm, cách đăng nhập: không cần, nhập token key hoặc OAuth) kèm Tự thêm máy chủ. Thêm kết nối có token cần mật khẩu hoặc PIN; mỗi công cụ MCP có mức quyền riêng (xem tệp 11).
+
+### Khung GitHub ở trang Kết nối dùng để làm gì, kết nối thế nào?
+Từ khoá: Kết nối GitHub, Đăng nhập GitHub bằng mã, Eve Brain, Repository GitHub, token GitHub, Chọn repository cho Eve Brain, mã ngắn.
+Kết nối GitHub một lần dùng chung cho Sao lưu lên GitHub và cho dòng Repository GitHub trong menu "+" của chat (Eve tải một bản sao chỉ-đọc rồi đọc; không ghi gì lên GitHub). Có hai cách: dán một token (nên là Fine-grained token chỉ quyền đọc Contents, có hạn dùng), hoặc bấm Đăng nhập GitHub bằng mã: nhập mật khẩu hoặc PIN, Eve hiện một mã ngắn, mở trang github.com/login/device, nhập mã và cho phép ứng dụng GitHub "Eve Brain"; sau đó bấm liên kết Chọn repository cho Eve Brain để chọn repository ứng dụng được thấy. Lưu, thay hay ngắt token đều hỏi mật khẩu hoặc PIN và token không bao giờ hiện lại.

@@ -6,13 +6,13 @@ Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, 
 
 ### Eve mới cài xong thì mở từ máy khác bằng cách nào?
 Từ khoá: mở Eve từ máy khác, truy cập LAN, 127.0.0.1, chỉ máy này, địa chỉ Eve, không vào được.
-Mặc định bộ cài một lệnh chọn "Chỉ máy này": Eve chỉ mở ở 127.0.0.1 (cổng mặc định 8080) và không máy nào khác vào được. Muốn máy khác trong mạng nội bộ vào được, cài lại hoặc đổi sang "Mạng nội bộ (LAN)" (biến EVE_WEB_BIND trong tệp .env của thư mục triển khai; tuỳ chọn --mang lan của bộ cài). Muốn vào từ ngoài internet, dùng Truy cập từ xa (mục dưới). Khi mở Eve từ địa chỉ không phải localhost mà chưa có HTTPS, trình duyệt sẽ chặn micro, thông báo đẩy và cài PWA.
+Mặc định bộ cài một lệnh chọn "Mạng LAN": Eve mở ở 0.0.0.0 (cổng mặc định 8080), máy khác trong mạng nội bộ vào được bằng http://<IP máy>:<cổng>; Eve luôn đòi đăng nhập, tự nhận địa chỉ IP của máy cho Host/Origin nên không phải sửa .env. Muốn Eve chỉ mở ở 127.0.0.1 (không máy nào khác vào được), chọn "Chỉ máy này" khi cài (tuỳ chọn --mang may-nay) hoặc đặt EVE_WEB_BIND=127.0.0.1 trong tệp .env của thư mục triển khai. Muốn vào từ ngoài internet, dùng Truy cập từ xa (mục dưới). Khi mở Eve từ địa chỉ không phải localhost mà chưa có HTTPS, trình duyệt sẽ chặn micro, thông báo đẩy và cài PWA.
 
 ### Có những cách nào để dùng Eve từ xa, nên chọn cách nào?
 Từ khoá: so sánh cách truy cập, LAN hay tunnel, SSH, VPN, Cloudflare, chọn cách truy cập, nên dùng cách nào.
 Bốn cách, chọn theo nhu cầu và hạ tầng sẵn có (người dùng tự quyết):
 1) Chỉ máy này + đường hầm SSH: an toàn nhất, không mở gì ra ngoài, nhưng mỗi lần dùng phải mở SSH, không dùng được trên điện thoại dễ dàng.
-2) Mạng nội bộ (LAN): tiện trong nhà hoặc văn phòng; không có HTTPS nên micro, thông báo đẩy, PWA bị hạn chế; không tự ra ngoài internet.
+2) Mạng nội bộ (LAN, mặc định của bộ cài): tiện trong nhà hoặc văn phòng; không có HTTPS nên micro, thông báo đẩy, PWA bị hạn chế; không tự ra ngoài internet.
 3) Truy cập từ xa kiểu Nhanh (trycloudflare): bật một nút, có HTTPS ngay, không cần tài khoản hay tên miền; địa chỉ ngẫu nhiên và đổi mỗi lần đường hầm khởi động lại.
 4) Truy cập từ xa kiểu Tên miền riêng (token Cloudflare): địa chỉ cố định dạng https://eve.<tên miền của bạn>, cần tài khoản Cloudflare và một tên miền; phù hợp khi dùng lâu dài, cần webhook ổn định cho Messenger, Zalo OA, WhatsApp.
 Câu hỏi nên hỏi ngược người dùng: Bạn chỉ dùng ở nhà hay cần cả khi ra ngoài? Có dùng điện thoại, micro, thông báo đẩy không? Có tên miền chưa? Có kết nối kênh Messenger/Zalo OA cần địa chỉ cố định không?

@@ -14,7 +14,7 @@ Eve không phải một AI mới. Eve là lớp ứng dụng chạy trên máy c
 
 ### Eve dành cho ai?
 Từ khoá: đối tượng, ai nên dùng, người dùng mục tiêu, cá nhân, văn phòng nhỏ, bán hàng.
-Eve phù hợp với: cá nhân muốn một trợ lý AI có trí nhớ riêng; người làm văn phòng hoặc doanh nghiệp nhỏ cần trợ lý, nhắc việc và bộ ghi chú chung của mình; người bán hàng, chăm sóc khách muốn bot trả lời tin nhắn trên Telegram hoặc Zalo bằng tài liệu của mình; người làm IT muốn tự host và kiểm soát dữ liệu. Eve chưa phù hợp với ai không muốn tự cài đặt trên máy Ubuntu hoặc cần dịch vụ có cam kết vận hành (SLA).
+Eve phù hợp với: cá nhân muốn một trợ lý AI có trí nhớ riêng; người làm văn phòng hoặc doanh nghiệp nhỏ cần trợ lý, nhắc việc và bộ ghi chú chung của mình; người bán hàng, chăm sóc khách muốn bot trả lời tin nhắn trên Telegram, Zalo hoặc Messenger bằng tài liệu của mình; người làm IT muốn tự host và kiểm soát dữ liệu. Eve chưa phù hợp với ai không muốn tự cài đặt trên máy Ubuntu hoặc cần dịch vụ có cam kết vận hành (SLA).
 
 ### Dữ liệu của người dùng nằm ở đâu? Nhà phát triển có thấy không?
 Từ khoá: dữ liệu, riêng tư, quyền riêng tư, nhà phát triển có thấy không, máy chủ trung tâm.
@@ -36,13 +36,13 @@ Chưa. Eve đang ở giai đoạn thử nghiệm (các bản 0.x): giao diện, 
 
 ### Eve đã có những phiên bản nào?
 Từ khoá: lịch sử phiên bản, release, v0.0.0, v0.0.1, v0.0.2, v0.0.3, bản phát hành.
-v0.0.0 (20/11/2026): bản đầu, nền tảng chat, nhiều Model, bộ nhớ Second Brain, MCP Hub, nhắc hẹn, kênh nhắn tin, Tự học mức 1. v0.0.1 (01/12/2026): bản phát hành có chữ ký đầu tiên, nhiều bộ não tách biệt, trình cập nhật. v0.0.2 (04/12/2026): giao diện và menu sắp xếp lại, thẻ ChatGPT đăng nhập bằng tài khoản, Zalo cá nhân nhiều tài khoản, chuông thông báo, WhatsApp. v0.0.3 (10/12/2026): bản đầu mở cho người thử nghiệm, bộ cài một lệnh, Cộng sự, Kỹ năng, Chatbot, Team, sao lưu đám mây, Giọng nói, ảnh, Tự học mức 2. v0.1.0 (kế tiếp sau v0.0.3, trước đây trong tài liệu dự án gọi là v0.0.4 hoặc v0.4.0): thêm Truy cập từ xa trên giao diện, trình cập nhật tự cập nhật, Claude Code và Zalo cá nhân có sẵn, đăng nhập bằng nút cho Zalo OA và Messenger. Chi tiết ở file 20.
+v0.0.0 (20/11/2026): bản đầu, nền tảng chat, nhiều Model, bộ nhớ Second Brain, MCP Hub, nhắc hẹn, kênh nhắn tin, Tự học mức 1. v0.0.1 (01/12/2026): bản phát hành có chữ ký đầu tiên, nhiều bộ não tách biệt, trình cập nhật. v0.0.2 (04/12/2026): giao diện và menu sắp xếp lại, thẻ ChatGPT đăng nhập bằng tài khoản, Zalo cá nhân nhiều tài khoản, chuông thông báo, WhatsApp. v0.0.3 (10/12/2026): bản đầu mở cho người thử nghiệm, bộ cài một lệnh, Cộng sự, Kỹ năng, Chatbot, Team, sao lưu đám mây, Giọng nói, ảnh, Tự học mức 2. v0.1.0 (kế tiếp sau v0.0.3, trước đây trong tài liệu dự án gọi là v0.0.4 hoặc v0.4.0): thêm Truy cập từ xa trên giao diện, trình cập nhật tự cập nhật, Claude Code và Zalo cá nhân có sẵn, đăng nhập bằng nút cho Zalo OA và Messenger, Messenger làm chatbot trả lời khách, trang Mức dùng, kết nối GitHub và các dòng mới ở menu "+" của chat. Chi tiết ở file 20.
 
 ## Tổng quan chức năng
 
 ### Eve có những chức năng chính nào?
 Từ khoá: tính năng, chức năng, danh sách, tổng quan, Eve làm được gì.
-Trò chuyện cùng Eve (nhiều Model, gửi tệp và ảnh, tạo ảnh, giọng nói); Second Brain và Tệp tin (ghi chú Markdown, đồ thị, lịch sử git); Dự án (tài liệu và hướng dẫn riêng); Nhiệm vụ và nhắc hẹn; Việc định kỳ; Tự học (Eve tự rút ký ức, có duyệt và hoàn tác); Kỹ năng (hướng dẫn cách làm việc); Cộng sự và Quy trình (trợ lý riêng, dây chuyền nhiều bước); Team (nhóm trợ lý cùng làm việc); Chatbot (bot trả lời khách trên Telegram và Zalo); Kênh nhắn tin; Sao lưu và khôi phục; Công cụ và MCP; Webhook; Thông báo; Kiểm tra bảo mật mã nguồn; Truy cập từ xa; Cập nhật bằng một nút.
+Trò chuyện cùng Eve (nhiều Model, gửi tệp và ảnh, tạo ảnh, giọng nói); Second Brain và Tệp tin (ghi chú Markdown, đồ thị, lịch sử git); Dự án (tài liệu và hướng dẫn riêng); Nhiệm vụ và nhắc hẹn; Việc định kỳ; Tự học (Eve tự rút ký ức, có duyệt và hoàn tác); Kỹ năng (hướng dẫn cách làm việc); Cộng sự và Quy trình (trợ lý riêng, dây chuyền nhiều bước); Team (nhóm trợ lý cùng làm việc); Chatbot (bot trả lời khách trên Telegram, Zalo và Messenger); Kênh nhắn tin; Sao lưu và khôi phục; Công cụ và MCP; Webhook; Thông báo; Kiểm tra bảo mật mã nguồn; Truy cập từ xa; Cập nhật bằng một nút.
 
 ### Eve chạy được trên hệ điều hành nào?
 Từ khoá: hệ điều hành, Windows, macOS, Linux, Ubuntu, hỗ trợ.

@@ -42,7 +42,7 @@ Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng
 
 ### Tạo dự án và nạp tài liệu thế nào?
 Từ khoá: tạo dự án, tải tài liệu lên dự án, Hướng dẫn, Ghi nhớ, Thêm ghi chú từ Second Brain, Lưu trữ, Thùng rác dự án.
-Dự án mới > đặt tên, biểu tượng, màu > Tạo dự án. Thẻ Hướng dẫn: viết lời dặn Eve luôn đọc (ví dụ "trả lời theo chuẩn ISO 27001, dùng bảng") > Lưu hướng dẫn. Thẻ Tài liệu: kéo thả hoặc Tải tệp lên (PDF, Word .docx, Excel .xlsx, TXT, MD, CSV) hoặc Thêm ghi chú từ Second Brain. Thẻ Ghi nhớ: điều Eve nhớ riêng cho dự án, Eve tự ghi khi được dặn "hãy nhớ…". Dự án xoá vào Thùng rác 30 ngày rồi mới xoá hẳn cùng tài liệu; có thể Ghim và Lưu trữ.
+Dự án mới > đặt tên, biểu tượng, màu > Tạo dự án. Thẻ Hướng dẫn: viết lời dặn Eve luôn đọc (ví dụ "trả lời theo chuẩn ISO 27001, dùng bảng") > Lưu hướng dẫn. Thẻ Tài liệu: kéo thả hoặc Tải tệp lên (PDF, Word .docx, Excel .xlsx, TXT, MD, CSV) hoặc Thêm ghi chú từ Second Brain, hoặc dán link Google Docs hay Google Sheets (chia sẻ "Bất kỳ ai có đường liên kết" ở quyền xem; Eve tải một bản sao qua địa chỉ xuất của Google, không cần nối tài khoản Google; link riêng tư thì Eve báo cần mở chia sẻ). Thẻ Ghi nhớ: điều Eve nhớ riêng cho dự án, Eve tự ghi khi được dặn "hãy nhớ…". Dự án xoá vào Thùng rác 30 ngày rồi mới xoá hẳn cùng tài liệu; có thể Ghim và Lưu trữ.
 
 ## Tệp tin
 

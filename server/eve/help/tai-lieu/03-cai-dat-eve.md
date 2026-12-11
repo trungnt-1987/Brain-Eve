@@ -17,11 +17,11 @@ Bộ cài chạy 9 bước: (1) kiểm tra máy (Ubuntu, kiến trúc, RAM, đĩ
 
 ### Bộ cài hỏi những gì khi cài?
 Từ khoá: câu hỏi khi cài, mở Eve thế nào, cổng, tài khoản chủ, mạng LAN, chỉ máy này.
-Bộ cài hỏi theo thứ tự: (1) cổng, chỉ khi cổng 8080 đang bị dùng (bộ cài đề xuất cổng trống gần nhất); (2) "Mở Eve thế nào": 1 là Chỉ máy này (127.0.0.1, mặc định, an toàn nhất), 2 là Mạng LAN (máy khác trong mạng mở được http://<IP máy>:<cổng>); (3) cài để tự dùng (1, mặc định) hay cài cho người khác (2); (4) nếu tự dùng: tên đăng nhập (Enter là admin) và mật khẩu (ít nhất 12 ký tự, nhập hai lần; Enter ở ô mật khẩu thì Eve tự tạo mật khẩu 20 ký tự và in ra một lần).
+Bộ cài hỏi theo thứ tự: (1) cổng, chỉ khi cổng 8080 đang bị dùng (bộ cài đề xuất cổng trống gần nhất); (2) "Mở Eve thế nào": 1 là Mạng LAN (mặc định: máy khác trong mạng mở được http://<IP máy>:<cổng>; Eve luôn đòi đăng nhập), 2 là Chỉ máy này (127.0.0.1, kín nhất, dùng kèm Cloudflare Tunnel hoặc đường hầm SSH); (3) cài để tự dùng (1, mặc định) hay cài cho người khác (2); (4) nếu tự dùng: tên đăng nhập (Enter là admin) và mật khẩu (ít nhất 12 ký tự, nhập hai lần; Enter ở ô mật khẩu thì Eve tự tạo mật khẩu 20 ký tự và in ra một lần).
 
 ### Chọn "Chỉ máy này" hay "Mạng LAN" khi cài?
 Từ khoá: chỉ máy này, mạng LAN, 127.0.0.1, 0.0.0.0, bind, truy cập từ máy khác, chọn mạng.
-Chỉ máy này (mặc định): Eve chỉ nghe ở 127.0.0.1, không lộ ra mạng; muốn vào từ máy khác thì dùng đường hầm SSH hoặc bật Truy cập từ xa (Cài đặt > Hệ thống > Truy cập từ xa). Phù hợp VPS có IP công khai và người ưu tiên an toàn. Mạng LAN: máy khác trong cùng mạng vào ngay bằng http://<IP máy>:<cổng>, tiện cho máy ảo hoặc máy nhà; nhưng chạy http thường nên ai nghe được mạng LAN có thể thấy mật khẩu lúc thiết lập, và Docker bỏ qua UFW nên cần chặn ở firewall mạng nếu mạng không tin cậy.
+Mạng LAN (mặc định): Eve nghe ở 0.0.0.0, máy khác trong cùng mạng vào ngay bằng http://<IP máy>:<cổng>, tiện cho máy ảo hoặc máy nhà. Eve luôn đòi đăng nhập và tự nhận địa chỉ IP của máy cho Host/Origin, nên đổi IP máy sau này không phải sửa .env. Nhưng chạy http thường nên ai nghe được mạng LAN có thể thấy mật khẩu lúc thiết lập, và Docker bỏ qua UFW nên cần chặn ở firewall mạng nếu mạng không tin cậy. Chỉ máy này: Eve chỉ nghe ở 127.0.0.1, không lộ ra mạng; muốn vào từ máy khác thì dùng đường hầm SSH hoặc bật Truy cập từ xa (Cài đặt > Hệ thống > Truy cập từ xa). Phù hợp VPS có IP công khai và người ưu tiên an toàn.
 
 ### Cài xong thì mở Eve ở đâu và đăng nhập thế nào?
 Từ khoá: mở Eve, địa chỉ Eve, đăng nhập lần đầu, localhost, 8080, tên đăng nhập, mật khẩu.
@@ -53,7 +53,7 @@ Từ khoá: cài cho người khác, mã thiết lập, setup code, --cho-nguoi-
 
 ### Bộ cài có những tuỳ chọn dòng lệnh nào?
 Từ khoá: tuỳ chọn bộ cài, --cong, --mang, --tu-dong, --thu-muc, --help, cài tự động.
-sudo bash eve-cai-dat.sh --help liệt kê đầy đủ. Các tuỳ chọn chính: --cong SỐ (cổng web, mặc định 8080); --mang lan hoặc --mang may-nay (mở cho mạng LAN hay chỉ máy này); --thu-muc DIR (nơi đặt mã, mặc định /opt/brain-eve); --tai-khoan TÊN (tài khoản hệ thống sở hữu mã); --cho-nguoi-khac (in mã thiết lập thay vì tạo tài khoản); --tu-dong (không hỏi gì, tài khoản admin, mật khẩu tự tạo ghi vào /root/eve-mat-khau-chu.txt); --go (gỡ Eve, giữ dữ liệu).
+sudo bash eve-cai-dat.sh --help liệt kê đầy đủ. Các tuỳ chọn chính: --cong SỐ (cổng web, mặc định 8080); --mang lan hoặc --mang may-nay (mở cho mạng LAN hay chỉ máy này); --thu-muc DIR (nơi đặt mã, mặc định /opt/brain-eve); --tai-khoan TÊN (tài khoản hệ thống sở hữu mã); --cho-nguoi-khac (in mã thiết lập thay vì tạo tài khoản); --tu-dong (không hỏi gì, tài khoản admin, mật khẩu tự tạo ghi vào /root/eve-mat-khau-chu.txt); --go (gỡ Eve, giữ dữ liệu); --chi-cap-nhat (máy đã cài từ trước: chỉ nâng trình cập nhật, không build, không khởi động lại Eve; xem file 04).
 
 ### Khoá ký bản phát hành là gì? Người cài có phải so dấu vân tay không?
 Từ khoá: khoá ký, chữ ký, dấu vân tay, fingerprint, SHA256, xác minh bản phát hành, an toàn bộ cài.

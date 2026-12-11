@@ -46,7 +46,11 @@ Eve coi nội dung tệp đính kèm, trang web và thư mục sources/ là dữ
 
 ### Nút "+" cạnh ô nhắn có những gì?
 Từ khoá: nút +, menu cộng, Sắp có, Chọn ghi chú trong bộ não, Kết nối, tính năng chưa có.
-Nút "+" có: Đính kèm file, Tạo ảnh, Chọn ghi chú trong bộ não (gắn một ghi chú vào câu hỏi đầu) và Kết nối. Một số dòng mờ ghi "Sắp có" là tính năng của bản sau; chatbot không được hứa ngày phát hành các mục này. Xem tệp 20 về các mục sắp có.
+Nút "+" có 11 dòng: Đính kèm file, Tạo ảnh, Ghim thư mục làm việc, Repository GitHub, Hoàn tác thay đổi của Eve, Chọn ghi chú trong bộ não (gắn một ghi chú vào câu hỏi đầu), Lệnh và kỹ năng, Kết nối, Gọi trợ lý hoặc quy trình, Gợi ý câu tiếp theo và Kế hoạch việc dài. Gợi ý câu tiếp theo (Tab để dùng, chỉ dùng Model nhẹ) và Kế hoạch việc dài là hai công tắc, nhớ theo trình duyệt. Ghim thư mục làm việc cho Eve liệt kê, đọc, tạo và sửa tệp văn bản (tối đa 1 MB mỗi tệp, không chạy lệnh) trong một thư mục: bộ cài và trình cập nhật đã tạo sẵn thư mục chung volumes/work nên không phải sửa .env; hộp chọn thư mục có nút "Thư mục mới" để tạo thư mục con. Mỗi lần Eve ghi đều lưu bản cũ để Hoàn tác thay đổi của Eve (không trả được nếu tệp đã bị sửa sau đó). Repository GitHub cho Eve đọc (chỉ đọc, không ghi gì lên GitHub) một repository đã nối ở Kết nối > GitHub. Dòng nào còn mờ ghi "Sắp có" là chưa dùng được ở màn hình đó; chatbot không được hứa ngày phát hành. Xem tệp 20 về các mục sắp có.
+
+### Lệnh /plan và /goal trong chat là gì?
+Từ khoá: /plan, /goal, lệnh gạch chéo, kế hoạch, mục tiêu, làm tiếp tự động, Tắt mục tiêu.
+Gõ "/" ở đầu ô nhập để mở danh sách lệnh. /plan kèm việc cần làm là một lượt chỉ đọc: các công cụ ghi không được đưa cho Model, Eve đưa ra kế hoạch ngắn và hỏi có làm theo không; đồng ý ở tin sau thì Eve mới làm thật. /goal kèm mục tiêu cụ thể: Eve làm từng vòng, tối đa 5 vòng, tự kiểm tra xem đã đạt chưa rồi mới làm tiếp (đúng quyền đã cấp); Model chỉ đề xuất xong hay chưa, việc chạy tiếp do Eve quyết. Dừng khi đạt, bị chặn, cần hỏi chủ, hai vòng thiếu y hệt nhau hoặc hết vòng. Thanh phía trên ô nhập có nút "Tắt mục tiêu" (/goal clear cũng tắt); vòng tự động chỉ chạy khi cuộc trò chuyện đó đang mở.
 
 ### Biến câu trả lời thành ghi chú hoặc việc cần làm thế nào?
 Từ khoá: lưu thành ghi chú, tạo việc, Mở thẻ, từ chat sang nhiệm vụ.

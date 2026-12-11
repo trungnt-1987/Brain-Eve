@@ -25,7 +25,7 @@ Nhóm "Công việc & học tập" = Work & learning. Nhóm "Kết nối" = Conn
 
 ### Tên các mục trong Cài đặt bằng tiếng Việt và tiếng Anh là gì?
 Từ khoá: Settings, Cài đặt hệ thống, Cài đặt chung, System settings, Backup, Remote access, Updates.
-Cài đặt hệ thống = System settings; Cài đặt chung = General settings. Các mục: Models AI = AI Models; Hiển thị = Display; Thông báo = Notifications; Giọng nói = Voice; Tạo ảnh = Pictures; Phím tắt = Keyboard shortcuts; Hệ thống = System, gồm Bộ não = Brains, Sao lưu = Backup, Công cụ = Tools, Truy cập từ xa = Remote access, Cập nhật = Updates; Tài khoản và bảo mật = Account and security.
+Cài đặt hệ thống = System settings; Cài đặt chung = General settings. Các mục: Models AI = AI Models; Hiển thị = Display; Thông báo = Notifications; Giọng nói = Voice; Tạo ảnh = Pictures; Phím tắt = Keyboard shortcuts; Hệ thống = System, gồm Bộ não = Brains, Mức dùng = Usage, Sao lưu = Backup, Công cụ = Tools, Truy cập từ xa = Remote access, Cập nhật = Updates; Tài khoản và bảo mật = Account and security.
 
 ### Tên các nút hay gặp bằng tiếng Việt và tiếng Anh là gì?
 Từ khoá: Update now, Back up now, Restore, Undo, Approvals, Quick connect, nút.

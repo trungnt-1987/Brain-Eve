@@ -18,7 +18,7 @@ Cột phải > Tài liệu & link > Gắn ghi chú hoặc dán link https:// > G
 
 ### Chia sẻ, xuất, nhập Cộng sự và Quy trình thế nào?
 Từ khoá: Xuất .zip, Nhập .zip, chia sẻ trợ lý, gắn tag, Xoá cộng sự, nhập từ người khác an toàn.
-Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Cộng sự đang được chatbot dùng thì chưa xoá được; bộ nhớ riêng vẫn còn sau khi xoá.
+Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team (file 13): không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Cộng sự đang được chatbot dùng thì chưa xoá được; bộ nhớ riêng vẫn còn sau khi xoá.
 
 ### Menu lệnh "/" trong ô chat dùng thế nào?
 Từ khoá: lệnh /, /help, /status, /model, /brain, /retry, /usage, /compact, /new, /export, slash command.
@@ -38,7 +38,7 @@ Mục trong khung phải của Cộng sự để gắn một "cách làm" đã d
 
 ### Auto (nhịp chủ động) của Cộng sự là gì, có rủi ro gì?
 Từ khoá: Auto, Nhịp chủ động, Bật Auto, tự thức, 12 lần mỗi ngày, ngủ đông, cảm xúc emoji, rủi ro Auto.
-Khi bật Auto (hỏi xác nhận mỗi lần), Cộng sự tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày, nhịp bắt đầu 1 ngày và nhanh nhất 1 giờ; tin ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi người dùng trả lời. Phản hồi bằng emoji dưới tin (❤️ 😮 👍 😂 😢 😡) làm nhịp dày hay giãn. Rủi ro: khi tự thức, Cộng sự dùng mọi công cụ đã kết nối ở mức Toàn quyền không hỏi lại, nên chỉ bật cho Cộng sự đáng tin; nếu lần thức đã đọc nội dung bên ngoài thì công cụ cần hỏi không chạy và Eve báo "Cần thêm quyền". Lời nói trong chat không bật được Auto, chỉ nút trên trang.
+Khi bật Auto (hỏi xác nhận mỗi lần), Cộng sự tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày, nhịp bắt đầu 1 ngày và nhanh nhất 1 giờ; tin ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi người dùng trả lời. Phản hồi bằng emoji dưới tin (❤️ 😮 👍 😂 😢 😡) làm nhịp dày hay giãn; ngoài ra emoji của chủ trên câu trả lời của trợ lý còn thành một bài học khen hoặc chê ngắn (👍 ❤️ 😮 là khen, 😢 😡 là chê, 😂 không tạo bài học), xem ở Tự học > Bài học. Rủi ro: khi tự thức, Cộng sự dùng mọi công cụ đã kết nối ở mức Toàn quyền không hỏi lại, nên chỉ bật cho Cộng sự đáng tin; nếu lần thức đã đọc nội dung bên ngoài thì công cụ cần hỏi không chạy và Eve báo "Cần thêm quyền". Lời nói trong chat không bật được Auto, chỉ nút trên trang.
 
 ### Mục tiêu của Cộng sự là gì và làm việc ra sao?
 Từ khoá: Mục tiêu, Giao mục tiêu, tiêu chí đạt, Ai kiểm, Code kiểm, Chủ xác nhận, Cho phép ghi, Người review, Theo đuổi tin này.

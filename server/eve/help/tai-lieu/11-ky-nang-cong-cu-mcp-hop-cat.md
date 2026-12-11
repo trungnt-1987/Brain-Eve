@@ -16,7 +16,7 @@ Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo b�
 
 ### Công cụ của Eve là gì, có những công cụ nào?
 Từ khoá: Công cụ, tool, brain_search, note_create, task_create, reminder_create, web_fetch, web_search, Cài đặt Công cụ.
-Công cụ là việc Eve có thể làm thay lời nói, bật tắt và đặt mức quyền ở Cài đặt > Hệ thống > Công cụ. Có sẵn: tìm và đọc ghi chú, đọc wiki/sources, nạp kỹ năng, tạo ghi chú, tạo hoặc cập nhật trang wiki, tạo thẻ việc, lời nhắc, kỹ năng mới (đều có Hoàn tác), sửa và xoá ghi chú (mức Toàn quyền), đọc web (web_fetch), tìm web (web_search), đọc tệp ở thư mục được cho phép. Mức quyền: Chỉ đọc, An toàn, Toàn quyền (xem tệp 07). Có thể thêm máy chủ MCP và plugin.
+Công cụ là việc Eve có thể làm thay lời nói, bật tắt và đặt mức quyền ở Cài đặt > Hệ thống > Công cụ. Có sẵn: tìm và đọc ghi chú, đọc wiki/sources, nạp kỹ năng, tạo ghi chú, tạo hoặc cập nhật trang wiki, tạo thẻ việc, lời nhắc, kỹ năng mới (đều có Hoàn tác), sửa và xoá ghi chú (mức Toàn quyền), đọc web (web_fetch), tìm web (web_search), đọc tệp ở thư mục được cho phép. Có thêm công cụ chỉ xuất hiện trong cuộc trò chuyện tương ứng: liệt kê, đọc, ghi, sửa tệp văn bản trong thư mục làm việc đã ghim ("+" > Ghim thư mục làm việc, có Hoàn tác), đọc repository GitHub đã chọn (chỉ đọc), danh sách bước của "Kế hoạch việc dài", và "Hướng dẫn sử dụng Eve" (tra bộ tài liệu này, tắt được ở Cài đặt > Công cụ). Mức quyền: Chỉ đọc, An toàn, Toàn quyền (xem tệp 07). Có thể thêm máy chủ MCP và plugin.
 
 ### Tìm kiếm web của Eve cần cấu hình gì?
 Từ khoá: web_search, tìm kiếm web, DuckDuckGo, Brave, SearXNG, tìm web mặc định, khoá tìm kiếm.

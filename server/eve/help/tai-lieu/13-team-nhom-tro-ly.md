@@ -35,3 +35,11 @@ Từ khoá: giao việc từ Telegram, giao cho team Marketing, hỏi việc t�
 ### Mục tiêu phòng ban của team là gì?
 Từ khoá: Mục tiêu phòng ban, Cơ hội từ mục tiêu, Bật, Tạm dừng, Thu hồi, theo dõi mục tiêu, mặc định tắt.
 Tab Mục tiêu có Mục tiêu phòng ban (mặc định tắt): team theo dõi một mục tiêu dài hạn, nhìn thấy "cơ hội" và có thể đề xuất việc. Có nút Bật, Tạm dừng, Tắt, Thu hồi; biểu mẫu mục tiêu, nguồn, cách đo, phạm vi, chu kỳ, giới hạn và mức tự quyết. Là tính năng nâng cao, nên bắt đầu với Team cơ bản (Giao việc và Chờ duyệt) trước.
+
+### Chia sẻ team sang Eve khác bằng tệp thế nào?
+Từ khoá: Xuất team, Nhập team, .eve-team.zip, chia sẻ team, sao chép team, nhập trợ lý, quyết định đã ghim.
+Ở trang Team, Xuất team tải về một tệp .eve-team.zip gồm thành viên, hướng dẫn và kỹ năng của họ, kèm quyết định đã ghim nếu người dùng muốn. Tệp không bao giờ kèm cuộc trò chuyện, tệp, thư mục, giới hạn, mức duyệt, mục tiêu giao việc, Model hay bộ nhớ; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Nhập team: Eve cho xem trước từng trợ lý và quyết định rồi mới ghi; trợ lý mới được đánh dấu là nội dung từ nguồn ngoài, kỹ năng nhập ở trạng thái tắt, cái đã có thì giữ nguyên, team mới bắt đầu ở mức an toàn nhất, quyết định đã ghim chỉ nhập khi người dùng tự tích chọn.
+
+### Thả emoji lên tin của trợ lý có tác dụng gì?
+Từ khoá: emoji, cảm xúc, thả cảm xúc, khen chê trợ lý, bài học Emoji của chủ.
+Trong chat Team, chủ sở hữu thả một trong 6 cảm xúc lên tin của trợ lý (chọn lại để bỏ). Với tin của trợ lý (cả ở chat riêng), 👍 ❤️ 😮 là lời khen, 😢 😡 là lời chê, 😂 không tạo bài học: Eve ghi một bài học ngắn tên "Emoji của chủ" để trợ lý lần sau làm theo; bỏ hoặc đổi emoji thì bài học đổi theo. Tin có nội dung từ bên ngoài thì không học.

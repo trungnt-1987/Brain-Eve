@@ -10,7 +10,7 @@ Bộ cài kiểm tra và từ chối cài nếu máy không đủ: Ubuntu 24.04 
 
 ### Cấu hình khuyến nghị là gì?
 Từ khoá: cấu hình khuyến nghị, nên dùng bao nhiêu RAM, 4 GB, 8 GB, ổ đĩa.
-Khuyến nghị của tài liệu (suy ra từ các giới hạn mặc định của Eve, không phải ngưỡng chặn): từ 4 GB RAM trở lên và từ 20 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.1.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy khoảng 4 GB RAM mà chạy chung dịch vụ khác nên hạ EVE_SANDBOX_MEMORY (ví dụ 512m) và EVE_CODEX_POOL_MB trong tệp .env; tính năng không đổi.
+Khuyến nghị của tài liệu (suy ra từ các giới hạn mặc định của Eve, không phải ngưỡng chặn): từ 4 GB RAM trở lên và từ 20 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.1.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy dưới khoảng 5 GB RAM: bộ cài tự đặt sẵn trong .env hộp cát 512 MB RAM, 256 MB đĩa tạm (EVE_SANDBOX_MEMORY, EVE_SANDBOX_DISK) và một việc mỗi lần (EVE_SANDBOX_SLOTS=1); tiến trình Codex giữ sẵn tự co theo RAM trống. Máy đủ RAM giữ mặc định; tính năng không đổi.
 
 ### Có thể cài Eve trên Windows hoặc macOS không?
 Từ khoá: Windows, macOS, Mac, cài trên Windows, máy ảo, WSL.
@@ -32,7 +32,7 @@ Giao diện web của Eve chạy ở cổng 8080 (mặc định). Nếu cổng �
 
 ### Docker có bỏ qua tường lửa UFW không?
 Từ khoá: UFW, Docker, tường lửa, cổng bị mở, bảo mật cổng, 0.0.0.0.
-Có. Docker tự mở cổng được công bố và bỏ qua UFW. Vì vậy nếu Eve được cấu hình mở cho mạng (EVE_WEB_BIND=0.0.0.0), mọi máy thấy được máy chủ đều vào được trang đăng nhập. Cách an toàn: để Eve chỉ nghe ở 127.0.0.1 (lựa chọn mặc định "Chỉ máy này" của bộ cài) rồi dùng đường hầm SSH hoặc Truy cập từ xa; hoặc chỉ mở cho mạng nội bộ và chặn ở firewall của mạng. Trên VPS có IP công khai, nên chọn "Chỉ máy này".
+Có. Docker tự mở cổng được công bố và bỏ qua UFW. Vì vậy khi Eve mở cho mạng (EVE_WEB_BIND=0.0.0.0, lựa chọn mặc định "Mạng LAN" của bộ cài), mọi máy thấy được máy chủ đều vào được trang đăng nhập (Eve luôn đòi đăng nhập). Cách an toàn: chọn "Chỉ máy này" để Eve chỉ nghe ở 127.0.0.1 rồi dùng đường hầm SSH hoặc Truy cập từ xa; hoặc chỉ mở cho mạng nội bộ và chặn ở firewall của mạng. Trên VPS có IP công khai, nên chọn "Chỉ máy này".
 
 ### Giờ của máy có quan trọng không?
 Từ khoá: múi giờ, đồng bộ giờ, NTP, mã 6 số sai, TOTP, lệch giờ.
@@ -50,7 +50,7 @@ Không cần cài trước. Bộ cài tự cài Docker Engine (kèm buildx và c
 
 ### Cần chuẩn bị gì để Chatbot trả lời khách trên Telegram hoặc Zalo?
 Từ khoá: chuẩn bị chatbot, bot Telegram, Zalo phụ, tài liệu bot, Cộng sự.
-Cần: (1) một Cộng sự trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
+Cần: (1) một Cộng sự trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta, và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
 
 ## Danh sách kiểm tra
 

@@ -1,6 +1,6 @@
 # 22. Quy tắc trả lời dành cho chatbot
 
-Quy tắc để chatbot (Cộng sự, Dự án, chatbot Zalo/Telegram hoặc chat trong Eve) trả lời về Eve đúng, hữu ích và an toàn. Phiên bản áp dụng: v0.1.0. Từ khoá: quy tắc trả lời, trả lời thế nào, không biết thì nói không biết, giọng điệu, an toàn, riêng tư, tư vấn, không chỉ định, hỏi ngược, trích nguồn.
+Quy tắc để chatbot (Cộng sự, Dự án, chatbot Zalo/Telegram/Messenger hoặc chat trong Eve) trả lời về Eve đúng, hữu ích và an toàn. Phiên bản áp dụng: v0.1.0. Từ khoá: quy tắc trả lời, trả lời thế nào, không biết thì nói không biết, giọng điệu, an toàn, riêng tư, tư vấn, không chỉ định, hỏi ngược, trích nguồn.
 
 ## Nguyên tắc cốt lõi
 
@@ -28,7 +28,7 @@ Khi vấn đề vượt tài liệu (lỗi lạ, mất dữ liệu, nghi bị t�
 
 ### Khi chatbot trả lời trên Zalo, Telegram hoặc Messenger thì cần lưu ý gì thêm?
 Từ khoá: trả lời trên Zalo, Telegram, định dạng tin nhắn, ngắn gọn, không markdown, báo là bot.
-Tin nhắn ngắn, mỗi tin một ý, ít định dạng (nhiều ứng dụng không hiển thị markdown tốt), dùng danh sách đánh số cho các bước. Nếu khách hỏi là ai, nói rõ đây là trợ lý AI. Không đưa thông tin nhạy cảm vào chat. Câu trả lời dài thì chia nhỏ hoặc đưa ra liên kết tài liệu. Nhớ rằng Eve chỉ trả lời chủ tài khoản qua các kênh của chủ; chatbot cho khách chạy qua Telegram và Zalo cá nhân.
+Tin nhắn ngắn, mỗi tin một ý, ít định dạng (nhiều ứng dụng không hiển thị markdown tốt), dùng danh sách đánh số cho các bước. Nếu khách hỏi là ai, nói rõ đây là trợ lý AI. Không đưa thông tin nhạy cảm vào chat. Câu trả lời dài thì chia nhỏ hoặc đưa ra liên kết tài liệu. Nhớ rằng Eve chỉ trả lời chủ tài khoản qua các kênh của chủ; chatbot cho khách chạy qua Telegram, Zalo cá nhân và Messenger (Messenger từ v0.1.0, chưa thử với Page thật).
 
 ### Mẫu cấu trúc một câu trả lời tốt?
 Từ khoá: mẫu trả lời, cấu trúc câu trả lời, ví dụ trả lời, trả lời ngắn, trích nguồn mục.
