@@ -226,3 +226,31 @@ def test_export_function_refuses_an_empty_team() -> None:
             lambda s: ({}, ""),
             lambda s: {},
         )
+
+
+def test_a_single_assistant_is_exported_under_the_same_rules(
+    client: TestClient, brain: AppState, owner_secret: str
+) -> None:
+    login(client, owner_secret)
+    slug = make_agent(
+        brain, "Bán lẻ", provider="fake", model="gpt-x", prompt="Bạn là trợ lý bán lẻ."
+    )
+    response = client.get(f"/api/agents/{slug}/export")
+    assert response.status_code == 200
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    assert sorted(archive.namelist()) == sorted([f"agents/{slug}.md", "eve-share.json"])
+    text = archive.read(f"agents/{slug}.md").decode()
+    assert "Bạn là trợ lý bán lẻ." in text
+    for dropped in ("provider", "model", "gpt-x", "fake"):
+        assert dropped not in text
+
+
+def test_a_single_assistant_with_a_key_is_not_exported(
+    client: TestClient, brain: AppState, owner_secret: str
+) -> None:
+    login(client, owner_secret)
+    slug = make_agent(brain, "Có khoá", prompt=f"Dùng khoá {KEY} để gọi.")
+    response = client.get(f"/api/agents/{slug}/export")
+    assert response.status_code == 422
+    assert KEY not in response.text
+    assert "key or password" in response.json()["error"]["message"]

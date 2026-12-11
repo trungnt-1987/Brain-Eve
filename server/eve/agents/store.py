@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from eve.agents.shareclean import clean_note, secret_in
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -653,15 +654,28 @@ class AgentStore:
     # ------------------------------------------------------------- share (zip)
     def export(self, slug: str, skill_text: Callable[[str], dict[str, str] | None]) -> bytes:
         """The assistant and its Brain skills as one ``.zip`` (system skills stay out: every
-        Brain has them). Memory and run logs are not shared."""
+        Brain has them). Memory and run logs are not shared. The same rules as a shared Team
+        (B5, ``shareclean``): the Models it uses, its switches and local pins stay behind, and
+        text that looks like a key or password stops the export."""
         agent = self.get(slug)
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             note = self.brain.read(agent.path)
-            archive.writestr(agent.path, render_note(note.frontmatter, note.body))
+            text = clean_note(note.frontmatter, note.body)
+            if secret_in(text):
+                raise InvalidAgentError(
+                    "the assistant's text holds something that looks like a key or password; "
+                    "remove it first"
+                )
+            archive.writestr(agent.path, text)
             for skill in agent.skills:
-                for name, text in (skill_text(skill) or {}).items():
-                    archive.writestr(name, text)
+                for name, content in (skill_text(skill) or {}).items():
+                    if secret_in(content):
+                        raise InvalidAgentError(
+                            "a skill's text holds something that looks like a key or password",
+                            skill=name,
+                        )
+                    archive.writestr(name, content)
             archive.writestr("eve-share.json", json.dumps({"kind": "agent", "slug": slug}))
         return buffer.getvalue()
 

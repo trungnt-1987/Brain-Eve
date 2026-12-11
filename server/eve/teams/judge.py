@@ -1376,8 +1376,9 @@ class TeamJudge:
     def owner_react(self, team_id: str, message_id: int, value: str | None) -> list[dict[str, Any]]:
         """The owner's emoji on an assistant's message (v0.4.0, F5); ``None`` takes it away.
         One per message; the same value again leaves things as they are. It teaches the author
-        like the owner's emoji in the assistant's own chat: a rhythm signal, nothing else.
-        Returns the reactions now on the message."""
+        like the owner's emoji in the assistant's own chat: a rhythm signal and, for praise or
+        criticism, a short lesson (B6, ``on_owner_emoji``). Returns the reactions now on the
+        message."""
         if value is not None and value not in REACTIONS:
             raise InvalidJudgeError("unknown reaction")
         with self._db.session() as session:

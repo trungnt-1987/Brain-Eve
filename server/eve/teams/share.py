@@ -30,36 +30,15 @@ from eve.agents.store import (
     SharePackage,
     parse_share_note,
 )
+from eve.agents.shareclean import clean_note, secret_in
 from eve.brain.notes import render_note
 from eve.core.errors import EveError
-from eve.core.log import redact_text
 from eve.teams.service import DECISIONS_MAX, MAX_MEMBERS, TeamView
 
 FORMAT_VERSION = 1
 NAME_MAX = 120
 PURPOSE_MAX = 2000
 DECISION_MAX = 500
-#: What an assistant's own note may not carry out: the Models it uses, its switches, local
-#: pins and paths. The importer re-checks everything it reads; this keeps the file small and
-#: leaves nothing about the sender's setup in it.
-DROP_KEYS = frozenset(
-    {
-        "model",
-        "provider",
-        "model_provider",
-        "reasoning",
-        "effort",
-        "auto",
-        "auto_enabled",
-        "auto_max_per_day",
-        "pinned",
-        "avatar",
-        "avatar_image",
-        "workspace",
-        "untrusted",
-        "created_by",
-    }
-)
 PREVIEW_MAX = 1500
 
 
@@ -73,21 +52,6 @@ class TeamShareError(EveError):
 def _clean_text(value: Any, limit: int) -> str:
     text = value.strip() if isinstance(value, str) else ""
     return text[:limit]
-
-
-def _secret_in(text: str) -> bool:
-    return redact_text(text) != text
-
-
-def _clean_assets(raw: Any) -> dict[str, Any] | None:
-    """Links only (addresses, never pinned); files are local paths and never travel."""
-    if not isinstance(raw, dict):
-        return None
-    links = []
-    for item in raw.get("links") or []:
-        if isinstance(item, dict) and isinstance(item.get("url"), str):
-            links.append({"url": item["url"][:500], "label": str(item.get("label") or "")[:120]})
-    return {"links": links[:20]} if links else None
 
 
 def export_team(
@@ -106,12 +70,8 @@ def export_team(
     files: dict[str, str] = {}
     for slug in members:
         frontmatter, body = note_of(slug)
-        kept = {k: v for k, v in dict(frontmatter).items() if k not in DROP_KEYS}
-        assets = _clean_assets(kept.pop("assets", None))
-        if assets:
-            kept["assets"] = assets
-        text = render_note(kept, body)
-        if _secret_in(text):
+        text = clean_note(frontmatter, body)
+        if secret_in(text):
             raise TeamShareError(
                 "an assistant's text holds something that looks like a key or password; "
                 "remove it first",
@@ -119,7 +79,7 @@ def export_team(
             )
         files[f"agents/{slug}.md"] = text
         for path, content in (skill_files(slug) or {}).items():
-            if _secret_in(content):
+            if secret_in(content):
                 raise TeamShareError(
                     "a skill's text holds something that looks like a key or password",
                     skill=path,
@@ -134,7 +94,7 @@ def export_team(
         if with_decisions
         else [],
     }
-    if _secret_in(json.dumps(block, ensure_ascii=False)):
+    if secret_in(json.dumps(block, ensure_ascii=False)):
         raise TeamShareError("the team's name, purpose or decisions look like they hold a key")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
