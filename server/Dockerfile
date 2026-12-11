@@ -3,7 +3,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
-FROM python:3.12-slim-bookworm AS build
+FROM python:3.13-slim-bookworm AS build
 # Optional extras (--build-arg EVE_EXTRAS=...). Claude Code is always installed since v0.1.0;
 # an old EVE_EXTRAS=claude-code still works (that extra is empty now).
 ARG EVE_EXTRAS=""
@@ -24,7 +24,7 @@ RUN chown root:root /src/eve-entrypoint && chmod 0755 /src/eve-entrypoint
 # OpenAI's Codex for the ChatGPT card (v0.0.3 Đợt 5, 5C): the pinned version, checked by
 # SHA-256 (package and program) in fetch-codex.py; only the program is kept. TARGETARCH is set
 # by buildx; the classic builder leaves it empty and the machine's own architecture is used.
-FROM python:3.12-slim-bookworm AS codex
+FROM python:3.13-slim-bookworm AS codex
 ARG TARGETARCH
 COPY deploy/docker/fetch-codex.py /tmp/fetch-codex.py
 COPY licenses/openai-codex-Apache-2.0.txt /tmp/codex-LICENSE
@@ -39,7 +39,7 @@ RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
 # with every package pinned by SHA-256, one Vietnamese voice pinned by SHA-256, and a test that it
 # really speaks before the image is made. GPL-3.0-or-later, run as a separate program (see
 # THIRD_PARTY_NOTICES.md); Eve's own code does not import it.
-FROM python:3.12-slim-bookworm AS piper
+FROM python:3.13-slim-bookworm AS piper
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY deploy/docker/piper-requirements.txt /tmp/piper-requirements.txt
 COPY deploy/docker/fetch-piper-voice.py /tmp/fetch-piper-voice.py
@@ -56,7 +56,7 @@ RUN python -m venv /opt/piper \
  && install -D -o root -g root -m 0644 /tmp/piper-voice-NOTICE /usr/local/share/doc/piper/VOICE \
  && chown -R root:root /opt/piper && chmod -R go=rX /opt/piper
 
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
       org.opencontainers.image.licenses="MIT"
 ENV PATH=/opt/eve/bin:$PATH \
