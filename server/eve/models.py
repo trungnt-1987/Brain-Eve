@@ -69,6 +69,7 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.usage.models import UsageEvent
 from eve.work.models import WorkChange, WorkFolder
 
 metadata = Base.metadata
@@ -144,6 +145,7 @@ __all__ = [
     "ToolResultRecord",
     "ToolSetting",
     "User",
+    "UsageEvent",
     "WebhookEndpoint",
     "WorkChange",
     "WorkFolder",

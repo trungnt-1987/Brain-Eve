@@ -4,10 +4,11 @@
 
 Read-only sums over what Eve already stores: the tokens of each assistant message
 (``chat_messages``), of each turn of a Team (``team_turns``, no Model name kept) and of each
-learning pass (``learning_runs``, one total). Nothing new is tracked and no text of any
-message leaves this module, only counts and the title of a chat. Eve keeps no price list, so
-there is no cost here, only tokens and turns. What the figures cannot see is said in
-``missing`` (customer chatbots, background jobs, pictures: their tokens are not stored).
+learning pass (``learning_runs``, one total), plus the calls of customer chatbots and
+background jobs and the pictures drawn (``usage_events``, B7). No text of any message leaves
+this module, only counts and the title of a chat. Eve keeps no price list, so there is no
+cost here, only tokens and turns. What the figures cannot see is said in ``missing``
+(calls made before Eve started counting them, or by a Model that reports no tokens).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from eve.core.db import Database
 from eve.core.errors import EveError
 from eve.learning.models import LearningRun
 from eve.teams.models import Team, TeamTurn
+from eve.usage.models import UsageEvent
 
 PERIODS = (
     "today",
@@ -41,8 +43,8 @@ GROUPS = ("model", "provider", "assistant", "chat", "source")
 MAX_ROWS = 200_000
 #: Groups shown before the rest is folded into one "other" row.
 TOP = 30
-#: Sources whose tokens Eve does not store, so the page can say so.
-MISSING = ("chatbots", "background", "images")
+#: What the figures still cannot see, so the page can say so.
+MISSING = ("unreported",)
 CORE_KEY = "eve"
 
 
@@ -302,7 +304,36 @@ class UsageService:
                     "title": team_name or "",
                 }
             )
-        return out, len(rows) >= MAX_ROWS or len(turns) >= MAX_ROWS
+        counted = session.execute(
+            select(
+                UsageEvent.at,
+                UsageEvent.source,
+                UsageEvent.provider,
+                UsageEvent.model,
+                UsageEvent.tokens_in,
+                UsageEvent.tokens_out,
+                UsageEvent.estimated,
+            )
+            .where(UsageEvent.at >= since, UsageEvent.at < until)
+            .limit(MAX_ROWS)
+        ).all()
+        for at, source, provider, model, tin, tout, estimated in counted:
+            out.append(
+                {
+                    "source": source,
+                    "at": _aware(at),
+                    "provider": provider or "",
+                    "model": model or "",
+                    "in": int(tin or 0),
+                    "out": int(tout or 0),
+                    "estimated": bool(estimated),
+                    # Not tied to one assistant or chat: the group shows the kind of work.
+                    "assistant": f"",
+                    "chat": f"",
+                    "title": "",
+                }
+            )
+        return out, any(len(part) >= MAX_ROWS for part in (rows, turns, counted))
 
     @staticmethod
     def _learning(session: Any, since: datetime, until: datetime) -> dict[str, Any]:

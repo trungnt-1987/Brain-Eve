@@ -134,6 +134,7 @@ from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
 from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
+from eve.usage.ledger import UsageLedger
 from eve.work.service import WorkService
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
@@ -580,7 +581,7 @@ class AppState:
     improvement: Improvement = field(init=False)
 
     def __post_init__(self) -> None:
-        self.jobs.bind_providers(self.chat.registry)
+        self.jobs.bind_providers(self.chat.registry.metered("background"))
         self.painter = Painter(
             self.chat.registry,
             self.brain.root,
@@ -588,6 +589,7 @@ class AppState:
             self.core.image_settings,
             self.audit,
         )
+        self.painter.ledger = self.chat.registry.ledger
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         self._wire_improvement()
@@ -624,7 +626,7 @@ class AppState:
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
         # Việc định kỳ (v0.0.3 C8): loops run with Eve's tools at their own mode; failed
         # background work goes to Eve Core, which retries once, tells the owner or stays quiet.
-        self.loops.providers = self.chat.registry
+        self.loops.providers = self.chat.registry.metered("background")
         self.loops.tools = (
             BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
         )
@@ -632,7 +634,7 @@ class AppState:
         self.loops.paused = lambda: self.paused
         self.loops.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.loops.on_paused = self._loop_paused
-        self.incidents.providers = self.chat.registry
+        self.incidents.providers = self.chat.registry.metered("background")
         self.incidents.retry = self._retry_job
         self.jobs.jobs.on_error = self._job_failed
         # Auto and Cộng hưởng (v0.0.3 Q4): assistants that look around by themselves and goals
@@ -641,7 +643,7 @@ class AppState:
             BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
         )
         for service in (self.auto, self.goals):
-            service.providers = self.chat.registry
+            service.providers = self.chat.registry.metered("background")
             service.tools = resonance_tools
             service.persona = self.persona
             service.zone = lambda: self.jobs.tasks.tz
@@ -708,7 +710,7 @@ class AppState:
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
-        bots.providers = self.chat.registry
+        bots.providers = self.chat.registry.metered("chatbot")
         bots.hub = self.tooling.hub if self.settings.chat_tools_enabled else None
         bots.zone = lambda: self.jobs.tasks.tz
         bots.paused = lambda: self.paused
@@ -968,6 +970,8 @@ class AppState:
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
         )
+        # Counts the tokens of calls no chat message records (v0.4.0, B7).
+        registry.ledger = UsageLedger(db)
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
@@ -1131,7 +1135,7 @@ class AppState:
                 if settings.chat_tools_enabled
                 else None
             ),
-            registry=registry,
+            registry=registry.metered("background"),
             max_tokens=lambda: settings.chat_max_output_tokens,
         )
         for tool in audit_tools.tools():
@@ -1258,7 +1262,7 @@ class AppState:
             # Like ma_nguon-mau: one server folder, a sub-folder per Brain, the server key.
             Blobs(self.core.settings.data_dir / "improvement", self.brain_id, self.core.vault),
             self.vault,
-            self.chat.registry,
+            self.chat.registry.metered("background"),
             finder,
             is_system_skill=self._system_skill,
             skill_enabled=self._skill_enabled,

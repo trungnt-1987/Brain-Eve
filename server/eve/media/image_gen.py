@@ -38,6 +38,7 @@ from eve.media.gc import PictureSweeper
 from eve.providers.base import ImagePart, ProviderError
 from eve.providers.models import ModelsSettingRecord
 from eve.security.audit import AuditLog
+from eve.usage.ledger import UsageLedger
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,8 @@ class Painter:
         self.audit = audit
         #: Cleans old chat pictures after a drawing (5D, D1); set by the app state.
         self.sweeper: PictureSweeper | None = None
+        #: Counts each picture for "Mức dùng" (v0.4.0, B7); pictures report no tokens.
+        self.ledger: UsageLedger | None = None
         self._lock = threading.Lock()
 
     # -- the daily allowance (K2) -------------------------------------------------------------
@@ -285,6 +288,8 @@ class Painter:
                     exc.message, reason=exc.kind, detail=getattr(exc, "detail", None)
                 ) from exc
             raise
+        if self.ledger is not None:
+            self.ledger.record("image", "chatgpt", "")
         self.audit.record(
             "image.generate",
             "success",

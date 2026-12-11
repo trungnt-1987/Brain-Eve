@@ -9,6 +9,7 @@ Brain's own Claude Code sandbox and the providers set up in code (tests, plugins
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -39,6 +40,7 @@ from eve.providers.routing import (
 )
 from eve.providers.service import ModelsService
 from eve.security.secrets import SecretStore
+from eve.usage.ledger import UsageLedger
 
 #: Names kept for code and tests from before EVE-100.
 ANTHROPIC_KEY = catalog.BY_ID["anthropic"].secret_main
@@ -78,6 +80,16 @@ class ProviderRegistry:
         self.workspace = workspace or settings.data_dir / "provider-workspace"
         self.models = models or ModelsService(settings, secrets)
         self._overrides: dict[str, Callable[[], Provider]] = {}
+        #: Counts the tokens of calls made for a chatbot or a background job (v0.4.0, B7).
+        self.ledger: UsageLedger | None = None
+        self._source: str | None = None
+
+    def metered(self, source: str) -> ProviderRegistry:
+        """The same cards and accounts, counting what :meth:`complete` uses under ``source``
+        (``chatbot`` or ``background``). Chats count their own tokens in the message."""
+        view = copy.copy(self)
+        view._source = source
+        return view
 
     # -- what exists -------------------------------------------------------------------------
 
@@ -273,7 +285,17 @@ class ProviderRegistry:
                     tools=request.tools if provider.supports_tools else (),
                     effort=effort,
                 )
-                return await provider.complete(attempt, cancel), step
+                done = await provider.complete(attempt, cancel)
+                if self.ledger is not None and self._source is not None:
+                    self.ledger.record(
+                        self._source,
+                        step.provider,
+                        done.model or step.model,
+                        done.usage.input_tokens,
+                        done.usage.output_tokens,
+                        done.usage.estimated,
+                    )
+                return done, step
             except EveError as exc:
                 last = exc
                 if not self.failed(step, exc):

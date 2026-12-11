@@ -4,12 +4,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from eve.core.db import utcnow
+from eve.providers.base import Message, ProviderRequest, Role
+from eve.providers.routing import Step
 from eve.state import AppState
 from eve.teams.models import Team, TeamTurn
 from eve.usage.service import UsageError, UsageService, period_range, zone
@@ -100,7 +104,7 @@ def test_chats_and_teams_are_added_up(state: AppState, owner_id: int) -> None:
     assert out["sources"]["team"]["output"] == 40
     assert out["sources"]["learning"]["total"] == 0
     assert sum(point["turns"] for point in out["series"]) == 3
-    assert out["missing"] == ["chatbots", "background", "images"]
+    assert out["missing"] == ["unreported"]
     teams = service.report(owner_id, period="today", group="assistant")
     assert {row["key"] for row in teams["rows"]} == {"eve", "ke-toan"}
     chats = service.report(owner_id, period="today", group="chat")
@@ -109,6 +113,50 @@ def test_chats_and_teams_are_added_up(state: AppState, owner_id: int) -> None:
         "team",
         "chat",
     ]
+
+
+def test_chatbot_background_and_picture_calls_are_counted(state: AppState, owner_id: int) -> None:
+    provider = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider)
+    step = Step(provider="fake", model=None, effort=None, account=None)
+    request = ProviderRequest(messages=[Message(Role.USER, "chào")], system="", max_tokens=100)
+    registry = state.chat.registry
+    # A plain registry (a chat, which counts in its own message) writes nothing.
+    asyncio.run(registry.complete(request, [step]))
+    asyncio.run(registry.metered("chatbot").complete(request, [step]))
+    asyncio.run(registry.metered("chatbot").complete(request, [step]))
+    asyncio.run(registry.metered("background").complete(request, [step]))
+    assert registry.ledger is not None
+    registry.ledger.record("image", "chatgpt", "")
+    registry.ledger.record("nonsense", "x", "y", 5, 5)  # not a source: ignored
+    out = UsageService(state.db).report(owner_id, period="today", group="source")
+    rows = {row["key"]: row for row in out["rows"]}
+    assert set(rows) == {"chatbot", "background", "image"}
+    assert rows["chatbot"]["turns"] == 2
+    assert rows["chatbot"]["input"] == 20
+    assert rows["image"]["turns"] == 1
+    assert rows["image"]["input"] == rows["image"]["output"] == 0
+    assert out["sources"]["background"]["turns"] == 1
+    by_model = UsageService(state.db).report(owner_id, period="today", group="model")
+    assert {row["key"] for row in by_model["rows"]} == {"fake-1", ""}
+    by_work = UsageService(state.db).report(owner_id, period="today", group="assistant")
+    assert {row["key"] for row in by_work["rows"]} == {"", "", ""}
+
+
+def test_a_ledger_that_fails_never_breaks_the_answer(state: AppState, owner_id: int) -> None:
+    provider = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider)
+    step = Step(provider="fake", model=None, effort=None, account=None)
+    request = ProviderRequest(messages=[Message(Role.USER, "chào")], system="", max_tokens=100)
+    registry = state.chat.registry
+    assert registry.ledger is not None
+
+    def boom() -> None:
+        raise RuntimeError("db gone")
+
+    registry.ledger._db = SimpleNamespace(session=boom)  # type: ignore[assignment]
+    done, _ = asyncio.run(registry.metered("chatbot").complete(request, [step]))
+    assert done.text
 
 
 def test_another_owner_sees_nothing_of_the_chats(state: AppState, owner_id: int) -> None:

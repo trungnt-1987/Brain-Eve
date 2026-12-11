@@ -39,10 +39,11 @@ export function UsagePage() {
   function name(row: UsageRow): string {
     if (row.key === '~other') return t('usage.other');
     if (row.label) return row.label;
-    if (group === 'assistant' || (group === 'source' && row.key in { chat: 1, team: 1 })) {
-      if (group === 'source') return t(`usage.sourceNames.${row.key}`, { defaultValue: row.key });
-      return t('usage.core');
+    // Work no chat holds (customer chatbots, background jobs, pictures) is keyed "".
+    if (group === 'source' || row.key.startsWith(')) {
+      return t(`usage.sourceNames.${row.key.replace(/^@/, '')}`, { defaultValue: row.key });
     }
+    if (group === 'assistant') return t('usage.core');
     return t('usage.unknown');
   }
 
