@@ -17,6 +17,7 @@ const vi = {
       system: 'Hệ thống',
       brains: 'Bộ não',
       models: 'Models AI',
+      usage: 'Mức dùng',
       tools: 'Công cụ',
       backup: 'Sao lưu',
       remote: 'Truy cập từ xa',
@@ -29,6 +30,7 @@ const vi = {
     },
     sectionLead: {
       brains: 'Tạo, đổi tên, sắp xếp, tạm dừng, xuất và nhập bộ não.',
+      usage: 'Số token Eve đã dùng theo ngày, Model, trợ lý và cuộc trò chuyện.',
       models: 'Model chính, Model dự phòng và nơi Eve chạy AI.',
       tools: 'Công cụ Eve được dùng, mức quyền và plugin trên máy chủ.',
       backup: 'Trạng thái, lịch sử và nơi lưu bản sao lưu.',
@@ -439,6 +441,7 @@ const en: typeof vi = {
       system: 'System',
       brains: 'Brains',
       models: 'AI Models',
+      usage: 'Usage',
       tools: 'Tools',
       backup: 'Backup',
       remote: 'Remote access',
@@ -450,6 +453,7 @@ const en: typeof vi = {
     },
     sectionLead: {
       brains: 'Create, rename, order, pause, export and import Brains.',
+      usage: 'Tokens Eve used by day, Model, assistant and chat.',
       models: 'The main Model, the fallbacks and where Eve runs AI.',
       tools: 'The tools Eve may use, their permission level and server plugins.',
       backup: 'Status, history and where backups are kept.',
