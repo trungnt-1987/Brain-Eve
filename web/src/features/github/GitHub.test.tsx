@@ -182,25 +182,33 @@ describe('GitHub sign-in with a code', () => {
     );
   }, 15000);
 
-  it('says why when GitHub refuses, and can be cancelled', async () => {
-    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
-    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
-    api.queue('POST /api/github/oauth/cancel', new Response(null, { status: 204 }));
-    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
-    api.queue('POST /api/github/oauth/poll', jsonResponse(200, { status: 'error', reason: 'denied' }));
-    const user = userEvent.setup();
-    render(<GitHubCard />);
+  async function askForCode(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: 'Đăng nhập GitHub bằng mã' }));
     await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
     await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
     await screen.findByText('WDJB-MJHT');
+  }
+
+  it('can be cancelled, which tells the server', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/cancel', new Response(null, { status: 204 }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await askForCode(user);
     await user.click(screen.getByRole('button', { name: 'Huỷ' }));
     await waitFor(() => expect(screen.queryByText('WDJB-MJHT')).toBeNull());
     expect(api.fn.mock.calls.some(([u]) => String(u).endsWith('/api/github/oauth/cancel'))).toBe(true);
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập GitHub bằng mã' }));
-    await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
-    await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
+  it('says why when GitHub refuses', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/poll', jsonResponse(200, { status: 'error', reason: 'denied' }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await askForCode(user);
     expect(await screen.findByText(/Bạn đã từ chối trên GitHub/, {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.queryByText('WDJB-MJHT')).toBeNull();
   }, 15000);
 });
