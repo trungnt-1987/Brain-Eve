@@ -13,7 +13,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
   (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
-  chat of the Cộng sự page (v0.0.3 A1);
+  chat of the Cộng sự page (v0.0.3 A1); ``"plan"?: true`` makes the turn read-only and asks for a
+  plan (``/plan``); ``"goal"?: {"text", "round"}`` is one round of ``/goal`` and the ``done``
+  event then carries ``goal`` (state, note, next, reason) (v0.4.0, B4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -44,6 +46,7 @@ from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
 from eve.chat import suggest as suggest_mod
 from eve.chat.attachments import AttachmentError
+from eve.chat.modes import parse_goal
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
@@ -702,6 +705,9 @@ class _Socket:
         if note is not None and _note_path(note) is None:
             await self.error("bad_frame", "note must be the path of a .md note")
             return
+        if frame.get("goal") is not None and parse_goal(frame.get("goal")) is None:
+            await self.error("bad_frame", "goal must be {text, round 1..5}")
+            return
         started = time.monotonic()
         parts: list[str] = []
         done: dict[str, Any] | None = None
@@ -724,6 +730,8 @@ class _Socket:
                 attachments=_attachment_ids(frame.get("attachments")),
                 persona=_persona(frame.get("persona")),
                 steer=self.steer,
+                plan=frame.get("plan") is True,
+                goal=parse_goal(frame.get("goal")),
             ):
                 if event.get("type") == "start":
                     # Words added mid-answer must name this chat (the page may show another).

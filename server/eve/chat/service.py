@@ -41,6 +41,7 @@ from eve.chat.attachments import (
 )
 from eve.chat.commands import CORE_PERSONA, find_command
 from eve.chat.models import ChatMessage, Conversation
+from eve.chat.modes import PLAN_NOTE, GoalTurn, decide, split_goal
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
@@ -752,6 +753,7 @@ class ChatService:
         replace_from: int | None = None,
         files: list[dict[str, Any]] | None = None,
         persona: str | None = None,
+        mode_meta: dict[str, Any] | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see.
 
@@ -801,7 +803,7 @@ class ChatService:
                 conversation_id=conv.id,
                 role="user",
                 content=content,
-                meta={"attachments": files} if files else None,
+                meta=({"attachments": files} if files else {}) | (mode_meta or {}) or None,
             )
             session.add(user_message)
             session.flush()
@@ -1089,6 +1091,23 @@ class ChatService:
             await asyncio.to_thread(functools.partial(hook, **turn))
         except Exception:  # learning never costs the owner the answer
             logger.warning("answered hook failed", exc_info=True)
+
+    def _goal_before(self, conversation_id: str, round_no: int) -> str | None:
+        """What the round before of a goal said was still missing (None for the first round)."""
+        if round_no <= 1:
+            return None
+        with self._db.session() as session:
+            meta = session.scalar(
+                select(ChatMessage.meta)
+                .where(ChatMessage.conversation_id == conversation_id, ChatMessage.role == "assistant")
+                .order_by(ChatMessage.id.desc())
+                .limit(1)
+            )
+        goal = (meta or {}).get("chat_goal")
+        if isinstance(goal, dict) and goal.get("round") == round_no - 1:
+            note = goal.get("note")
+            return note if isinstance(note, str) else None
+        return None
 
     def _finish_turn(self, conversation_id: str, message: ChatMessage) -> int:
         with self._db.session() as session:
@@ -1457,6 +1476,9 @@ class ChatService:
             wf = await asyncio.to_thread(self.persona.workflows.get, slug)
             previous = await asyncio.to_thread(self.persona.last_answer, conv.id)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
+            if plan and mode is not Mode.OFF:
+                # A plan only reads: the write tools are not even offered (B4).
+                mode = Mode.READONLY
             if not self._settings.chat_tools_enabled:
                 mode = Mode.OFF
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
@@ -1543,8 +1565,13 @@ class ChatService:
         attachments: list[str] | None = None,
         persona: str | None = None,
         steer: SteerBox | None = None,
+        plan: bool = False,
+        goal: GoalTurn | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
+
+        ``plan`` makes this one turn read-only and asks for a plan (``/plan``); ``goal`` is one
+        round of ``/goal`` (see :mod:`eve.chat.modes`). Neither applies to a workflow chat.
 
         ``steer`` carries words the owner adds while the answer runs (5C): a card that takes
         them mid-answer (ChatGPT through Codex) gets them at once; each one is stored as a
@@ -1615,6 +1642,7 @@ class ChatService:
                 replace_from,
                 file_rows,
                 persona,
+                {"chat_plan": True} if plan else ({"chat_goal": goal.meta} if goal else None),
             )
         except BaseException:
             if new_pictures and self.brain is not None:
@@ -1790,6 +1818,11 @@ class ChatService:
                 system += turn.system
             if command is not None:
                 system += command
+            if plan:
+                system += PLAN_NOTE
+                meta["chat_plan"] = True
+            elif goal is not None:
+                system += goal.note()
             if attached is not None:
                 system += _note_block(attached)
                 used = [
@@ -1846,7 +1879,7 @@ class ChatService:
             # The project's memory tool is always there in a project chat (v0.0.3 Đợt 5, G2, as
             # in ma_nguon-mau), whatever the tool level and even with chat tools switched off
             # server-wide; in a chat that read outside data it still asks first.
-            memory_allowed = project is not None
+            memory_allowed = project is not None and not plan
             if memory_allowed:
                 all_tools = (
                     *all_tools,
@@ -2042,6 +2075,13 @@ class ChatService:
                 for row in learned.receipts:
                     meta.setdefault("receipts", []).append(row)
                     yield {"type": "receipt", "id": row["tool"], **row}
+            verdict: dict[str, Any] | None = None
+            if goal is not None and not plan:
+                answer, said = split_goal(answer)
+                before = await asyncio.to_thread(self._goal_before, conv.id, goal.round)
+                verdict = decide(goal, said, before) if status == "complete" else None
+                if verdict is not None:
+                    meta["chat_goal"] = {**goal.meta, **verdict}
             if status == "complete" and claims_memory(answer) and not _memory_changed(meta):
                 # L43: "đã nhớ" with nothing written gets one line of fact under the answer
                 meta["memory_claim"] = True
@@ -2093,6 +2133,7 @@ class ChatService:
                     "output_tokens": usage.output_tokens,
                     "estimated": usage.estimated,
                 },
+                **({"goal": verdict} if verdict is not None else {}),
             }
         except EveError as exc:
             # A chat on a local card never goes to the cloud by itself: the page asks the

@@ -71,6 +71,25 @@
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
     "steer": "Gửi thêm vào câu trả lời đang chạy",
     "steered": "Nói thêm khi đang trả lời",
+    "goal": {
+      "planTag": "Chỉ lập kế hoạch",
+      "tag": "Mục tiêu · vòng {{n}}/{{max}}",
+      "autoTag": "Eve tự nhắc làm tiếp · vòng {{n}}/{{max}}",
+      "bar": "Mục tiêu (vòng {{n}}/{{max}}): {{text}}",
+      "off": "Tắt mục tiêu",
+      "again": "Làm tiếp mục tiêu (vòng {{n}}/{{max}}). Vòng trước còn thiếu: {{missing}}",
+      "planUsage": "Gõ /plan kèm việc cần làm, ví dụ: /plan dọn lại kho hàng cuối tháng. Eve chỉ đọc và đề xuất kế hoạch, chưa làm gì ra ngoài.",
+      "usage": "Gõ /goal kèm mục tiêu cụ thể, kiểm chứng được. Eve làm từng vòng (tối đa {{max}} vòng), tự kiểm tra rồi mới làm tiếp. Gõ /goal clear để dừng.",
+      "cleared": "Đã tắt mục tiêu.",
+      "stop": {
+        "done": "Mục tiêu đã đạt.",
+        "blocked": "Eve không làm tiếp được. Gỡ chỗ thiếu rồi gõ /goal lại.",
+        "ask": "Eve cần bạn quyết một điều trước khi làm tiếp.",
+        "max_rounds": "Đã chạy hết số vòng mà chưa đạt. Xem phần còn thiếu rồi gõ /goal lại nếu muốn làm tiếp.",
+        "no_progress": "Hai vòng liền còn thiếu y hệt nhau nên Eve dừng. Gỡ chỗ vướng rồi gõ /goal lại.",
+        "unclear": "Eve không báo được mục tiêu đã đạt hay chưa nên dừng ở đây."
+      }
+    },
     "notice": {
       "reconnecting": "Kết nối tới ChatGPT bị ngắt, đang kết nối lại…",
       "https": "Đang tới ChatGPT qua HTTPS (WebSocket không ổn định trên máy chủ này)."
@@ -463,7 +482,9 @@
         "tasks": "Mở Nhiệm vụ",
         "compact": "Nén hội thoại ngay",
         "memory": "Mở Tự học (bộ nhớ)",
-        "export": "Tải hội thoại về"
+        "export": "Tải hội thoại về",
+        "plan": "Chỉ lập kế hoạch, chưa làm gì",
+        "goal": "Tự làm tiếp tới khi đạt mục tiêu"
       },
       "help": "Lệnh phiên và lệnh hệ thống chỉ chạy khi đứng đầu ô nhập. Kỹ năng gọi được cả giữa câu, ví dụ \"viết /ten-ky-nang về cuộc họp\". Kết quả lệnh chỉ hiện trên màn hình này, không gửi cho Model và không lưu vào hội thoại.",
       "close": "Đóng",

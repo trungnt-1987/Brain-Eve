@@ -380,6 +380,8 @@
 .cx-notice { max-width: 860px; margin-left: 42px; padding: 10px 14px; border: 1px dashed var(--brand); border-radius: var(--r-sm); background: var(--surface); }
 .cx-notice-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px; }
 .cx-notice-head code { color: var(--brand-strong); }
+.cx-goal { max-width: 860px; margin-left: 42px; display: flex; gap: 10px; align-items: center; padding: 6px 12px; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--surface); }
+.cx-goal span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-notice ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 /* The note attached from the Second Brain (round 9 N7), above the chat box. */
 .cx-attached { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 4px 4px 10px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--brand-soft); color: var(--ink); font-size: 0.9rem; }

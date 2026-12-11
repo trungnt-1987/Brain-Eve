@@ -71,6 +71,25 @@
     "compacting": "Summarising older messages…",
     "steer": "Add to the answer that is running",
     "steered": "Added while answering",
+    "goal": {
+      "planTag": "Plan only",
+      "tag": "Goal · round {{n}}/{{max}}",
+      "autoTag": "Eve continued by itself · round {{n}}/{{max}}",
+      "bar": "Goal (round {{n}}/{{max}}): {{text}}",
+      "off": "Turn goal off",
+      "again": "Continue the goal (round {{n}}/{{max}}). Still missing after the last round: {{missing}}",
+      "planUsage": "Type /plan and the task, for example: /plan tidy the stock room at month end. Eve only reads and proposes a plan, and does nothing outside yet.",
+      "usage": "Type /goal and a specific goal that can be checked. Eve works in rounds (at most {{max}}), checks itself, then continues. Type /goal clear to stop.",
+      "cleared": "The goal is off.",
+      "stop": {
+        "done": "The goal is reached.",
+        "blocked": "Eve cannot continue. Fix what is missing and type /goal again.",
+        "ask": "Eve needs you to decide something before it continues.",
+        "max_rounds": "All rounds ran and the goal is not reached. Look at what is missing and type /goal again to continue.",
+        "no_progress": "Two rounds in a row were missing exactly the same thing, so Eve stopped. Clear the obstacle and type /goal again.",
+        "unclear": "Eve could not say whether the goal is reached, so it stopped here."
+      }
+    },
     "notice": {
       "reconnecting": "The connection to ChatGPT dropped; reconnecting…",
       "https": "Reaching ChatGPT over HTTPS (WebSocket is unstable on this server)."
@@ -463,7 +482,9 @@
         "tasks": "Open Tasks",
         "compact": "Compact the chat now",
         "memory": "Open Learning (memory)",
-        "export": "Download the chat"
+        "export": "Download the chat",
+        "plan": "Only plan, do nothing yet",
+        "goal": "Keep working until the goal is reached"
       },
       "help": "Session and system commands run only at the start of the box. A skill can be called mid-sentence too, e.g. \"write /skill-name about the meeting\". Command results show on this screen only: they are not sent to the Model nor saved in the chat.",
       "close": "Close",

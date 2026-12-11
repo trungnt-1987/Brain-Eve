@@ -103,6 +103,7 @@ export type ServerEvent =
       provider?: string;
       model: string;
       usage: { input_tokens: number; output_tokens: number; estimated: boolean };
+      goal?: GoalVerdict;
     }
   /** ``local``: the chat's local card did not answer; it is never left by itself (B2). */
   | {
@@ -141,6 +142,20 @@ export interface SendFrame {
   attachments?: string[];
   /** A new chat of this assistant, workflow or Eve Core (Cộng sự page). */
   persona?: string;
+  /** "/plan": this turn only reads and answers with a plan (v0.4.0). */
+  plan?: boolean;
+  /** "/goal": this turn is one round of working toward the goal (v0.4.0). */
+  goal?: { text: string; round: number };
+}
+
+/** What the server decided after a round of "/goal": the page sends the next round only when
+ * ``next`` is true. */
+export interface GoalVerdict {
+  round: number;
+  state: 'done' | 'continue' | 'blocked' | 'ask' | 'unclear';
+  note: string;
+  next: boolean;
+  reason?: 'done' | 'blocked' | 'ask' | 'max_rounds' | 'no_progress' | 'unclear';
 }
 
 export function socketUrl(location: Location = window.location): string {

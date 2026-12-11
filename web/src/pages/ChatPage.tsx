@@ -85,6 +85,7 @@ import { useBrainsOptional } from '../brains/BrainsContext';
 import { setShownChat } from '../pwa/presence';
 import {
   type CommandName,
+  ARG_COMMANDS,
   filterSlash,
   SESSION_COMMANDS,
   SYSTEM_COMMANDS,
@@ -372,6 +373,10 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const steerLeft = useRef<string[]>([]);
   const autoReadId = useRef<number | null>(null);
   const sendLater = useRef<((text: string) => void) | null>(null);
+  /** The goal being worked on ("/goal"): the page sends each next round, the server decides. */
+  const goalRef = useRef<{ text: string; round: number; conversationId: string | null; missing: string } | null>(null);
+  const [goalBar, setGoalBar] = useState<{ text: string; round: number } | null>(null);
+  const goalNext = useRef<(() => void) | null>(null);
   /** The last workflow run of this chat on screen, kept after it ends (right column). */
   const [run, setRun] = useState<WorkflowLive | null>(null);
 
@@ -655,6 +660,24 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         case 'done':
           // "Tự đọc câu trả lời mới" (5E): read once the stored answer is back.
           if (event.status === 'complete') autoReadId.current = event.message_id;
+          if (goalRef.current) {
+            const g = goalRef.current;
+            const verdict = event.goal;
+            if (verdict?.next) {
+              goalRef.current = { ...g, round: verdict.round + 1, conversationId: event.conversation_id, missing: verdict.note };
+              setGoalBar({ text: g.text, round: verdict.round + 1 });
+              setTimeout(() => goalNext.current?.(), 0);
+            } else {
+              goalRef.current = null;
+              setGoalBar(null);
+              if (verdict) {
+                setNotice({
+                  command: 'goal',
+                  lines: [t(`chat.goal.stop.${verdict.reason ?? 'unclear'}`), verdict.note].filter(Boolean),
+                });
+              }
+            }
+          }
           setPending(null);
           setConfirming(null);
           setRun((r) => (r ? { ...r, finished: true } : r));
@@ -669,6 +692,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           }
           break;
         case 'error':
+          goalRef.current = null;
+          setGoalBar(null);
           setPending(null);
           setConfirming(null);
           if (steerLeft.current.length) {
@@ -996,7 +1021,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** Send a question; with ``replaceFrom`` it replaces that question and what came after.
    * ``pin`` sends it to that card and model instead of the one picked in the chat box. */
-  function sendText(raw: string, replaceFrom?: number, pin?: { provider: string; model: string }): boolean {
+  function sendText(
+    raw: string,
+    replaceFrom?: number,
+    pin?: { provider: string; model: string },
+    mode?: { plan?: boolean; goal?: { text: string; round: number } },
+  ): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
     // A question with files waits until every file is read (or removed).
@@ -1039,6 +1069,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       effort: current?.effort && effort ? effort : undefined,
       note: !activeId && attached ? attached.path : undefined,
       attachments: ready.length ? ready.map((f) => f.id) : undefined,
+      plan: mode?.plan ? true : undefined,
+      goal: mode?.goal,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -1083,6 +1115,23 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   useEffect(() => {
     sendLater.current = (text: string) => {
       sendText(text);
+    };
+    goalNext.current = () => {
+      const g = goalRef.current;
+      if (!g) return;
+      // The goal runs only while its chat is open; leaving it ends the goal.
+      if (g.conversationId && activeRef.current !== g.conversationId) {
+        goalRef.current = null;
+        setGoalBar(null);
+        return;
+      }
+      const sent = sendText(t('chat.goal.again', { n: g.round, max: 5, missing: g.missing }), undefined, undefined, {
+        goal: { text: g.text, round: g.round },
+      });
+      if (!sent) {
+        goalRef.current = null;
+        setGoalBar(null);
+      }
     };
   });
 
@@ -1179,6 +1228,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       return;
     }
     setNotice(null);
+    // A message of the owner's ends a goal that was running: the owner took the wheel.
+    goalRef.current = null;
+    setGoalBar(null);
     if (sendText(draft)) setDraft('');
   }
 
@@ -1199,8 +1251,31 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         return;
       case 'stop':
         socket.current?.cancel();
+        goalRef.current = null;
+        setGoalBar(null);
         setNotice(null);
         return;
+      case 'plan':
+        if (!rest) say([t('chat.goal.planUsage')]);
+        else if (!sendText(rest, undefined, undefined, { plan: true })) setDraft(`/plan ${rest}`);
+        return;
+      case 'goal': {
+        if (['clear', 'off', 'tat', 'tắt'].includes(rest.toLowerCase())) {
+          goalRef.current = null;
+          setGoalBar(null);
+          say([t('chat.goal.cleared')]);
+        } else if (!rest) say([t('chat.goal.usage', { max: 5 })]);
+        else {
+          goalRef.current = { text: rest, round: 1, conversationId: activeId, missing: '' };
+          setGoalBar({ text: rest, round: 1 });
+          if (!sendText(rest, undefined, undefined, { goal: { text: rest, round: 1 } })) {
+            goalRef.current = null;
+            setGoalBar(null);
+            setDraft(`/goal ${rest}`);
+          }
+        }
+        return;
+      }
       case 'help':
         say([
           ...[...SESSION_COMMANDS, ...SYSTEM_COMMANDS].map((c) => `/${c}: ${t(`chat.slash.cmd.${c}`)}`),
@@ -1344,6 +1419,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     const token = slashToken(draft, caret);
     if (!token) return;
     if (item.kind === 'session' || item.kind === 'system') {
+      if (ARG_COMMANDS.includes(item.slug)) {
+        const text = `/${item.slug} `;
+        pendingCaret.current = text.length;
+        setDraft(text);
+        setCaret(text.length);
+        return;
+      }
       setDraft('');
       setCaret(0);
       runCommand(item.slug as CommandName, '');
@@ -1883,7 +1965,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 message={{
                   id: 0,
                   role: 'assistant',
-                  content: pending.text,
+                  content: pending.text.replace(/\s*EVE_GOAL:[\s\S]*$/, ''),
                   provider: pick.provider || null,
                   model: null,
                   input_tokens: 0,
@@ -1927,6 +2009,22 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                     <li key={i}>{line}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {goalBar && (
+              <div className="cx-goal" role="status">
+                <span title={goalBar.text}>{t('chat.goal.bar', { n: goalBar.round, max: 5, text: goalBar.text })}</span>
+                <button
+                  type="button"
+                  className="cx-ghost"
+                  onClick={() => {
+                    socket.current?.cancel();
+                    goalRef.current = null;
+                    setGoalBar(null);
+                  }}
+                >
+                  {t('chat.goal.off')}
+                </button>
               </div>
             )}
             {confirming && (

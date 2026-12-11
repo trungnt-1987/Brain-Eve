@@ -532,6 +532,10 @@ export interface ChatMessage {
     images?: ChatAttachment[];
     /** A report of a goal the assistant works on (v0.0.3 Q4). */
     goal?: { id: number; revision: number; report: string };
+    /** This question was asked with "/plan": the answer only read and proposed (v0.4.0). */
+    chat_plan?: boolean;
+    /** One round of "/goal" (v0.4.0); "auto" is a round Eve started by itself. */
+    chat_goal?: { round: number; auto: boolean; state?: string; note?: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
     auto?: { kind: string };
     /** Words the owner added while the answer was running (ChatGPT through Codex, 5C). */

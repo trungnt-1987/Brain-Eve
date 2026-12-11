@@ -251,6 +251,16 @@ export function MessageView({
             {time}
           </time>
           {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
+          {mine && message.meta?.chat_plan && <span className="muted"> · {t('chat.goal.planTag')}</span>}
+          {mine && message.meta?.chat_goal && (
+            <span className="muted">
+              {' · '}
+              {t(message.meta.chat_goal.auto ? 'chat.goal.autoTag' : 'chat.goal.tag', {
+                n: message.meta.chat_goal.round,
+                max: 5,
+              })}
+            </span>
+          )}
         </header>
         <MessageReroute message={message} labels={labels} />
         {live && <RunningTools tools={live.tools} />}
