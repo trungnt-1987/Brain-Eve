@@ -118,7 +118,7 @@ def test_chats_and_teams_are_added_up(state: AppState, owner_id: int) -> None:
 def test_chatbot_background_and_picture_calls_are_counted(state: AppState, owner_id: int) -> None:
     provider = FakeProvider()
     state.chat.registry.override("fake", lambda: provider)
-    step = Step(provider="fake", model=None, effort=None, account=None)
+    step = Step(provider="fake", model=None, effort=None, account=None, role="main")
     request = ProviderRequest(messages=[Message(Role.USER, "chào")], system="", max_tokens=100)
     registry = state.chat.registry
     # A plain registry (a chat, which counts in its own message) writes nothing.
@@ -146,7 +146,7 @@ def test_chatbot_background_and_picture_calls_are_counted(state: AppState, owner
 def test_a_ledger_that_fails_never_breaks_the_answer(state: AppState, owner_id: int) -> None:
     provider = FakeProvider()
     state.chat.registry.override("fake", lambda: provider)
-    step = Step(provider="fake", model=None, effort=None, account=None)
+    step = Step(provider="fake", model=None, effort=None, account=None, role="main")
     request = ProviderRequest(messages=[Message(Role.USER, "chào")], system="", max_tokens=100)
     registry = state.chat.registry
     assert registry.ledger is not None

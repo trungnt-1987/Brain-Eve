@@ -1476,9 +1476,6 @@ class ChatService:
             wf = await asyncio.to_thread(self.persona.workflows.get, slug)
             previous = await asyncio.to_thread(self.persona.last_answer, conv.id)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
-            if plan and mode is not Mode.OFF:
-                # A plan only reads: the write tools are not even offered (B4).
-                mode = Mode.READONLY
             if not self._settings.chat_tools_enabled:
                 mode = Mode.OFF
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
@@ -1867,6 +1864,9 @@ class ChatService:
             if tool_mode is None and project is not None and project.tool_mode:
                 tool_mode = Mode(project.tool_mode)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
+            if plan and mode is not Mode.OFF:
+                # A plan only reads: the write tools are not even offered (B4).
+                mode = Mode.READONLY
             if not self._settings.chat_tools_enabled:
                 # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
                 # model, whatever the chat, the project or the client asks for.

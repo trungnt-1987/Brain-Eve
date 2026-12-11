@@ -30,7 +30,7 @@ from eve.agents.store import (
     SharePackage,
     parse_share_note,
 )
-from eve.agents.shareclean import clean_note, secret_in
+from eve.agents.shareclean import DROP_KEYS, clean_assets, clean_note, secret_in
 from eve.brain.notes import render_note
 from eve.core.errors import EveError
 from eve.teams.service import DECISIONS_MAX, MAX_MEMBERS, TeamView
@@ -216,7 +216,7 @@ def files_to_write(package: SharePackage, has_agent: Any, has_skill: Any) -> dic
         frontmatter, body = parse_share_note(slug, text)
         for key in DROP_KEYS:
             frontmatter.pop(key, None)
-        assets = _clean_assets(frontmatter.pop("assets", None))
+        assets = clean_assets(frontmatter.pop("assets", None))
         if assets:
             frontmatter["assets"] = assets
         frontmatter["untrusted"] = True

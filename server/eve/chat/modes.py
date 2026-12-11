@@ -88,7 +88,7 @@ def parse_goal(raw: Any) -> GoalTurn | None:
         return None
     text = clean_goal(str(raw.get("text") or ""))
     try:
-        number = int(raw.get("round") or 1)
+        number = int(raw.get("round", 1))
     except (TypeError, ValueError):
         return None
     if not text or not 1 <= number <= MAX_ROUNDS:

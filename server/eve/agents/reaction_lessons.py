@@ -68,7 +68,6 @@ class ReactionLessons:
         ref: str,
         value: str | None,
         text: str,
-        *,
         untrusted: bool = False,
     ) -> None:
         """Replace what the emoji on message ``ref`` taught. Never raises: an emoji must work
