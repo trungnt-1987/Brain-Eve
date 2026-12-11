@@ -42,6 +42,8 @@ RULES_CHARS = 1800
 READ_MAX = 20_000
 #: A word of the question that is in the heading or keyword line weighs this much more.
 KEY_BOOST = 1.6
+#: A question that is, nearly word for word, the title of an answer ("Cài Eve như thế nào?").
+HEADING_BOOST = 3.0
 #: Words that tell nothing here: the whole guide is about Eve.
 GENERIC = frozenset({"eve", "evebrain", "brain"})
 _HEADING = re.compile(r"^#\s+(.+)$", re.M)
@@ -209,6 +211,7 @@ class HelpDocs:
         if not asked or not passages:
             return []
         n = len(passages)
+        phrase = " ".join(re.findall(r"\w+", question.lower()))
         df: Counter[str] = Counter()
         df_plain: Counter[str] = Counter()
         for p in passages:
@@ -228,6 +231,8 @@ class HelpDocs:
                         boost = KEY_BOOST if plain in p.key_plain else 1.0
                         score += boost * WEAK * math.log(1 + n / (1 + df_plain[plain]))
                         matched += 1
+            if len(phrase.split()) >= 2 and phrase in " ".join(re.findall(r"\w+", p.heading.lower())):
+                score *= HEADING_BOOST
             need = MIN_MATCH if len(asked) >= 3 else 1
             if matched >= need and score >= MIN_SCORE:
                 scored.append((score, matched, p))
