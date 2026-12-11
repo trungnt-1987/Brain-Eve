@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { formatDateTime } from '../../ui/datetime';
+import { GoogleApp } from './GoogleApp';
 import {
   type CloudArchive,
   type CloudProvider,
@@ -493,7 +494,12 @@ function TargetRow({
   const pending = flow?.status === 'pending';
   let body: ReactNode;
   if (!target.available) {
-    body = <small className="muted">{t('cloud.noApp', { label })}</small>;
+    body =
+      target.provider === 'google' ? (
+        <GoogleApp target={target} onChange={onChange} />
+      ) : (
+        <small className="muted">{t('cloud.noApp', { label })}</small>
+      );
   } else if (target.connected) {
     body = (
       <>
@@ -515,6 +521,7 @@ function TargetRow({
             {t('cloud.clientBad', { label })}
           </small>
         )}
+        {target.provider === 'google' && <GoogleApp target={target} onChange={onChange} />}
       </>
     );
   } else {
@@ -530,6 +537,7 @@ function TargetRow({
         ) : (
           <small className="muted">{t('cloud.appFolder')}</small>
         )}
+        {target.provider === 'google' && <GoogleApp target={target} onChange={onChange} />}
       </>
     );
   }

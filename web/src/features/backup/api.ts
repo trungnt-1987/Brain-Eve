@@ -165,6 +165,10 @@ export interface CloudTarget {
   needs_login: boolean;
   /** The cloud refuses this server's own app (wrong client secret or ID). */
   client_bad?: boolean;
+  /** Where the app comes from: entered here ("ui"), the server's .env ("env") or none. */
+  client_source?: 'ui' | 'env' | '';
+  /** The Client ID of the Google app (never the secret). */
+  client_id?: string;
   encrypted: boolean;
 }
 
@@ -249,6 +253,22 @@ export function getSignIn(id: string): Promise<SignIn> {
 
 export function cancelSignIn(id: string): Promise<undefined> {
   return request<undefined>('DELETE', `/api/backup/cloud/flows/${encodeURIComponent(id)}`);
+}
+
+export function setGoogleApp(
+  clientId: string,
+  clientSecret: string,
+  secret: string,
+): Promise<CloudStatus> {
+  return request<CloudStatus>('PUT', '/api/backup/cloud/google/client', {
+    client_id: clientId,
+    client_secret: clientSecret,
+    secret,
+  });
+}
+
+export function clearGoogleApp(secret: string): Promise<CloudStatus> {
+  return request<CloudStatus>('DELETE', '/api/backup/cloud/google/client', { secret });
 }
 
 export function disconnectCloud(provider: CloudProvider, totp: string): Promise<CloudStatus> {
