@@ -18,6 +18,8 @@ import {
   startGitHubSignin,
 } from './api';
 
+const SIGNIN_REASONS = ['denied', 'expired', 'disabled', 'client', 'unreachable', 'github_down', 'not_started'];
+
 /** The code on screen while the owner types it on github.com. */
 interface Signin {
   userCode: string;
@@ -176,7 +178,7 @@ export function GitHubCard() {
       )}
       {signinReason && !signin && (
         <p className="error" role="alert">
-          {t(`github.signin.error.`, { defaultValue: t('github.signin.error.other') })}
+          {t(`github.signin.error.${SIGNIN_REASONS.includes(signinReason) ? signinReason : 'other'}`)}
         </p>
       )}
       {justConnected && status.signin?.install_url && (
