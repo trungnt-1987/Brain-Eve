@@ -158,7 +158,7 @@ describe('TeamsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Yêu thích' }));
     await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)).toEqual([{ emoji: 'love' }]));
     const mine = await screen.findByRole('button', { name: 'Bỏ cảm xúc ❤️' });
-    expect(screen.getByText('Bạn', { exact: false })).toBeInTheDocument();
+    expect(screen.getByTitle('Bạn')).toHaveTextContent('❤️');
     await user.click(mine);
     await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)).toHaveLength(2));
     expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)[1]).toEqual({ emoji: null });

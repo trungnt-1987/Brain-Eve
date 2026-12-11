@@ -86,6 +86,7 @@ describe('Settings frame', () => {
       'Tạo ảnh',
       'Phím tắt',
       'Bộ não',
+      'Mức dùng',
       'Sao lưu',
       'Công cụ',
       // Cài đặt > Truy cập từ xa (v0.4.0).
