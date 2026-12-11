@@ -83,7 +83,7 @@ describe('CloudBackup', () => {
 
     await user.click(screen.getByRole('button', { name: 'Tải Tệp khoá khôi phục' }));
     const form = screen.getByRole('form');
-    await user.type(within(form).getByLabelText('Mật khẩu hoặc mã PIN'), 'pw');
+    await user.type(within(form).getByLabelText('Mật khẩu hoặc PIN'), 'pw');
     await user.type(within(form).getByLabelText(/Mã xác thực/), '123456');
     await user.click(within(form).getByRole('button', { name: 'Tải Tệp khoá khôi phục' }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
