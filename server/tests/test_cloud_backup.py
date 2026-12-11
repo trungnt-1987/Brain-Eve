@@ -595,7 +595,7 @@ def test_no_restore_while_a_backup_or_sync_runs(
     assert restore.pending(state.core.settings) is None
 
 
-# ------------------------------------------------------------------------------- v0.0.4: fast errors
+# -------------------------------------------------------------------------- v0.0.4: fast errors
 def test_a_wrong_client_secret_is_told_at_once_and_rclone_does_not_run(
     service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
 ) -> None:

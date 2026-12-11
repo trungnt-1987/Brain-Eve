@@ -116,7 +116,10 @@ MICROSOFT = Provider(
 PROVIDERS: dict[str, Provider] = {p.key: p for p in (GOOGLE, MICROSOFT)}
 #: What the owner reads when the cloud refuses this server's own app (v0.0.4).
 CLIENT_WRONG = {
-    "google": "Client secret Google không đúng (hoặc Client ID sai): kiểm tra lại hai giá trị Google của máy chủ.",
+    "google": (
+        "Client secret Google không đúng (hoặc Client ID sai): "
+        "kiểm tra lại hai giá trị Google của máy chủ."
+    ),
     "microsoft": "Client ID OneDrive không đúng: kiểm tra lại giá trị OneDrive của máy chủ.",
 }
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
