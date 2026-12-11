@@ -33,7 +33,7 @@ import logging
 import re
 import secrets
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import httpx
@@ -414,7 +414,7 @@ class MessengerChatbots:
                 chat_id=event.psid,
                 chat_type="private",
                 sender_id=event.psid,
-                sender_name=await self._name(account, event.psid),
+                sender_name="",
                 text=event.text,
                 msg_id=event.mid,
                 mentioned=True,
@@ -425,8 +425,10 @@ class MessengerChatbots:
         return sent
 
     async def _answer(self, account: AccountView, item: Incoming) -> None:
+        # In the task, never in the webhook call: Meta waits for the answer to it.
         await self._seen_action(account, item.chat_id)
-        await self.runtime.receive(item)
+        name = await self._name(account, item.chat_id)
+        await self.runtime.receive(replace(item, sender_name=name))
 
     async def _seen_action(self, account: AccountView, psid: str) -> None:
         try:

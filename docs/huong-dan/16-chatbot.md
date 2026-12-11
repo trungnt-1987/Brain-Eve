@@ -1,7 +1,7 @@
 # Chatbot (bot trả lời khách)
 
-Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) trên **Telegram** và
-**Zalo cá nhân**, bằng giọng của một **Cộng sự**. Bot chỉ đọc tài liệu của Cộng sự đó cùng thư mục
+Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) trên **Telegram**,
+**Zalo cá nhân** và **Messenger** (Page Facebook), bằng giọng của một **Cộng sự**. Bot chỉ đọc tài liệu của Cộng sự đó cùng thư mục
 riêng của bot, không đọc ghi chú khác trong bộ não. Mở ở: thanh bên > Công việc & học tập >
 **Chatbot**. Chỉ chủ (người quản trị chính) mở được trang này.
 
@@ -16,6 +16,9 @@ Hội thoại là số cuộc chat đang cần bạn.
 | 2. Kênh Telegram | Tạo một bot **mới** ở @BotFather (khác bot dùng để nói chuyện với Eve). Muốn bot đọc tin trong nhóm: Bot Settings > Group Privacy > **Turn off** |
 | 3. Thêm kênh | Thẻ **Kênh** > **Thêm bot Telegram**: dán token, bấm **Thêm**. Eve kiểm tra token với Telegram rồi cất vào kho bí mật; token không hiện lại |
 | 4. Kênh Zalo | Đăng nhập tài khoản Zalo ở **Kênh nhắn tin** > Zalo cá nhân trước. Rồi thẻ **Kênh** > **Thêm tài khoản Zalo cá nhân**, chọn tài khoản, bấm **Thêm** |
+| 5. Kênh Messenger | Trong Meta for Developers, mở ứng dụng của bạn, mục Messenger > Webhooks: dán **Địa chỉ gọi lại** và **Mã xác minh** hiện ở thẻ **Kênh** > **Thêm Page Messenger**, đăng ký các sự kiện `messages`, `messaging_postbacks`, `message_echoes`. Rồi dán **Page access token** và **App secret** vào hai ô của form và bấm **Thêm**. Eve kiểm tra với Meta, đăng ký Page và cất hai giá trị vào kho bí mật; chúng không hiện lại |
+
+**Messenger:** Meta gửi tin tới Eve nên Eve phải truy cập được từ internet (bật Truy cập từ xa ở Cài đặt; chưa có địa chỉ công khai thì ô Địa chỉ gọi lại báo chưa có). Dùng một Page khác Page đang nói chuyện với Eve. Bot chỉ trả lời tin nhắn riêng, bằng chữ thường (không định dạng), trong 24 giờ sau tin cuối của khách (quy định của Meta). Khi nhân viên tự trả lời trong hộp thư của Page, bot nhường cuộc chat đó. Chưa hỗ trợ: bình luận dưới bài viết, Instagram, nút bấm, gửi tệp. Khi ứng dụng Meta chưa được duyệt quyền `pages_messaging`, chỉ người trong nhóm của ứng dụng nhận được trả lời. Chưa thử với Page thật.
 
 Một tài khoản chỉ phục vụ một bot. Trên cùng một tài khoản Zalo: người đã ghép đôi với Eve vẫn nói
 chuyện với Eve, người khác do bot trả lời.
