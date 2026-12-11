@@ -525,6 +525,14 @@ else
     setenv EVE_ALLOWED_ORIGINS "http://localhost:$PORT,http://127.0.0.1:$PORT"
   fi
   setenv EVE_WEB_PORT "$PORT"
+  # Máy ít RAM (khoảng 4 GB, hay chạy chung dịch vụ khác): hộp cát nhỏ hơn và một việc mỗi lần.
+  # Máy đủ RAM giữ mặc định. Tiến trình Codex giữ sẵn tự co theo RAM trống (không cần đặt).
+  if [ "$RAM_MB" -lt 5000 ]; then
+    setenv EVE_SANDBOX_MEMORY 512m
+    setenv EVE_SANDBOX_DISK 256m
+    setenv EVE_SANDBOX_SLOTS 1
+    ok "Máy ít RAM ($RAM_MB MB): hộp cát giới hạn 512 MB, một việc mỗi lần (đổi trong .env: EVE_SANDBOX_*)"
+  fi
   TZ_NOW="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
   [ -z "$TZ_NOW" ] || setenv EVE_TIMEZONE "$TZ_NOW"
   ok "Đã tạo .env: cổng $PORT, $( [ "$NET" = lan ] && echo "mạng LAN" || echo "chỉ máy này")"

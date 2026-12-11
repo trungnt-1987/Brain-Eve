@@ -97,6 +97,29 @@ bản mới trong lần kiểm tra lúc 03:00 (hoặc khi bấm **Kiểm tra l�
 
 Chạy lại bộ cài trên máy đã cài không đổi phiên bản Eve; nó chỉ sửa những bước còn thiếu.
 
+### 4.1. Máy đã cài Eve từ trước (không qua bộ cài)
+
+Máy cài bằng tay (như VPS cài trước v0.0.3) có thể lên trình cập nhật bằng **một lệnh**, dùng chính
+bộ cài này, không build lại và không khởi động lại Eve:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh
+sudo bash eve-cai-dat.sh --chi-cap-nhat --xem-truoc   # chỉ liệt kê tệp sẽ đổi, chưa ghi gì
+sudo bash eve-cai-dat.sh --chi-cap-nhat               # làm thật
+```
+
+Bộ cài tự tìm thư mục Eve từ unit trình cập nhật đang có (hoặc `eve-compose.service`), tự lấy tài
+khoản sở hữu mã từ chính kho, rồi lấy tag đã ký mới nhất, kiểm chữ ký bằng khoá đã ghim (chưa ghim
+thì ghim như mục 3, bước 2), thử chạy trình cập nhật mới (`selftest`) và chỉ khi đạt mới thay:
+script trong `/usr/local/lib/eve-updater` và sáu unit systemd của trình cập nhật, tính theo đường
+dẫn và tài khoản của máy (`--repo`, `User=`). Tệp nào đổi thì bản cũ giữ cạnh nó với đuôi `.prev`.
+Đường dẫn khác `/opt/brain-eve`: thêm `--thu-muc /đường/dẫn`.
+
+Không đụng: `.env`, dữ liệu và khoá, quyền thư mục dữ liệu, container, bản Eve đang chạy. Từ lần
+sau trình cập nhật tự cập nhật chính nó sau mỗi lần **Cập nhật ngay**. Chạy lại lệnh khi đã đúng bản
+thì không đổi gì. Nếu máy có sửa tay `ReadWritePaths=` hoặc đường dẫn trong unit, đọc kết quả của
+`--xem-truoc` trước và sửa lại sau khi chạy (bản cũ ở `*.prev`).
+
 ## 5. Gỡ
 
 ```bash

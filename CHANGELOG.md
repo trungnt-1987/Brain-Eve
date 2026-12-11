@@ -7,12 +7,15 @@
 
 ### Lưu ý khi cập nhật
 
-- **Chép trình cập nhật một lần cuối** (máy cài từ v0.0.3 trở về trước): làm `docs/ops/trinh-cap-nhat.md` mục 7.6 với `eve-v0.0.4`, có thêm unit `eve-updater-install.service`. Từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm thì nút Cập nhật ngay vẫn chạy như cũ.
+- **Nâng trình cập nhật một lần, bằng một lệnh** (máy cài từ v0.0.3 trở về trước, kể cả máy không cài qua bộ cài): `sudo bash eve-cai-dat.sh --chi-cap-nhat` (thêm `--xem-truoc` để chỉ xem tệp nào sẽ đổi), xem `docs/deploy/cai-dat-mot-lenh.md` mục 4.1. Không build, không khởi động lại Eve, không đụng `.env` và dữ liệu. Từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm thì nút Cập nhật ngay vẫn chạy như cũ.
 - **Không phải làm gì tay.** Máy đã cài Zalo cá nhân bằng `zalo-personal-setup.sh`: lần chạy đầu, container Zalo tự chép đăng nhập cũ từ `volumes/zalo-personal` sang volume mới, không phải quét QR lại (thư mục cũ giữ nguyên).
 - **Build lâu hơn lần đầu:** ảnh `eve-server` có thêm Claude Code (khoảng 430 MB); trình cập nhật build cả container `zalo-personal` và container mới `tunnel` (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật).
 
 ### Thay đổi
 
+- **Google Drive báo ngay khi Client secret sai:** trước mỗi lần sao lưu lên đám mây, Eve hỏi Google một token mới; nếu Google trả `invalid_client` thì thẻ Google Drive hiện ngay "Client secret Google không đúng (hoặc Client ID sai)" và rclone không chạy (trước đây thử lại khoảng 3,5 phút rồi chỉ báo "copy failed"). Đăng nhập thiết bị gặp lỗi này cũng báo đúng câu đó. Đăng nhập bị thu hồi (`invalid_grant`) cũng được phát hiện ngay. OneDrive làm tương tự với Client ID.
+- **Bộ cài chỉ nâng trình cập nhật cho máy cài từ trước:** `sudo bash eve-cai-dat.sh --chi-cap-nhat [--xem-truoc] [--thu-muc ĐƯỜNG_DẪN]`. Tự tìm thư mục Eve và tài khoản sở hữu, lấy script và unit từ tag đã ký (git show), chạy thử bản mới rồi mới thay, giữ bản cũ `*.prev`. Bộ kiểm thử bộ cài thêm một ca cho máy cài từ trước.
+- **Máy ít RAM (dưới khoảng 5 GB):** bộ cài đặt sẵn `EVE_SANDBOX_MEMORY=512m`, `EVE_SANDBOX_DISK=256m`, `EVE_SANDBOX_SLOTS=1` trong `.env` mới; máy đủ RAM giữ mặc định. Tiến trình Codex giữ sẵn vốn đã tự co theo RAM trống.
 - **Nút Cập nhật ngay luôn nằm cạnh Kiểm tra lại** trong khung Kiểm tra bản mới, cùng hàng và cùng kích thước; khi đang là bản mới nhất thì nút mờ, không bấm được, rê chuột vào thấy lý do.
 - **Trình cập nhật tự cập nhật chính nó:** sau mỗi lần cập nhật thành công, script và unit của trình cập nhật được lấy từ tag đã kiểm chữ ký, chạy thử rồi mới thay (giữ bản cũ `*.prev`; tệp đã sửa tay để nguyên; quay lại bản trước không hạ trình cập nhật). Bỏ bước chép tay mục 7.6.
 - **Cài đặt gọn hơn:** lệnh cài luôn lấy bộ cài mới nhất (`https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh`), không phải tra số bản; bộ cài có sẵn khoá ký bản phát hành nên tự ghim, không còn hỏi so dấu vân tay.

@@ -379,8 +379,9 @@ cũ là `*.prev` trong cùng thư mục, rồi `systemctl daemon-reload`. Chỉ 
 không hạ trình cập nhật), và tệp nào đã sửa tay (khác mọi bản phát hành cũ) thì để nguyên, ghi vào
 nhật ký (`journalctl -u eve-updater-install`). Lần ghi gần nhất: `/usr/local/lib/eve-updater/installed.json`.
 
-Máy cài từ v0.0.3 trở về trước chưa có unit này: làm các lệnh dưới **một lần** với `eve-v0.0.4`
-(thêm `eve-updater-install.service` vào vòng `for`), từ đó về sau không phải làm nữa.
+Máy cài từ v0.0.3 trở về trước chưa có unit này: chạy **một lệnh** `sudo bash eve-cai-dat.sh --chi-cap-nhat`
+(xem [cai-dat-mot-lenh.md](../deploy/cai-dat-mot-lenh.md) mục 4.1; thêm `--xem-truoc` để chỉ xem tệp nào sẽ đổi),
+từ đó về sau không phải làm nữa. Các lệnh làm tay dưới đây vẫn đúng, chỉ khi cần làm từng bước.
 
 Script của root không tự đổi theo kho (đó là chủ ý). Khi `CHANGELOG.md` của bản mới ghi có sửa
 trình cập nhật, sau khi cập nhật xong, lấy script **từ tag đã kiểm chữ ký**, không lấy từ thư mục làm
