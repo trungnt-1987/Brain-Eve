@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import stat
 import threading
 from collections.abc import Callable
@@ -41,6 +42,8 @@ from eve.work.models import WorkChange, WorkFolder
 TOOL_NAMES = ("folder_list", "folder_read", "folder_write", "folder_edit")
 MAX_FILE_BYTES = 1_000_000
 MAX_LISTED = 300
+#: A folder the owner makes from the picker: letters (any script), digits, space, dot, - and _.
+NEW_NAME = re.compile(r"^[\w][\w .+-]{0,59}$")
 MAX_DEPTH = 8
 #: Kept per chat, and in all; the oldest are dropped first (their undo goes with them).
 KEEP_PER_CHAT = 200
@@ -143,7 +146,14 @@ class WorkService:
         """Subfolders of one folder (no files, no hidden folders) for the picker."""
         found = self.roots()
         if not found:
-            return {"enabled": False, "roots": [], "root": 0, "path": "", "folders": []}
+            return {
+                "enabled": False,
+                "roots": [],
+                "root": 0,
+                "path": "",
+                "folders": [],
+                "writable": False,
+            }
         folder = self.resolve(index, rel)
         names: list[str] = []
         with os.scandir(folder) as it:
@@ -159,7 +169,27 @@ class WorkService:
             "root": index,
             "path": self._clean_rel(rel).as_posix() if rel.strip("/ ") else "",
             "folders": names,
+            "writable": os.access(folder, os.R_OK | os.W_OK | os.X_OK),
         }
+
+    def make_folder(self, index: int, rel: str, name: str, *, actor: str) -> str:
+        """A new empty folder inside the one being browsed, so the owner can start a project
+        without a shell. Returns its path under the root."""
+        clean = (name or "").strip()
+        if not NEW_NAME.match(clean) or clean.endswith((".", " ")):
+            raise WorkFolderRefusedError("use letters, digits, spaces, dots, - and _ (up to 60)")
+        parent = self.resolve(index, rel)
+        self._check_free(parent)
+        target = parent / clean
+        if target.exists() or target.is_symlink():
+            raise ConflictError("a folder with this name already exists")
+        try:
+            target.mkdir(mode=0o775)
+        except OSError as exc:
+            raise WorkFolderRefusedError("Eve cannot create a folder here") from exc
+        inside = self._clean_rel(rel).joinpath(clean) if rel.strip("/ ") else PurePosixPath(clean)
+        self._audit.record("chat.work_folder.create", "success", actor=actor, target=clean)
+        return inside.as_posix()
 
     def _check_free(self, folder: Path) -> None:
         own = [

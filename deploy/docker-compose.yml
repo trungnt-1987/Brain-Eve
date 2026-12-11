@@ -54,8 +54,12 @@ services:
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
-      # Folders a chat may pin as its working folder (EVE_WORK_ROOTS=/srv/du-an in .env); same
-      # rule: sudo chown -R 10001:10001 /srv/du-an
+      # The shared working folder of "Ghim thư mục làm việc" (v0.4.0): chats pin a folder inside it.
+      # The installer and the updater create it (owner = the person who installed, group 10001).
+      # Not part of Eve's backups: it holds the owner's own files.
+      - ${EVE_WORK_PATH:-./volumes/work}:/var/lib/eve/work
+      # More folders (EVE_WORK_ROOTS=/var/lib/eve/work,/srv/du-an in .env): mount them here too and
+      # make them writable by uid 10001: sudo chown -R 10001:10001 /srv/du-an
       # - /srv/du-an:/srv/du-an
     # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
     # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. zalo: the Zalo

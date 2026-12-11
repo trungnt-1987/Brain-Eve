@@ -85,11 +85,13 @@ class Settings(BaseSettings):
         ),
     )
     work_roots: Annotated[list[Path], NoDecode] = Field(
-        default_factory=list,
+        default_factory=lambda: [Path("/var/lib/eve/work")],
         description=(
             "Server folders whose subfolders a chat may be pinned to as its working folder "
             '(v0.4.0, "+" menu). Eve reads and writes text files there on the owner\'s word. '
-            "Empty turns the feature off."
+            "The default is the folder the installer mounts into the container "
+            "(deploy/volumes/work); a folder that does not exist is ignored, and an empty "
+            "EVE_WORK_ROOTS turns the feature off."
         ),
     )
     master_key_file: Path | None = Field(

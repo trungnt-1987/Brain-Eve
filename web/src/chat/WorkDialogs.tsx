@@ -13,6 +13,7 @@ import { useDialogKeys } from '../features/learning/dialog';
 import {
   listWorkChanges,
   listWorkFolders,
+  makeWorkFolder,
   undoWorkChange,
   type WorkChange,
   type WorkFolder,
@@ -72,6 +73,8 @@ export function WorkFolderDialog({
   const [at, setAt] = useState({ root: 0, path: '' });
   const [listing, setListing] = useState<WorkListing | null>(null);
   const [failed, setFailed] = useState(false);
+  const [fresh, setFresh] = useState('');
+  const [freshFailed, setFreshFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -90,6 +93,20 @@ export function WorkFolderDialog({
       live = false;
     };
   }, [at]);
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    const name = fresh.trim();
+    if (!name) return;
+    try {
+      const made = await makeWorkFolder(at.root, at.path, name);
+      setFresh('');
+      setFreshFailed(false);
+      setAt({ root: at.root, path: made.path });
+    } catch {
+      setFreshFailed(true);
+    }
+  }
 
   const parts = at.path ? at.path.split('/') : [];
   const rootName = listing?.roots[at.root] ?? '';
@@ -115,6 +132,7 @@ export function WorkFolderDialog({
         </p>
       )}
       {listing && !listing.enabled && <p className="muted">{t('chat.folder.off')}</p>}
+      {listing?.enabled && !listing.writable && <p className="error">{t('chat.folder.notWritable')}</p>}
       {listing?.enabled && (
         <>
           {listing.roots.length > 1 && (
@@ -162,6 +180,25 @@ export function WorkFolderDialog({
                 </li>
               ))}
             </ul>
+          )}
+          {listing.writable && (
+            <form className="cx-work-new" onSubmit={(e) => void create(e)}>
+              <input
+                value={fresh}
+                maxLength={60}
+                aria-label={t('chat.folder.newName')}
+                placeholder={t('chat.folder.newName')}
+                onChange={(e) => setFresh(e.target.value)}
+              />
+              <button type="submit" disabled={!fresh.trim()}>
+                {t('chat.folder.create')}
+              </button>
+            </form>
+          )}
+          {freshFailed && (
+            <p className="error" role="alert">
+              {t('chat.folder.createFailed')}
+            </p>
           )}
           <div className="cx-work-actions">
             <button type="button" className="cx-work-primary" disabled={!at.path} onClick={() => onPick(at.root, at.path)}>

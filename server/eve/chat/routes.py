@@ -405,7 +405,18 @@ def work_folders(
     return dict(_work(state).browse(root, path))
 
 
-@router.get("/api/chat/conversations/{conversation_id}/work-folder")
+@routerclass NewFolderIn(WorkFolderIn):
+    name: str = Field(min_length=1, max_length=80)
+
+
+.post("/api/chat/work-folders", status_code=201)
+def make_work_folder(body: NewFolderIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """A new empty folder inside an allowed folder ("Tạo thư mục mới" in the picker)."""
+    made = _work(state).make_folder(body.root, body.path, body.name, actor=info.username)
+    return {"path": made}
+
+
+.get("/api/chat/conversations/{conversation_id}/work-folder")
 def get_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
     state.chat.get(info.user_id, conversation_id)
     return {"folder": _work(state).info(conversation_id), "enabled": _work(state).enabled()}

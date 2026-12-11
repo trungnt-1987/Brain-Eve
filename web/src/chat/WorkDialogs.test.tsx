@@ -23,7 +23,7 @@ afterEach(() => {
   setCsrfToken(null);
 });
 
-const TOP = { enabled: true, roots: ['work'], root: 0, path: '', folders: ['du-an', 'khac'] };
+const TOP = { enabled: true, roots: ['work'], root: 0, path: '', folders: ['du-an', 'khac'], writable: true };
 
 describe('WorkFolderDialog', () => {
   it('walks into folders and hands back the root and the relative path', async () => {
@@ -42,9 +42,30 @@ describe('WorkFolderDialog', () => {
   });
 
   it('says so when the server has no working folders, without a way to nag', async () => {
-    api.queue('GET /api/chat/work-folders', jsonResponse(200, { enabled: false, roots: [], root: 0, path: '', folders: [] }));
+    api.queue('GET /api/chat/work-folders', jsonResponse(200, { enabled: false, roots: [], root: 0, path: '', folders: [], writable: false }));
     render(<WorkFolderDialog current={null} onClose={() => undefined} onPick={() => undefined} onUnpin={() => undefined} />);
-    expect(await screen.findByText(/chưa bật thư mục làm việc/)).toBeInTheDocument();
+    expect(await screen.findByText(/chưa có thư mục làm việc/)).toBeInTheDocument();
+  });
+
+  it('makes a new folder and goes into it', async () => {
+    api.queue('GET /api/chat/work-folders', jsonResponse(200, TOP));
+    api.queue('POST /api/chat/work-folders', jsonResponse(201, { path: 'Dự án mới' }));
+    api.queue('GET /api/chat/work-folders', jsonResponse(200, { ...TOP, path: 'Dự án mới', folders: [] }));
+    const user = userEvent.setup();
+    render(<WorkFolderDialog current={null} onClose={() => undefined} onPick={() => undefined} onUnpin={() => undefined} />);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ghim thư mục làm việc' }));
+    await user.type(await dialog.findByRole('textbox', { name: 'Tên thư mục mới' }), 'Dự án mới');
+    await user.click(dialog.getByRole('button', { name: 'Tạo thư mục' }));
+    expect(await dialog.findByRole('button', { name: 'Dùng thư mục «Dự án mới»' })).toBeEnabled();
+    const post = api.fn.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ root: 0, path: '', name: 'Dự án mới' });
+  });
+
+  it('warns when Eve cannot write into the folder', async () => {
+    api.queue('GET /api/chat/work-folders', jsonResponse(200, { ...TOP, writable: false }));
+    render(<WorkFolderDialog current={null} onClose={() => undefined} onPick={() => undefined} onUnpin={() => undefined} />);
+    expect(await screen.findByText(/chưa ghi được vào thư mục làm việc/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Tên thư mục mới' })).toBeNull();
   });
 
   it('shows the current folder and lets it go', async () => {

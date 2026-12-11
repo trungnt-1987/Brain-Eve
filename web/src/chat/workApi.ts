@@ -10,6 +10,8 @@ export interface WorkListing {
   root: number;
   path: string;
   folders: string[];
+  /** False when Eve cannot write into this folder (wrong permissions on the server). */
+  writable: boolean;
 }
 
 export interface WorkFolder {
@@ -34,6 +36,11 @@ export function listWorkFolders(root: number, path: string): Promise<WorkListing
 
 export function getWorkFolder(id: string): Promise<{ folder: WorkFolder | null; enabled: boolean }> {
   return request('GET', `${base(id)}/work-folder`, undefined, { background: true });
+}
+
+/** A new empty folder inside the one being browsed; gives its path under the root. */
+export function makeWorkFolder(root: number, path: string, name: string): Promise<{ path: string }> {
+  return request('POST', '/api/chat/work-folders', { root, path, name });
 }
 
 export function pinWorkFolder(id: string, root: number, path: string): Promise<{ folder: WorkFolder }> {

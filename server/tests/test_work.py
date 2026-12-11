@@ -68,6 +68,24 @@ def test_off_without_roots(state: AppState, tmp_path: Path) -> None:
     assert state.chat.work.tools() == []
 
 
+def test_a_folder_can_be_made_from_the_picker(work: WorkService, roots: Path) -> None:
+    assert work.make_folder(0, "", "Dự án mới", actor="t") == "Dự án mới"
+    assert (roots / "Dự án mới").is_dir()
+    assert work.make_folder(0, "du-an", "v2.0", actor="t") == "du-an/v2.0"
+    assert "Dự án mới" in work.browse(0, "")["folders"]
+    assert work.browse(0, "")["writable"] is True
+    with pytest.raises(ConflictError):
+        work.make_folder(0, "", "du-an", actor="t")
+    for bad in ("", " ", ".git", "a/b", "a\\b", "..", "x" * 61, "ten.", "-x", "a\x00b"):
+        with pytest.raises(WorkFolderRefusedError):
+            work.make_folder(0, "", bad, actor="t")
+    with pytest.raises(WorkFolderRefusedError):
+        work.make_folder(0, "../..", "x", actor="t")
+    with pytest.raises(NotFoundError):
+        work.make_folder(0, "khong-co", "x", actor="t")
+    assert sorted(p.name for p in roots.iterdir()) == ["Dự án mới", "du-an"]
+
+
 def test_picker_lists_folders_without_hidden_ones(work: WorkService, roots: Path) -> None:
     (roots / ".git").mkdir()
     (roots / "tep.txt").write_text("x", encoding="utf-8")
@@ -298,6 +316,15 @@ def test_the_pages_api(
     assert listing["folders"] == ["du-an"]
     assert listing["roots"] == ["work"]
     assert client.get("/api/chat/work-folders?path=..").status_code == 400
+    new = {"root": 0, "path": "", "name": "Mới"}
+    assert client.post("/api/chat/work-folders", json=new).status_code in (401, 403)  # no CSRF
+    made_dir = client.post("/api/chat/work-folders", json=new, headers=headers)
+    assert made_dir.status_code == 201
+    assert made_dir.json() == {"path": "Mới"}
+    again = client.post("/api/chat/work-folders", json=new, headers=headers)
+    assert again.status_code == 409
+    bad = client.post("/api/chat/work-folders", json={**new, "name": "../x"}, headers=headers)
+    assert bad.status_code == 400
     with state.core.db.engine.connect() as conn:
         owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
     conv = state.chat.create(owner).id
