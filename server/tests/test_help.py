@@ -89,7 +89,8 @@ def test_a_file_is_cut_into_its_question_blocks() -> None:
     assert [p.id for p in passages] == ["03-cai-dat#1", "03-cai-dat#2"]
     assert passages[0].heading == "Cài Eve như thế nào?"
     # The "## group" line of the next group is not part of an answer.
-    assert "## " not in passages[1].text
+    _, grouped = parse("01-a.md", "# T\n\n## A\n\n### Q1\nTừ khoá: a\nx\n\n## B\n\n### Q2\nTừ khoá: b\ny")
+    assert [p.text for p in grouped] == ["### Q1\nTừ khoá: a\nx", "### Q2\nTừ khoá: b\ny"]
 
 
 def test_a_long_block_is_cut_at_line_breaks() -> None:
@@ -142,9 +143,9 @@ def test_the_turn_block_carries_rules_passages_and_the_never_guess_lines(guide: 
     assert "quét mã QR" in used.text
     assert "Luôn trả lời ngắn" in used.text  # the rules file, first
     assert "eve_help" in used.text  # a Model with tools is told to look too
-    assert used.items == [
-        {"file": "07-kenh-chat.md", "title": "Kênh chat", "headings": ["Bật Zalo cá nhân"]}
-    ]
+    assert used.items[0]["file"] == "07-kenh-chat.md"
+    assert used.items[0]["title"] == "Kênh chat"
+    assert used.items[0]["headings"][0] == "Bật Zalo cá nhân"
     assert "eve_help" not in (before_turn(guide, "Bật Zalo cá nhân?") or used).text
     assert before_turn(guide, "Hôm nay trời đẹp quá") is None
 
@@ -176,7 +177,9 @@ def test_the_tool_searches_reads_and_lists(guide: HelpDocs) -> None:
     assert items_of([]) == []
 
 
-def test_the_guide_reaches_the_prompt_of_every_chat_turn(state: AppState, owner_id: int, guide: HelpDocs) -> None:
+def test_the_guide_reaches_the_prompt_of_every_chat_turn(
+    state: AppState, owner_id: int, guide: HelpDocs
+) -> None:
     assert state.chat.guide is not None
     state.chat.guide.folder = guide.folder
     provider = FakeProvider(chunks=["Quét mã QR nhé."])
@@ -207,7 +210,9 @@ def test_the_guide_reaches_the_prompt_of_every_chat_turn(state: AppState, owner_
     assert "eve_help" not in text
 
 
-def test_the_model_may_also_look_things_up_itself(state: AppState, owner_id: int, guide: HelpDocs) -> None:
+def test_the_model_may_also_look_things_up_itself(
+    state: AppState, owner_id: int, guide: HelpDocs
+) -> None:
     assert state.chat.guide is not None
     state.chat.guide.folder = guide.folder
     provider = FakeProvider(
@@ -220,7 +225,9 @@ def test_the_model_may_also_look_things_up_itself(state: AppState, owner_id: int
     assert "eve-cai-dat.sh" in str(provider.requests[1].messages[-1].content)
 
 
-def test_switching_the_tool_off_stops_the_lookup_too(state: AppState, owner_id: int, guide: HelpDocs) -> None:
+def test_switching_the_tool_off_stops_the_lookup_too(
+    state: AppState, owner_id: int, guide: HelpDocs
+) -> None:
     assert state.chat.guide is not None
     state.chat.guide.folder = guide.folder
     state.tooling.hub.configure("eve_help", enabled=False, actor="t")

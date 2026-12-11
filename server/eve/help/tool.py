@@ -8,6 +8,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
+from eve.chatbots.docs import words
 from eve.help.docs import (
     BUDGET,
     TOOL_LINE,
@@ -17,7 +18,6 @@ from eve.help.docs import (
     guide_block,
     passage_text,
 )
-from eve.chatbots.docs import words
 from eve.mcp.types import Level, Tool, ToolContext
 
 TOOL_NAME = "eve_help"

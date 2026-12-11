@@ -722,7 +722,6 @@ def owner_reaction(
     return [ReactionOut(name=state.teams.author_name(r["reactor"]), **r) for r in rows]
 
 
-
 # ---------------------------------------------------------------------- 4D: department goal
 class MandateIn(BaseModel):
     outcome: str = Field(min_length=1, max_length=1000)

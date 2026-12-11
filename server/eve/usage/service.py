@@ -89,7 +89,9 @@ def _day_start(day: date, tz: ZoneInfo) -> datetime:
     return datetime.combine(day, time.min, tzinfo=tz).astimezone(UTC)
 
 
-def period_range(period: str, tz: ZoneInfo, now: datetime | None = None) -> tuple[datetime, datetime]:
+def period_range(
+    period: str, tz: ZoneInfo, now: datetime | None = None
+) -> tuple[datetime, datetime]:
     """``[since, until)`` in UTC for the period, as the owner's calendar sees it."""
     if period not in PERIODS:
         raise UsageError(f"period must be one of {', '.join(PERIODS)}")
@@ -111,7 +113,10 @@ def period_range(period: str, tz: ZoneInfo, now: datetime | None = None) -> tupl
     elif period == "last_3_months":
         start, end = _prev_month(_prev_month(first)), _next_month(first)
     else:
-        start, end = today.replace(month=1, day=1), today.replace(year=today.year + 1, month=1, day=1)
+        start, end = (
+            today.replace(month=1, day=1),
+            today.replace(year=today.year + 1, month=1, day=1),
+        )
     return _day_start(start, tz), _day_start(end, tz)
 
 
@@ -170,7 +175,9 @@ class UsageService:
             )
         before_total = sum(e["in"] + e["out"] for e in previous)
         now_total = totals.input + totals.output
-        delta = None if before_total == 0 else round((now_total - before_total) * 100 / before_total, 1)
+        delta = (
+            None if before_total == 0 else round((now_total - before_total) * 100 / before_total, 1)
+        )
         ranked = sorted(buckets.items(), key=lambda kv: kv[1].input + kv[1].output, reverse=True)
         rows = [bucket.out(key) for key, bucket in ranked[:TOP]]
         if len(ranked) > TOP:
@@ -241,8 +248,10 @@ class UsageService:
             .limit(MAX_ROWS)
         ).all()
         for at, provider, model, tin, tout, estimated, conv, title, persona in rows:
-            who = persona.removeprefix("agent:") if persona and persona.startswith("agent:") else (
-                CORE_KEY if not persona or persona == "core" else persona
+            who = (
+                persona.removeprefix("agent:")
+                if persona and persona.startswith("agent:")
+                else (CORE_KEY if not persona or persona == "core" else persona)
             )
             out.append(
                 {

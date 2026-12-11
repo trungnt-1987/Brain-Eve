@@ -104,9 +104,17 @@ def test_owner_emoji_api(client: TestClient, state: AppState, owner_secret: str)
     ok = client.put(url, json={"emoji": "wow"}, headers=h)
     assert ok.status_code == 200
     assert [(r["reactor"], r["emoji"]) for r in ok.json()] == [("owner", "😮")]
-    assert client.get(f"/api/teams/{tid}/reactions", params={"after": 99999}).json()[0]["reactor"] == "owner"
+    assert (
+        client.get(f"/api/teams/{tid}/reactions", params={"after": 99999}).json()[0]["reactor"]
+        == "owner"
+    )
     assert client.put(url, json={"emoji": "nope"}, headers=h).status_code == 400
     assert client.put(url, json={"emoji": None}, headers=h).json() == []
-    assert client.put(f"/api/teams/{tid}/messages/999999/reaction", json={"emoji": "like"}, headers=h).status_code == 404
+    assert (
+        client.put(
+            f"/api/teams/{tid}/messages/999999/reaction", json={"emoji": "like"}, headers=h
+        ).status_code
+        == 404
+    )
     audit = [e.action for e in state.core.audit.recent()]
     assert audit.count("team.owner_react") == 2

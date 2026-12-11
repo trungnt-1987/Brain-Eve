@@ -1266,7 +1266,8 @@ class TeamJudge:
                 return []
             have = set(
                 session.scalars(
-                    select(TeamReaction.reactor).where(TeamReaction.message_id == message_id,
+                    select(TeamReaction.reactor).where(
+                        TeamReaction.message_id == message_id,
                         TeamReaction.reactor != OWNER_REACTOR,
                     )
                 ).all()

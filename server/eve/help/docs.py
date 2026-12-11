@@ -42,6 +42,8 @@ RULES_CHARS = 1800
 READ_MAX = 20_000
 #: A word of the question that is in the heading or keyword line weighs this much more.
 KEY_BOOST = 1.6
+#: Words that tell nothing here: the whole guide is about Eve.
+GENERIC = frozenset({"eve", "evebrain", "brain"})
 _HEADING = re.compile(r"^#\s+(.+)$", re.M)
 _BLOCK = re.compile(r"^###\s+(.+)$", re.M)
 _KEYWORDS = re.compile(r"^\s*Từ khoá\s*:\s*(.+)$", re.M | re.I)
@@ -203,7 +205,7 @@ class HelpDocs:
     def search(self, question: str, *, k: int = TOP_K, budget: int = BUDGET) -> list[Passage]:
         """The best passages for ``question``; none when nothing matches well enough."""
         passages = self._load()[0]
-        asked = list(dict.fromkeys(words(question)))
+        asked = [w for w in dict.fromkeys(words(question)) if w not in GENERIC]
         if not asked or not passages:
             return []
         n = len(passages)
@@ -264,5 +266,10 @@ def guide_block(passages: list[Passage], rules: str) -> str:
     ]
     if rules:
         lines += ["", "Quy tắc trả lời của hướng dẫn:", strip_markers(rules)]
-    lines += ["", "<huong_dan>", "\n\n---\n\n".join(passage_text(p) for p in passages), "</huong_dan>"]
+    lines += [
+        "",
+        "<huong_dan>",
+        "\n\n---\n\n".join(passage_text(p) for p in passages),
+        "</huong_dan>",
+    ]
     return "\n".join(lines)

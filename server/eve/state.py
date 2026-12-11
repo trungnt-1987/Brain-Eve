@@ -70,6 +70,9 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.help.docs import HelpDocs
+from eve.help.tool import before_turn as help_before_turn
+from eve.help.tool import tool as help_tool
 from eve.improvement.blobs import Blobs
 from eve.improvement.service import Improvement
 from eve.jobs.inbox import InboxKind, Level
@@ -128,9 +131,6 @@ from eve.tools.notify import NotifyTools
 from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
 from eve.voice.service import VoiceService
-from eve.help.docs import HelpDocs
-from eve.help.tool import before_turn as help_before_turn
-from eve.help.tool import tool as help_tool
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore

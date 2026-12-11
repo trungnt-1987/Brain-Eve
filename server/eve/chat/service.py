@@ -80,8 +80,8 @@ from eve.security.audit import AuditLog
 from eve.tools.plan import plan_of
 
 if TYPE_CHECKING:
-    from eve.help.docs import HelpDocs
     from eve.agents.persona import PersonaService
+    from eve.help.docs import HelpDocs
     from eve.projects.service import ProjectService
     from eve.workflows.runner import WorkflowRunner
 
