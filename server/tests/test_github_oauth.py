@@ -55,9 +55,7 @@ class Clock:
 
 
 def flow(github: Github, clock: Clock, client_id: str = CLIENT_ID) -> DeviceFlow:
-    return DeviceFlow(
-        client_id, "eve-brain", transport=httpx.MockTransport(github), clock=clock
-    )
+    return DeviceFlow(client_id, "eve-brain", transport=httpx.MockTransport(github), clock=clock)
 
 
 def test_start_never_returns_the_device_code_or_a_foreign_page() -> None:
@@ -196,7 +194,10 @@ def test_the_routes_sign_in_without_the_token_ever_reaching_the_page(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     headers = {"X-CSRF-Token": login(client, owner_secret)}
-    github, clock = Github({"error": "authorization_pending"}, {"access_token": USER_TOKEN}), Clock()
+    github, clock = (
+        Github({"error": "authorization_pending"}, {"access_token": USER_TOKEN}),
+        Clock(),
+    )
     wire(brain, github, clock)
     status = client.get("/api/github").json()
     assert status["signin"] == {

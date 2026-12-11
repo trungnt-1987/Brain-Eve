@@ -150,7 +150,11 @@ class DeviceFlow:
         try:
             body = self._post(
                 "/login/oauth/access_token",
-                {"client_id": self.client_id, "device_code": pending.device_code, "grant_type": GRANT},
+                {
+                    "client_id": self.client_id,
+                    "device_code": pending.device_code,
+                    "grant_type": GRANT,
+                },
             )
         except DeviceFlowError:
             # A moment without network is not the end of the sign-in: try again next time.
@@ -191,7 +195,7 @@ class DeviceFlow:
 
 def _bounded(value: object, default: int, low: int, high: int) -> int:
     try:
-        number = int(value)  # type: ignore[call-overload]
+        number = int(str(value))
     except (TypeError, ValueError):
         return default
     return max(low, min(high, number))
