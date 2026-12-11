@@ -665,7 +665,8 @@ def test_the_owner_enters_the_google_app_and_it_wins_over_env(
     assert svc.client_secret("google") == "GOCSPX-abc"
     assert svc.client_source("google") == "ui"
     google = next(t for t in svc.status([])["targets"] if t["provider"] == "google")
-    assert google["client_source"] == "ui" and google["client_id"] == GID
+    assert google["client_source"] == "ui"
+    assert google["client_id"] == GID
     assert "GOCSPX-abc" not in json.dumps(svc.status([]))  # write-only
     svc.clear_client("google", actor="t")
     assert svc.client_source("google") == "env"
@@ -691,7 +692,10 @@ def test_a_stored_client_id_never_pairs_with_the_env_secret(state: AppState) -> 
     ],
 )
 def test_a_bad_google_app_is_refused(
-    service: tuple[CloudBackup, FakeHttp, FakeRclone], client_id: str, client_secret: str, message: str
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+    client_id: str,
+    client_secret: str,
+    message: str,
 ) -> None:
     svc, _, _ = service
     with pytest.raises(CloudError, match=message):
@@ -727,10 +731,18 @@ def test_client_routes_need_the_password_and_never_return_it(
     assert ok.status_code == 200, ok.text
     assert "GOCSPX-zzz" not in ok.text
     google = next(t for t in ok.json()["targets"] if t["provider"] == "google")
-    assert google["available"] and google["client_source"] == "ui" and google["client_id"] == GID
-    assert client.put("/api/backup/cloud/nope/client", json={**body, "secret": PASSWORD}).status_code == 404
+    assert google["available"] is True
+    assert google["client_source"] == "ui"
+    assert google["client_id"] == GID
+    assert (
+        client.put("/api/backup/cloud/nope/client", json={**body, "secret": PASSWORD}).status_code
+        == 404
+    )
     gone = client.request("DELETE", "/api/backup/cloud/google/client", json={"secret": PASSWORD})
     assert gone.status_code == 200
-    assert next(t for t in gone.json()["targets"] if t["provider"] == "google")["client_source"] == ""
+    assert (
+        next(t for t in gone.json()["targets"] if t["provider"] == "google")["client_source"] == ""
+    )
     audit = [e.action for e in state.audit.recent()]
-    assert "cloud.client_set" in audit and "cloud.client_cleared" in audit
+    assert "cloud.client_set" in audit
+    assert "cloud.client_cleared" in audit

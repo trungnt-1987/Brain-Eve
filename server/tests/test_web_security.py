@@ -194,10 +194,18 @@ def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:
     ]
 
 
-# ------------------------------------------------------------------- v0.0.4: derived Host and Origin
+# --- v0.0.4: derived Host and Origin
 @pytest.mark.parametrize(
     "host",
-    ["192.168.1.50:8080", "10.0.0.5", "[fe80::1]:8080", "eve", "nas-01:8080", "eve.local", "a.b.home.arpa"],
+    [
+        "192.168.1.50:8080",
+        "10.0.0.5",
+        "[fe80::1]:8080",
+        "eve",
+        "nas-01:8080",
+        "eve.local",
+        "a.b.home.arpa",
+    ],
 )
 def test_derived_hosts_are_accepted(host: str) -> None:
     assert web.derived_host_ok(host)
@@ -239,13 +247,17 @@ def test_an_unlisted_ip_host_and_its_own_origin_work_outside_prod(client: TestCl
     host = "192.168.77.7:8080"
     assert client.get("/api/health", headers={"Host": host}).status_code == 200
     body = {"username": "x", "password": "y", "totp": "000000"}
-    same = client.post("/api/auth/login", json=body, headers={"Host": host, "Origin": f"http://{host}"})
+    same = client.post(
+        "/api/auth/login", json=body, headers={"Host": host, "Origin": f"http://{host}"}
+    )
     assert same.status_code == 401  # got to the login check: Host and Origin were accepted
     other = client.post(
         "/api/auth/login", json=body, headers={"Host": host, "Origin": "http://192.168.77.8:8080"}
     )
     assert other.status_code == 403  # another page's Origin is still refused
-    evil = client.post("/api/auth/login", json=body, headers={"Host": host, "Origin": "https://evil.example"})
+    evil = client.post(
+        "/api/auth/login", json=body, headers={"Host": host, "Origin": "https://evil.example"}
+    )
     assert evil.status_code == 403
 
 

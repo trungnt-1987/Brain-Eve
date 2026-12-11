@@ -200,7 +200,9 @@ def test_cookie_follows_the_page_scheme(
     # Over TestClient's plain http the browser would not send it back; the page's own scheme
     # decides, and a request that carries either name is a session.
     client.cookies.clear()
-    client.cookies.set("__Host-eve_session", header.split("=", 1)[1].split(";")[0], domain="localhost")
+    client.cookies.set(
+        "__Host-eve_session", header.split("=", 1)[1].split(";")[0], domain="localhost"
+    )
     assert client.get("/api/auth/session").status_code == 200
 
 
@@ -211,18 +213,17 @@ def test_explicit_cookie_setting_wins_over_the_page_scheme(
 
     _, state = app_and_state
 
-    class Req:
-        headers = {"origin": "https://localhost"}
-        cookies = {"eve_session": "plain", "__Host-eve_session": "secure"}
-
-        class url:  # noqa: N801
-            scheme = "http"
+    req = SimpleNamespace(
+        headers={"origin": "https://localhost"},
+        cookies={"eve_session": "plain", "__Host-eve_session": "secure"},
+        url=SimpleNamespace(scheme="http"),
+    )
 
     off = state.settings.model_copy(update={"cookie_secure": False})
     on = state.settings.model_copy(update={"cookie_secure": True})
-    assert cookie_secure_for(Req(), off) is False  # type: ignore[arg-type]
-    assert cookie_secure_for(Req(), on) is True  # type: ignore[arg-type]
-    assert session_token(Req(), off) == "plain"  # type: ignore[arg-type]
-    assert session_token(Req(), on) == "secure"  # type: ignore[arg-type]
-    assert cookie_secure_for(Req(), state.settings) is True  # type: ignore[arg-type]
-    assert session_token(Req(), state.settings) == "secure"  # type: ignore[arg-type]
+    assert cookie_secure_for(req, off) is False  # type: ignore[arg-type]
+    assert cookie_secure_for(req, on) is True  # type: ignore[arg-type]
+    assert session_token(req, off) == "plain"  # type: ignore[arg-type]
+    assert session_token(req, on) == "secure"  # type: ignore[arg-type]
+    assert cookie_secure_for(req, state.settings) is True  # type: ignore[arg-type]
+    assert session_token(req, state.settings) == "secure"  # type: ignore[arg-type]

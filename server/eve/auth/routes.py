@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field, field_validator
+from starlette.requests import HTTPConnection
 
 from eve.auth.about import ABOUT_MAX
 from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
@@ -252,9 +252,7 @@ def logout(request: Request, response: Response, state: StateDep, info: AnySessi
     else:
         names = {cookie_name(state.settings.secure_cookies)}
     for name in sorted(names):
-        response.delete_cookie(
-            name, path="/", secure=name == cookie_name(True), httponly=True
-        )
+        response.delete_cookie(name, path="/", secure=name == cookie_name(True), httponly=True)
 
 
 @router.get("/session")

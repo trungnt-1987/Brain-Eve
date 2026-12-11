@@ -374,7 +374,7 @@ class CloudBackup:
         return self.settings.cloud_google_client_secret
 
     def client_source(self, provider: str) -> str:
-        """"ui" (entered on the Backup screen), "env" (.env of the server) or "" (none)."""
+        """ "ui" (entered on the Backup screen), "env" (.env of the server) or "" (none)."""
         if provider == "google" and self._stored_client("id"):
             return "ui"
         return "env" if self.client_id(provider) else ""
@@ -389,7 +389,8 @@ class CloudBackup:
             raise CloudError(
                 f"Client ID Google phải kết thúc bằng {GOOGLE_ID_SUFFIX} (sao chép nguyên giá trị)."
             )
-        if len(client_secret.split()) != 1 or len(client_secret) > 200:  # empty, or has a space
+        one_word = len(client_secret.split()) == 1  # not empty, no space inside
+        if not one_word or len(client_secret) > 200:
             raise CloudError(
                 "Client secret Google không hợp lệ (sao chép nguyên giá trị, không có khoảng trắng)."
             )
@@ -577,7 +578,9 @@ class CloudBackup:
             raise NotFoundError("unknown cloud")
         client = self.client_id(provider)
         if not client:
-            raise CloudError(f"Chưa có ứng dụng {spec.label}: nhập Client ID và Client secret trước.")
+            raise CloudError(
+                f"Chưa có ứng dụng {spec.label}: nhập Client ID và Client secret trước."
+            )
         data = self.state()
         if purpose == "connect" and data["encrypt"] and not data["key"].get("confirmed_at"):
             raise CloudError("Tải Tệp khoá khôi phục và nhập lại mã trước khi kết nối.")
