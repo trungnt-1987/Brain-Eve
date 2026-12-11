@@ -259,11 +259,11 @@ describe('ProjectPage', () => {
     );
     const box = await screen.findByLabelText('Thêm tài liệu Google Docs hoặc Google Sheets');
     await user.type(box, link);
-    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
     expect(await screen.findByText(/Bất kỳ ai có đường liên kết/, { selector: '[role=alert]' })).toBeInTheDocument();
     expect(body(firstCall('POST', `/api/projects/${PID}/documents/google`).i)).toEqual({ url: link });
     fetchApi.queue(`POST /api/projects/${PID}/documents/google`, jsonResponse(201, DOC));
-    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
     await waitFor(() => expect(callsTo('POST', `/api/projects/${PID}/documents/google`)).toHaveLength(2));
     await waitFor(() => expect(box).toHaveValue(''));
   });

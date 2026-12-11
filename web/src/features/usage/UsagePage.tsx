@@ -40,7 +40,7 @@ export function UsagePage() {
     if (row.key === '~other') return t('usage.other');
     if (row.label) return row.label;
     // Work no chat holds (customer chatbots, background jobs, pictures) is keyed "".
-    if (group === 'source' || row.key.startsWith(')) {
+    if (group === 'source' || row.key.startsWith('@')) {
       return t(`usage.sourceNames.${row.key.replace(/^@/, '')}`, { defaultValue: row.key });
     }
     if (group === 'assistant') return t('usage.core');
