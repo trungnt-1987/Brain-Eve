@@ -1071,6 +1071,7 @@
     "loadFailed": "Could not load the GitHub status.",
     "signin": {
       "button": "Sign in to GitHub with a code",
+      "again": "Sign in again with a code",
       "confirm": "Confirm to sign in to GitHub",
       "confirmHelp": "Enter your password or PIN so Eve asks GitHub for a sign-in code.",
       "go": "Get a code",

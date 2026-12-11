@@ -146,6 +146,15 @@ describe('GitHub sign-in with a code', () => {
     install_url: SIGNIN.install_url,
   };
 
+  it('offers a quiet sign-in-again button once connected', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...ON, kind: 'app', signin: SIGNIN }));
+    render(<GitHubCard />);
+    const again = await screen.findByRole('button', { name: 'Đăng nhập lại bằng mã' });
+    expect(again).toHaveClass('btn-soft');
+    expect(again).not.toHaveClass('btn-primary');
+    expect(screen.queryByRole('button', { name: 'Đăng nhập GitHub bằng mã' })).toBeNull();
+  });
+
   it('has no button when the server has no client id', async () => {
     api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: { enabled: false, install_url: null } }));
     render(<GitHubCard />);

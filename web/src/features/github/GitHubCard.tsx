@@ -215,8 +215,16 @@ export function GitHubCard() {
         <p>
           {status.signin?.enabled && (
             <>
-              <button type="button" className="btn-primary" onClick={() => { setSigninReason(null); setMode('signin'); setAsking(true); }}>
-                {t('github.signin.button')}
+              <button
+                type="button"
+                className={status.connected ? 'btn-soft' : 'btn-primary'}
+                onClick={() => {
+                  setSigninReason(null);
+                  setMode('signin');
+                  setAsking(true);
+                }}
+              >
+                {status.connected ? t('github.signin.again') : t('github.signin.button')}
               </button>{' '}
             </>
           )}

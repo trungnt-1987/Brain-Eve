@@ -1071,6 +1071,7 @@
     "loadFailed": "Không tải được trạng thái GitHub.",
     "signin": {
       "button": "Đăng nhập GitHub bằng mã",
+      "again": "Đăng nhập lại bằng mã",
       "confirm": "Xác nhận để đăng nhập GitHub",
       "confirmHelp": "Nhập mật khẩu hoặc PIN để Eve xin mã đăng nhập từ GitHub.",
       "go": "Lấy mã",
