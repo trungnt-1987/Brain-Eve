@@ -1062,7 +1062,29 @@
     "confirmDisconnectHelp": "Eve quên token, danh sách repository và các bản sao repository riêng tư. Không có gì trên GitHub bị đổi. Sao lưu lên GitHub (nếu đang bật) sẽ tắt vì không còn token.",
     "rejectedNew": "GitHub không chấp nhận token này.",
     "failed": "Không thực hiện được. Vui lòng thử lại sau.",
-    "loadFailed": "Không tải được trạng thái GitHub."
+    "loadFailed": "Không tải được trạng thái GitHub.",
+    "signin": {
+      "button": "Đăng nhập GitHub bằng mã",
+      "confirm": "Xác nhận để đăng nhập GitHub",
+      "confirmHelp": "Nhập mật khẩu hoặc PIN để Eve xin mã đăng nhập từ GitHub.",
+      "go": "Lấy mã",
+      "step1": "1. Mở trang {{host}} (mở ở thẻ mới) và đăng nhập GitHub nếu được hỏi:",
+      "step2": "2. Nhập mã này rồi cho phép Eve Brain:",
+      "codeLabel": "Mã đăng nhập",
+      "waiting": "Eve đang chờ bạn cho phép trên GitHub… Mã có hạn dùng, hết hạn thì bấm lấy mã mới.",
+      "install": "Eve chỉ thấy repository bạn chọn cho ứng dụng Eve Brain.",
+      "installLink": "Chọn repository cho Eve Brain",
+      "error": {
+        "denied": "Bạn đã từ chối trên GitHub. Bấm Đăng nhập GitHub bằng mã nếu muốn kết nối.",
+        "expired": "Mã đã hết hạn. Bấm Đăng nhập GitHub bằng mã để lấy mã mới.",
+        "disabled": "Ứng dụng GitHub của Eve chưa bật đăng nhập bằng mã (Device Flow).",
+        "client": "GitHub không nhận ứng dụng của Eve (Client ID). Bạn vẫn kết nối được bằng cách dán token.",
+        "unreachable": "Không liên lạc được với GitHub. Kiểm tra mạng rồi thử lại.",
+        "github_down": "GitHub đang lỗi phía họ. Thử lại sau ít phút.",
+        "not_started": "Chưa bắt đầu đăng nhập. Bấm Đăng nhập GitHub bằng mã.",
+        "other": "Chưa đăng nhập được. Thử lại, hoặc dán token."
+      }
+    }
   },
 
   "connections": {

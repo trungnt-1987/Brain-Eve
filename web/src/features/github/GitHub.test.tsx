@@ -134,3 +134,73 @@ describe('repository dialog', () => {
     expect(await screen.findByText(/Không đọc được repository này/)).toBeInTheDocument();
   });
 });
+
+describe('GitHub sign-in with a code', () => {
+  const SIGNIN = { enabled: true, install_url: 'https://github.com/apps/eve-brain/installations/new' };
+  const START = {
+    status: 'pending',
+    user_code: 'WDJB-MJHT',
+    verification_uri: 'https://github.com/login/device',
+    interval: 1,
+    expires_in: 900,
+    install_url: SIGNIN.install_url,
+  };
+
+  it('has no button when the server has no client id', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: { enabled: false, install_url: null } }));
+    render(<GitHubCard />);
+    expect(await screen.findByText('Chưa kết nối.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đăng nhập GitHub bằng mã/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kết nối' })).toBeInTheDocument(); // pasting a token stays
+  });
+
+  it('asks for the password, shows the code, waits for GitHub and offers the repository page', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/poll', jsonResponse(200, { status: 'pending' }));
+    api.queue(
+      'POST /api/github/oauth/poll',
+      jsonResponse(200, { ...ON, kind: 'app', backup_uses_it: false, status: 'connected' }),
+    );
+    api.queue('GET /api/github', jsonResponse(200, { ...ON, kind: 'app', signin: SIGNIN }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await user.click(await screen.findByRole('button', { name: 'Đăng nhập GitHub bằng mã' }));
+    await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
+    await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
+    expect(await screen.findByText('WDJB-MJHT')).toBeInTheDocument();
+    expect(bodyOf('POST /api/github/oauth/start')).toEqual({ code: 'mat-khau' });
+    expect(screen.getByRole('link', { name: 'https://github.com/login/device' })).toHaveAttribute(
+      'href',
+      'https://github.com/login/device',
+    );
+    expect(await screen.findByText('Đã kết nối với tài khoản trung.', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.queryByText('WDJB-MJHT')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Chọn repository cho Eve Brain' })).toHaveAttribute(
+      'href',
+      SIGNIN.install_url,
+    );
+  }, 15000);
+
+  it('says why when GitHub refuses, and can be cancelled', async () => {
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/cancel', new Response(null, { status: 204 }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/poll', jsonResponse(200, { status: 'error', reason: 'denied' }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await user.click(await screen.findByRole('button', { name: 'Đăng nhập GitHub bằng mã' }));
+    await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
+    await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
+    await screen.findByText('WDJB-MJHT');
+    await user.click(screen.getByRole('button', { name: 'Huỷ' }));
+    await waitFor(() => expect(screen.queryByText('WDJB-MJHT')).toBeNull());
+    expect(api.fn.mock.calls.some(([u]) => String(u).endsWith('/api/github/oauth/cancel'))).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập GitHub bằng mã' }));
+    await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
+    await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
+    expect(await screen.findByText(/Bạn đã từ chối trên GitHub/, {}, { timeout: 6000 })).toBeInTheDocument();
+  }, 15000);
+});

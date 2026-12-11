@@ -8,17 +8,35 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
-import { connectGitHub, disconnectGitHub, getGitHub, type GitHubStatus } from './api';
+import {
+  cancelGitHubSignin,
+  connectGitHub,
+  disconnectGitHub,
+  getGitHub,
+  type GitHubStatus,
+  pollGitHubSignin,
+  startGitHubSignin,
+} from './api';
+
+/** The code on screen while the owner types it on github.com. */
+interface Signin {
+  userCode: string;
+  uri: string;
+  interval: number;
+}
 
 export function GitHubCard() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<GitHubStatus | null>(null);
   const [failed, setFailed] = useState(false);
-  const [mode, setMode] = useState<'connect' | 'disconnect' | null>(null);
+  const [mode, setMode] = useState<'connect' | 'disconnect' | 'signin' | null>(null);
   const [token, setToken] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signin, setSignin] = useState<Signin | null>(null);
+  const [signinReason, setSigninReason] = useState<string | null>(null);
+  const [justConnected, setJustConnected] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -34,6 +52,46 @@ export function GitHubCard() {
     void load();
   }, [load]);
 
+  // While a code is shown, ask GitHub (through Eve) at the pace GitHub gave, until it answers.
+  useEffect(() => {
+    if (!signin) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      pollGitHubSignin()
+        .then((out) => {
+          if (!live) return;
+          if (out.status === 'connected') {
+            setStatus((prev) => ({
+              connected: out.connected,
+              state: out.state,
+              login: out.login,
+              kind: out.kind,
+              backup_uses_it: out.backup_uses_it,
+              signin: out.signin ?? prev?.signin,
+            }));
+            setSignin(null);
+            setJustConnected(true);
+            void load();
+          } else if (out.status === 'error') {
+            setSignin(null);
+            setSigninReason(out.reason);
+          } else setSignin({ ...signin });
+        })
+        .catch(() => {
+          if (live) setSignin({ ...signin });
+        });
+    }, Math.max(1, signin.interval) * 1000);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [signin, load]);
+
+  function stopSignin() {
+    setSignin(null);
+    void cancelGitHubSignin().catch(() => undefined);
+  }
+
   function reset() {
     setMode(null);
     setToken('');
@@ -45,7 +103,20 @@ export function GitHubCard() {
     setBusy(true);
     setError(null);
     try {
+      if (mode === 'signin') {
+        const out = await startGitHubSignin(code);
+        if (out.status === 'error') {
+          setSigninReason(out.reason);
+        } else {
+          setSigninReason(null);
+          setJustConnected(false);
+          setSignin({ userCode: out.user_code, uri: out.verification_uri, interval: out.interval });
+        }
+        reset();
+        return;
+      }
       setStatus(mode === 'connect' ? await connectGitHub(token.trim(), code) : await disconnectGitHub(code));
+      setJustConnected(false);
       reset();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'wrong_secret') setError(t('totp.wrongSecret'));
@@ -85,8 +156,47 @@ export function GitHubCard() {
       </p>
       {status.connected && status.backup_uses_it && <p className="muted">{t('github.backupUses')}</p>}
 
-      {mode === null && (
+      {signin && (
+        <div className="conn-github-code" role="status">
+          <p>{t('github.signin.step1', { host: new URL(signin.uri).host })}</p>
+          <p>
+            <a href={signin.uri} target="_blank" rel="noopener noreferrer">
+              {signin.uri}
+            </a>
+          </p>
+          <p>{t('github.signin.step2')}</p>
+          <p className="conn-github-usercode" aria-label={t('github.signin.codeLabel')}>
+            <code>{signin.userCode}</code>
+          </p>
+          <p className="muted">{t('github.signin.waiting')}</p>
+          <button type="button" className="btn-soft" onClick={stopSignin}>
+            {t('github.cancel')}
+          </button>
+        </div>
+      )}
+      {signinReason && !signin && (
+        <p className="error" role="alert">
+          {t(`github.signin.error.`, { defaultValue: t('github.signin.error.other') })}
+        </p>
+      )}
+      {justConnected && status.signin?.install_url && (
+        <p className="muted">
+          {t('github.signin.install')}{' '}
+          <a href={status.signin.install_url} target="_blank" rel="noopener noreferrer">
+            {t('github.signin.installLink')}
+          </a>
+        </p>
+      )}
+
+      {mode === null && !signin && (
         <p>
+          {status.signin?.enabled && (
+            <>
+              <button type="button" className="btn-primary" onClick={() => { setSigninReason(null); setMode('signin'); setAsking(true); }}>
+                {t('github.signin.button')}
+              </button>{' '}
+            </>
+          )}
           <button type="button" className="btn-soft" onClick={() => setMode('connect')}>
             {status.connected ? t('github.replace') : t('github.connect')}
           </button>{' '}
@@ -124,9 +234,13 @@ export function GitHubCard() {
       {mode !== null && asking && (
         <TotpPrompt
           mode="secret"
-          title={t(mode === 'connect' ? 'github.confirmConnect' : 'github.confirmDisconnect')}
-          help={t(mode === 'connect' ? 'github.confirmConnectHelp' : 'github.confirmDisconnectHelp')}
-          confirmLabel={t(mode === 'connect' ? 'github.connect' : 'github.disconnect')}
+          title={t(
+            mode === 'connect' ? 'github.confirmConnect' : mode === 'signin' ? 'github.signin.confirm' : 'github.confirmDisconnect',
+          )}
+          help={t(
+            mode === 'connect' ? 'github.confirmConnectHelp' : mode === 'signin' ? 'github.signin.confirmHelp' : 'github.confirmDisconnectHelp',
+          )}
+          confirmLabel={t(mode === 'connect' ? 'github.connect' : mode === 'signin' ? 'github.signin.go' : 'github.disconnect')}
           busy={busy}
           error={error}
           onConfirm={(code) => void confirm(code)}

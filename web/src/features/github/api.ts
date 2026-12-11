@@ -11,7 +11,16 @@ export interface GitHubStatus {
   login: string | null;
   kind: 'fine-grained' | 'classic' | 'app' | null;
   backup_uses_it: boolean;
+  /** Sign in with a short code: whether the button is offered, and the page that picks the
+   * repositories the App may see. */
+  signin?: { enabled: boolean; install_url: string | null };
 }
+
+/** What the server says about one sign-in with a short code (the device code stays there). */
+export type SigninStart =
+  | { status: 'pending'; user_code: string; verification_uri: string; interval: number; expires_in: number; install_url: string | null }
+  | { status: 'error'; reason: string };
+export type SigninPoll = { status: 'pending' } | { status: 'error'; reason: string } | ({ status: 'connected' } & GitHubStatus);
 
 export interface GitHubRepo {
   full_name: string;
@@ -40,6 +49,18 @@ export function getGitHub(): Promise<GitHubStatus> {
 
 export function connectGitHub(token: string, code: string): Promise<GitHubStatus> {
   return request<GitHubStatus>('PUT', '/api/github/token', { token, code });
+}
+
+export function startGitHubSignin(code: string): Promise<SigninStart> {
+  return request<SigninStart>('POST', '/api/github/oauth/start', { code });
+}
+
+export function pollGitHubSignin(): Promise<SigninPoll> {
+  return request<SigninPoll>('POST', '/api/github/oauth/poll', undefined, { background: true });
+}
+
+export function cancelGitHubSignin(): Promise<void> {
+  return request<void>('POST', '/api/github/oauth/cancel');
 }
 
 export function disconnectGitHub(code: string): Promise<GitHubStatus> {

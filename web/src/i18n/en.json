@@ -1062,7 +1062,29 @@
     "confirmDisconnectHelp": "Eve forgets the token, the repository list and the copies of private repositories. Nothing on GitHub changes. GitHub backup (if on) stops because it has no token.",
     "rejectedNew": "GitHub does not accept this token.",
     "failed": "Could not do this. Please try again later.",
-    "loadFailed": "Could not load the GitHub status."
+    "loadFailed": "Could not load the GitHub status.",
+    "signin": {
+      "button": "Sign in to GitHub with a code",
+      "confirm": "Confirm to sign in to GitHub",
+      "confirmHelp": "Enter your password or PIN so Eve asks GitHub for a sign-in code.",
+      "go": "Get a code",
+      "step1": "1. Open {{host}} (it opens in a new tab) and sign in to GitHub if asked:",
+      "step2": "2. Type this code and allow Eve Brain:",
+      "codeLabel": "Sign-in code",
+      "waiting": "Eve is waiting for you to allow it on GitHub… The code expires; get a new one if it does.",
+      "install": "Eve only sees the repositories you choose for the Eve Brain app.",
+      "installLink": "Choose repositories for Eve Brain",
+      "error": {
+        "denied": "You declined on GitHub. Press Sign in to GitHub with a code to connect.",
+        "expired": "The code expired. Press Sign in to GitHub with a code to get a new one.",
+        "disabled": "Eve's GitHub App does not have the code sign-in (Device Flow) turned on.",
+        "client": "GitHub does not recognise Eve's app (Client ID). You can still connect by pasting a token.",
+        "unreachable": "Could not reach GitHub. Check the network and try again.",
+        "github_down": "GitHub is having a problem. Try again in a few minutes.",
+        "not_started": "The sign-in has not started. Press Sign in to GitHub with a code.",
+        "other": "Could not sign in. Try again, or paste a token."
+      }
+    }
   },
 
   "connections": {
