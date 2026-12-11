@@ -277,8 +277,8 @@ class _DuckResults(HTMLParser):
 
 
 def _is_duckduckgo(host: str | None) -> bool:
-    """The host is DuckDuckGo itself: ``duckduckgo.com`` or a name under it (``html.duckduckgo.com``),
-    never a look-alike such as ``evilduckduckgo.com``."""
+    """The host is DuckDuckGo itself: ``duckduckgo.com`` or a name under it
+    (``html.duckduckgo.com``), never a look-alike such as ``evilduckduckgo.com``."""
     name = (host or "").lower().rstrip(".")
     return name == "duckduckgo.com" or name.endswith(".duckduckgo.com")
 
