@@ -504,10 +504,10 @@ else
   fi
   if [ -z "$NET" ]; then
     say "  Mở Eve thế nào?"
-    say "    1) Chỉ máy này (127.0.0.1): an toàn nhất, dùng kèm Cloudflare Tunnel hoặc đường hầm SSH"
-    say "    2) Mạng LAN: máy khác trong mạng mở được http://<IP máy này>:$PORT"
+    say "    1) Mạng LAN (mặc định): máy khác trong mạng mở được http://<IP máy này>:$PORT. Eve luôn đòi đăng nhập"
+    say "    2) Chỉ máy này (127.0.0.1): dùng kèm Cloudflare Tunnel hoặc đường hầm SSH"
     ask "Chọn 1 hoặc 2" "1"
-    case "$REPLY" in 2) NET=lan ;; *) NET=may-nay ;; esac
+    case "$REPLY" in 2) NET=may-nay ;; *) NET=lan ;; esac
   fi
   install -m 600 -o "$OWNER" -g "$OWNER_GROUP" "$DIR/deploy/.env.example" "$ENV"
   setenv() {  # setenv KEY VALUE: thay dòng KEY=, hoặc thêm cuối tệp
@@ -516,13 +516,11 @@ else
   if [ "$NET" = lan ]; then
     IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)"
     [ -n "$IP" ] || die "Không tìm được địa chỉ IP LAN của máy này."
+    # Không ghi EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS, EVE_COOKIE_SECURE: từ v0.0.4 Eve tự nhận địa chỉ
+    # IP, tên một từ và tên .local, và cookie theo http/https của trang. Đổi IP không phải sửa gì.
     setenv EVE_WEB_BIND 0.0.0.0
-    setenv EVE_ALLOWED_HOSTS "localhost,127.0.0.1,$IP"
-    setenv EVE_ALLOWED_ORIGINS "http://$IP:$PORT,http://localhost:$PORT"
   else
     setenv EVE_WEB_BIND 127.0.0.1
-    setenv EVE_ALLOWED_HOSTS "localhost,127.0.0.1"
-    setenv EVE_ALLOWED_ORIGINS "http://localhost:$PORT,http://127.0.0.1:$PORT"
   fi
   setenv EVE_WEB_PORT "$PORT"
   # Máy ít RAM (khoảng 4 GB, hay chạy chung dịch vụ khác): hộp cát nhỏ hơn và một việc mỗi lần.
@@ -539,6 +537,10 @@ else
 fi
 if [ "$NET" = lan ]; then
   URL="$(sed -n 's/^EVE_ALLOWED_ORIGINS=\([^,]*\).*/\1/p' "$ENV" | tail -1)"
+  if [ -z "$URL" ]; then
+    IP="${IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)}"
+    URL="http://${IP:-localhost}:$PORT"
+  fi
 else
   URL="http://localhost:$PORT"
 fi

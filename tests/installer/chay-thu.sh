@@ -50,7 +50,9 @@ echo "== first install, port 8080 busy"
 SUDO_USER=tester "${INST[@]}" --tu-dong --van-tay "$FP" --mang lan || { tail -25 /var/log/eve/eve-cai-dat.log; exit 1; }
 echo "== state"
 stat -c '%a %U %n' /opt/brain-eve /opt/brain-eve/deploy/volumes /opt/brain-eve/deploy/volumes/* /opt/brain-eve/deploy/volumes/updater/* /opt/brain-eve/deploy/.env /etc/eve-updater/allowed_signers /var/log/eve /var/log/eve/eve-cai-dat.log
-grep -E '^EVE_(WEB_BIND|WEB_PORT|ALLOWED_HOSTS|ALLOWED_ORIGINS)=' /opt/brain-eve/deploy/.env
+grep -E '^EVE_(WEB_BIND|WEB_PORT)=' /opt/brain-eve/deploy/.env
+! grep -qE '^(EVE_ALLOWED_HOSTS|EVE_ALLOWED_ORIGINS|EVE_COOKIE_SECURE)=' /opt/brain-eve/deploy/.env || fail "installer wrote hosts, origins or cookie setting"
+grep -qx 'EVE_WEB_BIND=0.0.0.0' /opt/brain-eve/deploy/.env || fail "--mang lan did not open the network"
 runuser -u tester -- git -C /opt/brain-eve describe --tags; runuser -u tester -- git -C /opt/brain-eve remote get-url origin
 ! grep -q "K7M2Q" /var/log/eve/eve-cai-dat.log || fail "setup code in the log"
 grep -qx 'EVE_WEB_PORT=8081' /opt/brain-eve/deploy/.env || fail "busy port 8080 not replaced"

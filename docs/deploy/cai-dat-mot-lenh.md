@@ -52,8 +52,11 @@ rồi chép lên máy (WinSCP hoặc `scp`).
    tag rồi tự ghim, không hỏi. Chỉ khi khoá đó không ký tag nào (đã đổi khoá) bộ cài mới in dấu vân
    tay lấy từ chữ ký của tag để so, khớp thì gõ `co`. Mọi bản cập nhật sau chỉ được cài khi ký bằng
    khoá đã ghim.
-3. **Mở Eve thế nào:** `1` chỉ máy này (127.0.0.1, mặc định; dùng kèm Cloudflare Tunnel hoặc đường
-   hầm SSH) hoặc `2` mạng LAN.
+3. **Mở Eve thế nào:** `1` mạng LAN (mặc định, như bản Docker của mã nguồn mẫu: máy khác trong mạng
+   mở được `http://<IP máy>:cổng`; Eve luôn đòi đăng nhập, không có chế độ tắt) hoặc `2` chỉ máy này
+   (127.0.0.1, dùng kèm Cloudflare Tunnel hoặc đường hầm SSH). Bộ cài không còn ghi
+   `EVE_ALLOWED_HOSTS`, `EVE_ALLOWED_ORIGINS`, `EVE_COOKIE_SECURE`: đổi IP máy không phải sửa gì
+   (xem [Địa chỉ truy cập](../ops/dia-chi-truy-cap.md)). Máy đã có `.env` giữ nguyên cấu hình cũ.
 4. **Cổng:** mặc định 8080. Nếu 8080 đã có dịch vụ khác dùng, bộ cài báo tên dịch vụ đó và đề xuất
    cổng trống gần nhất; bấm Enter để dùng, hoặc gõ cổng khác.
 5. **Tài khoản chủ** (ADR 0020): bộ cài hỏi `1` cài để tự dùng (mặc định) hay `2` cài cho người

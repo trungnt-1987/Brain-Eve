@@ -13,6 +13,8 @@
 
 ### Thay đổi
 
+- **Eve tự nhận địa chỉ truy cập** (`docs/ops/dia-chi-truy-cap.md`): ngoài chế độ prod, Eve nhận thêm Host là địa chỉ IP, tên một từ, tên `.local`, nhận Origin bằng đúng Host của yêu cầu, và cookie phiên `Secure` theo http/https của trang. Đổi IP máy hay đổi sang https không phải sửa `EVE_ALLOWED_HOSTS`, `EVE_ALLOWED_ORIGINS`, `EVE_COOKIE_SECURE` (vẫn đọc nếu có; `EVE_STRICT_HOSTS=true` tắt phần tự nhận). Bộ cài mới mặc định mở mạng LAN như bản Docker của mã nguồn mẫu; Eve vẫn luôn đòi đăng nhập. Máy đã có `.env` giữ nguyên.
+
 - **Google Drive báo ngay khi Client secret sai:** trước mỗi lần sao lưu lên đám mây, Eve hỏi Google một token mới; nếu Google trả `invalid_client` thì thẻ Google Drive hiện ngay "Client secret Google không đúng (hoặc Client ID sai)" và rclone không chạy (trước đây thử lại khoảng 3,5 phút rồi chỉ báo "copy failed"). Đăng nhập thiết bị gặp lỗi này cũng báo đúng câu đó. Đăng nhập bị thu hồi (`invalid_grant`) cũng được phát hiện ngay. OneDrive làm tương tự với Client ID.
 - **Bộ cài chỉ nâng trình cập nhật cho máy cài từ trước:** `sudo bash eve-cai-dat.sh --chi-cap-nhat [--xem-truoc] [--thu-muc ĐƯỜNG_DẪN]`. Tự tìm thư mục Eve và tài khoản sở hữu, lấy script và unit từ tag đã ký (git show), chạy thử bản mới rồi mới thay, giữ bản cũ `*.prev`. Bộ kiểm thử bộ cài thêm một ca cho máy cài từ trước.
 - **Máy ít RAM (dưới khoảng 5 GB):** bộ cài đặt sẵn `EVE_SANDBOX_MEMORY=512m`, `EVE_SANDBOX_DISK=256m`, `EVE_SANDBOX_SLOTS=1` trong `.env` mới; máy đủ RAM giữ mặc định. Tiến trình Codex giữ sẵn vốn đã tự co theo RAM trống.
