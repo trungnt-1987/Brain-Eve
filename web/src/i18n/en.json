@@ -22,7 +22,23 @@
     "ended": "Your session has ended. Please sign in again.",
     "code2fa": "Two-factor code (6 digits) or recovery code",
     "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
-    "back2fa": "Change name or password"
+    "back2fa": "Change name or password",
+    "forgot": {
+      "link": "Forgot your password?",
+      "title": "Reset your password",
+      "lead": "Enter your username, an unused recovery code of two-factor sign-in and a new password. The code works once. Every device is signed out; the next sign-in still needs a code.",
+      "code": "Recovery code",
+      "newPassword": "New password (12 characters or more)",
+      "again": "New password again",
+      "mismatch": "The two new passwords are not the same.",
+      "invalid": "The username or recovery code is not right.",
+      "submit": "Set new password",
+      "submitting": "Setting…",
+      "back": "Back to sign in",
+      "done": "New password set. Sign in with it and a two-factor code.",
+      "noCodes": "No recovery code left, or two-factor sign-in is off? Run this on the Eve server (replace your-username):",
+      "command": "docker compose run --rm eve-server eve owner reset-password your-username"
+    }
   },
   "home": {
     "welcome": "Hello, {{username}}",

@@ -22,7 +22,23 @@
     "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại.",
     "code2fa": "Mã xác thực (6 số) hoặc mã khôi phục",
     "asked2fa": "Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục.",
-    "back2fa": "Nhập lại tên và mật khẩu"
+    "back2fa": "Nhập lại tên và mật khẩu",
+    "forgot": {
+      "link": "Quên mật khẩu?",
+      "title": "Đặt lại mật khẩu",
+      "lead": "Nhập tên đăng nhập, một mã khôi phục chưa dùng của xác thực 2 lớp và mật khẩu mới. Mã đó dùng một lần rồi hết. Mọi thiết bị sẽ bị đăng xuất; lần đăng nhập sau vẫn cần mã xác thực.",
+      "code": "Mã khôi phục",
+      "newPassword": "Mật khẩu mới (từ 12 ký tự)",
+      "again": "Nhập lại mật khẩu mới",
+      "mismatch": "Hai mật khẩu mới chưa giống nhau.",
+      "invalid": "Tên đăng nhập hoặc mã khôi phục không đúng.",
+      "submit": "Đặt mật khẩu mới",
+      "submitting": "Đang đặt…",
+      "back": "Quay lại đăng nhập",
+      "done": "Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới và mã xác thực.",
+      "noCodes": "Không còn mã khôi phục, hoặc tài khoản không bật xác thực 2 lớp? Chạy lệnh này trên máy chủ Eve (thay ten-dang-nhap):",
+      "command": "docker compose run --rm eve-server eve owner reset-password ten-dang-nhap"
+    }
   },
   "home": {
     "welcome": "Xin chào, {{username}}",

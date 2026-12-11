@@ -262,6 +262,15 @@ export async function login(username: string, password: string, totp = ''): Prom
   return info;
 }
 
+/** "Quên mật khẩu?": a recovery code of the two-factor sign-in sets a new password. */
+export async function recoverPassword(username: string, recoveryCode: string, newPassword: string): Promise<void> {
+  await request('POST', '/api/auth/password/recover', {
+    username,
+    recovery_code: recoveryCode,
+    new_password: newPassword,
+  });
+}
+
 function keep(info: SessionInfo): SessionInfo {
   setCsrfToken(info.csrf_token);
   return info;

@@ -70,6 +70,14 @@ class AccountLockedError(PermissionDeniedError):
     code = "account_locked"
 
 
+class RecoveryResetError(EveError):
+    """The user name or the recovery code is not valid (one answer for both, so the page does
+    not say which accounts exist or have two-factor sign-in)."""
+
+    status_code = 400
+    code = "recovery_invalid"
+
+
 class SessionLockedError(EveError):
     """The session is locked; unlock it with the PIN or with password and TOTP."""
 
@@ -1658,6 +1666,90 @@ class AuthService:
         self._audit.record("auth.logout", "success", actor=actor, ip=ip)
 
     # ---- password and devices from the web (M9 PR9, round 12 S3 and S4) ---------------
+
+    def reset_password_with_recovery(
+        self, username: str, code: str, new: str, *, ip: str | None = None
+    ) -> None:
+        """"Quên mật khẩu" on the sign-in page (v0.4.0, B10): one unused recovery code of the
+        account's two-factor sign-in sets a new password.
+
+        * The code is used up for good, atomically, so it cannot be tried twice or in parallel.
+        * A wrong name, an account without two-factor sign-in and a wrong code give the same
+          answer after the same work; failures count towards the same client and account
+          lockouts as a sign-in (``auth.password_recovery`` in the security log).
+        * The new password meets the policy first, so a weak one does not use up the code.
+        * Every session ends. The new password alone does not sign anyone in: two-factor sign-in
+          stays on, so the next sign-in still asks for a code from the phone or another recovery
+          code.
+        * The owner gets a notice. With no recovery code left, only the server's command line
+          (``eve owner reset-password``) can reset it.
+        """
+        now = utcnow()
+        action = "auth.password_recovery"
+        wait = self.throttle.wait_seconds(ip or "unknown", now)
+        if wait:
+            passwords.burn_time(new)
+            self._audit.record(action, "locked", target=username, ip=ip, details={"scope": "client"})
+            raise AccountLockedError("too many failed attempts", retry_after=wait)
+        passwords.check_policy(new, username)
+        with self._db.session() as session:
+            user = session.scalar(select(User).where(User.username == username))
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active or not user.totp_secret_enc:
+            passwords.burn_time(new)
+            self._fail(None, username, ip, "unknown_or_no_2fa", now, action)
+            raise RecoveryResetError(GENERIC_LOGIN_ERROR)
+        if user.locked_until and user.locked_until > now:
+            passwords.burn_time(new)
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            self._audit.record(action, "locked", target=username, ip=ip, details={"scope": "account"})
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        after = totp.use_recovery(user.totp_recovery, (code or "").strip())
+        if after is None:
+            passwords.burn_time(new)
+            self._fail(user.id, username, ip, "bad_recovery", now, action)
+            raise RecoveryResetError(GENERIC_LOGIN_ERROR)
+        new_hash = passwords.hash_password(new)
+        with self._db.session() as session:
+            result = session.execute(
+                update(User)
+                .where(
+                    User.id == user.id,
+                    User.totp_recovery == user.totp_recovery,
+                    or_(User.locked_until.is_(None), User.locked_until <= now),
+                )
+                .values(
+                    password_hash=new_hash,
+                    totp_recovery=after,
+                    failed_logins=0,
+                    lockouts=0,
+                    locked_until=None,
+                    pin_failed=0,
+                    account_flags=_dump_flags(
+                        {**account_flags(user.account_flags), "generated_password": False}  # nosec B105
+                    ),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            claimed = cast("CursorResult[Any]", result).rowcount == 1
+            if claimed:
+                self._revoke_all(session, user.id)
+        if not claimed:  # the same code was used at the same moment
+            self._fail(user.id, username, ip, "recovery_replay", now, action)
+            raise RecoveryResetError(GENERIC_LOGIN_ERROR)
+        self.throttle.success(ip or "unknown")
+        left = len(totp.recovery_rows(after))
+        self._audit.record(
+            action, "success", actor=user.username, target=user.username, ip=ip, details={"left": left}
+        )
+        self._alert(
+            "Mật khẩu vừa được đặt lại bằng mã khôi phục",
+            f"Tài khoản {user.username}: mật khẩu mới đã được đặt từ trang đăng nhập bằng một mã "
+            f"khôi phục (còn {left} mã) và mọi thiết bị đã bị đăng xuất. Nếu không phải bạn làm, "
+            "tạo lại bộ mã khôi phục ngay khi đăng nhập được, hoặc tắt xác thực 2 lớp từ máy chủ.",
+            warn=True,
+        )
 
     def change_password(
         self,
