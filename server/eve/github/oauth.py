@@ -168,7 +168,8 @@ class DeviceFlow:
             interval = pending.interval
             if error == "slow_down":
                 interval = max(
-                    pending.interval + 5, _bounded(body.get("interval"), pending.interval + 5, 1, 120)
+                    pending.interval + 5,
+                    _bounded(body.get("interval"), pending.interval + 5, 1, 120),
                 )
             self._later(pending, now, interval)
             return "pending", None
