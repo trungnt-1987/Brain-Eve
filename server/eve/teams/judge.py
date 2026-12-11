@@ -582,6 +582,8 @@ class TeamJudge:
         self._clock = clock
         #: Auto of an assistant is on: the owner's labels move its threshold (wired by the app).
         self.resonance_on: Callable[[str], bool] = lambda slug: False
+        #: (agent, scope, ref, emoji, answer text, untrusted): the owner's emoji as a lesson (B6).
+        self.on_owner_emoji: Callable[[str, str, str, str | None, str, bool], None] | None = None
         self._admit_lock = threading.Lock()
         #: (team, root, agent) let into a related review, before its decision is stored.
         self._admitted: dict[tuple[str, int, str], datetime] = {}
@@ -1410,6 +1412,7 @@ class TeamJudge:
             elif row.value != value:
                 row.value, row.created_at = value, self._clock()
             agent = msg.author.partition(":")[2]
+            answer, risky = msg.text or "", bool((msg.meta or {}).get("untrusted"))
             ref = f"teamrx:{team_id}:{message_id}"
             session.execute(
                 delete(PulseSignal).where(PulseSignal.source_ref == ref, PulseSignal.agent == agent)
@@ -1426,6 +1429,10 @@ class TeamJudge:
                         created_at=self._clock(),
                     )
                 )
+        if self.on_owner_emoji is not None:
+            self.on_owner_emoji(
+                agent, f"team:{team_id}", f"team:{team_id}:{message_id}", value, answer, risky
+            )
         return self.reactions(team_id, message_ids=[message_id])
 
     # ------------------------------------------------------------------ labels

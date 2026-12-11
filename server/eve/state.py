@@ -28,6 +28,7 @@ from starlette.requests import HTTPConnection
 
 from eve import __version__
 from eve.agents.lessons import LessonStore
+from eve.agents.reaction_lessons import ReactionLessons
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
@@ -650,6 +651,10 @@ class AppState:
             service.paused = lambda: self.paused
             service.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.auto.owner_id = self._owner_user_id
+        # The owner's emoji teaches the assistant a short lesson (v0.4.0, B6).
+        taught = ReactionLessons(self.lessons)
+        self.auto.on_owner_emoji = taught.apply
+        self.teams.judge.on_owner_emoji = taught.apply
         self.team_runner.providers = self.chat.registry
         self.team_runner.hub = self.tooling.hub
         self.team_runner.persona = self.persona
