@@ -296,3 +296,46 @@ def test_a_greeting_brings_no_guide_block(hello: str) -> None:
 )
 def test_an_everyday_request_brings_no_guide_block(everyday: str) -> None:
     assert before_turn(HelpDocs(), everyday) is None
+
+
+def test_exactly_the_23_guide_files_ship_with_the_package() -> None:
+    """The files are package data (the Docker image installs the package, not the source tree)."""
+    import tomllib
+
+    names = sorted(p.name for p in GUIDE_DIR.glob("*.md"))
+    assert len(names) == 23
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(23)]
+    assert {p.name for p in GUIDE_DIR.iterdir()} <= {*names, ".gitkeep"}
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    build = config["tool"]["hatch"]["build"]
+    included = build.get("artifacts", []) + build["targets"]["wheel"].get("artifacts", [])
+    assert "eve/help/tai-lieu/*.md" in included
+
+
+def test_no_route_serves_the_guide_files(client: Any, owner_secret: str) -> None:
+    """Only Eve's chat reads them: no module with routes touches them, and no URL returns them."""
+    from tests.conftest import login
+
+    root = Path(__file__).resolve().parents[1] / "eve"
+    for path in sorted(root.rglob("*.py")):
+        if "help" in path.parts or path.name == "state.py" or path.parent.name == "chat":
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert "GUIDE_DIR" not in text, path
+        assert "tai-lieu" not in text, path
+    for path in sorted(root.rglob("routes.py")):
+        assert "HelpDocs" not in path.read_text(encoding="utf-8"), path
+    login(client, owner_secret)
+    first = sorted(GUIDE_DIR.glob("*.md"))[0].name
+    for url in (
+        f"/tai-lieu/{first}",
+        f"/api/help/{first}",
+        f"/api/tai-lieu/{first}",
+        f"/static/{first}",
+        f"/{first}",
+        "/api/help",
+    ):
+        response = client.get(url)
+        assert response.status_code in (404, 405), (url, response.status_code)
+        assert "Hướng dẫn" not in response.text[:200], url
