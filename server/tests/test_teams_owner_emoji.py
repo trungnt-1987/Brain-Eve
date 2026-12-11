@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.core.errors import EveError
@@ -63,29 +64,20 @@ def test_owner_emoji_is_refused_where_it_makes_no_sense(brain: AppState) -> None
         system_id, mine_id = int(system.id), int(mine.id)
     mid = agent_message(brain, tid, a)
     for bad in (system_id, mine_id, 9999):
-        try:
+        with pytest.raises(EveError) as refused:
             judge.owner_react(tid, bad, "like")
-        except EveError as error:
-            assert error.status_code in (404, 409)
-        else:
-            raise AssertionError("refused expected")
-    try:
+        assert refused.value.status_code in (404, 409)
+    with pytest.raises(EveError):
         judge.owner_react(tid, mid, "thumbs")
-    except EveError:
-        pass
-    else:
-        raise AssertionError("unknown emoji refused")
     other, _ = team_with(brain, Play(["Ok."]), "Kế toán")
-    try:
-        judge.owner_react(other, mid, "like")  # a message of another team
-    except EveError as error:
-        assert error.status_code == 404
+    with pytest.raises(EveError) as foreign:  # a message of another team
+        judge.owner_react(other, mid, "like")
+    assert foreign.value.status_code == 404
     with brain.db.session() as session:
         session.get(Team, tid).status = "archived"  # type: ignore[union-attr]
-    try:
+    with pytest.raises(EveError) as archived:
         judge.owner_react(tid, mid, "like")
-    except EveError as error:
-        assert error.status_code == 409
+    assert archived.value.status_code == 409
     assert signals(brain) == []
 
 

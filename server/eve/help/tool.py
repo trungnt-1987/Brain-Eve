@@ -86,7 +86,8 @@ def tool(docs: HelpDocs) -> Tool:
     return Tool(
         name=TOOL_NAME,
         description=(
-            "Hướng dẫn sử dụng Eve: Eve's official user guide (install, update, settings, features, choosing options). "
+            "Hướng dẫn sử dụng Eve: Eve's official user guide (install, update, settings, "
+            "features, choosing options). "
             "Use it first for any question about Eve itself and answer only from what it "
             "returns; if it has nothing, say the guide has no information. op=search with query: "
             "up to 4 best passages, each with an id. op=read with id (a file such as "
