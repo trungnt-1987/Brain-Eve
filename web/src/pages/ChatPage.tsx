@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Archive, Check, FileText, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Archive, Check, FileText, Folder, GitBranch, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -49,6 +49,8 @@ import { ChatList } from '../chat/ChatList';
 import { ComposerPlus, isImageName } from '../chat/ComposerPlus';
 import { DrawDialog } from '../chat/DrawDialog';
 import { ChangesDialog, WorkFolderDialog } from '../chat/WorkDialogs';
+import { attachChatRepo, type ChatRepo, detachChatRepo, listChatRepos } from '../features/github/api';
+import { RepoDialog } from '../features/github/RepoDialog';
 import { createEmptyChat, getWorkFolder, pinWorkFolder, unpinWorkFolder, type WorkFolder } from '../chat/workApi';
 import { MicButton } from '../features/voice/MicButton';
 import { autoRead } from '../features/voice/speaker';
@@ -292,7 +294,10 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const [drawing, setDrawing] = useState(false);
   /** The working folder of the open chat (v0.4.0), and which of its two boxes is open. */
   const [workFolder, setWorkFolder] = useState<WorkFolder | null>(null);
-  const [workBox, setWorkBox] = useState<'folder' | 'changes' | null>(null);
+  const [workBox, setWorkBox] = useState<'folder' | 'changes' | 'repo' | null>(null);
+  const [repos, setRepos] = useState<ChatRepo[]>([]);
+  const [repoBusy, setRepoBusy] = useState(false);
+  const [repoFailed, setRepoFailed] = useState(false);
   /** A file is dragged over the chat box. */
   const [dragOver, setDragOver] = useState(false);
   /** This tab's copies of picked pictures, freed when the page closes. */
@@ -838,6 +843,52 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       live = false;
     };
   }, [activeId]);
+
+  useEffect(() => {
+    if (!activeId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRepos([]);
+      return;
+    }
+    let live = true;
+    listChatRepos(activeId)
+      .then((answer) => live && setRepos(answer.repos))
+      .catch(() => live && setRepos([]));
+    return () => {
+      live = false;
+    };
+  }, [activeId]);
+
+  async function pickRepo(owner: string, name: string, ref: string) {
+    setRepoBusy(true);
+    setRepoFailed(false);
+    try {
+      let id = activeId;
+      if (!id) {
+        const made = await createEmptyChat(provider, model, scopeProject?.id);
+        await openChat(made);
+        id = made.id;
+        void refreshChats();
+      }
+      const added = await attachChatRepo(id, owner, name, ref);
+      setRepos((rows) => [...rows, added]);
+      setWorkBox(null);
+    } catch {
+      setRepoFailed(true);
+    } finally {
+      setRepoBusy(false);
+    }
+  }
+
+  async function dropRepo(row: ChatRepo) {
+    if (!activeId) return;
+    try {
+      await detachChatRepo(activeId, row.id);
+      setRepos((rows) => rows.filter((r) => r.id !== row.id));
+    } catch {
+      setError(t('chat.repo.failed'));
+    }
+  }
 
   async function pickWorkFolder(root: number, path: string) {
     setWorkBox(null);
@@ -1925,6 +1976,17 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
               onUnpin={() => void dropWorkFolder()}
             />
           )}
+          {workBox === 'repo' && (
+            <RepoDialog
+              busy={repoBusy}
+              failed={repoFailed}
+              onClose={() => setWorkBox(null)}
+              onPick={(repo, ref) => {
+                const [owner = '', name = ''] = repo.full_name.split('/');
+                void pickRepo(owner, name, ref || '');
+              }}
+            />
+          )}
           {workBox === 'changes' && activeId && <ChangesDialog chatId={activeId} onClose={() => setWorkBox(null)} />}
           {drawing && (
             <DrawDialog
@@ -1980,6 +2042,15 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 </button>
               </p>
             )}
+            {repos.map((row) => (
+              <p key={row.id} className="cx-work-chip">
+                <GitBranch aria-hidden="true" />
+                <span>{t('chat.repo.chip', { name: row.repo, ref: row.ref })}</span>
+                <button type="button" onClick={() => void dropRepo(row)} aria-label={t('chat.repo.remove')} title={t('chat.repo.remove')}>
+                  <X aria-hidden="true" />
+                </button>
+              </p>
+            ))}
             {attached && !activeId && (
               <p className="cx-attached">
                 <FileText aria-hidden="true" />
@@ -2049,6 +2120,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 onSuggest={setSuggestOn}
                 onFolder={persona ? undefined : () => setWorkBox('folder')}
                 onChanges={persona ? undefined : () => setWorkBox('changes')}
+                onRepo={persona ? undefined : () => setWorkBox('repo')}
               />
               <label className="visually-hidden" htmlFor="chat-input">
                 {t('chat.input')}

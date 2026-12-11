@@ -315,6 +315,7 @@ NEVER = frozenset(
         "folder_read",
         "folder_write",
         "folder_edit",
+        "eve_repo_read",
         "eve_chatbot_judge",
         "eve_chatbot_judge_tune",
     }

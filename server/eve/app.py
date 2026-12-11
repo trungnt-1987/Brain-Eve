@@ -55,6 +55,7 @@ from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
+from eve.github.routes import router as github_router
 from eve.usage.routes import router as usage_router
 from eve.voice.routes import router as voice_router
 
@@ -168,6 +169,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(chatbot_inbox_router)
     app.include_router(teams_router)
     app.include_router(usage_router)
+    app.include_router(github_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

@@ -297,6 +297,25 @@
       "active": "Đang làm",
       "pending": "Chưa làm"
     },
+    "repo": {
+      "title": "Repository GitHub",
+      "notConnected": "Chưa kết nối GitHub.",
+      "rejected": "GitHub không còn chấp nhận token đã lưu.",
+      "openConnections": "Mở trang Kết nối",
+      "search": "Tìm repository",
+      "branch": "Nhánh, thẻ hoặc mã commit",
+      "branchHint": "Để trống = nhánh mặc định",
+      "privacy": "Eve tải một bản sao chỉ-đọc của repository về máy chủ Eve để đọc. Với repository riêng tư, phần mã Eve đọc sẽ được gửi tới Model bạn đang dùng.",
+      "reading": "Đang tải mã về… việc này có thể mất một lúc.",
+      "none": "Không có repository nào khớp.",
+      "private": "Riêng tư",
+      "public": "Công khai",
+      "listFailed": "Không lấy được danh sách repository từ GitHub.",
+      "failed": "Không đọc được repository này (quá lớn, không có quyền hoặc GitHub không trả lời).",
+      "chip": "{{name}} @ {{ref}}",
+      "remove": "Bỏ repository khỏi cuộc trò chuyện này"
+    },
+
     "folder": {
       "title": "Ghim thư mục làm việc",
       "current": "Đang dùng: {{name}}",
@@ -352,6 +371,7 @@
         "suggest": "Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng)",
         "folder": "Cho Eve đọc và ghi tệp văn bản trong một thư mục",
         "undo": "Xem và trả lại các tệp Eve đã sửa trong cuộc trò chuyện này",
+        "github": "Cho Eve đọc mã của một repository GitHub (chỉ đọc)",
         "plan": "Chia việc dài thành các bước, hiện thành danh sách"
       },
       "state": { "on": "Bật", "off": "Tắt" },
@@ -975,6 +995,32 @@
     "copied": "Đã chép",
     "done": "Tôi đã lưu xong"
   },
+  "github": {
+    "title": "GitHub",
+    "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
+    "state": {
+      "none": "Chưa kết nối.",
+      "ok": "Đã kết nối với tài khoản {{login}}.",
+      "rejected": "GitHub không chấp nhận token đã lưu. Hãy thay token mới.",
+      "unknown": "Đã lưu token nhưng chưa kiểm tra được lúc này (không liên lạc được với GitHub)."
+    },
+    "backupUses": "Sao lưu lên GitHub đang dùng chung token này.",
+    "connect": "Kết nối",
+    "replace": "Thay token",
+    "disconnect": "Ngắt kết nối",
+    "tokenLabel": "Token GitHub",
+    "tokenHelp": "Nên dùng Fine-grained token chỉ cấp quyền đọc (Contents: Read) cho các repository cần thiết, có hạn dùng. Token chỉ được gửi tới máy chủ Eve và không hiển thị lại.",
+    "next": "Tiếp tục",
+    "cancel": "Huỷ",
+    "confirmConnect": "Xác nhận để lưu token",
+    "confirmConnectHelp": "Nhập mật khẩu hoặc PIN để lưu token này.",
+    "confirmDisconnect": "Xác nhận để ngắt kết nối",
+    "confirmDisconnectHelp": "Eve quên token, danh sách repository và các bản sao repository riêng tư. Không có gì trên GitHub bị đổi. Sao lưu lên GitHub (nếu đang bật) sẽ tắt vì không còn token.",
+    "rejectedNew": "GitHub không chấp nhận token này.",
+    "failed": "Không thực hiện được. Vui lòng thử lại sau.",
+    "loadFailed": "Không tải được trạng thái GitHub."
+  },
+
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",

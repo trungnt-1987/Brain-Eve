@@ -19,7 +19,7 @@ import {
   type WorkListing,
 } from './workApi';
 
-function Shell({
+export function Shell({
   title,
   icon,
   onClose,

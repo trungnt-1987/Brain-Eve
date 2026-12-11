@@ -612,6 +612,7 @@ describe('ChatPage', () => {
       'Đính kèm file',
       'Tạo ảnh',
       'Ghim thư mục làm việc',
+      'Repository GitHub',
       'Chọn ghi chú trong bộ não',
       'Lệnh và kỹ năng',
       'Kết nối',

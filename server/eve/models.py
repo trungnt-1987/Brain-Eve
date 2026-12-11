@@ -20,6 +20,7 @@ from eve.chatbots.judge.models import (
     JudgeTuning,
     JudgeWatch,
 )
+from eve.github.models import ChatRepo
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
@@ -84,6 +85,7 @@ __all__ = [
     "CardLink",
     "ChannelState",
     "ChatMessage",
+    "ChatRepo",
     "Chatbot",
     "ChatbotAccount",
     "ChatbotAgentNote",

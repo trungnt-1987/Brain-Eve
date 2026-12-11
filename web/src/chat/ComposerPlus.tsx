@@ -90,6 +90,7 @@ interface Props {
    * stay "Sắp có". The undo row needs an open chat. */
   onFolder?: () => void;
   onChanges?: () => void;
+  onRepo?: () => void;
 }
 
 /** What "Đính kèm file" accepts: the types the server can read as text (as Dự án) and pictures
@@ -114,6 +115,7 @@ export function ComposerPlus({
   onSuggest,
   onFolder,
   onChanges,
+  onRepo,
 }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -208,6 +210,7 @@ export function ComposerPlus({
     else if (id === 'plan') togglePlan();
     else if (id === 'folder') onFolder?.();
     else if (id === 'undo') onChanges?.();
+    else if (id === 'github') onRepo?.();
   }
 
   return (
@@ -242,7 +245,7 @@ export function ComposerPlus({
       {open && (
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
           {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
-            const here = ready || (id === 'folder' && Boolean(onFolder)) || (id === 'undo' && Boolean(onChanges));
+            const here = ready || (id === 'folder' && Boolean(onFolder)) || (id === 'undo' && Boolean(onChanges)) || (id === 'github' && Boolean(onRepo));
             const blocked = (id === 'note' && started) || (id === 'undo' && here && !started);
             const off = !here || blocked || (id === 'suggest' && !onSuggest);
             const state = id === 'suggest' ? suggestOn : id === 'plan' ? (planOn ?? true) : undefined;
@@ -264,7 +267,7 @@ export function ComposerPlus({
                   <span>{t(`chat.plus.items.${id}`)}</span>
                   {!here && <small>{t(`chat.plus.soon.${id}`)}</small>}
                   {blocked && <small>{t(id === 'undo' ? 'chat.plus.undoOpenOnly' : 'chat.plus.noteNewOnly')}</small>}
-                  {here && !blocked && (id === 'suggest' || id === 'plan' || id === 'folder' || id === 'undo') && (
+                  {here && !blocked && (id === 'suggest' || id === 'plan' || id === 'folder' || id === 'undo' || id === 'github') && (
                     <small>{t(`chat.plus.hint.${id}`)}</small>
                   )}
                 </span>

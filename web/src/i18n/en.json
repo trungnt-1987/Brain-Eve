@@ -297,6 +297,25 @@
       "active": "In progress",
       "pending": "Not started"
     },
+    "repo": {
+      "title": "GitHub repository",
+      "notConnected": "GitHub is not connected.",
+      "rejected": "GitHub no longer accepts the saved token.",
+      "openConnections": "Open Connections",
+      "search": "Find a repository",
+      "branch": "Branch, tag or commit",
+      "branchHint": "Empty = default branch",
+      "privacy": "Eve downloads a read-only copy of the repository to the Eve server to read it. For a private repository, the code Eve reads is sent to the Model you are using.",
+      "reading": "Downloading the code… this can take a while.",
+      "none": "No repository matches.",
+      "private": "Private",
+      "public": "Public",
+      "listFailed": "Could not get the list of repositories from GitHub.",
+      "failed": "Could not read this repository (too large, no access, or GitHub did not answer).",
+      "chip": "{{name}} @ {{ref}}",
+      "remove": "Remove the repository from this chat"
+    },
+
     "folder": {
       "title": "Pin a working folder",
       "current": "In use: {{name}}",
@@ -352,6 +371,7 @@
         "suggest": "Eve suggests what you could type next (Tab to use it)",
         "folder": "Let Eve read and write text files in a folder",
         "undo": "See and restore the files Eve changed in this chat",
+        "github": "Let Eve read the code of a GitHub repository (read only)",
         "plan": "Split a long job into steps shown as a checklist"
       },
       "state": { "on": "On", "off": "Off" },
@@ -975,6 +995,32 @@
     "copied": "Copied",
     "done": "I have saved them"
   },
+  "github": {
+    "title": "GitHub",
+    "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
+    "state": {
+      "none": "Not connected.",
+      "ok": "Connected as {{login}}.",
+      "rejected": "GitHub does not accept the saved token. Replace it with a new one.",
+      "unknown": "A token is saved but could not be checked right now (GitHub did not answer)."
+    },
+    "backupUses": "GitHub backup uses this same token.",
+    "connect": "Connect",
+    "replace": "Replace token",
+    "disconnect": "Disconnect",
+    "tokenLabel": "GitHub token",
+    "tokenHelp": "Use a fine-grained token with read-only access (Contents: Read) to the repositories needed, with an expiry. The token is only sent to the Eve server and is never shown again.",
+    "next": "Continue",
+    "cancel": "Cancel",
+    "confirmConnect": "Confirm to save the token",
+    "confirmConnectHelp": "Enter your password or PIN to save this token.",
+    "confirmDisconnect": "Confirm to disconnect",
+    "confirmDisconnectHelp": "Eve forgets the token, the repository list and the copies of private repositories. Nothing on GitHub changes. GitHub backup (if on) stops because it has no token.",
+    "rejectedNew": "GitHub does not accept this token.",
+    "failed": "Could not do this. Please try again later.",
+    "loadFailed": "Could not load the GitHub status."
+  },
+
   "connections": {
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",

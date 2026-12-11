@@ -81,3 +81,10 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   .conn-link { min-height: 44px; margin-block: -12px; }
 }
+
+.conn-github { display: grid; gap: 8px; margin-bottom: 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.conn-github h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.conn-github h2 svg { width: 18px; height: 18px; color: var(--brand); }
+.conn-github p { margin: 0; }
+.conn-github-form { display: grid; gap: 8px; max-width: 480px; }
+.conn-github-form label { display: grid; gap: 4px; }

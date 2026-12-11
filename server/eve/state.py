@@ -70,6 +70,8 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.github.service import GitHubService
+from eve.github.tool import tool as repo_tool
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
 from eve.help.tool import tool as help_tool
@@ -1059,6 +1061,18 @@ class AppState:
         for tool in work.tools():
             tooling.hub.register(tool)
         work.purge_old()
+        # The GitHub connection (the token slot of the backup) and repository snapshots a chat
+        # reads, kept in a store of their own so audit uploads never push them out (v0.4.0).
+        github = GitHubService(
+            db,
+            core.secrets,
+            audit,
+            AuditWorkspaces(paths.root / "repos", tooling.hub.guard),
+            sync_enabled=lambda: bool(core.github_sync.config().get("enabled")),
+            sync_off=lambda actor: core.github_sync.configure(actor=actor, enabled=False),
+        )
+        chat.github = github
+        tooling.hub.register(repo_tool(github))
         # Working folder of a chat and the undo of what Eve changed there (v0.4.0).
         work = WorkService(
             db,
