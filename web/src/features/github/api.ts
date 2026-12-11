@@ -59,8 +59,8 @@ export function pollGitHubSignin(): Promise<SigninPoll> {
   return request<SigninPoll>('POST', '/api/github/oauth/poll', undefined, { background: true });
 }
 
-export function cancelGitHubSignin(): Promise<void> {
-  return request<void>('POST', '/api/github/oauth/cancel');
+export function cancelGitHubSignin(): Promise<undefined> {
+  return request<undefined>('POST', '/api/github/oauth/cancel');
 }
 
 export function disconnectGitHub(code: string): Promise<GitHubStatus> {
