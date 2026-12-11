@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Lưu ý khi cập nhật
 
 - **Nâng trình cập nhật một lần, bằng một lệnh** (máy cài từ v0.0.3 trở về trước, kể cả máy không cài qua bộ cài): `sudo bash eve-cai-dat.sh --chi-cap-nhat` (thêm `--xem-truoc` để chỉ xem tệp nào sẽ đổi), xem `docs/deploy/cai-dat-mot-lenh.md` mục 4.1. Không build, không khởi động lại Eve, không đụng `.env` và dữ liệu. Từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm thì nút Cập nhật ngay vẫn chạy như cũ.
@@ -13,6 +15,7 @@
 
 ### Thay đổi
 
+- **Tài liệu hướng dẫn cho Eve đi kèm bản cài:** 23 tệp trong `server/eve/help/tai-lieu/` được đóng gói vào ảnh `eve-server` và cập nhật theo từng bản phát hành. Người dùng không xem hay tải được các tệp này (không có đường dẫn nào trả về chúng); chỉ phần trò chuyện của Eve đọc chúng để hướng dẫn, chatbot trả lời khách không đọc. Kiểm thử khẳng định đủ 23 tệp và không có route nào phát chúng.
 - **Dòng "Gợi ý câu tiếp theo" và "Kế hoạch việc dài" của menu "+" đã dùng được.** Gợi ý chỉ chạy bằng Model nhẹ (không bao giờ dùng Model chính; chưa chọn Model nhẹ thì không gợi ý), hiện chữ mờ trong ô chat, Tab để dùng, không tự gửi; công tắc nằm trong menu "+", lưu theo trình duyệt. Kế hoạch là công cụ `eve_plan` (chỉ đọc, không lưu gì): Model giữ danh sách bước, chat vẽ thẻ "Kế hoạch 2/5"; bật/tắt trong menu "+" (ghi nhật ký kiểm toán).
 - **Cài đặt > Mức dùng** (F12): số token và lượt trả lời theo ngày, tháng, năm; xem theo Model, nhà cung cấp, trợ lý, cuộc trò chuyện hay nguồn. Chỉ là số đếm từ dữ liệu Eve đã lưu, không có tiền (Eve không giữ bảng giá); đếm cả chatbot khách, việc nền và ảnh (xem theo nguồn).
 - **Emoji của chủ trong chat Team** (F5): thả một trong 6 cảm xúc lên tin của trợ lý; chọn lại để bỏ; trợ lý tác giả nhận một tín hiệu nhịp như emoji ở chat riêng; không chiếm chỗ emoji của các trợ lý.
