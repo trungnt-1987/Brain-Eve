@@ -1870,9 +1870,10 @@ class Apply:
             return
         try:
             owner = (data.parent / "updater").stat().st_uid
-            folder.mkdir(mode=0o2775)
-            os.chown(folder, owner, WORK_GID)
+            folder.mkdir()
             os.chmod(folder, 0o2775)
+            os.chown(folder, owner, WORK_GID)
+            os.chmod(folder, 0o2775)  # a chown may clear the setgid bit
         except OSError as exc:
             logger.warning("cannot create the working folder %s: %s", folder, exc)
 
