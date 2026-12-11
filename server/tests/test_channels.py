@@ -675,7 +675,10 @@ def test_owner_round_trip(
     conversation = state.channels.conversation_of("telegram")
     assert conversation is not None
     offered = {t.name for t in fake.requests[0].tools}
-    assert offered == {t.name for t in state.tooling.hub.specs(Mode.READONLY)}
+    # A repository is read only in a chat that has one attached (v0.4.0).
+    assert offered == {
+        t.name for t in state.tooling.hub.specs(Mode.READONLY) if t.name != "eve_repo_read"
+    }
     # A retried delivery (same update_id) is answered only once.
     assert post_tg(client, telegram, tg_update(2, "Eve ơi")) == 200
     assert len(fake.requests) == 1
