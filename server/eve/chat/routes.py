@@ -368,7 +368,7 @@ def _plan_enabled(state: AppState) -> bool:
 
 @router.get("/api/chat/plan")
 def plan_status(state: StateDep, info: SessionDep) -> dict[str, Any]:
-    """"Kế hoạch việc dài": whether the Model may keep a checklist (the tool eve_plan)."""
+    """ "Kế hoạch việc dài": whether the Model may keep a checklist (the tool eve_plan)."""
     return {"enabled": _plan_enabled(state)}
 
 

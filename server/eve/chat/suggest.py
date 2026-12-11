@@ -81,9 +81,7 @@ async def suggest_next(
 ) -> dict[str, Any]:
     """``{text, source}``; ``text`` is "" when there is nothing to suggest."""
     none: dict[str, Any] = {"text": "", "source": "none"}
-    rows = await asyncio.to_thread(
-        chat.messages, user_id, conversation_id, limit=CONTEXT_MESSAGES
-    )
+    rows = await asyncio.to_thread(chat.messages, user_id, conversation_id, limit=CONTEXT_MESSAGES)
     if not rows:
         return none
     last = rows[-1]

@@ -137,7 +137,12 @@ def test_suggest_routes_need_a_session_and_hide_other_chats(
 
 
 def test_plan_list_is_checked() -> None:
-    ok = {"todos": [{"content": "  đọc  tệp ", "status": "completed"}, {"content": "sửa", "status": "in_progress"}]}
+    ok = {
+        "todos": [
+            {"content": "  đọc  tệp ", "status": "completed"},
+            {"content": "sửa", "status": "in_progress"},
+        ]
+    }
     assert parse_plan(ok) == [
         {"text": "đọc tệp", "status": "completed"},
         {"text": "sửa", "status": "in_progress"},
@@ -149,7 +154,12 @@ def test_plan_list_is_checked() -> None:
         {"todos": [{"content": "", "status": "pending"}]},
         {"todos": [{"content": "a", "status": "done"}]},
         {"todos": [{"content": str(i), "status": "pending"} for i in range(31)]},
-        {"todos": [{"content": "a", "status": "in_progress"}, {"content": "b", "status": "in_progress"}]},
+        {
+            "todos": [
+                {"content": "a", "status": "in_progress"},
+                {"content": "b", "status": "in_progress"},
+            ]
+        },
     ]
     for args in bad:
         assert plan_of("eve_plan", args) is None
