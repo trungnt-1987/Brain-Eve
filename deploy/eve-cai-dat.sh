@@ -605,7 +605,8 @@ if [ "$UPGRADE" = 1 ]; then
   UNIT_USER="$(sed -n 's/^User=\([a-z_][a-z0-9_-]*\)$/\1/p' /etc/systemd/system/eve-updater-check.service 2>/dev/null | head -1 || true)"
   { [ -n "$UNIT_USER" ] && [ "$UNIT_USER" != CHANGE_ME ]; } || UNIT_USER="$OWNER"
   place() {  # place NGUỒN ĐÍCH unit|file: ghi nếu khác, giữ bản cũ là *.prev
-    local rendered="$UP/render.$(basename "$2")"
+    local rendered
+    rendered="$UP/render.$(basename "$2")"
     if [ "$3" = unit ]; then
       sed -e "s|/opt/brain-eve|$DIR|g" -e "s/^User=CHANGE_ME$/User=$UNIT_USER/" "$1" >"$rendered"
     else
