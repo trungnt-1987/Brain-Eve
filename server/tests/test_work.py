@@ -72,7 +72,8 @@ def test_picker_lists_folders_without_hidden_ones(work: WorkService, roots: Path
     (roots / ".git").mkdir()
     (roots / "tep.txt").write_text("x", encoding="utf-8")
     top = work.browse(0, "")
-    assert top["enabled"] and top["folders"] == ["du-an"]
+    assert top["enabled"]
+    assert top["folders"] == ["du-an"]
     assert work.browse(0, "du-an")["folders"] == ["ghi-chu"]
     for bad in ("..", "du-an/../..", "/etc", ".git", "du-an/.x", "C:/Windows"):
         with pytest.raises(WorkFolderRefusedError):
@@ -111,15 +112,17 @@ def test_read_list_write_edit(work: WorkService, chat: str) -> None:
     assert "ghi-chu/" in work.list_dir(ctx(chat), "")
     assert "xin chào" in work.read(ctx(chat), "readme.md", 0, 1000)
     made = work.write(ctx(chat), "ghi-chu/moi/a.md", "một\nhai\n")
-    assert isinstance(made, Receipt) and made.undo and made.undo["kind"] == "folder"
+    assert isinstance(made, Receipt)
+    assert made.undo
+    assert made.undo["kind"] == "folder"
     assert made.label == "Đã tạo tệp «ghi-chu/moi/a.md»"
     edited = work.edit(ctx(chat), "ghi-chu/moi/a.md", "hai", "ba")
     assert edited.label == "Đã sửa tệp «ghi-chu/moi/a.md»"
     assert "một\nba" in work.read(ctx(chat), "ghi-chu/moi/a.md", 0, 1000)
     with pytest.raises(ToolError, match="not found"):
         work.edit(ctx(chat), "readme.md", "không có", "x")
+    work.write(ctx(chat), "x.md", "aa aa")
     with pytest.raises(ToolError, match="2 times"):
-        work.write(ctx(chat), "x.md", "aa aa")
         work.edit(ctx(chat), "x.md", "aa", "b")
 
 
@@ -293,7 +296,8 @@ def test_the_pages_api(
 ) -> None:
     headers = {"X-CSRF-Token": login(client, owner_secret)}
     listing = client.get("/api/chat/work-folders").json()
-    assert listing["folders"] == ["du-an"] and listing["roots"] == ["work"]
+    assert listing["folders"] == ["du-an"]
+    assert listing["roots"] == ["work"]
     assert client.get("/api/chat/work-folders?path=..").status_code == 400
     with state.core.db.engine.connect() as conn:
         owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
@@ -301,7 +305,8 @@ def test_the_pages_api(
     url = f"/api/chat/conversations/{conv}/work-folder"
     assert client.get(url).json() == {"folder": None, "enabled": True}
     put = client.put(url, json={"root": 0, "path": "du-an"}, headers=headers)
-    assert put.status_code == 200 and put.json()["folder"] == {"name": "du-an", "exists": True}
+    assert put.status_code == 200
+    assert put.json()["folder"] == {"name": "du-an", "exists": True}
     assert str(roots) not in put.text
     assert client.put(url, json={"root": 0, "path": "../x"}, headers=headers).status_code == 400
     made = work.write(ctx(conv), "api.md", "x")
@@ -340,7 +345,8 @@ def test_receipt_undo_route_takes_the_change_back(
 
 def test_a_tainted_chat_has_to_ask_before_writing(state: AppState, work: WorkService) -> None:
     tools: dict[str, Any] = {t.name: t for t in state.tooling.hub.tools(Mode.FULL)}
-    assert tools["folder_write"].guard_tainted and tools["folder_edit"].guard_tainted
+    assert tools["folder_write"].guard_tainted
+    assert tools["folder_edit"].guard_tainted
     assert tools["folder_read"].level.value == "readonly"
     result = asyncio.run(
         state.tooling.hub.call(

@@ -420,7 +420,7 @@ class Settings(BaseSettings):
             raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
         return value
 
-    @field_validator@field_validator(
+    @field_validator(
         "tools_file_roots", "web_fetch_ports", "brain_open_roots", "work_roots", mode="before"
     )
     @classmethod

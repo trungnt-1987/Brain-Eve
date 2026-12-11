@@ -191,7 +191,10 @@ class WorkService:
             else:
                 row.path = str(folder)
         self._audit.record(
-            "chat.work_folder.set", "success", actor=actor, target=f"{conversation_id}:{folder.name}"
+            "chat.work_folder.set",
+            "success",
+            actor=actor,
+            target=f"{conversation_id}:{folder.name}",
         )
         return {"name": folder.name, "exists": True}
 
@@ -360,9 +363,8 @@ class WorkService:
             if len(before) > MAX_FILE_BYTES or b"\x00" in before[:4096]:
                 raise ToolError("the existing file is binary or too large to replace")
         with _LOCK:
-            change = self._record(
-                ctx.conversation_id or "", rel, "modify" if before is not None else "create", before, data
-            )
+            kind = "modify" if before is not None else "create"
+            change = self._record(ctx.conversation_id or "", rel, kind, before, data)
             self._put(folder, path, data)
         verb = "sửa" if before is not None else "tạo"
         return Receipt(
@@ -442,7 +444,7 @@ class WorkService:
             if folder is None:
                 raise ConflictError("the working folder is not available")
             try:
-                path, rel = self._inside(folder, row.rel_path, must_exist=False)
+                path, _ = self._inside(folder, row.rel_path, must_exist=False)
             except ToolError as exc:
                 raise ConflictError(str(exc)) from exc
             current = path.read_bytes() if path.is_file() else None
@@ -484,9 +486,8 @@ class WorkService:
         from datetime import timedelta
 
         with self._db.session() as session:
-            result = session.execute(
-                delete(WorkChange).where(WorkChange.created_at < utcnow() - timedelta(days=KEEP_DAYS))
-            )
+            cutoff = utcnow() - timedelta(days=KEEP_DAYS)
+            result = session.execute(delete(WorkChange).where(WorkChange.created_at < cutoff))
             return int(getattr(result, "rowcount", 0) or 0)
 
     # ------------------------------------------------------------------ registration
@@ -572,7 +573,11 @@ class WorkService:
                 ),
                 parameters={
                     "type": "object",
-                    "properties": {"path": path, "old": {"type": "string"}, "new": {"type": "string"}},
+                    "properties": {
+                        "path": path,
+                        "old": {"type": "string"},
+                        "new": {"type": "string"},
+                    },
                     "required": ["path", "old", "new"],
                 },
                 level=Level.SAFE,

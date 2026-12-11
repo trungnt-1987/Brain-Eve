@@ -710,6 +710,8 @@ class SharePackage:
     agents: dict[str, str]
     workflows: dict[str, str]
     skills: dict[str, dict[str, str]]
+    #: The team block of a team package (``kind == "team"``), as read; checked by the importer.
+    team: dict[str, Any] | None = None
 
 
 def read_share(data: bytes) -> SharePackage:
@@ -726,6 +728,7 @@ def read_share(data: bytes) -> SharePackage:
     workflows: dict[str, str] = {}
     skills: dict[str, dict[str, str]] = {}
     kind = "agent"
+    team: dict[str, Any] | None = None
     total = 0
     with archive:
         infos = archive.infolist()
@@ -741,7 +744,10 @@ def read_share(data: bytes) -> SharePackage:
             parts = PurePosixPath(name).parts
             if name == "eve-share.json":
                 try:
-                    kind = str(json.loads(archive.read(info)).get("kind") or "agent")
+                    meta = json.loads(archive.read(info))
+                    kind = str(meta.get("kind") or "agent")
+                    if isinstance(meta.get("team"), dict):
+                        team = meta["team"]
                 except (ValueError, AttributeError):
                     kind = "agent"
                 continue
@@ -772,9 +778,11 @@ def read_share(data: bytes) -> SharePackage:
     for slug, files in skills.items():
         if "SKILL.md" not in files:
             raise InvalidAgentError("a skill in the package has no SKILL.md", slug=slug)
-    if kind not in ("agent", "workflow"):
+    if kind == "team" and team is None:
+        kind = "agent"
+    if kind not in ("agent", "workflow", "team"):
         kind = "workflow" if workflows else "agent"
-    return SharePackage(kind, agents, workflows, skills)
+    return SharePackage(kind, agents, workflows, skills, team if kind == "team" else None)
 
 
 def parse_share_note(slug: str, text: str) -> tuple[dict[str, Any], str]:
