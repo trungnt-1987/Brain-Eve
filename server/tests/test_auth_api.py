@@ -200,9 +200,7 @@ def test_cookie_follows_the_page_scheme(
     # Over TestClient's plain http the browser would not send it back; the page's own scheme
     # decides, and a request that carries either name is a session.
     client.cookies.clear()
-    client.cookies.set(
-        "__Host-eve_session", header.split("=", 1)[1].split(";")[0], domain="localhost"
-    )
+    client.cookies.set("__Host-eve_session", header.split("=", 1)[1].split(";")[0])
     assert client.get("/api/auth/session").status_code == 200
 
 
