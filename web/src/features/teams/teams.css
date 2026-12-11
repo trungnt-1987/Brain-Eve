@@ -159,3 +159,9 @@
 .tm-quality .tm-check, .tm-acc-form .tm-check { display: flex; align-items: center; gap: 0.4rem; }
 .tm-usage { margin-top: 0.5rem; }
 .tm-usage-body { display: grid; gap: 0.15rem; font-size: 0.9em; }
+
+/* The owner's own emoji on an assistant's message (v0.4.0, F5). */
+.tm-react { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.tm-react-btn, .tm-react-pick button { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 0 8px; min-height: 28px; font-size: 0.9rem; cursor: pointer; color: inherit; }
+.tm-react-btn[aria-pressed="true"] { border-color: var(--btn); }
+.tm-react-pick { display: inline-flex; gap: 4px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }

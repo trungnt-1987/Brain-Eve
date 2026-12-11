@@ -695,6 +695,34 @@ def reactions(
     ]
 
 
+class OwnerReactionIn(BaseModel):
+    #: like, love, haha, wow, sad or angry; null takes the owner's emoji away.
+    emoji: str | None = Field(default=None, max_length=8)
+
+
+@router.put("/api/teams/{team_id}/messages/{message_id}/reaction")
+def owner_reaction(
+    team_id: TeamPath,
+    message_id: IdPath,
+    body: OwnerReactionIn,
+    state: StateDep,
+    info: SessionDep,
+) -> list[ReactionOut]:
+    """The owner's emoji on an assistant's message (v0.4.0, F5). One per message, the same one
+    again changes nothing, ``null`` takes it away. No Model is called."""
+    state.teams.get(team_id)
+    rows = state.teams.judge.owner_react(team_id, message_id, body.emoji)
+    state.audit.record(
+        "team.owner_react",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"message": message_id, "emoji": body.emoji},
+    )
+    return [ReactionOut(name=state.teams.author_name(r["reactor"]), **r) for r in rows]
+
+
+
 # ---------------------------------------------------------------------- 4D: department goal
 class MandateIn(BaseModel):
     outcome: str = Field(min_length=1, max_length=1000)

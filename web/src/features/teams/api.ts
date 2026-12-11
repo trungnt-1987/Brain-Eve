@@ -318,6 +318,8 @@ export const setEagerness = (id: string, agent: string, eagerness: Eagerness) =>
   });
 export const labelDecision = (id: string, decisionId: number, label: JudgeLabel) =>
   request<JudgeDecision>('POST', `${one(id)}/judge/decisions/${decisionId}/label`, { label });
+export const reactToMessage = (id: string, messageId: number, emoji: string | null) =>
+  request<Reaction[]>('PUT', `${one(id)}/messages/${messageId}/reaction`, { emoji });
 export const listReactions = (id: string, after = 0) =>
   request<Reaction[]>('GET', `${one(id)}/reactions?after=${after}`, undefined, { background: true });
 

@@ -145,6 +145,26 @@ describe('TeamsPage', () => {
     expect(String(sent.client_msg_id)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 
+  it('lets the owner put an emoji on an assistant message and take it away (v0.4.0, F5)', async () => {
+    const owner = { id: 9, message_id: 2, reactor: 'owner', name: 'Trưởng nhóm', value: 'love', emoji: '❤️', source: 'owner' };
+    api.queue(`PUT /api/teams/${TID}/messages/2/reaction`, jsonResponse(200, [owner]));
+    api.queue(`PUT /api/teams/${TID}/messages/2/reaction`, jsonResponse(200, []));
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    await screen.findByText('Viết 3 bài');
+    // Only the assistant's message has the button, not the owner's own.
+    expect(screen.getAllByRole('button', { name: 'Thả cảm xúc' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Thả cảm xúc' }));
+    await user.click(screen.getByRole('button', { name: 'Yêu thích' }));
+    await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)).toEqual([{ emoji: 'love' }]));
+    const mine = await screen.findByRole('button', { name: 'Bỏ cảm xúc ❤️' });
+    expect(screen.getByText('Bạn', { exact: false })).toBeInTheDocument();
+    await user.click(mine);
+    await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)).toHaveLength(2));
+    expect(bodies(`PUT /api/teams/${TID}/messages/2/reaction`)[1]).toEqual({ emoji: null });
+    expect(await screen.findByRole('button', { name: 'Thả cảm xúc' })).toBeInTheDocument();
+  });
+
   it('offers the Brain skills after "/" in the team box', async () => {
     const user = userEvent.setup();
     page(`/teams?team=${TID}&tab=chat`);
