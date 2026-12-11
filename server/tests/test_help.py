@@ -254,3 +254,30 @@ def test_the_shipped_files_are_small_and_well_formed() -> None:
         text = path.read_text(encoding="utf-8")
         assert len(text) < MAX_FILE_CHARS, path.name
         assert text.lstrip().startswith("# "), path.name
+
+
+#: (question, the file that must be among the passages found). The six checks of the owner.
+SHIPPED_QUESTIONS = [
+    ("Cài Eve như thế nào?", "03-cai-dat-eve"),
+    ("Làm sao cập nhật?", "04-cap-nhat-va-quay-lai"),
+    ("Bật Zalo cá nhân?", "15-kenh-nhan-tin"),
+    ("Tôi nên dùng Model nào?", "18-tu-van-chon-phuong-an"),
+    ("Sao lưu Google Drive cần gì?", "16-sao-luu-khoi-phuc-dong-bo"),
+    ("Messenger làm chatbot khách được chưa?", "14-chatbot-tra-loi-khach"),
+]
+
+
+def test_the_shipped_guide_is_complete() -> None:
+    docs = HelpDocs()
+    assert docs.available()
+    names = [n for n, _ in docs.files()]
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(23)]
+    assert docs.rules()
+
+
+@pytest.mark.parametrize(("question", "file"), SHIPPED_QUESTIONS)
+def test_the_shipped_guide_answers_the_owners_questions(question: str, file: str) -> None:
+    used = before_turn(HelpDocs(), question)
+    assert used is not None, question
+    found = {item["file"].removesuffix(".md") for item in used.items}
+    assert file in found, (question, sorted(found))
