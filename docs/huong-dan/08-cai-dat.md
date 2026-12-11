@@ -28,7 +28,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 
 ## Mức dùng
 
-**Cài đặt > Mức dùng** cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý và cuộc trò chuyện. Chỉ đếm token; Eve không tính tiền. Trả lời của chatbot, việc nền và tạo ảnh chưa được đếm.
+**Cài đặt > Mức dùng** cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý và cuộc trò chuyện. Chỉ đếm token; Eve không tính tiền. Trả lời của chatbot khách, việc nền và tạo ảnh được đếm riêng theo nguồn (tên Model có thể để trống với ảnh).
 
 ## Việc hay làm
 
@@ -36,6 +36,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 |---|---|
 | Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
 | Bật xác thực 2 lớp | Tài khoản và bảo mật > **Xác thực 2 lớp** > **Bật xác thực 2 lớp** > nhập mật khẩu > quét mã QR bằng ứng dụng xác thực > nhập mã 6 số > chép 10 mã khôi phục ra chỗ an toàn |
+| Quên mật khẩu (còn mã khôi phục của xác thực 2 lớp) | Màn hình đăng nhập > **Quên mật khẩu?** > nhập tên đăng nhập, **một mã khôi phục** (dùng một lần) và mật khẩu mới hai lần > **Đặt mật khẩu mới**. Mọi thiết bị đang đăng nhập bị đăng xuất, chủ nhận thông báo, lần đăng nhập sau vẫn cần mã 6 số hoặc mã khôi phục khác. Sai nhiều lần thì bị tạm khoá. Hết mã khôi phục hoặc chưa bật xác thực 2 lớp: quản trị máy chủ chạy `docker compose run --rm eve-server eve owner reset-password <tên>` |
 | Mất điện thoại có ứng dụng xác thực | Đăng nhập, ở ô mã nhập một **mã khôi phục** (mỗi mã dùng một lần); vào Xác thực 2 lớp tắt rồi bật lại với điện thoại mới. Mất cả mã khôi phục: quản trị máy chủ chạy `docker compose exec eve-server eve owner reset-totp <tên> --off` |
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |

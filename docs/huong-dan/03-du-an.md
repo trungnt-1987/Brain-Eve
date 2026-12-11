@@ -21,6 +21,7 @@ ghi nguồn dưới câu trả lời.
 | **Tài liệu** | **Tải tệp lên** (PDF, Word .docx, Excel .xlsx, TXT, MD, CSV; giới hạn cỡ tệp và số tài liệu ghi ngay dưới nút) hoặc **Thêm ghi chú từ Second Brain** (luôn dùng bản mới nhất); sửa **Mô tả ngắn**; **Gỡ tài liệu** |
 | **Ghi nhớ** | Điều Eve nhớ riêng cho dự án: Eve tự ghi khi được dặn "hãy nhớ…" (ở mọi mức dùng công cụ, kể cả Tắt công cụ), hoặc bấm **Thêm ghi nhớ**; sửa, xoá; dưới câu trả lời có **Hoàn tác** khi Eve vừa ghi nhớ |
 | **Nhiệm vụ** | Các thẻ việc gắn với dự án |
+| **Tài liệu** > dán link Google | Dán link Google Docs hoặc Google Sheets (chia sẻ "Bất kỳ ai có đường liên kết" ở quyền xem) để thêm làm tài liệu của dự án; Eve tải bản .docx / .xlsx qua địa chỉ xuất của Google. Link riêng tư thì Eve báo cần mở chia sẻ. Không còn mục chọn Nguồn tài liệu Google Drive |
 | **Cài đặt** | Thông tin chung; **Chuyển vào Thùng rác** (giữ 30 ngày rồi mới xoá hẳn); **Models** riêng cho dự án (mặc định theo Thứ tự dùng của trang Models), Model, Effort, **Mức dùng công cụ**; chỉ dùng ghi nhớ của dự án |
 
 ## Việc hay làm

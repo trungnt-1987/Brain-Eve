@@ -44,7 +44,7 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **Đính kèm file**, **Tạo ảnh**, **Chọn ghi chú**, **Lệnh và kỹ năng**, **Kết nối**, **Gọi trợ lý** | Như tên gọi |
 | **Gợi ý câu tiếp theo** | Bật thì Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng). Chỉ dùng Model nhẹ; lựa chọn nhớ theo trình duyệt |
 | **Kế hoạch việc dài** | Eve chia việc dài thành các bước và hiện thành danh sách đánh dấu dần |
-| **Ghim thư mục làm việc** | Chọn một thư mục (trong các thư mục quản trị viên cho phép bằng `EVE_WORK_ROOTS`; rỗng = tắt) để Eve liệt kê, đọc, tạo và sửa tệp văn bản trong đó (tối đa 1 MB mỗi tệp, không chạy lệnh). Mọi lần ghi đều ghi nhận để hoàn tác |
+| **Ghim thư mục làm việc** | Chọn một thư mục để Eve liệt kê, đọc, tạo và sửa tệp văn bản trong đó (tối đa 1 MB mỗi tệp, không chạy lệnh). Có sẵn thư mục chung của Eve (bộ cài và trình cập nhật tạo sẵn `volumes/work`, không phải cấu hình gì); bấm **Thư mục mới** trong hộp chọn để tạo thư mục con. Muốn dùng thư mục khác thì quản trị viên đặt `EVE_WORK_ROOTS` (rỗng = tắt). Mọi lần ghi đều ghi nhận để hoàn tác |
 | **Hoàn tác thay đổi của Eve** | Xem các tệp Eve đã sửa trong cuộc trò chuyện này và trả từng tệp về như cũ; không trả được nếu tệp đã bị sửa sau đó |
 | **Repository GitHub** | Chọn một repository (và nhánh) của bạn để Eve đọc bản sao chỉ-đọc: xem cây thư mục, đọc tệp, tìm chữ. Cần kết nối GitHub ở trang Kết nối. Không ghi gì lên GitHub |
 
@@ -56,6 +56,17 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **Chỉ đọc** | Chỉ công cụ đọc dữ liệu (đọc trang web, đọc tin Zalo...) |
 | **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
 | **Toàn quyền (hỏi từng lần)** | Mọi công cụ, kể cả sửa và xoá ghi chú; mỗi công cụ Toàn quyền hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** (máy chủ có thể bật thêm **Cho phép N phút**) |
+
+## Lệnh `/plan` và `/goal`
+
+Gõ `/` ở đầu ô nhập để mở danh sách lệnh. Hai lệnh cần kèm nội dung:
+
+| Lệnh | Làm gì |
+|---|---|
+| `/plan việc-cần-làm` | Một lượt **chỉ đọc**: Eve đọc những gì cần đọc rồi đưa ra kế hoạch ngắn (mục tiêu, các bước, việc nào cần bạn duyệt, rủi ro) và hỏi bạn có muốn làm theo không. Các công cụ ghi (ghi tệp, gửi tin, tạo hay sửa dữ liệu...) không được đưa cho Model ở lượt này, với mọi Model. Bạn đồng ý ở tin sau thì Eve mới làm thật |
+| `/goal mục-tiêu` | Eve làm từng vòng, tự kiểm tra bằng dữ liệu thật xem đã đạt mục tiêu chưa, chưa đạt thì Eve tự gửi vòng kế tiếp (đúng quyền hạn bạn đã cấp). Mỗi vòng tự nhắc hiện thành tin có nhãn "Eve tự nhắc làm tiếp · vòng n/5". Thanh phía trên ô nhập có nút **Tắt mục tiêu**; `/goal clear` cũng tắt |
+
+Với `/goal`, Model chỉ *đề xuất* "xong hay chưa"; **việc có chạy tiếp hay không do Eve quyết**, để một mục tiêu không bao giờ đạt không thành vòng lặp đốt token. Eve dừng khi: mục tiêu đã đạt; Model báo không làm tiếp được (thiếu quyền, công cụ, kết nối, dữ liệu); đã chạy 5 vòng; hai vòng liền còn thiếu y hệt nhau; Model hỏi ngược bạn một câu cần bạn quyết; Model không báo được đã đạt hay chưa; một vòng bị lỗi; bạn bấm Dừng, gõ tin khác hay chuyển sang cuộc trò chuyện khác. Vòng tự động do trang web gửi nên chỉ chạy khi cuộc trò chuyện đó đang mở. Hãy viết mục tiêu cụ thể, kiểm chứng được.
 
 Đọc kỹ tên công cụ và nội dung trong hộp hỏi trước khi cho phép, nhất là công cụ gửi dữ liệu ra
 ngoài (gửi tin Zalo, gọi web). Mức trên máy chủ (`EVE_CHAT_TOOLS_ENABLED`, `EVE_TOOLS_DEFAULT_MODE`)
