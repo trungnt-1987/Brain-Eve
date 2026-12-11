@@ -142,3 +142,15 @@
 @keyframes za-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .za-spin { animation: none; } }
 .za-error { margin: 0; }
+
+/* ---- Quick connect of Zalo OA and Messenger (v0.0.4, like ma_nguon-mau) ----------------------- */
+.ch-oauth { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--brand-soft); }
+.ch-oauth h3 { margin: 0; font-size: 0.95rem; }
+.ch-oauth .conn-sub { margin: 0; }
+.ch-oauth fieldset.ch-pair { margin: 0; gap: 6px; background: var(--surface, transparent); }
+.ch-oauth fieldset.ch-pair .btn-primary { justify-self: start; margin-top: 4px; }
+.ch-oauth .ch-pair .btn-primary { justify-self: start; }
+.ch-manual { grid-column: 1 / -1; }
+.ch-manual[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
+.ch-manual > summary { grid-column: 1 / -1; }
+@media (max-width: 760px) { .ch-manual[open] { grid-template-columns: minmax(0, 1fr); } }

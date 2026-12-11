@@ -10,7 +10,7 @@ services:
       context: ..
       dockerfile: server/Dockerfile
       args:
-        # Set EVE_EXTRAS=claude-code in .env to keep the Claude Code provider on every rebuild.
+        # Optional extras. Claude Code is always in the image since v0.0.4 (no EVE_EXTRAS needed).
         EVE_EXTRAS: ${EVE_EXTRAS:-}
         # Shown in Cài đặt > Giới thiệu: EVE_COMMIT=$(git rev-parse --short HEAD) docker compose build
         EVE_COMMIT: ${EVE_COMMIT:-}
@@ -32,6 +32,8 @@ services:
       # Hệ thống > Cập nhật (ADR 0013): the host updater writes state/, Eve leaves requests/.
       EVE_UPDATER_STATE_DIR: /var/lib/eve/updater/state
       EVE_UPDATER_REQUESTS_DIR: /var/lib/eve/updater/requests
+      EVE_ZALO_LINK_DIR: /var/lib/eve/zalo-link
+      EVE_TUNNEL_DIR: /var/lib/eve/tunnel
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
@@ -43,6 +45,12 @@ services:
       - ${EVE_UPDATER_PATH:-./volumes/updater}/requests:/var/lib/eve/updater/requests
       # The shared sandbox's socket (v0.0.3 2F): connect only, the sandbox owns the folder.
       - eve-sandbox-sock:/run/eve-sandbox:ro
+      # Zalo cá nhân without setup (v0.0.4): Eve writes link.json (secret + webhook path) here
+      # when the owner switches it on; only the zalo-personal sidecar also mounts it (read-only).
+      - eve-zalo-link:/var/lib/eve/zalo-link
+      # Cài đặt > Truy cập từ xa (v0.0.4): Eve writes config.json, the tunnel container writes
+      # status.json back. Nothing else of Eve is shared with it.
+      - eve-tunnel:/var/lib/eve/tunnel
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
@@ -134,25 +142,67 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # Remote access (v0.0.4, as in ma_nguon-mau): turned on in Cài đặt > Truy cập từ xa, no file
+  # to write. It idles (no connection) until then; quick mode needs no Cloudflare account.
+  # The old "cloudflared" service below (profile tunnel, deploy/cloudflared.env) still works.
+  tunnel:
+    build:
+      context: ..
+      dockerfile: sidecars/tunnel/Dockerfile
+      args:
+        CLOUDFLARED_TAG: ${CLOUDFLARED_TAG:-2025.8.1}
+    image: eve-tunnel:${EVE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    # eve-server first, so it creates the shared volume with its own owner (eve, 10001).
+    depends_on:
+      eve-server:
+        condition: service_started
+    # Reads config.json (mode 640, group 10001) and writes status.json, nothing else of Eve.
+    group_add: ["10001"]
+    environment:
+      EVE_TUNNEL_DIR: /tunnel
+      EVE_TUNNEL_TARGET: http://eve-web:8080
+    volumes:
+      - eve-tunnel:/tunnel
+    # Same networks as cloudflared: reaches eve-web only; outbound to Cloudflare.
+    networks: [tunnel, egress-tunnel]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
-  # Off unless started with:  docker compose --profile zalo-personal up -d
-  # and EVE_ZALO_PERSONAL_ENABLED=true in .env; switching the channel on asks to accept the risk.
-  # Settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
+  # Always started since v0.0.4, as in ma_nguon-mau (nothing to install): it idles, never
+  # contacting Zalo, until the owner switches Zalo cá nhân on in Eve (ticking "Tôi hiểu rủi ro")
+  # and scans the QR code. Eve then links it through the eve-zalo-link volume. Optional
+  # settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
+  # EVE_ZALO_PERSONAL_ENABLED=false in .env switches the channel off for the whole server.
   zalo-personal:
     build:
       context: ..
       dockerfile: sidecars/zalo-personal/Dockerfile
     image: eve-zalo-personal:${EVE_IMAGE_TAG:-local}
-    profiles: [zalo-personal]
     restart: unless-stopped
+    # eve-server first, so it creates the shared link volume with its own owner (eve, 10001).
+    depends_on:
+      eve-server:
+        condition: service_started
+    # Reads link.json (mode 640, group 10001) and nothing else of Eve.
+    group_add: ["10001"]
     env_file:
       - path: zalo-personal.env
         required: false
     environment:
       EVE_URL: http://eve-server:8000
       DATA_DIR: /data
+      EVE_LINK_FILE: /link/link.json
     volumes:
-      - ${EVE_ZALO_DATA_PATH:-./volumes/zalo-personal}:/data
+      # Encrypted Zalo logins and history, in a Docker volume made with the right owner.
+      - ${EVE_ZALO_DATA_PATH:-eve-zalo-data}:/data
+      # Installs set up with the old script (v0.0.3 and before) kept them here: copied into the
+      # empty volume on the first start, nothing to do by hand. Read-only, left as it is.
+      - ./volumes/zalo-personal:/legacy:ro
+      - eve-zalo-link:/link:ro
     # zalo: Eve <-> sidecar only (not eve-web, not the "internal" proxy network).
     # egress-zalo: connection to Zalo, shared with no other service. No published port.
     networks: [zalo, egress-zalo]
@@ -164,6 +214,12 @@ services:
 volumes:
   # Holds only the sandbox's Unix socket.
   eve-sandbox-sock: {}
+  # link.json of Zalo cá nhân (eve-server writes, the sidecar reads).
+  eve-zalo-link: {}
+  # The Zalo sidecar's data, unless EVE_ZALO_DATA_PATH points at a host folder.
+  eve-zalo-data: {}
+  # config.json and status.json of Remote access (eve-server and the tunnel container).
+  eve-tunnel: {}
 
 networks:
   internal:

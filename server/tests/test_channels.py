@@ -32,6 +32,7 @@ from eve.channels.service import (
     PAIR_FAILED_TEXT,
     PAIRED_TEXT,
     UNSUPPORTED_TEXT,
+    ChannelService,
 )
 from eve.channels.whatsapp import WhatsAppAdapter, whatsapp_signature
 from eve.channels.zalo_bot import ZaloBotAdapter
@@ -357,7 +358,7 @@ def test_zalo_oa_send_refreshes_token(state: AppState, recorder: Recorder) -> No
     with pytest.raises(ChannelSendError, match=r"\-201"):
         asyncio.run(adapter.send("zu1", "hi"))
     recorder.handler = lambda _: httpx.Response(200, json={"error": -14014})
-    with pytest.raises(ChannelError, match="authorize the OA again"):
+    with pytest.raises(ChannelError, match="connect the OA again"):
         asyncio.run(adapter.refresh_tokens())
 
 
@@ -551,18 +552,27 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
         "whatsapp",
     ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
-    assert not views["zalo_personal"].available
+    # On without setup since v0.0.4 (as in ma_nguon-mau); the owner still ticks the risk box.
+    assert views["zalo_personal"].available
+    assert views["zalo_personal"].needs_risk_ack
     assert views["telegram"].webhook_url is None
     with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
         state.channels.set_enabled("telegram", True, actor="t")
-    assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
-    with pytest.raises(ChannelError, match="sidecar"):
+    # EVE_ZALO_PERSONAL_ENABLED=false still switches it off for the whole server.
+    off = state.settings.model_copy(update={"zalo_personal_enabled": False})
+    state.channels = ChannelService(
+        state.db, state.secrets, state.audit, state.chat, off, accounts=state.core.db
+    )
+    zalo = state.channels.get("zalo_personal")
+    assert not zalo.available
+    assert "EVE_ZALO_PERSONAL_ENABLED=false" in zalo.unavailable_reason
+    with pytest.raises(ChannelError, match="switched off"):
         state.channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
-    with pytest.raises(ChannelError, match="sidecar"):
+    with pytest.raises(ChannelError, match="switched off"):
         state.channels.start_pairing("zalo_personal", actor="t")
-    with pytest.raises(ChannelError, match="sidecar"):
+    with pytest.raises(ChannelError, match="switched off"):
         asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
-    with pytest.raises(ChannelError, match="sidecar"):
+    with pytest.raises(ChannelError, match="switched off"):
         asyncio.run(state.channels.login("zalo_personal", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
         asyncio.run(state.channels.session("telegram"))
@@ -777,6 +787,7 @@ def test_cli_channel_commands(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setenv("EVE_ZALO_PERSONAL_ENABLED", "false")  # switched off on the server
     get_settings.cache_clear()
     assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0

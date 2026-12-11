@@ -15,16 +15,20 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Request
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.channels.base import ascii_int
+from eve.channels.oauth import OAUTH_CHANNELS
 from eve.channels.service import ChannelView
-from eve.core.errors import EveError, RateLimitedError
+from eve.core.errors import EveError, NotFoundError, RateLimitedError
 from eve.security.web import client_ip
+from eve.state import CoreState, get_core
 
 router = APIRouter(tags=["channels"])
 
@@ -298,3 +302,109 @@ def channel_handshake(
     ip = _limit(request, state, channel_id)
     answer = state.channels.handshake(channel_id[:32], token, dict(request.query_params), ip=ip)
     return PlainTextResponse(answer)
+
+
+# -- sign-in button (Zalo OA, Messenger; v0.0.4) ---------------------------------------------
+
+
+class OAuthStartIn(BaseModel):
+    """Empty fields use the values stored before. ``code``: password or PIN (step-up)."""
+
+    app_id: str | None = Field(default=None, max_length=64)
+    app_secret: str | None = Field(default=None, max_length=256)
+    oa_secret_key: str | None = Field(default=None, max_length=256)
+    code: str | None = Field(default=None, max_length=256)
+
+
+class OAuthStartOut(BaseModel):
+    """The platform's own page; the browser opens it."""
+
+    authorization_url: str
+
+
+class OAuthPageOut(BaseModel):
+    id: str
+    name: str
+
+
+class OAuthStatusOut(BaseModel):
+    """This session's sign-in: none, waiting, ready or failed. Never a token."""
+
+    status: str
+    name: str
+    pages: list[OAuthPageOut]
+    error: str
+    redirect_url: str | None
+
+
+class OAuthFinishIn(BaseModel):
+    page_id: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/api/channels/{channel_id}/oauth/start")
+async def oauth_start(
+    channel_id: str, body: OAuthStartIn, request: Request, state: StateDep, info: SessionDep
+) -> OAuthStartOut:
+    """Begin "Kết nối bằng nút đăng nhập" after the password or PIN."""
+    confirm_with_secret(state, request, info.user_id, body.code)
+    url = await state.channels.oauth.start(
+        channel_id,
+        info.session_id,
+        app_id=body.app_id,
+        app_secret=body.app_secret,
+        oa_secret_key=body.oa_secret_key,
+        actor=info.username,
+    )
+    return OAuthStartOut(authorization_url=url)
+
+
+@router.get("/api/channels/{channel_id}/oauth")
+def oauth_status(channel_id: str, state: StateDep, info: SessionDep) -> OAuthStatusOut:
+    state.channels.adapter(channel_id)
+    found = state.channels.oauth.status(channel_id, info.session_id)
+    return OAuthStatusOut(**found, redirect_url=state.channels.oauth.redirect_url(channel_id))
+
+
+@router.post("/api/channels/{channel_id}/oauth/finish")
+async def oauth_finish(
+    channel_id: str, body: OAuthFinishIn, state: StateDep, info: SessionDep
+) -> ChannelOut:
+    view = await state.channels.oauth.finish(
+        channel_id, info.session_id, page_id=body.page_id, actor=info.username
+    )
+    return ChannelOut.of(view)
+
+
+@router.delete("/api/channels/{channel_id}/oauth", status_code=204)
+def oauth_cancel(channel_id: str, state: StateDep, info: SessionDep) -> None:
+    state.channels.oauth.cancel(channel_id, info.session_id)
+
+
+@router.get("/api/channels/oauth-callback/{channel_id}", include_in_schema=False)
+async def oauth_callback(
+    channel_id: str,
+    request: Request,
+    core: Annotated[CoreState, Depends(get_core)],
+    state: StateDep,
+    code: str = Query(default="", max_length=4096),
+    state_param: str = Query(default="", alias="state", max_length=256),
+    error: str = Query(default="", max_length=200),
+) -> RedirectResponse:
+    """The platform sends the browser back here (no Eve session: the cookie is SameSite
+    strict). The code is exchanged at once; the page then shows the result to the owner."""
+    _limit(request, state, channel_id)
+    if channel_id not in OAUTH_CHANNELS:
+        raise NotFoundError("channel not found")
+    # One address for every Brain: the Brain whose sign-in waits for this one-time state.
+    waiting = [b for b in core.brains.all() if b.channels.oauth.waiting_for(state_param)]
+    target = waiting[0] if waiting else state
+    try:
+        await target.channels.oauth.callback(channel_id, state_param, code, error)
+        outcome = "done"
+    except EveError:
+        outcome = "expired"
+    # 303 drops the code from the address bar and the history.
+    response = RedirectResponse(f"/channels?oauth={channel_id}&result={outcome}", status_code=303)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response

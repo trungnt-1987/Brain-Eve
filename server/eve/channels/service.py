@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 import httpx
 from sqlalchemy import select
@@ -48,11 +49,12 @@ from eve.channels.base import (
 )
 from eve.channels.messenger import MessengerAdapter
 from eve.channels.models import ChannelState
+from eve.channels.oauth import ChannelOAuth
 from eve.channels.telegram import TelegramAdapter
 from eve.channels.whatsapp import WhatsAppAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
-from eve.channels.zalo_personal import ZaloPersonalAdapter
+from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter, read_link, write_link
 from eve.chat.service import ChatService
 from eve.core import secrets_registry
 from eve.core.config import Settings
@@ -91,7 +93,7 @@ def _register_secrets() -> None:
     old bot's deliveries stop being accepted until the webhook is registered again.
     """
     for cls in CHANNELS:
-        for key in cls.required_secrets:
+        for key in cls.required_secrets + cls.extra_secrets:
             clears = (cls.secret_name("webhook_secret"),) if cls.auto_webhook else ()
             secrets_registry.register(
                 cls.secret_name(key),
@@ -113,6 +115,8 @@ POLL_MIN_SECONDS = 1.0  # shortest gap between two empty polls
 POLL_RESTART_AFTER = 3  # failures in a row before the webhook is removed again
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
+#: Right after Eve links the Zalo sidecar, how long an account command waits for it (v0.0.4).
+ZALO_LINK_WAIT_S = 20.0
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
 GENERIC_ERROR = "invalid channel request"
 #: Seconds a platform is asked to wait when the Brain is paused (Retry-After).
@@ -213,8 +217,11 @@ class ChannelService:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         accounts: Database | None = None,
+        public_url: Callable[[], str | None] | None = None,
     ) -> None:
         self._db = db
+        #: The public address: EVE_PUBLIC_URL or, since v0.0.4, the Remote access tunnel's.
+        self._public_url = public_url
         # The owner's account lives in the core database (ADR 0012); ``db`` is the Brain's.
         self._accounts = accounts or db
         self._secrets = secrets_store
@@ -241,6 +248,29 @@ class ChannelService:
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
         self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
+        #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.0.4).
+        self.oauth = ChannelOAuth(self, transport)
+
+    @property
+    def settings(self) -> Settings:
+        """Server settings (read by the sign-in helper)."""
+        return self._settings
+
+    @property
+    def secrets(self) -> SecretStore:
+        """This Brain's secret store."""
+        return self._secrets
+
+    @property
+    def audit(self) -> AuditLog:
+        """This Brain's audit log."""
+        return self._audit
+
+    def public_url(self) -> str | None:
+        """The public HTTPS address of Eve, None when there is none."""
+        if self._public_url is not None:
+            return self._public_url()
+        return self._settings.public_url
 
     # -- management ---------------------------------------------------------------------------
 
@@ -298,7 +328,7 @@ class ChannelService:
                 row.pair_code_hash and row.pair_expires_at and row.pair_expires_at > now
             ),
             webhook_path=path,
-            webhook_url=f"{self._settings.public_url}{path}" if self._settings.public_url else None,
+            webhook_url=f"{base}{path}" if (base := self.public_url()) else None,
             received_count=row.received_count,
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
@@ -328,6 +358,9 @@ class ChannelService:
         if enabled:
             if not adapter.available:
                 raise ChannelError(adapter.unavailable_reason)
+            if risk and (accept_risk or self._settings.zalo_personal_accept_risk):
+                self._check_peers(adapter, None)  # before a link would point at this Brain
+                self.zalo_link(force=True)
             missing = adapter.missing_secrets()
             if missing:
                 raise ChannelError("set these secrets first: " + ", ".join(missing))
@@ -416,6 +449,8 @@ class ChannelService:
             row = self._row(session, channel_id)
             row.path_token = secrets.token_urlsafe(24)
             view = self._view(row)
+        if channel_id == "zalo_personal":
+            self.zalo_link()  # the sidecar follows the new path within seconds
         self._audit.record("channel.rotate_path", "success", actor=actor, target=channel_id)
         return view
 
@@ -534,9 +569,77 @@ class ChannelService:
         as in ma_nguon-mau (unofficial API: the account can be locked)."""
         if not accept_risk:
             raise ChannelError('Zalo cá nhân: tick "I understand the risk" first')
-        view = await self.zalo().account_add(nickname)
+        adapter = self.zalo()
+        fresh = await asyncio.to_thread(self.zalo_link)
+        view = await self._zalo_when_up(adapter.account_add, nickname, fresh=fresh)
         await self._zalo_audit("add", str(view["id"]), actor)
         return view
+
+    # -- Zalo personal without setup (v0.0.4) ---------------------------------------------------
+
+    def _zalo_elsewhere(self) -> bool:
+        """Whether another open Brain has Zalo personal on (the link belongs to that Brain)."""
+        if self.peers is None:
+            return False
+        return any(other.get("zalo_personal").enabled for _, other in self.peers())
+
+    def zalo_link(self, *, force: bool = False) -> bool:
+        """Link the Zalo sidecar to this Brain without any setup step (owner 10/12/2026, as in
+        ma_nguon-mau): make the shared secret when the Brain has none (reusing the one already in
+        the link, so the sidecar's encrypted logins stay readable) and write it, with this
+        Brain's webhook path, to ``link.json`` in ``EVE_ZALO_LINK_DIR``.
+
+        Only the Brain that has the channel on owns the link; another Brain may write it only
+        while no Brain has the channel on, or with ``force`` (switching it on here, after the
+        one-Brain check). True when the link changed: the sidecar starts using it within a few
+        seconds. Never raises for the folder: without it the secret is set by hand, as before.
+        """
+        adapter = self.adapters.get("zalo_personal")
+        folder = self._settings.zalo_link_dir
+        if not isinstance(adapter, ZaloPersonalAdapter) or not adapter.available or folder is None:
+            return False
+        if not force and not self.get("zalo_personal").enabled and self._zalo_elsewhere():
+            return False
+        secret = adapter.secret("sidecar_secret")
+        if not secret:
+            secret = read_link(folder).get("secret") or secrets.token_hex(32)
+            self._secrets.set(
+                adapter.secret_name("sidecar_secret"),
+                secret,
+                description="Zalo cá nhân: internal key, made by Eve",
+            )
+        with self._db.session() as session:
+            path = self.webhook_path(
+                "zalo_personal", self._row(session, "zalo_personal").path_token
+            )
+        try:
+            changed = write_link(folder, secret, path)
+        except OSError as exc:
+            logger.warning("zalo link not written: %s", type(exc).__name__)
+            return False
+        if changed:
+            self._audit.record("channel.zalo_link", "success", target="zalo_personal")
+        return changed
+
+    async def _zalo_when_up(
+        self, call: Callable[[str], Any], *args: Any, fresh: bool
+    ) -> dict[str, object]:
+        """Run an account command; right after a new link the sidecar needs a few seconds to
+        read it (or restart), so a refusal for that reason is tried again for up to 20 s."""
+        deadline = time.monotonic() + (ZALO_LINK_WAIT_S if fresh else 0)
+        while True:
+            try:
+                result: dict[str, object] = await call(*args)
+                return result
+            except ChannelSendError:
+                if time.monotonic() >= deadline:
+                    raise
+            except ZaloAccountError as exc:
+                if exc.details.get("reason") not in {"not_linked", "unauthenticated"}:
+                    raise
+                if time.monotonic() >= deadline:
+                    raise
+            await asyncio.sleep(1.0)
 
     async def zalo_login(self, account_id: str, *, actor: str | None) -> dict[str, object]:
         view = await self.zalo().account_login(account_id)
@@ -701,8 +804,32 @@ class ChannelService:
             adapter.can_poll
             and adapter.available
             and self._settings.channel_polling
-            and not self._settings.public_url
+            and not self.public_url()
         )
+
+    def poll_candidates(self) -> list[str]:
+        """Channels that may poll at some point: their loop idles while there is an address."""
+        return [
+            cid
+            for cid, adapter in self.adapters.items()
+            if adapter.can_poll and adapter.available and self._settings.channel_polling
+        ]
+
+    async def address_changed(self) -> None:
+        """The public address changed: switched-on Telegram and Zalo Bot register their webhook
+        at the new one (the platform would keep sending to the old address otherwise)."""
+        for cid, adapter in self.adapters.items():
+            if not adapter.auto_webhook or not adapter.available or adapter.missing_secrets():
+                continue
+            try:
+                if not (await asyncio.to_thread(self.get, cid)).enabled:
+                    continue
+                await self.register_webhook(cid, actor=None)
+            except EveError as exc:
+                logger.warning(
+                    "webhook not registered at the new address",
+                    extra={"channel": cid, "code": exc.code},
+                )
 
     def pollable(self) -> list[str]:
         """Channels that poll while they are switched on."""

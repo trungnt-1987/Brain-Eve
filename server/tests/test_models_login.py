@@ -10,7 +10,6 @@ import json
 import os
 import stat
 import sys
-import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -179,16 +178,16 @@ def test_step_two_adds_the_backup_token_and_remove_drops_the_session(
     assert models.usable("claude_code") == []
 
 
-def test_a_sign_in_without_a_backup_token_does_not_ring_the_bell(
+def test_a_sign_in_without_a_backup_token_rings_no_bell(
     api: TestClient, state: AppState, models: ModelsService
 ) -> None:
-    """Owner 10/12: no bell notice for a missing backup token (the card line stays)."""
+    """Owner 10/12/2026: no bell notice for a missing backup token (only the card line)."""
     _sign_in(api)
     inbox = state.core.brains.default().jobs.inbox
-    before = len(inbox.items(limit=100))
-    assert models.on_no_backup is None  # nothing is wired to the bell any more
-    assert models.remind_backup(time.time() + 16 * 60) == []
-    assert len(inbox.items(limit=100)) == before
+    before = [i.title for i in inbox.items(limit=100)]
+    models.remind_tokens()
+    assert [i.title for i in inbox.items(limit=100)] == before
+    assert not hasattr(models, "remind_backup")
 
 
 def test_change_claude_ai_account_replaces_only_after_success(

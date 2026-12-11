@@ -367,7 +367,7 @@ describe('ModelsPage', () => {
     expect(body('POST /api/models/claude_code/signin')).toEqual({ label: '' });
   });
 
-  it('shows the claude.ai account of a signed-in Claude Code account and a missing backup token', async () => {
+  it('shows the claude.ai account of a signed-in Claude Code account, never nagging about a backup token', async () => {
     const plan = card({
       ...CLAUDE,
       connected: true,
@@ -380,7 +380,8 @@ describe('ModelsPage', () => {
     renderPage();
     expect(await screen.findByText('trung@example.com')).toBeInTheDocument();
     expect(screen.getByText('claude.ai · Max')).toBeInTheDocument();
-    expect(screen.getByText(/Chưa có token dự phòng/)).toBeInTheDocument();
+    // Owner 10/12/2026: a backup token is the user's choice, never pushed (menu item only).
+    expect(screen.queryByText(/Chưa có token dự phòng/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Tuỳ chọn của trung@example.com' }));
     expect(screen.getByRole('button', { name: 'Lấy token dự phòng' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Đổi tài khoản claude.ai' }));

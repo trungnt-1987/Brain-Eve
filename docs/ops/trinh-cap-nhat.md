@@ -358,21 +358,29 @@ cài riêng cho một tài khoản (`~/.docker/cli-plugins`) không được tí
 
 Lần đầu, nên thử trên VM thử trước, với một tag thử do anh ký.
 
-### 7.5a. Zalo cá nhân (profile `zalo-personal`)
+### 7.5a. Zalo cá nhân (container `zalo-personal`)
 
-Trình cập nhật chạy `docker compose` không kèm profile, nên container `zalo-personal` không được
-build lại, dừng hay sao lưu khi cập nhật: nó tiếp tục chạy image cũ, dữ liệu ở
-`volumes/zalo-personal` không bị đụng tới. Khi ghi chú phát hành có thay đổi trong
-`sidecars/zalo-personal`, sau khi cập nhật xong chạy thêm (tài khoản sở hữu kho, trong `deploy`):
+Từ v0.0.4 container `zalo-personal` là một phần của bộ Docker (không còn profile riêng): trình
+cập nhật build lại, dừng và chạy lại nó như các container khác, không cần lệnh thêm. Nó không nằm
+trong danh sách theo dõi sức khoẻ của trình cập nhật (`eve-server`, `eve-web`, `eve-sandbox`), nên
+Zalo lỗi không làm hỏng một lần cập nhật. Dữ liệu đăng nhập nằm trong volume `eve-zalo-data` (hoặc
+thư mục trong `EVE_ZALO_DATA_PATH`), không bị đụng tới.
 
-```bash
-docker compose --profile zalo-personal build zalo-personal
-docker compose --profile zalo-personal up -d zalo-personal
-```
-
-Kiểm tra: `docker compose --profile zalo-personal ps` thấy `zalo-personal` đang chạy (`Up`).
+Tới v0.0.3 container này chạy bằng profile `zalo-personal` và trình cập nhật bỏ qua nó; máy đã cài
+bằng script cũ được chép đăng nhập sang volume mới tự động (xem
+[zalo-ca-nhan.md](../channels/zalo-ca-nhan.md)).
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
+
+**Từ v0.0.4 việc này tự động.** Sau mỗi lần cập nhật thành công, `eve-updater-install.service`
+(gọi bằng `OnSuccess=` của bước cập nhật) lấy script và các unit **từ tag đã kiểm chữ ký** bằng
+`git show` (không lấy từ thư mục làm việc), chạy thử script mới (`selftest`) rồi mới thay, giữ bản
+cũ là `*.prev` trong cùng thư mục, rồi `systemctl daemon-reload`. Chỉ đi tới (quay lại bản trước
+không hạ trình cập nhật), và tệp nào đã sửa tay (khác mọi bản phát hành cũ) thì để nguyên, ghi vào
+nhật ký (`journalctl -u eve-updater-install`). Lần ghi gần nhất: `/usr/local/lib/eve-updater/installed.json`.
+
+Máy cài từ v0.0.3 trở về trước chưa có unit này: làm các lệnh dưới **một lần** với `eve-v0.0.4`
+(thêm `eve-updater-install.service` vào vòng `for`), từ đó về sau không phải làm nữa.
 
 Script của root không tự đổi theo kho (đó là chủ ý). Khi `CHANGELOG.md` của bản mới ghi có sửa
 trình cập nhật, sau khi cập nhật xong, lấy script **từ tag đã kiểm chữ ký**, không lấy từ thư mục làm
@@ -384,7 +392,7 @@ git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=/etc/eve-updater/allowed_sig
 git show eve-vX.Y.Z:deploy/updater/eve_updater.py > /tmp/eve_updater.py
 diff /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py
 sudo install -o root -g root -m 644 /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py && rm /tmp/eve_updater.py
-for u in eve-updater-apply.service eve-updater-apply.path eve-updater-check.service; do git show eve-vX.Y.Z:deploy/systemd/$u | sudo tee /etc/systemd/system/$u >/dev/null; done
+for u in eve-updater-apply.service eve-updater-apply.path eve-updater-check.service eve-updater-install.service; do git show eve-vX.Y.Z:deploy/systemd/$u | sudo tee /etc/systemd/system/$u >/dev/null; done
 sudo sed -i "s/^User=CHANGE_ME$/User=$USER/" /etc/systemd/system/eve-updater-check.service
 sudo systemctl daemon-reload
 ```

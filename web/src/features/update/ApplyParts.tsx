@@ -64,7 +64,8 @@ function submitError(t: (k: string) => string, err: unknown, reason: (c: string,
 /**
  * "Cập nhật ngay": one press starts it, with no confirm box (A9, owner 04/12/2026). What to know
  * first stays on the card above the button (K1). The owner's session, CSRF and the audit entry
- * stay, and the host checks the signed tag again before it does anything.
+ * stay, and the host checks the signed tag again before it does anything. Always beside
+ * "Kiểm tra lại" (owner 10/12/2026): off, with the reason as its tooltip, when nothing is newer.
  */
 export function UpdateNow({
   latest,
@@ -74,7 +75,7 @@ export function UpdateNow({
   onError,
   describedBy,
 }: {
-  latest: Release;
+  latest: Release | null;
   apply: ApplyInfo;
   following: boolean;
   onAsked: (id: string) => void;
@@ -85,9 +86,11 @@ export function UpdateNow({
   const { t } = useTranslation();
   const reason = useReason();
   const [busy, setBusy] = useState(false);
-  const blocked = following ? 'running' : apply.update_blocked;
+  const blocked = following ? 'running' : latest ? apply.update_blocked : 'no_update';
+  const upToDate = blocked === 'no_update';
 
   async function start() {
+    if (!latest) return;
     setBusy(true);
     try {
       const asked = await applyUpdate(latest.tag, latest.commit);
@@ -105,7 +108,8 @@ export function UpdateNow({
       className="btn-primary"
       disabled={busy || blocked !== null}
       aria-busy={busy}
-      aria-describedby={blocked ? describedBy : undefined}
+      aria-describedby={blocked && !upToDate ? describedBy : undefined}
+      title={upToDate ? reason(blocked, 'blocked') : undefined}
       onClick={() => void start()}
     >
       <CloudDownload aria-hidden="true" />

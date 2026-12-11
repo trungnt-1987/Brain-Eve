@@ -252,7 +252,7 @@ def test_oauth_needs_redirect_url(servers: ExternalServers) -> None:
             config=ServerConfig(url="https://mcp.example.com/mcp", oauth=True),
         )
     )
-    with pytest.raises(McpServerError, match="EVE_MCP_OAUTH_REDIRECT_URL"):
+    with pytest.raises(McpServerError, match="EVE_PUBLIC_URL"):
         asyncio.run(servers.start_oauth("gh"))
     servers.create(
         ServerInput(

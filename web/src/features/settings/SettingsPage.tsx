@@ -17,6 +17,7 @@ import {
   CircleArrowUp,
   Cpu,
   ImageIcon,
+  Globe,
   Keyboard,
   type LucideIcon,
   Mic,
@@ -32,6 +33,7 @@ import type { SessionInfo } from '../../api';
 import { BrainsPage } from '../../brains/BrainsPage';
 import { BackupPage } from '../backup/BackupPage';
 import { ModelsPage } from '../models/ModelsPage';
+import { RemoteAccessPage } from '../remote/RemoteAccessPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
@@ -44,7 +46,7 @@ import './i18n';
 import './settings.css';
 
 export type SectionId = 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
-export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'update';
+export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'remote' | 'update';
 
 interface Section {
   id: SectionId;
@@ -75,6 +77,8 @@ export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
+  // Truy cập từ xa (v0.0.4, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
+  { id: 'remote', icon: Globe, ownerOnly: true },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
   { id: 'update', icon: CircleArrowUp, ownerOnly: true },
 ];
@@ -206,6 +210,7 @@ function SystemSection({ id }: { id: SystemId }) {
       {id === 'models' && <ModelsPage />}
       {id === 'backup' && <BackupPage />}
       {id === 'tools' && <ToolsPage />}
+      {id === 'remote' && <RemoteAccessPage />}
       {id === 'update' && <UpdatePage />}
       {planned && (
         <div className="panel set-planned">

@@ -14,7 +14,7 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -139,15 +139,25 @@ async def _reject(send: Send, status: int, code: str, message: str) -> None:
 class HostGuardMiddleware:
     """Reject requests whose Host header is not allowed. Stops DNS rebinding attacks."""
 
-    def __init__(self, app: ASGIApp, allowed_hosts: list[str]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        allowed_hosts: list[str],
+        extra: Callable[[], Iterable[str]] | None = None,
+    ) -> None:
         self.app = app
         self.allowed = allowed_hosts
+        #: Hosts known only at run time: the Remote access tunnel's (v0.0.4).
+        self.extra = extra
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
             await self.app(scope, receive, send)
             return
-        if not host_allowed(_headers(scope).get("host", ""), self.allowed):
+        host = _headers(scope).get("host", "")
+        if not host_allowed(host, self.allowed) and not (
+            self.extra is not None and host_allowed(host, self.extra())
+        ):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
                 return
@@ -169,10 +179,13 @@ class OriginCheckMiddleware:
         app: ASGIApp,
         allowed_origins: list[str],
         exempt_prefixes: tuple[str, ...] = ("/webhooks/",),
+        extra: Callable[[], Iterable[str]] | None = None,
     ) -> None:
         self.app = app
         self.allowed = {o.lower() for o in allowed_origins}
         self.exempt = exempt_prefixes
+        #: Origins known only at run time: the Remote access tunnel's (v0.0.4).
+        self.extra = extra
 
     def _origin_ok(self, scope: Scope) -> bool:
         headers = _headers(scope)
@@ -181,7 +194,10 @@ class OriginCheckMiddleware:
             origin = origin_of(headers["referer"])
         if origin is None or origin == "null":
             return False
-        return origin.lower() in self.allowed
+        origin = origin.lower()
+        if origin in self.allowed:
+            return True
+        return self.extra is not None and origin in {o.lower() for o in self.extra()}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         kind = scope["type"]
@@ -341,12 +357,22 @@ class ProxyHeaderGuardMiddleware:
         await self.app(scope, receive, send)
 
 
-def install_web_security(app: ASGIApp, settings: Settings, limiter: RateLimiter) -> ASGIApp:
-    """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin."""
-    wrapped: ASGIApp = OriginCheckMiddleware(app, settings.allowed_origins)
+def install_web_security(
+    app: ASGIApp,
+    settings: Settings,
+    limiter: RateLimiter,
+    *,
+    extra_hosts: Callable[[], Iterable[str]] | None = None,
+    extra_origins: Callable[[], Iterable[str]] | None = None,
+) -> ASGIApp:
+    """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin.
+
+    ``extra_hosts`` / ``extra_origins``: the Remote access tunnel's address (v0.0.4).
+    """
+    wrapped: ASGIApp = OriginCheckMiddleware(app, settings.allowed_origins, extra=extra_origins)
     wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
     wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
-    wrapped = HostGuardMiddleware(wrapped, settings.allowed_hosts)
+    wrapped = HostGuardMiddleware(wrapped, settings.allowed_hosts, extra=extra_hosts)
     return ProxyHeaderGuardMiddleware(
         wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
     )

@@ -249,9 +249,11 @@ export function BackupPage() {
             )}
           </div>
         </div>
-        {data.stale && (
+        {/* Backups by hand are the owner's choice: no warning then, only when a schedule that is on
+            did not run (owner 10/12/2026: no notices pushing optional setup). */}
+        {data.stale && !manual && (
           <p className="conn-warn">
-            {t(inServer ? 'backup.staleInServer' : manual ? 'backup.staleManual' : 'backup.stale')}
+            {t(inServer ? 'backup.staleInServer' : 'backup.stale')}
           </p>
         )}
         <div className="bk-actions">

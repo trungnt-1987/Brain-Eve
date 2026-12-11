@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The "Phê duyệt" button next to the bell (v0.0.3 Đợt 3, 3A; Q3 of the Đợt 3 questions): the
-// number of items waiting, a click opens the Phê duyệt page. It fills the "approvals" slot that
+// number of items waiting, a click opens the Phê duyệt page. Since 10/12/2026 it is larger, edged
+// in the palette colour, and rings like the bell while items wait (approvals.css). It fills the "approvals" slot that
 // Đợt 2 left in the top bar.
 import { ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -42,7 +43,7 @@ export function ApprovalsButton({ liveVersion, screenId }: HeaderSlotProps) {
   return (
     <button
       type="button"
-      className={`icon-btn ap-button${screenId === 'approvals' ? ' current' : ''}`}
+      className={`icon-btn ap-button${count > 0 ? ' has-pending' : ''}${screenId === 'approvals' ? ' current' : ''}`}
       aria-label={label}
       title={label}
       aria-current={screenId === 'approvals' ? 'page' : undefined}

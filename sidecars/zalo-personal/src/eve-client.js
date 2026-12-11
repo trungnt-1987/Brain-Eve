@@ -13,7 +13,16 @@ import { signedHeaders } from './signing.js';
 
 export class EveClient {
   constructor({ baseUrl, webhookPath, secret, hostHeader = 'localhost', timeoutMs = 10000 }) {
-    const url = new URL(webhookPath, baseUrl);
+    this.baseUrl = baseUrl;
+    this.setPath(webhookPath);
+    this.secret = secret;
+    this.hostHeader = hostHeader;
+    this.timeoutMs = timeoutMs;
+  }
+
+  /** Point events at another webhook path (Eve rewrote link.json: new path or another Brain). */
+  setPath(webhookPath) {
+    const url = new URL(webhookPath, this.baseUrl);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
       throw new Error('EVE_URL must be http(s) without credentials');
     }
@@ -22,9 +31,6 @@ export class EveClient {
       throw new Error('EVE_WEBHOOK_PATH must be the path printed by: eve channel url zalo_personal');
     }
     this.url = url;
-    this.secret = secret;
-    this.hostHeader = hostHeader;
-    this.timeoutMs = timeoutMs;
   }
 
   /** POST one event. Resolves with the HTTP status; rejects on network errors. */
