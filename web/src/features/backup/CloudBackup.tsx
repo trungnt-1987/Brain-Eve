@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { formatDateTime } from '../../ui/datetime';
+import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
 import {
   type CloudArchive,
@@ -398,7 +399,7 @@ function SignInBox({ flow, label, onCancel }: { flow: SignIn; label: string; onC
             {flow.verification_url} <ExternalLink aria-hidden="true" />
           </a>
           <span className="muted">{t('cloud.signinCode')}</span>
-          <code className="cl-usercode">{flow.user_code}</code>
+          <DeviceCode code={flow.user_code} />
           <span className="bk-running" role="status">
             <RotateCcw aria-hidden="true" className="bk-spin" /> {t('cloud.signinWait')}
           </span>

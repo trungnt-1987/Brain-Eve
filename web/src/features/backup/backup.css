@@ -113,7 +113,6 @@
 .cl-signin-text { display: grid; gap: 4px; min-width: 0; }
 .cl-signin-text a { overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 4px; }
 .cl-signin-text a svg { width: 13px; height: 13px; }
-.cl-usercode { font-family: var(--f-mono); font-size: 1.3rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; }
 .cl-archives { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.88rem; }
 .cl-archives li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .cl-archives li:last-child { border-bottom: 0; }

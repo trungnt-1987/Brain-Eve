@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { DeviceCode } from '../../components/DeviceCode';
 import {
   cancelGitHubSignin,
   connectGitHub,
@@ -189,9 +190,7 @@ export function GitHubCard() {
             </a>
           </p>
           <p>{t('github.signin.step2')}</p>
-          <p className="conn-github-usercode" aria-label={t('github.signin.codeLabel')}>
-            <code>{signin.userCode}</code>
-          </p>
+          <DeviceCode code={signin.userCode} />
           <p className="muted">{t('github.signin.waiting')}</p>
           <button type="button" className="btn-soft" onClick={stopSignin}>
             {t('github.cancel')}

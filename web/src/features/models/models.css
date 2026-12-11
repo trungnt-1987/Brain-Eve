@@ -127,7 +127,7 @@
 .md-way input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .md-way-one { margin: 0; font-weight: 600; }
 .md-connect-order { border-top: 1px dashed var(--line); padding-top: 8px; margin: 0; }
-.md-user-code { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.12em; padding: 4px 10px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink); user-select: all; }
+.md-user-code { font-family: var(--f-mono, ui-monospace, monospace); font-size: 2rem; font-weight: 700; letter-spacing: 0.14em; padding: 6px 14px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink); user-select: all; }
 .md-connect-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--brand); border-radius: var(--r); background: var(--surface); }
 
 /* Background model and Ollama. */

@@ -1039,6 +1039,12 @@
     "copied": "Đã chép",
     "done": "Tôi đã lưu xong"
   },
+  "deviceCode": {
+    "label": "Mã đăng nhập",
+    "copy": "Sao chép mã",
+    "copied": "Đã chép"
+  },
+
   "github": {
     "title": "GitHub",
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
@@ -1070,7 +1076,6 @@
       "go": "Lấy mã",
       "step1": "1. Mở trang {{host}} (mở ở thẻ mới) và đăng nhập GitHub nếu được hỏi:",
       "step2": "2. Nhập mã này rồi cho phép Eve Brain:",
-      "codeLabel": "Mã đăng nhập",
       "waiting": "Eve đang chờ bạn cho phép trên GitHub… Mã có hạn dùng, hết hạn thì bấm lấy mã mới.",
       "install": "Eve chỉ thấy repository bạn chọn cho ứng dụng Eve Brain.",
       "installLink": "Chọn repository cho Eve Brain",

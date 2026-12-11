@@ -1039,6 +1039,12 @@
     "copied": "Copied",
     "done": "I have saved them"
   },
+  "deviceCode": {
+    "label": "Sign-in code",
+    "copy": "Copy code",
+    "copied": "Copied"
+  },
+
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
@@ -1070,7 +1076,6 @@
       "go": "Get a code",
       "step1": "1. Open {{host}} (it opens in a new tab) and sign in to GitHub if asked:",
       "step2": "2. Type this code and allow Eve Brain:",
-      "codeLabel": "Sign-in code",
       "waiting": "Eve is waiting for you to allow it on GitHub… The code expires; get a new one if it does.",
       "install": "Eve only sees the repositories you choose for the Eve Brain app.",
       "installLink": "Choose repositories for Eve Brain",

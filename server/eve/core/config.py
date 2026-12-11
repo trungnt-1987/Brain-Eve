@@ -93,7 +93,7 @@ class Settings(BaseSettings):
         ),
     )
     github_app_slug: str = Field(
-        default="eve-brain",
+        default="eve-brain-app",
         description=(
             "The App's name in github.com/apps/<slug>, for the link that picks the repositories "
             "it may see. Empty hides the link."
