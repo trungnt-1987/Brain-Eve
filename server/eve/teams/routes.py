@@ -21,10 +21,9 @@ from eve.core.errors import (
     PermissionDeniedError,
     RateLimitedError,
 )
-from eve.teams.docs import MAX_DOCS, TeamDocError
-from eve.teams import share
-from eve.teams.share import TeamShareError
 from eve.state import AppState
+from eve.teams import share
+from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
     ATTACH_PER_MESSAGE,
     CAP_RANGES,
@@ -35,6 +34,7 @@ from eve.teams.service import (
     StepView,
     TeamView,
 )
+from eve.teams.share import TeamShareError
 
 router = APIRouter(tags=["teams"])
 
@@ -350,7 +350,9 @@ def export_team_file(
 
 
 @router.post("/api/teams/import/preview")
-async def preview_team_import(request: Request, state: StateDep, info: SessionDep) -> dict[str, Any]:
+async def preview_team_import(
+    request: Request, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
     """What an uploaded team file would add. Nothing is written."""
     package = read_share(await _share_body(request))
     return share.plan(package, state.agents.exists, _skill_exists(state))

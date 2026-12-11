@@ -28,7 +28,7 @@ from sqlalchemy import delete, select
 from eve.audit.workspace import AuditWorkspaces, WorkspaceError
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.github.client import REPO_MAX_KB, GitHubClient, GitHubError, valid_repo
+from eve.github.client import REF, REPO_MAX_KB, GitHubClient, GitHubError, valid_repo
 from eve.github.models import ChatRepo
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -90,8 +90,13 @@ class GitHubService:
         says no) or ``unknown`` (could not check, which proves nothing)."""
         token = self.token()
         if not token:
-            return {"connected": False, "state": "none", "login": None, "kind": None,
-                    "backup_uses_it": False}
+            return {
+                "connected": False,
+                "state": "none",
+                "login": None,
+                "kind": None,
+                "backup_uses_it": False,
+            }
         now = time.monotonic()
         if self._checked is None or now - self._checked[0] > CHECK_SECONDS:
             self._checked = (now, self._check(token))
@@ -167,9 +172,9 @@ class GitHubService:
                 }
                 for r in self.client.repos()
             ]
-            self._listed = (now, "", [r for r in rows if "/" in r["full_name"]])
+            self._listed = (now, "", [r for r in rows if "/" in str(r["full_name"])])
         text = query.strip().lower()
-        found = [r for r in self._listed[2] if not text or text in r["full_name"].lower()]
+        found = [r for r in self._listed[2] if not text or text in str(r["full_name"]).lower()]
         return found[:LIST_MAX]
 
     # ------------------------------------------------------------------ snapshots
@@ -181,6 +186,8 @@ class GitHubService:
             raise ConflictError("GitHub is not connected")
         if not valid_repo(owner, name):
             raise GitHubError("not a repository name")
+        if ref and not REF.match(ref):
+            raise GitHubError("not a repository or branch name")
         info = self.client.repo(owner, name)
         size_kb = int(info.get("size") or 0)
         if size_kb > REPO_MAX_KB:
@@ -249,7 +256,9 @@ class GitHubService:
         """The snapshots this chat can read; one that expired is dropped from the list."""
         with self._db.session() as session:
             rows = session.scalars(
-                select(ChatRepo).where(ChatRepo.conversation_id == conversation_id).order_by(ChatRepo.id)
+                select(ChatRepo)
+                .where(ChatRepo.conversation_id == conversation_id)
+                .order_by(ChatRepo.id)
             ).all()
             alive = []
             for row in rows:
@@ -275,7 +284,10 @@ class GitHubService:
             with contextlib.suppress(NotFoundError):
                 self.store.delete(workspace)
         self._audit.record(
-            "github.repo.remove", "success", actor=actor, target=conversation_id,
+            "github.repo.remove",
+            "success",
+            actor=actor,
+            target=conversation_id,
             details={"repo": repo},
         )
 

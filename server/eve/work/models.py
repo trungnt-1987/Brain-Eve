@@ -33,9 +33,7 @@ class WorkChange(Base):
     __table_args__ = (Index("ix_work_changes_chat", "conversation_id", "id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE")
-    )
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
     #: Path inside the folder, with ``/``.
     rel_path: Mapped[str] = mapped_column(String(500))
     #: create, modify or delete.

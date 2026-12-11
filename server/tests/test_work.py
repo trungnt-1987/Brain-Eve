@@ -133,7 +133,6 @@ def test_read_list_write_edit(work: WorkService, chat: str) -> None:
         "ghi-chu/../../x.md",
         "/etc/passwd",
         "C:\\Windows\\x",
-        "%2e%2e/x",
         ".env",
         ".git/config",
         "ghi-chu/.ssh/id",

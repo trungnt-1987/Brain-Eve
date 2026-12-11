@@ -88,7 +88,7 @@ class Settings(BaseSettings):
         default_factory=list,
         description=(
             "Server folders whose subfolders a chat may be pinned to as its working folder "
-            "(v0.4.0, \"+\" menu). Eve reads and writes text files there on the owner's word. "
+            '(v0.4.0, "+" menu). Eve reads and writes text files there on the owner\'s word. '
             "Empty turns the feature off."
         ),
     )

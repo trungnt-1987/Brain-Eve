@@ -145,7 +145,12 @@ class GitHubClient:
         for page in range(1, PAGES + 1):
             batch = self._get(
                 "/user/repos",
-                {"per_page": 100, "page": page, "sort": "pushed", "affiliation": "owner,collaborator,organization_member"},
+                {
+                    "per_page": 100,
+                    "page": page,
+                    "sort": "pushed",
+                    "affiliation": "owner,collaborator,organization_member",
+                },
             )
             if not isinstance(batch, list):
                 break
@@ -170,9 +175,7 @@ class GitHubClient:
         started = self._clock()
         try:
             with self._client() as http:
-                first = http.get(
-                    f"{self._base}{path}", headers=self._headers(self._token())
-                )
+                first = http.get(f"{self._base}{path}", headers=self._headers(self._token()))
                 if first.status_code not in (301, 302, 303, 307, 308):
                     raise self._fail(first)
                 url = first.headers.get("location", "")

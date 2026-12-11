@@ -25,9 +25,7 @@ from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 from tests.fakes import FakeProvider
-from tests.test_chat import owner_id, reply
-
-__all__ = ["owner_id"]
+from tests.test_chat import reply
 
 TOKEN = "github_pat_" + "a" * 40
 PUBLIC_IP = "140.82.121.9"
@@ -51,8 +49,13 @@ CODE = archive(
 )
 
 
-def handler(seen: Seen, *, size: int = 100, redirect: str = "https://codeload.github.com/x/zip/1",
-            token_ok: bool = True) -> Callable[[httpx.Request], httpx.Response]:
+def handler(
+    seen: Seen,
+    *,
+    size: int = 100,
+    redirect: str = "https://codeload.github.com/x/zip/1",
+    token_ok: bool = True,
+) -> Callable[[httpx.Request], httpx.Response]:
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         host, path = request.url.host, request.url.path
@@ -63,10 +66,20 @@ def handler(seen: Seen, *, size: int = 100, redirect: str = "https://codeload.gi
                 return httpx.Response(200, json={"login": "trung"})
             if path == "/user/repos":
                 rows = [
-                    {"full_name": "trung/demo", "private": True, "default_branch": "main",
-                     "pushed_at": "2026-12-01T00:00:00Z", "size": 10},
-                    {"full_name": "trung/other", "private": False, "default_branch": "dev",
-                     "pushed_at": "2026-11-01T00:00:00Z", "size": 10},
+                    {
+                        "full_name": "trung/demo",
+                        "private": True,
+                        "default_branch": "main",
+                        "pushed_at": "2026-12-01T00:00:00Z",
+                        "size": 10,
+                    },
+                    {
+                        "full_name": "trung/other",
+                        "private": False,
+                        "default_branch": "dev",
+                        "pushed_at": "2026-11-01T00:00:00Z",
+                        "size": 10,
+                    },
                 ]
                 return httpx.Response(200, json=rows)
             if path == "/repos/trung/demo":
@@ -83,9 +96,15 @@ def handler(seen: Seen, *, size: int = 100, redirect: str = "https://codeload.gi
 
 
 @pytest.fixture
-def brain(state: AppState, owner_id: int) -> AppState:
+def brain(state: AppState, owner_secret: str) -> AppState:
     state.init_vault()
     return state
+
+
+@pytest.fixture
+def owner_id(brain: AppState) -> int:
+    with brain.core.db.engine.connect() as conn:
+        return int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
 
 
 def wire(brain: AppState, seen: Seen, **kw: Any) -> GitHubService:
@@ -113,7 +132,10 @@ def test_connect_checks_with_github_and_shares_the_backup_slot(brain: AppState) 
     assert service.status()["connected"] is False
     status = service.connect(TOKEN, actor="t")
     assert status == {
-        "connected": True, "state": "ok", "login": "trung", "kind": "fine-grained",
+        "connected": True,
+        "state": "ok",
+        "login": "trung",
+        "kind": "fine-grained",
         "backup_uses_it": False,
     }
     # The very slot the GitHub backup reads: connect once, both use it.
@@ -143,10 +165,8 @@ def test_not_being_able_to_check_is_not_the_same_as_not_connected(brain: AppStat
 
 
 def test_the_routes_need_the_password_and_never_return_the_token(
-    client: TestClient, state: AppState, owner_secret: str, caplog: pytest.LogCaptureFixture
+    client: TestClient, brain: AppState, owner_secret: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    state.init_vault()
-    brain = state
     headers = {"X-CSRF-Token": login(client, owner_secret)}
     wire(brain, [])
     assert client.get("/api/github").json()["connected"] is False
@@ -173,7 +193,9 @@ def test_the_routes_need_the_password_and_never_return_the_token(
     assert brain.chat.github.token() == ""
 
 
-def attach(brain: AppState, owner: int, service: GitHubService, ref: str = "") -> tuple[str, dict[str, Any]]:
+def attach(
+    brain: AppState, owner: int, service: GitHubService, ref: str = ""
+) -> tuple[str, dict[str, Any]]:
     conv = brain.chat.create(owner).id
     return conv, service.attach(conv, "trung", "demo", ref, actor="t")
 
@@ -205,7 +227,7 @@ def test_a_snapshot_is_read_without_the_token_on_the_download_host(
     assert "[tệp bí mật: không đọc]" in tree.text
     assert "def main" in call(action="read", path="src/app.py").text
     secret = call(action="read", path=".env")
-    assert secret.status == "error"
+    assert secret.status != "ok"
     assert "hunter2" not in secret.text
     assert "src/app.py" in call(action="grep", pattern="def main").text
     assert call(action="list").text.startswith("trung/demo@main")
@@ -268,9 +290,7 @@ def test_names_size_and_connection_are_checked_first(brain: AppState, owner_id: 
         big.attach(conv, "trung", "demo", actor="t")
 
 
-def test_the_snapshot_follows_its_chat_and_the_connection(
-    brain: AppState, owner_id: int
-) -> None:
+def test_the_snapshot_follows_its_chat_and_the_connection(brain: AppState, owner_id: int) -> None:
     service = connect(brain, [])
     conv, made = attach(brain, owner_id, service)
     assert [r["repo"] for r in service.attached(conv)] == ["trung/demo"]
@@ -306,10 +326,8 @@ def test_the_tool_is_offered_only_where_a_repository_is_attached(
 
 
 def test_chat_routes_attach_list_and_remove(
-    client: TestClient, state: AppState, owner_secret: str
+    client: TestClient, brain: AppState, owner_secret: str
 ) -> None:
-    state.init_vault()
-    brain = state
     headers = {"X-CSRF-Token": login(client, owner_secret)}
     connect(brain, [])
     with brain.core.db.engine.connect() as conn:

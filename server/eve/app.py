@@ -38,6 +38,7 @@ from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.files.routes import router as files_router
+from eve.github.routes import router as github_router
 from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
@@ -55,7 +56,6 @@ from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
-from eve.github.routes import router as github_router
 from eve.usage.routes import router as usage_router
 from eve.voice.routes import router as voice_router
 

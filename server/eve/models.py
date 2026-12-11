@@ -20,7 +20,6 @@ from eve.chatbots.judge.models import (
     JudgeTuning,
     JudgeWatch,
 )
-from eve.github.models import ChatRepo
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
@@ -33,6 +32,7 @@ from eve.chatbots.models import (
     ChatbotTag,
 )
 from eve.core.db import Base
+from eve.github.models import ChatRepo
 from eve.jobs.models import (
     CardLink,
     InboxItem,
@@ -59,7 +59,6 @@ from eve.resonance.models import (
     PulseSignal,
 )
 from eve.security.models import AuditEvent, SecretRecord
-from eve.work.models import WorkChange, WorkFolder
 from eve.teams.models import (
     Team,
     TeamApproval,
@@ -70,6 +69,7 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.work.models import WorkChange, WorkFolder
 
 metadata = Base.metadata
 

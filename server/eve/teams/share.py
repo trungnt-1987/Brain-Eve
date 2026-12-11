@@ -27,15 +27,13 @@ from typing import Any
 
 from eve.agents.store import (
     SLUG,
-    InvalidAgentError,
     SharePackage,
     parse_share_note,
-    read_share,
 )
 from eve.brain.notes import render_note
 from eve.core.errors import EveError
 from eve.core.log import redact_text
-from eve.teams.service import DECISIONS_MAX, MAX_MEMBERS, InvalidTeamError, TeamView
+from eve.teams.service import DECISIONS_MAX, MAX_MEMBERS, TeamView
 
 FORMAT_VERSION = 1
 NAME_MAX = 120
@@ -88,9 +86,7 @@ def _clean_assets(raw: Any) -> dict[str, Any] | None:
     links = []
     for item in raw.get("links") or []:
         if isinstance(item, dict) and isinstance(item.get("url"), str):
-            links.append(
-                {"url": item["url"][:500], "label": str(item.get("label") or "")[:120]}
-            )
+            links.append({"url": item["url"][:500], "label": str(item.get("label") or "")[:120]})
     return {"links": links[:20]} if links else None
 
 
@@ -171,7 +167,8 @@ def read_team(package: SharePackage) -> dict[str, Any]:
     if len(members) > MAX_MEMBERS:
         raise TeamShareError(f"a team has at most {MAX_MEMBERS} members")
     leader = raw.get("leader")
-    decisions_raw = raw.get("decisions") if isinstance(raw.get("decisions"), list) else []
+    given = raw.get("decisions")
+    decisions_raw: list[Any] = given if isinstance(given, list) else []
     decisions = [
         _clean_text(d, DECISION_MAX) for d in decisions_raw if isinstance(d, str) and d.strip()
     ]
@@ -200,8 +197,14 @@ def plan(package: SharePackage, has_agent: Any, has_skill: Any) -> dict[str, Any
         exists = bool(has_agent(slug))
         if text is None:
             agents.append(
-                {"slug": slug, "name": slug, "role": "", "text": "", "exists": exists,
-                 "missing": not exists}
+                {
+                    "slug": slug,
+                    "name": slug,
+                    "role": "",
+                    "text": "",
+                    "exists": exists,
+                    "missing": not exists,
+                }
             )
             continue
         fm, body = parse_share_note(slug, text)
@@ -269,5 +272,3 @@ def files_to_write(package: SharePackage, has_agent: Any, has_skill: Any) -> dic
                 frontmatter["enabled"] = False
             files[f"skills/{slug}/{name}"] = render_note(frontmatter, body)
     return files
-
-

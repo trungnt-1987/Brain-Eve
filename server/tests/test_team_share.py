@@ -17,15 +17,12 @@ from eve.state import AppState
 from eve.teams import share
 from tests.conftest import login
 from tests.test_agents import make_agent
-from tests.test_chat import owner_id
-
-__all__ = ["owner_id"]
 
 KEY = "sk-fakefakefakefakefakefakefake"
 
 
 @pytest.fixture
-def brain(state: AppState, owner_id: int) -> AppState:
+def brain(state: AppState, owner_secret: str) -> AppState:
     state.init_vault()
     return state
 
@@ -60,7 +57,9 @@ def test_export_carries_the_shape_of_the_team_and_nothing_of_the_setup(
     tid, (a, b) = team_of(brain, "Bán hàng", "Kho hàng")
     brain.teams.pin(tid, actor="t", text="Luôn báo giá có VAT")
     archive = exported(client, tid)
-    assert sorted(archive.namelist()) == sorted([f"agents/{a}.md", f"agents/{b}.md", "eve-share.json"])
+    assert sorted(archive.namelist()) == sorted(
+        [f"agents/{a}.md", f"agents/{b}.md", "eve-share.json"]
+    )
     meta = json.loads(archive.read("eve-share.json"))
     assert meta["kind"] == "team"
     assert meta["version"] == 1
@@ -148,7 +147,7 @@ def test_import_adds_untrusted_assistants_and_a_safe_team(
     assert [m.slug for m in team.members] == ["cskh", "ke-toan"]
     assert brain.teams.decisions(team.id) == []
     agent = brain.agents.get("cskh")
-    assert agent.untrusted
+    assert agent.frontmatter.get("untrusted") is True
     assert agent.provider == ""
     assert agent.model == ""
     note = brain.brain.read("agents/cskh.md")
@@ -222,7 +221,7 @@ def test_needs_the_owner_session(client: TestClient, brain: AppState) -> None:
 def test_export_function_refuses_an_empty_team() -> None:
     with pytest.raises(EveError):
         share.export_team(
-            type("T", (), {"members": [], "name": "x", "purpose": "", "leader": ""})(),  # type: ignore[arg-type]
+            type("T", (), {"members": [], "name": "x", "purpose": "", "leader": ""})(),
             [],
             lambda s: ({}, ""),
             lambda s: {},

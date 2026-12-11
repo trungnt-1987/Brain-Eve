@@ -20,9 +20,7 @@ class ChatRepo(Base):
     __table_args__ = (Index("ix_chat_repos_chat", "conversation_id", "id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE")
-    )
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
     workspace_id: Mapped[str] = mapped_column(String(12))
     #: ``owner/name`` and the branch, tag or commit that was fetched.
     repo: Mapped[str] = mapped_column(String(140))

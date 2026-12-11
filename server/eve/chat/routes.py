@@ -428,7 +428,7 @@ def unpin_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -
 
 @router.get("/api/chat/conversations/{conversation_id}/changes")
 def work_changes(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
-    """"Hoàn tác thay đổi của Eve": the files Eve changed in this chat, newest first."""
+    """ "Hoàn tác thay đổi của Eve": the files Eve changed in this chat, newest first."""
     state.chat.get(info.user_id, conversation_id)
     return {"changes": _work(state).changes(conversation_id)}
 

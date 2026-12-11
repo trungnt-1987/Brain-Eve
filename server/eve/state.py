@@ -134,9 +134,9 @@ from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
 from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
+from eve.work.service import WorkService
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
-from eve.work.service import WorkService
 
 logger = logging.getLogger("eve.brains")
 

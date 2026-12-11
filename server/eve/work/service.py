@@ -106,6 +106,8 @@ class WorkService:
 
     @staticmethod
     def _clean_rel(rel: str) -> PurePosixPath:
+        if rel.startswith(("/", "\\")):
+            raise WorkFolderRefusedError("invalid folder path")
         text = rel.replace("\\", "/").strip().strip("/")
         pure = PurePosixPath(text)
         if pure.is_absolute() or len(text) > 400 or "\x00" in text or ":" in text:
