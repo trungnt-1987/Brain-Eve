@@ -59,6 +59,7 @@ from eve.chatbots.inbox import Inbox
 from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.judge.tools import JudgeTools
+from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
@@ -722,6 +723,7 @@ class AppState:
         bots.paused = lambda: self.paused
         bots.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.chatbots.telegram.paused = lambda: self.paused
+        self.chatbots.messenger.paused = lambda: self.paused
         self.chatbots.inbox.paused = lambda: self.paused
         if self.chatbots.zalo is not None:
             self.chatbots.zalo.paused = lambda: self.paused
@@ -1171,6 +1173,9 @@ class AppState:
             docs=chatbot_docs,
             runtime=chatbot_runtime,
             telegram=TelegramChatbots(chatbot_store, chatbot_runtime, secrets),
+            messenger=MessengerChatbots(
+                chatbot_store, chatbot_runtime, secrets, version=settings.messenger_graph_version
+            ),
             zalo=(
                 ZaloChatbots(chatbot_store, chatbot_runtime, zalo)
                 if isinstance(zalo, ZaloPersonalAdapter)

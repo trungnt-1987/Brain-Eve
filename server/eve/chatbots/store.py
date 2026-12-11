@@ -67,8 +67,8 @@ RAISED_LEVELS = ("auto", "full")
 AUDIENCES: tuple[str, ...] = ("all", "nhom", "chon")
 AUDIENCE_DEFAULT = "nhom"
 REPLY_WHEN: tuple[str, ...] = ("mention", "always", "auto")
-CHANNELS: tuple[str, ...] = ("telegram", "zalo_personal")
-CHANNEL_NAMES = {"telegram": "Telegram", "zalo_personal": "Zalo cá nhân"}
+CHANNELS: tuple[str, ...] = ("telegram", "zalo_personal", "messenger")
+CHANNEL_NAMES = {"telegram": "Telegram", "zalo_personal": "Zalo cá nhân", "messenger": "Messenger"}
 NAME_MAX = 60
 MAX_IDS = 500
 #: Accounts one bot may serve, per channel (ma_nguon-mau: 20 per channel).

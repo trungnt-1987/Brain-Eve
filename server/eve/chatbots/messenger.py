@@ -1,0 +1,493 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Facebook Messenger for chatbots (v0.1.0): a Facebook Page answers its customers.
+
+Telegram is polled (outbound only); Messenger is the opposite: Meta posts every message to one
+public webhook of this Brain, so the address has to be reachable from the internet. The owner
+pastes the URL and the verify token into the Meta app once, then adds each Page here with its
+Page access token and the app secret (all write-only secrets):
+
+* ``chatbot.<account id>.token``      the Page access token (the same slot as a Telegram token);
+* ``chatbot.<account id>.app_secret`` the app secret, which signs every call Meta makes;
+* ``chatbot.messenger.verify_token``  made by Eve, one per Brain (Meta's subscription check);
+* ``chatbot.messenger.hook_token``    made by Eve, the secret part of the webhook path.
+
+What is handled: a customer's private messages and postbacks, with attachments told as kinds
+(photo, file, voice, video, sticker, location); the Page's own echoes (a person of the staff
+answered by hand: the bot yields there, as it does for the owner's Zalo). What is NOT handled in
+this version: comments on posts, Instagram, buttons or templates sent by the bot, files sent by
+the bot (text only, plain), and anything outside Meta's 24-hour window (Meta refuses it).
+
+Trust: a body is only read after its ``X-Hub-Signature-256`` matches the app secret of one of the
+Pages; what a customer writes is data for the model, like any other channel.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import re
+import secrets
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from eve.channels.base import USER_AGENT, SeenCache, split_text
+from eve.chatbots.runtime import ChatbotRuntime, Incoming
+from eve.chatbots.store import AccountView, ChatbotStore
+from eve.core.errors import EveError, NotFoundError
+from eve.security.secrets import SecretStore
+
+logger = logging.getLogger("eve.chatbots.messenger")
+
+GRAPH = "https://graph.facebook.com"
+HEADER = "x-hub-signature-256"
+HTTP_TIMEOUT = 20.0
+#: Messenger accepts 2000 characters; a little less keeps a margin for what it counts as one.
+MAX_TEXT = 1900
+#: Marks what Eve itself sent, so the echo Meta posts back is not taken for a person of the staff.
+EVE_TAG = "eve"
+VERIFY_SECRET = "chatbot.messenger.verify_token"  # noqa: S105  # nosec B105 - a secret name
+HOOK_SECRET = "chatbot.messenger.hook_token"  # noqa: S105  # nosec B105 - a secret name
+_PAGE_ID = re.compile(r"^[0-9]{4,32}$")
+_PSID = re.compile(r"^[0-9]{1,32}$")
+_APP_SECRET = re.compile(r"^[A-Za-z0-9]{16,128}$")
+_CHALLENGE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+#: Subscriptions asked for one by one: a field Meta refuses must not block the ones before it.
+SUBSCRIBE = ("messages", "messaging_postbacks", "message_echoes")
+#: Attachment type -> the kind the runtime tells the bot about.
+KINDS = {
+    "image": "photo",
+    "video": "video",
+    "audio": "voice",
+    "file": "file",
+    "location": "location",
+    "fallback": "link",
+}
+STICKER_LIKE = frozenset({"369239263222822", "369239343222814", "369239383222810"})
+#: Meta error codes the owner can act on.
+EXPLAIN = {
+    10: "Messenger: the customer wrote more than 24 hours ago, or the app has no permission to "
+    "message them yet (pages_messaging)",
+    190: "Messenger: the Page access token was not accepted",
+    200: "Messenger: the app has no permission yet (pages_messaging needs Meta's review before "
+    "people outside the app's team get answers)",
+    613: "Messenger: Meta is limiting how fast this Page sends; try again in a moment",
+    1200: "Messenger: Meta had a temporary problem; try again",
+    1545041: "Messenger: the customer wrote more than 24 hours ago; Meta only lets the Page "
+    "answer within 24 hours of their last message",
+    2018278: "Messenger: the customer wrote more than 24 hours ago; Meta only lets the Page "
+    "answer within 24 hours of their last message",
+}
+RETRY_CODES = frozenset({613, 1200})
+RETRY_WAIT = (2.0, 4.0)
+
+
+class MessengerError(EveError):
+    """Meta refused or could not be reached (the message never holds a token or a secret)."""
+
+    status_code = 502
+    code = "messenger_error"
+
+
+def token_secret(account_id: str) -> str:
+    return f"chatbot.{account_id}.token"
+
+
+def app_secret_name(account_id: str) -> str:
+    return f"chatbot.{account_id}.app_secret"
+
+
+def signature(app_secret: str, body: bytes) -> str:
+    """The header value Meta sends (also used by tests)."""
+    return "sha256=" + hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def plain(text: str) -> str:
+    """Messenger shows no Markdown: what a model wrote as Markdown becomes plain text."""
+    text = re.sub(r"```[a-zA-Z0-9]*\n?", "", text)
+    text = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
+    text = re.sub(r"(\*\*|__)(.+?)\1", r"\2", text)
+    text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text)
+    text = re.sub(r"(?m)^(\s*)[*-]\s+", r"\1• ", text)
+    return text.replace("`", "").strip()
+
+
+class MessengerApi:
+    """The few Graph calls a chatbot needs. No redirects; the token travels in a header."""
+
+    def __init__(
+        self,
+        page_token: str,
+        app_secret: str,
+        version: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        sleep: Callable[[float], Any] = asyncio.sleep,
+    ) -> None:
+        self._token = page_token
+        self._secret = app_secret
+        self._version = version
+        self._transport = transport
+        self._sleep = sleep
+
+    def _proof(self) -> str:
+        return hmac.new(self._secret.encode(), self._token.encode(), hashlib.sha256).hexdigest()
+
+    async def call(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        url = f"{GRAPH}/{self._version}/{path.lstrip('/')}"
+        params = {"appsecret_proof": self._proof()}
+        for attempt in range(len(RETRY_WAIT) + 1):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=HTTP_TIMEOUT,
+                    headers={"User-Agent": USER_AGENT, "Authorization": f"Bearer {self._token}"},
+                    transport=self._transport,
+                    follow_redirects=False,
+                ) as client:
+                    response = await client.request(method, url, params=params, json=body)
+            except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+                raise MessengerError(
+                    f"Messenger: cannot reach Meta ({type(exc).__name__})"
+                ) from None
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            if response.status_code < 400 and isinstance(payload, dict):
+                return payload
+            error = payload.get("error") if isinstance(payload, dict) else None
+            code = error.get("code") if isinstance(error, dict) else None
+            code = code if isinstance(code, int) and not isinstance(code, bool) else 0
+            retry = response.status_code == 429 or code in RETRY_CODES
+            if retry and attempt < len(RETRY_WAIT):
+                await self._sleep(RETRY_WAIT[attempt])
+                continue
+            raise MessengerError(
+                EXPLAIN.get(code) or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
+                f"(HTTP {response.status_code})"
+            )
+        raise MessengerError("Messenger: Meta did not answer")  # pragma: no cover
+
+    async def whoami(self) -> dict[str, str]:
+        info = await self.call("GET", "me?fields=id,name")
+        page_id = str(info.get("id", ""))
+        if not _PAGE_ID.fullmatch(page_id):
+            raise MessengerError("Messenger: the token is not a Page access token")
+        return {"id": page_id, "name": str(info.get("name") or "")[:100]}
+
+    async def subscribe(self, page_id: str) -> list[str]:
+        """Ask Meta to post this Page's events here. Returns the fields that were accepted."""
+        accepted: list[str] = []
+        for field in SUBSCRIBE:
+            try:
+                await self.call(
+                    "POST",
+                    f"{page_id}/subscribed_apps",
+                    {"subscribed_fields": ",".join([*accepted, field])},
+                )
+            except MessengerError:
+                if not accepted:
+                    raise  # not even the messages: nothing to listen to
+                continue
+            accepted.append(field)
+        return accepted
+
+    async def unsubscribe(self, page_id: str) -> None:
+        await self.call("DELETE", f"{page_id}/subscribed_apps")
+
+    async def send_text(self, psid: str, text: str) -> str:
+        out = await self.call(
+            "POST",
+            "me/messages",
+            {
+                "recipient": {"id": psid},
+                "messaging_type": "RESPONSE",
+                "message": {"text": text, "metadata": EVE_TAG},
+            },
+        )
+        return str(out.get("message_id", ""))[:128]
+
+    async def action(self, psid: str, name: str) -> None:
+        await self.call("POST", "me/messages", {"recipient": {"id": psid}, "sender_action": name})
+
+    async def name_of(self, psid: str) -> str:
+        out = await self.call("GET", f"{psid}?fields=name")
+        return str(out.get("name") or "")[:100]
+
+
+@dataclass(frozen=True)
+class Event:
+    """One thing a Page's webhook said, reduced to what a chatbot needs."""
+
+    page_id: str
+    psid: str
+    mid: str
+    text: str
+    kind: str
+    echo: bool
+    tagged: bool = False
+
+
+def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tuple[str, str]:
+    """``(text, kind)`` of a message or a postback."""
+    if postback is not None:
+        title = postback.get("title")
+        payload = postback.get("payload")
+        return (str(title or payload or "")[:2000], "text")
+    text = message.get("text")
+    out = text if isinstance(text, str) else ""
+    if not out:
+        quick = message.get("quick_reply")
+        if isinstance(quick, dict) and isinstance(quick.get("payload"), str):
+            return quick["payload"][:2000], "text"
+    kind = "text"
+    for attachment in message.get("attachments") or []:
+        if not isinstance(attachment, dict):
+            continue
+        sticker = str((attachment.get("payload") or {}).get("sticker_id") or "")
+        if sticker:
+            return ("👍" if sticker in STICKER_LIKE else "", "sticker")
+        found = KINDS.get(str(attachment.get("type") or ""))
+        if found:
+            kind = found
+            break
+    return out[:2000], kind
+
+
+def parse(body: bytes) -> list[Event]:
+    """The messages and echoes of a webhook body. Receipts and other events are ignored."""
+    data: Any = json.loads(body)
+    if not isinstance(data, dict) or data.get("object") != "page":
+        return []
+    found: list[Event] = []
+    for entry in data.get("entry") or []:
+        if not isinstance(entry, dict):
+            continue
+        page_id = str(entry.get("id", ""))
+        for event in entry.get("messaging") or []:
+            if not isinstance(event, dict):
+                continue
+            message = event.get("message")
+            postback = event.get("postback")
+            if not isinstance(message, dict) and not isinstance(postback, dict):
+                continue
+            message = message if isinstance(message, dict) else {}
+            postback = postback if isinstance(postback, dict) else None
+            echo = bool(message.get("is_echo"))
+            sender = str((event.get("sender") or {}).get("id", ""))
+            recipient = str((event.get("recipient") or {}).get("id", ""))
+            # An echo is the Page speaking: the customer is the recipient.
+            psid = recipient if echo else sender
+            mid = str(message.get("mid") or (postback or {}).get("mid") or "")[:128]
+            text, kind = _event_text(message, postback)
+            if psid == page_id or not _PSID.fullmatch(psid):
+                continue
+            found.append(
+                Event(
+                    page_id=page_id,
+                    psid=psid,
+                    mid=mid,
+                    text=text,
+                    kind=kind,
+                    echo=echo,
+                    tagged=echo and message.get("metadata") == EVE_TAG,
+                )
+            )
+    return found
+
+
+class MessengerChatbots:
+    """The webhook of every Messenger Page bound to a bot, and the sender the runtime uses."""
+
+    def __init__(
+        self,
+        store: ChatbotStore,
+        runtime: ChatbotRuntime,
+        secrets_store: SecretStore,
+        *,
+        version: str = "v23.0",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.store = store
+        self.runtime = runtime
+        self.secrets = secrets_store
+        self.version = version
+        self.transport = transport
+        #: Whether the Brain is paused (the webhook answers 503 then: Meta tries again later).
+        self.paused: Callable[[], bool] = lambda: False
+        self._seen = SeenCache()
+        self._names: dict[str, str] = {}
+        runtime.senders["messenger"] = self
+
+    # -- secrets -------------------------------------------------------------------------------
+    def _secret(self, name: str) -> str:
+        try:
+            return self.secrets.get(name)
+        except NotFoundError:
+            return ""
+
+    def _made(self, name: str, *, actor: str = "system") -> str:
+        """A random secret Eve makes once (the verify token, the webhook path)."""
+        value = self._secret(name)
+        if not value:
+            value = secrets.token_urlsafe(24)
+            self.secrets.set(name, value, actor=actor)
+        return value
+
+    def verify_token(self) -> str:
+        return self._made(VERIFY_SECRET)
+
+    def hook_token(self) -> str:
+        return self._made(HOOK_SECRET)
+
+    def api(self, account: AccountView | str) -> MessengerApi:
+        account_id = account if isinstance(account, str) else account.id
+        token = self._secret(token_secret(account_id))
+        app_secret = self._secret(app_secret_name(account_id))
+        if not token or not app_secret:
+            raise MessengerError("Messenger: this account has no token or app secret")
+        return MessengerApi(token, app_secret, self.version, self.transport)
+
+    def accounts(self) -> list[AccountView]:
+        return [a for a in self.store.accounts() if a.channel == "messenger"]
+
+    # -- the webhook ---------------------------------------------------------------------------
+    def handshake(self, path_token: str, query: Mapping[str, str]) -> str | None:
+        """Meta's subscription check: the challenge, only if both secrets match."""
+        challenge = query.get("hub.challenge", "")
+        ok = (
+            hmac.compare_digest(self.hook_token().encode(), path_token[:64].encode())
+            and query.get("hub.mode") == "subscribe"
+            and hmac.compare_digest(
+                self.verify_token().encode(), query.get("hub.verify_token", "")[:128].encode()
+            )
+            and _CHALLENGE.fullmatch(challenge) is not None
+        )
+        return challenge if ok else None
+
+    def authentic(self, path_token: str, body: bytes, headers: Mapping[str, str]) -> bool:
+        """The path is Eve's and the body is signed by the app secret of one of the Pages."""
+        if not hmac.compare_digest(self.hook_token().encode(), path_token[:64].encode()):
+            return False
+        given = headers.get(HEADER, "").encode()
+        ok = False
+        for account in self.accounts():
+            secret = self._secret(app_secret_name(account.id))
+            if secret and hmac.compare_digest(signature(secret, body).encode(), given):
+                ok = True  # no early exit: every Page costs the same time
+        return ok
+
+    async def handle(self, body: bytes) -> int:
+        """Turn a verified body into incoming messages. Returns how many went to the bot."""
+        try:
+            events = parse(body)
+        except ValueError:
+            return 0
+        sent = 0
+        for event in events:
+            account = await asyncio.to_thread(self.store.find_account, "messenger", event.page_id)
+            if account is None:
+                logger.info("messenger event for a Page that is not added: dropped")
+                continue
+            key = f"{account.id}:{'out:' if event.echo else ''}{event.mid}"
+            if event.mid and not self._seen.add(key):
+                continue
+            if event.echo:
+                await self._echo(account, event)
+                continue
+            if not event.text and event.kind == "text":
+                continue
+            item = Incoming(
+                bot_id=account.bot_id or "",
+                account_id=account.id,
+                channel="messenger",
+                chat_id=event.psid,
+                chat_type="private",
+                sender_id=event.psid,
+                sender_name=await self._name(account, event.psid),
+                text=event.text,
+                msg_id=event.mid,
+                mentioned=True,
+                kind=event.kind,
+            )
+            self.runtime.spawn(self._answer(account, item))
+            sent += 1
+        return sent
+
+    async def _answer(self, account: AccountView, item: Incoming) -> None:
+        await self._seen_action(account, item.chat_id)
+        await self.runtime.receive(item)
+
+    async def _seen_action(self, account: AccountView, psid: str) -> None:
+        try:
+            await self.api(account).action(psid, "mark_seen")
+        except EveError as exc:
+            logger.info("messenger mark_seen not sent: %s", exc.message)
+
+    async def _echo(self, account: AccountView, event: Event) -> None:
+        """The Page wrote: Eve's own words are ignored; a person's words make the bot yield."""
+        if event.tagged:
+            return
+        if event.mid and await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid):
+            return
+        if not event.text:
+            return
+        self.runtime.spawn(
+            self.runtime.owner_wrote(
+                account.bot_id or "",
+                account.id,
+                event.psid,
+                event.text,
+                "private",
+                msg_id=event.mid,
+            )
+        )
+
+    async def _name(self, account: AccountView, psid: str) -> str:
+        """The customer's name, once (best effort: a Page may not be allowed to read it)."""
+        key = f"{account.id}:{psid}"
+        if key in self._names:
+            return self._names[key]
+        name = ""
+        try:
+            name = await asyncio.wait_for(self.api(account).name_of(psid), 5.0)
+        except (EveError, TimeoutError):
+            pass
+        if len(self._names) > 2000:
+            self._names.clear()
+        self._names[key] = name
+        return name
+
+    # -- Sender --------------------------------------------------------------------------------
+    async def send(
+        self,
+        account: AccountView,
+        chat_id: str,
+        chat_type: str,
+        text: str,
+        *,
+        reply_to: str | None = None,
+        mention: tuple[str, str] | None = None,
+        owner: bool = False,
+    ) -> str:
+        api = self.api(account)
+        last = ""
+        for chunk in split_text(plain(text), MAX_TEXT):
+            last = await api.send_text(chat_id, chunk)
+        return last
+
+    async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
+        await self.api(account).action(chat_id, "typing_on")
+
+    async def react(
+        self, account: AccountView, chat_id: str, chat_type: str, msg_id: str, reaction: str
+    ) -> None:
+        return None  # Messenger bots do not react (as in the reference project)

@@ -8,10 +8,12 @@ the owner's session; a token is accepted once (add account) and never returned.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
@@ -26,7 +28,16 @@ from eve.chatbots.store import (
     EventView,
     InvalidChatbotError,
 )
-from eve.core.errors import NotFoundError, PermissionDeniedError
+from eve.channels.routes import _read_limited
+from eve.channels.service import GENERIC_ERROR, PAUSE_RETRY
+from eve.core.errors import (
+    AuthenticationError,
+    BrainPausedError,
+    NotFoundError,
+    PermissionDeniedError,
+    RateLimitedError,
+)
+from eve.security.web import client_ip
 
 if TYPE_CHECKING:
     from eve.state import AppState
@@ -255,10 +266,13 @@ class TryOut(BaseModel):
 
 
 class AccountIn(BaseModel):
-    channel: Literal["telegram", "zalo_personal"]
+    channel: Literal["telegram", "zalo_personal", "messenger"]
     label: str = Field(default="", max_length=60)
     #: Telegram only: the token from @BotFather (write-only, never returned).
     token: str = Field(default="", max_length=200, repr=False)
+    #: Messenger only: the Page access token and the Meta app secret (write-only).
+    page_token: str = Field(default="", max_length=600, repr=False)
+    app_secret: str = Field(default="", max_length=128, repr=False)
     #: Zalo personal only: the sidecar account id.
     zalo_account: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
 
@@ -483,11 +497,29 @@ async def zalo_choices(state: StateDep, info: SessionDep) -> list[dict[str, Any]
     return await state.chatbots.zalo_accounts()
 
 
+@router.get("/api/chatbots-accounts/messenger/webhook")
+async def messenger_webhook_info(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """What the owner pastes into the Meta app: the address and the verify token."""
+    _owner(info)
+    messenger = state.chatbots.messenger
+    path = f"/webhooks{state.channels.path_prefix}/chatbot/messenger/{messenger.hook_token()}"
+    base = state.channels.public_url()
+    return {
+        "url": f"{base}{path}" if base else None,
+        "verify_token": messenger.verify_token(),
+        "events": ["messages", "messaging_postbacks", "message_echoes"],
+    }
+
+
 @router.post("/api/chatbots-accounts", status_code=201)
 async def add_account(body: AccountIn, state: StateDep, info: SessionDep) -> AccountOut:
     _owner(info)
     if body.channel == "telegram":
         view = await state.chatbots.add_telegram(body.token, body.label, actor=info.username)
+    elif body.channel == "messenger":
+        view = await state.chatbots.add_messenger(
+            body.page_token, body.app_secret, body.label, actor=info.username
+        )
     else:
         view = await state.chatbots.add_zalo(body.zalo_account, body.label, actor=info.username)
     return AccountOut.of(view)
@@ -513,6 +545,40 @@ async def remove_account(account_id: AccountPath, state: StateDep, info: Session
     _owner(info)
     await state.chatbots.remove_account(account_id, actor=info.username)
     return Response(status_code=204)
+
+
+# -------------------------------------------------------------------- Messenger public webhook
+def _messenger_limit(request: Request, state: AppState) -> str:
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.channels.webhook_limiter.hit(f"{ip}:chatbot-messenger")
+    if wait:
+        raise RateLimitedError("too many webhook calls", retry_after=wait)
+    return ip
+
+
+@router.get("/webhooks/chatbot/messenger/{token}", tags=["webhooks"])
+def messenger_handshake(token: str, request: Request, state: StateDep) -> PlainTextResponse:
+    """Meta's subscription check: the challenge comes back only when both secrets match."""
+    _messenger_limit(request, state)
+    answer = state.chatbots.messenger.handshake(token, dict(request.query_params))
+    if answer is None:
+        raise AuthenticationError(GENERIC_ERROR)
+    return PlainTextResponse(answer)
+
+
+@router.post("/webhooks/chatbot/messenger/{token}", tags=["webhooks"])
+async def messenger_webhook(token: str, request: Request, state: StateDep) -> dict[str, str]:
+    """Meta posts a Page's events here. Nothing is read before the signature is checked."""
+    _messenger_limit(request, state)
+    body = await _read_limited(request, state.settings.channel_max_body_bytes)
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    messenger = state.chatbots.messenger
+    if not await asyncio.to_thread(messenger.authentic, token, body, headers):
+        raise AuthenticationError(GENERIC_ERROR)
+    if state.paused:
+        raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
+    await messenger.handle(body)
+    return {"status": "ok"}
 
 
 # ----------------------------------------------------------------------------------- Bộ phán xử

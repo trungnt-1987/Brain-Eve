@@ -24,6 +24,7 @@ from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_mar
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.runtime import ChatbotRuntime, InboxActionError
 from eve.chatbots.store import AccountView, ChatbotStore, InvalidChatbotError
+from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
 from eve.chatbots.telegram import TelegramApi, TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -84,6 +85,7 @@ class Chatbots:
     docs: BotDocs
     runtime: ChatbotRuntime
     telegram: TelegramChatbots
+    messenger: MessengerChatbots
     zalo: ZaloChatbots | None
     secrets: SecretStore
     approvals: ApprovalService
@@ -142,6 +144,53 @@ class Chatbots:
             raise
         return account
 
+    async def add_messenger(
+        self, page_token: str, app_secret: str, label: str, *, actor: str
+    ) -> AccountView:
+        """A Facebook Page. Both secrets are checked against Meta before anything is kept."""
+        page_token, app_secret = page_token.strip(), app_secret.strip()
+        if not page_token or len(page_token) > 600 or any(c.isspace() for c in page_token):
+            raise InvalidChatbotError("paste the Page access token")
+        if not 16 <= len(app_secret) <= 128 or not app_secret.isalnum():
+            raise InvalidChatbotError("paste the App secret of the Meta app")
+        me = await MessengerApi(
+            page_token, app_secret, self.messenger.version, self.messenger.transport
+        ).whoami()
+        try:
+            owner_page = await asyncio.to_thread(self.secrets.get, "channel.messenger.page_id")
+        except NotFoundError:
+            owner_page = ""
+        if owner_page and owner_page == me["id"]:
+            raise ConflictError(
+                "this is the owner's Eve Page (Settings > Kênh): use another Page for customers"
+            )
+        account = await asyncio.to_thread(
+            self.store.add_account,
+            "messenger",
+            label or me["name"] or "Messenger",
+            external_id=me["id"],
+            actor=actor,
+        )
+        try:
+            await asyncio.to_thread(self.secrets.set, token_secret(account.id), page_token, actor=actor)
+            await asyncio.to_thread(
+                self.secrets.set, app_secret_name(account.id), app_secret, actor=actor
+            )
+        except EveError:
+            await asyncio.to_thread(self.store.remove_account, account.id, actor=actor)
+            for name in (token_secret(account.id), app_secret_name(account.id)):
+                with contextlib.suppress(EveError):
+                    await asyncio.to_thread(self.secrets.delete, name, actor=actor)
+            raise
+        # Listening to the Page is a separate step in Meta; a refusal is shown on the account.
+        error = ""
+        try:
+            await self.messenger.api(account).subscribe(me["id"])
+        except EveError as exc:
+            error = exc.message
+        await asyncio.to_thread(self.store.account_state, account.id, error=error)
+        return await asyncio.to_thread(self.store.account, account.id)
+
     async def add_zalo(self, zalo_account: str, label: str, *, actor: str) -> AccountView:
         if self.zalo is None or not self.zalo.adapter.available:
             raise InvalidChatbotError("Zalo cá nhân is off on this server")
@@ -185,6 +234,12 @@ class Chatbots:
                 await asyncio.to_thread(
                     self.store.account_state, account_id, external_uid=me["uid"]
                 )
+            elif account.channel == "messenger":
+                me = await self.messenger.api(account).whoami()
+                if me["id"] != account.external_id:
+                    error = "Messenger: the token now belongs to another Page"
+                else:
+                    await self.messenger.api(account).subscribe(me["id"])
             elif self.zalo is not None:
                 states = {a["id"]: a for a in await self.zalo.adapter.accounts()}
                 found = states.get(account.external_id)
@@ -208,6 +263,13 @@ class Chatbots:
         if view.channel == "telegram":
             with contextlib.suppress(EveError):
                 await asyncio.to_thread(self.secrets.delete, token_secret(account_id), actor=actor)
+        if view.channel == "messenger":
+            with contextlib.suppress(EveError):
+                # Meta stops posting this Page's messages here; the secrets are forgotten.
+                await self.messenger.api(account_id).unsubscribe(view.external_id)
+            for name in (token_secret(account_id), app_secret_name(account_id)):
+                with contextlib.suppress(EveError):
+                    await asyncio.to_thread(self.secrets.delete, name, actor=actor)
 
     def delete_bot(self, bot_id: str, *, actor: str) -> None:
         """The bot and its held calls go; its conversations stay in the Hộp thư (log only)."""
