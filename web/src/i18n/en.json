@@ -297,6 +297,31 @@
       "active": "In progress",
       "pending": "Not started"
     },
+    "folder": {
+      "title": "Pin a working folder",
+      "current": "In use: {{name}}",
+      "unpin": "Unpin folder",
+      "failed": "This folder could not be pinned.",
+      "off": "Working folders are not enabled on this server. An administrator sets EVE_WORK_ROOTS to allow them.",
+      "root": "Root folder",
+      "where": "Location",
+      "empty": "No subfolders.",
+      "here": "Use the folder “{{name}}”",
+      "pickInside": "Open a folder, then use it",
+      "chip": "Working folder: {{name}}",
+      "gone": "This folder is no longer among the allowed folders."
+    },
+    "changes": {
+      "title": "Undo Eve’s changes",
+      "note": "Only gives back files Eve changed in this chat. Files changed anywhere else are left as they are.",
+      "failed": "It could not be done.",
+      "empty": "Eve has not changed any file in this chat.",
+      "undo": "Undo",
+      "undone": "Undone",
+      "ok": "“{{path}}” was restored.",
+      "kept": "“{{path}}” was changed after that, so it was left as it is. Undo the newer change first.",
+      "kind": { "create": "New file", "modify": "Changed", "delete": "Deleted" }
+    },
     "plus": {
       "open": "Add to the message",
       "menu": "Add to the message",
@@ -324,11 +349,14 @@
         "plan": "Split long work into steps"
       },
       "hint": {
-        "suggest": "Eve suggests what you may type next (Tab to use it)",
+        "suggest": "Eve suggests what you could type next (Tab to use it)",
+        "folder": "Let Eve read and write text files in a folder",
+        "undo": "See and restore the files Eve changed in this chat",
         "plan": "Split a long job into steps shown as a checklist"
       },
       "state": { "on": "On", "off": "Off" },
-      "noteNewOnly": "A note can only be attached when starting a new chat",
+      "noteNewOnly": "A note can only be attached when a new chat starts",
+      "undoOpenOnly": "Open a chat first",
       "pickTitle": "Pick a note from the Brain",
       "pickSearch": "Search note titles or text",
       "pickNone": "No note matches.",

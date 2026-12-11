@@ -311,6 +311,10 @@ NEVER = frozenset(
         "eve_notify",
         "eve_plan",
         "eve_help",
+        "folder_list",
+        "folder_read",
+        "folder_write",
+        "folder_edit",
         "eve_chatbot_judge",
         "eve_chatbot_judge_tune",
     }

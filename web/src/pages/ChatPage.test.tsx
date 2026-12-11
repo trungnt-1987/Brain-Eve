@@ -605,12 +605,13 @@ describe('ChatPage', () => {
     const rows = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
     expect(rows).toHaveLength(11);
     expect(rows[0]).toHaveFocus();
-    // Files, "Tạo ảnh" (5D), the note picker, the "/" menu, "Kết nối" and the Cộng sự work today
+    // Files, "Tạo ảnh" (5D), the working folder (v0.4.0), the note picker, the "/" menu, "Kết nối" and the Cộng sự work today
     // (v0.0.3), and the two switches "Gợi ý câu tiếp theo" and "Kế hoạch việc dài" (v0.4.0); the
     // rest say "Sắp có".
     expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
       'Đính kèm file',
       'Tạo ảnh',
+      'Ghim thư mục làm việc',
       'Chọn ghi chú trong bộ não',
       'Lệnh và kỹ năng',
       'Kết nối',

@@ -58,6 +58,7 @@ from eve.resonance.models import (
     PulseSignal,
 )
 from eve.security.models import AuditEvent, SecretRecord
+from eve.work.models import WorkChange, WorkFolder
 from eve.teams.models import (
     Team,
     TeamApproval,
@@ -142,6 +143,8 @@ __all__ = [
     "ToolSetting",
     "User",
     "WebhookEndpoint",
+    "WorkChange",
+    "WorkFolder",
     "WorkflowRun",
     "metadata",
 ]

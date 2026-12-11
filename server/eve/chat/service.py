@@ -78,11 +78,13 @@ from eve.providers.registry import ProviderRegistry
 from eve.providers.routing import MAX_CHAT_HOPS, Step
 from eve.security.audit import AuditLog
 from eve.tools.plan import plan_of
+from eve.work.models import WorkChange, WorkFolder
 
 if TYPE_CHECKING:
     from eve.agents.persona import PersonaService
     from eve.help.docs import HelpDocs
     from eve.projects.service import ProjectService
+    from eve.work.service import WorkService
     from eve.workflows.runner import WorkflowRunner
 
 logger = logging.getLogger("eve.chat")
@@ -279,6 +281,8 @@ class ChatService:
         #: Model has tools) -> HelpUsed | None`` (v0.4.0, wired by the app).
         self.help_of: Callable[[str, tuple[str, ...], bool], Any] | None = None
         self.guide: HelpDocs | None = None
+        #: The working folder of a chat and the undo of its changes (v0.4.0, wired by the app).
+        self.work: WorkService | None = None
         #: Assistants, Eve Core and workflows of the Cộng sự page (v0.0.3 A1).
         self.persona: PersonaService | None = None
         self.workflows: WorkflowRunner | None = None
@@ -511,6 +515,8 @@ class ChatService:
                 for i in self._images_of(m)
             ]
             session.execute(delete(ChatMessage).where(ChatMessage.conversation_id == conv.id))
+            session.execute(delete(WorkChange).where(WorkChange.conversation_id == conv.id))
+            session.execute(delete(WorkFolder).where(WorkFolder.conversation_id == conv.id))
             session.delete(conv)
         self._remove_pictures(pictures)
         self._audit.record("chat.delete", "success", actor=actor, target=conversation_id)
@@ -1840,6 +1846,17 @@ class ChatService:
                 all_tools = (
                     *all_tools,
                     ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
+                )
+            # The folder tools exist only in a chat that has a working folder (v0.4.0).
+            work_info = self.work.info(conv.id) if self.work is not None else None
+            if work_info is None:
+                all_tools = tuple(s for s in all_tools if not s.name.startswith("folder_"))
+            elif all_tools:
+                system += (
+                    f"\n\nWorking folder of this chat: {work_info['name']}"
+                    + ("" if work_info["exists"] else " (not available now)")
+                    + ". Use folder_list, folder_read, folder_write and folder_edit with "
+                    "relative paths inside it. The owner can undo each change."
                 )
             ctx = ToolContext(actor=actor, user_id=user_id, conversation_id=conv.id)
             convo = list(messages)

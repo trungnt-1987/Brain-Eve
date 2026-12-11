@@ -54,6 +54,9 @@ services:
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
+      # Folders a chat may pin as its working folder (EVE_WORK_ROOTS=/srv/du-an in .env); same
+      # rule: sudo chown -R 10001:10001 /srv/du-an
+      # - /srv/du-an:/srv/du-an
     # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
     # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. zalo: the Zalo
     # sidecar only (exists even when the sidecar is not started). No published port.

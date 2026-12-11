@@ -380,6 +380,71 @@ def plan_switch(body: PlanSwitchIn, state: StateDep, info: SessionDep) -> dict[s
     return {"enabled": _plan_enabled(state)}
 
 
+class WorkFolderIn(BaseModel):
+    """A folder to pin: the root's position and the path inside it."""
+
+    root: int = Field(default=0, ge=0, le=50)
+    path: str = Field(default="", max_length=400)
+
+
+def _work(state: AppState) -> Any:
+    work = state.chat.work
+    if work is None:
+        raise NotFoundError("working folders are not available")
+    return work
+
+
+@router.get("/api/chat/work-folders")
+def work_folders(
+    state: StateDep,
+    info: SessionDep,
+    root: Annotated[int, Query(ge=0, le=50)] = 0,
+    path: Annotated[str, Query(max_length=400)] = "",
+) -> dict[str, Any]:
+    """Subfolders of an allowed folder, for "Ghim thư mục làm việc" (no files, no hidden)."""
+    return dict(_work(state).browse(root, path))
+
+
+@router.get("/api/chat/conversations/{conversation_id}/work-folder")
+def get_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    state.chat.get(info.user_id, conversation_id)
+    return {"folder": _work(state).info(conversation_id), "enabled": _work(state).enabled()}
+
+
+@router.put("/api/chat/conversations/{conversation_id}/work-folder")
+def pin_work_folder(
+    conversation_id: str, body: WorkFolderIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    state.chat.get(info.user_id, conversation_id)
+    folder = _work(state).pin(conversation_id, body.root, body.path, actor=info.username)
+    return {"folder": folder, "enabled": True}
+
+
+@router.delete("/api/chat/conversations/{conversation_id}/work-folder", status_code=204)
+def unpin_work_folder(conversation_id: str, state: StateDep, info: SessionDep) -> None:
+    state.chat.get(info.user_id, conversation_id)
+    _work(state).unpin(conversation_id, actor=info.username)
+
+
+@router.get("/api/chat/conversations/{conversation_id}/changes")
+def work_changes(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """"Hoàn tác thay đổi của Eve": the files Eve changed in this chat, newest first."""
+    state.chat.get(info.user_id, conversation_id)
+    return {"changes": _work(state).changes(conversation_id)}
+
+
+@router.post("/api/chat/conversations/{conversation_id}/changes/{change_id}/undo", status_code=204)
+def undo_work_change(
+    conversation_id: str,
+    change_id: Annotated[int, Path(ge=1)],
+    state: StateDep,
+    info: SessionDep,
+) -> None:
+    state.chat.get(info.user_id, conversation_id)
+    with _UNDO_LOCK:
+        _work(state).undo(conversation_id, change_id, actor=info.username)
+
+
 @router.get("/api/chat/usage")
 def chat_usage(state: StateDep, info: SessionDep, since: datetime | None = None) -> dict[str, Any]:
     """``/usage``: tokens used since ``since`` (the start of the caller's day) and in all."""
@@ -467,6 +532,12 @@ def _undo(
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):
             state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
+    elif kind == "folder":
+        # A file Eve wrote or edited in the chat's working folder (v0.4.0).
+        work = state.chat.work
+        if work is None:
+            raise ConflictError("working folders are not available")
+        work.undo(conversation_id, int(target or 0), actor=info.username)
     elif kind == "notify":
         # A change to the notification filter (2E, eve_notify).
         if state.core.notify_policy.undo(target) is None:

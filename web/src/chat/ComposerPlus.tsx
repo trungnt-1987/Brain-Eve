@@ -86,6 +86,10 @@ interface Props {
   /** "Gợi ý câu tiếp theo" switch of this browser (v0.4.0); without it the row stays off. */
   suggestOn?: boolean;
   onSuggest?: (on: boolean) => void;
+  /** "Ghim thư mục làm việc" and "Hoàn tác thay đổi của Eve" (v0.4.0); without them the rows
+   * stay "Sắp có". The undo row needs an open chat. */
+  onFolder?: () => void;
+  onChanges?: () => void;
 }
 
 /** What "Đính kèm file" accepts: the types the server can read as text (as Dự án) and pictures
@@ -108,6 +112,8 @@ export function ComposerPlus({
   onDraw,
   suggestOn,
   onSuggest,
+  onFolder,
+  onChanges,
 }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -200,6 +206,8 @@ export function ComposerPlus({
     else if (id === 'draw') onDraw?.();
     else if (id === 'suggest') onSuggest?.(!suggestOn);
     else if (id === 'plan') togglePlan();
+    else if (id === 'folder') onFolder?.();
+    else if (id === 'undo') onChanges?.();
   }
 
   return (
@@ -234,8 +242,9 @@ export function ComposerPlus({
       {open && (
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
           {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
-            const blocked = id === 'note' && started;
-            const off = !ready || blocked || (id === 'suggest' && !onSuggest);
+            const here = ready || (id === 'folder' && Boolean(onFolder)) || (id === 'undo' && Boolean(onChanges));
+            const blocked = (id === 'note' && started) || (id === 'undo' && here && !started);
+            const off = !here || blocked || (id === 'suggest' && !onSuggest);
             const state = id === 'suggest' ? suggestOn : id === 'plan' ? (planOn ?? true) : undefined;
             return (
               <button
@@ -245,7 +254,7 @@ export function ComposerPlus({
                 aria-checked={state}
                 className={off ? 'cx-plus-item off' : 'cx-plus-item'}
                 aria-disabled={off || undefined}
-                title={blocked ? t('chat.plus.noteNewOnly') : !ready ? t(`chat.plus.soon.${id}`) : undefined}
+                title={blocked ? t(id === 'undo' ? 'chat.plus.undoOpenOnly' : 'chat.plus.noteNewOnly') : !here ? t(`chat.plus.soon.${id}`) : undefined}
                 onClick={() => {
                   if (!off) choose(id);
                 }}
@@ -253,11 +262,13 @@ export function ComposerPlus({
                 <Icon aria-hidden="true" />
                 <span className="cx-plus-text">
                   <span>{t(`chat.plus.items.${id}`)}</span>
-                  {!ready && <small>{t(`chat.plus.soon.${id}`)}</small>}
-                  {blocked && <small>{t('chat.plus.noteNewOnly')}</small>}
-                  {ready && (id === 'suggest' || id === 'plan') && <small>{t(`chat.plus.hint.${id}`)}</small>}
+                  {!here && <small>{t(`chat.plus.soon.${id}`)}</small>}
+                  {blocked && <small>{t(id === 'undo' ? 'chat.plus.undoOpenOnly' : 'chat.plus.noteNewOnly')}</small>}
+                  {here && !blocked && (id === 'suggest' || id === 'plan' || id === 'folder' || id === 'undo') && (
+                    <small>{t(`chat.plus.hint.${id}`)}</small>
+                  )}
                 </span>
-                {!ready ? (
+                {!here ? (
                   <span className="nav-soon">{t('shell.soon')}</span>
                 ) : state !== undefined ? (
                   <span className={state ? 'cx-plus-state on' : 'cx-plus-state'}>

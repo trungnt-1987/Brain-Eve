@@ -134,6 +134,7 @@ from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
+from eve.work.service import WorkService
 
 logger = logging.getLogger("eve.brains")
 
@@ -1045,6 +1046,32 @@ class AppState:
             if tooling.hub.find("eve_help") is not None
             else None
         )
+        # Working folder of a chat and the undo of what Eve changed there (v0.4.0).
+        work = WorkService(
+            db,
+            settings,
+            vault,
+            tooling.hub.guard,
+            audit,
+            others=lambda: [Path(v) for v in core.registry.vault_dirs().values()],
+        )
+        chat.work = work
+        for tool in work.tools():
+            tooling.hub.register(tool)
+        work.purge_old()
+        # Working folder of a chat and the undo of what Eve changed there (v0.4.0).
+        work = WorkService(
+            db,
+            settings,
+            vault,
+            tooling.hub.guard,
+            audit,
+            others=lambda: [Path(v) for v in core.registry.vault_dirs().values()],
+        )
+        chat.work = work
+        for tool in work.tools():
+            tooling.hub.register(tool)
+        work.purge_old()
         runner = WorkflowRunner(
             db,
             persona,

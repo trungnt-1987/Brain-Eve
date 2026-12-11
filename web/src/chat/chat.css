@@ -644,3 +644,26 @@
 .cx-plus-state.on { color: var(--accent, #2563eb); font-weight: 600; }
 .cx-suggest-use { border: 1px solid var(--border, #d0d7de); border-radius: 6px; background: transparent; color: var(--muted, #6b7280); font-size: 0.7rem; padding: 2px 6px; cursor: pointer; }
 .cx-guide-source { margin: 4px 0 0; font-size: 0.8rem; }
+
+/* Working folder and undo of Eve's changes (v0.4.0). */
+.cx-work-current { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.875rem; }
+.cx-work-current svg { width: 16px; height: 16px; flex: none; color: var(--brand); }
+.cx-work-current span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-work-roots { display: grid; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
+.cx-work-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 0.8125rem; }
+.cx-work-path span { display: inline-flex; align-items: center; }
+.cx-work-path svg { width: 14px; height: 14px; color: var(--muted); }
+.cx-work-path button { border: 0; background: transparent; color: var(--ink); font: inherit; padding: 2px 4px; border-radius: var(--r-sm); cursor: pointer; }
+.cx-work-path button:disabled { color: var(--muted); cursor: default; }
+.cx-note-list button > svg:last-child:not(:first-child) { margin-left: auto; color: var(--muted); }
+.cx-work-actions { display: flex; justify-content: flex-end; }
+.cx-changes li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; }
+.cx-changes li > span { flex: 1; min-width: 0; }
+.cx-changes li.undone { opacity: 0.6; }
+.cx-changes em { font-size: 0.75rem; color: var(--muted); font-style: normal; }
+.cx-work-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 0.8125rem; }
+.cx-work-chip.gone { border-color: var(--warn, #b45309); }
+.cx-work-chip svg { width: 14px; height: 14px; flex: none; color: var(--brand); }
+.cx-work-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-work-chip button { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.cx-work-chip button:hover, .cx-work-chip button:focus-visible { background: var(--surface); color: var(--ink); }

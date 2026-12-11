@@ -84,6 +84,14 @@ class Settings(BaseSettings):
             'Empty turns "Mở thư mục" off.'
         ),
     )
+    work_roots: Annotated[list[Path], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Server folders whose subfolders a chat may be pinned to as its working folder "
+            "(v0.4.0, \"+\" menu). Eve reads and writes text files there on the owner's word. "
+            "Empty turns the feature off."
+        ),
+    )
     master_key_file: Path | None = Field(
         default=None,
         description="Fernet master key file. Keep it outside data_dir backups.",
@@ -412,7 +420,9 @@ class Settings(BaseSettings):
             raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
         return value
 
-    @field_validator("tools_file_roots", "web_fetch_ports", "brain_open_roots", mode="before")
+    @field_validator@field_validator(
+        "tools_file_roots", "web_fetch_ports", "brain_open_roots", "work_roots", mode="before"
+    )
     @classmethod
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)

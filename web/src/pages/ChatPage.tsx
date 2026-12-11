@@ -48,6 +48,8 @@ import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerPlus, isImageName } from '../chat/ComposerPlus';
 import { DrawDialog } from '../chat/DrawDialog';
+import { ChangesDialog, WorkFolderDialog } from '../chat/WorkDialogs';
+import { createEmptyChat, getWorkFolder, pinWorkFolder, unpinWorkFolder, type WorkFolder } from '../chat/workApi';
 import { MicButton } from '../features/voice/MicButton';
 import { autoRead } from '../features/voice/speaker';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
@@ -288,6 +290,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const [files, setFiles] = useState<StagedFile[]>([]);
   /** The "Tạo ảnh" box of the "+" menu is open (5D). */
   const [drawing, setDrawing] = useState(false);
+  /** The working folder of the open chat (v0.4.0), and which of its two boxes is open. */
+  const [workFolder, setWorkFolder] = useState<WorkFolder | null>(null);
+  const [workBox, setWorkBox] = useState<'folder' | 'changes' | null>(null);
   /** A file is dragged over the chat box. */
   const [dragOver, setDragOver] = useState(false);
   /** This tab's copies of picked pictures, freed when the page closes. */
@@ -488,6 +493,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     setQuery('');
     setRenaming(null);
     setPanel(null);
+    setWorkFolder(null);
+    setWorkBox(null);
     setHeldUnread(null);
     setEffort(null);
     setRun(null);
@@ -817,6 +824,49 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
+
+  // The working folder of the open chat (v0.4.0). A new chat is made empty first, so the folder
+  // is already pinned when the first question goes out.
+  useEffect(() => {
+    if (!activeId) return;
+    let live = true;
+    getWorkFolder(activeId).then(
+      (answer) => live && setWorkFolder(answer.folder),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [activeId]);
+
+  async function pickWorkFolder(root: number, path: string) {
+    setWorkBox(null);
+    try {
+      let id = activeId;
+      if (!id) {
+        const made = await createEmptyChat(provider, model, scopeProject?.id);
+        await openChat(made);
+        id = made.id;
+        void refreshChats();
+      }
+      const pinned = await pinWorkFolder(id, root, path);
+      setWorkFolder(pinned.folder);
+      setError(null);
+    } catch {
+      setError(t('chat.folder.failed'));
+    }
+  }
+
+  async function dropWorkFolder() {
+    setWorkBox(null);
+    if (!activeId) return;
+    try {
+      await unpinWorkFolder(activeId);
+      setWorkFolder(null);
+    } catch {
+      setError(t('chat.folder.failed'));
+    }
+  }
   const agentChat = Boolean(persona?.startsWith('agent:') && activeId);
   const lastMessageId = messages.at(-1)?.id ?? 0;
   useEffect(() => {
@@ -1867,6 +1917,15 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             <div ref={bottom} />
           </div>
 
+          {workBox === 'folder' && (
+            <WorkFolderDialog
+              current={workFolder}
+              onClose={() => setWorkBox(null)}
+              onPick={(root, path) => void pickWorkFolder(root, path)}
+              onUnpin={() => void dropWorkFolder()}
+            />
+          )}
+          {workBox === 'changes' && activeId && <ChangesDialog chatId={activeId} onClose={() => setWorkBox(null)} />}
           {drawing && (
             <DrawDialog
               conversationId={activeId}
@@ -1912,6 +1971,15 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
               if (!busy && dropped.length) attachFiles(dropped);
             }}
           >
+            {workFolder && (
+              <p className={workFolder.exists ? 'cx-work-chip' : 'cx-work-chip gone'} title={workFolder.exists ? undefined : t('chat.folder.gone')}>
+                <Folder aria-hidden="true" />
+                <span>{t('chat.folder.chip', { name: workFolder.name })}</span>
+                <button type="button" onClick={() => void dropWorkFolder()} aria-label={t('chat.folder.unpin')} title={t('chat.folder.unpin')}>
+                  <X aria-hidden="true" />
+                </button>
+              </p>
+            )}
             {attached && !activeId && (
               <p className="cx-attached">
                 <FileText aria-hidden="true" />
@@ -1979,6 +2047,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 onDraw={persona ? undefined : () => setDrawing(true)}
                 suggestOn={suggestOn}
                 onSuggest={setSuggestOn}
+                onFolder={persona ? undefined : () => setWorkBox('folder')}
+                onChanges={persona ? undefined : () => setWorkBox('changes')}
               />
               <label className="visually-hidden" htmlFor="chat-input">
                 {t('chat.input')}

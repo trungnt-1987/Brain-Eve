@@ -297,6 +297,31 @@
       "active": "Đang làm",
       "pending": "Chưa làm"
     },
+    "folder": {
+      "title": "Ghim thư mục làm việc",
+      "current": "Đang dùng: {{name}}",
+      "unpin": "Bỏ ghim thư mục",
+      "failed": "Không ghim được thư mục này.",
+      "off": "Máy chủ này chưa bật thư mục làm việc. Người quản trị đặt EVE_WORK_ROOTS để cho phép.",
+      "root": "Thư mục gốc",
+      "where": "Vị trí",
+      "empty": "Không có thư mục con nào.",
+      "here": "Dùng thư mục «{{name}}»",
+      "pickInside": "Mở một thư mục rồi bấm để dùng",
+      "chip": "Thư mục làm việc: {{name}}",
+      "gone": "Không còn thấy thư mục này trong các thư mục được phép."
+    },
+    "changes": {
+      "title": "Hoàn tác thay đổi của Eve",
+      "note": "Chỉ trả lại tệp do Eve sửa trong cuộc trò chuyện này. Tệp được sửa ở nơi khác được giữ nguyên.",
+      "failed": "Không thực hiện được.",
+      "empty": "Eve chưa sửa tệp nào trong cuộc trò chuyện này.",
+      "undo": "Hoàn tác",
+      "undone": "Đã hoàn tác",
+      "ok": "Đã trả lại «{{path}}».",
+      "kept": "«{{path}}» đã được sửa sau đó nên được giữ nguyên. Hoàn tác thay đổi mới hơn trước.",
+      "kind": { "create": "Tệp mới", "modify": "Đã sửa", "delete": "Đã xoá" }
+    },
     "plus": {
       "open": "Thêm vào tin nhắn",
       "menu": "Thêm vào tin nhắn",
@@ -325,10 +350,13 @@
       },
       "hint": {
         "suggest": "Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng)",
+        "folder": "Cho Eve đọc và ghi tệp văn bản trong một thư mục",
+        "undo": "Xem và trả lại các tệp Eve đã sửa trong cuộc trò chuyện này",
         "plan": "Chia việc dài thành các bước, hiện thành danh sách"
       },
       "state": { "on": "Bật", "off": "Tắt" },
       "noteNewOnly": "Chỉ gắn được ghi chú khi bắt đầu cuộc trò chuyện mới",
+      "undoOpenOnly": "Mở một cuộc trò chuyện trước",
       "pickTitle": "Chọn ghi chú trong bộ não",
       "pickSearch": "Tìm theo tên hoặc nội dung ghi chú",
       "pickNone": "Không có ghi chú nào khớp.",
