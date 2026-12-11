@@ -76,6 +76,13 @@ test('CSRF: signed-in state change without X-CSRF-Token is refused', async ({ pa
 test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
   let dialogs = 0;
   page.on('dialog', (d) => {
+    // Leaving a note whose words are still on their way to the server asks first (the page
+    // protects them). That question is not script output, and a dismissed one cancels the
+    // reload, which then waits for a page that never loads. Only script dialogs count.
+    if (d.type() === 'beforeunload') {
+      void d.accept();
+      return;
+    }
     dialogs += 1;
     void d.dismiss();
   });
@@ -101,6 +108,10 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Markdown content' }).fill(`# T\n\n${payload}`);
   await page.keyboard.press('Control+s');
   await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 8_000 });
+  // "Saved" can still be the label of the empty note: reload only once the server holds the words.
+  await expect
+    .poll(async () => (await page.request.get('/api/brain/notes/memory/xss.md')).text())
+    .toContain('onerror');
   // The address keeps the open note, so the reload shows it rendered.
   await page.reload();
   const article = page.getByRole('article', { name: 'Note: xss' });

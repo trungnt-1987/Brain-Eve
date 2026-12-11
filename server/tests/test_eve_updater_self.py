@@ -160,6 +160,21 @@ def test_an_unsigned_head_installs_nothing(self_host: dict[str, Any]) -> None:
     assert (h["lib"] / "eve_updater.py").read_text(encoding="utf-8") == OLD_SCRIPT
 
 
+def test_no_signing_keys_says_so_in_fixed_words_without_the_path(
+    self_host: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    h = self_host
+    secret_name = str(h["signers"])
+    h["signers"].write_text("# nothing pinned\n", encoding="utf-8")
+    with caplog.at_level("INFO", logger=eve_updater.logger.name):
+        assert _install(h) == 0
+    said = " ".join(r.getMessage() for r in caplog.records)
+    assert "the list of signing keys is missing or empty" in said
+    assert secret_name not in said
+    assert "nothing pinned" not in said
+    assert (h["lib"] / "eve_updater.py").read_text(encoding="utf-8") == OLD_SCRIPT
+
+
 def test_selftest_of_this_copy() -> None:
     assert eve_updater.selftest() == 0
     assert eve_updater.main(["selftest"]) == 0

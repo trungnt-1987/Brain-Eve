@@ -393,18 +393,20 @@ async def oauth_callback(
     """The platform sends the browser back here (no Eve session: the cookie is SameSite
     strict). The code is exchanged at once; the page then shows the result to the owner."""
     _limit(request, state, channel_id)
-    if channel_id not in OAUTH_CHANNELS:
+    # The name that goes into the redirect comes from the fixed list, never from the path itself.
+    channel = next((name for name in OAUTH_CHANNELS if name == channel_id), None)
+    if channel is None:
         raise NotFoundError("channel not found")
     # One address for every Brain: the Brain whose sign-in waits for this one-time state.
     waiting = [b for b in core.brains.all() if b.channels.oauth.waiting_for(state_param)]
     target = waiting[0] if waiting else state
     try:
-        await target.channels.oauth.callback(channel_id, state_param, code, error)
+        await target.channels.oauth.callback(channel, state_param, code, error)
         outcome = "done"
     except EveError:
         outcome = "expired"
     # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(f"/channels?oauth={channel_id}&result={outcome}", status_code=303)
+    response = RedirectResponse(f"/channels?oauth={channel}&result={outcome}", status_code=303)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response

@@ -11,7 +11,15 @@ import httpx
 import pytest
 
 from eve.mcp.types import ToolContext, ToolError
-from eve.tools.web import WebFetcher, WebSearch, html_to_text, ip_allowed, web_tools
+from eve.tools.web import (
+    WebFetcher,
+    WebSearch,
+    _duck_target,
+    _is_duckduckgo,
+    html_to_text,
+    ip_allowed,
+    web_tools,
+)
 
 PUBLIC = "93.184.215.14"
 
@@ -292,3 +300,48 @@ def test_transport_errors_become_tool_errors() -> None:
     }
     with pytest.raises(ToolError, match="ConnectError"):
         asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ToolContext()))
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("duckduckgo.com", True),
+        ("html.duckduckgo.com", True),
+        ("HTML.DuckDuckGo.com.", True),
+        ("evilduckduckgo.com", False),
+        ("duckduckgo.com.evil.example", False),
+        ("notduckduckgo.com", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_only_duckduckgo_itself_counts_as_duckduckgo(host: str | None, expected: bool) -> None:
+    assert _is_duckduckgo(host) is expected
+
+
+def test_a_look_alike_host_is_not_unwrapped_as_a_duckduckgo_link() -> None:
+    real = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    sub = "https://html.duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    fake = "https://evilduckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    assert _duck_target(real) == "https://example.org/a"
+    assert _duck_target(sub) == "https://example.org/a"
+    assert _duck_target(fake) == fake
+
+
+def test_a_result_on_a_look_alike_host_is_kept_and_a_duckduckgo_one_is_dropped() -> None:
+    page = (
+        '<a class="result__a" href="https://evilduckduckgo.com/page">Look-alike</a>'
+        '<a class="result__a" href="https://html.duckduckgo.com/y.js?x=1">Ad</a>'
+        '<a class="result__a" href="https://example.org/real">Real</a>'
+    )
+
+    def duck(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=page)
+
+    search = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(duck)
+    )
+    urls = [r["url"] for r in asyncio.run(search.search("q", 10))]
+    assert "https://example.org/real" in urls
+    assert "https://evilduckduckgo.com/page" in urls
+    assert not any("html.duckduckgo.com" in u for u in urls)

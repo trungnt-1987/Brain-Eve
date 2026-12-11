@@ -19,7 +19,8 @@ jobs:
   server:
     name: Server (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The same tree took 23 to 38 minutes on different runs (shared runner load), so 40 was too tight.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +46,7 @@ jobs:
       - name: Mypy
         run: mypy
       - name: Pytest
-        run: pytest
+        run: pytest --durations=15
 
   dependencies:
     name: Dependency audit and licenses
