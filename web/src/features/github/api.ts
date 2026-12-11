@@ -59,5 +59,5 @@ export function attachChatRepo(id: string, owner: string, name: string, ref: str
 }
 
 export function detachChatRepo(id: string, attach: number): Promise<void> {
-  return request<void>('DELETE', `${chatBase(id)}/${attach}`);
+  return request('DELETE', `${chatBase(id)}/${attach}`);
 }
