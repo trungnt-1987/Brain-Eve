@@ -667,3 +667,5 @@
 .cx-work-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-work-chip button { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .cx-work-chip button:hover, .cx-work-chip button:focus-visible { background: var(--surface); color: var(--ink); }
+.cx-switch-line { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 0.8125rem; color: var(--muted); cursor: pointer; }
+.cx-switch-line input { width: 16px; height: 16px; flex: none; }

@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import type { ContextNote, Conversation, ProviderInfo } from '../api';
 import { ChatMemories } from '../features/learning/ChatMemories';
 import type { ToolUse } from './groups';
+import { useGuideSource } from './useGuideSource';
 import type { ToolMode } from './socket';
 import { formatDateTime } from '../ui/datetime';
 
@@ -44,6 +45,7 @@ export function ContextPanel({
   busy,
 }: Props) {
   const { t } = useTranslation();
+  const [guideOn, setGuideOn] = useGuideSource();
   const attached = context.filter((c) => c.kind === 'note');
   const memories = context.filter((c) => c.kind === 'memory');
   const skills = context.filter((c) => c.kind === 'skill');
@@ -85,6 +87,10 @@ export function ContextPanel({
             <BookOpen aria-hidden="true" />
             {t('chat.side.guide')}
           </h3>
+          <label className="cx-switch-line">
+            <input type="checkbox" checked={guideOn} onChange={(e) => setGuideOn(e.target.checked)} />
+            <span>{t('chat.side.guideShow')}</span>
+          </label>
           <ul className="cx-notes">
             {guides.map((g) => (
               <li key={g.file} title={g.headings.join(' · ')}>
@@ -134,7 +140,7 @@ export function ContextPanel({
               <ul className="cx-tool-uses">
                 {tools.map((tool) => (
                   <li key={tool.name}>
-                    <code>{tool.name}</code>
+                    {tool.name === 'eve_help' ? <span>{t('chat.side.helpTool')}</span> : <code>{tool.name}</code>}
                     <span className="muted">
                       {t('chat.side.times', { count: tool.count })}
                       {tool.failed > 0 && ` · ${t('chat.side.failed', { count: tool.failed })}`}

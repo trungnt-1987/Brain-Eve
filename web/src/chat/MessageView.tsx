@@ -28,6 +28,7 @@ import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { type PlanItem, PlanCard } from './PlanCard';
 import { formatTime } from '../ui/datetime';
+import { useGuideSource } from './useGuideSource';
 
 export interface LiveTool {
   id: string;
@@ -174,8 +175,17 @@ function Pictures({
  */
 function RunningTools({ tools }: { tools: LiveTool[] }) {
   const { t } = useTranslation();
-  const running = tools.filter((tool) => tool.status === null).length;
+  const open = tools.filter((tool) => tool.status === null);
+  const running = open.length;
   if (running === 0) return null;
+  if (open.every((tool) => tool.name === 'eve_help')) {
+    return (
+      <p className="cx-used" role="status">
+        <Wrench aria-hidden="true" />
+        {t('chat.helpRunning')}
+      </p>
+    );
+  }
   return (
     <p className="cx-used" role="status">
       <Wrench aria-hidden="true" />
@@ -198,6 +208,7 @@ export function MessageView({
   pursue,
 }: Props) {
   const { t } = useTranslation();
+  const [guideOn] = useGuideSource();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [task, setTask] = useState<string | null>(null);
@@ -321,7 +332,7 @@ export function MessageView({
             label={t('chat.pictures.drawn')}
           />
         )}
-        {!mine && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
+        {!mine && guideOn && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
           <p className="cx-guide-source muted">
             {t('chat.guideSource', {
               titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
