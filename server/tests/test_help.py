@@ -89,7 +89,8 @@ def test_a_file_is_cut_into_its_question_blocks() -> None:
     assert [p.id for p in passages] == ["03-cai-dat#1", "03-cai-dat#2"]
     assert passages[0].heading == "Cài Eve như thế nào?"
     # The "## group" line of the next group is not part of an answer.
-    _, grouped = parse("01-a.md", "# T\n\n## A\n\n### Q1\nTừ khoá: a\nx\n\n## B\n\n### Q2\nTừ khoá: b\ny")
+    text = "# T\n\n## A\n\n### Q1\nTừ khoá: a\nx\n\n## B\n\n### Q2\nTừ khoá: b\ny"
+    _, grouped = parse("01-a.md", text)
     assert [p.text for p in grouped] == ["### Q1\nTừ khoá: a\nx", "### Q2\nTừ khoá: b\ny"]
 
 
