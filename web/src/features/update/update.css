@@ -104,7 +104,21 @@
 .upd-news-rel { display: grid; gap: 4px; }
 .upd-news-ver { font-weight: 600; }
 .upd-news .upd-items { gap: 2px; }
-.upd-buttons { gap: 8px; }
+/* "Kiểm tra lại" and "Cập nhật ngay": one row, the same size, lined up (owner 10/12/2026). The
+   columns take the width of the wider button; on a narrow phone they share the row. */
+.upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; }
+.upd-buttons > .btn-soft, .upd-buttons > .btn-primary {
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: 0.9rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.upd-buttons > .btn-primary { border-color: var(--accent); }
 
 .upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--muted); }
 .upd-pill { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
@@ -127,3 +141,35 @@
 .upd-pager svg { width: 16px; height: 16px; }
 .upd-history > summary svg { width: 18px; height: 18px; color: var(--muted); }
 .upd-history > summary { font-weight: 600; min-height: 44px; }
+
+/* "Bản đang chạy": version and commit side by side on the first row, the build date under them
+   (owner 10/12/2026); stacked on a phone. */
+.upd-facts.upd-facts-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.upd-facts.upd-facts-row > div:nth-child(2) { border-top: 0; border-left: 1px solid var(--line); }
+.upd-facts.upd-facts-row > div:nth-child(3) { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .upd-facts.upd-facts-row { grid-template-columns: minmax(0, 1fr); }
+  .upd-facts.upd-facts-row > div:nth-child(2) { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* "Lịch sử phiên bản" (owner 10/12/2026): one line per version; a click on the line opens what
+   that version changed. The list and each opened version scroll when they are long. */
+.upd-tl { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-gutter: stable; }
+.upd-tl-top { position: relative; }
+.upd-tl-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+}
+/* The whole line answers the click, not only the number. */
+.upd-tl-toggle::after { content: ''; position: absolute; inset: -4px -6px; border-radius: var(--r-sm); }
+.upd-tl-top:hover { color: var(--brand-strong); }
+.upd-tl-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.upd-tl-toggle svg { width: 16px; height: 16px; flex: none; transition: transform 0.15s ease; }
+.upd-tl-item.open .upd-tl-toggle svg { transform: rotate(90deg); }
+.upd-tl-item:not(.open) { padding-bottom: 14px; }
+.upd-tl-item:last-child { padding-bottom: 4px; }
+.upd-tl-detail {
+  max-height: 340px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2);
+}
+@media (prefers-reduced-motion: reduce) { .upd-tl-toggle svg { transition: none; } }

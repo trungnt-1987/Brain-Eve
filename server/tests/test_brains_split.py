@@ -173,6 +173,7 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "improvement_cases.contract_enc": 0,
         "improvement_trials.output_enc": 0,
         "improvement_experiments.failure": 0,
+        "work_changes.before": 0,
     }
     # The backup taken first is a verified format-1 archive.
     archives = list_backups(settings.resolved_backup_dir)
@@ -350,7 +351,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0034_improvement"
+    assert migrate.current(paths.db_url) == "0037_chatbot_guide"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -358,7 +359,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0034_improvement, expected one up to 0011_chat_list"
+        "eve.db is at revision 0037_chatbot_guide, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -480,7 +481,8 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0034_improvement" in captured.err
+        "the split of eve.db did not finish: eve.db is at revision 0037_chatbot_guide"
+        in captured.err
     )
     assert env.legacy_database_path.exists()
     assert not (env.data_dir / "core.db").exists()
@@ -505,6 +507,7 @@ _KNOWN = {
         "chatbot_agent_notes.text_enc",
     },
     "eve/improvement/cases.py": {"improvement_cases.input_enc", "improvement_cases.contract_enc"},
+    "eve/work/service.py": {"work_changes.before"},
     "eve/improvement/experiments.py": {
         "improvement_trials.output_enc",
         "improvement_experiments.failure",

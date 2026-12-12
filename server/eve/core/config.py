@@ -84,6 +84,31 @@ class Settings(BaseSettings):
             'Empty turns "Mở thư mục" off.'
         ),
     )
+    github_client_id: str = Field(
+        default="Iv23ctDE5sjhK6sclwkb",
+        description=(
+            "Public client id of Eve's GitHub App, for the sign-in with a short code (device "
+            "flow, v0.1.0). Not a secret. Empty hides the button; a fork with its own App sets "
+            "its own."
+        ),
+    )
+    github_app_slug: str = Field(
+        default="eve-brain-app",
+        description=(
+            "The App's name in github.com/apps/<slug>, for the link that picks the repositories "
+            "it may see. Empty hides the link."
+        ),
+    )
+    work_roots: Annotated[list[Path], NoDecode] = Field(
+        default_factory=lambda: [Path("/var/lib/eve/work")],
+        description=(
+            "Server folders whose subfolders a chat may be pinned to as its working folder "
+            '(v0.1.0, "+" menu). Eve reads and writes text files there on the owner\'s word. '
+            "The default is the folder the installer mounts into the container "
+            "(deploy/volumes/work); a folder that does not exist is ignored, and an empty "
+            "EVE_WORK_ROOTS turns the feature off."
+        ),
+    )
     master_key_file: Path | None = Field(
         default=None,
         description="Fernet master key file. Keep it outside data_dir backups.",
@@ -102,6 +127,15 @@ class Settings(BaseSettings):
     allowed_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"],
         description="Origins allowed to send state-changing requests.",
+    )
+    strict_hosts: bool = Field(
+        default=False,
+        description=(
+            "Off (default, outside prod): Eve also accepts a Host that is an IP address, a one-word"
+            " name or a .local name, and an Origin equal to that Host, on top of allowed_hosts and"
+            " allowed_origins. None of these can be set by a web page on another site, so DNS"
+            " rebinding and CSRF stay shut. True: only the two lists. Prod is always strict."
+        ),
     )
     trusted_proxy_header: str | None = Field(
         default=None,
@@ -299,7 +333,11 @@ class Settings(BaseSettings):
     plugins_dir: Path | None = Field(default=None, description="Defaults to <data_dir>/plugins.")
     plugin_timeout_seconds: float = Field(default=30.0, ge=1, le=300)
     plugin_memory_mb: int = Field(default=512, ge=64, le=8192)
-    web_search_provider: str = Field(default="none", pattern="^(none|brave|searxng)$")
+    web_search_provider: str = Field(
+        default="duckduckgo",
+        pattern="^(none|duckduckgo|brave|searxng)$",
+        description="duckduckgo needs no key (as in the reference project); none switches it off.",
+    )
     web_searxng_url: str | None = Field(
         default=None, description="Owner-run SearXNG, e.g. http://192.168.1.30:8888"
     )
@@ -335,7 +373,29 @@ class Settings(BaseSettings):
     channel_reply_timeout_seconds: float = Field(default=180.0, ge=10, le=900)
     channel_signature_tolerance_seconds: int = Field(default=600, ge=60, le=3600)
     zalo_personal_enabled: bool = Field(
-        default=False, description="Zalo personal channel (unofficial API). Off by default."
+        default=True,
+        description=(
+            "Zalo personal channel (unofficial API). On since v0.1.0, as in ma_nguon-mau: the "
+            "owner still ticks 'I understand the risk' each time it is switched on. false = off "
+            "for the whole server."
+        ),
+    )
+    tunnel_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder shared with the tunnel container only (Docker volume eve-tunnel, v0.1.0). Eve "
+            "writes config.json there when the owner turns Remote access on in Settings; the "
+            "container runs cloudflared and writes status.json back. Empty: no Remote access "
+            "section (use EVE_PUBLIC_URL and the cloudflared profile instead)."
+        ),
+    )
+    zalo_link_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder shared with the Zalo sidecar only (Docker volume eve-zalo-link). Eve writes "
+            "link.json there (secret and webhook path) when Zalo personal is switched on, so "
+            "nothing has to be set up by hand. Empty: the secret must be set with the CLI."
+        ),
     )
     zalo_personal_accept_risk: bool = Field(
         default=False,
@@ -377,7 +437,9 @@ class Settings(BaseSettings):
             raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
         return value
 
-    @field_validator("tools_file_roots", "web_fetch_ports", "brain_open_roots", mode="before")
+    @field_validator(
+        "tools_file_roots", "web_fetch_ports", "brain_open_roots", "work_roots", mode="before"
+    )
     @classmethod
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)
@@ -608,6 +670,11 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def auto_hosts(self) -> bool:
+        """Eve derives safe Host and Origin values itself (see ``strict_hosts``)."""
+        return not self.strict_hosts and self.env is not Environment.PROD
+
+    @property
     def secure_cookies(self) -> bool:
         """Whether cookies carry the Secure flag."""
         if self.cookie_secure is None:
@@ -635,6 +702,20 @@ class Settings(BaseSettings):
     def brain_keys_dir(self) -> Path:
         """One Fernet key per Brain, next to the master key and outside the data folder."""
         return self.resolved_master_key_file.parent / "brains"
+
+    @property
+    def resolved_push_subject(self) -> str | None:
+        """VAPID contact: EVE_PUSH_SUBJECT, else the public address (Safari needs one; since
+        v0.1.0 nothing to set, as push only works over HTTPS anyway)."""
+        return self.push_subject or self.public_url
+
+    @property
+    def resolved_mcp_oauth_redirect_url(self) -> str | None:
+        """OAuth callback of MCP servers: EVE_MCP_OAUTH_REDIRECT_URL, else made from
+        EVE_PUBLIC_URL (since v0.1.0: nothing more to set)."""
+        if self.mcp_oauth_redirect_url:
+            return self.mcp_oauth_redirect_url
+        return f"{self.public_url}/api/mcp/oauth/callback" if self.public_url else None
 
     @property
     def resolved_plugins_dir(self) -> Path:

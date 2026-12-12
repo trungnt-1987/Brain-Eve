@@ -19,6 +19,8 @@ After=docker.service network-online.target
 # Wants, not Requires: a restart of docker (an upgrade of docker-ce) must not kill a run. If
 # systemd stops the run anyway (shutdown, timeout), the script puts back what it changed.
 Wants=docker.service network-online.target
+# v0.1.0: then put the updater of the release now running in place (eve-updater-install.service).
+OnSuccess=eve-updater-install.service
 # Runs that fail at once again and again stop here (then: systemctl reset-failed
 # eve-updater-apply.service eve-updater-apply.path). Real runs are at least 5 min apart: the
 # script refuses a new one sooner ("too_soon").

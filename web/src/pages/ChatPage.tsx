@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Archive, Check, FileText, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Archive, Check, FileText, Folder, GitBranch, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -48,6 +48,10 @@ import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerPlus, isImageName } from '../chat/ComposerPlus';
 import { DrawDialog } from '../chat/DrawDialog';
+import { ChangesDialog, WorkFolderDialog } from '../chat/WorkDialogs';
+import { attachChatRepo, type ChatRepo, detachChatRepo, listChatRepos } from '../features/github/api';
+import { RepoDialog } from '../features/github/RepoDialog';
+import { createEmptyChat, getWorkFolder, pinWorkFolder, unpinWorkFolder, type WorkFolder } from '../chat/workApi';
 import { MicButton } from '../features/voice/MicButton';
 import { autoRead } from '../features/voice/speaker';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
@@ -56,11 +60,13 @@ import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
 import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
-import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
+import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
+import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
+import { useSuggest, useSuggestSwitch } from '../chat/useSuggest';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
 import {
   type ChatResonance,
@@ -79,6 +85,7 @@ import { useBrainsOptional } from '../brains/BrainsContext';
 import { setShownChat } from '../pwa/presence';
 import {
   type CommandName,
+  ARG_COMMANDS,
   filterSlash,
   SESSION_COMMANDS,
   SYSTEM_COMMANDS,
@@ -108,6 +115,10 @@ interface Pending {
   notice?: string | null;
   /** Pictures tools drew so far (5D). */
   images: ChatAttachment[];
+  /** The checklist of "Kế hoạch việc dài" so far (v0.1.0). */
+  plan?: PlanItem[];
+  /** Guide files used for this answer (v0.1.0). */
+  help?: { file: string; title: string; headings: string[] }[];
 }
 
 /** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
@@ -258,6 +269,18 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
   });
   const [pending, setPending] = useState<Pending | null>(null);
+  // "Gợi ý câu tiếp theo" (v0.1.0): grey guess of the next message, shown in the empty box.
+  const [suggestOn, setSuggestOn] = useSuggestSwitch();
+  const lastMessage = messages[messages.length - 1];
+  const [suggestion, clearSuggestion] = useSuggest({
+    conversationId: activeId,
+    lastAnswerId:
+      lastMessage && lastMessage.role === 'assistant' && lastMessage.status === 'complete' && lastMessage.id > 0
+        ? lastMessage.id
+        : null,
+    quiet: pending === null && draft.trim() === '',
+    enabled: suggestOn,
+  });
   // An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4).
   const [feel, setFeel] = useState<{ id: string; data: ChatResonance } | null>(null);
   /** A note attached from the Second Brain ("Hỏi Eve về ghi chú này", round 9 N7): it goes
@@ -270,6 +293,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const [files, setFiles] = useState<StagedFile[]>([]);
   /** The "Tạo ảnh" box of the "+" menu is open (5D). */
   const [drawing, setDrawing] = useState(false);
+  /** The working folder of the open chat (v0.1.0), and which of its two boxes is open. */
+  const [workFolder, setWorkFolder] = useState<WorkFolder | null>(null);
+  const [workBox, setWorkBox] = useState<'folder' | 'changes' | 'repo' | null>(null);
+  const [repos, setRepos] = useState<ChatRepo[]>([]);
+  const [repoBusy, setRepoBusy] = useState(false);
+  const [repoFailed, setRepoFailed] = useState(false);
   /** A file is dragged over the chat box. */
   const [dragOver, setDragOver] = useState(false);
   /** This tab's copies of picked pictures, freed when the page closes. */
@@ -344,6 +373,10 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const steerLeft = useRef<string[]>([]);
   const autoReadId = useRef<number | null>(null);
   const sendLater = useRef<((text: string) => void) | null>(null);
+  /** The goal being worked on ("/goal"): the page sends each next round, the server decides. */
+  const goalRef = useRef<{ text: string; round: number; conversationId: string | null; missing: string } | null>(null);
+  const [goalBar, setGoalBar] = useState<{ text: string; round: number } | null>(null);
+  const goalNext = useRef<(() => void) | null>(null);
   /** The last workflow run of this chat on screen, kept after it ends (right column). */
   const [run, setRun] = useState<WorkflowLive | null>(null);
 
@@ -470,6 +503,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     setQuery('');
     setRenaming(null);
     setPanel(null);
+    setWorkFolder(null);
+    setWorkBox(null);
     setHeldUnread(null);
     setEffort(null);
     setRun(null);
@@ -516,6 +551,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           break;
         case 'context':
           setPending((p) => (p ? { ...p, context: event.items } : p));
+          break;
+        case 'help':
+          setPending((p) => (p ? { ...p, help: event.items } : p));
           break;
         case 'reroute': {
           const line: Reroute = { from: event.from, to: event.to, model: event.model, reason: event.reason };
@@ -594,6 +632,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             p
               ? {
                   ...p,
+                  plan: event.plan ?? p.plan,
                   tools: [
                     ...p.tools,
                     { id: event.id ?? String(p.tools.length), name: event.name, status: null, preview: '' },
@@ -621,6 +660,24 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         case 'done':
           // "Tự đọc câu trả lời mới" (5E): read once the stored answer is back.
           if (event.status === 'complete') autoReadId.current = event.message_id;
+          if (goalRef.current) {
+            const g = goalRef.current;
+            const verdict = event.goal;
+            if (verdict?.next) {
+              goalRef.current = { ...g, round: verdict.round + 1, conversationId: event.conversation_id, missing: verdict.note };
+              setGoalBar({ text: g.text, round: verdict.round + 1 });
+              setTimeout(() => goalNext.current?.(), 0);
+            } else {
+              goalRef.current = null;
+              setGoalBar(null);
+              if (verdict) {
+                setNotice({
+                  command: 'goal',
+                  lines: [t(`chat.goal.stop.${verdict.reason ?? 'unclear'}`), verdict.note].filter(Boolean),
+                });
+              }
+            }
+          }
           setPending(null);
           setConfirming(null);
           setRun((r) => (r ? { ...r, finished: true } : r));
@@ -635,6 +692,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           }
           break;
         case 'error':
+          goalRef.current = null;
+          setGoalBar(null);
           setPending(null);
           setConfirming(null);
           if (steerLeft.current.length) {
@@ -795,6 +854,95 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
+
+  // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
+  // is already pinned when the first question goes out.
+  useEffect(() => {
+    if (!activeId) return;
+    let live = true;
+    getWorkFolder(activeId).then(
+      (answer) => live && setWorkFolder(answer.folder),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!activeId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRepos([]);
+      return;
+    }
+    let live = true;
+    listChatRepos(activeId)
+      .then((answer) => live && setRepos(answer.repos))
+      .catch(() => live && setRepos([]));
+    return () => {
+      live = false;
+    };
+  }, [activeId]);
+
+  async function pickRepo(owner: string, name: string, ref: string) {
+    setRepoBusy(true);
+    setRepoFailed(false);
+    try {
+      let id = activeId;
+      if (!id) {
+        const made = await createEmptyChat(provider, model, scopeProject?.id);
+        await openChat(made);
+        id = made.id;
+        void refreshChats();
+      }
+      const added = await attachChatRepo(id, owner, name, ref);
+      setRepos((rows) => [...rows, added]);
+      setWorkBox(null);
+    } catch {
+      setRepoFailed(true);
+    } finally {
+      setRepoBusy(false);
+    }
+  }
+
+  async function dropRepo(row: ChatRepo) {
+    if (!activeId) return;
+    try {
+      await detachChatRepo(activeId, row.id);
+      setRepos((rows) => rows.filter((r) => r.id !== row.id));
+    } catch {
+      setError(t('chat.repo.failed'));
+    }
+  }
+
+  async function pickWorkFolder(root: number, path: string) {
+    setWorkBox(null);
+    try {
+      let id = activeId;
+      if (!id) {
+        const made = await createEmptyChat(provider, model, scopeProject?.id);
+        await openChat(made);
+        id = made.id;
+        void refreshChats();
+      }
+      const pinned = await pinWorkFolder(id, root, path);
+      setWorkFolder(pinned.folder);
+      setError(null);
+    } catch {
+      setError(t('chat.folder.failed'));
+    }
+  }
+
+  async function dropWorkFolder() {
+    setWorkBox(null);
+    if (!activeId) return;
+    try {
+      await unpinWorkFolder(activeId);
+      setWorkFolder(null);
+    } catch {
+      setError(t('chat.folder.failed'));
+    }
+  }
   const agentChat = Boolean(persona?.startsWith('agent:') && activeId);
   const lastMessageId = messages.at(-1)?.id ?? 0;
   useEffect(() => {
@@ -873,7 +1021,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** Send a question; with ``replaceFrom`` it replaces that question and what came after.
    * ``pin`` sends it to that card and model instead of the one picked in the chat box. */
-  function sendText(raw: string, replaceFrom?: number, pin?: { provider: string; model: string }): boolean {
+  function sendText(
+    raw: string,
+    replaceFrom?: number,
+    pin?: { provider: string; model: string },
+    mode?: { plan?: boolean; goal?: { text: string; round: number } },
+  ): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
     // A question with files waits until every file is read (or removed).
@@ -916,6 +1069,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       effort: current?.effort && effort ? effort : undefined,
       note: !activeId && attached ? attached.path : undefined,
       attachments: ready.length ? ready.map((f) => f.id) : undefined,
+      plan: mode?.plan ? true : undefined,
+      goal: mode?.goal,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -960,6 +1115,23 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   useEffect(() => {
     sendLater.current = (text: string) => {
       sendText(text);
+    };
+    goalNext.current = () => {
+      const g = goalRef.current;
+      if (!g) return;
+      // The goal runs only while its chat is open; leaving it ends the goal.
+      if (g.conversationId && activeRef.current !== g.conversationId) {
+        goalRef.current = null;
+        setGoalBar(null);
+        return;
+      }
+      const sent = sendText(t('chat.goal.again', { n: g.round, max: 5, missing: g.missing }), undefined, undefined, {
+        goal: { text: g.text, round: g.round },
+      });
+      if (!sent) {
+        goalRef.current = null;
+        setGoalBar(null);
+      }
     };
   });
 
@@ -1056,6 +1228,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       return;
     }
     setNotice(null);
+    // A message of the owner's ends a goal that was running: the owner took the wheel.
+    goalRef.current = null;
+    setGoalBar(null);
     if (sendText(draft)) setDraft('');
   }
 
@@ -1076,8 +1251,31 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         return;
       case 'stop':
         socket.current?.cancel();
+        goalRef.current = null;
+        setGoalBar(null);
         setNotice(null);
         return;
+      case 'plan':
+        if (!rest) say([t('chat.goal.planUsage')]);
+        else if (!sendText(rest, undefined, undefined, { plan: true })) setDraft(`/plan ${rest}`);
+        return;
+      case 'goal': {
+        if (['clear', 'off', 'tat', 'tắt'].includes(rest.toLowerCase())) {
+          goalRef.current = null;
+          setGoalBar(null);
+          say([t('chat.goal.cleared')]);
+        } else if (!rest) say([t('chat.goal.usage', { max: 5 })]);
+        else {
+          goalRef.current = { text: rest, round: 1, conversationId: activeId, missing: '' };
+          setGoalBar({ text: rest, round: 1 });
+          if (!sendText(rest, undefined, undefined, { goal: { text: rest, round: 1 } })) {
+            goalRef.current = null;
+            setGoalBar(null);
+            setDraft(`/goal ${rest}`);
+          }
+        }
+        return;
+      }
       case 'help':
         say([
           ...[...SESSION_COMMANDS, ...SYSTEM_COMMANDS].map((c) => `/${c}: ${t(`chat.slash.cmd.${c}`)}`),
@@ -1221,6 +1419,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     const token = slashToken(draft, caret);
     if (!token) return;
     if (item.kind === 'session' || item.kind === 'system') {
+      if (ARG_COMMANDS.includes(item.slug)) {
+        const text = `/${item.slug} `;
+        pendingCaret.current = text.length;
+        setDraft(text);
+        setCaret(text.length);
+        return;
+      }
       setDraft('');
       setCaret(0);
       runCommand(item.slug as CommandName, '');
@@ -1238,6 +1443,11 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Tab' && !event.shiftKey && !draft && suggestion && !slashOpen) {
+      event.preventDefault();
+      takeSuggestion();
+      return;
+    }
     if (slashOpen && !event.nativeEvent.isComposing) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -1261,6 +1471,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       event.preventDefault();
       send();
     }
+  }
+
+  /** Tab (or the button): the grey guess becomes the draft; the owner still presses Send. */
+  function takeSuggestion() {
+    setDraft(suggestion);
+    clearSuggestion();
+    composer.current?.focus();
   }
 
   async function runSearch(event: FormEvent) {
@@ -1748,7 +1965,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 message={{
                   id: 0,
                   role: 'assistant',
-                  content: pending.text,
+                  content: pending.text.replace(/\s*EVE_GOAL:[\s\S]*$/, ''),
                   provider: pick.provider || null,
                   model: null,
                   input_tokens: 0,
@@ -1764,6 +1981,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   compacting: pending.compacting,
                   context: pending.context,
                   receipts: pending.receipts,
+                  plan: pending.plan,
+                  help: pending.help,
                   notice: pending.notice ?? null,
                 }}
                 locale={locale}
@@ -1790,6 +2009,22 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                     <li key={i}>{line}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {goalBar && (
+              <div className="cx-goal" role="status">
+                <span title={goalBar.text}>{t('chat.goal.bar', { n: goalBar.round, max: 5, text: goalBar.text })}</span>
+                <button
+                  type="button"
+                  className="cx-ghost"
+                  onClick={() => {
+                    socket.current?.cancel();
+                    goalRef.current = null;
+                    setGoalBar(null);
+                  }}
+                >
+                  {t('chat.goal.off')}
+                </button>
               </div>
             )}
             {confirming && (
@@ -1831,6 +2066,26 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             <div ref={bottom} />
           </div>
 
+          {workBox === 'folder' && (
+            <WorkFolderDialog
+              current={workFolder}
+              onClose={() => setWorkBox(null)}
+              onPick={(root, path) => void pickWorkFolder(root, path)}
+              onUnpin={() => void dropWorkFolder()}
+            />
+          )}
+          {workBox === 'repo' && (
+            <RepoDialog
+              busy={repoBusy}
+              failed={repoFailed}
+              onClose={() => setWorkBox(null)}
+              onPick={(repo, ref) => {
+                const [owner = '', name = ''] = repo.full_name.split('/');
+                void pickRepo(owner, name, ref || '');
+              }}
+            />
+          )}
+          {workBox === 'changes' && activeId && <ChangesDialog chatId={activeId} onClose={() => setWorkBox(null)} />}
           {drawing && (
             <DrawDialog
               conversationId={activeId}
@@ -1876,6 +2131,24 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
               if (!busy && dropped.length) attachFiles(dropped);
             }}
           >
+            {workFolder && (
+              <p className={workFolder.exists ? 'cx-work-chip' : 'cx-work-chip gone'} title={workFolder.exists ? undefined : t('chat.folder.gone')}>
+                <Folder aria-hidden="true" />
+                <span>{t('chat.folder.chip', { name: workFolder.name })}</span>
+                <button type="button" onClick={() => void dropWorkFolder()} aria-label={t('chat.folder.unpin')} title={t('chat.folder.unpin')}>
+                  <X aria-hidden="true" />
+                </button>
+              </p>
+            )}
+            {repos.map((row) => (
+              <p key={row.id} className="cx-work-chip">
+                <GitBranch aria-hidden="true" />
+                <span>{t('chat.repo.chip', { name: row.repo, ref: row.ref })}</span>
+                <button type="button" onClick={() => void dropRepo(row)} aria-label={t('chat.repo.remove')} title={t('chat.repo.remove')}>
+                  <X aria-hidden="true" />
+                </button>
+              </p>
+            ))}
             {attached && !activeId && (
               <p className="cx-attached">
                 <FileText aria-hidden="true" />
@@ -1941,6 +2214,11 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 }}
                 onAttachFiles={attachFiles}
                 onDraw={persona ? undefined : () => setDrawing(true)}
+                suggestOn={suggestOn}
+                onSuggest={setSuggestOn}
+                onFolder={persona ? undefined : () => setWorkBox('folder')}
+                onChanges={persona ? undefined : () => setWorkBox('changes')}
+                onRepo={persona ? undefined : () => setWorkBox('repo')}
               />
               <label className="visually-hidden" htmlFor="chat-input">
                 {t('chat.input')}
@@ -1951,7 +2229,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 rows={1}
                 value={draft}
                 maxLength={32000}
-                placeholder={t('chat.input')}
+                placeholder={suggestion && !draft ? suggestion : t('chat.input')}
                 onChange={(e) => {
                   setDraft(e.target.value);
                   setCaret(e.target.selectionStart ?? e.target.value.length);
@@ -1969,6 +2247,17 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
               />
+              {suggestion && !draft && (
+                <button
+                  type="button"
+                  className="cx-suggest-use"
+                  onClick={takeSuggestion}
+                  aria-label={t('chat.suggest.use', { text: suggestion })}
+                  title={t('chat.suggest.use', { text: suggestion })}
+                >
+                  Tab
+                </button>
+              )}
               <MicButton
                 disabled={connection !== 'open'}
                 onText={(heard) => {
@@ -2050,6 +2339,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           <ContextPanel
             chat={chat}
             context={context}
+            guides={pending ? (pending.help ?? []) : latestHelp(messages)}
             tools={tools}
             toolMode={toolMode}
             onToolMode={setToolMode}

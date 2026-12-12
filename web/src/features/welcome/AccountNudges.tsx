@@ -2,14 +2,14 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // After the first sign-in (v0.0.3 Đợt 5, 5B, like ma_nguon-mau's welcome steps): a welcome
 // box for the display name, the main Model and the time zone, all skippable. Later, two quiet
-// bands: a password made by the installer should be changed, and two-factor sign-in is off.
+// band: a password made by the installer should be changed. Nothing nags about two-factor\n// sign-in: it is the owner's choice, offered only in Cài đặt > Tài khoản và bảo mật.
 import { Sparkles, X } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { finishWelcome, remindTwoFactorLater, saveDisplay, type SessionInfo } from '../../api';
+import { finishWelcome, saveDisplay, type SessionInfo } from '../../api';
 import { useDialogKeys } from '../learning/dialog';
 import { getModelsPage, type ModelsCard, setOrder } from '../models/api';
 import { saveProfile } from '../settings/settingsApi';
@@ -43,27 +43,6 @@ export function AccountNudges({ session, onSessionChange }: Props) {
             onClick={() => {
               sessionStorage.setItem(PASSWORD_LATER_KEY, '1');
               setPasswordLater(true);
-            }}
-          >
-            {t('welcome.later')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-  if (session.two_factor_reminder) {
-    return (
-      <div className="nudge-band" role="status">
-        <p>{t('welcome.twoFactor')}</p>
-        <div className="nudge-actions">
-          <Link to="/settings/account" className="btn-soft">
-            {t('welcome.turnOn')}
-          </Link>
-          <button
-            type="button"
-            className="btn-link"
-            onClick={() => {
-              remindTwoFactorLater().then(onSessionChange, () => undefined);
             }}
           >
             {t('welcome.later')}

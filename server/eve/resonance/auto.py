@@ -149,6 +149,8 @@ class AutoService:
         self.tools: BackgroundTools | None = None
         self.persona: PersonaService | None = None
         self.owner_id: Callable[[], int | None] = lambda: None
+        #: (agent, scope, ref, emoji, answer text, untrusted): the owner's emoji as a lesson (B6).
+        self.on_owner_emoji: Callable[[str, str, str, str | None, str, bool], None] | None = None
         self.zone: Callable[[], tzinfo] | None = None
         self.paused: Callable[[], bool] = lambda: False
         self.enabled: Callable[[], bool] = lambda: True
@@ -320,6 +322,7 @@ class AutoService:
                 row.speak = speak
             row.updated_at = self._clock()
             agent = agent_of(conv.persona)
+            answer, risky = msg.content or "", bool(conv.untrusted)
             ref = f"msg:{message_id}"
             if agent is not None:
                 session.execute(
@@ -343,7 +346,10 @@ class AutoService:
                     proactive.settled = True
             if row.emoji is None and row.speak is None:
                 session.delete(row)
-            return {"message_id": message_id, "emoji": emoji, "speak": row.speak}
+            out = {"message_id": message_id, "emoji": emoji, "speak": row.speak}
+        if agent is not None and self.on_owner_emoji is not None:
+            self.on_owner_emoji(agent, f"dm:{agent}", f"msg:{message_id}", emoji, answer, risky)
+        return out
 
     def reactions(self, conversation_id: str) -> dict[int, dict[str, Any]]:
         with self._db.session() as session:

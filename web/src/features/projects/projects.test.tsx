@@ -40,6 +40,19 @@ const PROJECT = {
   updated_at: '2026-11-25T02:00:00Z',
 };
 
+const DOC = {
+  id: 'd'.repeat(32),
+  kind: 'file',
+  name: 'Bảng giá.docx',
+  note_path: null,
+  file_type: 'docx',
+  size_bytes: 1200,
+  summary: 'Bảng giá',
+  chars: 100,
+  status: 'ready',
+  created_at: '2026-12-11T01:00:00Z',
+};
+
 const META = {
   icons: ['folder', 'network', 'server'],
   colors: ['blue', 'teal'],
@@ -236,6 +249,25 @@ describe('ProjectPage', () => {
     expect(body(put.i)).toEqual({ body: 'Trả lời ngắn, dùng bảng.', content_hash: '1'.repeat(64) });
   });
 
+  it('adds a Google Docs link and says how to share a private one', async () => {
+    const user = userEvent.setup();
+    const link = 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit';
+    await openProject(`/projects/${PID}?tab=documents`);
+    fetchApi.queue(
+      `POST /api/projects/${PID}/documents/google`,
+      jsonResponse(422, { error: { code: 'invalid_document', message: 'x', details: { reason: 'google_private' } } }),
+    );
+    const box = await screen.findByLabelText('Thêm tài liệu Google Docs hoặc Google Sheets');
+    await user.type(box, link);
+    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
+    expect(await screen.findByText(/Bất kỳ ai có đường liên kết/, { selector: '[role=alert]' })).toBeInTheDocument();
+    expect(body(firstCall('POST', `/api/projects/${PID}/documents/google`).i)).toEqual({ url: link });
+    fetchApi.queue(`POST /api/projects/${PID}/documents/google`, jsonResponse(201, DOC));
+    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
+    await waitFor(() => expect(callsTo('POST', `/api/projects/${PID}/documents/google`)).toHaveLength(2));
+    await waitFor(() => expect(box).toHaveValue(''));
+  });
+
   it('uploads a file as the raw body and shows a refusal reason', async () => {
     const user = userEvent.setup();
     await openProject(`/projects/${PID}?tab=documents`);
@@ -280,13 +312,13 @@ describe('ProjectPage', () => {
     await waitFor(() => expect(callsTo('DELETE', `/api/projects/${PID}/memories/m2`)).toHaveLength(1));
   });
 
-  it('keeps Drive off for now and needs a TOTP code to delete', async () => {
+  it('has no Drive source or access levels and needs a TOTP code to delete', async () => {
     const user = userEvent.setup();
     await openProject(`/projects/${PID}?tab=settings`);
-    expect(await screen.findByRole('radio', { name: /Google Drive/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /OneDrive/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: 'Máy chủ Eve' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /Toàn quyền/ })).toBeDisabled();
+    expect(await screen.findByRole('checkbox', { name: 'Chỉ dùng ghi nhớ của dự án' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Google Drive/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /OneDrive/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Toàn quyền/ })).toBeNull();
 
     fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, memory_only: true }));
     await user.click(screen.getByRole('checkbox', { name: 'Chỉ dùng ghi nhớ của dự án' }));

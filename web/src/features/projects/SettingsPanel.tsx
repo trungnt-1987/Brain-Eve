@@ -17,16 +17,12 @@ import {
   type Project,
   type ProjectPatch,
   type ProjectsMeta,
-  type SourceAccess,
-  type SourceKind,
   type ToolModeSetting,
   trashProject,
 } from './api';
 import { PROJECT_ICONS, projectError } from './common';
 
 const TOOL_MODES: ToolModeSetting[] = ['off', 'readonly', 'safe', 'full'];
-const SOURCES: SourceKind[] = ['server', 'gdrive', 'onedrive'];
-const ACCESS: SourceAccess[] = ['read', 'readwrite', 'full'];
 
 export function SettingsPanel({
   project,
@@ -52,7 +48,6 @@ export function SettingsPanel({
   const [trashError, setTrashError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const driveAvailable = meta?.drive_available ?? false;
   const card = project.provider ? providers.find((e) => e.id === project.provider) : undefined;
 
   useEffect(() => {
@@ -238,44 +233,6 @@ export function SettingsPanel({
         </label>
         <p className="muted small">{t('projects.settings.memoryOnlyHelp')}</p>
       </div>
-
-      <fieldset className="proj-group">
-        <legend>{t('projects.settings.source')}</legend>
-        {SOURCES.map((kind) => (
-          <label key={kind} className={kind !== 'server' && !driveAvailable ? 'is-disabled' : undefined}>
-            <input
-              type="radio"
-              name="proj-source"
-              value={kind}
-              checked={project.source_kind === kind}
-              disabled={kind !== 'server' && !driveAvailable}
-              onChange={() => void apply({ source_kind: kind })}
-            />
-            {t(`projects.settings.sources.${kind}`)}
-            {kind !== 'server' && !driveAvailable && <span className="tag">{t('projects.settings.soon')}</span>}
-          </label>
-        ))}
-        {!driveAvailable && <p className="muted small">{t('projects.settings.driveLater')}</p>}
-      </fieldset>
-
-      <fieldset className="proj-group">
-        <legend>{t('projects.settings.access')}</legend>
-        {ACCESS.map((level) => (
-          <label key={level} className={project.source_kind === 'server' ? 'is-disabled' : undefined}>
-            <input
-              type="radio"
-              name="proj-access"
-              value={level}
-              checked={project.source_access === level}
-              disabled={project.source_kind === 'server' || !driveAvailable}
-              onChange={() => void apply({ source_access: level })}
-            />
-            {t(`projects.settings.accessLevels.${level}`)}
-          </label>
-        ))}
-        <p className="muted small">{t('projects.settings.accessOnlyDrive')}</p>
-        <p className="warn-text small">{t('projects.settings.accessFullWarning')}</p>
-      </fieldset>
 
       {status && <p className="ok-text">{status}</p>}
       {error && (

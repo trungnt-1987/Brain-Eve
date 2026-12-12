@@ -26,7 +26,9 @@ import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
+import { type PlanItem, PlanCard } from './PlanCard';
 import { formatTime } from '../ui/datetime';
+import { useGuideSource } from './useGuideSource';
 
 export interface LiveTool {
   id: string;
@@ -45,6 +47,10 @@ interface Props {
     compacting: boolean;
     context: ContextNote[];
     receipts?: ChatReceipt[];
+    /** Guide files used so far (v0.1.0). */
+    help?: { file: string; title: string; headings: string[] }[];
+    /** The checklist so far (eve_plan, v0.1.0). */
+    plan?: PlanItem[];
     /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
     notice?: string | null;
   };
@@ -169,8 +175,17 @@ function Pictures({
  */
 function RunningTools({ tools }: { tools: LiveTool[] }) {
   const { t } = useTranslation();
-  const running = tools.filter((tool) => tool.status === null).length;
+  const open = tools.filter((tool) => tool.status === null);
+  const running = open.length;
   if (running === 0) return null;
+  if (open.every((tool) => tool.name === 'eve_help')) {
+    return (
+      <p className="cx-used" role="status">
+        <Wrench aria-hidden="true" />
+        {t('chat.helpRunning')}
+      </p>
+    );
+  }
   return (
     <p className="cx-used" role="status">
       <Wrench aria-hidden="true" />
@@ -193,6 +208,7 @@ export function MessageView({
   pursue,
 }: Props) {
   const { t } = useTranslation();
+  const [guideOn] = useGuideSource();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [task, setTask] = useState<string | null>(null);
@@ -235,6 +251,16 @@ export function MessageView({
             {time}
           </time>
           {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
+          {mine && message.meta?.chat_plan && <span className="muted"> · {t('chat.goal.planTag')}</span>}
+          {mine && message.meta?.chat_goal && (
+            <span className="muted">
+              {' · '}
+              {t(message.meta.chat_goal.auto ? 'chat.goal.autoTag' : 'chat.goal.tag', {
+                n: message.meta.chat_goal.round,
+                max: 5,
+              })}
+            </span>
+          )}
         </header>
         <MessageReroute message={message} labels={labels} />
         {live && <RunningTools tools={live.tools} />}
@@ -316,6 +342,14 @@ export function MessageView({
             label={t('chat.pictures.drawn')}
           />
         )}
+        {!mine && guideOn && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
+          <p className="cx-guide-source muted">
+            {t('chat.guideSource', {
+              titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
+            })}
+          </p>
+        )}
+        {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
         {!mine && (
           <Receipts
             items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}

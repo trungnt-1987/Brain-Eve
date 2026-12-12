@@ -10,6 +10,34 @@ Cloudflare cấp chứng chỉ TLS cho tên miền.
 Telegram/Zalo/Meta ──HTTPS──> Cloudflare ──(kết nối ra từ VM)──> cloudflared ──> eve-web (nginx) ──> eve-server
 ```
 
+## Từ v0.1.0: bật ngay trên giao diện (khuyến nghị)
+
+Không cần sửa tệp nào trên máy chủ, giống bản mẫu:
+
+1. **Cài đặt > Hệ thống > Truy cập từ xa** (chỉ chủ sở hữu).
+2. Chọn cách kết nối:
+   - **Nhanh (không cần tài khoản)**: Cloudflare cấp địa chỉ ngẫu nhiên `https://<chữ>.trycloudflare.com`.
+     Địa chỉ đổi mỗi khi tunnel khởi động lại; Telegram và Zalo Bot tự đăng ký webhook lại. Các
+     kênh dán địa chỉ tay (Messenger, Zalo OA, WhatsApp) nên dùng cách dưới.
+   - **Tên miền riêng (token Cloudflare)**: tạo tunnel ở Cloudflare Zero Trust > Networks >
+     Tunnels, thêm **Public hostname** trỏ tới `http://eve-web:8080`, dán token (hoặc cả dòng lệnh
+     cài đặt Cloudflare hiện ra). Eve tự đọc tên miền; chỉ nhập tay khi Eve không đọc được.
+3. Bấm **Bật truy cập từ xa**, nhập mật khẩu hoặc mã PIN. Vài giây sau trang hiện địa chỉ.
+
+Eve tự chấp nhận địa chỉ đó (Host, Origin), dùng nó cho webhook các kênh, nút đăng nhập Zalo OA
+và Messenger, máy chủ MCP có OAuth. Không cần đặt `EVE_PUBLIC_URL`, `EVE_ALLOWED_HOSTS`,
+`EVE_ALLOWED_ORIGINS`. Tắt bằng nút **Tắt truy cập từ xa**.
+
+Cách làm: container `tunnel` (có sẵn trong bộ Docker, nằm chờ, không kết nối khi chưa bật) chạy
+`cloudflared` theo tệp `config.json` Eve ghi trong volume `eve-tunnel`, rồi ghi `status.json`
+(trạng thái, địa chỉ) cho Eve đọc. Token được mã hoá trong kho bí mật của Eve; chỉ nằm trong
+`config.json` (quyền 640) khi đang bật và được truyền cho cloudflared qua biến môi trường, không
+qua dòng lệnh. Mọi người truy cập vẫn phải đăng nhập tài khoản Eve.
+
+Nếu `EVE_PUBLIC_URL` đã được đặt (cách cũ bên dưới), Eve dùng địa chỉ đó và màn hình báo vậy.
+
+## Cách cũ: tự cấu hình (vẫn dùng được)
+
 ## 0. Điều kiện tiên quyết (việc của anh: EVE-071)
 
 | Hạng mục | Kiểm tra | Kết quả mong đợi |

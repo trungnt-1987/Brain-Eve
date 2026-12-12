@@ -112,7 +112,8 @@ describe('BackupPage', () => {
     expect(screen.getByText(/Bật Lịch sao lưu tự động bên dưới, hoặc bấm Sao lưu ngay/)).toBeInTheDocument();
     expect(screen.queryByText(/eve-backup.timer/)).toBeNull();
     expect(screen.queryByText(/systemctl/)).toBeNull();
-    expect(screen.getByText(/để Eve tự sao lưu mỗi ngày/)).toBeInTheDocument();
+    // No warning for backups by hand: turning on the schedule is the owner's choice.
+    expect(screen.queryByText(/Chưa có bản sao lưu mới trong 26 giờ qua/)).toBeNull();
   });
 
   it('starts a backup, follows it in the background and says when it is done', async () => {

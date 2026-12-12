@@ -113,7 +113,6 @@
 .cl-signin-text { display: grid; gap: 4px; min-width: 0; }
 .cl-signin-text a { overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 4px; }
 .cl-signin-text a svg { width: 13px; height: 13px; }
-.cl-usercode { font-family: var(--f-mono); font-size: 1.3rem; font-weight: 700; letter-spacing: 0.08em; user-select: all; }
 .cl-archives { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.88rem; }
 .cl-archives li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .cl-archives li:last-child { border-bottom: 0; }
@@ -122,3 +121,7 @@
 .cl-banner > form { flex-basis: 100%; }
 .bk-cell-action .bk-small svg { width: 14px; height: 14px; }
 .cl-mid { align-items: center; }
+.cl-app { display: grid; gap: 6px; }
+.cl-guide { font-size: 0.85rem; border: 1px solid var(--border, #d0d7de); border-radius: 6px; padding: 8px 12px; }
+.cl-guide summary { cursor: pointer; font-weight: 600; }
+.cl-guide ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; }

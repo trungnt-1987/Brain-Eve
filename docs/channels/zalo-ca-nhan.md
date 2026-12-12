@@ -102,11 +102,13 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
   chấp nhận gửi lại.
 - Eve không giữ cookie Zalo. Sidecar lưu dữ liệu đăng nhập đã mã hoá AES-256-GCM.
 
-## Biện pháp kiểm soát (N5)
+## Biện pháp kiểm soát (N5, đổi ngày 10/12/2026)
 
 | Biện pháp | Cách làm | Vì sao |
 |---|---|---|
-| Mặc định tắt | Cần `EVE_ZALO_PERSONAL_ENABLED=true` và chạy profile `zalo-personal`; mỗi lần bật kênh phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI). `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3, 26/11/2026) | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
+| Chủ tự bật, mỗi lần đều xác nhận | Kênh tắt cho tới khi chủ bật. Mỗi lần bật kênh hoặc thêm tài khoản phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI); `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3). Từ v0.1.0 không còn cờ `EVE_ZALO_PERSONAL_ENABLED=true` và bước cài sidecar (chủ quyết định 10/12/2026, giống bản mẫu); `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn kênh cho cả máy chủ | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
+| Sidecar nằm chờ | Container `zalo-personal` luôn chạy nhưng chỉ trả lời kiểm tra sức khoẻ và không kết nối Zalo cho tới khi Eve ghi `link.json` (lúc chủ bật kênh hoặc thêm tài khoản) | Máy không dùng Zalo thì không có kết nối nào tới Zalo |
+| Bí mật do Eve tạo | Eve tạo bí mật dùng chung (64 ký tự hex), lưu mã hoá trong kho bí mật của Brain và ghi vào volume `eve-zalo-link`, chỉ eve-server (ghi) và sidecar (đọc, quyền nhóm 10001, tệp 640) gắn vào | Không ai phải chép tay bí mật; không lộ qua dòng lệnh hay `.env` |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
 | Chỉ chủ | Ghép bằng `/pair <mã>` như các kênh khác | Người lạ nhắn không được trả lời |
 | Kênh chat chỉ nhận tin 1:1 | Kênh chat với Eve chỉ nhận tin 1:1 của người khác (tin của chính tài khoản, cảm xúc, nhóm không vào kênh). Công cụ đọc mọi loại tin (từ v0.0.3 3D). Lịch sử cho công cụ lưu mã hoá 30 ngày rồi tự xoá; media tải về tự xoá sau 30 ngày | Giảm hoạt động bất thường; dữ liệu của người khác có hạn xoá rõ ràng |
@@ -115,90 +117,46 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
 
-## Cách nhanh: một lệnh (M12, 02/12/2026)
+## Bật Zalo cá nhân (từ v0.1.0: không cần cài gì)
 
-Trong thư mục `deploy`, chạy:
+Giống bản mẫu: container `zalo-personal` có sẵn khi cài hoặc cập nhật Eve, không phải chạy script
+hay sửa `.env`.
 
-```bash
-bash zalo-personal-setup.sh            # Brain mặc định; Brain khác: --brain <ID>
-```
+**Bước 1. Bật kênh:** Kết nối > Kênh nhắn tin > Zalo cá nhân > bật, đánh dấu "Tôi hiểu rủi ro".
+Eve tự tạo bí mật dùng chung và nối với sidecar (vài giây). (Chỉ cần cho việc chat với Eve qua
+Zalo; công cụ Zalo dùng được cả khi kênh tắt, sau khi đã thêm tài khoản ở bước 2.)
 
-Lệnh làm thay bước 1 đến 4 bên dưới: sao lưu `.env` rồi bật cờ, tạo bí mật dùng chung và lưu
-vào Eve (qua đường ống, không hiện trên dòng lệnh), ghi `zalo-personal.env` (chmod 600), tạo thư
-mục dữ liệu, build và chạy container. Chạy lại không đổi bí mật đã có. Sau đó làm bước 4b, 5 và 6.
+**Bước 2. Thêm tài khoản bằng mã QR:** thẻ **Zalo cá nhân** > **Thêm tài khoản**. Trong hộp thoại:
+đọc cảnh báo, đặt tên gợi nhớ nếu muốn, bấm **Tôi hiểu rủi ro, hiện mã QR**. Trên điện thoại: mở
+Zalo **tài khoản phụ** > biểu tượng QR góc trên > quét mã > xác nhận. Hộp thoại báo "Đã kết nối"
+rồi tự đóng.
 
-**Bước 4b. Bật kênh trên giao diện:** Kết nối > Kênh nhắn tin > Zalo cá nhân > bật, đánh dấu
-"Tôi hiểu rủi ro". (Chỉ cần cho việc chat với Eve qua Zalo; công cụ Zalo dùng được cả khi kênh tắt.)
+**Bước 3. Ghép tài khoản chủ:** bấm **Lấy mã ghép**, rồi từ Zalo **tài khoản chính** nhắn
+`/pair <mã>` tới tài khoản có nhãn **Chat với Eve**. Eve trả lời "Đã ghép tài khoản này với Eve".
 
-**Hoàn tác:** đặt `EVE_ZALO_PERSONAL_ENABLED=false` trong `.env`, rồi
-`docker compose --profile zalo-personal stop zalo-personal && docker compose up -d eve-server`.
+Kiểm tra trên máy chủ (thư mục `deploy`): `docker compose ps` thấy `zalo-personal` đang chạy
+(`healthy`); trước khi bật, log của nó có `waiting for Eve to switch Zalo on`, sau khi bật có
+`"msg":"listening"`.
 
-## Các bước bật bằng tay (trên VM, thư mục `deploy`)
+### Máy đã cài Zalo bằng `zalo-personal-setup.sh` (v0.0.3 trở về trước)
 
-**Bước 1. Tạo bí mật dùng chung**
-
-```bash
-openssl rand -hex 32
-```
-
-Chép chuỗi kết quả. Lưu vào Eve bằng lệnh (gõ ẩn; giao diện không hiện ô này từ M12a):
-
-```bash
-docker compose exec eve-server eve secret set channel.zalo_personal.sidecar_secret
-```
-
-**Bước 2. Bật cờ trong `.env`** (sao lưu trước: `cp .env .env.bak-$(date +%F)`)
-
-```
-EVE_ZALO_PERSONAL_ENABLED=true
-```
-
-Rồi `docker compose up -d eve-server` và kiểm tra `docker compose exec eve-server eve channel list`:
-dòng `zalo_personal` phải là `off` (không còn `off (config)`).
-
-**Bước 3. Cấu hình sidecar**
-
-```bash
-docker compose exec eve-server eve channel url zalo_personal   # chép đường dẫn /webhooks/ch/zalo_personal/...
-cp zalo-personal.env.example zalo-personal.env
-nano zalo-personal.env        # EVE_SIDECAR_SECRET = chuỗi bước 1; EVE_WEBHOOK_PATH = đường dẫn vừa chép
-chmod 600 zalo-personal.env
-mkdir -p volumes/zalo-personal && sudo chown 1000:1000 volumes/zalo-personal && sudo chmod 700 volumes/zalo-personal
-```
-
-**Bước 4. Khởi động**
-
-```bash
-docker compose --profile zalo-personal up -d --build zalo-personal
-docker compose exec eve-server eve channel enable zalo_personal --accept-risk
-docker compose logs --tail=20 zalo-personal
-```
-
-Mong đợi: log có `"msg":"listening"`; lệnh enable in dòng `WARNING: unofficial Zalo API...`.
-
-**Bước 5. Thêm tài khoản bằng mã QR (giao diện web)**
-
-Mở Eve > **Kênh nhắn tin** > thẻ **Zalo cá nhân** > **Thêm tài
-khoản**. Trong hộp thoại: đọc cảnh báo, đặt tên gợi nhớ nếu muốn, bấm **Tôi hiểu rủi ro, hiện mã
-QR**. Trên điện thoại: mở Zalo **tài khoản phụ** > biểu tượng QR góc trên > quét mã > xác nhận.
-Hộp thoại báo "Đã kết nối" rồi tự đóng.
-
-**Bước 6. Ghép tài khoản chủ**
-
-Bấm **Lấy mã ghép**, rồi từ Zalo **tài khoản chính** nhắn `/pair <mã>` tới tài khoản có nhãn
-**Chat với Eve**. Eve trả lời "Đã ghép tài khoản này với Eve".
+Không phải làm gì: `zalo-personal.env` (bí mật, đường dẫn) vẫn được dùng trước, và lần chạy đầu sau
+khi cập nhật container tự chép đăng nhập cũ từ `volumes/zalo-personal` sang volume `eve-zalo-data`
+(chỉ khi volume còn trống; thư mục cũ giữ nguyên, gắn chỉ đọc). Không phải quét QR lại. Muốn dùng
+thẳng thư mục cũ thay cho volume: `EVE_ZALO_DATA_PATH=./volumes/zalo-personal` (tuỳ chọn). Script cũ
+giờ chỉ in hướng dẫn.
 
 ## Vận hành
 
 | Việc | Cách làm |
 |---|---|
-| Tạm dừng | `eve channel disable zalo_personal` hoặc `docker compose --profile zalo-personal stop zalo-personal` |
+| Tạm dừng | Tắt kênh trên giao diện, hoặc `eve channel disable zalo_personal` |
 | Đổi tên gợi nhớ | Nút **Đổi tên** trên dòng tài khoản |
 | Đổi tài khoản chat với Eve | Nút **Dùng để chat với Eve** trên tài khoản đã đăng nhập |
 | Đăng nhập lại (phiên hết hạn) | Nút **Đăng nhập** trên dòng tài khoản |
 | Xoá tài khoản, xoá đăng nhập | Nút **Xoá** trên dòng tài khoản (hỏi lại trước khi xoá). `eve channel logout zalo_personal` xoá đăng nhập của tài khoản chat |
-| Đổi bí mật | Làm lại bước 1 và 3, rồi `docker compose --profile zalo-personal up -d zalo-personal`. Dữ liệu đăng nhập cũ không giải mã được nữa: đăng nhập QR lại |
-| Tắt hẳn | Đặt 2 cờ về `false`, dừng container, xoá `volumes/zalo-personal` |
+| Đổi đường dẫn webhook | Nút đổi đường dẫn của kênh: Eve ghi lại `link.json`, sidecar theo đường mới trong vài giây |
+| Tắt hẳn cho cả máy chủ | `EVE_ZALO_PERSONAL_ENABLED=false` trong `.env`, `docker compose up -d eve-server`; muốn bỏ cả container: `docker compose stop zalo-personal` và xoá volume `eve_eve-zalo-data` |
 
 ## Giới hạn đã biết
 

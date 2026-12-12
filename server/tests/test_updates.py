@@ -256,6 +256,7 @@ def test_unknown_error_code(folders: tuple[Path, Path]) -> None:
 def test_version_order() -> None:
     key = updates.version_key
     assert key("0.0.1-dev") < key("0.0.1") < key("0.0.2") < key("0.1.0")  # type: ignore[operator]
+    assert key("0.0.3") < key("0.1.0") < key("0.1.1") < key("0.2.0")  # type: ignore[operator]
     assert key("1.2") is None
     assert key("v0.0.1") is None
 

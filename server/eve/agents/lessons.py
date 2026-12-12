@@ -33,7 +33,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 
 KINDS = ("speak", "method", "presentation", "collab")
-SOURCES = ("owner", "self", "teammate", "leader", "review")
+SOURCES = ("owner", "self", "teammate", "leader", "review", "reaction")
 TEXT_MAX = 300
 PROMPT_LIMIT = 12
 SCOPE_ACTIVE_CAP = 40
@@ -215,6 +215,31 @@ class LessonStore:
                 self._event(session, old, "supersede", "cap", {"by_lesson": row.id})
                 extra -= 1
             return _view(row)
+
+    def drop_by_ref(self, agent: str, ref: str) -> int:
+        """Take ``ref`` away from the active lessons that cite it. A lesson written only from
+        reactions (``reaction``) whose last reference goes is set aside (``superseded``, not
+        ``revoked``: the same words may be learned again). Returns lessons changed."""
+        changed = 0
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(AgentLesson).where(
+                    AgentLesson.agent == agent,
+                    AgentLesson.status == "active",
+                    AgentLesson.source == "reaction",
+                )
+            ).all()
+            for row in rows:
+                refs = list(row.source_refs or [])
+                if ref not in refs:
+                    continue
+                refs.remove(ref)
+                row.source_refs = refs
+                changed += 1
+                if not refs:
+                    row.status, row.revoked_at, row.revoked_by = "superseded", utcnow(), "reaction"
+                    self._event(session, row, "supersede", "reaction", {"ref": ref})
+        return changed
 
     def _owned(self, session: Session, agent: str, lesson_id: int) -> AgentLesson:
         row = session.get(AgentLesson, lesson_id)

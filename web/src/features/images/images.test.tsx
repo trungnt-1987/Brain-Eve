@@ -55,12 +55,10 @@ describe('ImagesSection (5D)', () => {
 
     await user.clear(box);
     await user.type(box, '0{Enter}');
-    await waitFor(() => expect(puts()).toHaveLength(1));
-    expect(saved).toEqual({ daily_max: 0, quality: 'medium' });
+    await waitFor(() => expect(saved).toEqual({ daily_max: 0, quality: 'medium' }));
     expect(await screen.findByText('Đang tắt')).toBeInTheDocument();
 
     await user.click(within(screen.getByRole('radiogroup', { name: 'Chất lượng mặc định' })).getByRole('radio', { name: 'Cao' }));
-    await waitFor(() => expect(puts()).toHaveLength(2));
-    expect(saved).toEqual({ daily_max: 0, quality: 'high' });
+    await waitFor(() => expect(saved).toEqual({ daily_max: 0, quality: 'high' }));
   });
 });

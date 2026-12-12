@@ -360,7 +360,7 @@ describe('the Thông báo page (T2, T3)', () => {
     api.queue('POST /api/inbox/2/ask-core', jsonResponse(200, { conversation_id: 'c'.repeat(32), path: '/partners?p=core&c=cc' }));
     const changed = page();
     await user.click(await screen.findByRole('button', { name: 'Tóm tắt xong' }));
-    expect(await screen.findByTestId('where')).toHaveTextContent('/partners?p=core&c=cc');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/partners?p=core&c=cc'));
     expect(calls('POST /api/inbox/2/ask-core')).toHaveLength(1);
     expect(calls('PATCH /api/inbox/2')).toHaveLength(0); // it was read already
     await user.click(screen.getByRole('button', { name: 'Nhắc việc: Trả phí' }));

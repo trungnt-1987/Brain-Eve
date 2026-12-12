@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Team (v0.0.3 A4): group chats of assistants, their jobs, approvals and "Cài đặt Team".
-import { request } from '../../api';
+import { brainPath, request, requestBytes } from '../../api';
 
 export type ApprovalMode = 'outside' | 'plan' | 'step' | 'auto';
 export type CapName =
@@ -318,6 +318,8 @@ export const setEagerness = (id: string, agent: string, eagerness: Eagerness) =>
   });
 export const labelDecision = (id: string, decisionId: number, label: JudgeLabel) =>
   request<JudgeDecision>('POST', `${one(id)}/judge/decisions/${decisionId}/label`, { label });
+export const reactToMessage = (id: string, messageId: number, emoji: string | null) =>
+  request<Reaction[]>('PUT', `${one(id)}/messages/${messageId}/reaction`, { emoji });
 export const listReactions = (id: string, after = 0) =>
   request<Reaction[]>('GET', `${one(id)}/reactions?after=${after}`, undefined, { background: true });
 
@@ -545,3 +547,37 @@ export const putAcceptanceTemplate = (
   },
 ) => request<Quality>('PUT', `${one(id)}/acceptance-template`, body);
 export const getJobUsage = (id: string, jobId: number) => request<Usage>('GET', `${one(id)}/jobs/${jobId}/usage`);
+
+// Share a team as one file and take one in (v0.1.0, F9).
+export interface TeamShareAgent {
+  slug: string;
+  name: string;
+  role: string;
+  /** The assistant's instructions, cut at 1500 characters: read before importing. */
+  text: string;
+  /** An assistant with this name already exists here; the file's version is not used. */
+  exists: boolean;
+  /** Not in the file and not here: left out of the team. */
+  missing: boolean;
+}
+
+export interface TeamSharePlan {
+  kind: 'team';
+  team: { name: string; purpose: string; leader: string; decisions: string[] };
+  agents: TeamShareAgent[];
+  skills: { slug: string; exists: boolean; role: string; text: string }[];
+  missing: string[];
+}
+
+export const teamExportUrl = (id: string, decisions: boolean) =>
+  brainPath(`${one(id)}/export${decisions ? '' : '?decisions=false'}`);
+export const previewTeamShare = (file: File) =>
+  requestBytes<TeamSharePlan>('POST', `${base}/import/preview`, file, undefined, 'application/zip');
+export const importTeamShare = (file: File, decisions: boolean) =>
+  requestBytes<{ team: Team; added: string[]; missing: string[]; decisions: number }>(
+    'POST',
+    `${base}/import${decisions ? '?decisions=true' : ''}`,
+    file,
+    undefined,
+    'application/zip',
+  );

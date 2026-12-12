@@ -23,6 +23,7 @@ import {
   type SetupRestoreView,
   startSetupRestore,
 } from './setupApi';
+import { DeviceCode } from '../../components/DeviceCode';
 import './i18n';
 import './setup.css';
 
@@ -215,9 +216,7 @@ export function SetupRestore({
               <a href={signin.verification_url} target="_blank" rel="noopener noreferrer">
                 {signin.verification_url}
               </a>
-              <div className="setup-secret">
-                <code className="setup-usercode">{signin.user_code}</code>
-              </div>
+              <DeviceCode code={signin.user_code} />
               <span className="setup-hint">{t('setup.restore.wait')}</span>
             </section>
           )}

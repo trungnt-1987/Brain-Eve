@@ -26,12 +26,17 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | **Sao lưu** | Trạng thái, sao lưu lên Google Drive / OneDrive bằng link và mã ngắn, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục (có quay lại), đồng bộ GitHub 2 chiều, các bản sao lưu đã có. Xem [13-sao-luu.md](13-sao-luu.md) và [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
 | **Cập nhật** | Bản đang chạy; khung **Kiểm tra bản mới** có "Có gì mới", điều cần biết, nút **Kiểm tra lại** và **Cập nhật ngay** (bấm là chạy); quay lại bản trước; **Lịch sử phiên bản** dạng dòng thời gian (bản mới, bản đang dùng); cuối trang là nhật ký cập nhật trên máy. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
 
+## Mức dùng
+
+**Cài đặt > Mức dùng** cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý và cuộc trò chuyện. Chỉ đếm token; Eve không tính tiền. Trả lời của chatbot khách, việc nền và tạo ảnh được đếm riêng theo nguồn (tên Model có thể để trống với ảnh).
+
 ## Việc hay làm
 
 | Việc | Cách làm |
 |---|---|
 | Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
-| Bật xác thực 2 lớp | Tài khoản và bảo mật > **Xác thực 2 lớp** > **Bật xác thực 2 lớp** > nhập mật khẩu > quét mã QR bằng ứng dụng xác thực > nhập mã 6 số > chép 10 mã khôi phục ra chỗ an toàn |
+| Bật hoặc tắt xác thực 2 lớp (tuỳ chọn, tuỳ nhu cầu; đều cần mật khẩu, tắt thì thêm mã 6 số hoặc mã khôi phục) | Tài khoản và bảo mật > **Xác thực 2 lớp** > **Bật xác thực 2 lớp** > nhập mật khẩu > quét mã QR bằng ứng dụng xác thực > nhập mã 6 số > chép 10 mã khôi phục ra chỗ an toàn |
+| Quên mật khẩu (còn mã khôi phục; có hay không bật xác thực 2 lớp) | Màn hình đăng nhập > **Quên mật khẩu?** > nhập tên đăng nhập, **một mã khôi phục** (dùng một lần) và mật khẩu mới hai lần > **Đặt mật khẩu mới**. Mọi thiết bị đang đăng nhập bị đăng xuất, chủ nhận thông báo, nếu đang bật xác thực 2 lớp thì lần đăng nhập sau vẫn cần mã 6 số hoặc mã khôi phục khác, còn đang tắt thì mật khẩu mới là đủ. Sai nhiều lần thì bị tạm khoá. Hết mã khôi phục hoặc chưa từng tạo bộ mã (Xác thực 2 lớp > **Tạo bộ mã khôi phục mới**, dùng được cả khi chưa bật xác thực 2 lớp): quản trị máy chủ chạy `docker compose run --rm eve-server eve owner reset-password <tên>` |
 | Mất điện thoại có ứng dụng xác thực | Đăng nhập, ở ô mã nhập một **mã khôi phục** (mỗi mã dùng một lần); vào Xác thực 2 lớp tắt rồi bật lại với điện thoại mới. Mất cả mã khôi phục: quản trị máy chủ chạy `docker compose exec eve-server eve owner reset-totp <tên> --off` |
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |

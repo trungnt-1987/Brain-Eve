@@ -20,7 +20,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
+from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, session_token
 from eve.brain.store import InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.core.notify import Category
@@ -980,7 +980,7 @@ async def inbox_events(
 @router.get("/api/inbox/stream")
 def inbox_stream(request: Request, state: StateDep, _: BackgroundSessionDep) -> StreamingResponse:
     """Live inbox updates (``text/event-stream``). Opening it does not count as activity."""
-    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    token = session_token(request, state.settings)
 
     def alive() -> bool:
         try:
@@ -1114,7 +1114,7 @@ def push_engage(body: EngageIn, request: Request, state: StateDep) -> Response:
     the push's own 128-bit id is what proves it came from that push, and the only effect is one
     data point for learning (2E table N2, as ma_nguon-mau). A signed-out browser is refused."""
     state.auth.validate(
-        request.cookies.get(cookie_name(state.settings.secure_cookies)),
+        session_token(request, state.settings),
         allow_locked=True,
         touch=False,
     )

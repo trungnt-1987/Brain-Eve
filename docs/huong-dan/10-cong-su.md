@@ -28,7 +28,7 @@ bên > Công việc & học tập > **Cộng sự**.
 | Dạy trợ lý một luật | Cột phải > **Đã học** > ô **Thêm luật** (áp dụng mọi nơi). Hoặc nói thẳng trong chat, vd "từ nay nhắn Zalo thì không dùng markdown": trợ lý ghi vào mục `## Luật chủ dặn` trong bộ nhớ riêng, có **Hoàn tác** |
 | Thu hồi bài học | **Đã học** > **Thu hồi** (có **Hoàn tác** trong 8 giây). Bài học bị thu hồi không được nạp nữa và trợ lý không tự học lại đúng câu đó |
 | Tắt thông báo một cộng sự | **⋮** > Tắt thông báo: Trong 1 giờ, Trong 4 giờ, Đến 8:00 sáng, Đến khi mở lại |
-| Chia sẻ | **⋮** > **Xuất (.zip)**: trợ lý kèm skill của nó, hoặc quy trình kèm các trợ lý và skill nó dùng. Bên nhận: **Nhập (.zip)** > xem danh sách > **Thêm vào Brain**. Thứ bộ não đã có thì giữ bản của bộ não, không ghi đè |
+| Chia sẻ | **⋮** > **Xuất (.zip)**: trợ lý kèm skill của nó, hoặc quy trình kèm các trợ lý và skill nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team: không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: **Nhập (.zip)** > xem danh sách > **Thêm vào Brain**. Thứ bộ não đã có thì giữ bản của bộ não, không ghi đè |
 | Xoá | **⋮** > **Xoá**, xác nhận. Bộ nhớ riêng (`memory/agents/<mã>/`) vẫn còn. Trợ lý đang được chatbot dùng thì chưa xoá được |
 
 ## Menu lệnh "/" trong ô chat

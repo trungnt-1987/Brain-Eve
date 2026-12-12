@@ -10,7 +10,9 @@
 * Replies use ``messaging_type: RESPONSE`` (inside the 24-hour window after the owner writes).
 
 Secrets: ``channel.messenger.page_token``, ``channel.messenger.app_secret`` and
-``channel.messenger.verify_token`` (any random string the owner also types in the Meta App).
+``channel.messenger.verify_token``. Since v0.1.0 the sign-in button (:mod:`eve.channels.oauth`)
+sets them all, with ``app_id`` and ``page_id``, makes the verify token itself and registers the
+webhook; typing them by hand still works.
 """
 
 from __future__ import annotations
@@ -41,11 +43,14 @@ class MessengerAdapter(ChannelAdapter):
     label = "Messenger"
     max_text = 2000
     required_secrets = ("page_token", "app_secret", "verify_token")
+    extra_secrets = ("app_id", "page_id")
     identity_key = "app_secret"  # one Meta app has one webhook callback URL
     secret_labels: ClassVar[dict[str, str]] = {
         "page_token": "Page access token",  # nosec B105 - display label, not a secret
         "app_secret": "App secret",  # nosec B105 - display label, not a secret
         "verify_token": "Verify token",  # nosec B105 - display label, not a secret
+        "app_id": "App ID",
+        "page_id": "Page ID",
     }
 
     def verify(self, body: bytes, headers: Mapping[str, str], now: float) -> bool:

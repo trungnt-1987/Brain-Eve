@@ -29,6 +29,7 @@ from starlette.requests import HTTPConnection
 from eve import __version__
 from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
+from eve.agents.reaction_lessons import ReactionLessons
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
 from eve.approvals.service import ApprovalService
@@ -58,6 +59,7 @@ from eve.chatbots.inbox import Inbox
 from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.judge.tools import JudgeTools
+from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
@@ -70,6 +72,12 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.github.oauth import DeviceFlow
+from eve.github.service import GitHubService
+from eve.github.tool import tool as repo_tool
+from eve.help.docs import HelpDocs
+from eve.help.tool import before_turn as help_before_turn
+from eve.help.tool import tool as help_tool
 from eve.improvement.blobs import Blobs
 from eve.improvement.service import Improvement
 from eve.jobs.inbox import InboxKind, Level
@@ -103,6 +111,7 @@ from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
 from eve.providers.service import ModelsService
+from eve.remote.tunnel import RemoteAccess
 from eve.resonance.auto import AutoService
 from eve.resonance.goals import GoalService
 from eve.resonance.tools import ResonanceTools
@@ -124,9 +133,12 @@ from eve.teams.service import TeamService
 from eve.teams.tools import TeamTools, chat_reporter
 from eve.tools.brain import BrainTools
 from eve.tools.notify import NotifyTools
+from eve.tools.plan import tool as plan_tool
 from eve.tools.zalo import ZaloTools
+from eve.usage.ledger import UsageLedger
 from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
+from eve.work.service import WorkService
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
 
@@ -172,6 +184,8 @@ class CoreState:
     voice: VoiceService = field(init=False)
     #: Cài đặt > Tạo ảnh (5D, K2): shared by every Brain; each Brain counts its own pictures.
     image_settings: ImageSettingsStore = field(init=False)
+    #: Cài đặt > Truy cập từ xa (v0.1.0): the Cloudflare Tunnel run by the tunnel container.
+    remote: RemoteAccess = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -186,13 +200,13 @@ class CoreState:
         )
         self.voice = VoiceService(self.settings, self.db, self.secrets, self.models, self.audit)
         self.image_settings = ImageSettingsStore(self.db)
+        self.remote = RemoteAccess(self.settings, self.secrets, self.audit)
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
         self.models.on_local_back = self._local_back
         # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
         self.models.on_token_soon = self._token_soon
-        self.models.on_no_backup = self._no_backup
         self.backup = BackupScreen(
             self.settings,
             self.audit,
@@ -226,19 +240,6 @@ class CoreState:
             f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
             f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
             f"{label} không bị dừng.",
-            level=Level.WARNING,
-            source_ref=f"models:{provider}",
-        )
-
-    def _no_backup(self, provider: str, account: str) -> None:
-        spec = catalog.card(provider)
-        label = spec.label if spec else provider
-        self.brains.default().jobs.inbox.add(
-            InboxKind.SYSTEM,
-            f"{label} chưa có token dự phòng",
-            f"{account} đã đăng nhập claude.ai nhưng chưa có token dự phòng. Khi phiên claude.ai "
-            f"hết hạn hoặc bị đăng xuất, {label} sẽ dừng. Vào trang Models, thẻ {label}, bấm "
-            f'"Lấy token dự phòng" ở {account}.',
             level=Level.WARNING,
             source_ref=f"models:{provider}",
         )
@@ -434,6 +435,24 @@ class CoreState:
                 logger.exception("backup schedule failed")
             await asyncio.sleep(every)
 
+    async def remote_loop(self, every: float = 5.0) -> None:
+        """Background task of the server: when the public address changes (Remote access turned
+        on, off, or a quick tunnel restarted with a new address), Telegram and Zalo Bot register
+        their webhook at the new one; without an address they go back to polling by themselves."""
+        last: str | None = None
+        while True:
+            try:
+                current = await asyncio.to_thread(self.remote.public_url)
+                if current != last:
+                    if current is not None:
+                        logger.info("public address changed: registering webhooks again")
+                        for brain in self.brains.all():
+                            await brain.channels.address_changed()
+                    last = current
+            except Exception:  # pragma: no cover - logged, tried again next round
+                logger.exception("remote access check failed")
+            await asyncio.sleep(every)
+
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""
         apply = self.updates.view().apply
@@ -470,7 +489,7 @@ class CoreState:
             push=PushService(
                 db,
                 secrets,
-                subject=settings.push_subject,
+                subject=settings.resolved_push_subject,
                 allowed_hosts=settings.push_allowed_hosts,
             ),
             registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
@@ -565,7 +584,7 @@ class AppState:
     improvement: Improvement = field(init=False)
 
     def __post_init__(self) -> None:
-        self.jobs.bind_providers(self.chat.registry)
+        self.jobs.bind_providers(self.chat.registry.metered("background"))
         self.painter = Painter(
             self.chat.registry,
             self.brain.root,
@@ -573,6 +592,7 @@ class AppState:
             self.core.image_settings,
             self.audit,
         )
+        self.painter.ledger = self.chat.registry.ledger
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         self._wire_improvement()
@@ -609,7 +629,7 @@ class AppState:
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
         # Việc định kỳ (v0.0.3 C8): loops run with Eve's tools at their own mode; failed
         # background work goes to Eve Core, which retries once, tells the owner or stays quiet.
-        self.loops.providers = self.chat.registry
+        self.loops.providers = self.chat.registry.metered("background")
         self.loops.tools = (
             BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
         )
@@ -617,7 +637,7 @@ class AppState:
         self.loops.paused = lambda: self.paused
         self.loops.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.loops.on_paused = self._loop_paused
-        self.incidents.providers = self.chat.registry
+        self.incidents.providers = self.chat.registry.metered("background")
         self.incidents.retry = self._retry_job
         self.jobs.jobs.on_error = self._job_failed
         # Auto and Cộng hưởng (v0.0.3 Q4): assistants that look around by themselves and goals
@@ -626,13 +646,17 @@ class AppState:
             BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
         )
         for service in (self.auto, self.goals):
-            service.providers = self.chat.registry
+            service.providers = self.chat.registry.metered("background")
             service.tools = resonance_tools
             service.persona = self.persona
             service.zone = lambda: self.jobs.tasks.tz
             service.paused = lambda: self.paused
             service.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.auto.owner_id = self._owner_user_id
+        # The owner's emoji teaches the assistant a short lesson (v0.1.0, B6).
+        taught = ReactionLessons(self.lessons)
+        self.auto.on_owner_emoji = taught.apply
+        self.teams.judge.on_owner_emoji = taught.apply
         self.team_runner.providers = self.chat.registry
         self.team_runner.hub = self.tooling.hub
         self.team_runner.persona = self.persona
@@ -693,12 +717,13 @@ class AppState:
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
-        bots.providers = self.chat.registry
+        bots.providers = self.chat.registry.metered("chatbot")
         bots.hub = self.tooling.hub if self.settings.chat_tools_enabled else None
         bots.zone = lambda: self.jobs.tasks.tz
         bots.paused = lambda: self.paused
         bots.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.chatbots.telegram.paused = lambda: self.paused
+        self.chatbots.messenger.paused = lambda: self.paused
         self.chatbots.inbox.paused = lambda: self.paused
         if self.chatbots.zalo is not None:
             self.chatbots.zalo.paused = lambda: self.paused
@@ -930,6 +955,10 @@ class AppState:
         brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
+        # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
+        tooling.servers.redirect_source = lambda: (
+            f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
+        )
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
         # Skills (v0.0.3 A8): one folder per skill, counters in a sidecar next to the database.
@@ -949,16 +978,22 @@ class AppState:
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
         )
+        # Counts the tokens of calls no chat message records (v0.1.0, B7).
+        registry.ledger = UsageLedger(db)
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
-        channels = ChannelService(db, secrets, audit, chat, settings, accounts=core.db)
+        channels = ChannelService(
+            db, secrets, audit, chat, settings, accounts=core.db, public_url=core.remote.public_url
+        )
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
             tooling.hub.add_provider(ZaloTools(zalo, brain))  # M12a, 3D: as in ma_nguon-mau
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
+        # The checklist card of "Kế hoạch việc dài" (v0.1.0); the owner switches it in the "+" menu.
+        tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
@@ -1015,6 +1050,42 @@ class AppState:
         tooling.hub.register(improve_tool(ImproveTool(improve)))
         chat.about_of = core.auth.about
         chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
+        # "Hỏi Eve về chính Eve" (v0.1.0): the user guide, found before each turn and offered
+        # as the tool eve_help. Switched off with the tool in Cài đặt > Công cụ.
+        guide = HelpDocs()
+        chat.guide = guide
+        tooling.hub.register(help_tool(guide))
+        chat.help_of = lambda question, recent, tools: (
+            help_before_turn(guide, question, recent, tools=tools)
+            if tooling.hub.find("eve_help") is not None
+            else None
+        )
+        # Working folder of a chat and the undo of what Eve changed there (v0.1.0).
+        work = WorkService(
+            db,
+            settings,
+            vault,
+            tooling.hub.guard,
+            audit,
+            others=lambda: [Path(v) for v in core.registry.vault_dirs().values()],
+        )
+        chat.work = work
+        for tool in work.tools():
+            tooling.hub.register(tool)
+        work.purge_old()
+        # The GitHub connection (the token slot of the backup) and repository snapshots a chat
+        # reads, kept in a store of their own so audit uploads never push them out (v0.1.0).
+        github = GitHubService(
+            db,
+            core.secrets,
+            audit,
+            AuditWorkspaces(paths.root / "repos", tooling.hub.guard),
+            oauth=DeviceFlow(settings.github_client_id, settings.github_app_slug),
+            sync_enabled=lambda: bool(core.github_sync.config().get("enabled")),
+            sync_off=lambda actor: core.github_sync.configure(actor=actor, enabled=False),
+        )
+        chat.github = github
+        tooling.hub.register(repo_tool(github))
         runner = WorkflowRunner(
             db,
             persona,
@@ -1060,7 +1131,7 @@ class AppState:
                 if settings.chat_tools_enabled
                 else None
             ),
-            registry=registry,
+            registry=registry.metered("background"),
             max_tokens=lambda: settings.chat_max_output_tokens,
         )
         for tool in audit_tools.tools():
@@ -1088,6 +1159,8 @@ class AppState:
             brain_id=paths.id,
             judge=JudgeStore(db, vault),
         )
+        # Off for every bot until its owner ticks "Dùng tài liệu hướng dẫn Eve để trả lời".
+        chatbot_runtime.guide = guide
         if chatbot_runtime.judge is not None:
             # What bots learned travels with the Brain folder (bảng 3C, C8).
             chatbot_runtime.mirror = JudgeMirror(
@@ -1102,6 +1175,9 @@ class AppState:
             docs=chatbot_docs,
             runtime=chatbot_runtime,
             telegram=TelegramChatbots(chatbot_store, chatbot_runtime, secrets),
+            messenger=MessengerChatbots(
+                chatbot_store, chatbot_runtime, secrets, version=settings.messenger_graph_version
+            ),
             zalo=(
                 ZaloChatbots(chatbot_store, chatbot_runtime, zalo)
                 if isinstance(zalo, ZaloPersonalAdapter)
@@ -1187,7 +1263,7 @@ class AppState:
             # Like ma_nguon-mau: one server folder, a sub-folder per Brain, the server key.
             Blobs(self.core.settings.data_dir / "improvement", self.brain_id, self.core.vault),
             self.vault,
-            self.chat.registry,
+            self.chat.registry.metered("background"),
             finder,
             is_system_skill=self._system_skill,
             skill_enabled=self._skill_enabled,
@@ -1350,8 +1426,17 @@ class AppState:
         )
         # Customer bots (3A): Telegram long polls, Zalo cá nhân feed, customer profiles.
         self._tasks.extend(self.chatbots.start(name))
+        # Zalo cá nhân (v0.1.0): write the sidecar's link again if this Brain has the channel on,
+        # e.g. after the link volume was recreated or the secret was set by hand before.
+        try:
+            if await asyncio.to_thread(lambda: self.channels.get("zalo_personal").enabled):
+                await asyncio.to_thread(self.channels.zalo_link)
+        except EveError as exc:
+            logger.warning("zalo link: %s", exc.message, extra={"brain": self.brain_id})
         # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
-        for cid in self.channels.pollable():
+        # Started for every channel that can poll: each one idles while Eve has a public
+        # address (Remote access may be turned on and off while the server runs).
+        for cid in self.channels.poll_candidates():
             self._tasks.append(
                 asyncio.create_task(self.channels.poll_loop(cid), name=f"eve-poll-{name}-{cid}")
             )

@@ -11,7 +11,10 @@ import { formatDateTime } from "../../ui/datetime";
 import { type AgentSummary, listAgents } from "../partners/api";
 import {
   type Account,
+  addMessenger,
   addTelegram,
+  messengerWebhook,
+  type MessengerWebhook,
   addZalo,
   allowChats,
   type Audience,
@@ -93,6 +96,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
   const [profile, setProfile] = useState(bot?.customer_profile ?? true);
   const [friends, setFriends] = useState(bot?.accept_friends ?? false);
+  const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
   const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
   const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
@@ -123,6 +127,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       avatar_hint: avatarHint,
       customer_profile: profile,
       accept_friends: friends,
+      use_guide: useGuide,
       skip_labels: labels
         .split(",")
         .map((x) => x.trim())
@@ -388,6 +393,15 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         />
         {t("chatbots.form.acceptFriends")}{" "}
         <span className="cb-muted">{t("chatbots.form.acceptFriendsHint")}</span>
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={useGuide}
+          onChange={(e) => setUseGuide(e.target.checked)}
+        />
+        {t("chatbots.form.useGuide")}{" "}
+        <span className="cb-muted">{t("chatbots.form.useGuideHint")}</span>
       </label>
       <label>
         {t("chatbots.form.skipLabels")}
@@ -764,6 +778,10 @@ function ChannelsTab({
   const { t } = useTranslation();
   const [token, setToken] = useState("");
   const [tgLabel, setTgLabel] = useState("");
+  const [pageToken, setPageToken] = useState("");
+  const [appSecret, setAppSecret] = useState("");
+  const [msLabel, setMsLabel] = useState("");
+  const [hook, setHook] = useState<MessengerWebhook | null>(null);
   const [zalo, setZalo] = useState<ZaloChoice[]>([]);
   const [zaloPick, setZaloPick] = useState("");
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
@@ -774,6 +792,9 @@ function ChannelsTab({
     zaloChoices()
       .then(setZalo)
       .catch(() => setZalo([]));
+    messengerWebhook()
+      .then(setHook)
+      .catch(() => setHook(null));
   }, []);
 
   const loadRows = useCallback(
@@ -935,6 +956,81 @@ function ChannelsTab({
             type="submit"
             className="primary"
             disabled={busy || !token.trim()}
+          >
+            {t("chatbots.channels.add")}
+          </button>
+        </div>
+      </form>
+      <form
+        className="cb-form"
+        aria-label={t("chatbots.channels.addMessenger")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(() =>
+            addMessenger(pageToken.trim(), appSecret.trim(), msLabel.trim()),
+          ).then((ok) => {
+            if (ok) {
+              setPageToken("");
+              setAppSecret("");
+              setMsLabel("");
+            }
+          });
+        }}
+      >
+        <h2>{t("chatbots.channels.addMessenger")}</h2>
+        <p className="cb-muted">{t("chatbots.channels.messengerSteps")}</p>
+        <label>
+          {t("chatbots.channels.webhookUrl")}
+          <input
+            readOnly
+            value={hook?.url ?? t("chatbots.channels.webhookNone")}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+        <label>
+          {t("chatbots.channels.verifyToken")}
+          <input
+            readOnly
+            value={hook?.verify_token ?? ""}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+        <label>
+          {t("chatbots.channels.pageToken")}
+          <input
+            type="password"
+            autoComplete="off"
+            value={pageToken}
+            maxLength={600}
+            required
+            onChange={(e) => setPageToken(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("chatbots.channels.appSecret")}
+          <input
+            type="password"
+            autoComplete="off"
+            value={appSecret}
+            maxLength={128}
+            required
+            onChange={(e) => setAppSecret(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("chatbots.channels.label")}
+          <input
+            value={msLabel}
+            maxLength={60}
+            onChange={(e) => setMsLabel(e.target.value)}
+          />
+        </label>
+        <p className="cb-muted">{t("chatbots.channels.messengerNote")}</p>
+        <div className="cb-actions">
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !pageToken.trim() || !appSecret.trim()}
           >
             {t("chatbots.channels.add")}
           </button>

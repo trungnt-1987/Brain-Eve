@@ -43,9 +43,10 @@ không mở port trên FortiGate/MikroTik. Mỗi nền tảng xác thực webhoo
    Cloudflare, không mở port vào. nginx chỉ tin `CF-Connecting-IP` từ mạng Docker cố định của
    `cloudflared`. Khuyến nghị bật Cloudflare Access cho mọi đường dẫn trừ `/webhooks/*`.
 8. **Zalo cá nhân** (EVE-051, N5 đã chốt): sidecar Node.js riêng (`sidecars/zalo-personal`,
-   `zca-js` 2.3.0, MIT) trong container profile `zalo-personal`, chỉ ở mạng nội bộ. Eve ⇄
+   `zca-js` 2.3.0, MIT) trong container `zalo-personal` (profile riêng tới v0.0.3; từ v0.1.0 luôn chạy, nằm chờ tới khi chủ bật), chỉ ở mạng nội bộ. Eve ⇄
    sidecar ký HMAC hai chiều theo lược đồ `eve` của M5, có nonce chống trùng chữ ký. Mặc định
-   tắt (2 cờ `EVE_ZALO_PERSONAL_ENABLED` + `EVE_ZALO_PERSONAL_ACCEPT_RISK`). Sidecar chỉ đọc
+   tắt (2 cờ `EVE_ZALO_PERSONAL_ENABLED` + `EVE_ZALO_PERSONAL_ACCEPT_RISK`; từ v0.1.0 chỉ còn ô
+   "Tôi hiểu rủi ro" mỗi lần bật, chủ quyết định 10/12/2026). Sidecar chỉ đọc
    tin chữ 1:1, chỉ gửi cho người đã nhắn trong 24 giờ, giãn cách và giới hạn tin/giờ, lưu đăng
    nhập mã hoá AES-256-GCM. Mã QR đăng nhập hiện trên giao diện web. Chọn HTTP ký HMAC thay vì
    MCP stdio (kế hoạch ban đầu) để sidecar chạy container riêng, nhất quán với webhook các kênh.

@@ -122,7 +122,7 @@ class JobsModule:
             or PushService(
                 db,
                 secrets,
-                subject=settings.push_subject,
+                subject=settings.resolved_push_subject,
                 allowed_hosts=settings.push_allowed_hosts,
             ),
             kanban=kanban,

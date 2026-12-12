@@ -225,6 +225,9 @@ const vi = {
       acceptFriends: "Zalo: tự nhận lời mời kết bạn",
       acceptFriendsHint:
         "Mỗi giờ nhận tối đa 10 lời mời, chỉ trong giờ trực; lời giới thiệu kèm lời mời thành tin đầu tiên của người đó.",
+      useGuide: "Dùng tài liệu hướng dẫn Eve để trả lời",
+      useGuideHint:
+        "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
       skipLabelsHint: "Cách nhau bằng dấu phẩy, ví dụ: Gia đình, Bạn bè",
       judgeNote:
@@ -340,6 +343,17 @@ const vi = {
       groupsNote:
         "Muốn bot đọc tin trong nhóm: ở @BotFather chọn Bot Settings, Group Privacy, Turn off.",
       add: "Thêm",
+      addMessenger: "Thêm Page Messenger",
+      messengerSteps:
+        "Trong Meta for Developers, mở ứng dụng của bạn, mục Messenger > Webhooks: dán Địa chỉ gọi lại và Mã xác minh dưới đây, đăng ký các sự kiện messages, messaging_postbacks, message_echoes. Rồi lấy Page access token và App secret của ứng dụng dán vào hai ô sau.",
+      webhookUrl: "Địa chỉ gọi lại (Callback URL)",
+      webhookNone:
+        "Chưa có địa chỉ công khai: bật Truy cập từ xa ở Cài đặt để Meta gọi được Eve",
+      verifyToken: "Mã xác minh (Verify token)",
+      pageToken: "Page access token",
+      appSecret: "App secret của ứng dụng Meta",
+      messengerNote:
+        "Dùng một Page khác Page đang nói chuyện với Eve. Bot chỉ trả lời tin nhắn riêng, trong 24 giờ sau tin cuối của khách; bình luận dưới bài viết chưa hỗ trợ. Khi ứng dụng Meta chưa được duyệt, chỉ người trong nhóm của ứng dụng nhận được trả lời.",
       addZalo: "Thêm tài khoản Zalo cá nhân",
       zaloNone:
         "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ (Kênh nhắn tin, Zalo cá nhân).",
@@ -582,6 +596,9 @@ const en = {
       acceptFriends: "Zalo: accept friend requests by itself",
       acceptFriendsHint:
         "At most 10 an hour, only inside the bot's hours; the note sent with a request becomes that person's first message.",
+      useGuide: "Use the Eve guide to answer",
+      useGuideHint:
+        "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
       skipLabelsHint: "Comma separated, for example: Family, Friends",
       judgeNote:
@@ -697,6 +714,17 @@ const en = {
       groupsNote:
         "To let the bot read group messages: in @BotFather choose Bot Settings, Group Privacy, Turn off.",
       add: "Add",
+      addMessenger: "Add a Messenger Page",
+      messengerSteps:
+        "In Meta for Developers open your app, Messenger > Webhooks: paste the Callback URL and Verify token below and subscribe to messages, messaging_postbacks and message_echoes. Then paste the Page access token and the app's App secret in the next two boxes.",
+      webhookUrl: "Callback URL",
+      webhookNone:
+        "No public address yet: turn on Remote access in Settings so Meta can reach Eve",
+      verifyToken: "Verify token",
+      pageToken: "Page access token",
+      appSecret: "App secret of the Meta app",
+      messengerNote:
+        "Use a Page other than the one that talks to Eve. The bot answers private messages only, within 24 hours of the customer's last message; comments on posts are not supported yet. Until Meta reviews the app, only people in the app's team get answers.",
       addZalo: "Add a personal Zalo account",
       zaloNone:
         "No personal Zalo account is signed in on the server (Messaging channels, Zalo cá nhân).",

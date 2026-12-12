@@ -7,7 +7,7 @@ import { request } from "../../api";
 export type Level = "suggest" | "read_docs" | "auto" | "full";
 export type Audience = "all" | "nhom" | "chon";
 export type ReplyWhen = "mention" | "always" | "auto";
-export type Channel = "telegram" | "zalo_personal";
+export type Channel = "telegram" | "zalo_personal" | "messenger";
 
 export interface Hours {
   from?: string;
@@ -38,6 +38,7 @@ export interface Bot {
   avatar_hint: boolean;
   customer_profile: boolean;
   accept_friends: boolean;
+  use_guide: boolean;
   judge_aliases: string[];
   judge_trainers: string[];
   account_ids: string[];
@@ -80,6 +81,7 @@ export interface BotInput {
   avatar_hint?: boolean;
   customer_profile?: boolean;
   accept_friends?: boolean;
+  use_guide?: boolean;
   judge_aliases?: string[];
   account_ids?: string[];
 }
@@ -165,6 +167,21 @@ export const zaloChoices = () =>
   request<ZaloChoice[]>("GET", `${accounts}/zalo`);
 export const addTelegram = (token: string, label: string) =>
   request<Account>("POST", accounts, { channel: "telegram", token, label });
+export const addMessenger = (pageToken: string, appSecret: string, label: string) =>
+  request<Account>("POST", accounts, {
+    channel: "messenger",
+    page_token: pageToken,
+    app_secret: appSecret,
+    label,
+  });
+/** What the owner pastes into the Meta app (the address exists only with a public address). */
+export interface MessengerWebhook {
+  url: string | null;
+  verify_token: string;
+  events: string[];
+}
+export const messengerWebhook = () =>
+  request<MessengerWebhook>("GET", `${accounts}/messenger/webhook`);
 export const addZalo = (zaloAccount: string, label: string) =>
   request<Account>("POST", accounts, {
     channel: "zalo_personal",

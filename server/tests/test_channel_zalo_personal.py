@@ -94,11 +94,13 @@ def message(msg_id: str, text: str | None, sender: str = "u1") -> dict[str, Any]
     }
 
 
-def test_off_by_default_until_the_sidecar_is_enabled(state: AppState) -> None:
+def test_on_by_default_and_the_server_flag_still_switches_it_off(state: AppState) -> None:
+    # v0.1.0, owner 10/12/2026: no setup, as in ma_nguon-mau; the risk box stays.
     adapter = state.channels.adapter("zalo_personal")
-    assert not adapter.available
-    on = state.settings.model_copy(update={"zalo_personal_enabled": True})
-    assert ZaloPersonalAdapter(state.secrets, on).available
+    assert adapter.available
+    assert adapter.needs_risk_ack
+    off = state.settings.model_copy(update={"zalo_personal_enabled": False})
+    assert not ZaloPersonalAdapter(state.secrets, off).available
     with pytest.raises(ValueError, match="zalo_personal_url"):
         Settings(zalo_personal_url="http://user@evil/x")
 

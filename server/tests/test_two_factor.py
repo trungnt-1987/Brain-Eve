@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B; ADR 0020): password-only accounts,
-turning it on and off, recovery codes, the welcome flag and the reminder."""
+turning it on and off, recovery codes and the welcome flag. No reminder to turn it on."""
 
 from __future__ import annotations
 
@@ -73,13 +73,11 @@ def test_password_only_sign_in_and_flags(
     assert body["two_factor"] is False
     assert body["recovery_left"] == 0
     assert body["welcome"] is True
-    # The reminder waits until the welcome screen is done.
-    assert body["two_factor_reminder"] is False
     after = client.post("/api/auth/welcome/done", headers=_csrf(client)).json()
     assert after["welcome"] is False
-    assert after["two_factor_reminder"] is True
-    later = client.post("/api/auth/2fa/later", headers=_csrf(client)).json()
-    assert later["two_factor_reminder"] is False
+    # Nothing nags about two-factor: no reminder field, no "later" route (the owner decides).
+    assert "two_factor_reminder" not in after
+    assert client.post("/api/auth/2fa/later", headers=_csrf(client)).status_code in (404, 405)
     # A wrong password still fails the same way as before.
     wrong = client.post(
         "/api/auth/login", json={"username": "trung", "password": "nope nope nope", "totp": ""}
@@ -184,10 +182,37 @@ def test_turn_off_needs_password_and_code(
     assert off.json()["two_factor"] is False
     user = _user(state)
     assert user.totp_secret_enc is None
-    assert user.totp_recovery is None
-    assert "Xác thực 2 lớp vừa bị tắt" in _bell(state)
+    # The recovery codes stay: they reset a forgotten password with or without two-factor.
+    assert user.totp_recovery is not None
+    assert off.json()["recovery_left"] == 9  # one was used to turn it off
+    # The owner chose this: it is in the security log, not a bell notice.
+    assert "Xác thực 2 lớp vừa bị tắt" not in _bell(state)
     client.cookies.clear()
     assert _login(client).status_code == 200
+
+
+def test_recovery_codes_are_made_with_two_factor_off_and_reset_the_password(
+    client: TestClient, state: AppState, plain_owner: None
+) -> None:
+    assert _login(client).status_code == 200
+    assert _user(state).totp_recovery is None
+    made = client.post("/api/auth/2fa/recovery", json={"password": PASSWORD}, headers=_csrf(client))
+    assert made.status_code == 200, made.text
+    codes = made.json()["recovery_codes"]
+    assert len(codes) == 10
+    assert made.json()["two_factor"] is False
+    assert made.json()["recovery_left"] == 10
+    client.cookies.clear()
+    new = "mây trắng bay qua đồi chè 7"
+    reset = client.post(
+        "/api/auth/password/recover",
+        json={"username": "trung", "recovery_code": codes[0], "new_password": new},
+    )
+    assert reset.status_code == 204, reset.text
+    # Two-factor is off, so the new password alone signs in.
+    signed = client.post("/api/auth/login", json={"username": "trung", "password": new, "totp": ""})
+    assert signed.status_code == 200, signed.text
+    assert signed.json()["recovery_left"] == 9
 
 
 def test_renew_recovery_codes(client: TestClient, state: AppState, plain_owner: None) -> None:

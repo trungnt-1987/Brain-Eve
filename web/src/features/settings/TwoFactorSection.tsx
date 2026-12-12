@@ -118,24 +118,24 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
         {on ? t('settings.twoFactor.on') : t('settings.twoFactor.off')}
       </p>
       <p className="muted">{on ? t('settings.twoFactor.leadOn') : t('settings.twoFactor.leadOff')}</p>
-      {on && (
+      {on || left > 0 ? (
         <p className={left < LOW ? 'error' : 'muted'}>
           {t('settings.twoFactor.left', { count: left })}
           {left < LOW && ` ${t('settings.twoFactor.low')}`}
         </p>
+      ) : (
+        <p className="muted">{t('settings.twoFactor.noCodes')}</p>
       )}
 
       {step.kind === 'idle' && (
         <div className="acct-actions">
+          <button type="button" className="btn-soft" onClick={() => go({ kind: 'password', then: 'renew' })}>
+            {t('settings.twoFactor.renew')}
+          </button>
           {on ? (
-            <>
-              <button type="button" className="btn-soft" onClick={() => go({ kind: 'password', then: 'renew' })}>
-                {t('settings.twoFactor.renew')}
-              </button>
-              <button type="button" className="btn-soft" onClick={() => go({ kind: 'off' })}>
-                {t('settings.twoFactor.turnOff')}
-              </button>
-            </>
+            <button type="button" className="btn-soft" onClick={() => go({ kind: 'off' })}>
+              {t('settings.twoFactor.turnOff')}
+            </button>
           ) : (
             <button type="button" onClick={() => go({ kind: 'password', then: 'start' })}>
               {t('settings.twoFactor.turnOn')}

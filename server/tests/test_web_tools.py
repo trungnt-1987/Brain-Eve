@@ -11,7 +11,15 @@ import httpx
 import pytest
 
 from eve.mcp.types import ToolContext, ToolError
-from eve.tools.web import WebFetcher, WebSearch, html_to_text, ip_allowed, web_tools
+from eve.tools.web import (
+    WebFetcher,
+    WebSearch,
+    _duck_target,
+    _is_duckduckgo,
+    html_to_text,
+    ip_allowed,
+    web_tools,
+)
 
 PUBLIC = "93.184.215.14"
 
@@ -176,11 +184,86 @@ def test_search_providers() -> None:
     )
     assert s2.configured
     assert asyncio.run(s2.search("q", 3))[0]["title"] == "S"
-    none = WebSearch("brave", key=lambda: None, searxng_url=None)
-    assert not none.configured
+    # Brave picked but without a key: DuckDuckGo still answers (no key needed).
+    assert WebSearch("brave", key=lambda: None, searxng_url=None).sources() == ["duckduckgo"]
+    off = WebSearch("none", key=lambda: "k", searxng_url="http://s")
+    assert not off.configured
     with pytest.raises(ToolError):
-        asyncio.run(none.search("q", 1))
-    assert not WebSearch("none", key=lambda: None, searxng_url=None).configured
+        asyncio.run(off.search("q", 1))
+
+
+def test_a_source_that_fails_hands_over_to_the_next() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host)
+        if request.url.host == "api.search.brave.com":
+            return httpx.Response(429)
+        if request.url.host == "10.0.0.5":
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, text=DUCK_PAGE)
+
+    s = WebSearch(
+        "searxng",
+        key=lambda: "k",
+        searxng_url="http://10.0.0.5:8888",
+        transport=httpx.MockTransport(handler),
+    )
+    assert s.sources() == ["searxng", "brave", "duckduckgo"]
+    assert asyncio.run(s.search("q", 2))[0]["title"] == "Hà Nội & Wikipedia"
+    assert seen == ["10.0.0.5", "api.search.brave.com", "html.duckduckgo.com"]
+
+    def all_down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    dead = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(all_down)
+    )
+    with pytest.raises(ToolError, match="duckduckgo: ConnectError"):
+        asyncio.run(dead.search("q", 1))
+
+
+DUCK_PAGE = """
+<div class="result results_links result--ad">
+  <a class="result__a" href="https://duckduckgo.com/y.js?ad_provider=x">Ad</a>
+</div>
+<div class="result results_links">
+  <h2><a rel="nofollow" class="result__a"
+     href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fvi.wikipedia.org%2Fwiki%2FH%C3%A0_N%E1%BB%99i&amp;rut=x"
+     >Hà <b>Nội</b> &amp; Wikipedia</a></h2>
+  <a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">Thủ đô của <b>Việt Nam</b>.</a>
+</div>
+<div class="result"><a class="result__a" href="https://example.org/two">Two</a>
+  <td class="result-snippet result__snippet">Second</td></div>
+<div class="result"><a class="result__a" href="/relative">Rel</a></div>
+"""
+
+
+def test_duckduckgo_is_the_default_and_needs_no_key() -> None:
+    from eve.core.config import Settings
+
+    assert Settings.model_fields["web_search_provider"].default == "duckduckgo"
+
+    def duck(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.host == "html.duckduckgo.com"
+        assert b"q=th%E1%BB%9Di+ti%E1%BA%BFt" in request.content
+        return httpx.Response(200, text=DUCK_PAGE)
+
+    s = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(duck)
+    )
+    assert s.configured
+    assert asyncio.run(s.search("thời tiết", 5)) == [
+        {
+            "title": "Hà Nội & Wikipedia",
+            "url": "https://vi.wikipedia.org/wiki/Hà_Nội",
+            "snippet": "Thủ đô của Việt Nam.",
+        },
+        {"title": "Two", "url": "https://example.org/two", "snippet": "Second"},
+    ]
+    assert len(asyncio.run(s.search("thời tiết", 1))) == 1
+    assert "web_search" in {t.name for t in web_tools(fetcher(duck), s)}
 
 
 def test_tool_wrappers() -> None:
@@ -217,3 +300,48 @@ def test_transport_errors_become_tool_errors() -> None:
     }
     with pytest.raises(ToolError, match="ConnectError"):
         asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ToolContext()))
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("duckduckgo.com", True),
+        ("html.duckduckgo.com", True),
+        ("HTML.DuckDuckGo.com.", True),
+        ("evilduckduckgo.com", False),
+        ("duckduckgo.com.evil.example", False),
+        ("notduckduckgo.com", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_only_duckduckgo_itself_counts_as_duckduckgo(host: str | None, expected: bool) -> None:
+    assert _is_duckduckgo(host) is expected
+
+
+def test_a_look_alike_host_is_not_unwrapped_as_a_duckduckgo_link() -> None:
+    real = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    sub = "https://html.duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    fake = "https://evilduckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa"
+    assert _duck_target(real) == "https://example.org/a"
+    assert _duck_target(sub) == "https://example.org/a"
+    assert _duck_target(fake) == fake
+
+
+def test_a_result_on_a_look_alike_host_is_kept_and_a_duckduckgo_one_is_dropped() -> None:
+    page = (
+        '<a class="result__a" href="https://evilduckduckgo.com/page">Look-alike</a>'
+        '<a class="result__a" href="https://html.duckduckgo.com/y.js?x=1">Ad</a>'
+        '<a class="result__a" href="https://example.org/real">Real</a>'
+    )
+
+    def duck(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=page)
+
+    search = WebSearch(
+        "duckduckgo", key=lambda: None, searxng_url=None, transport=httpx.MockTransport(duck)
+    )
+    urls = [r["url"] for r in asyncio.run(search.search("q", 10))]
+    assert "https://example.org/real" in urls
+    assert "https://evilduckduckgo.com/page" in urls
+    assert "https://html.duckduckgo.com/y.js?x=1" not in urls

@@ -45,8 +45,10 @@ from typing import Any
 from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
+from eve.resonance import pulse
+from eve.resonance.models import PulseSignal
 from eve.teams.models import (
     Team,
     TeamJob,
@@ -95,6 +97,8 @@ WAIT_KINDS = ("owner_message", "speaker_done", "job_change")
 JUDGE_ROLES = ("judge", "judge_related", "judge_wait")
 REACTIONS = ("like", "love", "haha", "wow", "sad", "angry")
 REACTION_EMOJI = {"like": "👍", "love": "❤️", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
+#: The owner's own emoji (v0.1.0, F5) is stored as a reaction of this name.
+OWNER_REACTOR = "owner"
 REACTS_PER_TURN = 5
 ASK_PEER_PER_TURN = 2
 
@@ -578,6 +582,8 @@ class TeamJudge:
         self._clock = clock
         #: Auto of an assistant is on: the owner's labels move its threshold (wired by the app).
         self.resonance_on: Callable[[str], bool] = lambda slug: False
+        #: (agent, scope, ref, emoji, answer text, untrusted): the owner's emoji as a lesson (B6).
+        self.on_owner_emoji: Callable[[str, str, str, str | None, str, bool], None] | None = None
         self._admit_lock = threading.Lock()
         #: (team, root, agent) let into a related review, before its decision is stored.
         self._admitted: dict[tuple[str, int, str], datetime] = {}
@@ -1262,7 +1268,10 @@ class TeamJudge:
                 return []
             have = set(
                 session.scalars(
-                    select(TeamReaction.reactor).where(TeamReaction.message_id == message_id)
+                    select(TeamReaction.reactor).where(
+                        TeamReaction.message_id == message_id,
+                        TeamReaction.reactor != OWNER_REACTOR,
+                    )
                 ).all()
             )
             slots = cap - len(have)
@@ -1346,7 +1355,11 @@ class TeamJudge:
             if message_ids is not None:
                 query = query.where(TeamReaction.message_id.in_(message_ids[:500]))
             if after:
-                query = query.where(TeamReaction.id > after)
+                # The owner's emoji can change or go away, so the page always gets all of
+                # them again (a few rows) and not only the new ones.
+                query = query.where(
+                    (TeamReaction.id > after) | (TeamReaction.reactor == OWNER_REACTOR)
+                )
             rows = session.scalars(query.order_by(TeamReaction.id).limit(500)).all()
             return [
                 {
@@ -1359,6 +1372,69 @@ class TeamJudge:
                 }
                 for r in rows
             ]
+
+    def owner_react(self, team_id: str, message_id: int, value: str | None) -> list[dict[str, Any]]:
+        """The owner's emoji on an assistant's message (v0.1.0, F5); ``None`` takes it away.
+        One per message; the same value again leaves things as they are. It teaches the author
+        like the owner's emoji in the assistant's own chat: a rhythm signal and, for praise or
+        criticism, a short lesson (B6, ``on_owner_emoji``). Returns the reactions now on the
+        message."""
+        if value is not None and value not in REACTIONS:
+            raise InvalidJudgeError("unknown reaction")
+        with self._db.session() as session:
+            team = session.get(Team, team_id)
+            msg = session.get(TeamMessage, message_id)
+            if team is None or msg is None or msg.team_id != team_id:
+                raise NotFoundError("message not found")
+            if team.status != "active":
+                raise ConflictError("team is archived")
+            if msg.kind == "system" or not msg.author.startswith("agent:"):
+                raise ConflictError("the owner can react only on an assistant's message")
+            row = session.scalar(
+                select(TeamReaction).where(
+                    TeamReaction.message_id == message_id,
+                    TeamReaction.reactor == OWNER_REACTOR,
+                )
+            )
+            if value is None:
+                if row is not None:
+                    session.delete(row)
+            elif row is None:
+                session.add(
+                    TeamReaction(
+                        team_id=team_id,
+                        message_id=message_id,
+                        reactor=OWNER_REACTOR,
+                        value=value,
+                        source="owner",
+                        created_at=self._clock(),
+                    )
+                )
+            elif row.value != value:
+                row.value, row.created_at = value, self._clock()
+            agent = msg.author.partition(":")[2]
+            answer, risky = msg.text or "", bool((msg.meta or {}).get("untrusted"))
+            ref = f"teamrx:{team_id}:{message_id}"
+            session.execute(
+                delete(PulseSignal).where(PulseSignal.source_ref == ref, PulseSignal.agent == agent)
+            )
+            if value is not None:
+                signal, weight = pulse.EMOJI[REACTION_EMOJI[value]]
+                session.add(
+                    PulseSignal(
+                        agent=agent,
+                        source_ref=ref,
+                        kind="reaction",
+                        value=signal,
+                        weight=weight,
+                        created_at=self._clock(),
+                    )
+                )
+        if self.on_owner_emoji is not None:
+            self.on_owner_emoji(
+                agent, f"team:{team_id}", f"team:{team_id}:{message_id}", value, answer, risky
+            )
+        return self.reactions(team_id, message_ids=[message_id])
 
     # ------------------------------------------------------------------ labels
     def label(self, team_id: str, decision_id: int, label: str, *, by: str) -> DecisionView:

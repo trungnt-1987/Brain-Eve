@@ -97,7 +97,7 @@ def build_tooling(
         audit,
         log_dir=root / "logs",
         timeout=settings.tool_timeout_seconds,
-        oauth_redirect_url=settings.mcp_oauth_redirect_url,
+        oauth_redirect_url=settings.resolved_mcp_oauth_redirect_url,
     )
     hub.add_provider(servers)
     return Tooling(hub=hub, plugins=plugins, servers=servers, fetcher=fetcher, search=search)

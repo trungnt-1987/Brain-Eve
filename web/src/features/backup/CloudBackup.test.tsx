@@ -99,6 +99,41 @@ describe('CloudBackup', () => {
     click.mockRestore();
   });
 
+  it('takes the Google Client ID and secret on the screen, with the password, and never shows the secret', async () => {
+    const noApp: CloudStatus = {
+      ...CLOUD,
+      targets: [{ ...(CLOUD.targets[0] as CloudStatus['targets'][number]), available: false, client_source: '' }],
+    };
+    const saved: CloudStatus = {
+      ...CLOUD,
+      targets: [
+        { ...(CLOUD.targets[0] as CloudStatus['targets'][number]), client_source: 'ui', client_id: '123.apps.googleusercontent.com' },
+      ],
+    };
+    api.queue('PUT /api/backup/cloud/google/client', jsonResponse(200, saved));
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<CloudBackup data={noApp} onChange={onChange} onRestarting={vi.fn()} />);
+    expect(screen.getByText(/Chưa có ứng dụng Google Drive/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Nhập Client ID và Client secret/ }));
+    expect(screen.getByText(/TVs and Limited Input devices/)).toBeInTheDocument();
+    const form = screen.getByRole('form');
+    const save = within(form).getByRole('button', { name: 'Lưu' });
+    expect(save).toBeDisabled();
+    await user.type(within(form).getByLabelText('Client ID'), '123.apps.googleusercontent.com');
+    const secret = within(form).getByLabelText('Client secret');
+    expect(secret).toHaveAttribute('type', 'password');
+    await user.type(secret, 'GOCSPX-abc');
+    await user.type(within(form).getByLabelText('Mật khẩu hoặc mã PIN'), 'pw');
+    await user.click(save);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(saved));
+    expect(sent('PUT /api/backup/cloud/google/client')[0]).toEqual({
+      client_id: '123.apps.googleusercontent.com',
+      client_secret: 'GOCSPX-abc',
+      secret: 'pw',
+    });
+  });
+
   it('connects Google Drive with a TOTP code, a link and a short code', async () => {
     api.queue('POST /api/backup/cloud/google/connect', jsonResponse(200, FLOW));
     api.queue('GET /api/backup/cloud/flows/f1', jsonResponse(200, { ...FLOW, status: 'done', account: 'me@example.com' }));

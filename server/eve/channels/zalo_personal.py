@@ -25,12 +25,17 @@ Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` 
 ``channel.zalo_personal.sidecar_secret``, a 5-minute window and replay rejection. Every body
 carries a random nonce, so equal bodies never share a signature.
 
-Safeguards agreed in N5: off unless ``EVE_ZALO_PERSONAL_ENABLED`` is true (the sidecar is
-deployed) and the owner accepts the account-lock risk, either by ticking "I understand the risk"
-each time the channel is switched on in the web UI (round 6, D3) or once with
-``EVE_ZALO_PERSONAL_ACCEPT_RISK=true``; use a secondary account; the sidecar paces and caps
-outgoing messages and replies only to accounts that wrote in the last 24 hours; only private
-text is read; login data is stored encrypted.
+Nothing to set up (v0.1.0, owner 10/12/2026, as in ma_nguon-mau): the sidecar is always in the
+Docker stack and idles until the owner switches the channel on. Eve then makes the shared secret
+itself and writes it, with the webhook path, to ``link.json`` in ``EVE_ZALO_LINK_DIR``, a volume
+only eve-server and the sidecar mount (:func:`write_link`). A secret set by hand earlier is kept.
+
+Safeguards agreed in N5, as changed on 10/12/2026: the owner accepts the account-lock risk by
+ticking "I understand the risk" each time the channel is switched on or an account is added
+(round 6, D3), or once with ``EVE_ZALO_PERSONAL_ACCEPT_RISK=true``; ``EVE_ZALO_PERSONAL_ENABLED``
+(now on by default) can still switch the channel off for the whole server; use a secondary
+account; the sidecar paces and caps outgoing messages and replies only to accounts that wrote in
+the last 24 hours; only private text is read; login data is stored encrypted.
 """
 
 from __future__ import annotations
@@ -40,10 +45,12 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, ClassVar
 
 import httpx
@@ -169,10 +176,47 @@ def sync_view(raw: object) -> dict[str, Any] | None:
 
 
 DISABLED = (
-    "Zalo personal is off: deploy the zalo-personal sidecar and set "
-    "EVE_ZALO_PERSONAL_ENABLED=true (unofficial API, the account can be locked; "
-    "use a secondary account)"
+    "Zalo personal is switched off on this server (EVE_ZALO_PERSONAL_ENABLED=false in .env; "
+    "unofficial API, the account can be locked; use a secondary account)"
 )
+
+#: The file Eve writes into ``EVE_ZALO_LINK_DIR`` for the sidecar (``sidecars/.../link.js``).
+LINK_FILE = "link.json"
+#: Same rule as the sidecar's: printable ASCII without spaces, 32 to 512 characters.
+_LINK_SECRET = re.compile(r"^[\x21-\x7e]{32,512}$")
+
+
+def read_link(folder: Path) -> dict[str, str]:
+    """``{"secret", "webhook_path"}`` of the current link, or ``{}`` when there is none."""
+    try:
+        raw = json.loads((folder / LINK_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    secret, path = raw.get("secret"), raw.get("webhook_path")
+    if not isinstance(secret, str) or not _LINK_SECRET.match(secret) or not isinstance(path, str):
+        return {}
+    return {"secret": secret, "webhook_path": path}
+
+
+def write_link(folder: Path, secret: str, webhook_path: str) -> bool:
+    """Replace ``link.json`` in one step (mode 640: owner eve, read by the sidecar through group
+    10001). False when it already says the same, so the sidecar is not disturbed."""
+    if read_link(folder) == {"secret": secret, "webhook_path": webhook_path}:
+        return False
+    body = json.dumps({"schema": 1, "secret": secret, "webhook_path": webhook_path})
+    tmp = folder / f".{LINK_FILE}.{secrets.token_hex(4)}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(tmp, 0o640)  # whatever the umask
+        os.replace(tmp, folder / LINK_FILE)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return True
 
 
 class ZaloAccountError(EveError):
@@ -245,6 +289,17 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
         self._feeds: dict[str, dict[str, Any]] = {}
         self._removed_listeners: list[Callable[[str], None]] = []
+
+    def missing_secrets(self) -> list[str]:
+        # With the shared link folder (Docker, v0.1.0) Eve makes the sidecar secret itself when
+        # the channel is switched on: nothing is left for the owner to set.
+        if self._settings.zalo_link_dir is not None:
+            return []
+        return super().missing_secrets()
+
+    def linked(self) -> bool:
+        """Whether this Brain has the sidecar secret (Zalo set up here at least once)."""
+        return bool(self.secret("sidecar_secret"))
 
     def on_account_removed(self, listener: Callable[[str], None]) -> None:
         """Call ``listener`` with the account id after an account is removed."""
@@ -408,6 +463,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return text
 
     async def accounts(self) -> list[dict[str, Any]]:
+        # Before the first account is added there is no link with the sidecar yet (its secret is
+        # made then): nothing to list is an empty answer, not an error, so the screen opens clean.
+        if self.secret("sidecar_secret") is None:
+            return []
         data = await self._command("/accounts", {})
         raw = data.get("accounts")
         views = [account_view(item) for item in raw] if isinstance(raw, list) else []

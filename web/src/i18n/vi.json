@@ -22,7 +22,23 @@
     "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại.",
     "code2fa": "Mã xác thực (6 số) hoặc mã khôi phục",
     "asked2fa": "Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục.",
-    "back2fa": "Nhập lại tên và mật khẩu"
+    "back2fa": "Nhập lại tên và mật khẩu",
+    "forgot": {
+      "link": "Quên mật khẩu?",
+      "title": "Đặt lại mật khẩu",
+      "lead": "Nhập tên đăng nhập, một mã khôi phục chưa dùng và mật khẩu mới. Mã đó dùng một lần rồi hết. Mọi thiết bị sẽ bị đăng xuất; nếu tài khoản bật xác thực 2 lớp thì lần đăng nhập sau vẫn cần mã xác thực.",
+      "code": "Mã khôi phục",
+      "newPassword": "Mật khẩu mới (từ 12 ký tự)",
+      "again": "Nhập lại mật khẩu mới",
+      "mismatch": "Hai mật khẩu mới chưa giống nhau.",
+      "invalid": "Tên đăng nhập hoặc mã khôi phục không đúng.",
+      "submit": "Đặt mật khẩu mới",
+      "submitting": "Đang đặt…",
+      "back": "Quay lại đăng nhập",
+      "done": "Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới (kèm mã xác thực nếu tài khoản có bật).",
+      "noCodes": "Không còn mã khôi phục, hoặc chưa từng tạo? Chạy lệnh này trên máy chủ Eve (thay ten-dang-nhap):",
+      "command": "docker compose run --rm eve-server eve owner reset-password ten-dang-nhap"
+    }
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
@@ -55,6 +71,25 @@
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
     "steer": "Gửi thêm vào câu trả lời đang chạy",
     "steered": "Nói thêm khi đang trả lời",
+    "goal": {
+      "planTag": "Chỉ lập kế hoạch",
+      "tag": "Mục tiêu · vòng {{n}}/{{max}}",
+      "autoTag": "Eve tự nhắc làm tiếp · vòng {{n}}/{{max}}",
+      "bar": "Mục tiêu (vòng {{n}}/{{max}}): {{text}}",
+      "off": "Tắt mục tiêu",
+      "again": "Làm tiếp mục tiêu (vòng {{n}}/{{max}}). Vòng trước còn thiếu: {{missing}}",
+      "planUsage": "Gõ /plan kèm việc cần làm, ví dụ: /plan dọn lại kho hàng cuối tháng. Eve chỉ đọc và đề xuất kế hoạch, chưa làm gì ra ngoài.",
+      "usage": "Gõ /goal kèm mục tiêu cụ thể, kiểm chứng được. Eve làm từng vòng (tối đa {{max}} vòng), tự kiểm tra rồi mới làm tiếp. Gõ /goal clear để dừng.",
+      "cleared": "Đã tắt mục tiêu.",
+      "stop": {
+        "done": "Mục tiêu đã đạt.",
+        "blocked": "Eve không làm tiếp được. Gỡ chỗ thiếu rồi gõ /goal lại.",
+        "ask": "Eve cần bạn quyết một điều trước khi làm tiếp.",
+        "max_rounds": "Đã chạy hết số vòng mà chưa đạt. Xem phần còn thiếu rồi gõ /goal lại nếu muốn làm tiếp.",
+        "no_progress": "Hai vòng liền còn thiếu y hệt nhau nên Eve dừng. Gỡ chỗ vướng rồi gõ /goal lại.",
+        "unclear": "Eve không báo được mục tiêu đã đạt hay chưa nên dừng ở đây."
+      }
+    },
     "notice": {
       "reconnecting": "Kết nối tới ChatGPT bị ngắt, đang kết nối lại…",
       "https": "Đang tới ChatGPT qua HTTPS (WebSocket không ổn định trên máy chủ này)."
@@ -123,6 +158,7 @@
     "closePanel": "Đóng khung",
     "you": "Bạn",
     "writing": "Eve đang viết…",
+    "helpRunning": "Eve đang tra tài liệu hướng dẫn…",
     "toolsRunning_one": "Đang chạy {{count}} công cụ…",
     "toolsRunning_other": "Đang chạy {{count}} công cụ…",
     "copy": "Chép",
@@ -150,6 +186,9 @@
     "side": {
       "title": "Thông tin cuộc trò chuyện",
       "memory": "Ký ức đang dùng",
+      "guide": "Hướng dẫn đã dùng",
+      "guideShow": "Hiện dòng \"Theo hướng dẫn\" dưới câu trả lời",
+      "helpTool": "Eve đã tra tài liệu hướng dẫn",
       "noMemory": "Câu trả lời gần nhất chưa dùng ghi chú nào.",
       "learned": "tự học",
       "skills": "Kỹ năng đang dùng",
@@ -285,6 +324,65 @@
       "goBack": "Chuyển về {{name}}",
       "later": "Để sau"
     },
+    "guideSource": "Theo hướng dẫn: {{titles}}",
+    "suggest": {
+      "use": "Dùng câu gợi ý: {{text}}"
+    },
+    "plan": {
+      "title": "Kế hoạch",
+      "progress": "Kế hoạch {{done}}/{{count}}",
+      "done": "Xong",
+      "active": "Đang làm",
+      "pending": "Chưa làm"
+    },
+    "repo": {
+      "title": "Repository GitHub",
+      "notConnected": "Chưa kết nối GitHub.",
+      "rejected": "GitHub không còn chấp nhận token đã lưu.",
+      "openConnections": "Mở trang Kết nối",
+      "search": "Tìm repository",
+      "branch": "Nhánh, thẻ hoặc mã commit",
+      "branchHint": "Để trống = nhánh mặc định",
+      "privacy": "Eve tải một bản sao chỉ-đọc của repository về máy chủ Eve để đọc. Với repository riêng tư, phần mã Eve đọc sẽ được gửi tới Model bạn đang dùng.",
+      "reading": "Đang tải mã về… việc này có thể mất một lúc.",
+      "none": "Không có repository nào khớp.",
+      "private": "Riêng tư",
+      "public": "Công khai",
+      "listFailed": "Không lấy được danh sách repository từ GitHub.",
+      "failed": "Không đọc được repository này (quá lớn, không có quyền hoặc GitHub không trả lời).",
+      "chip": "{{name}} @ {{ref}}",
+      "remove": "Bỏ repository khỏi cuộc trò chuyện này"
+    },
+
+    "folder": {
+      "title": "Ghim thư mục làm việc",
+      "current": "Đang dùng: {{name}}",
+      "unpin": "Bỏ ghim thư mục",
+      "failed": "Không ghim được thư mục này.",
+      "off": "Máy chủ này chưa có thư mục làm việc. Cập nhật Eve lên bản mới nhất hoặc chạy lại bộ cài để tạo thư mục.",
+      "notWritable": "Eve chưa ghi được vào thư mục làm việc. Chạy lại bộ cài (sudo bash eve-cai-dat.sh --chi-cap-nhat) để sửa quyền.",
+      "newName": "Tên thư mục mới",
+      "create": "Tạo thư mục",
+      "createFailed": "Không tạo được thư mục này (tên đã có hoặc không hợp lệ).",
+      "root": "Thư mục gốc",
+      "where": "Vị trí",
+      "empty": "Không có thư mục con nào.",
+      "here": "Dùng thư mục «{{name}}»",
+      "pickInside": "Mở một thư mục rồi bấm để dùng",
+      "chip": "Thư mục làm việc: {{name}}",
+      "gone": "Không còn thấy thư mục này trong các thư mục được phép."
+    },
+    "changes": {
+      "title": "Hoàn tác thay đổi của Eve",
+      "note": "Chỉ trả lại tệp do Eve sửa trong cuộc trò chuyện này. Tệp được sửa ở nơi khác được giữ nguyên.",
+      "failed": "Không thực hiện được.",
+      "empty": "Eve chưa sửa tệp nào trong cuộc trò chuyện này.",
+      "undo": "Hoàn tác",
+      "undone": "Đã hoàn tác",
+      "ok": "Đã trả lại «{{path}}».",
+      "kept": "«{{path}}» đã được sửa sau đó nên được giữ nguyên. Hoàn tác thay đổi mới hơn trước.",
+      "kind": { "create": "Tệp mới", "modify": "Đã sửa", "delete": "Đã xoá" }
+    },
     "plus": {
       "open": "Thêm vào tin nhắn",
       "menu": "Thêm vào tin nhắn",
@@ -311,7 +409,16 @@
         "suggest": "Eve gợi ý câu hỏi tiếp theo",
         "plan": "Chia việc dài thành các bước"
       },
+      "hint": {
+        "suggest": "Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng)",
+        "folder": "Cho Eve đọc và ghi tệp văn bản trong một thư mục",
+        "undo": "Xem và trả lại các tệp Eve đã sửa trong cuộc trò chuyện này",
+        "github": "Cho Eve đọc mã của một repository GitHub (chỉ đọc)",
+        "plan": "Chia việc dài thành các bước, hiện thành danh sách"
+      },
+      "state": { "on": "Bật", "off": "Tắt" },
       "noteNewOnly": "Chỉ gắn được ghi chú khi bắt đầu cuộc trò chuyện mới",
+      "undoOpenOnly": "Mở một cuộc trò chuyện trước",
       "pickTitle": "Chọn ghi chú trong bộ não",
       "pickSearch": "Tìm theo tên hoặc nội dung ghi chú",
       "pickNone": "Không có ghi chú nào khớp.",
@@ -375,7 +482,9 @@
         "tasks": "Mở Nhiệm vụ",
         "compact": "Nén hội thoại ngay",
         "memory": "Mở Tự học (bộ nhớ)",
-        "export": "Tải hội thoại về"
+        "export": "Tải hội thoại về",
+        "plan": "Chỉ lập kế hoạch, chưa làm gì",
+        "goal": "Tự làm tiếp tới khi đạt mục tiêu"
       },
       "help": "Lệnh phiên và lệnh hệ thống chỉ chạy khi đứng đầu ô nhập. Kỹ năng gọi được cả giữa câu, ví dụ \"viết /ten-ky-nang về cuộc họp\". Kết quả lệnh chỉ hiện trên màn hình này, không gửi cho Model và không lưu vào hội thoại.",
       "close": "Đóng",
@@ -930,6 +1039,60 @@
     "copied": "Đã chép",
     "done": "Tôi đã lưu xong"
   },
+  "deviceCode": {
+    "label": "Mã đăng nhập",
+    "copy": "Sao chép mã",
+    "copied": "Đã chép"
+  },
+
+  "github": {
+    "title": "GitHub",
+    "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
+    "state": {
+      "none": "Chưa kết nối.",
+      "ok": "Đã kết nối với tài khoản {{login}}.",
+      "rejected": "GitHub không chấp nhận token đã lưu. Hãy thay token mới.",
+      "unknown": "Đã lưu token nhưng chưa kiểm tra được lúc này (không liên lạc được với GitHub)."
+    },
+    "backupUses": "Sao lưu lên GitHub đang dùng chung token này.",
+    "connect": "Kết nối",
+    "replace": "Thay token",
+    "disconnect": "Ngắt kết nối",
+    "tokenLabel": "Token GitHub",
+    "tokenHelp": "Nên dùng Fine-grained token chỉ cấp quyền đọc (Contents: Read) cho các repository cần thiết, có hạn dùng. Token chỉ được gửi tới máy chủ Eve và không hiển thị lại.",
+    "next": "Tiếp tục",
+    "cancel": "Huỷ",
+    "confirmConnect": "Xác nhận để lưu token",
+    "confirmConnectHelp": "Nhập mật khẩu hoặc PIN để lưu token này.",
+    "confirmDisconnect": "Xác nhận để ngắt kết nối",
+    "confirmDisconnectHelp": "Eve quên token, danh sách repository và các bản sao repository riêng tư. Không có gì trên GitHub bị đổi. Sao lưu lên GitHub (nếu đang bật) sẽ tắt vì không còn token.",
+    "rejectedNew": "GitHub không chấp nhận token này.",
+    "failed": "Không thực hiện được. Vui lòng thử lại sau.",
+    "loadFailed": "Không tải được trạng thái GitHub.",
+    "signin": {
+      "button": "Đăng nhập GitHub bằng mã",
+      "again": "Đăng nhập lại bằng mã",
+      "confirm": "Xác nhận để đăng nhập GitHub",
+      "confirmHelp": "Nhập mật khẩu hoặc PIN để Eve xin mã đăng nhập từ GitHub.",
+      "go": "Lấy mã",
+      "step1": "1. Mở trang {{host}} (mở ở thẻ mới) và đăng nhập GitHub nếu được hỏi:",
+      "step2": "2. Nhập mã này rồi cho phép Eve Brain:",
+      "waiting": "Eve đang chờ bạn cho phép trên GitHub… Mã có hạn dùng, hết hạn thì bấm lấy mã mới.",
+      "install": "Eve chỉ thấy repository bạn chọn cho ứng dụng Eve Brain.",
+      "installLink": "Chọn repository cho Eve Brain",
+      "error": {
+        "denied": "Bạn đã từ chối trên GitHub. Bấm Đăng nhập GitHub bằng mã nếu muốn kết nối.",
+        "expired": "Mã đã hết hạn. Bấm Đăng nhập GitHub bằng mã để lấy mã mới.",
+        "disabled": "Ứng dụng GitHub của Eve chưa bật đăng nhập bằng mã (Device Flow).",
+        "client": "GitHub không nhận ứng dụng của Eve (Client ID). Bạn vẫn kết nối được bằng cách dán token.",
+        "unreachable": "Không liên lạc được với GitHub. Kiểm tra mạng rồi thử lại.",
+        "github_down": "GitHub đang lỗi phía họ. Thử lại sau ít phút.",
+        "not_started": "Chưa bắt đầu đăng nhập. Bấm Đăng nhập GitHub bằng mã.",
+        "other": "Chưa đăng nhập được. Thử lại, hoặc dán token."
+      }
+    }
+  },
+
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",

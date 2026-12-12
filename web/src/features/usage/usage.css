@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* ---- Settings > Mức dùng (v0.1.0, F12) ------------------------------------------------------- */
+.usage-page { display: grid; gap: 16px; }
+.usage-page h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.usage-tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.usage-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.usage-chip { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font-size: 0.85rem; cursor: pointer; }
+.usage-chip.on { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+.usage-group { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.usage-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.usage-kpi { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); min-width: 0; }
+.usage-kpi strong { font-size: 1.3rem; }
+.usage-label { font-size: 0.8rem; color: var(--muted); }
+.usage-bars { list-style: none; margin: 0; padding: 8px 4px 0; display: flex; align-items: flex-end; gap: 3px; height: 160px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.usage-bars li { flex: 1 0 22px; max-width: 48px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.usage-bar { display: block; width: 100%; background: var(--btn); border-radius: 3px 3px 0 0; min-height: 3px; }
+.usage-bars small { font-size: 0.65rem; color: var(--muted); white-space: nowrap; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.usage-table th, .usage-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.usage-table th:first-child { text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.usage-est { color: var(--muted); }
+.usage-notes p { margin: 0 0 4px; font-size: 0.85rem; }

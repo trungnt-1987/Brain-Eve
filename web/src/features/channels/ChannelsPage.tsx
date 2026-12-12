@@ -33,6 +33,7 @@ import {
   type ChannelInfo,
   checkChannel,
   listChannels,
+  OAUTH_CHANNELS,
   type PairingCode,
   registerWebhook,
   rotatePath,
@@ -42,6 +43,7 @@ import {
   unpairChannel,
 } from "./api";
 import { ChannelLogo } from "./ChannelLogo";
+import { OAuthConnect } from "./OAuthConnect";
 import { ZaloAccounts } from "./ZaloAccounts";
 import "../mcp/connections.css";
 import "./channels.css";
@@ -380,7 +382,7 @@ function ChannelPanel({
       );
   }
 
-  // Zalo personal: the sidecar's secret and webhook path are set by its setup script and the
+  // Zalo personal: Eve makes the sidecar's secret and path itself (v0.1.0), and the
   // sidecar posts on the private Docker network, so neither is shown (M12a, as ma_nguon-mau).
   const internal = ch.id === "zalo_personal";
   const guideBlock = Array.isArray(steps) ? (
@@ -439,6 +441,18 @@ function ChannelPanel({
     </div>
   );
   const where = ch.webhook_url;
+  // Zalo OA and Messenger connect with a sign-in button (v0.1.0); typing the tokens stays
+  // possible, folded away.
+  const oauth = OAUTH_CHANNELS.has(ch.id);
+  const wrapManual = (fields: ReactNode) =>
+    oauth ? (
+      <details className="ch-guide ch-adv ch-manual">
+        <summary>{t("channels.oauth.manual")}</summary>
+        {fields}
+      </details>
+    ) : (
+      fields
+    );
 
   async function copyUrl() {
     if (!where) return;
@@ -613,12 +627,23 @@ function ChannelPanel({
             />
           )}
 
+          {oauth && (
+            <OAuthConnect
+              channel={ch}
+              hasApp={Boolean(
+                secrets[`channel.${ch.id}.app_secret`]?.set &&
+                  secrets[`channel.${ch.id}.app_id`]?.set,
+              )}
+              onChanged={onChanged}
+            />
+          )}
+
           {/* One section: the tokens and the owner account share one grid, two columns on a
               wide screen (owner feedback 26/11: no numbered steps). */}
           <div className="ch-body">
             {!internal && (
               <div className="ch-fields">
-                {ch.secrets.map((name) => {
+                {wrapManual(ch.secrets.map((name) => {
                   const info = secrets[name];
                   const key = name.split(".").pop() ?? name;
                   const id = `ch-${ch.id}-${key}`;
@@ -692,7 +717,7 @@ function ChannelPanel({
                       )}
                     </div>
                   );
-                })}
+                }))}
                 {ownerField}
               </div>
             )}

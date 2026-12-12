@@ -86,8 +86,11 @@ describe('Settings frame', () => {
       'Tạo ảnh',
       'Phím tắt',
       'Bộ não',
+      'Mức dùng',
       'Sao lưu',
       'Công cụ',
+      // Cài đặt > Truy cập từ xa (v0.1.0).
+      'Truy cập từ xa',
       'Cập nhật',
       // The last row of the whole list (owner, M12 03/12).
       'Tài khoản và bảo mật',

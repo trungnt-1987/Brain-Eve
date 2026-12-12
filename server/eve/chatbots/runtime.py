@@ -84,10 +84,12 @@ from eve.chatbots.store import (
 )
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.help.tool import before_turn as guide_before_turn
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall, ToolSpec
 
 if TYPE_CHECKING:
+    from eve.help.docs import HelpDocs
     from eve.mcp.hub import McpHub
     from eve.providers.registry import ProviderRegistry
 
@@ -305,7 +307,21 @@ BAD_REACTIONS = frozenset({"angry", "dislike"})
 
 #: Tools a customer bot never gets: the owner's own settings and assistants (Đợt 2: no eve_wiki
 #: for customer bots).
-NEVER = frozenset({"eve_wiki", "eve_notify", "eve_chatbot_judge", "eve_chatbot_judge_tune"})
+NEVER = frozenset(
+    {
+        "eve_wiki",
+        "eve_notify",
+        "eve_plan",
+        "eve_help",
+        "folder_list",
+        "folder_read",
+        "folder_write",
+        "folder_edit",
+        "eve_repo_read",
+        "eve_chatbot_judge",
+        "eve_chatbot_judge_tune",
+    }
+)
 #: Hub tools that run directly at "Được ghi" and "Toàn quyen": paging through a long result of
 #: this same turn. Everything that writes to the owner's Brain, tasks or reminders waits for the
 #: owner at "Toàn quyền" (security review 3A, findings 1-2): the bot's own write is ghi_chep_luu.
@@ -383,6 +399,8 @@ class ChatbotRuntime:
         #: Set by the app: the Models registry and the tool hub (None: no tools).
         self.providers: ProviderRegistry | None = None
         self.hub: McpHub | None = None
+        #: Eve's own user guide, read only for a bot whose owner switched "use_guide" on.
+        self.guide: HelpDocs | None = None
         self.zone: Callable[[], ZoneInfo] = lambda: ZoneInfo("UTC")
         self.max_tokens: Callable[[], int] = lambda: 2000
         self.paused: Callable[[], bool] = lambda: False
@@ -1073,6 +1091,7 @@ class ChatbotRuntime:
         group_lines: str = "",
         profile: dict[str, Any] | None = None,
         note: str = "",
+        guide: str = "",
     ) -> str:
         try:
             agent = self.agents.get(bot.agent_slug)
@@ -1100,8 +1119,11 @@ class ChatbotRuntime:
             )
         if passages:
             parts.append(DOCS_BLOCK.format(block=passages_block(passages)))
-        elif level != "read_docs":
+        elif level != "read_docs" and not guide:
             parts.append(NO_DOCS_BLOCK)
+        if guide:
+            # Eve's user guide, only for a bot the owner allowed it: DATA, fenced by the block.
+            parts.append(guide)
         if level in ("read_docs", "auto", "full"):
             parts.append(SELF_DOCS_RULE)
         parts.append(SPLIT_RULE)
@@ -1267,6 +1289,11 @@ class ChatbotRuntime:
             question,
             None if trial else item.chat_id,
         )
+        guide_text = ""
+        if bot.use_guide and self.guide is not None:
+            found = await asyncio.to_thread(guide_before_turn, self.guide, question)
+            if found is not None:
+                guide_text = found.text
         history: list[Any] = []
         if not trial:
             limit = GROUP_CONTEXT + 1 if item.chat_type == "group" else PRIVATE_HISTORY
@@ -1287,6 +1314,7 @@ class ChatbotRuntime:
             group_lines=self._group_lines(history, item) if item.chat_type == "group" else "",
             profile=profile,
             note=note,
+            guide=guide_text,
         )
         messages = self._messages(bot, items, history if item.chat_type == "private" else [])
         try:

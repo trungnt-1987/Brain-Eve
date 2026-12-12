@@ -81,6 +81,17 @@ class ConnectIn(TotpIn):
     folder: str = Field(default="", max_length=200)
 
 
+class ClientIn(BaseModel):
+    client_id: str = Field(min_length=1, max_length=200)
+    client_secret: str = Field(min_length=1, max_length=200)
+    #: The password or PIN: the secret widens what Eve may do (a new Google app).
+    secret: str | None = Field(default=None, max_length=256)
+
+
+class SecretIn(BaseModel):
+    secret: str | None = Field(default=None, max_length=256)
+
+
 class CodeIn(BaseModel):
     code: str = Field(min_length=1, max_length=80)
 
@@ -162,6 +173,29 @@ def set_encrypt(
     if not body.on:
         confirm_with_totp(core, request, info.user_id, body.totp)
     core.cloud.set_encrypt(body.on, actor=info.username, accept_risk=body.accept_risk)
+    return _status(core)
+
+
+@router.put("/api/backup/cloud/{provider}/client")
+def set_client(
+    provider: str, body: ClientIn, request: Request, core: CoreDep, info: SessionDep
+) -> dict[str, Any]:
+    """Save the owner's Google app (Client ID and Client secret; write-only, never returned)."""
+    _owner(info)
+    _provider(provider)
+    confirm_with_secret(core, request, info.user_id, body.secret)
+    core.cloud.set_client(provider, body.client_id, body.client_secret, actor=info.username)
+    return _status(core)
+
+
+@router.delete("/api/backup/cloud/{provider}/client")
+def clear_client(
+    provider: str, body: SecretIn, request: Request, core: CoreDep, info: SessionDep
+) -> dict[str, Any]:
+    _owner(info)
+    _provider(provider)
+    confirm_with_secret(core, request, info.user_id, body.secret)
+    core.cloud.clear_client(provider, actor=info.username)
     return _status(core)
 
 

@@ -28,7 +28,6 @@ beforeEach(async () => {
     'PUT /api/models/order': () => jsonResponse(200, PAGE),
     'PUT /api/auth/profile': () => jsonResponse(200, SESSION),
     'POST /api/auth/welcome/done': () => jsonResponse(200, { ...SESSION, welcome: false }),
-    'POST /api/auth/2fa/later': () => jsonResponse(200, { ...SESSION, two_factor_reminder: false }),
   });
   vi.stubGlobal('fetch', fetchMock.fn);
   setCsrfToken('tok');
@@ -78,16 +77,13 @@ describe('AccountNudges', () => {
     expect(called('PATCH', '/api/auth/display')).toHaveLength(0);
   });
 
-  it('reminds to turn two-factor on, and "Để sau" tells the server', async () => {
-    const onSessionChange = vi.fn();
+  it('never nags about two-factor sign-in (the owner decides, in Settings)', () => {
     render(
       <MemoryRouter>
-        <AccountNudges session={{ ...SESSION, two_factor_reminder: true }} onSessionChange={onSessionChange} />
+        <AccountNudges session={SESSION} onSessionChange={vi.fn()} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: 'Bật ngay' })).toHaveAttribute('href', '/settings/account');
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Để sau' }));
-    await waitFor(() => expect(onSessionChange).toHaveBeenCalled());
-    expect(called('POST', '/api/auth/2fa/later')).toHaveLength(1);
+    expect(screen.queryByText(/xác thực 2 lớp/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Bật ngay' })).toBeNull();
   });
 });

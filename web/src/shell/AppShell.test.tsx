@@ -309,8 +309,10 @@ describe('AppShell', () => {
     const system = within(sections.getByRole('list', { name: 'Hệ thống' }));
     expect(system.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/settings/brains',
+      '/settings/usage',
       '/settings/backup',
       '/settings/tools',
+      '/settings/remote',
       '/settings/update',
     ]);
     // Models (M10) is built now and heads the whole list as "Models AI" (M12 03/12).

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError, login, type SessionInfo } from '../api';
 import { AuthLayout } from '../auth/AuthLayout';
+import { ForgotPassword } from './ForgotPassword';
 
 interface Props {
   onSignedIn: (session: SessionInfo) => void;
@@ -24,6 +25,8 @@ export function LoginPage({ onSignedIn, notice }: Props) {
   const [needCode, setNeedCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [reset, setReset] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -55,9 +58,26 @@ export function LoginPage({ onSignedIn, notice }: Props) {
 
   return (
     <AuthLayout greeting={t('login.greeting')}>
+      {forgot ? (
+        <ForgotPassword
+          onBack={() => setForgot(false)}
+          onDone={() => {
+            setForgot(false);
+            setReset(true);
+            setPassword('');
+            setError(null);
+          }}
+        />
+      ) : (
+        <>
       <h1>{t('login.title')}</h1>
       <p className="auth-lead">{t('login.lead')}</p>
-      {notice && !error && (
+      {reset && !error && (
+        <p className="auth-notice" role="status">
+          {t('login.forgot.done')}
+        </p>
+      )}
+      {notice && !error && !reset && (
         <p className="auth-notice" role="status">
           {notice}
         </p>
@@ -123,7 +143,12 @@ export function LoginPage({ onSignedIn, notice }: Props) {
         <button type="submit" disabled={busy || !username || !password || (needCode && totp.trim().length < 6)}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
+        <button type="button" className="btn-link" onClick={() => setForgot(true)}>
+          {t('login.forgot.link')}
+        </button>
       </form>
+        </>
+      )}
     </AuthLayout>
   );
 }

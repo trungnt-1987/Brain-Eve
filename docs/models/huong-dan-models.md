@@ -41,8 +41,12 @@ Chỉ dùng cho chính anh. Bản thương mại cho khách phải để mỗi k
 
 ## 2. Claude Code
 
-Ảnh Docker mặc định không kèm Claude Code (nặng khoảng 360 MB). Muốn dùng thì thêm dòng sau vào
-`deploy/.env` rồi build lại. Đặt trong `.env` để các lần `docker compose build` sau vẫn giữ Claude Code:
+Từ v0.1.0, ảnh Docker của Eve luôn kèm Claude Code (khoảng 430 MB), giống bản mẫu: cài xong hoặc
+cập nhật xong là dùng được ngay, không cần đặt gì trong `.env`. Dòng `EVE_EXTRAS=claude-code` của
+các bản trước để lại cũng được, không còn tác dụng.
+
+Máy còn ở v0.0.3 trở về trước mà cần Claude Code ngay (chưa cập nhật được): thêm dòng sau vào
+`deploy/.env` rồi build lại.
 
 ```bash
 echo 'EVE_EXTRAS=claude-code' >> .env
@@ -84,7 +88,7 @@ và hộp cũ báo "Phiên đăng nhập đã kết thúc".
 Nhắc hạn: từ 7 ngày trước khi token hết hạn, chuông của Brain mặc định báo mỗi ngày một lần cho
 từng tài khoản (ghi tên tài khoản và ngày hết hạn); bấm vào thông báo thì mở trang Models.
 
-Điều kiện: ảnh có Claude Code (`EVE_EXTRAS=claude-code` ở trên), máy chủ Linux (Docker), và máy
+Điều kiện: ảnh có Claude Code (sẵn từ v0.1.0, xem trên), máy chủ Linux (Docker), và máy
 chủ ra được Internet tới claude.ai. `claude setup-token` chạy với thư mục cấu hình Claude tạm (xoá
 khi xong), `claude auth login` với thư mục riêng của tài khoản; cả hai không nhận biến `EVE_*` hay
 khoá nào của Eve (rủi ro R95, R96). Máy chủ chưa có Claude Code thì nút

@@ -173,7 +173,7 @@ describe('ChannelsPage', () => {
     expect(within(messenger).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');
-    // The sidecar's secret and webhook path are set by its setup script: neither is shown
+    // Eve makes the sidecar's secret and webhook path itself (v0.1.0): neither is shown
     // (M12a, as in ma_nguon-mau). The owner field and the account list are.
     expect(within(zalo).queryByText('Webhook (nâng cao)')).toBeNull();
     expect(within(zalo).queryByLabelText('Sidecar secret')).toBeNull();
@@ -313,9 +313,9 @@ describe('ChannelsPage', () => {
     api.queue('GET /api/channels', jsonResponse(200, [polling, messenger, ZALO]));
     const { user, panel } = await openTab('Telegram');
     expect(within(panel).queryByText('chưa đăng ký webhook')).toBeNull();
-    expect(within(panel).queryByText(/Cloudflare Tunnel/)).toBeNull();
+    expect(within(panel).queryByText(/Truy cập từ xa/)).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Messenger' }));
-    expect(within(screen.getByRole('tabpanel')).getByText(/Cloudflare Tunnel/)).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByText(/Truy cập từ xa/)).toBeInTheDocument();
   });
 
   it('keeps the Messenger webhook address and path change folded away', async () => {

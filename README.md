@@ -19,14 +19,14 @@ code, comments and commit messages are in English.*
 Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve-vX.Y.Z/deploy/eve-cai-dat.sh
+curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh
 sudo bash eve-cai-dat.sh
 ```
 
-Thay `X.Y.Z` bằng bản mới nhất ở mục **Releases** (bộ cài một lệnh có từ v0.0.3). Bộ cài tự cài các gói còn thiếu, kiểm chữ ký bản
-phát hành, chạy Eve và in một mã thiết lập dùng một lần để tạo tài khoản chủ trên trình duyệt. Bản
-mới về sau: vào **Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**. Khi bộ cài hỏi, dấu vân tay
-khoá ký bản phát hành phải là `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
+Lệnh trên luôn lấy bộ cài của bản phát hành mới nhất. Bộ cài tự cài các gói còn thiếu, kiểm chữ ký bản
+phát hành bằng khoá có sẵn trong bộ cài, chạy Eve và hỏi tài khoản chủ. Bản mới về sau: vào
+**Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**; trình cập nhật tự cập nhật chính nó. Dấu vân
+tay khoá ký bản phát hành: `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
 [docs/deploy/cai-dat-mot-lenh.md](docs/deploy/cai-dat-mot-lenh.md).
 
 ## Báo lỗi
