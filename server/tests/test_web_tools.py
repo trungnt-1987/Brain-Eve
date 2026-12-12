@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -344,4 +345,4 @@ def test_a_result_on_a_look_alike_host_is_kept_and_a_duckduckgo_one_is_dropped()
     urls = [r["url"] for r in asyncio.run(search.search("q", 10))]
     assert "https://example.org/real" in urls
     assert "https://evilduckduckgo.com/page" in urls
-    assert not any("html.duckduckgo.com" in u for u in urls)
+    assert "html.duckduckgo.com" not in [urlsplit(u).hostname for u in urls]
