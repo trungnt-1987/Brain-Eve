@@ -1425,6 +1425,10 @@ class ChatService:
                 return None
             return project.effort
 
+    def persona_of(self, user_id: int, conversation_id: str) -> str | None:
+        """The Cộng sự (or workflow) a chat of this owner belongs to; None for a main chat."""
+        return self._persona_of(user_id, conversation_id)
+
     def _persona_of(self, user_id: int, conversation_id: str) -> str | None:
         with self._db.session() as session:
             return self._owned(session, user_id, conversation_id).persona

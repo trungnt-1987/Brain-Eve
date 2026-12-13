@@ -22,6 +22,7 @@ Message text is never logged; only channel ids, counts and outcomes are.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import logging
@@ -135,6 +136,7 @@ PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
 TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Bạn thử hỏi ngắn hơn nhé."
 NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
+AGENT_GONE_TEXT = "Cộng sự trả lời kênh này không còn nữa, từ giờ Eve trả lời."
 
 
 def _hash_code(code: str) -> str:
@@ -183,6 +185,8 @@ class ChannelView:
     last_received_at: datetime | None
     #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
     poll_failures: int = 0
+    #: The Cộng sự that answers the owner here (v0.1.1); None: Eve herself.
+    agent_slug: str | None = None
 
 
 @dataclass
@@ -335,6 +339,7 @@ class ChannelService:
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
             poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
+            agent_slug=row.agent_slug,
         )
 
     def all(self) -> list[ChannelView]:
@@ -1062,21 +1067,78 @@ class ChannelService:
         answer = await self.ask(channel_id, message.text, conversation_id)
         await self.deliver(adapter, message.chat_id, answer)
 
+    # -- the Cộng sự that answers (v0.1.1) --------------------------------------------------------
+
+    def set_agent(self, channel_id: str, slug: str | None, *, actor: str | None) -> ChannelView:
+        """Which Cộng sự answers the owner on this channel; None: Eve herself. The next
+        message starts a new chat, so the choice takes effect at once."""
+        if slug:
+            self._check_agent(slug)
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            if row.agent_slug != (slug or None):
+                row.agent_slug = slug or None
+                row.conversation_id = None
+            view = self._view(row)
+        self._audit.record(
+            "channel.agent",
+            "success",
+            actor=actor,
+            target=channel_id,
+            details={"agent": slug or ""},
+        )
+        return view
+
+    def _check_agent(self, slug: str) -> None:
+        """:class:`NotFoundError` when this Brain has no such Cộng sự."""
+        if self._chat.persona is None:
+            raise NotFoundError("assistant not found", slug=slug)
+        self._chat.persona.check(f"agent:{slug}")
+
+    def _persona_for(self, channel_id: str) -> tuple[str | None, str | None]:
+        """``(persona, notice)`` for the next message. A Cộng sự that was deleted hands the
+        channel back to Eve, and the owner is told once."""
+        with self._db.session() as session:
+            slug = self._row(session, channel_id).agent_slug
+        if not slug:
+            return None, None
+        try:
+            self._check_agent(slug)
+        except NotFoundError:
+            self.set_agent(channel_id, None, actor="system")
+            return None, AGENT_GONE_TEXT
+        return f"agent:{slug}", None
+
     async def ask(self, channel_id: str, text: str, conversation_id: str | None) -> str:
         """Run one chat turn for the owner and return the final text."""
         user_id = await asyncio.to_thread(self._owner_user_id)
         if user_id is None:
             return NO_OWNER_TEXT
+        notice = None
         try:
-            return await self._ask(channel_id, user_id, text, conversation_id)
+            persona, notice = await asyncio.to_thread(self._persona_for, channel_id)
+            if notice:
+                conversation_id = None
+            if conversation_id and persona != await asyncio.to_thread(
+                self._chat.persona_of, user_id, conversation_id
+            ):
+                conversation_id = None  # the choice changed while that chat was running
+            answer = await self._ask(channel_id, user_id, text, conversation_id, persona)
         except NotFoundError:
             # The owner deleted the conversation in the web UI: start a new one.
-            return await self._ask(channel_id, user_id, text, None)
+            persona, notice = await asyncio.to_thread(self._persona_for, channel_id)
+            answer = await self._ask(channel_id, user_id, text, None, persona)
         except EveError as exc:
-            return f"Eve không xử lý được tin nhắn: {exc.message}"
+            answer = f"Eve không xử lý được tin nhắn: {exc.message}"
+        return f"{notice}\n\n{answer}" if notice else answer
 
     async def _ask(
-        self, channel_id: str, user_id: int, text: str, conversation_id: str | None
+        self,
+        channel_id: str,
+        user_id: int,
+        text: str,
+        conversation_id: str | None,
+        persona: str | None = None,
     ) -> str:
         cancel = CancelToken()
         loop = asyncio.get_running_loop()
@@ -1090,12 +1152,22 @@ class ChannelService:
                 cancel=cancel,
                 actor=f"channel:{channel_id}",
                 tool_mode=self._tool_mode(),
+                persona=persona,
             ):
                 kind = event.get("type")
                 if kind == "start" and event.get("conversation_id") != conversation_id:
-                    await asyncio.to_thread(
-                        self._set_conversation, channel_id, str(event["conversation_id"])
-                    )
+                    started = str(event["conversation_id"])
+                    await asyncio.to_thread(self._set_conversation, channel_id, started)
+                    if persona:
+                        # The Cộng sự's history says which channel the chat came from.
+                        label = self.adapter(channel_id).label
+                        with contextlib.suppress(EveError):
+                            await asyncio.to_thread(
+                                self._chat.update,
+                                user_id,
+                                started,
+                                title=f"{label} · {event.get('title', '')}",
+                            )
                 elif kind == "delta":
                     parts.append(str(event.get("text", "")))
                 elif kind == "error":

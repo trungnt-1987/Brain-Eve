@@ -34,6 +34,10 @@ Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và F
 Từ khoá: WhatsApp Business Cloud, Phone number ID, verify token, Zalo Bot Platform, Bot Token, 24 giờ, chưa thử.
 WhatsApp dùng API chính thức WhatsApp Business Cloud của Meta: cần Meta App có sản phẩm WhatsApp và một số WhatsApp Business (số thử nghiệm Meta cấp cũng được); cấu hình verify token, Phone number ID, access token vĩnh viễn, App Secret, bật kênh, kiểm tra token và đăng ký webhook; chỉ đọc tin chữ trong chat riêng và chỉ được trả lời tự do trong 24 giờ sau tin cuối của chủ. Zalo Bot: tạo bot ở Zalo Bot Platform lấy Bot Token, dán vào thẻ Zalo Bot, Lưu và bật kênh, lấy mã ghép. Cả hai chưa được thử nghiệm với tài khoản thật nên có thể cần điều chỉnh; không nên hứa là hoạt động hoàn hảo. Chi tiết từng bước nằm trong tài liệu kênh của kho GitHub.
 
+### Cho một Cộng sự trả lời kênh thay Eve thì làm sao?
+Từ khoá: Cộng sự trả lời kênh này, trợ lý trả lời Telegram, trợ lý trả lời Zalo, đổi người trả lời kênh.
+Mở thẻ kênh, ô "Cộng sự trả lời kênh này" chọn một Cộng sự của bộ não đang dùng (mặc định là Eve). Tin của chủ qua kênh đó chạy với vai, tài liệu, bài học và Model của Cộng sự, có hiệu lực từ tin kế tiếp và mở cuộc trò chuyện mới. Lịch sử nằm ở trang Cộng sự, tiêu đề ghi tên kênh. Công cụ vẫn theo mức quyền của kênh, không rộng hơn. Cộng sự bị xoá thì Eve trả lời lại và báo một lần. Đây là kênh của chủ; bot trả lời khách nằm ở trang Chatbot.
+
 ## Vận hành và sự cố
 
 ### Kênh không trả lời hoặc cần đổi, tạm tắt, gỡ ghép thì làm sao?

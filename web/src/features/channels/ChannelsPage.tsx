@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api";
 import { TotpPrompt } from "../../components/TotpPrompt";
+import { type AgentSummary, listAgents } from "../partners/api";
 import {
   deleteSecret,
   listSecrets,
@@ -38,6 +39,7 @@ import {
   registerWebhook,
   rotatePath,
   sendTest,
+  setChannelAgent,
   setChannelEnabled,
   startPairing,
   unpairChannel,
@@ -127,6 +129,18 @@ export function ChannelsPage() {
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+
+  // The choice of who answers is left out when the list cannot be read.
+  useEffect(() => {
+    let active = true;
+    listAgents()
+      .then((list) => active && setAgents(list.agents ?? []))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const apply = useCallback((rows: ChannelInfo[], values: SecretInfo[]) => {
     setChannels(rows);
@@ -242,6 +256,7 @@ export function ChannelsPage() {
               key={shown.id}
               channel={shown}
               secrets={secrets}
+              agents={agents}
               onChanged={load}
             />
           </section>
@@ -256,10 +271,12 @@ type Mode = "save" | "remove" | "unpair" | "rotate" | null;
 function ChannelPanel({
   channel: ch,
   secrets,
+  agents,
   onChanged,
 }: {
   channel: ChannelInfo;
   secrets: Record<string, SecretInfo>;
+  agents: AgentSummary[];
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -824,6 +841,39 @@ function ChannelPanel({
             <p className="error conn-error" role="alert">
               {error}
             </p>
+          )}
+
+          {(agents.length > 0 || ch.agent_slug) && (
+            <div className="ch-field ch-agent">
+              <div className="ch-field-label">
+                <label htmlFor={`ch-${ch.id}-agent`}>
+                  {t("channels.agentField")}
+                </label>
+              </div>
+              <select
+                id={`ch-${ch.id}-agent`}
+                value={ch.agent_slug ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  void run(
+                    () => setChannelAgent(ch.id, e.target.value || null),
+                    t("channels.saved"),
+                  )
+                }
+              >
+                <option value="">{t("channels.agentEve")}</option>
+                {ch.agent_slug &&
+                  !agents.some((a) => a.slug === ch.agent_slug) && (
+                    <option value={ch.agent_slug}>{ch.agent_slug}</option>
+                  )}
+                {agents.map((a) => (
+                  <option key={a.slug} value={a.slug}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <small className="ch-hint">{t("channels.agentHint")}</small>
+            </div>
           )}
 
           <div className="ch-actions">
