@@ -81,6 +81,8 @@ export function PartnersPage() {
   const [error, setError] = useState<string | null>(null);
   /** The right column shows a form for a new assistant or workflow. */
   const [creating, setCreating] = useState<'agent' | 'workflow' | null>(null);
+  /** Counts presses of "new": the form is in the right column, closed on a phone. */
+  const [formRequest, setFormRequest] = useState(0);
   const undo = useUndo();
 
   const reload = useCallback(async () => {
@@ -132,6 +134,7 @@ export function PartnersPage() {
         persona={persona}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
+        sideRequest={formRequest}
         list={
           <PartnerList
             tab={tab}
@@ -141,7 +144,10 @@ export function PartnersPage() {
             persona={creating ? null : persona}
             error={error}
             onSelect={select}
-            onCreate={(kind) => setCreating(kind)}
+            onCreate={(kind) => {
+              setCreating(kind);
+              setFormRequest((n) => n + 1);
+            }}
             onChanged={reload}
             onToast={(text) => undo.push({ text })}
             onError={setError}
