@@ -25,10 +25,13 @@ const DOT: Record<string, string> = {
 
 export function ZaloAccounts({
   onChanged,
+  scanRequest = 0,
   guide,
   owner,
 }: {
   onChanged?: () => void;
+  /** Goes up each time the channel is switched on: show the QR code when nobody is logged in. */
+  scanRequest?: number;
   /** The setup guide, shown under "Thêm tài khoản". */
   guide?: ReactNode;
   /** The owner account field, shown on the same row as "Thêm tài khoản". */
@@ -37,7 +40,9 @@ export function ZaloAccounts({
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<ZaloAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ account?: ZaloAccount } | null>(null);
+  const [dialog, setDialog] = useState<{ account?: ZaloAccount; auto?: boolean } | null>(
+    null,
+  );
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
@@ -65,6 +70,26 @@ export function ZaloAccounts({
       active = false;
     };
   }, [t]);
+
+  // Switched on just now: straight to the QR code, unless an account is logged in already.
+  useEffect(() => {
+    if (!scanRequest) return undefined;
+    let active = true;
+    listZaloAccounts()
+      .then((next) => {
+        if (!active) return;
+        setAccounts(next);
+        setError(null);
+        if (next.some((a) => a.state === 'logged_in')) return;
+        setDialog({ account: next.find((a) => a.chat) ?? next[0], auto: true });
+      })
+      .catch((err: unknown) => {
+        if (active) setError(zaloError(err, t));
+      });
+    return () => {
+      active = false;
+    };
+  }, [scanRequest, t]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -242,6 +267,7 @@ export function ZaloAccounts({
       {dialog && (
         <ZaloLoginDialog
           account={dialog.account}
+          autoStart={dialog.auto}
           onClose={() => {
             setDialog(null);
             void load();

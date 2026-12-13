@@ -104,27 +104,30 @@ describe('UpdatePage', () => {
     expect(await screen.findByRole('heading', { name: 'Trình cập nhật chưa được cài' })).toBeInTheDocument();
     expect(screen.getByText('Chưa kiểm tra lần nào')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeDisabled();
-    expect(screen.queryByRole('group', { name: 'Có gì mới' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Có gì mới' })).not.toBeInTheDocument();
     expect(screen.getByText(/Chưa có thông tin bản phát hành\. Trình cập nhật ghi/)).toBeInTheDocument();
   });
 
-  it('shows what is new, what to know first and both buttons in the check card (A9, K1)', async () => {
+  it('shows what is new and what to know first in a card of its own, both buttons in the check card', async () => {
     api.queue('GET /api/system/update', jsonResponse(200, info()));
     const seen = vi.fn();
     window.addEventListener(UPDATE_EVENT, seen);
     renderPage();
     const check = await screen.findByRole('region', { name: 'Kiểm tra bản mới' });
     expect(screen.getAllByText('Có bản mới v0.0.2').length).toBeGreaterThan(0);
-    const news = within(check).getByRole('group', { name: 'Có gì mới' });
+    // Not inside the check card any more (owner 12/12/2026).
+    const news = screen.getByRole('region', { name: 'Có gì mới' });
+    expect(check).not.toContainElement(news);
     expect(within(news).getByText('v0.0.2', { exact: false })).toBeInTheDocument();
     // A few lines of each new version, features first, no notes.
-    expect(within(news).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    const lines = [...news.querySelectorAll('.upd-news-rel li')];
+    expect(lines.map((li) => li.textContent)).toEqual([
       'Trang mới ở 0.0.2',
       'Vá lỗi đọc tệp',
       'Trang mới ở 0.0.1',
       'Vá lỗi đọc tệp',
     ]);
-    const before = within(check).getByRole('note', { name: 'Cần biết trước khi cập nhật' });
+    const before = within(news).getByRole('note', { name: 'Cần biết trước khi cập nhật' });
     expect(within(before).getByText(/Eve tự sao lưu dữ liệu và khoá/)).toBeInTheDocument();
     expect(within(before).getByText(/Có 2 thay đổi cơ sở dữ liệu/)).toBeInTheDocument();
     expect(within(before).getByText(/ngừng khoảng 1 đến 3 phút/)).toBeInTheDocument();
@@ -141,6 +144,27 @@ describe('UpdatePage', () => {
       running: { version: '0.0.0', commit: '5feee48', built_at: '2026-11-28T08:00:00Z', tag: 'eve-v0.0.0' },
     });
     window.removeEventListener(UPDATE_EVENT, seen);
+  });
+
+  it('puts "Có gì mới" right above "Quay lại bản trước", and drops it once Eve has updated', async () => {
+    const rollback = {
+      update_id: 'u1',
+      target: { version: '0.0.0', tag: 'eve-v0.0.0', commit: 'aaa' },
+      until: '2026-12-19T02:10:00Z',
+      restores_data: false,
+      backup_at: null,
+    };
+    api.queue('GET /api/system/update', jsonResponse(200, info({ apply: applyInfo({ rollback }) })));
+    const first = renderPage();
+    const news = await screen.findByRole('region', { name: 'Có gì mới' });
+    expect(news.nextElementSibling).toBe(screen.getByRole('region', { name: 'Quay lại bản trước' }));
+    first.unmount();
+
+    api.queue('GET /api/system/update', jsonResponse(200, info({ available: false, newer: [], apply: applyInfo({ rollback }) })));
+    renderPage();
+    expect(await screen.findByRole('region', { name: 'Quay lại bản trước' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Có gì mới' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: 'Cần biết trước khi cập nhật' })).not.toBeInTheDocument();
   });
 
   it('lists every version on one timeline, new ones and the one in use marked (A10)', async () => {
@@ -315,7 +339,7 @@ describe('UpdatePage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
-    expect(await screen.findByRole('group', { name: 'Có gì mới' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Có gì mới' })).toBeInTheDocument();
   });
 });
 

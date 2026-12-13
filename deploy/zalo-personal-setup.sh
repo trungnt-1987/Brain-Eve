@@ -8,7 +8,7 @@
 set -euo pipefail
 
 echo "Zalo cá nhân không cần cài từ v0.1.0."
-echo "Trong Eve: Kết nối > Kênh nhắn tin > Zalo cá nhân > Bật (đánh dấu \"Tôi hiểu rủi ro\"),"
+echo "Trong Eve: Kết nối > Kênh nhắn tin > Zalo cá nhân > Bật,"
 echo "rồi quét mã QR bằng tài khoản Zalo phụ."
 echo "Máy chưa có container zalo-personal: cập nhật Eve (nút Cập nhật ngay), hoặc chạy"
 echo "  docker compose up -d --build   (trong thư mục deploy)."

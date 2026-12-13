@@ -62,8 +62,10 @@ function errorText(err: unknown, t: TFunction): string {
   if (err.code === "wrong_secret") return t("totp.wrongSecret");
   if (err.code === "account_locked") return t("totp.locked");
   if (err.code === "rate_limited") return t("channels.err.rate");
-  if (err.code === "risk_not_accepted") return t("channels.err.risk");
   if (err.code === "invalid_secret") return t("channels.err.empty");
+  // Zalo personal is one per server: switching it on while another Brain has it.
+  const brain = /is already on in Brain (.+); switch it off there first/.exec(err.message);
+  if (brain) return t("channels.zalo.reasons.other_brain", { brain: brain[1] });
   if (/EVE_PUBLIC_URL/.test(err.message)) return t("channels.err.publicUrl");
   if (/refused|not accepted/.test(err.message))
     return t("channels.err.refused");
@@ -249,7 +251,7 @@ export function ChannelsPage() {
   );
 }
 
-type Mode = "save" | "remove" | "unpair" | "rotate" | "risk" | null;
+type Mode = "save" | "remove" | "unpair" | "rotate" | null;
 
 function ChannelPanel({
   channel: ch,
@@ -268,7 +270,8 @@ function ChannelPanel({
   const [removing, setRemoving] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
-  const [risk, setRisk] = useState(false);
+  // Counts "Zalo switched on just now": the accounts list then goes to the QR code.
+  const [scan, setScan] = useState(0);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [copied, setCopied] = useState(false);
   const status = statusOf(ch);
@@ -285,7 +288,7 @@ function ChannelPanel({
   const typed = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v.trim()),
   );
-  // "Save and turn on" when the channel is off and nothing else (risk tick) stands in the way.
+  // "Save and turn on" when the channel is off (Zalo personal has nothing to save).
   const saveTurnsOn = ch.available && !ch.enabled && !ch.needs_risk_ack;
   const botToken = secrets[`channel.${ch.id}.bot_token`];
 
@@ -311,9 +314,12 @@ function ChannelPanel({
   }
 
   function toggle(on: boolean) {
-    if (on && ch.needs_risk_ack) {
-      setRisk(false);
-      setMode("risk");
+    if (on && ch.id === "zalo_personal") {
+      // The server still asks for accept_risk; the switch itself is the owner's answer.
+      void run(
+        () => setChannelEnabled(ch.id, true, true),
+        t("channels.turnedOn"),
+      ).then((ok) => ok && setScan((n) => n + 1));
       return;
     }
     void run(
@@ -570,57 +576,13 @@ function ChannelPanel({
         </p>
       )}
 
-      {mode === "risk" && (
-        <div
-          className="conn-confirm"
-          role="group"
-          aria-label={t("channels.riskTitle")}
-        >
-          <p>
-            <strong>{t("channels.riskTitle")}</strong>
-          </p>
-          <label className="ch-check">
-            <input
-              type="checkbox"
-              checked={risk}
-              onChange={(e) => setRisk(e.target.checked)}
-            />
-            <span>{t("channels.riskAccept")}</span>
-          </label>
-          {!risk && (
-            <p className="muted conn-sub">{t("channels.riskNeeded")}</p>
-          )}
-          <div className="conn-actions">
-            <button
-              type="button"
-              className="btn-soft"
-              onClick={() => setMode(null)}
-            >
-              {t("channels.cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy || !risk}
-              onClick={() =>
-                void run(
-                  () => setChannelEnabled(ch.id, true, true),
-                  t("channels.turnedOn"),
-                )
-              }
-            >
-              {t("channels.on")}
-            </button>
-          </div>
-        </div>
-      )}
-
       {ch.available && (
         <>
           {!internal && guideBlock}
 
           {internal && (
             <ZaloAccounts
+              scanRequest={scan}
               guide={guideBlock}
               owner={ownerField}
               onChanged={() => void onChanged()}

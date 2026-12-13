@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Thay đổi
+
+- **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.
+- **Zalo cá nhân khi có nhiều bộ não:** nếu kênh đang bật ở bộ não khác, Eve nói rõ tên bộ não đó thay vì lỗi "sidecar_secret is not set".
+- **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
+- **Cài đặt > Cập nhật: "Có gì mới" thành khung riêng** dài hết chiều rộng, ngay trên "Quay lại bản trước", cùng khối "Cần biết trước khi cập nhật"; chỉ hiện khi có bản mới, cập nhật xong tự ẩn.
+- **Cài đặt > Cập nhật: hai khung "Bản đang chạy" và "Kiểm tra bản mới" cân nhau:** cùng chiều cao, thẳng hàng trên dưới.
+
 ## [0.1.0] - 2026-12-12
 
 ### Lưu ý khi cập nhật

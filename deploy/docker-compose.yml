@@ -180,7 +180,7 @@ services:
 
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
   # Always started since v0.1.0, as in ma_nguon-mau (nothing to install): it idles, never
-  # contacting Zalo, until the owner switches Zalo cá nhân on in Eve (ticking "Tôi hiểu rủi ro")
+  # contacting Zalo, until the owner switches Zalo cá nhân on in Eve
   # and scans the QR code. Eve then links it through the eve-zalo-link volume. Optional
   # settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
   # EVE_ZALO_PERSONAL_ENABLED=false in .env switches the channel off for the whole server.

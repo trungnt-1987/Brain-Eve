@@ -29,7 +29,7 @@ một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 
 | Phần trong thẻ kênh | Dùng để |
 |---|---|
-| Công tắc **Bật kênh** | Bật/tắt kênh; Zalo cá nhân phải đánh dấu "Tôi hiểu rủi ro" |
+| Công tắc **Bật kênh** | Bật/tắt kênh; bật Zalo cá nhân khi chưa đăng nhập tài khoản nào thì hiện ngay mã QR |
 | Dòng trạng thái | Việc cần làm tiếp (nhập token, ghép tài khoản chủ...) hoặc tin cuối lúc nào |
 | **Hướng dẫn thiết lập** | Các bước lấy token trên nền tảng |
 | Ô token (Mã bot, App Secret...) | Chỉ ghi, không đọc lại được; chỉ hiện 4 ký tự cuối. Lưu hoặc xoá cần mật khẩu hoặc PIN |
@@ -39,7 +39,7 @@ một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 
 ### Zalo cá nhân
 
-Khác các kênh khác: không có ô token và webhook (lệnh cài sidecar tự đặt), mà có khung **Tài khoản
+Khác các kênh khác: không có ô token và webhook (Eve tự nối với sidecar), mà có khung **Tài khoản
 Zalo**:
 
 | Việc | Cách làm |

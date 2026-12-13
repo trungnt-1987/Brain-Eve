@@ -28,7 +28,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -244,6 +244,8 @@ class ChannelService:
         self._tasks: set[asyncio.Task[None]] = set()
         #: Live polling state per channel, so the Overview can show a channel that keeps failing.
         self._poll_states: dict[str, PollState] = {}
+        #: When the Zalo link was last written (monotonic clock).
+        self._zalo_linked_at = float("-inf")
         #: ``/b/<Brain id>`` in the webhook URLs shown (set by :class:`eve.state.AppState`).
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
@@ -350,8 +352,9 @@ class ChannelService:
     ) -> ChannelView:
         """Switch a channel on or off. On needs every required secret.
 
-        Zalo personal also needs ``accept_risk`` (the owner ticked "I understand the risk"),
-        unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK`` already says so.
+        Zalo personal also needs ``accept_risk``, unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK``
+        already says so. The web sends it itself when the owner switches the channel on: there
+        is no separate "I understand the risk" box (v0.1.1, owner 12/12/2026).
         """
         adapter = self.adapter(channel_id)
         risk = adapter.needs_risk_ack and enabled
@@ -378,7 +381,7 @@ class ChannelService:
             "success",
             actor=actor,
             target=channel_id,
-            details={"accept_risk": "tick" if accept_risk else "config"} if risk else None,
+            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
         )
         return view
 
@@ -553,7 +556,9 @@ class ChannelService:
         return adapter
 
     async def zalo_accounts(self) -> list[dict[str, object]]:
-        return list(await self.zalo().accounts())
+        adapter = self.zalo()
+        await asyncio.to_thread(self._require_zalo_free)
+        return list(await self._zalo_when_up(adapter.accounts, fresh=self._zalo_just_linked()))
 
     async def zalo_account(self, account_id: str) -> dict[str, object]:
         return dict(await self.zalo().account_status(account_id))
@@ -570,18 +575,30 @@ class ChannelService:
         if not accept_risk:
             raise ChannelError('Zalo cá nhân: tick "I understand the risk" first')
         adapter = self.zalo()
-        fresh = await asyncio.to_thread(self.zalo_link)
+        await asyncio.to_thread(self._require_zalo_free)
+        fresh = await asyncio.to_thread(self.zalo_link) or self._zalo_just_linked()
         view = await self._zalo_when_up(adapter.account_add, nickname, fresh=fresh)
         await self._zalo_audit("add", str(view["id"]), actor)
         return view
 
     # -- Zalo personal without setup (v0.1.0) ---------------------------------------------------
 
-    def _zalo_elsewhere(self) -> bool:
-        """Whether another open Brain has Zalo personal on (the link belongs to that Brain)."""
+    def _zalo_elsewhere(self) -> str | None:
+        """The label of another open Brain that has Zalo personal on (the link is that Brain's)."""
         if self.peers is None:
-            return False
-        return any(other.get("zalo_personal").enabled for _, other in self.peers())
+            return None
+        return next(
+            (label for label, other in self.peers() if other.get("zalo_personal").enabled), None
+        )
+
+    def _require_zalo_free(self) -> None:
+        """Refuse account work while another Brain has Zalo personal on: the sidecar is linked to
+        that Brain, so this one has no secret yet or a stale one. Says which Brain to go to."""
+        if self.get("zalo_personal").enabled:
+            return
+        label = self._zalo_elsewhere()
+        if label is not None:
+            raise ZaloAccountError("other_brain", 409, brain=label)
 
     def zalo_link(self, *, force: bool = False) -> bool:
         """Link the Zalo sidecar to this Brain without any setup step (owner 10/12/2026, as in
@@ -618,19 +635,24 @@ class ChannelService:
             logger.warning("zalo link not written: %s", type(exc).__name__)
             return False
         if changed:
+            self._zalo_linked_at = time.monotonic()
             self._audit.record("channel.zalo_link", "success", target="zalo_personal")
         return changed
 
-    async def _zalo_when_up(
-        self, call: Callable[[str], Any], *args: Any, fresh: bool
-    ) -> dict[str, object]:
+    def _zalo_just_linked(self) -> bool:
+        """Whether the link was written a moment ago: the screen opens the QR code right after
+        switching the channel on, before the sidecar has read the link."""
+        return time.monotonic() - self._zalo_linked_at < ZALO_LINK_WAIT_S
+
+    async def _zalo_when_up[T](
+        self, call: Callable[..., Awaitable[T]], *args: Any, fresh: bool
+    ) -> T:
         """Run an account command; right after a new link the sidecar needs a few seconds to
         read it (or restart), so a refusal for that reason is tried again for up to 20 s."""
         deadline = time.monotonic() + (ZALO_LINK_WAIT_S if fresh else 0)
         while True:
             try:
-                result: dict[str, object] = await call(*args)
-                return result
+                return await call(*args)
             except ChannelSendError:
                 if time.monotonic() >= deadline:
                     raise
@@ -642,7 +664,11 @@ class ChannelService:
             await asyncio.sleep(1.0)
 
     async def zalo_login(self, account_id: str, *, actor: str | None) -> dict[str, object]:
-        view = await self.zalo().account_login(account_id)
+        adapter = self.zalo()
+        await asyncio.to_thread(self._require_zalo_free)
+        view = await self._zalo_when_up(
+            adapter.account_login, account_id, fresh=self._zalo_just_linked()
+        )
         await self._zalo_audit("login", account_id, actor)
         return view
 
@@ -664,8 +690,23 @@ class ChannelService:
         return view
 
     async def zalo_remove(self, account_id: str, *, actor: str | None) -> None:
-        await self.zalo().account_remove(account_id)
+        adapter = self.zalo()
+        await adapter.account_remove(account_id)
         await self._zalo_audit("remove", account_id, actor)
+        await self._zalo_off_when_empty(adapter, actor)
+
+    async def _zalo_off_when_empty(self, adapter: ZaloPersonalAdapter, actor: str | None) -> None:
+        """Switch the channel off once its last account is removed: it has nothing to talk
+        through, and while it stays on no other Brain can use Zalo (owner 12/12/2026)."""
+        if not (await asyncio.to_thread(self.get, "zalo_personal")).enabled:
+            return
+        try:
+            left = await adapter.accounts()
+        except EveError as exc:  # the removal is done; the switch stays as it is
+            logger.warning("zalo accounts not listed: %s", type(exc).__name__)
+            return
+        if not left:
+            await asyncio.to_thread(self.set_enabled, "zalo_personal", False, actor=actor)
 
     def owner_ref(self, channel_id: str) -> str | None:
         """The paired owner's sender id on a channel (None: not paired or channel off). Chatbots
