@@ -12,6 +12,7 @@
 - **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
 - **Kênh nhắn tin: chọn Cộng sự trả lời.** Mỗi kênh có ô "Cộng sự trả lời kênh này" (mặc định Eve, không đổi gì với bản đang chạy). Cộng sự bị xoá thì Eve trả lời lại và báo một lần.
 - **Cập nhật dự án EveOne (tắt sẵn).** Công tắc trong Tự học > Hoạt động: mỗi ngày 03:00 chép nguyên văn mô tả các dự án từ eveone.vn vào `wiki/eveone/du-an.md`, không qua duyệt. Rủi ro: trang web sai thì wiki sai theo.
+- **Học từ web ghi thẳng vào wiki (tắt sẵn).** Công tắc "Ghi thẳng vào wiki, không cần duyệt" trong Tự học. Bảo "học về X" là Eve đọc web rồi ghi ngay, kèm nguồn đã đọc; không ghi đè trang cũ; từ chối khoá bí mật và câu lệnh. Rủi ro: nguồn web sai thì wiki sai theo.
 - **Cộng sự trên điện thoại:** bấm "Tạo trợ lý" (hoặc tạo quy trình) giờ mở ngay bảng nhập; trước đây bảng nằm ở cột phải đang đóng.
 - **Cài đặt > Cập nhật: "Có gì mới" thành khung riêng** dài hết chiều rộng, ngay trên "Quay lại bản trước", cùng khối "Cần biết trước khi cập nhật"; chỉ hiện khi có bản mới, cập nhật xong tự ẩn.
 - **Cài đặt > Cập nhật: hai khung "Bản đang chạy" và "Kiểm tra bản mới" cân nhau:** cùng chiều cao, thẳng hàng trên dưới.

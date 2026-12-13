@@ -310,6 +310,7 @@ BAD_REACTIONS = frozenset({"angry", "dislike"})
 NEVER = frozenset(
     {
         "eve_wiki",
+        "eve_wiki_learn",
         "eve_notify",
         "eve_plan",
         "eve_help",

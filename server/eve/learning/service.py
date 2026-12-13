@@ -288,6 +288,8 @@ class LearningPrefs:
     curator_at: datetime | None = None
     #: Learning from mistakes (H8): off unless the owner turns it on.
     auto_fix: bool = False
+    #: Pages learned from the web on request go straight into wiki/ (v0.1.1); off by default.
+    wiki_direct: bool = False
 
 
 @dataclass(frozen=True)
@@ -435,6 +437,7 @@ class LearningService:
             curator_on=bool(row.curator_on) if row is not None else False,
             curator_at=row.curator_at if row is not None else None,
             auto_fix=bool(row.auto_fix) if row is not None else False,
+            wiki_direct=bool(row.wiki_direct) if row is not None else False,
         )
 
     @staticmethod
@@ -490,6 +493,7 @@ class LearningService:
                 "min_turns",
                 "curator_on",
                 "auto_fix",
+                "wiki_direct",
             )
             if getattr(before, name) != getattr(after, name)
         }

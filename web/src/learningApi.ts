@@ -81,12 +81,15 @@ export interface LearningSettings {
   curator_at?: string | null;
   /** Learning from mistakes (H8): off by default. */
   auto_fix?: boolean;
+  /** Write pages learned from the web straight into wiki/ (v0.1.1): off by default. */
+  wiki_direct?: boolean;
 }
 
 export type SettingsChange = Partial<{
   guidance: string;
   curator_on: boolean;
   auto_fix: boolean;
+  wiki_direct: boolean;
   paused: boolean;
   mode: LearnMode | null;
   kinds: Partial<Record<LearnKind, boolean>>;

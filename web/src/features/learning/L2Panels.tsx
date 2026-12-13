@@ -325,3 +325,25 @@ export function LessonsTab() {
     </section>
   );
 }
+
+/** "Học về X" straight into wiki/ (v0.1.1): off by default; no review, so the risk is said. */
+export function DirectWikiCard({ settings, saving, onChange }: Props) {
+  const { t } = useTranslation();
+  return (
+    <section className="lrn-card" aria-labelledby="lrn-direct-title">
+      <div className="lrn-card-head">
+        <h3 id="lrn-direct-title">{t('learn.l2.direct')}</h3>
+      </div>
+      <label className="lrn-kind">
+        <input
+          type="checkbox"
+          checked={Boolean(settings.wiki_direct)}
+          disabled={saving}
+          onChange={(e) => onChange({ wiki_direct: e.target.checked })}
+        />
+        <span>{t('learn.l2.directOn')}</span>
+      </label>
+      <p className="lrn-meta">{t('learn.l2.directHint')}</p>
+    </section>
+  );
+}

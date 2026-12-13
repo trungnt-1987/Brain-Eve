@@ -60,6 +60,8 @@ class SettingsIn(BaseModel):
     #: The periodic Curator (5G, H13), off by default.
     curator_on: bool | None = None
     auto_fix: bool | None = None
+    #: Pages the owner asks Eve to learn from the web skip the review (v0.1.1).
+    wiki_direct: bool | None = None
 
 
 class KeepIn(BaseModel):
@@ -107,7 +109,7 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    for switch in ("paused", "kinds", "curator_on", "auto_fix", "guidance"):
+    for switch in ("paused", "kinds", "curator_on", "auto_fix", "wiki_direct", "guidance"):
         if change.get(switch) is None:
             change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))

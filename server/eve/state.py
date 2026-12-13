@@ -98,6 +98,7 @@ from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.learning.skill_runs import SkillRuns
+from eve.learning.wiki_direct import DirectWiki
 from eve.loops.incidents import IncidentService
 from eve.loops.service import LoopService, RunView
 from eve.loops.store import Loop, LoopStore
@@ -1001,6 +1002,8 @@ class AppState:
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
+        # "Học về X" straight into the wiki, only while Tự học allows it (v0.1.1).
+        tooling.hub.add_provider(DirectWiki(learning, tooling.seen))
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)
