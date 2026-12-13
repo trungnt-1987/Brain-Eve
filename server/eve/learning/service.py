@@ -1497,6 +1497,11 @@ class LearningService:
             if wiki_pages.is_page(n.path)
         ]
 
+    @property
+    def write_lock(self) -> threading.Lock:
+        """Held while the wiki and its index are read and written (also by the site sync)."""
+        return self._write_lock
+
     def _text(self, path: str) -> str | None:
         full = self.brain.root / path
         return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None

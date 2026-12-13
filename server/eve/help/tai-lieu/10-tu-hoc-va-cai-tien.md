@@ -28,6 +28,10 @@ Thẻ Chờ duyệt > mở đề xuất > xem các dòng kiểm tra (Ghi chú g�
 Từ khoá: Hướng dẫn cho Eve khi học, Curator, dọn dẹp định kỳ, Học từ lỗi, learn_lock, nhật ký hội thoại.
 Hướng dẫn cho Eve khi học: tối đa 12 dòng cho biết điều nên học hoặc bỏ qua. Curator (mặc định tắt): mỗi 24 giờ sắp lại mục lục bộ nhớ và soát wiki (trang trùng, liên kết hỏng, mâu thuẫn), chỉ gợi ý, không tự sửa. Học từ lỗi (mặc định tắt): Model nền chấm đúng/sai sau mỗi lượt dùng kỹ năng, Cộng sự hoặc quy trình; sai đủ 3 lần thì chạy thử bản sửa và đưa vào Chờ duyệt, không tự áp dụng. Muốn Eve không sửa một kỹ năng, Cộng sự hay quy trình, thêm learn_lock: true vào frontmatter của tệp. Hội thoại được ghi nhật ký che bí mật ở memory/conversations/<ngày>.md, không lên GitHub, có trong sao lưu.
 
+### Cập nhật dự án EveOne từ eveone.vn là gì, bật thế nào?
+Từ khoá: Cập nhật dự án EveOne, eveone.vn, lấy thông tin tự động, wiki/eveone, không duyệt.
+Tự học > tab Hoạt động > khung "Cập nhật dự án EveOne", mặc định tắt. Bật thì mỗi ngày lúc 03:00 Eve đọc trang chủ eveone.vn và tối đa 19 trang cùng trang web được liên kết từ đó, chép nguyên văn mô tả từng dự án vào wiki/eveone/du-an.md, không qua Model và không chờ duyệt. Rủi ro: trang web ghi sai thì wiki sai theo, và trang này sửa tay sẽ bị ghi đè. Dòng chứa khoá bí mật hoặc giống câu lệnh cho Eve bị bỏ và ghi vào wiki/_open-questions.md. Lỗi mạng thì giữ tệp cũ. Lịch sử từng lần chạy nằm ở trang Nhiệm vụ, việc "Cập nhật dự án EveOne" (đổi được giờ chạy ở đó). Mỗi lần đổi là một commit, hoàn tác được.
+
 ## Cải tiến
 
 ### Tab Cải tiến (Cải tiến có kiểm chứng) làm gì?

@@ -366,3 +366,16 @@ export const startSkillRun = (slug: string) =>
   request<SkillRun>('POST', `/api/learning/skill-runs/${encodeURIComponent(slug)}`, { k: 1 });
 export const actOnSkillRun = (runId: string, action: 'cancel' | 'apply' | 'undo') =>
   request<Record<string, unknown>>('POST', `/api/learning/skill-runs/run/${runId}/${action}`);
+
+/** The daily copy of eveone.vn into the wiki (v0.1.1): off until the owner turns it on. */
+export interface EveOneSync {
+  on: boolean;
+  job_id: string | null;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_status: string | null;
+  last_error: string | null;
+}
+
+export const getEveOne = () => request<EveOneSync>('GET', '/api/learning/eveone');
+export const setEveOne = (on: boolean) => request<EveOneSync>('PUT', '/api/learning/eveone', { on });

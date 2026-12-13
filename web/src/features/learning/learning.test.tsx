@@ -545,6 +545,21 @@ describe('Tự học page', () => {
     expect(await screen.findByText(/Chưa bật loại nào/)).toBeInTheDocument();
   });
 
+  it('keeps the eveone.vn copy off until the owner switches it on', async () => {
+    setup([memory()], []);
+    const off = { on: false, job_id: null, next_run_at: null, last_run_at: null, last_status: null, last_error: null };
+    api.queue('GET /api/learning/eveone', jsonResponse(200, off));
+    api.queue('PUT /api/learning/eveone', jsonResponse(200, { ...off, on: true, job_id: 'j1' }));
+    api.queue('GET /api/learning/eveone', jsonResponse(200, { ...off, on: true, job_id: 'j1' }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page('/learning?tab=activity');
+    const box = await screen.findByRole('checkbox', { name: 'Tự lấy thông tin từ eveone.vn mỗi ngày lúc 03:00' });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ on: true }));
+    await waitFor(() => expect(box).toBeChecked());
+  });
+
   it('lists every assistant\u2019s lessons and revokes one (K5)', async () => {
     setup([memory()], []);
     vi.stubGlobal('confirm', () => true);

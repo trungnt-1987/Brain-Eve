@@ -31,7 +31,7 @@ export interface Job {
   run_at: string | null;
   interval_minutes: number | null;
   timezone: string;
-  action: 'remind' | 'prompt';
+  action: 'remind' | 'prompt' | 'site_sync';
   payload: string;
   provider: string | null;
   enabled: boolean;
