@@ -1099,3 +1099,17 @@ button.danger {
     left: 0;
   }
 }
+
+/* Focus on a field of Hội thoại: no thick ring outside the field; the pale border itself turns
+   dark (the theme's strong blue). */
+.ib-page input:focus,
+.ib-page input:focus-visible,
+.ib-page select:focus,
+.ib-page select:focus-visible,
+.ib-page textarea:focus,
+.ib-page textarea:focus-visible,
+.ib-manage input:focus,
+.ib-manage input:focus-visible {
+  outline: none;
+  border-color: var(--brand-strong);
+}
