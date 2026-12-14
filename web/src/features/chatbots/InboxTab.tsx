@@ -957,9 +957,15 @@ export function InboxTab({
       const el = pageRef.current;
       if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
+      // What the screen leaves below the page (its bottom padding, the phone bar) is kept free,
+      // so the browser's own scroll bar is not needed.
+      const main = el.closest("main");
+      const below = main
+        ? parseFloat(window.getComputedStyle(main).paddingBottom) || 0
+        : 0;
       el.style.setProperty(
         "--ib-h",
-        `${Math.max(440, Math.round(window.innerHeight - top - 16))}px`,
+        `${Math.max(440, Math.floor(window.innerHeight - top - below - 2))}px`,
       );
     };
     fit();
