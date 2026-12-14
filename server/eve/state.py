@@ -995,7 +995,8 @@ class AppState:
         for tool in skill_tools.tools():
             tooling.hub.register(tool)
         # The wiki layer searched instead of read whole (v0.0.3 Wiki).
-        tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
+        recall = WikiRecall(brain, paths.root / "wiki-index.db")
+        tooling.hub.register(recall.tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(
@@ -1010,6 +1011,7 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
+        chat.wiki_recall = recall
         channels = ChannelService(
             db, secrets, audit, chat, settings, accounts=core.db, public_url=core.remote.public_url
         )

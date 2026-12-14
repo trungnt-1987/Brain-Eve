@@ -129,12 +129,15 @@ class WebFetcher:
         timeout: float = 20.0,
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
+        host_check: Callable[[str], None] | None = None,
     ) -> None:
         self.max_bytes = max_bytes
         self.ports = set(ports)
         self.timeout = timeout
         self._resolver = resolver
         self._transport = transport
+        #: Raises for a host that must not be asked; run on every hop, IP addresses too.
+        self._host_check = host_check
 
     async def _target(self, url: str) -> tuple[httpx.URL, str, str]:
         """Validate ``url``; return (URL pointing at the checked IP, host, original URL)."""
@@ -146,6 +149,8 @@ class WebFetcher:
         host = parts.hostname
         if not host:
             raise ToolError("URL has no host")
+        if self._host_check is not None:
+            self._host_check(host)
         try:
             port = parts.port or (443 if parts.scheme == "https" else 80)
         except ValueError as exc:

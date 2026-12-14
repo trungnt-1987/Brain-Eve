@@ -656,7 +656,8 @@ def _reset_channels(con: sqlite3.Connection) -> None:
     for (cid,) in con.execute("SELECT id FROM channel_states").fetchall():
         con.execute(
             "UPDATE channel_states SET path_token = ?, owner_ref = NULL, owner_label = NULL,"
-            " conversation_id = NULL, pair_code_hash = NULL, pair_expires_at = NULL,"
+            " conversation_id = NULL, agent_slug = NULL, pair_code_hash = NULL,"
+            " pair_expires_at = NULL,"
             " pair_attempts = 0 WHERE id = ?",
             (secrets.token_urlsafe(24), cid),
         )
@@ -765,6 +766,8 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
             "UPDATE learning_settings SET paused = CASE WHEN paused = 0 THEN 0 ELSE 1 END,"
             " idle_minutes = NULL, min_confidence = NULL, max_per_run = NULL,"
             " digest_on = NULL, updated_at = NULL, updated_by = NULL",
+            # Writing web text into the wiki without review is the owner's own switch (v0.1.2).
+            "UPDATE learning_settings SET wiki_direct = NULL",
             "UPDATE inbox_items SET untrusted = 1",
             # Eve's work on a card arrives switched off with its job: the card is the owner's.
             "UPDATE kanban_cards SET assignee = 'me', eve_state = NULL"

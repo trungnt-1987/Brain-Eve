@@ -45,6 +45,8 @@ MAX_PAGES = 20
 MAX_PAGE_BYTES = 200_000
 MAX_LINES = 120
 MAX_LINKS = 10
+#: The whole reading of the site, seconds.
+SYNC_SECONDS = 300
 NO_DESCRIPTION = "chưa có mô tả"
 
 JOB_NAME = "Cập nhật dự án EveOne"
@@ -279,6 +281,8 @@ def _site_link(base: str, href: str, hosts_only: bool) -> str | None:
     path = parts.path or "/"
     if not allowed or path.startswith("/cdn-cgi/") or len(path) > 200:
         return None
+    if any(c.isspace() or not c.isprintable() for c in path):  # words, not an address
+        return None
     return f"https://{host}{path}"
 
 
@@ -345,7 +349,11 @@ def _body(texts: dict[str, str], others: dict[str, str] | None = None) -> str:
 def _old_texts(body: str) -> dict[str, str]:
     chunks = re.split(r"^## (.+)$", body, flags=re.MULTILINE)
     pairs = zip(chunks[1::2], chunks[2::2], strict=True)
-    return {name.strip(): text.strip() for name, text in pairs}
+    out: dict[str, str] = {}
+    for name, text in pairs:  # a heading twice (two additions on one day) keeps both
+        key = name.strip()
+        out[key] = f"{out[key]}\n\n{text.strip()}" if key in out else text.strip()
+    return out
 
 
 class EveOneSync:
@@ -371,18 +379,16 @@ class EveOneSync:
     # -- reading the site ---------------------------------------------------------------------
 
     def _fetcher(self) -> WebFetcher:
-        inner = self.resolver
-
-        async def only_site(host: str, port: int) -> list[str]:
-            if host not in HOSTS:  # asked for every hop, so a redirect cannot leave the site
+        def only_site(host: str) -> None:  # every hop, so a redirect cannot leave the site
+            if host not in HOSTS:
                 raise OffSiteError(f"{host} is not {DOMAIN}")
-            return await inner(host, port)
 
         return WebFetcher(
             max_bytes=MAX_PAGE_BYTES,
             ports=[443],
-            resolver=only_site,
+            resolver=self.resolver,
             transport=self.transport,
+            host_check=only_site,
         )
 
     async def _page(self, fetcher: WebFetcher, url: str) -> tuple[str, Node] | None:
@@ -429,8 +435,9 @@ class EveOneSync:
     async def run(self) -> str:
         """Read the site and update the page. Returns one line for the job history."""
         try:
-            pages = await self._pages()
-        except (ToolError, httpx.HTTPError) as exc:
+            # A server that trickles its answer must not hold the job for hours.
+            pages = await asyncio.wait_for(self._pages(), SYNC_SECONDS)
+        except (ToolError, httpx.HTTPError, TimeoutError) as exc:
             reason = str(exc) or type(exc).__name__
             raise EveError(f"không đọc được {DOMAIN}, giữ tệp cũ: {reason}") from exc
         found: dict[str, Section] = {}
@@ -527,6 +534,8 @@ class EveOneSync:
             "created": old_front.get("created") or day,
             "updated": day,
             "tags": ["wiki", "eveone"],
+            # Text of a web site: whoever reads it is guarded as after a web page (SR-01).
+            "untrusted": True,
         }
         if fetched:
             front["fetched_at"] = now.isoformat(timespec="seconds")

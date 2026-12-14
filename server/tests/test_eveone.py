@@ -95,6 +95,7 @@ def test_copies_the_sections_word_for_word(state: AppState, site: Site) -> None:
     assert "var x" not in text
     assert "English" not in text
     assert "## EveOffice\n\nchưa có mô tả" in text
+    assert "untrusted: true" in text
     assert "fetched_at:" in text
     assert "source: https://eveone.vn/" in text
     # The line that reads like an instruction is left out and noted, without its words.

@@ -11,6 +11,8 @@
 - **Zalo cá nhân khi có nhiều bộ não:** nếu kênh đang bật ở bộ não khác, Eve nói rõ tên bộ não đó thay vì lỗi "sidecar_secret is not set".
 - **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
 - **Kênh nhắn tin: chọn Cộng sự trả lời.** Mỗi kênh có ô "Cộng sự trả lời kênh này" (mặc định Eve, không đổi gì với bản đang chạy). Cộng sự bị xoá thì Eve trả lời lại và báo một lần.
+- **Cộng sự dùng Model không gọi được công cụ** vẫn đọc được wiki: Eve tìm sẵn các đoạn khớp với câu hỏi và đưa vào lời nhắc, dưới dạng dữ liệu, không phải lệnh.
+- **Trang wiki lấy từ web** (hai công tắc bên dưới) được đánh dấu là nội dung ngoài: cuộc trò chuyện đọc trang đó sẽ hỏi trước khi gửi dữ liệu ra ngoài.
 - **Cập nhật dự án EveOne (tắt sẵn).** Công tắc trong Tự học > Hoạt động: mỗi ngày 03:00 chép nguyên văn mô tả các dự án từ eveone.vn vào `wiki/eveone/du-an.md`, không qua duyệt. Rủi ro: trang web sai thì wiki sai theo.
 - **Học từ web ghi thẳng vào wiki (tắt sẵn).** Công tắc "Ghi thẳng vào wiki, không cần duyệt" trong Tự học. Bảo "học về X" là Eve đọc web rồi ghi ngay, kèm nguồn đã đọc; không ghi đè trang cũ; từ chối khoá bí mật và câu lệnh. Rủi ro: nguồn web sai thì wiki sai theo.
 - **Cộng sự trên điện thoại:** bấm "Tạo trợ lý" (hoặc tạo quy trình) giờ mở ngay bảng nhập; trước đây bảng nằm ở cột phải đang đóng.

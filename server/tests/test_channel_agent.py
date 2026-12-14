@@ -98,3 +98,29 @@ def test_owner_api_sets_only_an_assistant_of_this_brain(
     assert client.put(url, json={"agent": None}, headers=headers).json()["agent_slug"] is None
     with pytest.raises(NotFoundError):
         brain.channels.set_agent("telegram", "khong-co", actor="t")
+
+
+def test_a_model_without_tools_gets_the_wiki_in_the_prompt(
+    brain: AppState,
+    client: TestClient,
+    owner_id: int,
+    telegram: str,
+    fake: FakeProvider,
+    recorder: Recorder,
+) -> None:
+    brain.brain.write("wiki/may-in.md", "# Máy in\nKẹt giấy thì mở nắp sau.", actor="t")
+    slug = make_agent(brain, name="Kỹ thuật")
+    pair(brain, client, telegram)
+    brain.channels.set_agent("telegram", slug, actor="t")
+
+    say(client, telegram, 2, "máy in kẹt giấy")
+    assert "mở nắp sau" not in fake.requests[-1].system  # a Model with tools searches itself
+
+    fake.supports_tools = False
+    say(client, telegram, 3, "máy in vẫn kẹt giấy")
+    assert "<wiki>" in fake.requests[-1].system
+    assert "mở nắp sau" in fake.requests[-1].system
+
+    brain.channels.set_agent("telegram", None, actor="t")
+    say(client, telegram, 4, "máy in kẹt giấy")
+    assert "<wiki>" not in fake.requests[-1].system  # only for a Cộng sự

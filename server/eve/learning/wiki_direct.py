@@ -25,7 +25,7 @@ from eve.brain.notes import render_note, split_frontmatter
 from eve.core.db import utcnow
 from eve.learning import extract, memory_index, wiki_pages
 from eve.learning.chat_memory import REFUSED_ACTORS
-from eve.learning.safety import screen
+from eve.learning.safety import injection_findings, screen
 from eve.learning.service import LearningService
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
 from eve.tools.web import SeenSources
@@ -35,6 +35,7 @@ MAX_TITLE = 120
 MAX_HOOK = 150
 MAX_BODY = 12_000
 MAX_SOURCES = 10
+MAX_URL = 500
 MODES = ("new", "add", "conflict")
 
 DESCRIPTION = (
@@ -63,6 +64,17 @@ PARAMETERS: dict[str, Any] = {
     },
     "required": ["title", "body", "sources"],
 }
+
+
+def _source(value: object) -> str | None:
+    """A source URL fit to be written down: no fragment, no white space or control
+    characters, no secret in its query and nothing that reads like an instruction."""
+    url = str(value).strip().split("#", 1)[0]
+    if not url or len(url) > MAX_URL or any(c.isspace() or not c.isprintable() for c in url):
+        return None
+    if injection_findings(url) or screen(url.partition("?")[2]):
+        return None
+    return url
 
 
 class DirectWiki:
@@ -107,7 +119,7 @@ class DirectWiki:
         body = str(args.get("body") or "").replace("\r\n", "\n").strip()
         mode = str(args.get("mode") or "new")
         raw = args.get("sources")
-        sources = [str(u).strip() for u in raw] if isinstance(raw, list) else []
+        sources = [u for u in map(_source, raw) if u] if isinstance(raw, list) else []
         if not title or len(title) > MAX_TITLE:
             raise ToolError(f"title must be 1..{MAX_TITLE} characters")
         if not body or len(body) > MAX_BODY:
@@ -184,10 +196,13 @@ class DirectWiki:
                     "sources": sources,
                     "conversation": ctx.conversation_id,
                     "tags": ["wiki", "eve-learned"],
+                    # Web text: whoever reads the page is guarded as after a web page (SR-01).
+                    "untrusted": True,
                 }
                 files[path] = render_note(front, f"{body}\n\n{cited}\n")
+                # The index is not marked, so it gets the title, not the line about the text.
                 files[wiki_pages.INDEX] = wiki_pages.index_add(
-                    self._text(wiki_pages.INDEX), path, title, hook
+                    self._text(wiki_pages.INDEX), path, title, title
                 )
                 created.append(wiki_pages.link(path, title))
             else:
@@ -199,7 +214,8 @@ class DirectWiki:
                     )
                 if mode == "conflict":
                     view = f"(nguồn: {' '.join(sources)}) {body}"
-                    files[path] = wiki_pages.add_conflict(old, day, view)
+                    front, rest = split_frontmatter(wiki_pages.add_conflict(old, day, view))
+                    files[path] = render_note({**front, "untrusted": True}, rest)
                     files[wiki_pages.OPEN_QUESTIONS] = wiki_pages.open_question(
                         self._text(wiki_pages.OPEN_QUESTIONS),
                         day,
@@ -213,6 +229,7 @@ class DirectWiki:
                     known = list(known) if isinstance(known, list) else []
                     front["sources"] = list(dict.fromkeys([*known, *sources]))
                     front["updated"] = day
+                    front["untrusted"] = True
                     files[path] = render_note(
                         front, f"{rest.rstrip()}\n\n## Bổ sung {day}\n\n{body}\n\n{cited}\n"
                     )
