@@ -700,8 +700,8 @@ button.danger {
   z-index: 2;
   width: var(--btn-h);
   padding: 0;
-  /* a plain, dark outline in the theme's strong blue instead of the pale line */
-  border-color: var(--brand-strong);
+  /* no outer frame: the icon already draws its own dark square */
+  border-color: transparent;
   color: var(--brand-strong);
 }
 .ib-info-toggle:hover {
@@ -1311,10 +1311,10 @@ button.danger {
   left: -40px;
 }
 
-/* Show / hide button of the Thông tin panel: the pale outline of a plain "secondary" button is
-   replaced by the dark one (this selector is stronger than button.secondary). */
+/* Show / hide button of the Thông tin panel: no outer frame at all, only the icon (this selector is
+   stronger than button.secondary, which would bring its pale outline back). */
 button.ib-info-toggle.secondary {
-  border-color: var(--brand-strong);
+  border-color: transparent;
 }
 /* Contact form: each field is one row, the label on the left and its box on the right; "Lưu" is a
    normal-size button at the right edge. */
@@ -1330,7 +1330,7 @@ button.ib-info-toggle.secondary {
 .ib-contact button {
   justify-self: end;
 }
-/* No focus ring outside the show / hide button's own dark border; focus tints its inside instead. */
+/* No focus ring around the show / hide button; focus just tints its background. */
 button.ib-info-toggle:focus,
 button.ib-info-toggle:focus-visible {
   outline: none;
