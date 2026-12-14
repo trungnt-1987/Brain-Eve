@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+### Tính năng mới (v0.1.4, Cộng sự)
+
+- **Cột phải của trợ lý chia ba tab: Lịch sử, Công việc, Cài đặt.** Lịch sử mở sẵn. Công việc có danh sách việc của trợ lý (từ Team, Mục tiêu và Quy trình; lọc theo Nguồn và Trạng thái) cùng các mục Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động. Cài đặt có hình đại diện, Tên, Vai trò, Tài liệu, System prompt, Skills, Model, Mức suy luận. Quy trình và Eve Core có hai tab Lịch sử và Cài đặt.
+- **Hình đại diện cho trợ lý**: tải ảnh lên hoặc chọn linh vật (hai bộ Thú nhỏ và Robot, 10 màu, 3 biểu cảm); hiện ở danh sách bên trái và trong chat. Ảnh và linh vật không đi theo gói xuất.
+- **Mức suy luận theo trợ lý** (Theo Model, Tắt, Thấp, Vừa, Cao, Rất cao, Tối đa).
+- **Tài liệu của trợ lý**: ngăn riêng với bốn cách thêm (Tìm trong brain, Tải từ máy lên, Dán link, Repository GitHub). Repo GitHub được chụp vào từng cuộc trò chuyện của trợ lý, chỉ đọc.
+- **Danh sách trái**: hàng gọn có hình đại diện, tag, giờ; hai nút Tạo trợ lý và Nhập (.zip) cùng một hàng.
+- **Khung chat kiểu Zalo** trong trò chuyện với Cộng sự: bong bóng của chủ bên phải (xanh nhạt), của trợ lý bên trái (trắng, có hình và tên trợ lý), giờ nằm trong bong bóng. Biểu tượng thao tác hiện khi rê chuột bên cạnh bong bóng; nút "thích" ở góc dưới phải mở hàng sáu emoji, emoji đã chọn nằm lại ở góc. "Theo đuổi tin này" là một biểu tượng trong nhóm này, không còn chiếm một dòng.
+
+### Thay đổi
+
+- **Trò chuyện với Cộng sự mặc định quyền "Toàn quyền"** (trước là An toàn); nhãn bỏ chữ "(không hỏi)". Chat chính giữ mặc định An toàn. Rủi ro R180 cập nhật.
+
 ## [0.1.2] - 2026-12-14
 
 ### Lưu ý khi cập nhật

@@ -9,9 +9,9 @@ bên > Công việc & học tập > **Cộng sự**.
 
 | Phần | Nội dung |
 |---|---|
-| Cột trái | Hai tab **Trợ lý** và **Quy trình**; ô tìm (gõ không dấu cũng được); bộ lọc tag (tab Quy trình: lọc nhóm); **Eve Core** luôn ở đầu; mỗi dòng có tên, vai trò, số tin chưa đọc, dấu ghim, dấu tắt thông báo; nút **⋮** mở thao tác. Cuối cột: **Tạo trợ lý** / **Tạo quy trình**, **Nhập (.zip)** |
+| Cột trái | Hai tab **Trợ lý** và **Quy trình**; mỗi trợ lý có hình đại diện; ô tìm (gõ không dấu cũng được); bộ lọc tag (tab Quy trình: lọc nhóm); **Eve Core** luôn ở đầu; mỗi dòng có tên, vai trò, số tin chưa đọc, dấu ghim, dấu tắt thông báo; nút **⋮** mở thao tác. Cuối cột: **Tạo trợ lý** / **Tạo quy trình**, **Nhập (.zip)** |
 | Giữa | Khung chat với cộng sự đang chọn. Chat ở đây không lẫn vào danh sách chat chính |
-| Cột phải, trợ lý | **Cài đặt trợ lý** (Tên, Vai trò, System prompt, Skills, Model; thanh lưu báo "Có thay đổi chưa lưu"; `Ctrl`+`S` để lưu), **Tài liệu & link**, quyền dùng công cụ, **Hội thoại** (mở lại hay tạo hội thoại mới), **Đã học**, **Bộ nhớ riêng** |
+| Cột phải, trợ lý | Ba tab. **Lịch sử** (mở sẵn khi chọn một trợ lý): hội thoại đã có và nút tạo hội thoại mới, kèm quyền dùng công cụ. **Công việc**: danh sách việc của trợ lý (lọc theo Nguồn và Trạng thái), Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động (Auto), Bộ nhớ riêng. **Cài đặt**: hình đại diện, Tên, Vai trò, **Tài liệu của trợ lý**, System prompt, Skills, Model, **Mức suy luận** (thanh lưu báo "Có thay đổi chưa lưu"; `Ctrl`+`S` để lưu) |
 | Cột phải, quy trình | **Tiến độ** lần chạy đang xem, **Các bước**, **Sửa**, **Xuất**, **Hội thoại**, **Lịch sử chạy** (bấm một lần chạy để xem đầu vào, kết quả từng bước và công cụ đã gọi) |
 | Cột phải, Eve Core | **Model của Eve Core** (chọn Model trong ô chat của Core cũng đổi mục này), hội thoại |
 
@@ -19,9 +19,9 @@ bên > Công việc & học tập > **Cộng sự**.
 
 | Việc | Cách làm |
 |---|---|
-| Tạo trợ lý | Tab **Trợ lý** > **Tạo trợ lý** > điền Tên (bắt buộc), Vai trò, System prompt, tick Skills, chọn Model > **Tạo trợ lý** |
+| Tạo trợ lý | Tab **Trợ lý** > **Tạo trợ lý** > chọn hình đại diện (tải ảnh lên hoặc **Đổi hình đại diện** để chọn linh vật: hai bộ Thú nhỏ và Robot, 10 màu, 3 biểu cảm), điền Tên (bắt buộc), Vai trò, System prompt, tick Skills, chọn Model, Mức suy luận (mặc định **Theo Model**) > **Tạo trợ lý** |
 | Nhờ Eve Core tạo trợ lý | Chọn **Eve Core**, nhắn vd "Tạo trợ lý viết email bán hàng, giọng thân mật". Dòng "Đã tạo …" dưới câu trả lời có **Hoàn tác** |
-| Gắn tài liệu cho trợ lý | Cột phải > **Tài liệu & link** > **Gắn ghi chú** hoặc dán link `https://` > **Gắn link**. Nút ghim: Eve nạp sẵn nội dung ghi chú vào mỗi lượt (tối đa 2.000 ký tự một ghi chú, 6.000 ký tự tổng). Nút X chỉ gỡ khỏi trợ lý, không xoá ghi chú |
+| Gắn tài liệu cho trợ lý | Cột phải > tab **Cài đặt** > **Mở tài liệu** (trợ lý phải đã lưu) > **+ Thêm tài liệu**, rồi chọn một trong bốn cách: **Tìm trong brain** (gắn ghi chú hay tệp có sẵn), **Tải từ máy lên** (tệp được lưu vào `agent-files/<mã trợ lý>` rồi gắn), **Dán link** (`https://`) hoặc **Repository GitHub** (cần kết nối GitHub ở Kết nối; Eve chụp bản repo vào từng cuộc trò chuyện của trợ lý, chỉ đọc, tối đa 5 repo). Nút ghim: Eve nạp sẵn nội dung ghi chú vào mỗi lượt (tối đa 2.000 ký tự một ghi chú, 6.000 ký tự tổng). Nút X chỉ gỡ khỏi trợ lý, không xoá ghi chú |
 | Gắn tag | **⋮** > **Gắn tag**: bấm tag để gắn/bỏ, ô **Tag mới** tạo tag mới. Đổi tên hay xoá tag: chọn tag ở bộ lọc rồi **Đổi tên tag** / **Xoá tag** (chỉ gỡ nhãn, không xoá trợ lý) |
 | Tạo quy trình | Tab **Quy trình** > **Tạo quy trình** > Tên, Mô tả, Nhóm (trống = "Chung") > từng bước: chọn trợ lý, viết Nhiệm vụ (dùng `{{input}}` = tin bạn gửi, `{{prev}}` = kết quả bước trước), tuỳ chọn **Kiểm chứng** bằng một trợ lý khác và **Số lần sửa** (0–5) > **Lưu**. Nút ↑ ↓ đổi thứ tự, ✕ xoá bước, bấm hàng tiêu đề để gập/mở bước |
 | Chạy quy trình | Chọn quy trình, gửi một tin: tin đó là `{{input}}`. Tiến độ từng bước hiện ở cột phải; kết quả cuối là câu trả lời. Tin tiếp theo trong cùng hội thoại chạy lại kèm "Kết quả lần trước" |
