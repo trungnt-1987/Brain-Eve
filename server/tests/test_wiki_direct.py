@@ -200,3 +200,9 @@ def test_the_plain_wiki_tool_keeps_pages_after_outside_text(state: AppState) -> 
     tools.direct_wiki = lambda: False  # switch off: as before
     tools.wiki(change, ctx(untrusted=True))
     assert "Chữ từ web." in text(state, "wiki/quy-trinh.md")
+
+
+def test_a_note_to_the_open_questions_is_on_record(state: AppState, direct: DirectWiki) -> None:
+    direct.run(args(sources=["https://never-read.example.com/"]), ctx())
+    written = [e.target for e in state.audit.recent() if e.action == "wiki.write"]
+    assert written == ["wiki/_open-questions.md"]

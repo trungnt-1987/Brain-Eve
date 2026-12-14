@@ -10,6 +10,8 @@ import json
 import os
 import re
 import stat
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -268,3 +270,45 @@ def test_closing_the_first_qr_before_scanning_switches_the_channel_off(
     channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
     assert asyncio.run(channels.zalo_cancel("a1b2c3d4e5f6", actor="t")) is None
     assert channels.get("zalo_personal").enabled is False
+
+
+def test_two_brains_switching_zalo_on_at_once_only_one_gets_it(
+    state: AppState, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # "No other Brain has it on" and the write are one step, also from two threads.
+    first = service(state, zalo_link_dir=folder)
+    second = service(state, zalo_link_dir=folder)  # stands for another Brain's service
+    on: set[int] = set()
+
+    def peers_of(mine: int) -> Any:
+        def get(_: str) -> Any:
+            return SimpleNamespace(enabled=mine in on)
+
+        return lambda: [("khác", cast(ChannelService, SimpleNamespace(get=get)))]
+
+    first.peers, second.peers = peers_of(2), peers_of(1)
+    real = ChannelService._switch
+
+    def slow(self: ChannelService, *args: Any, **kwargs: Any) -> Any:
+        self._check_peers(self.adapter("zalo_personal"), None)
+        time.sleep(0.2)  # the other thread is here now, unless it has to wait
+        view = real(self, *args, **kwargs)
+        on.add(1 if self is first else 2)
+        return view
+
+    monkeypatch.setattr(ChannelService, "_switch", slow)
+    refused: list[str] = []
+
+    def switch(channels: ChannelService) -> None:
+        try:
+            channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+        except ChannelError as exc:
+            refused.append(str(exc))
+
+    threads = [threading.Thread(target=switch, args=(c,)) for c in (first, second)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(on) == 1
+    assert len(refused) == 1
