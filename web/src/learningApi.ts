@@ -81,7 +81,7 @@ export interface LearningSettings {
   curator_at?: string | null;
   /** Learning from mistakes (H8): off by default. */
   auto_fix?: boolean;
-  /** Write pages learned from the web straight into wiki/ (v0.1.1): off by default. */
+  /** Write pages learned from the web straight into wiki/ (v0.1.2): off by default. */
   wiki_direct?: boolean;
 }
 
@@ -370,7 +370,7 @@ export const startSkillRun = (slug: string) =>
 export const actOnSkillRun = (runId: string, action: 'cancel' | 'apply' | 'undo') =>
   request<Record<string, unknown>>('POST', `/api/learning/skill-runs/run/${runId}/${action}`);
 
-/** The daily copy of eveone.vn into the wiki (v0.1.1): off until the owner turns it on. */
+/** The daily copy of eveone.vn into the wiki (v0.1.2): off until the owner turns it on. */
 export interface EveOneSync {
   on: boolean;
   job_id: string | null;

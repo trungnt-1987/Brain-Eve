@@ -286,8 +286,8 @@ def test_full_export_is_sealed_and_imports_switched_off(
     one.secrets.set("telegram.bot_token", "999:SECRET-token-value", actor="test")
     api.post(f"/api/b/{src}/chat/conversations", json={"title": "cuộc trò chuyện"})
     project = one.projects.create(1, name="Dự án", actor="test")
-    one.projects.update(1, project.id, {"tool_mode": "full"}, actor="test")
     with one.db.session() as session:
+        session.get(Project, project.id).tool_mode = "full"  # type: ignore[union-attr]
         session.add(PluginState(id="hello", enabled=True))
         session.add(ToolSetting(name="shell", level="full", enabled=True))
         session.add(

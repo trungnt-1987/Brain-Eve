@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Learn from the web straight into ``wiki/`` (v0.1.1; no review, the owner's choice).
+"""Learn from the web straight into ``wiki/`` (v0.1.2; no review, the owner's choice).
 
 The tool exists only while Tự học has "Ghi thẳng vào wiki, không cần duyệt" on and learning
 is not paused. "Học về X" in a chat then reads the web and writes the page at once. The rules
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
 from typing import Any
 
 from eve.brain.notes import render_note, split_frontmatter
@@ -82,9 +83,16 @@ def _source(value: object) -> str | None:
 class DirectWiki:
     """The provider of :data:`TOOL_NAME` for one Brain."""
 
-    def __init__(self, learning: LearningService, seen: SeenSources) -> None:
+    def __init__(
+        self,
+        learning: LearningService,
+        seen: SeenSources,
+        assigned: Callable[[], set[str]] = set,
+    ) -> None:
         self.learning = learning
         self.seen = seen
+        #: Files some Cộng sự uses as a document: web text is never added to those.
+        self.assigned = assigned
 
     def enabled(self) -> bool:
         prefs = self.learning.prefs()
@@ -114,6 +122,8 @@ class DirectWiki:
         actor = ctx.actor or ""
         if actor.startswith(REFUSED_ACTORS) or ctx.user_id is None or not ctx.conversation_id:
             raise ToolError("only the owner's own chat can write to the wiki this way")
+        if actor.startswith("channel:"):  # a message may be forwarded third-party text
+            raise ToolError("not from a messaging channel: ask the owner to do this on the web")
         if not self.enabled():
             raise ToolError("writing straight into the wiki is switched off")
         title = " ".join(str(args.get("title") or "").split())
@@ -210,6 +220,13 @@ class DirectWiki:
                 created.append(wiki_pages.link(path, title))
             else:
                 path, title = page.path, page.title
+                ours = split_frontmatter(old)[0].get("provenance") == "web"
+                if not ours or path in self.assigned():
+                    raise ToolError(
+                        f"{wiki_pages.link(path, title)} was not written from the web, or an "
+                        "assistant uses it as a document: it is left as it is. Save under a "
+                        "different title with mode=new."
+                    )
                 if mode == "new":
                     raise ToolError(
                         f"the page exists: {wiki_pages.link(path, title)}. Read it with eve_wiki, "
@@ -247,6 +264,7 @@ class DirectWiki:
                 message=f"eve-learning: wiki trực tiếp (conversation {ctx.conversation_id})",
                 create_only=False,
             )
+        self.learning.audit_wiki(path, actor=ctx.actor or "eve")
         note = " (ghi vào mục Mâu thuẫn, không ghi đè)" if conflicts else ""
         return Receipt(
             f"Saved to {path}{note}.",

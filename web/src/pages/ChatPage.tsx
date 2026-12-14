@@ -901,7 +901,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
       let id = activeId;
       if (!id) {
         const made = await createEmptyChat(provider, model, scopeProject?.id);
+        const kept = pickedMode; // the same new chat: its picked level stays
         await openChat(made);
+        setPickedMode(kept);
         id = made.id;
         void refreshChats();
       }
@@ -931,7 +933,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
       let id = activeId;
       if (!id) {
         const made = await createEmptyChat(provider, model, scopeProject?.id);
+        const kept = pickedMode; // the same new chat: its picked level stays
         await openChat(made);
+        setPickedMode(kept);
         id = made.id;
         void refreshChats();
       }

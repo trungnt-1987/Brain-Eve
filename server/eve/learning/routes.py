@@ -60,7 +60,7 @@ class SettingsIn(BaseModel):
     #: The periodic Curator (5G, H13), off by default.
     curator_on: bool | None = None
     auto_fix: bool | None = None
-    #: Pages the owner asks Eve to learn from the web skip the review (v0.1.1).
+    #: Pages the owner asks Eve to learn from the web skip the review (v0.1.2).
     wiki_direct: bool | None = None
 
 

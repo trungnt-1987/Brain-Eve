@@ -33,7 +33,7 @@ class Tooling:
     servers: ExternalServers
     fetcher: WebFetcher
     search: WebSearch
-    #: Pages each chat read with web_fetch (cited by eve_wiki_learn, v0.1.1).
+    #: Pages each chat read with web_fetch (cited by eve_wiki_learn, v0.1.2).
     seen: SeenSources
 
 

@@ -584,7 +584,7 @@ class AppState:
     skill_tools: SkillTools | None = None
     #: "Cải tiến có kiểm chứng" (v0.0.3 Đợt 5, 5H, M0-M8): versions, cases, comparisons.
     improvement: Improvement = field(init=False)
-    #: "Cập nhật dự án EveOne" (v0.1.1): copies eveone.vn into the wiki when switched on.
+    #: "Cập nhật dự án EveOne" (v0.1.2): copies eveone.vn into the wiki when switched on.
     eveone: EveOneSync = field(init=False)
 
     def __post_init__(self) -> None:
@@ -628,7 +628,12 @@ class AppState:
         self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
         self.jobs.tasks.note_title = self._note_title
-        self.eveone = EveOneSync(self.brain, self.learning.write_lock, lambda: self.jobs.tasks.tz)
+        self.eveone = EveOneSync(
+            self.brain,
+            self.learning.write_lock,
+            lambda: self.jobs.tasks.tz,
+            audit=lambda path: self.learning.audit_wiki(path, actor="eve"),
+        )
         self.jobs.jobs.site_sync = self.eveone.run
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
@@ -1035,10 +1040,17 @@ class AppState:
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
-        # "Học về X" straight into the wiki, only while Tự học allows it (v0.1.1).
-        tooling.hub.add_provider(DirectWiki(learning, tooling.seen))
+        # "Học về X" straight into the wiki, only while Tự học allows it (v0.1.2).
+        direct = DirectWiki(
+            learning,
+            tooling.seen,
+            lambda: {f.path for a in AgentStore(brain).all() for f in a.files},
+        )
+        tooling.hub.add_provider(direct)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
-        for tool in BrainTools(brain, jobs).tools():
+        brain_tools = BrainTools(brain, jobs)
+        brain_tools.direct_wiki = direct.enabled
+        for tool in brain_tools.tools():
             tooling.hub.register(tool)
         # Cộng sự and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
         agents = AgentStore(brain)

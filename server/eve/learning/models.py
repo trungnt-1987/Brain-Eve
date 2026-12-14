@@ -133,7 +133,7 @@ class LearningSettings(Base):
     curator_at: Mapped[datetime | None] = mapped_column(default=None)
     #: Learning from mistakes (H8): on/off (empty = off, like ma_nguon-mau in practice).
     auto_fix: Mapped[bool | None] = mapped_column(Boolean, default=None)
-    #: "Ghi thẳng vào wiki, không cần duyệt" (v0.1.1): empty = off.
+    #: "Ghi thẳng vào wiki, không cần duyệt" (v0.1.2): empty = off.
     wiki_direct: Mapped[bool | None] = mapped_column(Boolean, default=None)
     updated_at: Mapped[datetime | None] = mapped_column(default=None)
     updated_by: Mapped[str | None] = mapped_column(String(64), default=None)

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from eve.auth import totp
 from eve.core.config import Settings
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
+from eve.projects.service import InvalidProjectError
 from eve.providers.base import ProviderError, Role, ToolCall
 from eve.state import AppState
 from tests.conftest import login
@@ -279,19 +280,15 @@ def test_providers_say_whether_tools_are_on(
     assert client.get("/api/models").json()["tools_enabled"] is False
 
 
-@pytest.mark.parametrize("chosen", [True, False])
-def test_only_a_full_access_the_owner_chose_skips_the_question(
-    state: AppState, owner_id: int, chosen: bool
+def test_the_server_default_or_a_project_never_skips_the_question(
+    state: AppState, owner_id: int
 ) -> None:
-    """A project set to full by the owner asks nothing; the server default alone still asks."""
+    """Only a level picked in the chat asks nothing; a project cannot be set to full."""
     state.brain.init()
     project = state.projects.create(owner_id, name="P", actor="t")
-    if chosen:
+    with pytest.raises(InvalidProjectError):
         state.projects.update(owner_id, project.id, {"tool_mode": "full"}, actor="t")
-    else:
-        state.chat._settings = state.chat._settings.model_copy(
-            update={"tools_default_mode": "full"}
-        )
+    state.chat._settings = state.chat._settings.model_copy(update={"tools_default_mode": "full"})
     asked: list[ConfirmRequest] = []
 
     async def deny(request: ConfirmRequest) -> ConfirmDecision:
@@ -303,8 +300,8 @@ def test_only_a_full_access_the_owner_chose_skips_the_question(
     provider = FakeProvider(tool=ToolCall("t1", "danger", {}))
     state.chat.registry.override("fake", lambda: provider)
     reply(state, owner_id, "hi", provider="fake", project_id=project.id, confirm=deny)
-    assert len(calls) == (1 if chosen else 0)
-    assert len(asked) == (0 if chosen else 1)
+    assert calls == []
+    assert len(asked) == 1
 
 
 @pytest.mark.parametrize("linked", [True, False])

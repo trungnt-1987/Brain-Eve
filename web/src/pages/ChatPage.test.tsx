@@ -850,11 +850,11 @@ describe('ChatPage', () => {
   });
 
   it('shows the tool level of the project a new chat joins', async () => {
-    const full = { ...PROJECT, tool_mode: 'full' };
-    localStorage.setItem('eve.chat.scope', full.id);
-    fetchApi.queue('GET /api/projects', jsonResponse(200, [full]));
+    const careful = { ...PROJECT, tool_mode: 'readonly' };
+    localStorage.setItem('eve.chat.scope', careful.id);
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [careful]));
     await connected();
-    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('full'));
+    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('readonly'));
   });
 
   it('builds the socket URL from the page scheme', () => {

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The "write straight into the wiki" switch of Tự học (v0.1.1).
+"""The "write straight into the wiki" switch of Tự học (v0.1.2).
 
 Adds ``learning_settings.wiki_direct``: empty (off) for every Brain. Downgrade drops it.
 

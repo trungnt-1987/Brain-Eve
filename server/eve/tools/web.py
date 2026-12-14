@@ -403,7 +403,7 @@ class WebSearch:
 
 
 class SeenSources:
-    """The web pages each chat read with ``web_fetch``, kept in memory (v0.1.1): what may be
+    """The web pages each chat read with ``web_fetch``, kept in memory (v0.1.2): what may be
     cited when a chat writes into the wiki. A restart forgets; the chat reads again."""
 
     def __init__(self, chats: int = 500, pages: int = 100) -> None:

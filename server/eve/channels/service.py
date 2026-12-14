@@ -185,7 +185,7 @@ class ChannelView:
     last_received_at: datetime | None
     #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
     poll_failures: int = 0
-    #: The Cộng sự that answers the owner here (v0.1.1); None: Eve herself.
+    #: The Cộng sự that answers the owner here (v0.1.2); None: Eve herself.
     agent_slug: str | None = None
 
 
@@ -1094,7 +1094,7 @@ class ChannelService:
         answer = await self.ask(channel_id, message.text, conversation_id)
         await self.deliver(adapter, message.chat_id, answer)
 
-    # -- the Cộng sự that answers (v0.1.1) --------------------------------------------------------
+    # -- the Cộng sự that answers (v0.1.2) --------------------------------------------------------
 
     def set_agent(self, channel_id: str, slug: str | None, *, actor: str | None) -> ChannelView:
         """Which Cộng sự answers the owner on this channel; None: Eve herself. The next

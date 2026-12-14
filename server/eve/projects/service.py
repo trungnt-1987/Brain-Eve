@@ -75,7 +75,8 @@ ICONS = (
     "home", "heart", "star", "rocket", "graduation", "wrench", "camera", "music",
 )  # fmt: skip
 COLORS = ("blue", "teal", "green", "amber", "orange", "red", "pink", "violet", "slate")
-TOOL_MODES = ("off", "readonly", "safe", "full")
+#: No "full": it asks nothing, so it is picked in each chat, never kept on a project (v0.1.2).
+TOOL_MODES = ("off", "readonly", "safe")
 SOURCE_KINDS = ("server", "gdrive", "onedrive")
 SOURCE_ACCESS = ("read", "readwrite", "full")
 _MEMORY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
@@ -697,9 +698,7 @@ class ProjectService:
             return False
         icon = item.get("icon") if item.get("icon") in ICONS else "folder"
         color = item.get("color") if item.get("color") in COLORS else "blue"
-        # "full" (no questions asked) is never taken from a file: the owner picks it here.
         mode = item.get("tool_mode") if item.get("tool_mode") in TOOL_MODES else None
-        mode = None if mode == "full" else mode
         pid = uuid.uuid4().hex
         now = self._clock()
         with self._db.session() as session:

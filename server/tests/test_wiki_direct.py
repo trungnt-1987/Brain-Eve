@@ -14,6 +14,7 @@ from eve.brain.notes import split_frontmatter
 from eve.learning.wiki_direct import TOOL_NAME, DirectWiki
 from eve.mcp.types import Mode, ToolContext, ToolError
 from eve.state import AppState
+from eve.tools.brain import BrainTools
 from eve.tools.web import SeenSources, WebFetcher, WebSearch, web_tools
 
 URL = "https://example.com/in-an"
@@ -163,3 +164,39 @@ def test_web_pages_are_marked_and_a_bad_address_is_not_written(
     direct.run(args(body="Đặt theo phòng.", mode="add"), ctx())
     direct.run(args(body="Nên dùng DHCP.", mode="conflict"), ctx())
     assert split_frontmatter(text(state, "wiki/may-in-mang.md"))[0]["untrusted"] is True
+
+
+def test_a_channel_cannot_write_to_the_wiki(state: AppState, direct: DirectWiki) -> None:
+    with pytest.raises(ToolError, match="messaging channel"):
+        direct.run(args(), ctx(actor="channel:telegram"))
+    assert not text(state, "wiki/may-in-mang.md")
+
+
+@pytest.mark.parametrize("mode", ["add", "conflict"])
+def test_web_text_stays_out_of_the_owners_pages(
+    state: AppState, direct: DirectWiki, mode: str
+) -> None:
+    state.brain.write("wiki/may-in-mang.md", "Trang của chủ.", {"title": "Máy in mạng"}, actor="t")
+    with pytest.raises(ToolError, match="left as it is"):
+        direct.run(args(mode=mode), ctx())
+    assert "địa chỉ IP" not in text(state, "wiki/may-in-mang.md")
+
+
+def test_web_text_stays_out_of_an_assistants_document(state: AppState, direct: DirectWiki) -> None:
+    direct.run(args(), ctx())
+    direct.assigned = lambda: {"wiki/may-in-mang.md"}
+    with pytest.raises(ToolError, match="left as it is"):
+        direct.run(args(body="Đặt theo phòng.", mode="add"), ctx())
+
+
+def test_the_plain_wiki_tool_keeps_pages_after_outside_text(state: AppState) -> None:
+    state.init_vault()
+    state.brain.write("wiki/quy-trinh.md", "Của chủ.", actor="t")
+    tools = BrainTools(state.brain)
+    change = {"path": "wiki/quy-trinh.md", "body": "Chữ từ web."}
+    tools.direct_wiki = lambda: True
+    with pytest.raises(ToolError, match="not replaced"):
+        tools.wiki(change, ctx(untrusted=True))
+    tools.direct_wiki = lambda: False  # switch off: as before
+    tools.wiki(change, ctx(untrusted=True))
+    assert "Chữ từ web." in text(state, "wiki/quy-trinh.md")

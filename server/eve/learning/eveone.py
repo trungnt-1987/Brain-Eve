@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Copy the project descriptions of eveone.vn into the wiki (v0.1.1; no review, the owner's
+"""Copy the project descriptions of eveone.vn into the wiki (v0.1.2; no review, the owner's
 choice).
 
 A daily job, off until the owner turns it on in Tự học, reads the home page of eveone.vn and
@@ -368,7 +368,9 @@ class EveOneSync:
         clock: Callable[[], datetime] = utcnow,
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
+        audit: Callable[[str], None] = lambda path: None,
     ) -> None:
+        self.audit = audit
         self.brain = brain
         self._lock = lock
         self._zone = zone
@@ -402,7 +404,7 @@ class EveOneSync:
             text = body.decode(match.group(1) if match else "utf-8", errors="replace")
         except LookupError:
             text = body.decode("utf-8", errors="replace")
-        return final, parse(text)
+        return final, await asyncio.to_thread(parse, text)  # keep the event loop free
 
     async def _pages(self) -> list[tuple[str, Node]]:
         """The home page and the pages of the same site it links, in its language. A broken
@@ -440,6 +442,9 @@ class EveOneSync:
         except (ToolError, httpx.HTTPError, TimeoutError) as exc:
             reason = str(exc) or type(exc).__name__
             raise EveError(f"không đọc được {DOMAIN}, giữ tệp cũ: {reason}") from exc
+        return await asyncio.to_thread(self._save, pages)
+
+    def _save(self, pages: list[tuple[str, Node]]) -> str:
         found: dict[str, Section] = {}
         links: dict[str, dict[str, None]] = {}  # from every page that names the project
         for url, root in pages:
@@ -450,7 +455,7 @@ class EveOneSync:
         if not found:
             raise EveError(f"không thấy dự án nào trên {DOMAIN}, giữ tệp cũ")
         found = {n: replace(s, links=list(links[n])[:MAX_LINKS]) for n, s in found.items()}
-        return await asyncio.to_thread(self._write, found, [url for url, _ in pages])
+        return self._write(found, [url for url, _ in pages])
 
     # -- writing the wiki ---------------------------------------------------------------------
 
@@ -507,6 +512,7 @@ class EveOneSync:
                 self.brain.write_many(
                     files, message="wiki: cập nhật dự án EveOne từ eveone.vn", create_only=False
                 )
+                self.audit(PAGE_PATH)
         note = f", bỏ {len(dropped)} đoạn đáng ngờ (xem _open-questions)" if dropped else ""
         if not changed:
             return f"Đã đọc {len(urls)} trang, không có gì đổi{note}."

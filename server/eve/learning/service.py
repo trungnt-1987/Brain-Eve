@@ -288,7 +288,7 @@ class LearningPrefs:
     curator_at: datetime | None = None
     #: Learning from mistakes (H8): off unless the owner turns it on.
     auto_fix: bool = False
-    #: Pages learned from the web on request go straight into wiki/ (v0.1.1); off by default.
+    #: Pages learned from the web on request go straight into wiki/ (v0.1.2); off by default.
     wiki_direct: bool = False
 
 
@@ -453,6 +453,10 @@ class LearningService:
         if row is None:  # pragma: no cover - the insert above made it
             raise NotFoundError("learning settings row missing")
         return row
+
+    def audit_wiki(self, path: str, *, actor: str) -> None:
+        """A wiki page written without review is on record."""
+        self._audit.record("wiki.write", "success", actor=actor, target=path[:128])
 
     def prefs(self) -> LearningPrefs:
         """The pause switch and the three numbers this Brain uses now."""

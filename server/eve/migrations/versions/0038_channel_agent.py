@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A Cộng sự may answer the owner on a channel (v0.1.1).
+"""A Cộng sự may answer the owner on a channel (v0.1.2).
 
 Adds ``channel_states.agent_slug``: empty for every existing channel, so Eve keeps answering
 as before until the owner picks an assistant. Downgrade drops it.

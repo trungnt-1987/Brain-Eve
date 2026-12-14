@@ -28,7 +28,7 @@ class ChannelState(Base):
     owner_ref: Mapped[str | None] = mapped_column(String(128), default=None)
     owner_label: Mapped[str | None] = mapped_column(String(100), default=None)
     conversation_id: Mapped[str | None] = mapped_column(String(32), default=None)
-    #: The Cộng sự that answers the owner on this channel (v0.1.1); None: Eve herself.
+    #: The Cộng sự that answers the owner on this channel (v0.1.2); None: Eve herself.
     agent_slug: Mapped[str | None] = mapped_column(String(64), default=None)
     pair_code_hash: Mapped[str | None] = mapped_column(String(64), default=None)
     pair_expires_at: Mapped[datetime | None] = mapped_column(default=None)

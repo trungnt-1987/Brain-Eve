@@ -30,6 +30,7 @@ from typing import Any
 from eve.brain.search import search
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.learning import wiki_pages
 from eve.learning.extract import slugify
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
 
@@ -123,6 +124,8 @@ class BrainTools:
         self.actor = actor
         #: Set by AppState: the conversation's title, for the commit message (optional).
         self.describe: Callable[[ToolContext], str] = lambda ctx: "chat"
+        #: Set by AppState: whether "Ghi thẳng vào wiki" is on (eve_wiki_learn exists).
+        self.direct_wiki: Callable[[], bool] = lambda: False
 
     # ------------------------------------------------------------------ helpers
     def _who(self, ctx: ToolContext) -> str:
@@ -200,6 +203,18 @@ class BrainTools:
             raise ToolError("wiki_write only writes under wiki/ or sources/")
         body = _str(args, "body", limit=200_000)
         existed = self.store.exists(rel)
+        if (
+            existed
+            and ctx.untrusted
+            and rel.startswith("wiki/")
+            and rel not in wiki_pages.SHARED
+            and self.direct_wiki()
+        ):
+            # Else web text replaces a page with no source named (eve_wiki_learn never does).
+            raise ToolError(
+                "this chat read outside text, so an existing wiki page is not replaced; use "
+                "eve_wiki_learn to add to a page, or write a new page"
+            )
         frontmatter: dict[str, Any] = {}
         if existed:
             frontmatter = dict(self.store.read(rel).frontmatter)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Cập nhật dự án EveOne" (v0.1.1): the daily copy of eveone.vn into wiki/eveone/, off until
+// "Cập nhật dự án EveOne" (v0.1.2): the daily copy of eveone.vn into wiki/eveone/, off until
 // the owner turns it on. No review, so the card says what that means.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +44,7 @@ export function EveOneCard() {
     <section className="lrn-card" aria-labelledby="lrn-eveone-title">
       <div className="lrn-card-head">
         <h3 id="lrn-eveone-title">{t('learn.l2.eveone')}</h3>
-        {jobId && (
+        {jobId && info.on && (
           <div className="lrn-loop-actions">
             <button type="button" className="btn" disabled={busy} onClick={() => void act(() => runJob(jobId))}>
               {busy ? t('learn.l2.curatorRunning') : t('learn.l2.curatorRun')}

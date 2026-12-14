@@ -326,7 +326,7 @@ export function LessonsTab() {
   );
 }
 
-/** "Học về X" straight into wiki/ (v0.1.1): off by default; no review, so the risk is said. */
+/** "Học về X" straight into wiki/ (v0.1.2): off by default; no review, so the risk is said. */
 export function DirectWikiCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
   return (

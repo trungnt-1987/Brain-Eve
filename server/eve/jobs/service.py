@@ -95,7 +95,7 @@ class JobAction(StrEnum):
 
     REMIND = "remind"
     PROMPT = "prompt"
-    #: "Cập nhật dự án EveOne" (v0.1.1): made by its switch in Tự học, never by the job form.
+    #: "Cập nhật dự án EveOne" (v0.1.2): made by its switch in Tự học, never by the job form.
     SITE_SYNC = "site_sync"
 
 

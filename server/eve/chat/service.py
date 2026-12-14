@@ -1928,6 +1928,7 @@ class ChatService:
                     )
             if summary:
                 system += compaction.summary_preamble(summary)
+            picked = tool_mode  # what the owner chose in this chat
             if tool_mode is None and project is not None and project.tool_mode:
                 tool_mode = Mode(project.tool_mode)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
@@ -1938,7 +1939,7 @@ class ChatService:
                 # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
                 # model, whatever the chat, the project or the client asks for.
                 mode = Mode.OFF
-            if tool_mode is not None:  # chosen by the owner, never the server default alone
+            if picked is not None:  # not a project setting or the server default
                 confirm = _confirmer(mode, confirm)
             all_tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
