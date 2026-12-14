@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- **Bộ cài `--chi-cap-nhat` nói đúng tình trạng bản đang chạy:** Eve đã ở bản mới nhất thì báo "không cần bấm Cập nhật ngay" (trước đây vẫn in "nút Cập nhật ngay sẽ lên" cùng bản đó); Eve ở bản cũ hơn thì nói rõ bấm nút để lên bản nào. Dòng Eve đang chạy bản khác không còn hiện như cảnh báo `!` với mã commit dài, mà là một dòng ✓ ghi tên bản.
+
 ## [0.1.0] - 2026-12-12
 
 ### Lưu ý khi cập nhật

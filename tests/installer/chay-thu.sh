@@ -76,7 +76,9 @@ NEWINST=/srv/work/deploy/eve-cai-dat.sh
 bash "$NEWINST" --chi-cap-nhat --xem-truoc | tail -6
 [ ! -e /etc/systemd/system/eve-updater-install.service ] || fail "--xem-truoc wrote a unit"
 grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "--xem-truoc replaced the script"
-bash "$NEWINST" --chi-cap-nhat --tu-dong | tail -6
+bash "$NEWINST" --chi-cap-nhat --tu-dong | tee /tmp/up.out | tail -6
+grep -q "bấm Cập nhật ngay trong Eve để lên eve-v0.0.10" /tmp/up.out || fail "upgrade does not say which release the button installs"
+! grep -q "đã ở bản mới nhất" /tmp/up.out || fail "upgrade says up to date while Eve is on an older release"
 [ -f /etc/systemd/system/eve-updater-install.service ] || fail "install unit not added"
 grep -q "^OnSuccess=eve-updater-install.service" /etc/systemd/system/eve-updater-apply.service || fail "apply unit has no OnSuccess"
 ! grep -q "^# old" /usr/local/lib/eve-updater/eve_updater.py || fail "script not replaced"
