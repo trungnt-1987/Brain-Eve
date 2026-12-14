@@ -10,7 +10,7 @@ bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR
 | `off` | Không có | - |
 | `readonly` | `readonly` | Không |
 | `safe` (mặc định, `EVE_TOOLS_DEFAULT_MODE`) | `readonly`, `safe` | Không |
-| `full` | Tất cả | Mỗi lần gọi công cụ `full`, hoặc cho phép ≤ `EVE_TOOL_GRANT_MAX_MINUTES` phút cho một công cụ trong một cuộc trò chuyện (mặc định 0 từ v0.0.3: luôn hỏi từng lần) |
+| `full` | Tất cả | Trò chuyện web của chủ (v0.1.2): không hỏi, kể cả sau khi đọc nội dung bên ngoài; nhật ký ghi `approved: full_mode`. Nơi khác (chatbot, Team, việc chạy nền) giữ cơ chế duyệt riêng; `EVE_TOOL_GRANT_MAX_MINUTES` chỉ còn tác dụng cho công cụ `full` gọi ngoài chế độ này |
 
 Hub kiểm lại mức quyền khi chạy, kể cả khi model gọi một công cụ không được đưa ra.
 

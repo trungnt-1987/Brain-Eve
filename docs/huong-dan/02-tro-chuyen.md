@@ -55,7 +55,7 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **Tắt công cụ** | Chỉ trả lời, không chạy công cụ nào |
 | **Chỉ đọc** | Chỉ công cụ đọc dữ liệu (đọc trang web, đọc tin Zalo...) |
 | **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
-| **Toàn quyền (hỏi từng lần)** | Mọi công cụ, kể cả sửa và xoá ghi chú; mỗi công cụ Toàn quyền hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** (máy chủ có thể bật thêm **Cho phép N phút**) |
+| **Toàn quyền (không hỏi)** | Mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Một câu lệnh cài trong trang web hay tệp Eve vừa đọc cũng chạy được, nên chỉ chọn cho việc và nguồn tin cậy. Ở các mức khác, khi cần xác nhận Eve hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** |
 
 ## Lệnh `/plan` và `/goal`
 

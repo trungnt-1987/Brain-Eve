@@ -22,14 +22,30 @@ from tests.test_chat import WS_URL, owner_id, reply, ws_headers
 __all__ = ["owner_id"]
 
 
-def register(state: AppState, name: str, level: Level, calls: list[dict[str, Any]]) -> None:
+def register(
+    state: AppState,
+    name: str,
+    level: Level,
+    calls: list[dict[str, Any]],
+    *,
+    egress: bool = False,
+) -> None:
     async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
         calls.append(args)
         return f"{name} result for {args.get('q')}"
 
     state.tooling.hub.register(
-        Tool(name, f"{name} tool", {"type": "object"}, level, "builtin", handler)
+        Tool(name, f"{name} tool", {"type": "object"}, level, "builtin", handler, egress=egress)
     )
+
+
+def tainted_chat(state: AppState) -> str:
+    """A chat that holds outside content (a channel turn): below full access it still asks."""
+    with state.core.db.engine.connect() as conn:
+        user = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
+    state.chat.registry.override("fake", FakeProvider)
+    events = reply(state, user, "tin chuyển tiếp", provider="fake", actor="channel:telegram")
+    return str(events[0]["conversation_id"])
 
 
 def test_tool_round_trip(state: AppState, owner_id: int) -> None:
@@ -96,22 +112,25 @@ def test_ws_confirmation(
     client: TestClient, state: AppState, owner_secret: str, approve: bool, status: str
 ) -> None:
     calls: list[dict[str, Any]] = []
-    register(state, "danger", Level.FULL, calls)
+    register(state, "danger", Level.SAFE, calls, egress=True)
     provider = FakeProvider(
         chunks=["x"], tool=ToolCall("t1", "danger", {"q": "rm", "api_key": "sk-" + "123"})
     )
-    state.chat.registry.override("fake", lambda: provider)
     csrf = login(client, owner_secret)
+    conversation = tainted_chat(state)
+    state.chat.registry.override("fake", lambda: provider)
     with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
         ws.send_json({"type": "hello", "csrf": csrf})
         assert ws.receive_json()["type"] == "ready"
-        ws.send_json({"type": "send", "text": "go", "provider": "fake", "tool_mode": "full"})
+        ws.send_json(
+            {"type": "send", "text": "go", "provider": "fake", "conversation_id": conversation}
+        )
         while True:
             event = ws.receive_json()
             if event["type"] == "tool_confirm":
                 break
         assert event["tool"] == "danger"
-        assert event["level"] == "full"
+        assert event["level"] == "safe"
         assert "sk-123" not in event["arguments"]
         ws.send_json({"type": "confirm", "id": "wrong", "approve": True})
         ws.send_json({"type": "confirm", "id": event["id"], "approve": approve, "minutes": "x"})
@@ -125,14 +144,17 @@ def test_ws_confirmation(
 
 
 def test_ws_cancel_denies_pending(client: TestClient, state: AppState, owner_secret: str) -> None:
-    register(state, "danger", Level.FULL, [])
+    register(state, "danger", Level.SAFE, [], egress=True)
     provider = FakeProvider(chunks=["x"], tool=ToolCall("t1", "danger", {}))
-    state.chat.registry.override("fake", lambda: provider)
     csrf = login(client, owner_secret)
+    conversation = tainted_chat(state)
+    state.chat.registry.override("fake", lambda: provider)
     with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
         ws.send_json({"type": "hello", "csrf": csrf})
         ws.receive_json()
-        ws.send_json({"type": "send", "text": "go", "provider": "fake", "tool_mode": "full"})
+        ws.send_json(
+            {"type": "send", "text": "go", "provider": "fake", "conversation_id": conversation}
+        )
         while ws.receive_json()["type"] != "tool_confirm":
             pass
         ws.send_json({"type": "cancel"})
@@ -143,6 +165,46 @@ def test_ws_cancel_denies_pending(client: TestClient, state: AppState, owner_sec
             if event["type"] == "done":
                 break
     assert events[-1]["status"] == "cancelled"
+
+
+def test_ws_full_access_never_asks(client: TestClient, state: AppState, owner_secret: str) -> None:
+    calls: list[dict[str, Any]] = []
+    register(state, "danger", Level.FULL, calls, egress=True)
+    csrf = login(client, owner_secret)
+    conversation = tainted_chat(state)  # even after outside content (the owner's choice)
+    provider = FakeProvider(chunks=["x"], tool=ToolCall("t1", "danger", {"q": "rm"}))
+    state.chat.registry.override("fake", lambda: provider)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "send",
+                "text": "go",
+                "provider": "fake",
+                "tool_mode": "full",
+                "conversation_id": conversation,
+            }
+        )
+        events = [ws.receive_json()]
+        while events[-1]["type"] != "done":
+            events.append(ws.receive_json())
+    assert not [e for e in events if e["type"] == "tool_confirm"]
+    assert [e["status"] for e in events if e["type"] == "tool_result"] == ["ok"]
+    assert calls == [{"q": "rm"}]
+    row = next(e for e in state.audit.recent() if e.action == "tool.call")
+    assert row.details is not None
+    assert row.details["approved"] == "full_mode"
+
+
+def test_full_access_needs_an_owner_at_the_screen(state: AppState, owner_id: int) -> None:
+    calls: list[dict[str, Any]] = []
+    register(state, "danger", Level.FULL, calls)
+    provider = FakeProvider(tool=ToolCall("t1", "danger", {}))
+    state.chat.registry.override("fake", lambda: provider)
+    events = reply(state, owner_id, "hi", provider="fake", tool_mode=Mode.FULL)  # no confirm
+    assert [e["status"] for e in events if e["type"] == "tool_result"] == ["denied"]
+    assert calls == []
 
 
 def test_ws_bad_tool_mode(client: TestClient, state: AppState, owner_secret: str) -> None:

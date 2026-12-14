@@ -271,7 +271,7 @@ class WorkflowRunner:
                     {
                         "tool": req.tool,
                         "confirmed": decision.approved,
-                        "asked_owner": guard.owner is not None,
+                        "asked_owner": guard.owner is not None and not decision.unasked,
                         "untrusted": True,
                         "arguments": req.arguments[:500],
                     }

@@ -96,6 +96,17 @@ logger = logging.getLogger("eve.chat")
 CITE_LOOKBACK = 80
 
 
+async def _no_question(request: ConfirmRequest) -> ConfirmDecision:
+    return ConfirmDecision(approved=True, unasked=True)
+
+
+def _confirmer(mode: Mode, confirm: Confirmer | None) -> Confirmer | None:
+    """Who answers a tool that would ask. At "Toàn quyền" nobody is asked (v0.1.2, the owner's
+    choice, as ma_nguon-mau's bypass), also after outside content. Only a turn with an owner at
+    the screen (``confirm``) gets this: channels and unattended work never do."""
+    return _no_question if mode is Mode.FULL and confirm is not None else confirm
+
+
 @dataclass(frozen=True)
 class ContextUsed:
     """What the Second Brain added to the prompt: the text and the notes it came from.
@@ -1507,6 +1518,7 @@ class ChatService:
             mode = tool_mode or Mode(self._settings.tools_default_mode)
             if not self._settings.chat_tools_enabled:
                 mode = Mode.OFF
+            confirm = _confirmer(mode, confirm)
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
             result: Any = None
             async for event in self.workflows.run(
@@ -1900,6 +1912,7 @@ class ChatService:
                 # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
                 # model, whatever the chat, the project or the client asks for.
                 mode = Mode.OFF
+            confirm = _confirmer(mode, confirm)
             all_tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
                 if self.hub is not None and mode is not Mode.OFF

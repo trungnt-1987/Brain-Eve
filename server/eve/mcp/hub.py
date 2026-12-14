@@ -262,13 +262,17 @@ class McpHub:
 
     # -- calls -------------------------------------------------------------------------------
 
-    def _audit_call(self, ctx: ToolContext, tool: Tool | None, name: str, outcome: Outcome) -> None:
+    def _audit_call(
+        self, ctx: ToolContext, tool: Tool | None, name: str, outcome: Outcome, unasked: bool
+    ) -> None:
         details: dict[str, Any] = {
             "conversation": ctx.conversation_id,
             "level": tool.level.value if tool else None,
             "source": tool.source if tool else None,
             "duration_ms": outcome.duration_ms,
         }
+        if unasked:
+            details["approved"] = "full_mode"  # the owner chose not to be asked
         if outcome.status != "ok":
             details["reason"] = outcome.text[:200]
         self._audit.record(
@@ -289,6 +293,7 @@ class McpHub:
         """Run one tool call through every check. Never raises for tool problems."""
         start = time.monotonic()
         tool = await asyncio.to_thread(self.find, call.name)
+        unasked = False
 
         def finish(
             status: str, text: str, ref: str | None = None, receipt: Receipt | None = None
@@ -302,7 +307,7 @@ class McpHub:
                 duration_ms=int((time.monotonic() - start) * 1000),
                 receipt=receipt,
             )
-            self._audit_call(ctx, tool, call.name, outcome)
+            self._audit_call(ctx, tool, call.name, outcome, unasked)
             logger.info(
                 "tool call",
                 extra={"tool": call.name, "status": status, "duration_ms": outcome.duration_ms},
@@ -337,6 +342,7 @@ class McpHub:
                         "because this chat holds untrusted content.",
                     )
                 return finish("denied", "The owner did not approve this action.")
+            unasked = decision.unasked
             if not ask_each:
                 self.grant(ctx, tool.name, decision.minutes)
         # Write tools mark what they save from a tainted chat (security review 2A, H2).
