@@ -28,6 +28,7 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -73,7 +74,9 @@ logger = logging.getLogger("eve.mcp.hub")
 PREVIEW_CHARS = 1500
 #: A service's own preview of an action (Google shows recipients and text) and how many times one
 #: call may ask the owner.
-QUESTION_CHARS = 4000
+QUESTION_CHARS = 20_000
+#: What strangers will read is shown to the owner in full (the dialog scrolls).
+PUBLIC_PREVIEW_CHARS = 100_000
 MAX_QUESTIONS = 3
 MAX_TAINTED = 5000  # in-memory cache of conversations known to hold untrusted content
 
@@ -85,11 +88,16 @@ class InvalidToolError(EveError):
 
 
 def preview_arguments(arguments: dict[str, Any], limit: int = PREVIEW_CHARS) -> str:
-    """Arguments as the owner sees them in a confirmation prompt (redacted, shortened)."""
+    """Arguments as the owner sees them in a confirmation prompt (redacted, shortened). Short
+    values come first: a long text must not push the address or the Page out of sight."""
     from eve.core.log import redact
 
-    text = json.dumps(redact(arguments), ensure_ascii=False, indent=2, default=str)
-    return text if len(text) <= limit else text[:limit] + "\n…"
+    ordered = dict(sorted(arguments.items(), key=lambda item: len(str(item[1]))))
+    return _shorten(json.dumps(redact(ordered), ensure_ascii=False, indent=2, default=str), limit)
+
+
+def _shorten(text: str, limit: int) -> str:
+    return text if len(text) <= limit else f"{text[:limit]}\n… (+{len(text) - limit})"
 
 
 class McpHub:
@@ -166,11 +174,14 @@ class McpHub:
         """Enabled tools allowed in ``mode`` (what the model is offered)."""
         return [eff for _, eff, on in self.catalog() if on and allowed(eff.level, mode)]
 
-    def specs(self, mode: Mode) -> list[ToolSpec]:
-        """Tool definitions for :class:`~eve.providers.base.ProviderRequest`.
+    def specs(
+        self, mode: Mode, *, leave_out: Callable[[Tool], bool] | None = None
+    ) -> list[ToolSpec]:
+        """Tool definitions for :class:`~eve.providers.base.ProviderRequest`, without those
+        ``leave_out`` names.
 
         Past ``LAZY_LIMIT`` the ``lazy`` ones are replaced by a search tool and a run tool."""
-        tools = self.tools(mode)
+        tools = [t for t in self.tools(mode) if leave_out is None or not leave_out(t)]
         lazy = [t for t in tools if t.lazy]
         listed = tools if len(lazy) <= LAZY_LIMIT else [t for t in tools if not t.lazy]
         specs = [ToolSpec(t.name, t.description, t.parameters) for t in listed]
@@ -457,9 +468,6 @@ class McpHub:
         self, tool: Tool, question: OwnerQuestion, confirm: Confirmer | None
     ) -> ConfirmDecision:
         """Put a service's own question (``OwnerQuestion``) to the owner, never to the model."""
-        preview = question.preview
-        if len(preview) > QUESTION_CHARS:
-            preview = preview[:QUESTION_CHARS] + "\n…"
         return await self._answer(
             ConfirmRequest(
                 id=uuid.uuid4().hex,
@@ -467,7 +475,7 @@ class McpHub:
                 description=f"{question.service} asks before doing this.",
                 level=tool.level,
                 source=tool.source,
-                arguments=preview,
+                arguments=_shorten(question.preview, QUESTION_CHARS),
                 max_grant_minutes=0,
                 owner_only=True,
                 service=question.service,
@@ -497,7 +505,9 @@ class McpHub:
             description=description,
             level=tool.level,
             source=tool.source,
-            arguments=preview_arguments(call.arguments),
+            arguments=preview_arguments(
+                call.arguments, PUBLIC_PREVIEW_CHARS if tool.public else PREVIEW_CHARS
+            ),
             max_grant_minutes=0 if untrusted or tool.confirm_each else self.grant_max_minutes,
             untrusted=untrusted,
             owner_only=owner_only,

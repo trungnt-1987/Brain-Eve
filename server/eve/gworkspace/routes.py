@@ -29,10 +29,10 @@ class StartIn(BaseModel):
     """Empty client fields use the stored client. ``code``: password or PIN."""
 
     client_id: str | None = Field(default=None, max_length=200)
-    client_secret: str | None = Field(default=None, max_length=256)
+    client_secret: str | None = Field(default=None, max_length=256, repr=False)
     services: list[str] = Field(min_length=1, max_length=20)
     email: str | None = Field(default=None, max_length=256)
-    code: str | None = Field(default=None, max_length=256)
+    code: str | None = Field(default=None, max_length=256, repr=False)
 
 
 class StartOut(BaseModel):
@@ -49,7 +49,7 @@ class SigninOut(BaseModel):
 
 class DisconnectIn(BaseModel):
     email: str = Field(max_length=256)
-    code: str | None = Field(default=None, max_length=256)
+    code: str | None = Field(default=None, max_length=256, repr=False)
 
 
 @router.get("/api/google")

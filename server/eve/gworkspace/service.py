@@ -42,6 +42,7 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.gworkspace.client import Approval, GoogleAuthError, GoogleMcp, RemoteTool, render
 from eve.gworkspace.services import (
+    REACHES_OTHERS,
     SERVICES,
     GoogleService,
     granted_services,
@@ -93,7 +94,7 @@ class Account:
     email: str
     services: list[str]
     partial: list[str]
-    refresh_token: str
+    refresh_token: str = field(repr=False)
     connected_at: str
     #: Google no longer accepts the refresh token: the owner signs in again.
     expired: bool = False
@@ -102,7 +103,7 @@ class Account:
 @dataclass
 class _Stored:
     client_id: str = ""
-    client_secret: str = ""
+    client_secret: str = field(default="", repr=False)
     accounts: list[Account] = field(default_factory=list)
 
 
@@ -113,9 +114,9 @@ class _Grant:
     session_hash: str
     created: float
     client_id: str
-    client_secret: str
+    client_secret: str = field(repr=False)
     services: list[str]
-    verifier: str
+    verifier: str = field(repr=False)
     redirect: str
     status: str = "waiting"  # waiting | exchanging | ready | failed
     error: str = ""
@@ -169,8 +170,10 @@ class GoogleWorkspace:
     # -- storage -----------------------------------------------------------------------------
 
     def _load(self) -> _Stored:
-        if self._cache is not None:
-            return self._cache
+        with self._guard:  # a slow first read must not bring back what was just changed
+            return self._cache if self._cache is not None else self._read()
+
+    def _read(self) -> _Stored:
         try:
             raw = json.loads(self._secrets.get(SECRET))
             self._cache = _Stored(
@@ -205,9 +208,10 @@ class GoogleWorkspace:
         """Replace the account list in one step."""
         with self._guard:
             stored = self._load()
-            self._save(
-                _Stored(stored.client_id, stored.client_secret, accounts(stored.accounts)), actor
-            )
+            rows = accounts(stored.accounts)
+            # With the last account the client secret goes as well: nothing is left behind.
+            client = (stored.client_id, stored.client_secret) if rows else ("", "")
+            self._save(_Stored(*client, rows), actor)
 
     def _account(self, email: str) -> Account | None:
         return next((a for a in self._load().accounts if a.email == email), None)
@@ -250,12 +254,12 @@ class GoogleWorkspace:
         now = time.monotonic()
         for state, grant in list(self._grants.items()):
             if now - grant.created > GRANT_TTL:
-                del self._grants[state]
+                self._grants.pop(state, None)
 
     def _mine(self, session_id: str) -> tuple[str, _Grant] | None:
         self._purge()
         mine = _hash(session_id)
-        for state, grant in self._grants.items():
+        for state, grant in list(self._grants.items()):
             if hmac.compare_digest(grant.session_hash, mine):
                 return state, grant
         return None
@@ -290,7 +294,7 @@ class GoogleWorkspace:
         mine = _hash(session_id)
         for state, grant in list(self._grants.items()):  # one sign-in per session
             if grant.session_hash == mine:
-                del self._grants[state]
+                self._grants.pop(state, None)
         if len(self._grants) >= MAX_GRANTS:
             raise GoogleError("too many sign-ins at once; wait a few minutes")
         verifier = secrets.token_urlsafe(48)[:64]
@@ -474,12 +478,12 @@ class GoogleWorkspace:
         """A working access token. ``rejected``: the one Google just refused."""
         lock = self._locks.setdefault(email, asyncio.Lock())
         async with lock:
-            token, until = self._access.get(email, ("", 0.0))
-            if token and token != rejected and time.monotonic() < until:
-                return token
             account = self._account(email)
             if account is None or account.expired:
                 raise ToolError(_SIGN_IN_AGAIN.format(email=email))
+            token, until = self._access.get(email, ("", 0.0))
+            if token and token != rejected and time.monotonic() < until:
+                return token
             stored = self._load()
             try:
                 got = await self._token_call(
@@ -500,6 +504,8 @@ class GoogleWorkspace:
                 life = float(got.get("expires_in") or 3600)
             except (TypeError, ValueError):
                 life = 3600.0
+            if self._account(email) is None:  # disconnected while Google answered
+                raise ToolError(_SIGN_IN_AGAIN.format(email=email))
             self._access[email] = (token, time.monotonic() + max(60.0, life - 120))
             return token
 
@@ -562,7 +568,8 @@ class GoogleWorkspace:
     def _tool(
         self, service: GoogleService, remote: RemoteTool, emails: list[str], *, ask: bool
     ) -> Tool:
-        level = level_of(f"{service.id}_{remote.name}", remote.read_only)
+        known = f"{service.id}_{remote.name}"
+        level = level_of(known, remote.read_only)
         parameters = remote.parameters
         if ask:
             parameters = copy.deepcopy(parameters)
@@ -594,9 +601,11 @@ class GoogleWorkspace:
             source=f"google:{service.id}",
             handler=handler,
             untrusted_output=True,
-            # What is sent goes to the owner's own account. What can leave it is ``full``, and
-            # after outside text it is asked about each time.
-            guard_tainted=level is Level.FULL,
+            # After outside text: what sends, deletes or shares is the owner's alone, also at
+            # "Toàn quyền" and in unattended work; what could carry text to others is asked each
+            # time. Drafts, labels and tasks stay in the owner's account and run.
+            public=level is Level.FULL,
+            egress=known in REACHES_OTHERS,
             lazy=True,
         )
 

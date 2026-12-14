@@ -48,10 +48,10 @@ class StartIn(BaseModel):
     """Empty app fields use the stored app. ``code``: password or PIN."""
 
     app_id: str | None = Field(default=None, max_length=64)
-    app_secret: str | None = Field(default=None, max_length=256)
+    app_secret: str | None = Field(default=None, max_length=256, repr=False)
     #: Without the Instagram and insights permissions.
     basic: bool = False
-    code: str | None = Field(default=None, max_length=256)
+    code: str | None = Field(default=None, max_length=256, repr=False)
 
 
 class StartOut(BaseModel):
@@ -78,7 +78,7 @@ class UseIn(PageIn):
 
 
 class DisconnectIn(PageIn):
-    code: str | None = Field(default=None, max_length=256)
+    code: str | None = Field(default=None, max_length=256, repr=False)
 
 
 class ThreadsStartIn(BaseModel):
@@ -308,7 +308,7 @@ async def meta_callback(
 @router.get("/webhooks/meta/{token}", tags=["webhooks"])
 async def meta_handshake(token: str, request: Request, state: StateDep) -> PlainTextResponse:
     """Meta's subscription check: the challenge comes back only when both secrets match."""
-    _limit(request, state, "meta")
+    _limit(request, state, "meta-hello")
     answer = await asyncio.to_thread(
         state.meta.handshake, token, dict(request.query_params)
     )
@@ -338,11 +338,14 @@ async def _receive(
     state: AppState,
     pick: Callable[[AppState], _Receiver],
 ) -> dict[str, str]:
+    # The path first, with a count of its own: strangers behind the same proxy must not use up
+    # what Meta may send.
+    if not await asyncio.to_thread(state.meta.path_ok, token):
+        _limit(request, state, "meta-wrong")
+        raise AuthenticationError(GENERIC_ERROR)
     _limit(request, state, "meta")
     body = await _read_limited(request, state.settings.channel_max_body_bytes)
     headers = {k.lower(): v for k, v in request.headers.items()}
-    if not await asyncio.to_thread(state.meta.path_ok, token):
-        raise AuthenticationError(GENERIC_ERROR)
     signed = held = False
     for brain in core.brains.all():
         receiver = pick(brain)

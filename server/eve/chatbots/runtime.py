@@ -136,6 +136,10 @@ PRIVATE_HISTORY = 20
 #: bot nick, an auto-reply account) would otherwise talk forever (security review 3A, finding 6).
 #: Not a cap on customers: a person rarely needs more than this in one chat in one hour.
 LOOP_GUARD_PER_HOUR = 60
+#: Public comments: every reply may open a conversation of its own, so one writer and the whole
+#: account are counted as well.
+COMMENTS_PER_WRITER = 20
+COMMENTS_PER_ACCOUNT = 300
 #: Held calls one bot may have waiting at once (security review 3A, finding 5).
 MAX_PENDING_PER_BOT = 20
 MAX_ROUNDS = 6
@@ -222,6 +226,7 @@ FOLLOW_DONE = (
     "\nCẬP NHẬT TỪ CHỦ: thao tác {tool} bạn đề nghị đã được chủ duyệt và đã chạy. Kết quả:\n"
     "<du_lieu>\n{result}\n</du_lieu>\nHãy báo lại người nhắn ngắn gọn."
 )
+FOLLOW_PUBLIC = "(đã xong; chi tiết không nêu ở đây vì đây là bình luận công khai)"
 FOLLOW_NO = (
     "\nCẬP NHẬT TỪ CHỦ: thao tác {tool} bạn đề nghị KHÔNG được thực hiện{why}. Báo người nhắn "
     "lịch sự, không hứa thêm điều gì."
@@ -364,6 +369,15 @@ NEVER = frozenset(
         "eve_chatbot_judge_tune",
     }
 )
+#: The owner's connected accounts (mail, files, the Pages): no customer bot sees, finds or asks
+#: for these tools at any level (v0.1.3).
+OWNER_SOURCES = ("google:", "facebook")
+
+
+def owners_alone(tool: Any) -> bool:
+    return str(tool.source).startswith(OWNER_SOURCES)
+
+
 #: Hub tools that run directly at "Được ghi" and "Toàn quyen": paging through a long result of
 #: this same turn. Everything that writes to the owner's Brain, tasks or reminders waits for the
 #: owner at "Toàn quyền" (security review 3A, findings 1-2): the bot's own write is ghi_chep_luu.
@@ -688,7 +702,7 @@ class ChatbotRuntime:
             return "blocked"
         if chat.taken_over:
             return "taken_over"
-        if self._looping(bot.id, item.account_id, item.chat_id):
+        if self._looping(bot.id, item.account_id, item.chat_id) or self._flooded(bot.id, item):
             return "too_many"
         if item.chat_type == "group":
             if bot.audience != "all" and item.chat_id not in bot.groups:
@@ -718,7 +732,16 @@ class ChatbotRuntime:
         """A person blocked in private is not answered under a post either."""
         return item.chat_type == "comment" and item.sender_id in bot.blocked
 
-    def _looping(self, bot_id: str, account_id: str, chat_id: str) -> bool:
+    def _flooded(self, bot_id: str, item: Incoming) -> bool:
+        """Two machines answering each other in public, or a bot answering far too much."""
+        return item.chat_type == "comment" and (
+            self._looping(bot_id, item.account_id, f"by:{item.sender_id}", COMMENTS_PER_WRITER)
+            or self._looping(bot_id, item.account_id, "comments", COMMENTS_PER_ACCOUNT)
+        )
+
+    def _looping(
+        self, bot_id: str, account_id: str, chat_id: str, limit: int = LOOP_GUARD_PER_HOUR
+    ) -> bool:
         key = (bot_id, account_id, chat_id)
         now = time.monotonic()
         recent = [t for t in self._answered.get(key, []) if now - t < 3600]
@@ -726,7 +749,7 @@ class ChatbotRuntime:
             self._answered[key] = recent
         else:
             self._answered.pop(key, None)
-        return len(recent) >= LOOP_GUARD_PER_HOUR
+        return len(recent) >= limit
 
     def _count_answer(self, bot_id: str, account_id: str, chat_id: str) -> None:
         self._answered.setdefault((bot_id, account_id, chat_id), []).append(time.monotonic())
@@ -1192,7 +1215,7 @@ class ChatbotRuntime:
             if group_lines:
                 parts.append(GROUP_BLOCK_TEXT.format(block=group_lines))
         elif item.chat_type == "comment":
-            name = _data(item.sender_name or "một người", 60)
+            name = _data(" ".join(item.sender_name.split()) or "một người", 60)
             invite = COMMENT_INVITE_THREADS if item.channel == "threads" else COMMENT_INVITE
             parts.append(COMMENT_RULE.format(name=name, invite=invite))
             parts.append(COMMENT_PRIVATE if item.may_write_privately else COMMENT_NO_PRIVATE)
@@ -1322,6 +1345,9 @@ class ChatbotRuntime:
         if result.private and result.sent:
             await self._write_privately(bot, account, item, result.private)
         self._count_answer(bot.id, item.account_id, item.chat_id)
+        if item.chat_type == "comment":
+            self._count_answer(bot.id, item.account_id, f"by:{item.sender_id}")
+            self._count_answer(bot.id, item.account_id, "comments")
         if result.status == "stuck":
             await asyncio.to_thread(
                 self.store.log, bot.id, "stuck", "Tài liệu chưa có câu trả lời",
@@ -1472,7 +1498,7 @@ class ChatbotRuntime:
             specs.append(NOTE_TOOL)
         if level in ("auto", "full") and not trial and self.hub is not None:
             mode = Mode.FULL if level == "full" else Mode.SAFE
-            for spec in self.hub.specs(mode):
+            for spec in self.hub.specs(mode, leave_out=lambda t: owners_alone(t) or t.lazy):
                 if spec.name in NEVER or spec.name in DOC_TOOL_NAMES:
                     continue
                 # "Được ghi" is offered only what it may run; "Toàn quyền" sees the rest too
@@ -1492,8 +1518,9 @@ class ChatbotRuntime:
         if tool is None or tool.name in NEVER or level not in ("auto", "full"):
             return "deny"
         name = tool.name
-        if name == FIND_TOOL:
-            return "run" if level == "full" else "deny"  # names only; running one still waits
+        # The search would list the owner's connected accounts.
+        if name == FIND_TOOL or owners_alone(tool) or tool.lazy:
+            return "deny"
         if name in BOT_SAFE and not tool.egress and tool.level is not Level.FULL:
             return "run"
         return "approve" if level == "full" else "deny"
@@ -1647,6 +1674,9 @@ class ChatbotRuntime:
         """The owner approved: run exactly the held call, once."""
         if self.hub is None or not view.tool:
             raise EveError("tools are off")
+        tool = await asyncio.to_thread(self.hub.find, view.tool)
+        if tool is not None and (tool.name in NEVER or owners_alone(tool)):
+            raise EveError("this tool is not for a customer bot")
         ctx = ToolContext(
             actor=f"chatbot:{view.ref}",
             conversation_id=f"chatbot-approved:{view.id}",
@@ -1678,9 +1708,13 @@ class ChatbotRuntime:
         if not bot.enabled:
             return
         if view.status == "done":
-            note = FOLLOW_DONE.format(tool=view.tool, result=_data(view.result, 2000))
+            # Everybody reads a comment: what the tool returned stays with the owner.
+            public = str(ctx.get("chat_type", "")) == "comment"
+            shown = FOLLOW_PUBLIC if public else _data(view.result, 2000)
+            note = FOLLOW_DONE.format(tool=view.tool, result=shown)
         elif view.status in ("rejected", "failed", "expired"):
-            why = f" ({_data(view.note or view.result, 200)})" if (view.note or view.result) else ""
+            reason = "" if ctx.get("chat_type") == "comment" else view.note or view.result
+            why = f" ({_data(reason, 200)})" if reason else ""
             note = FOLLOW_NO.format(tool=view.tool, why=why)
         elif view.status == "changes_requested":
             note = FOLLOW_CHANGES.format(tool=view.tool, note=_data(view.note, 300))

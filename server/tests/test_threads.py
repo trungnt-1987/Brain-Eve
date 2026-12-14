@@ -40,6 +40,7 @@ class Threads:
         self.requests: list[httpx.Request] = []
         self.forms: list[dict[str, str]] = []
         self.refuse = 0
+        self.username = "chu.trang"
         self.transport = httpx.MockTransport(self.handle)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -63,7 +64,7 @@ class Threads:
             assert params["access_token"] == LONG
             return httpx.Response(200, json={"access_token": FRESH, "expires_in": 5_184_000})
         if path == "/v1.0/me":
-            return httpx.Response(200, json={"id": ME, "username": "chu.trang"})
+            return httpx.Response(200, json={"id": ME, "username": self.username})
         if path.endswith("/threads"):
             return httpx.Response(200, json={"id": "777"})
         if path.endswith("/threads_publish"):
@@ -224,7 +225,15 @@ def test_an_allowed_bot_answers_once_and_never_itself(state: AppState, net: Thre
     assert [p["creation_id"] for p in net.sent("/threads_publish")] == ["777"]
     deliver(state, event(id="888", username="chu.trang"))  # the account's own words
     deliver(state, event(id="888", username="ten.moi"))  # the same after a new name
+    deliver(state, event("Dạ còn ạ.", id="999", username="ten.moi"))  # before its id is known
     assert len(net.sent(f"/{ME}/threads")) == 1
+
+
+def test_a_new_name_is_learned_by_a_check(state: AppState, net: Threads) -> None:
+    sign_in(state)
+    net.username = "ten.moi"
+    asyncio.run(state.threads.check(ME))
+    assert state.threads.account(ME).username == "ten.moi"
 
 
 def test_a_long_answer_is_cut_for_threads(state: AppState, net: Threads) -> None:

@@ -335,6 +335,20 @@ def test_a_post_must_be_signed_by_the_app_secret_of_a_page(
     )
 
 
+def test_a_signature_speaks_only_for_its_own_page(brain: AppState) -> None:
+    """Security review v0.1.3, M3: the secret of one Page must not open another."""
+    add_page(brain)
+    other = brain.chatbots.store.add_account(
+        "messenger", "Other", external_id="777000", actor="trung"
+    )
+    brain.secrets.set(app_secret_name(other.id), "y" * 32, actor="trung")
+    messenger = brain.chatbots.messenger
+    data = body(event())
+    for secret, page in ((APP_SECRET, PAGE), ("y" * 32, "777000")):
+        signed = {"x-hub-signature-256": signature(secret, data)}
+        assert messenger.authentic(messenger.hook_token(), data, signed) == frozenset({page})
+
+
 def test_no_page_added_means_nothing_can_be_signed(brain: AppState, client: TestClient) -> None:
     hook = brain.chatbots.messenger.hook_token()
     data = body(event())

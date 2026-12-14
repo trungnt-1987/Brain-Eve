@@ -124,8 +124,8 @@ class Tool:
     ``guard_tainted``: the call leaves something that outlives the chat and acts later (a
     skill, a reminder, a task card), so once the chat holds untrusted content the owner is
     asked for each call, as for egress (security review 2A, H1).
-    ``public``: the call changes what strangers see under the owner's name (a Page post, a
-    public reply). Once the chat holds untrusted content only the owner can allow it, also at
+    ``public``: the call reaches other people under the owner's name or cannot be taken back (a
+    Page post, a public reply, a mail, a deletion at Google). Once the chat holds untrusted content only the owner can allow it, also at
     "Toàn quyền" and in unattended work (v0.1.3, C03).
     ``lazy``: one of many tools of a connected service; past a limit they are offered through
     search instead of being listed in every question (``eve.mcp.finder``, v0.1.3).

@@ -184,8 +184,10 @@ class MetaPages:
     # -- storage -----------------------------------------------------------------------------
 
     def _load(self) -> _Stored:
-        if self._cache is not None:
-            return self._cache
+        with self._guard:  # a slow first read must not bring back what was just changed
+            return self._cache if self._cache is not None else self._read()
+
+    def _read(self) -> _Stored:
         try:
             raw = json.loads(self._secrets.get(SECRET))
             pages = tuple(p for p in map(_page, raw.get("pages") or []) if p is not None)
@@ -355,12 +357,12 @@ class MetaPages:
         now = time.monotonic()
         for state, grant in list(self._grants.items()):
             if now - grant.created > GRANT_TTL:
-                del self._grants[state]
+                self._grants.pop(state, None)
 
     def _mine(self, session_id: str) -> tuple[str, _Grant] | None:
         self._purge()
         mine = session_hash(session_id)
-        for state, grant in self._grants.items():
+        for state, grant in list(self._grants.items()):
             if hmac.compare_digest(grant.session_hash, mine):
                 return state, grant
         return None
@@ -398,7 +400,7 @@ class MetaPages:
         mine = session_hash(session_id)
         for state, grant in list(self._grants.items()):  # one sign-in per session
             if grant.session_hash == mine:
-                del self._grants[state]
+                self._grants.pop(state, None)
         if len(self._grants) >= MAX_GRANTS:
             raise MetaConnectionError("too many sign-ins at once; wait a few minutes")
         state = secrets.token_urlsafe(32)

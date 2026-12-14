@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from eve.agents.store import AgentStore
 from eve.brain.store import BrainStore
@@ -74,6 +75,8 @@ CHANNEL_NAMES = {
     "messenger": "Messenger",
     "threads": "Threads",
 }
+#: How the chat ids of public comments begin (Page and Threads, Instagram).
+COMMENT_CHATS = ("cmt:", "igc:")
 NAME_MAX = 60
 MAX_IDS = 500
 #: Accounts one bot may serve, per channel (ma_nguon-mau: 20 per channel).
@@ -1352,11 +1355,42 @@ class ChatbotStore:
             "messages": messages,
         }
 
+    @staticmethod
+    def _comment_chats(
+        session: Session, bot_id: str, account_id: str, sender_id: str
+    ) -> list[str]:
+        """The comment threads where this person is the only one who wrote to the bot."""
+        wrote = (
+            ChatbotMessage.bot_id == bot_id,
+            ChatbotMessage.account_id == account_id,
+            ChatbotMessage.direction == "in",
+        )
+        threads = set(
+            session.scalars(
+                select(ChatbotMessage.chat_id).where(*wrote, ChatbotMessage.sender_id == sender_id)
+            )
+        )
+        threads = {c for c in threads if c.startswith(COMMENT_CHATS)}
+        return sorted(
+            chat_id
+            for chat_id in threads
+            if session.scalars(
+                select(ChatbotMessage.id).where(
+                    *wrote,
+                    ChatbotMessage.chat_id == chat_id,
+                    ChatbotMessage.sender_id != sender_id,
+                )
+            ).first()
+            is None
+        )
+
     def erase_customer(
         self, bot_id: str, account_id: str, sender_id: str, *, actor: str
     ) -> dict[str, int]:
-        """Delete one person's profile, private chat and messages in groups (Q5)."""
+        """Delete one person's profile, private chat and messages in groups (Q5), and the public
+        comment threads nobody else wrote in (the bot's answers there name or quote them)."""
         with self._db.session() as session:
+            alone = self._comment_chats(session, bot_id, account_id, sender_id)
             counts = {
                 "profile": _count(
                     session.execute(
@@ -1371,7 +1405,7 @@ class ChatbotStore:
                         delete(ChatbotMessage).where(
                             ChatbotMessage.bot_id == bot_id,
                             ChatbotMessage.account_id == account_id,
-                            (ChatbotMessage.chat_id == sender_id)
+                            ChatbotMessage.chat_id.in_([sender_id, *alone])
                             | (ChatbotMessage.sender_id == sender_id),
                         )
                     )
@@ -1381,7 +1415,7 @@ class ChatbotStore:
                         delete(ChatbotEvent).where(
                             ChatbotEvent.bot_id == bot_id,
                             ChatbotEvent.account_id == account_id,
-                            ChatbotEvent.chat_id == sender_id,
+                            ChatbotEvent.chat_id.in_([sender_id, *alone]),
                         )
                     )
                 ),
@@ -1390,7 +1424,7 @@ class ChatbotStore:
                 session.scalars(
                     select(ChatbotChat.id).where(
                         ChatbotChat.account_id == account_id,
-                        ChatbotChat.chat_id == sender_id,
+                        ChatbotChat.chat_id.in_([sender_id, *alone]),
                     )
                 )
             )

@@ -29,6 +29,7 @@ import re
 import secrets
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
@@ -207,6 +208,9 @@ class ThreadsAccounts:
         self._guard = threading.RLock()
         self._seen = SeenCache()
         self._posts: dict[str, str] = {}
+        #: Ids and texts Eve published last. They come back through the webhook, sometimes before
+        #: the conversation is stored, and the account may have a new name by then.
+        self._own: deque[str] = deque(maxlen=500)
         #: Whether another Brain answers on this account already (set by the state).
         self.taken: Callable[[str], bool] = lambda account_id: False
         chatbots.runtime.senders[CHANNEL] = self
@@ -216,15 +220,18 @@ class ThreadsAccounts:
     # -- storage -----------------------------------------------------------------------------
 
     def accounts(self) -> tuple[ThreadsAccount, ...]:
-        if self._cache is None:
-            try:
-                raw = json.loads(self._secrets.get(SECRET))
-                self._cache = tuple(a for a in map(_account, raw) if a is not None)
-            except NotFoundError:
-                self._cache = ()
-            except (ValueError, TypeError):
-                logger.exception("threads: the stored accounts cannot be read")
-                raise MetaConnectionError("the stored Threads accounts cannot be read") from None
+        with self._guard:  # a slow first read must not bring back what was just changed
+            return self._cache if self._cache is not None else self._read()
+
+    def _read(self) -> tuple[ThreadsAccount, ...]:
+        try:
+            raw = json.loads(self._secrets.get(SECRET))
+            self._cache = tuple(a for a in map(_account, raw) if a is not None)
+        except NotFoundError:
+            self._cache = ()
+        except (ValueError, TypeError):
+            logger.exception("threads: the stored accounts cannot be read")
+            raise MetaConnectionError("the stored Threads accounts cannot be read") from None
         return self._cache
 
     def _save(self, accounts: tuple[ThreadsAccount, ...], actor: str | None = None) -> None:
@@ -327,12 +334,12 @@ class ThreadsAccounts:
         now = time.monotonic()
         for state, grant in list(self._grants.items()):
             if now - grant.created > GRANT_TTL:
-                del self._grants[state]
+                self._grants.pop(state, None)
 
     def _mine(self, session_id: str) -> tuple[str, _Grant] | None:
         self._purge()
         mine = session_hash(session_id)
-        for state, grant in self._grants.items():
+        for state, grant in list(self._grants.items()):
             if hmac.compare_digest(grant.session_hash, mine):
                 return state, grant
         return None
@@ -524,6 +531,7 @@ class ThreadsAccounts:
                         expires_at=now + _seconds(fresh.get("expires_in")),
                     )
                 )
+                await self._rename(account.id, await self._whoami(token))
             except EveError as exc:
                 logger.warning("threads: a token was not renewed: %s", exc.message)
                 gone = isinstance(exc, MetaError) and exc.token_gone
@@ -545,8 +553,15 @@ class ThreadsAccounts:
 
     async def _problem(self, account_id: str) -> str:
         """What the channel list shows after a check; "" when the account works."""
-        await self._whoami(self.account(account_id).token)
+        await self._rename(account_id, await self._whoami(self.account(account_id).token))
         return ""
+
+    async def _rename(self, account_id: str, me: ThreadsAccount) -> None:
+        """The account may have a new name; Eve tells its own replies by it."""
+        if me.id == account_id and me.username not in (me.id, self.account(account_id).username):
+            await asyncio.to_thread(
+                functools.partial(self._change, account_id, username=me.username)
+            )
 
     async def check(self, account_id: str) -> list[dict[str, Any]]:
         """What works and what is missing, in the words of the Meta card."""
@@ -557,6 +572,7 @@ class ThreadsAccounts:
 
         try:
             me = await self._whoami(account.token)
+            await self._rename(account_id, me)
             token = row("token", me.id == account.id, "@" + me.username)
         except EveError as exc:
             token = row("token", False, exc.message)
@@ -614,6 +630,8 @@ class ThreadsAccounts:
             return
         # What the account itself wrote comes back here: answering it would never end.
         if reply.username.lower() == account.username.lower():
+            return
+        if {f"{account.id}:{reply.id}", f"{account.id}:{reply.text}"} & set(self._own):
             return
         if await asyncio.to_thread(self.chatbots.store.sent_by_bot, view.id, reply.id):
             return
@@ -685,8 +703,9 @@ class ThreadsAccounts:
             made = await self._write(
                 found, "threads", {"media_type": "TEXT", "text": chunk, "reply_to_id": target}
             )
-            sent = await self._write(found, "threads_publish", {"creation_id": made})
-            last = sent
+            self._own.append(f"{found.id}:{chunk.strip()}")
+            last = await self._write(found, "threads_publish", {"creation_id": made})
+            self._own.append(f"{found.id}:{last}")
         return last
 
     async def _write(self, account: ThreadsAccount, path: str, data: dict[str, str]) -> str:

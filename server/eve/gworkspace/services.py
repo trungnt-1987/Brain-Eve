@@ -141,6 +141,15 @@ SAFE_TOOLS = frozenset(
     }
 )
 
+#: The ``SAFE_TOOLS`` that can still carry what Eve has read to somebody else: an invitation, a
+#: formula or a picture that loads an address, a file another person shared with the owner. Once
+#: the chat holds outside content the owner is asked for each call (SR-01).
+REACHES_OTHERS = frozenset(
+    name
+    for name in SAFE_TOOLS
+    if name.startswith(("calendar_", "drive_", "docs_", "sheets_", "slides_"))
+)
+
 #: Known ``full`` tools: mail or chat that leaves, trash and spam, deletions, a mail filter (it
 #: acts on every later mail and can forward it) and asking a stranger for access to a file.
 FULL_TOOLS = frozenset(

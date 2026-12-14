@@ -537,18 +537,22 @@ class MessengerChatbots:
         )
         return challenge if ok else None
 
-    def authentic(self, path_token: str, body: bytes, headers: Mapping[str, str]) -> bool:
-        """The path is Eve's and the body is signed by the app secret of one of the Pages."""
+    def authentic(
+        self, path_token: str, body: bytes, headers: Mapping[str, str]
+    ) -> frozenset[str]:
+        """The Page and Instagram ids the signature speaks for: those whose own app secret signed
+        the body. Empty when the path is wrong or nobody signed it."""
         if not hmac.compare_digest(self.hook_token().encode(), path_token[:64].encode()):
-            return False
+            return frozenset()
         given = headers.get(HEADER, "").encode()
-        ok = False
+        ids: set[str] = set()
         for account in self.accounts():
             page = self.page_of(account)
             secret = page.app_secret if page else self._secret(app_secret_name(account.id))
             if secret and hmac.compare_digest(signature(secret, body).encode(), given):
-                ok = True  # no early exit: every Page costs the same time
-        return ok
+                # No early exit: every Page costs the same time.
+                ids |= {account.external_id, page.instagram_id if page else ""}
+        return frozenset(ids - {""})
 
     def _account_for(self, event: Event) -> tuple[AccountView | None, MetaPage | None]:
         """The account an event is for, and its connected Page."""
@@ -587,6 +591,10 @@ class MessengerChatbots:
                 continue
             if not event.text and event.kind == "text":
                 continue
+            if event.thread and await asyncio.to_thread(
+                self.store.sent_by_bot, account.id, event.mid
+            ):
+                continue  # the bot's own public answer comes back as a comment
             item = Incoming(
                 bot_id=account.bot_id or "",
                 account_id=account.id,

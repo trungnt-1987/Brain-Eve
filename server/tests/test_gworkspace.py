@@ -16,10 +16,12 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.chat.service import _confirmer
 from eve.core.errors import NotFoundError
 from eve.gworkspace import services as catalog
 from eve.gworkspace.client import Approval, GoogleMcp, read_approval
 from eve.gworkspace.service import GRANT_TTL, SECRET, GoogleError, GoogleWorkspace
+from eve.mcp.background import unattended_confirm
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext, ToolError
 from eve.providers.base import ToolCall
 from eve.state import AppState
@@ -127,7 +129,11 @@ class Google:
                 ("create_draft", False),
                 ("send_message", False),
             ],
-            "calendarmcp": [("list_events", True), ("brand_new", False)],
+            "calendarmcp": [
+                ("list_events", True),
+                ("create_event", False),
+                ("brand_new", False),
+            ],
         }.get(host, [])
         return [
             {
@@ -338,12 +344,40 @@ def test_tools_levels_and_flags(state: AppState, google: Google) -> None:
         "google__gmail_create_draft": Level.SAFE,
         "google__gmail_send_message": Level.FULL,
         "google__calendar_list_events": Level.READONLY,
+        "google__calendar_create_event": Level.SAFE,
         "google__calendar_brand_new": Level.FULL,
     }
     assert all(t.untrusted_output and t.lazy for t in tools.values())
-    assert tools["google__gmail_send_message"].guard_tainted
-    assert not tools["google__gmail_create_draft"].guard_tainted
+    flags = {n: (t.public, t.egress) for n, t in tools.items() if t.level is not Level.READONLY}
+    assert flags == {
+        "google__gmail_create_draft": (False, False),
+        "google__gmail_send_message": (True, False),
+        "google__calendar_create_event": (False, True),
+        "google__calendar_brand_new": (True, False),
+    }
 
+
+def test_after_reading_mail_only_the_owner_lets_anything_out(
+    state: AppState, google: Google
+) -> None:
+    """Security review v0.1.3, H1 and H2: a planted instruction must not approve itself."""
+    connect(state.google)
+    seen: list[ConfirmRequest] = []
+
+    async def owner(request: ConfirmRequest) -> ConfirmDecision:
+        seen.append(request)
+        return ConfirmDecision(approved=True, by_owner=True)
+
+    full = _confirmer(Mode.FULL, owner)
+    hub = state.tooling.hub
+    send, invite = "google__gmail_send_message", "google__calendar_create_event"
+    assert run(state, send, full, q="a").status == "ok"
+    assert seen == []  # nothing from outside yet: "Toàn quyền" does not ask
+    run(state, "google__gmail_search_threads", q="a")
+    assert run(state, send, unattended_confirm(hub, CTX), q="b").status == "denied"
+    assert run(state, invite, mode=Mode.SAFE, q="b").status == "denied"
+    assert run(state, send, full, q="c").status == "ok"
+    assert [(r.tool, r.owner_only) for r in seen] == [(send, True)]
 
 def test_reading_then_drafting_runs_without_a_question(state: AppState, google: Google) -> None:
     connect(state.google)
@@ -453,7 +487,9 @@ def test_disconnect_forgets_and_revokes(state: AppState, google: Google) -> None
     asyncio.run(state.google.disconnect("chu@example.com", actor="trung"))
     assert google.revoked == [REFRESH]
     assert state.google.tools() == []
-    assert REFRESH not in state.secrets.get(SECRET)
+    stored = state.secrets.get(SECRET)
+    assert REFRESH not in stored
+    assert CLIENT_SECRET not in stored  # nothing is left behind with the last account
     with pytest.raises(NotFoundError):
         asyncio.run(state.google.disconnect("chu@example.com", actor="trung"))
 
