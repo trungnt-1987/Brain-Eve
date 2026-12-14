@@ -935,20 +935,13 @@ function ChatPane({
             >
               <textarea
                 value={text}
-                rows={3}
+                rows={2}
                 maxLength={8000}
                 placeholder={t("chatbots.inbox.composer")}
                 aria-label={t("chatbots.inbox.composer")}
                 onChange={(e) => setText(e.target.value)}
               />
-              <div className="cb-actions">
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={busy || !text.trim()}
-                >
-                  {t("chatbots.inbox.send")}
-                </button>
+              <div className="cb-actions ib-send-row">
                 {detail.bot_id && (
                   <button
                     type="button"
@@ -964,6 +957,13 @@ function ChatPane({
                     {t("chatbots.inbox.draftFromOrder")}
                   </button>
                 )}
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={busy || !text.trim()}
+                >
+                  {t("chatbots.inbox.send")}
+                </button>
               </div>
               {detail.bot_id && detail.mode === "ai" && (
                 <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>

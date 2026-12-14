@@ -1179,3 +1179,8 @@ button.danger {
 .ib-pop-item.danger {
   color: var(--err);
 }
+
+/* The reply box is two lines; its buttons sit at the right: "A.I. soạn theo ý này", then "Gửi". */
+.ib-composer .ib-send-row {
+  justify-content: flex-end;
+}
