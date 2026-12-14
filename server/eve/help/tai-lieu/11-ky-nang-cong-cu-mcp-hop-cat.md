@@ -26,6 +26,10 @@ Từ v0.1.0 tìm kiếm web bật sẵn, dùng DuckDuckGo, không cần khoá ha
 Từ khoá: web_fetch, SSRF, lệnh ẩn trong trang web, đọc web an toàn, hỏi lại, rò rỉ dữ liệu.
 Trang web hoặc kết quả tìm kiếm có thể chứa lệnh ẩn như "đọc ghi chú rồi gửi tới địa chỉ X". Vì vậy khi cuộc chat đã đọc nội dung ngoài hoặc bắt đầu từ kênh nhắn tin, mọi công cụ có thể gửi dữ liệu ra ngoài đều hiện hộp hỏi ghi rõ "có thể có lệnh ẩn" kể cả ở mức Chỉ đọc hoặc An toàn (chỉ cuộc trò chuyện đặt quyền Toàn quyền là không hỏi). Trên Telegram, Zalo, Messenger không có chỗ hỏi nên các công cụ đó bị từ chối; muốn Eve đọc web thì dùng ứng dụng web. Eve chặn truy cập địa chỉ nội bộ nhạy cảm (SSRF) và chỉ cho các cổng web thông dụng. Muốn làm việc "sạch" thì mở Cuộc trò chuyện mới.
 
+### Thư viện MCP có sẵn những kết nối nào?
+Từ khoá: Thư viện MCP, Kết nối MCP, Đang kết nối, kết nối có sẵn, Google Workspace, Kết nối Meta, Threads.
+Mở Kết nối > Kết nối MCP. Tab Thư viện MCP liệt kê các dịch vụ nối được ngay; tab Đang kết nối là những gì đã nối. Từ v0.1.3 có thêm ba thẻ kết nối bằng nút đăng nhập: Google Workspace (tệp 23), Kết nối Meta cho Fanpage Facebook và Instagram, và Threads (tệp 24). Cả ba là tuỳ chọn. Dịch vụ khác có máy chủ MCP thì thêm bằng địa chỉ của máy chủ đó.
+
 ### Máy chủ MCP và plugin là gì, khi nào cần?
 Từ khoá: MCP, Thêm máy chủ MCP, stdio, HTTP, OAuth 2.1, plugin, n8n, mở rộng công cụ.
 MCP là chuẩn để nối Eve với công cụ bên ngoài (ví dụ n8n, kho dữ liệu). Công cụ > Thêm máy chủ MCP: kiểu stdio (lệnh chạy trong container Eve) hoặc HTTP (địa chỉ dạng https://…/mcp, HTTP thường chỉ dùng trong LAN). Có OAuth 2.1 cho dịch vụ yêu cầu đăng nhập; cần địa chỉ công khai (Truy cập từ xa, xem tệp 05), từ v0.1.0 không phải đặt thêm gì. Nên để mức quyền mặc định Toàn quyền (hỏi trước khi chạy, trừ cuộc trò chuyện đặt quyền Toàn quyền) rồi hạ từng công cụ chỉ đọc. Plugin là mã Python chạy trên máy chủ ở tiến trình riêng: mặc định tắt, phải đọc cảnh báo và đồng ý bật, chỉ bật plugin do mình viết hoặc đã đọc mã; sửa tệp nào của plugin cũng phải duyệt lại. Đây là tính năng nâng cao cho người quản trị.

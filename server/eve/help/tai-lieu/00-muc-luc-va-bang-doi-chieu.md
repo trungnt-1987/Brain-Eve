@@ -6,7 +6,7 @@ Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp d�
 
 ### Bộ tài liệu này gồm những file nào?
 Từ khoá: mục lục, danh sách file, tài liệu Eve, tìm thông tin.
-Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Cộng sự, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời.
+Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Cộng sự, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads).
 
 ### Mỗi mục trong tài liệu được viết theo dạng nào?
 Từ khoá: câu hỏi mẫu, trả lời mẫu, cấu trúc.
