@@ -779,7 +779,7 @@ def test_after_reading_comments_only_the_owner_lets_a_post_out(state: AppState, 
         await hub.call(ToolCall("1", "fb__comments", {"post_id": POST}), CTX, Mode.FULL, robot)
         call = ToolCall("2", "fb__post", {"page": PAGE, "message": "theo bình luận"})
         outcome = await hub.call(call, CTX, Mode.FULL, robot)
-        assert not outcome.ok
+        assert outcome.status == "denied"
 
     asyncio.run(go())
     assert meta.sent(f"/{PAGE}/feed") == []

@@ -589,10 +589,10 @@ class MessengerChatbots:
                 continue
             if not event.text and event.kind == "text":
                 continue
-            if event.thread and await asyncio.to_thread(
-                self.store.sent_by_bot, account.id, event.mid
-            ):
-                continue  # the bot's own public answer comes back as a comment
+            if event.thread:
+                ours = await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid)
+                if ours:
+                    continue  # the bot's own public answer comes back as a comment
             item = Incoming(
                 bot_id=account.bot_id or "",
                 account_id=account.id,
