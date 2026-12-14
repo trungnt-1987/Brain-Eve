@@ -434,6 +434,21 @@ button.danger {
 .ib-menu {
   font-size: 13px;
 }
+/* The three reply modes read as one choice: the picked one is filled, the others outlined. */
+.ib-modes button {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.ib-modes button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.ib-modes button[aria-checked="true"] {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--btn-ink);
+  font-weight: 600;
+}
 /* The on/off switch "Cho bot trả lời ở cuộc chat này" sits on the same row as the mode buttons. */
 .ib-switch {
   display: inline-flex;
