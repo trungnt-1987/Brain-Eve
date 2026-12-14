@@ -83,11 +83,16 @@ export function ZaloLoginDialog({
   const [busy, setBusy] = useState(autoStart);
   const started = useRef(false);
   const closing = useRef(false);
+  // Closed while the request is on its way: close once it answers (and cancel what it made).
+  const closeAfter = useRef(false);
 
   const close = useCallback(() => {
-    // Not while the request is on its way: the account it makes could not be cancelled.
-    if (closing.current || busy) return;
+    if (closing.current) return;
     closing.current = true;
+    if (busy) {
+      closeAfter.current = true;
+      return;
+    }
     const target = current;
     // A login that has not finished is cancelled; the list reloads after either way.
     if (target && step !== 'done') {
@@ -113,9 +118,19 @@ export function ZaloLoginDialog({
     setMessage(null);
     try {
       const next = current ? await loginZaloAccount(current.id) : await addZaloAccount(nickname);
+      if (closeAfter.current) {
+        void cancelZaloAccount(next.id)
+          .catch(() => undefined)
+          .finally(onClose);
+        return;
+      }
       setCurrent(next);
       setStep('booting');
     } catch (err) {
+      if (closeAfter.current) {
+        onClose();
+        return;
+      }
       setStep('error');
       setMessage(zaloError(err, t));
     } finally {

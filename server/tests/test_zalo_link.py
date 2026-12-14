@@ -249,3 +249,22 @@ def test_removing_the_last_account_switches_the_channel_off(state: AppState, fol
     asyncio.run(channels.zalo_remove("ffffffffffff", actor="t"))
     assert channels.get("zalo_personal").enabled is False
     assert "channel.disable" in [e.action for e in state.audit.recent()]
+
+
+def test_closing_the_first_qr_before_scanning_switches_the_channel_off(
+    state: AppState, folder: Path
+) -> None:
+    # Switched on, QR closed without a scan: the never-logged-in account is gone, so the
+    # channel goes off and another Brain may use Zalo (v0.1.1 review).
+    accounts = [{"id": "a1b2c3d4e5f6", "nickname": "", "state": "qr"}]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/accounts/cancel":
+            accounts.clear()
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"accounts": accounts})
+
+    channels = service(state, httpx.MockTransport(handle), zalo_link_dir=folder)
+    channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    assert asyncio.run(channels.zalo_cancel("a1b2c3d4e5f6", actor="t")) is None
+    assert channels.get("zalo_personal").enabled is False

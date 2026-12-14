@@ -405,13 +405,13 @@ class ChannelService:
                 continue
             if adapter.one_brain_only:
                 raise ChannelError(
-                    f"{adapter.label} is already on in Brain {label}; switch it off there first"
+                    f'{adapter.label} đang bật ở Bộ não "{label}"; hãy tắt ở đó trước'
                 )
             theirs = self._identity(other.adapter(adapter.id))
             if identity and theirs and hmac.compare_digest(identity, theirs):
                 raise ChannelError(
-                    f"Brain {label} already uses this {adapter.label} bot; "
-                    "one bot or app serves one Brain"
+                    f'Bộ não "{label}" đang dùng bot {adapter.label} này; '
+                    "mỗi bot hoặc ứng dụng chỉ phục vụ một Bộ não"
                 )
 
     def _check_bots(self, adapter: ChannelAdapter, identity: str | None) -> None:
@@ -419,7 +419,7 @@ class ChannelService:
 
         Both would read the same Telegram updates. The message never shows the token.
         """
-        if self.bot_in_use is None or not identity:
+        if self.bot_in_use is None or not identity or not identity.split(":", 1)[0]:
             return
         where = self.bot_in_use(adapter.id, identity)
         if where:
@@ -697,8 +697,11 @@ class ChannelService:
         return view
 
     async def zalo_cancel(self, account_id: str, *, actor: str | None) -> dict[str, object] | None:
-        view = await self.zalo().account_cancel(account_id)
+        adapter = self.zalo()
+        view = await adapter.account_cancel(account_id)
         await self._zalo_audit("cancel", account_id, actor)
+        if view is None:  # a QR closed before any scan: the account is gone (v0.1.1 review)
+            await self._zalo_off_when_empty(adapter, actor)
         return view
 
     async def zalo_rename(

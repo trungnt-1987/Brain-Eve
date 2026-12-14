@@ -328,6 +328,8 @@ def cmd_secret(args: argparse.Namespace) -> int:
             if not value:
                 print("empty value, nothing saved", file=sys.stderr)
                 return 1
+            # The same checks as the web: one bot serves one Brain and one job (v0.1.1 review).
+            state.channels.check_secret(args.name, value)
             state.secrets.set(args.name, value, actor="cli")
             print(f"secret {args.name} saved")
         else:
