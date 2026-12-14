@@ -247,7 +247,17 @@ beforeEach(async () => {
         you_total: 1,
         you_by_account: { [ACCOUNT.id]: 1 },
       }),
-    "GET /api/chatbot-inbox/tags": () => jsonResponse(200, []),
+    "GET /api/chatbot-inbox/tags": () =>
+      jsonResponse(200, [
+        { id: 3, name: "Khách quen", color: "green", count: 2 },
+      ]),
+    "POST /api/chatbot-inbox/7/tags": record("chat-tag", null),
+    "POST /api/chatbot-inbox/tags": record("tag-new", {
+      id: 4,
+      name: "Đại lý",
+      color: "blue",
+    }),
+    "PATCH /api/chatbot-inbox/tags/3": record("tag-edit", null),
     "GET /api/chatbot-inbox/7": () => jsonResponse(200, DETAIL),
     "GET /api/chatbot-inbox/7/messages": () => jsonResponse(200, [MESSAGE]),
     "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
@@ -572,6 +582,71 @@ describe("ChatbotsPage", () => {
       screen.queryByRole("tab", { name: /Chỉ ghi lại/ }),
     ).not.toBeInTheDocument();
     window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("sets a tag like Zalo: tag button under the name, Phân loại filter, manage dialog", async () => {
+    const user = userEvent.setup();
+    page();
+    // the filter sits on the same row as the pills and the old tag drop-down is gone
+    const pill = await screen.findByRole("tab", { name: /Cần bạn/ });
+    const filter = screen.getByRole("button", { name: /Phân loại/ });
+    expect(pill.closest(".ib-whorow")).toBe(filter.closest(".ib-whorow"));
+    expect(pill.closest(".ib-whorow")).not.toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Mọi thẻ" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Bạn xử lý/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /A\.I\. xử lý/ }),
+    ).toBeInTheDocument();
+    await user.click(filter);
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Khách quen/ }),
+    );
+    await waitFor(() =>
+      expect(
+        api.fn.mock.calls.some(([u]) => String(u).includes("tags=3")),
+      ).toBe(true),
+    );
+    // the tag button of the open chat
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    await user.click(
+      within(chat).getByRole("button", { name: "Gắn thẻ phân loại" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: /Khách quen/ }),
+    );
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "chat-tag")?.body).toEqual({
+        tag_id: 3,
+        on: true,
+      }),
+    );
+    // Quản lý thẻ phân loại: rename and add (the tag menu is still open)
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Quản lý thẻ phân loại" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Quản lý thẻ phân loại",
+    });
+    const name = within(dialog).getByDisplayValue("Khách quen");
+    await user.clear(name);
+    await user.type(name, "Khách VIP");
+    await user.tab();
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "tag-edit")?.body).toEqual({
+        name: "Khách VIP",
+      }),
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Thẻ mới" }),
+      "Đại lý",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Thêm thẻ" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "tag-new")?.body).toMatchObject({
+        name: "Đại lý",
+      }),
+    );
   });
 
   it("lets the list be widened with the bar beside it, and keeps the width", async () => {

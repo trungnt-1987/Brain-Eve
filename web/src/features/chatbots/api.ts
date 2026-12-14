@@ -529,6 +529,10 @@ export const exportConversation = (id: number) =>
 export const listTags = () => request<Tag[]>("GET", `${inbox}/tags`);
 export const createTag = (name: string, color: string) =>
   request<Tag>("POST", `${inbox}/tags`, { name, color });
+export const updateTag = (
+  id: number,
+  patch: { name?: string; color?: string },
+) => request<null>("PATCH", `${inbox}/tags/${id}`, patch);
 export const deleteTag = (id: number) =>
   request<null>("DELETE", `${inbox}/tags/${id}`);
 export const listChannels = () =>

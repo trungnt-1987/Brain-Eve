@@ -26,7 +26,6 @@ import {
   clearAgent,
   type Conversation,
   type ConversationDetail,
-  createTag,
   deleteConversation,
   draftAction,
   eraseCustomer,
@@ -51,10 +50,10 @@ import {
   setChatTag,
   setFlags,
   setMode,
-  TAG_COLORS,
   type Tag,
   type Who,
 } from "./api";
+import { TagFilter, TagIcon, TagManager, TagPicker } from "./TagMenus";
 
 // The "Chỉ ghi lại" filter button is gone: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai", "owner"];
@@ -127,6 +126,11 @@ function ConversationRow({
           {c.unread > 0 && <span className="ib-unread">{c.unread}</span>}
         </span>
         <span className="ib-preview">
+          {c.tags.slice(0, 3).map((tag) => (
+            <span key={tag.id} className="ib-rowtag" title={tag.name}>
+              <TagIcon color={tag.color} size={14} />
+            </span>
+          ))}
           {c.last_direction === "owner"
             ? `${t("chatbots.inbox.you")}: `
             : c.last_direction === "out"
@@ -142,15 +146,6 @@ function ConversationRow({
           {c.account_label}
           {c.last_at ? ` · ${formatDateTime(c.last_at)}` : ""}
         </span>
-        {c.tags.length > 0 && (
-          <span className="ib-tags">
-            {c.tags.map((tag) => (
-              <span key={tag.id} className={`ib-tag ib-c-${tag.color}`}>
-                {tag.name}
-              </span>
-            ))}
-          </span>
-        )}
       </button>
     </li>
   );
@@ -159,22 +154,17 @@ function ConversationRow({
 // ------------------------------------------------------------------------------------ info panel
 function InfoPanel({
   detail,
-  tags,
   onChanged,
-  onTagsChanged,
   onUseMessage,
 }: {
   detail: ConversationDetail;
-  tags: Tag[];
   onChanged: () => void;
-  onTagsChanged: () => void;
   onUseMessage: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const [phone, setPhone] = useState(detail.profile.phone ?? "");
   const [email, setEmail] = useState(detail.profile.email ?? "");
   const [note, setNote] = useState(detail.note);
-  const [newTag, setNewTag] = useState("");
   const [notes, setNotes] = useState<AgentNote[]>([]);
   const [ask, setAsk] = useState("");
   const [answer, setAnswer] = useState<{
@@ -183,7 +173,7 @@ function InfoPanel({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  // Two tabs: "Thông tin" (contact, profile, tags) and "Ghi chú" (note, pins, rules, Bàn với Cộng sự).
+  // Two tabs: "Thông tin" (contact, profile) and "Ghi chú" (note, pins, rules, Bàn với Cộng sự).
   const [tab, setTab] = useState<"info" | "notes">("info");
   const isPrivate = detail.chat_type === "private";
 
@@ -208,7 +198,6 @@ function InfoPanel({
     }
   }
 
-  const on = new Set(detail.tags.map((x) => x.id));
   const rules = detail.profile.rules ?? [];
   return (
     <aside className="ib-info" aria-label={t("chatbots.inbox.info.title")}>
@@ -287,50 +276,6 @@ function InfoPanel({
               )}
             </dl>
           )}
-          <fieldset>
-            <legend>{t("chatbots.inbox.info.tags")}</legend>
-            {tags.map((tag) => (
-              <label key={tag.id} className="cb-check">
-                <input
-                  type="checkbox"
-                  checked={on.has(tag.id)}
-                  disabled={busy}
-                  onChange={(e) =>
-                    void act(() =>
-                      setChatTag(detail.id, tag.id, e.target.checked),
-                    )
-                  }
-                />
-                <span className={`ib-tag ib-c-${tag.color}`}>{tag.name}</span>
-              </label>
-            ))}
-            <form
-              className="ib-inline"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newTag.trim();
-                if (!name) return;
-                const color = TAG_COLORS[tags.length % TAG_COLORS.length] ?? "";
-                void act(async () => {
-                  const tag = await createTag(name, color);
-                  await setChatTag(detail.id, tag.id, true);
-                  setNewTag("");
-                  onTagsChanged();
-                });
-              }}
-            >
-              <input
-                value={newTag}
-                maxLength={40}
-                placeholder={t("chatbots.inbox.info.newTag")}
-                aria-label={t("chatbots.inbox.info.newTag")}
-                onChange={(e) => setNewTag(e.target.value)}
-              />
-              <button type="submit" className="secondary" disabled={busy}>
-                {t("chatbots.inbox.info.addTag")}
-              </button>
-            </form>
-          </fieldset>
         </>
       )}
       {tab === "notes" && (
@@ -506,13 +451,13 @@ function ChatPane({
   tags,
   onBack,
   onListChanged,
-  onTagsChanged,
+  onManageTags,
 }: {
   id: number;
   tags: Tag[];
   onBack: () => void;
   onListChanged: () => void;
-  onTagsChanged: () => void;
+  onManageTags: () => void;
 }) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
@@ -632,13 +577,24 @@ function ChatPane({
           </button>
           <div>
             <h2>{detail.title}</h2>
-            <p className="cb-muted">
-              {detail.account_label}
-              {detail.bot_name ? ` · ${detail.bot_name}` : ""}
-              {" · "}
-              <span className={`ib-dot ib-who-${detail.who}`} />
-              {t(`chatbots.inbox.code.${detail.who_code}`)}
-            </p>
+            <div className="ib-chat-sub">
+              <TagPicker
+                tags={tags}
+                chosen={detail.tags}
+                busy={busy}
+                onToggle={(tagId, on) =>
+                  void act(() => setChatTag(id, tagId, on))
+                }
+                onManage={onManageTags}
+              />
+              <p className="cb-muted">
+                {detail.account_label}
+                {detail.bot_name ? ` · ${detail.bot_name}` : ""}
+                {" · "}
+                <span className={`ib-dot ib-who-${detail.who}`} />
+                {t(`chatbots.inbox.code.${detail.who_code}`)}
+              </p>
+            </div>
           </div>
         </header>
         {detail.bot_id ? (
@@ -991,9 +947,7 @@ function ChatPane({
         <InfoPanel
           key={detail.id}
           detail={detail}
-          tags={tags}
           onChanged={load}
-          onTagsChanged={onTagsChanged}
           onUseMessage={(m) => setText(m)}
         />
       )}
@@ -1013,6 +967,7 @@ export function InboxTab({
   const [filter, setFilter] = useState<InboxFilter>({});
   const [page, setPage] = useState<InboxPage | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [managing, setManaging] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [listW, setListW] = useState(savedListWidth);
@@ -1119,28 +1074,36 @@ export function InboxTab({
       style={{ "--ib-list-w": `${listW}px` } as React.CSSProperties}
     >
       <section className="ib-list" aria-label={t("chatbots.tab.inbox")}>
-        <div className="ib-who" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!filter.who}
-            onClick={() => setFilter({ ...filter, who: "" })}
-          >
-            {t("chatbots.inbox.all")}
-          </button>
-          {WHO.map((w) => (
+        <div className="ib-whorow">
+          <div className="ib-who" role="tablist">
             <button
-              key={w}
               type="button"
               role="tab"
-              aria-selected={filter.who === w}
-              className={`ib-who-${w}`}
-              onClick={() => setFilter({ ...filter, who: w })}
+              aria-selected={!filter.who}
+              onClick={() => setFilter({ ...filter, who: "" })}
             >
-              {t(`chatbots.inbox.who.${w}`)}
-              {counts ? ` (${counts[w]})` : ""}
+              {t("chatbots.inbox.all")}
             </button>
-          ))}
+            {WHO.map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="tab"
+                aria-selected={filter.who === w}
+                className={`ib-who-${w}`}
+                onClick={() => setFilter({ ...filter, who: w })}
+              >
+                {t(`chatbots.inbox.who.${w}`)}
+                {counts ? ` (${counts[w]})` : ""}
+              </button>
+            ))}
+          </div>
+          <TagFilter
+            tags={tags}
+            selected={filter.tags ?? []}
+            onChange={(ids) => setFilter({ ...filter, tags: ids })}
+            onManage={() => setManaging(true)}
+          />
         </div>
         <div className="ib-filters">
           <input
@@ -1189,25 +1152,6 @@ export function InboxTab({
               ))}
             </select>
           )}
-          {tags.length > 0 && (
-            <select
-              value={filter.tags?.[0] ?? ""}
-              aria-label={t("chatbots.inbox.allTags")}
-              onChange={(e) =>
-                setFilter({
-                  ...filter,
-                  tags: e.target.value ? [Number(e.target.value)] : [],
-                })
-              }
-            >
-              <option value="">{t("chatbots.inbox.allTags")}</option>
-              {tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name} ({tag.count ?? 0})
-                </option>
-              ))}
-            </select>
-          )}
         </div>
         {error && <p className="cb-error">{error}</p>}
         {page && page.items.length === 0 && (
@@ -1245,12 +1189,22 @@ export function InboxTab({
           tags={tags}
           onBack={() => setOpen(null)}
           onListChanged={reload}
-          onTagsChanged={loadTags}
+          onManageTags={() => setManaging(true)}
         />
       ) : (
         <section className="ib-chat ib-empty">
           <p className="cb-muted">{t("chatbots.inbox.pick")}</p>
         </section>
+      )}
+      {managing && (
+        <TagManager
+          tags={tags}
+          onClose={() => setManaging(false)}
+          onChanged={() => {
+            loadTags();
+            reload();
+          }}
+        />
       )}
     </div>
   );
