@@ -107,7 +107,7 @@ def test_copies_the_sections_word_for_word(state: AppState, site: Site) -> None:
     assert "đáng ngờ" in result
     # One commit; nothing outside eveone.vn is asked, the broken link is passed over.
     assert commits(state) == before + 1
-    assert not any("khac.example.com" in url for url in site.asked)
+    assert {url.split("/", 1)[0] for url in site.asked} <= eveone.HOSTS
     assert "eveone.vn/hong/" in site.asked
 
     again = asyncio.run(state.eveone.run())
