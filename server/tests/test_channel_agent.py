@@ -32,6 +32,10 @@ def chats(state: AppState) -> list[tuple[str | None, str]]:
         return [(c.persona, c.title) for c in rows]
 
 
+def last_system(fake: FakeProvider) -> str:
+    return fake.requests[-1].system or ""
+
+
 def say(client: TestClient, path: str, update_id: int, text: str) -> None:
     assert post_tg(client, path, tg_update(update_id, text)) == 200
 
@@ -48,19 +52,19 @@ def test_the_chosen_assistant_answers_and_eve_stays_the_default(
     pair(brain, client, telegram)
 
     say(client, telegram, 2, "chào")
-    assert "trợ lý kỹ thuật" not in fake.requests[-1].system
+    assert "trợ lý kỹ thuật" not in last_system(fake)
     assert chats(brain) == [(None, "chào")]
 
     brain.channels.set_agent("telegram", slug, actor="t")
     say(client, telegram, 3, "máy in lỗi")
-    assert "Luôn xưng là trợ lý kỹ thuật." in fake.requests[-1].system
+    assert "Luôn xưng là trợ lý kỹ thuật." in last_system(fake)
     assert (f"agent:{slug}", "Telegram · máy in lỗi") in chats(brain)
     say(client, telegram, 4, "vẫn lỗi")
     assert len(chats(brain)) == 2  # the same chat goes on
 
     brain.channels.set_agent("telegram", None, actor="t")
     say(client, telegram, 5, "quay lại")
-    assert "trợ lý kỹ thuật" not in fake.requests[-1].system
+    assert "trợ lý kỹ thuật" not in last_system(fake)
     assert (None, "quay lại") in chats(brain)
 
 
@@ -114,13 +118,13 @@ def test_a_model_without_tools_gets_the_wiki_in_the_prompt(
     brain.channels.set_agent("telegram", slug, actor="t")
 
     say(client, telegram, 2, "máy in kẹt giấy")
-    assert "mở nắp sau" not in fake.requests[-1].system  # a Model with tools searches itself
+    assert "mở nắp sau" not in last_system(fake)  # a Model with tools searches itself
 
     fake.supports_tools = False
     say(client, telegram, 3, "máy in vẫn kẹt giấy")
-    assert "<wiki>" in fake.requests[-1].system
-    assert "mở nắp sau" in fake.requests[-1].system
+    assert "<wiki>" in last_system(fake)
+    assert "mở nắp sau" in last_system(fake)
 
     brain.channels.set_agent("telegram", None, actor="t")
     say(client, telegram, 4, "máy in kẹt giấy")
-    assert "<wiki>" not in fake.requests[-1].system  # only for a Cộng sự
+    assert "<wiki>" not in last_system(fake)  # only for a Cộng sự
