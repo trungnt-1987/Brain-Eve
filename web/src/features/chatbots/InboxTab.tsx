@@ -603,21 +603,6 @@ function ChatPane({
                     </button>
                   ))}
                 </div>
-                <label className="ib-switch">
-                  <span className="switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={detail.ai_allowed}
-                      disabled={busy}
-                      onChange={(e) =>
-                        void act(() => setAi(id, e.target.checked))
-                      }
-                    />
-                    <span aria-hidden="true" />
-                  </span>
-                  {t("chatbots.inbox.aiHere")}
-                </label>
               </div>
             )}
             <div className="ib-chat-sub">
@@ -637,6 +622,23 @@ function ChatPane({
                 <span className={`ib-dot ib-who-${detail.who}`} />
                 {t(`chatbots.inbox.code.${detail.who_code}`)}
               </p>
+              {detail.bot_id && (
+                <label className="ib-switch">
+                  <span className="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={detail.ai_allowed}
+                      disabled={busy}
+                      onChange={(e) =>
+                        void act(() => setAi(id, e.target.checked))
+                      }
+                    />
+                    <span aria-hidden="true" />
+                  </span>
+                  {t("chatbots.inbox.aiHere")}
+                </label>
+              )}
               <MoreMenu>
                 <button
                   type="button"
