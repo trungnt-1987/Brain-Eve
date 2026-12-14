@@ -117,7 +117,7 @@
       "off": "Tắt công cụ",
       "readonly": "Chỉ đọc",
       "safe": "An toàn (mặc định)",
-      "full": "Toàn quyền (không hỏi)"
+      "full": "Toàn quyền"
     },
     "toolUsed": "Công cụ \"{{name}}\"",
     "toolStatus": {
@@ -556,7 +556,7 @@
   "tools": {
     "open": "Công cụ",
     "title": "Công cụ",
-    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền (không hỏi).",
+    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
     "loadFailed": "Không tải được danh sách công cụ.",
     "name": "Tên",
     "source": "Nguồn",
@@ -1156,7 +1156,7 @@
     "keepHint": "Để trống phần giá trị để giữ giá trị đã lưu. Nếu đổi địa chỉ hoặc lệnh, bạn phải nhập lại.",
     "useOauth": "Đăng nhập bằng OAuth 2.1",
     "defaultLevel": "Mức quyền mặc định cho công cụ",
-    "levelHelp": "Toàn quyền: Eve hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền (không hỏi). Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mật khẩu hoặc mã PIN.",
+    "levelHelp": "Toàn quyền: Eve hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mật khẩu hoặc mã PIN.",
     "trust": "Tin khai báo readOnly/destructive của máy chủ",
     "enabled": "Đang bật",
     "save": "Lưu",

@@ -863,7 +863,8 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
-  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'safe';
+  // A chat of the Cộng sự page starts at "Toàn quyền" (the owner's choice, v0.1.4).
+  const toolMode: ToolMode = pickedMode ?? projectMode ?? (persona ? 'full' : 'safe');
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.

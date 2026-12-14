@@ -32,6 +32,7 @@ from eve.auth.avatar import InvalidAvatarError
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
 from eve.brain.notes import render_note
 from eve.core.errors import EveError, NotFoundError
+from eve.files.area import FileArea
 from eve.security.web import client_ip
 from eve.state import AppState
 from eve.workflows.store import DEFAULT_GROUP, Step, Workflow
@@ -591,6 +592,17 @@ def add_link(
     commit = state.agents.add_link(slug, body.url, actor=info.username, label=body.label)
     _audit(state, request, info.username, "agent.link_add", slug)
     return {"slug": slug, "commit": commit}
+
+
+@router.post("/api/agents/{slug}/upload-folder")
+def agent_upload_folder(slug: SlugPath, state: StateDep, _: SessionDep) -> dict[str, str]:
+    """Make the folder of the files uploaded for this assistant (``agent-files/<slug>``), before
+    the page sends them; each one is then attached with ``/files``."""
+    state.agents.get(slug)
+    rel = f"agent-files/{slug}"
+    full = FileArea(state.brain).resolve(rel)[1]
+    full.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return {"path": rel}
 
 
 @router.get("/api/agents/{slug}/jobs")

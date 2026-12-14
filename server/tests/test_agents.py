@@ -721,3 +721,27 @@ def test_the_job_list_gathers_team_goal_and_workflow_work(
     )
     assert client.get("/api/agents/khong-co/jobs").status_code == 404
     assert csrf
+
+
+def test_files_uploaded_for_an_assistant_can_be_attached(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    csrf = login(client, owner_secret)
+    h = {"X-CSRF-Token": csrf}
+    state.init_vault()
+    slug = make_agent(state)
+    folder = client.post(f"/api/agents/{slug}/upload-folder", headers=h).json()["path"]
+    assert folder == f"agent-files/{slug}"
+    up = client.post(
+        "/api/files/upload",
+        params={"name": "bang-gia.md", "folder": folder},
+        content="# Bảng giá\n".encode(),
+        headers={**h, "Content-Type": "application/octet-stream"},
+    )
+    assert up.status_code == 201, up.text
+    path = up.json()["path"]
+    added = client.post(f"/api/agents/{slug}/files", json={"path": path}, headers=h)
+    assert added.status_code == 200, added.text
+    detail = client.get(f"/api/agents/{slug}").json()
+    assert [f["path"] for f in detail["file_list"]] == [path]
+    assert client.post("/api/agents/khong-co/upload-folder", headers=h).status_code == 404

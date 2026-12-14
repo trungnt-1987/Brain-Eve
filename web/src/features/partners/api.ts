@@ -22,6 +22,12 @@ export interface AgentSummary extends PersonaListState {
   tags: string[];
   provider: string;
   model: string;
+  /** ``mascot:<set>:<shape>:<palette>:<eyes>`` or "" (a mascot picked from the name shows). */
+  avatar?: string;
+  /** An uploaded picture; it wins over ``avatar``. */
+  avatar_url?: string | null;
+  /** Thinking level: off, low, medium, high, xhigh or ultra; "" follows the Model. */
+  reasoning?: string;
   files: number;
   links: number;
   /** Imported or written from a chat with third-party text: trusted once the owner saves it. */
@@ -42,11 +48,17 @@ export interface AssetLink {
   pinned: boolean;
 }
 
+export interface AssetRepo {
+  repo: string;
+  ref: string;
+}
+
 export interface AgentDetail extends AgentSummary {
   prompt: string;
   content_hash: string;
   file_list: AssetFile[];
   link_list: AssetLink[];
+  repo_list?: AssetRepo[];
   memory: string;
   memory_path: string;
   /** Workflows that use this assistant: it cannot be deleted while they do. */
@@ -73,6 +85,9 @@ export interface AgentInput {
   model: string;
   tags: string[];
   base_hash?: string | null;
+  /** Left out: keep what is saved. "" clears. */
+  avatar?: string;
+  reasoning?: string;
 }
 
 export interface Changed {
@@ -195,7 +210,25 @@ export const addAgentFile = (slug: string, path: string, name = '') =>
   request<Changed>('POST', `${agent(slug)}/files`, { path, name });
 export const addAgentLink = (slug: string, url: string, label = '') =>
   request<Changed>('POST', `${agent(slug)}/links`, { url, label });
-export const removeAsset = (slug: string, kind: 'file' | 'link', ref: string) =>
+export const addAgentRepo = (slug: string, repo: string, ref = '') =>
+  request<Changed>('POST', `${agent(slug)}/repos`, { repo, ref });
+export const uploadAgentAvatar = (slug: string, png: Blob) =>
+  requestBytes<Changed & { avatar_url: string }>('PUT', `${agent(slug)}/avatar`, png, undefined, 'image/png');
+export const removeAgentAvatar = (slug: string) => request<Changed>('DELETE', `${agent(slug)}/avatar`);
+
+export interface AgentJob {
+  id: string;
+  /** team, goal or workflow. */
+  source: 'team' | 'goal' | 'workflow';
+  bucket: 'needs_you' | 'running' | 'waiting' | 'done';
+  title: string;
+  detail: string;
+  updated_at: string | null;
+  /** Where the job lives, or "" when it is shown on this page. */
+  href: string;
+}
+export const listAgentJobs = (slug: string) => request<{ jobs: AgentJob[] }>('GET', `${agent(slug)}/jobs`);
+export const removeAsset = (slug: string, kind: 'file' | 'link' | 'repo', ref: string) =>
   request<Changed>('POST', `${agent(slug)}/assets/remove`, { kind, ref });
 export const pinAsset = (slug: string, kind: 'file' | 'link', ref: string, pinned: boolean) =>
   request<Changed>('POST', `${agent(slug)}/assets/pin`, { kind, ref, pinned });
