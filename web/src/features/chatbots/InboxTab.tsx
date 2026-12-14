@@ -577,6 +577,43 @@ function ChatPane({
           </button>
           <div className="ib-chat-title">
             <h2>{detail.title}</h2>
+            {detail.bot_id && (
+              <div className="ib-controls">
+                <div
+                  className="ib-modes"
+                  role="radiogroup"
+                  aria-label={t("chatbots.inbox.mode.label")}
+                >
+                  {MODES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={detail.mode === m}
+                      disabled={busy}
+                      onClick={() => void act(() => setMode(id, m))}
+                    >
+                      {t(`chatbots.inbox.mode.${m}`)}
+                    </button>
+                  ))}
+                </div>
+                <label className="ib-switch">
+                  <span className="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={detail.ai_allowed}
+                      disabled={busy}
+                      onChange={(e) =>
+                        void act(() => setAi(id, e.target.checked))
+                      }
+                    />
+                    <span aria-hidden="true" />
+                  </span>
+                  {t("chatbots.inbox.aiHere")}
+                </label>
+              </div>
+            )}
             <div className="ib-chat-sub">
               <TagPicker
                 tags={tags}
@@ -597,41 +634,7 @@ function ChatPane({
             </div>
           </div>
         </header>
-        {detail.bot_id ? (
-          <div className="ib-controls">
-            <div
-              className="ib-modes"
-              role="radiogroup"
-              aria-label={t("chatbots.inbox.mode.label")}
-            >
-              {MODES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={detail.mode === m}
-                  disabled={busy}
-                  onClick={() => void act(() => setMode(id, m))}
-                >
-                  {t(`chatbots.inbox.mode.${m}`)}
-                </button>
-              ))}
-            </div>
-            <label className="ib-switch">
-              <span className="switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={detail.ai_allowed}
-                  disabled={busy}
-                  onChange={(e) => void act(() => setAi(id, e.target.checked))}
-                />
-                <span aria-hidden="true" />
-              </span>
-              {t("chatbots.inbox.aiHere")}
-            </label>
-          </div>
-        ) : (
+        {!detail.bot_id && (
           <p className="cb-muted">{t("chatbots.inbox.noBot")}</p>
         )}
         <div className="ib-menu">

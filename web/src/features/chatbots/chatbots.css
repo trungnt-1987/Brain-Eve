@@ -1038,10 +1038,10 @@ button.danger {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
+  padding: 2px 4px;
+  border: 0;
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background: transparent;
   cursor: pointer;
 }
 .ib-tagbtn:hover {
@@ -1114,29 +1114,32 @@ button.danger {
   border-color: var(--brand-strong);
 }
 
-/* The chat's name, its tag button and the account line share one row; a long name or line is cut
-   with an ellipsis instead of wrapping. */
-.ib-chat-title {
-  flex: 1 1 0;
-  display: flex;
+/* The chat's name, the three mode buttons and the "Cho bot trả lời" switch share one row (they
+   wrap only when the chat is too narrow); the tag button and the account line sit under the name. */
+.ib-chat-head {
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+.ib-chat-title,
+.ib-chat-title .ib-controls {
+  display: contents;
 }
 .ib-chat-title h2 {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: 32%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-chat-title .ib-modes {
+  flex: 0 0 auto;
+}
+.ib-chat-title .ib-switch {
+  margin-left: auto;
   white-space: nowrap;
 }
 .ib-chat-title .ib-chat-sub {
-  display: contents;
-}
-.ib-chat-title .ib-chat-sub p {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 0 100%;
+  order: 9;
 }
