@@ -9,6 +9,7 @@
 
 - **Bộ cài `--chi-cap-nhat` nói đúng tình trạng bản đang chạy:** Eve đã ở bản mới nhất thì báo "không cần bấm Cập nhật ngay" (trước đây vẫn in "nút Cập nhật ngay sẽ lên" cùng bản đó); Eve ở bản cũ hơn thì nói rõ bấm nút để lên bản nào. Dòng Eve đang chạy bản khác không còn hiện như cảnh báo `!` với mã commit dài, mà là một dòng ✓ ghi tên bản.
 - **Một bot Telegram chỉ phục vụ một việc:** không còn dùng được cùng lúc cho kênh của chủ và cho Chatbot khách hàng, ở bất kỳ Bộ não nào; Eve báo rõ bot đang dùng ở đâu (trước đây chỉ chặn trong cùng một Bộ não và chỉ một chiều).
+- **Ô nhập tin nhắn không còn tràn mép phải trên điện thoại** (trang Cộng sự và các khung chat hẹp).
 
 ## [0.1.0] - 2026-12-12
 
