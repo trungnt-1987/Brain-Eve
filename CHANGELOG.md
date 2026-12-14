@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Thay đổi
 
 - **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.

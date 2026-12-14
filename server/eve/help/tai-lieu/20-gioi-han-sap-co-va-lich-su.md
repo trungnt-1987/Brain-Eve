@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.0. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.1. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 
@@ -13,6 +13,12 @@ Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bả
 ### Eve đang ở giai đoạn thử nghiệm nghĩa là gì?
 Từ khoá: thử nghiệm, beta, ổn định, dữ liệu quan trọng, báo lỗi, Issues.
 Eve ở các bản 0.x: giao diện, cách cài và một số dữ liệu vẫn có thể thay đổi giữa các bản. Nên dùng cho thử nghiệm và việc không quá nhạy cảm, luôn có sao lưu và Tệp khoá khôi phục. Gặp lỗi: mô tả bước làm, bản đang chạy, thông báo nguyên văn (không kèm mật khẩu, khoá, token, ảnh chụp có thông tin riêng) và mở Issue tại kho GitHub trungnt-1987/Brain-Eve; lỗ hổng bảo mật thì báo riêng qua mục Security > Report a vulnerability.
+
+## Bản v0.1.1 so với v0.1.0
+
+### Bản v0.1.1 có gì mới so với v0.1.0?
+Từ khoá: v0.1.1 có gì mới, bản vá, sửa lỗi v0.1.1, khác v0.1.0.
+v0.1.1 là bản vá, không đổi cơ sở dữ liệu, cập nhật bằng nút Cập nhật ngay như thường. Thay đổi: bật Zalo cá nhân không còn bảng tích "Tôi hiểu rủi ro", bật công tắc là hiện mã QR; nhiều Bộ não thì Eve nói rõ Bộ não nào đang giữ Zalo; xoá tài khoản Zalo cuối cùng hoặc đóng mã QR khi chưa quét thì kênh tự tắt; trang Cập nhật có khung "Có gì mới" riêng (tự ẩn sau khi cập nhật) và hai khung trên cân nhau; trên điện thoại, nút "Tạo trợ lý" mở ngay bảng nhập và ô nhập tin không còn tràn mép; một bot Telegram chỉ dùng cho kênh của chủ hoặc cho Chatbot khách, không dùng chung; bộ cài --chi-cap-nhat nói rõ Eve đã ở bản mới nhất hay chưa; cấu hình khuyến nghị chính thức 2 CPU, 4 GB RAM, 40 GB đĩa.
 
 ## Bản v0.1.0 so với v0.0.3
 
