@@ -1,6 +1,6 @@
 # 19. Lỗi thường gặp và cách xử lý
 
-Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.2. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
+Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.3. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
 
 Nguyên tắc: hỏi người dùng đang ở bản nào, cài bằng cách nào, thấy thông báo gì nguyên văn; không yêu cầu họ gửi mật khẩu, khoá, token. Nếu không chắc nguyên nhân, nói không chắc và hướng dẫn xem nhật ký hoặc báo lỗi ở Issues của kho GitHub.
 
@@ -48,11 +48,11 @@ Vào Cài đặt > Models AI kiểm tra thẻ đã kết nối chưa. Khoá API:
 
 ### Bot Telegram, Zalo hoặc Messenger không trả lời?
 Từ khoá: bot không trả lời, chưa ghép mã, /pair sai, webhook không nhận, kênh lỗi, token hết hạn.
-Kiểm tra theo thứ tự: kênh đã Bật chưa; đã Lấy mã ghép và gửi /pair đúng trong 10 phút chưa (gửi sai bot im lặng); bấm Kiểm tra token; với Messenger, Zalo OA, WhatsApp: có địa chỉ HTTPS công khai chưa và webhook đã đăng ký chưa; Zalo cá nhân: phiên hết hạn thì Đăng nhập lại bằng QR; Model có hoạt động không. Chỉ tài khoản chủ đã ghép mới được Eve trả lời. Với chatbot khách: bot mới luôn tắt, cần bấm Bật bot; kiểm tra Giờ trực và quyền. Chatbot Messenger (v0.1.0) còn cần: Eve truy cập được từ internet; Địa chỉ gọi lại và Mã xác minh ở Chatbot > Kênh > Thêm Page Messenger đã dán đúng vào Meta for Developers (Messenger > Webhooks) cùng các sự kiện messages, messaging_postbacks, message_echoes; Meta chỉ cho Page trả lời trong 24 giờ sau tin cuối của khách; khi ứng dụng Meta chưa được duyệt pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời; nhân viên tự trả lời trong hộp thư Page thì bot nhường cuộc chat đó. Kênh này chưa thử với Page thật.
+Kiểm tra theo thứ tự: kênh đã Bật chưa; đã Lấy mã ghép và gửi /pair đúng trong 10 phút chưa (gửi sai bot im lặng); bấm Kiểm tra token; với Messenger, Zalo OA, WhatsApp: có địa chỉ HTTPS công khai chưa và webhook đã đăng ký chưa; Zalo cá nhân: phiên hết hạn thì Đăng nhập lại bằng QR; Model có hoạt động không. Chỉ tài khoản chủ đã ghép mới được Eve trả lời. Với chatbot khách: bot mới luôn tắt, cần bấm Bật bot; kiểm tra Giờ trực và quyền. Chatbot Messenger (v0.1.0) còn cần: Eve truy cập được từ internet; Địa chỉ gọi lại và Mã xác minh ở Chatbot > Kênh > Thêm Page Messenger đã dán đúng vào Meta for Developers (Messenger > Webhooks) cùng các sự kiện messages, messaging_postbacks, message_echoes; Meta chỉ cho Page trả lời trong 24 giờ sau tin cuối của khách; khi ứng dụng Meta chưa được duyệt pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời; nhân viên tự trả lời trong hộp thư Page thì bot nhường cuộc chat đó. Từ v0.1.3: mở Kết nối MCP > Đang kết nối > Kết nối Meta, bấm Kiểm tra ở Trang đó để xem đúng chỗ lỗi (tệp 24).
 
 ### Địa chỉ trycloudflare đổi hoặc webhook mất sau khi khởi động lại?
 Từ khoá: trycloudflare đổi địa chỉ, tunnel khởi động lại, webhook mất, Messenger mất kết nối.
-Kiểu Nhanh cấp địa chỉ ngẫu nhiên đổi mỗi lần đường hầm khởi động lại; Telegram và Zalo Bot tự đăng ký lại, còn Messenger, Zalo OA, WhatsApp phải cập nhật tay. Giải pháp: dùng kiểu Tên miền riêng để có địa chỉ cố định.
+Kiểu Nhanh cấp địa chỉ ngẫu nhiên đổi mỗi lần đường hầm khởi động lại; Telegram và Zalo Bot tự đăng ký lại, còn Messenger, Zalo OA, WhatsApp phải cập nhật tay (Fanpage từ v0.1.3: bấm Kiểm tra rồi Sửa webhook ở thẻ Kết nối Meta). Kết nối Google và Meta phải dán lại địa chỉ chuyển về mới khi đăng nhập lại. Giải pháp: dùng kiểu Tên miền riêng để có địa chỉ cố định.
 
 ## Sao lưu và cập nhật
 

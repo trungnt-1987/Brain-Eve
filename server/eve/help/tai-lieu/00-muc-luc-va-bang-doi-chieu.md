@@ -1,12 +1,12 @@
 # 00. Mục lục, cách dùng bộ tài liệu và bảng đối chiếu tên menu
 
-Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: Eve v0.1.2. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
+Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: Eve v0.1.3. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
 
 ## Cách tổ chức bộ tài liệu
 
 ### Bộ tài liệu này gồm những file nào?
 Từ khoá: mục lục, danh sách file, tài liệu Eve, tìm thông tin.
-Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Cộng sự, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời.
+Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Cộng sự, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads).
 
 ### Mỗi mục trong tài liệu được viết theo dạng nào?
 Từ khoá: câu hỏi mẫu, trả lời mẫu, cấu trúc.
@@ -14,7 +14,7 @@ Mỗi mục bắt đầu bằng một câu hỏi người dùng hay hỏi, kèm 
 
 ### Tài liệu này áp dụng cho phiên bản Eve nào?
 Từ khoá: phiên bản, v0.1.0, v0.0.3, version, kiểm tra phiên bản.
-Tài liệu viết cho Eve v0.1.2 (bản sau v0.1.1 của dòng v0.1). Người dùng xem phiên bản đang chạy ở chân thanh bên (dòng "Eve vX.Y.Z") hoặc Cài đặt hệ thống > Cập nhật. Nếu người dùng đang ở v0.0.3 hoặc cũ hơn, một số bước cài và vài tính năng khác; xem file 04 (mục "Khác biệt giữa v0.0.3 và v0.1.0") và file 20. Cách đánh số: bản phát hành kế tiếp sau v0.0.3 được đặt là v0.1.0 (trong tài liệu dự án cũ có thể thấy tên "v0.0.4" hoặc "v0.4.0" cho cùng bản này); các bản sửa nhỏ sau đó là v0.1.1, v0.1.2… Eve vẫn đang trong giai đoạn thử nghiệm: chưa dùng cho dữ liệu quan trọng.
+Tài liệu viết cho Eve v0.1.3 (bản sau v0.1.2 của dòng v0.1). Người dùng xem phiên bản đang chạy ở chân thanh bên (dòng "Eve vX.Y.Z") hoặc Cài đặt hệ thống > Cập nhật. Nếu người dùng đang ở v0.0.3 hoặc cũ hơn, một số bước cài và vài tính năng khác; xem file 04 (mục "Khác biệt giữa v0.0.3 và v0.1.0") và file 20. Cách đánh số: bản phát hành kế tiếp sau v0.0.3 được đặt là v0.1.0 (trong tài liệu dự án cũ có thể thấy tên "v0.0.4" hoặc "v0.4.0" cho cùng bản này); các bản sửa nhỏ sau đó là v0.1.1, v0.1.2, v0.1.3… Eve vẫn đang trong giai đoạn thử nghiệm: chưa dùng cho dữ liệu quan trọng.
 
 ## Bảng đối chiếu tên menu
 

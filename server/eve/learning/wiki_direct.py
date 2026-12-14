@@ -148,7 +148,7 @@ class DirectWiki:
             )
         day = utcnow().astimezone(self.learning.zone()).date().isoformat()
         if not read:
-            self._question(day, title, "chưa có nguồn đã đọc, cần xác minh")
+            self._question(day, title, "chưa có nguồn đã đọc, cần xác minh", actor or "eve")
             raise ToolError(
                 "not saved: none of the sources was read with web_fetch in this chat. It is "
                 "noted as an open question. Read a page first, then call again."
@@ -159,7 +159,7 @@ class DirectWiki:
         full = self.learning.brain.root / path
         return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
 
-    def _question(self, day: str, subject: str, reason: str) -> None:
+    def _question(self, day: str, subject: str, reason: str, actor: str) -> None:
         with self.learning.write_lock:
             text = wiki_pages.open_question(
                 self._text(wiki_pages.OPEN_QUESTIONS), day, subject, reason
@@ -169,6 +169,7 @@ class DirectWiki:
                 message="eve-learning: câu hỏi mở (chưa có nguồn)",
                 create_only=False,
             )
+        self.learning.audit_wiki(wiki_pages.OPEN_QUESTIONS, actor=actor)
 
     def _write(
         self,

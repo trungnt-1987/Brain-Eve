@@ -563,6 +563,7 @@ class EveOneSync:
             self.brain.write_many(
                 files, message="wiki: tệp khởi đầu dự án EveOne", create_only=False
             )
+        self.audit(PAGE_PATH)
         return True
 
 

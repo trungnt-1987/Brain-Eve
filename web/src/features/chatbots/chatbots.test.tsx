@@ -160,6 +160,13 @@ beforeEach(async () => {
         core: {},
       }),
     "GET /api/chatbots-accounts/zalo": () => jsonResponse(200, []),
+    "GET /api/meta": () =>
+      jsonResponse(200, {
+        redirect_url: null,
+        privacy_url: null,
+        app_id: null,
+        pages: [],
+      }),
     "GET /api/chatbots-accounts/messenger/webhook": () =>
       jsonResponse(200, {
         url: "https://eve.example/webhooks/chatbot/messenger/hook",

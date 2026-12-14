@@ -1,6 +1,6 @@
 # 18. Tư vấn chọn phương án phù hợp
 
-Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.1.2. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
+Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.1.3. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
 
 NGUYÊN TẮC TƯ VẤN: luôn tôn trọng quyết định của người dùng và các Model họ đang có và đang dùng. Chỉ gợi ý để tham khảo kèm lý do, không chỉ định, không ép đổi. Hỏi 3 đến 5 câu ngược trước khi gợi ý. Nói rõ ưu và nhược. Không hứa tính năng chưa có.
 
@@ -41,7 +41,7 @@ Nếu bạn muốn dễ nhất: Telegram (không cần tên miền, tạo bot b�
 
 ### Tôi muốn bot trả lời khách thì chọn gì?
 Từ khoá: chatbot khách hàng chọn kênh, Telegram hay Zalo cho khách, mức quyền bot, bắt đầu chatbot.
-Chatbot hỗ trợ Telegram, Zalo cá nhân và Messenger (Messenger từ v0.1.0, chưa thử với Page thật). Hỏi ngược: Khách của bạn dùng Zalo, Telegram hay Messenger? Bot chỉ hỏi đáp hay cần ghi đơn? Có tài khoản Zalo phụ không? Với Messenger: có Page Facebook riêng cho khách, ứng dụng Meta và Eve truy cập được từ internet không? Gợi ý bắt đầu: tạo Cộng sự với vai trò rõ, nạp tài liệu (bảng giá, chính sách), tạo bot ở mức Đọc tài liệu, dùng Thử và Bot bí vài ngày, chọn A.I. soạn tôi duyệt trước khi cho tự trả lời; chỉ nâng quyền khi cần. Nếu khách chủ yếu dùng Messenger: chatbot Messenger có, nhưng bot chỉ trả lời tin nhắn riêng trong 24 giờ sau tin cuối của khách và, khi ứng dụng Meta chưa được duyệt pages_messaging, chỉ người trong nhóm của ứng dụng nhận được trả lời.
+Chatbot hỗ trợ Telegram, Zalo cá nhân và Messenger (Messenger từ v0.1.0, chưa thử với Page thật). Hỏi ngược: Khách của bạn dùng Zalo, Telegram hay Messenger? Bot chỉ hỏi đáp hay cần ghi đơn? Có tài khoản Zalo phụ không? Với Messenger: có Page Facebook riêng cho khách, ứng dụng Meta và Eve truy cập được từ internet không? Gợi ý bắt đầu: tạo Cộng sự với vai trò rõ, nạp tài liệu (bảng giá, chính sách), tạo bot ở mức Đọc tài liệu, dùng Thử và Bot bí vài ngày, chọn A.I. soạn tôi duyệt trước khi cho tự trả lời; chỉ nâng quyền khi cần. Từ v0.1.3 Chatbot còn nhận bình luận Facebook, tin nhắn và bình luận Instagram, bình luận Threads (tệp 24); nên để bình luận ở mức Chỉ hiện trong Hộp thư lúc đầu. Nếu khách chủ yếu dùng Messenger: chatbot Messenger có, nhưng bot chỉ trả lời tin nhắn riêng trong 24 giờ sau tin cuối của khách và, khi ứng dụng Meta chưa được duyệt pages_messaging, chỉ người trong nhóm của ứng dụng nhận được trả lời.
 
 ## Sao lưu và dữ liệu
 

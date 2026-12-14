@@ -462,8 +462,12 @@ export function ProjectChat({
 
       {confirming && (
         <div className="confirm" role="alertdialog" aria-labelledby="proj-confirm-title">
-          <h3 id="proj-confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
-          <p>{confirming.description}</p>
+          <h3 id="proj-confirm-title">
+            {confirming.service
+              ? t('chat.confirm.serviceTitle', { service: confirming.service })
+              : t('chat.confirm.title', { name: confirming.tool })}
+          </h3>
+          <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
           <p className="muted">
             {confirming.source} · {t(`tools.levels.${confirming.level}`)}
           </p>
