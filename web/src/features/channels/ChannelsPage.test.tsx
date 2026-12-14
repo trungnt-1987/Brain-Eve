@@ -366,4 +366,15 @@ describe('ChannelsPage', () => {
     await waitFor(() => expect(calls(list).length).toBeGreaterThanOrEqual(2));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('lets the owner pick which Cộng sự answers the channel, Eve by default', async () => {
+    api.queue('GET /api/agents', jsonResponse(200, { agents: [{ slug: 'eve', name: 'Eve Hỗ trợ' }], tags: [], core: null }));
+    api.queue('PUT /api/channels/telegram/agent', jsonResponse(200, { ...BASE, agent_slug: 'eve' }));
+    const { user, panel } = await openTab('Telegram');
+    const who = await within(panel).findByRole('combobox', { name: 'Cộng sự trả lời kênh này' });
+    expect(who).toHaveValue('');
+    await user.selectOptions(who, 'eve');
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/agent')).toHaveLength(1));
+    expect(body('PUT /api/channels/telegram/agent')).toEqual({ agent: 'eve' });
+  });
 });

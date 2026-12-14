@@ -26,6 +26,7 @@ import json
 import logging
 import re
 import socket
+import threading
 from collections.abc import Awaitable, Callable, Sequence
 from html.parser import HTMLParser
 from typing import Any
@@ -128,12 +129,15 @@ class WebFetcher:
         timeout: float = 20.0,
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
+        host_check: Callable[[str], None] | None = None,
     ) -> None:
         self.max_bytes = max_bytes
         self.ports = set(ports)
         self.timeout = timeout
         self._resolver = resolver
         self._transport = transport
+        #: Raises for a host that must not be asked; run on every hop, IP addresses too.
+        self._host_check = host_check
 
     async def _target(self, url: str) -> tuple[httpx.URL, str, str]:
         """Validate ``url``; return (URL pointing at the checked IP, host, original URL)."""
@@ -145,6 +149,8 @@ class WebFetcher:
         host = parts.hostname
         if not host:
             raise ToolError("URL has no host")
+        if self._host_check is not None:
+            self._host_check(host)
         try:
             port = parts.port or (443 if parts.scheme == "https" else 80)
         except ValueError as exc:
@@ -396,10 +402,47 @@ class WebSearch:
         return found[:count]
 
 
-def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
+class SeenSources:
+    """The web pages each chat read with ``web_fetch``, kept in memory (v0.1.2): what may be
+    cited when a chat writes into the wiki. A restart forgets; the chat reads again."""
+
+    def __init__(self, chats: int = 500, pages: int = 100) -> None:
+        self._chats = chats
+        self._pages = pages
+        self._seen: dict[str, dict[str, None]] = {}
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _key(url: str) -> str:
+        parts = urlsplit(url.strip())
+        path = parts.path.rstrip("/")
+        return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+
+    def add(self, conversation_id: str | None, url: str) -> None:
+        if not conversation_id:
+            return
+        with self._lock:
+            urls = self._seen.pop(conversation_id, {})
+            urls[self._key(url)] = None
+            while len(urls) > self._pages:
+                del urls[next(iter(urls))]
+            self._seen[conversation_id] = urls
+            while len(self._seen) > self._chats:
+                del self._seen[next(iter(self._seen))]
+
+    def has(self, conversation_id: str, url: str) -> bool:
+        if urlsplit(url).scheme.lower() not in {"http", "https"}:
+            return False
+        with self._lock:
+            return self._key(url) in self._seen.get(conversation_id, {})
+
+
+def web_tools(
+    fetcher: WebFetcher, search: WebSearch, seen: SeenSources | None = None
+) -> list[Tool]:
     """``web_fetch`` always; ``web_search`` unless web search is switched off."""
 
-    async def fetch_handler(args: dict[str, Any], _: ToolContext) -> str:
+    async def fetch_handler(args: dict[str, Any], ctx: ToolContext) -> str:
         url = str(args.get("url", "")).strip()
         if not url:
             raise ToolError("url is required")
@@ -408,7 +451,10 @@ def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
         except (TypeError, ValueError):
             max_chars = 20000
         try:
-            return await fetcher.read_page(url, max(min(max_chars, 100_000), 500))
+            text = await fetcher.read_page(url, max(min(max_chars, 100_000), 500))
+            if seen is not None:
+                seen.add(ctx.conversation_id, url)
+            return text
         except httpx.HTTPError as exc:
             raise ToolError(f"fetch failed: {type(exc).__name__}") from exc
 

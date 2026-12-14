@@ -117,7 +117,7 @@
       "off": "Tools off",
       "readonly": "Read only",
       "safe": "Safe (default)",
-      "full": "Full (ask each time)"
+      "full": "Full (never asks)"
     },
     "toolUsed": "Tool \"{{name}}\"",
     "toolStatus": {
@@ -197,7 +197,7 @@
         "off": "Eve only answers and runs no tools.",
         "readonly": "Only tools that read data, never change anything.",
         "safe": "Safe tools only; high-risk tools ask you first.",
-        "full": "Every enabled tool; high-risk tools still ask you each time."
+        "full": "Every enabled tool runs at once without asking, including changing, deleting and sending outside."
       },
       "usedHere": "Used in this chat",
       "times_one": "{{count}} time",
@@ -556,7 +556,7 @@
   "tools": {
     "open": "Tools",
     "title": "Tools",
-    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: always asks you first.",
+    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: asks first, except in a chat you set to Full (never asks).",
     "loadFailed": "Could not load tools.",
     "name": "Name",
     "source": "Source",
@@ -609,7 +609,7 @@
     },
     "totp": {
       "title": "Allow \"{{name}}\" to run at Full",
-      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your password or PIN to confirm.",
+      "help": "At this level Eve may use the tool to write, change or delete data (it asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
       "confirm": "Confirm"
     }
   },
@@ -1115,7 +1115,7 @@
     },
     "level": "Default: {{level}}",
     "trusted": "Read-only",
-    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you.",
+    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you, except in a chat you set to Full.",
     "secrets": "Stored secret values",
     "isSet": "set",
     "oauthNeeded": "Not signed in with OAuth yet.",
@@ -1156,7 +1156,7 @@
     "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
     "useOauth": "Sign in with OAuth 2.1",
     "defaultLevel": "Default level for its tools",
-    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs your password or PIN.",
+    "levelHelp": "Full: Eve asks before running, except in a chat you set to Full (never asks). Choosing Full, or trusting the server's hints, needs your password or PIN.",
     "trust": "Trust the server's readOnly/destructive hints",
     "enabled": "On",
     "save": "Save",
@@ -1165,7 +1165,7 @@
     "totpStdio": "The stdio command runs on the Eve server. Enter your password or PIN to confirm.",
     "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
-    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter your password or PIN to confirm.",
+    "totpHelp": "This connection lets Eve use tools that can change your data (Eve asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
     "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
     "catalog": {
       "mslearn": {
@@ -1200,7 +1200,7 @@
         ]
       },
       "composio": {
-        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve always asks you before each call.",
+        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve asks you before each call, except in a chat you set to Full.",
         "steps": [
           "Sign in to Composio, open Connect my agent and choose an MCP client.",
           "Copy the consumer key that starts with ck_... (not a Project API key ak_...).",
@@ -1210,7 +1210,7 @@
         "token": "Consumer API key (ck_...)"
       },
       "meta_ads": {
-        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve always asks you before each call.",
+        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve asks you before each call, except in a chat you set to Full.",
         "steps": [
           "Open Meta's Graph API Explorer and pick your app (a Meta app with Ads access).",
           "Grant ads_read; add ads_management only if Eve should change campaigns. Click Generate Access Token.",

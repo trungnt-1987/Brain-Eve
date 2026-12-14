@@ -117,7 +117,7 @@
       "off": "Tắt công cụ",
       "readonly": "Chỉ đọc",
       "safe": "An toàn (mặc định)",
-      "full": "Toàn quyền (hỏi từng lần)"
+      "full": "Toàn quyền (không hỏi)"
     },
     "toolUsed": "Công cụ \"{{name}}\"",
     "toolStatus": {
@@ -197,7 +197,7 @@
         "off": "Eve chỉ trả lời, không chạy công cụ nào.",
         "readonly": "Chỉ cho công cụ đọc dữ liệu, không thay đổi gì.",
         "safe": "Cho công cụ an toàn; công cụ rủi ro cao sẽ hỏi trước.",
-        "full": "Cho mọi công cụ đang bật; mỗi lần chạy công cụ rủi ro cao vẫn hỏi trước."
+        "full": "Mọi công cụ đang bật chạy ngay, không hỏi lại, kể cả sửa, xoá và gửi ra ngoài."
       },
       "usedHere": "Đã dùng trong cuộc trò chuyện này",
       "times_one": "{{count}} lần",
@@ -556,7 +556,7 @@
   "tools": {
     "open": "Công cụ",
     "title": "Công cụ",
-    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: luôn hỏi trước khi chạy.",
+    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền (không hỏi).",
     "loadFailed": "Không tải được danh sách công cụ.",
     "name": "Tên",
     "source": "Nguồn",
@@ -609,7 +609,7 @@
     },
     "totp": {
       "title": "Cho phép \"{{name}}\" chạy ở mức Toàn quyền",
-      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (luôn hỏi trước mỗi lần chạy). Nhập mật khẩu hoặc mã PIN để xác nhận.",
+      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (hỏi trước mỗi lần chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền). Nhập mật khẩu hoặc mã PIN để xác nhận.",
       "confirm": "Xác nhận"
     }
   },
@@ -1115,7 +1115,7 @@
     },
     "level": "Mặc định: {{level}}",
     "trusted": "Chỉ đọc",
-    "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi trước.",
+    "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi trước, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
     "secrets": "Giá trị bí mật đã lưu",
     "isSet": "đã đặt",
     "oauthNeeded": "Chưa đăng nhập OAuth.",
@@ -1156,7 +1156,7 @@
     "keepHint": "Để trống phần giá trị để giữ giá trị đã lưu. Nếu đổi địa chỉ hoặc lệnh, bạn phải nhập lại.",
     "useOauth": "Đăng nhập bằng OAuth 2.1",
     "defaultLevel": "Mức quyền mặc định cho công cụ",
-    "levelHelp": "Toàn quyền: Eve luôn hỏi trước khi chạy. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mật khẩu hoặc mã PIN.",
+    "levelHelp": "Toàn quyền: Eve hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền (không hỏi). Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mật khẩu hoặc mã PIN.",
     "trust": "Tin khai báo readOnly/destructive của máy chủ",
     "enabled": "Đang bật",
     "save": "Lưu",
@@ -1165,7 +1165,7 @@
     "totpStdio": "Lệnh stdio chạy trên máy chủ Eve. Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpAdd": "Thêm kết nối \"{{name}}\"",
-    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của bạn (Eve vẫn hỏi trước mỗi lần chạy). Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
+    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của bạn (Eve hỏi trước mỗi lần chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền). Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
     "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
     "catalog": {
       "mslearn": {
@@ -1200,7 +1200,7 @@
         ]
       },
       "composio": {
-        "desc": "Cổng đa ứng dụng của Composio: một kết nối mở ra hơn 500 app (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Mọi công cụ ở mức Toàn quyền nên Eve luôn hỏi trước mỗi lần chạy.",
+        "desc": "Cổng đa ứng dụng của Composio: một kết nối mở ra hơn 500 app (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Mọi công cụ ở mức Toàn quyền nên Eve hỏi trước mỗi lần chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
         "steps": [
           "Đăng nhập Composio, vào mục Connect my agent và chọn kiểu MCP client.",
           "Sao chép consumer key dạng ck_... (không dùng Project API key ak_...).",
@@ -1210,7 +1210,7 @@
         "token": "Consumer API key (ck_...)"
       },
       "meta_ads": {
-        "desc": "Máy chủ MCP chính thức của Meta cho quảng cáo Facebook và Instagram: xem số liệu, quản lý chiến dịch. Có thể sửa chiến dịch và tiêu tiền thật nên Eve luôn hỏi trước mỗi lần chạy.",
+        "desc": "Máy chủ MCP chính thức của Meta cho quảng cáo Facebook và Instagram: xem số liệu, quản lý chiến dịch. Có thể sửa chiến dịch và tiêu tiền thật nên Eve hỏi trước mỗi lần chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
         "steps": [
           "Mở Graph API Explorer của Meta, chọn app của bạn (cần app Meta có quyền Ads).",
           "Cấp quyền ads_read, thêm ads_management chỉ khi cần Eve sửa chiến dịch. Bấm Generate Access Token.",

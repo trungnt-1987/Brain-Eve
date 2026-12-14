@@ -90,6 +90,7 @@ from eve.learning.auto_learning import AutoLearner
 from eve.learning.capability_writer import APPROVAL_SOURCE, CapabilityWriter
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
+from eve.learning.eveone import EveOneSync
 from eve.learning.evidence import EvidenceStore
 from eve.learning.improve import Improvements, ImproveTool, improve_tool
 from eve.learning.improve import Wiring as ImproveWiring
@@ -97,6 +98,7 @@ from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.learning.skill_runs import SkillRuns
+from eve.learning.wiki_direct import DirectWiki
 from eve.loops.incidents import IncidentService
 from eve.loops.service import LoopService, RunView
 from eve.loops.store import Loop, LoopStore
@@ -582,6 +584,8 @@ class AppState:
     skill_tools: SkillTools | None = None
     #: "Cải tiến có kiểm chứng" (v0.0.3 Đợt 5, 5H, M0-M8): versions, cases, comparisons.
     improvement: Improvement = field(init=False)
+    #: "Cập nhật dự án EveOne" (v0.1.2): copies eveone.vn into the wiki when switched on.
+    eveone: EveOneSync = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry.metered("background"))
@@ -624,6 +628,13 @@ class AppState:
         self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
         self.jobs.tasks.note_title = self._note_title
+        self.eveone = EveOneSync(
+            self.brain,
+            self.learning.write_lock,
+            lambda: self.jobs.tasks.tz,
+            audit=lambda path: self.learning.audit_wiki(path, actor="eve"),
+        )
+        self.jobs.jobs.site_sync = self.eveone.run
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
@@ -999,7 +1010,8 @@ class AppState:
         for tool in skill_tools.tools():
             tooling.hub.register(tool)
         # The wiki layer searched instead of read whole (v0.0.3 Wiki).
-        tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
+        recall = WikiRecall(brain, paths.root / "wiki-index.db")
+        tooling.hub.register(recall.tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(
@@ -1014,6 +1026,7 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
+        chat.wiki_recall = recall
         channels = ChannelService(
             db, secrets, audit, chat, settings, accounts=core.db, public_url=core.remote.public_url
         )
@@ -1027,8 +1040,17 @@ class AppState:
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
+        # "Học về X" straight into the wiki, only while Tự học allows it (v0.1.2).
+        direct = DirectWiki(
+            learning,
+            tooling.seen,
+            lambda: {f.path for a in AgentStore(brain).all() for f in a.files},
+        )
+        tooling.hub.add_provider(direct)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
-        for tool in BrainTools(brain, jobs).tools():
+        brain_tools = BrainTools(brain, jobs)
+        brain_tools.direct_wiki = direct.enabled
+        for tool in brain_tools.tools():
             tooling.hub.register(tool)
         # Cộng sự and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
         agents = AgentStore(brain)

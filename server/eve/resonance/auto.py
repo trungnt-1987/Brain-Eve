@@ -504,6 +504,15 @@ class AutoService:
 
     def _recent(self, conversation_id: str, limit: int = 8) -> str:
         with self._db.session() as session:
+            # A chat that took messages over a messaging channel may hold forwarded third-party
+            # text: none of it goes into a wake, which runs full tools with nobody asked.
+            asked = session.scalars(
+                select(ChatMessage.meta).where(
+                    ChatMessage.conversation_id == conversation_id, ChatMessage.role == "user"
+                )
+            )
+            if any(m and m.get("channel") for m in asked):
+                return ""
             rows = session.scalars(
                 select(ChatMessage)
                 .where(

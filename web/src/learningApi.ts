@@ -81,12 +81,15 @@ export interface LearningSettings {
   curator_at?: string | null;
   /** Learning from mistakes (H8): off by default. */
   auto_fix?: boolean;
+  /** Write pages learned from the web straight into wiki/ (v0.1.2): off by default. */
+  wiki_direct?: boolean;
 }
 
 export type SettingsChange = Partial<{
   guidance: string;
   curator_on: boolean;
   auto_fix: boolean;
+  wiki_direct: boolean;
   paused: boolean;
   mode: LearnMode | null;
   kinds: Partial<Record<LearnKind, boolean>>;
@@ -366,3 +369,16 @@ export const startSkillRun = (slug: string) =>
   request<SkillRun>('POST', `/api/learning/skill-runs/${encodeURIComponent(slug)}`, { k: 1 });
 export const actOnSkillRun = (runId: string, action: 'cancel' | 'apply' | 'undo') =>
   request<Record<string, unknown>>('POST', `/api/learning/skill-runs/run/${runId}/${action}`);
+
+/** The daily copy of eveone.vn into the wiki (v0.1.2): off until the owner turns it on. */
+export interface EveOneSync {
+  on: boolean;
+  job_id: string | null;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_status: string | null;
+  last_error: string | null;
+}
+
+export const getEveOne = () => request<EveOneSync>('GET', '/api/learning/eveone');
+export const setEveOne = (on: boolean) => request<EveOneSync>('PUT', '/api/learning/eveone', { on });

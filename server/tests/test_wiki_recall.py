@@ -81,3 +81,18 @@ def test_marked_page_is_untrusted(wiki: WikiRecall) -> None:
     assert wiki.run({"op": "read", "page": "thu-la"}).untrusted
     assert not wiki.run({"op": "read", "page": "sach"}).untrusted
     assert wiki.run({"op": "search", "query": "evil"}).untrusted
+
+
+def test_passages_for_a_model_without_tools(wiki: WikiRecall) -> None:
+    assert wiki.for_prompt("may in") is None  # an empty wiki
+    wiki.store.write("wiki/may-in.md", "# Máy in\nKẹt giấy thì mở nắp sau.", actor="t")
+    wiki.store.write("sources/bai.md", "Bài viết về máy in.", actor="t")
+    found = wiki.for_prompt("may in ket giay")
+    assert found is not None
+    passages, untrusted = found
+    assert "wiki/may-in.md" in passages
+    assert "mở nắp sau" in passages
+    assert "op=read" not in passages
+    assert untrusted  # a saved source is among them
+    assert wiki.for_prompt("zzz khong co") is None
+    assert wiki.for_prompt("!") is None

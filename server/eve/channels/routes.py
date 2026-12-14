@@ -64,6 +64,7 @@ class ChannelOut(BaseModel):
     rejected_count: int
     last_received_at: datetime | None
     poll_failures: int = 0
+    agent_slug: str | None = None
 
     @classmethod
     def of(cls, view: ChannelView) -> ChannelOut:
@@ -83,6 +84,12 @@ class EnabledIn(BaseModel):
 
     enabled: bool
     accept_risk: bool = False
+
+
+class AgentIn(BaseModel):
+    """The Cộng sự that answers the owner on a channel; null: Eve herself."""
+
+    agent: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
 class CheckOut(BaseModel):
@@ -112,6 +119,11 @@ def set_enabled(channel_id: str, body: EnabledIn, state: StateDep, info: Session
             channel_id, body.enabled, actor=info.username, accept_risk=body.accept_risk
         )
     )
+
+
+@router.put("/api/channels/{channel_id}/agent")
+def set_agent(channel_id: str, body: AgentIn, state: StateDep, info: SessionDep) -> ChannelOut:
+    return ChannelOut.of(state.channels.set_agent(channel_id, body.agent, actor=info.username))
 
 
 @router.post("/api/channels/{channel_id}/pairing", status_code=201)

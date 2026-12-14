@@ -112,7 +112,7 @@ Trong khung bên phải của một Cộng sự, mục **Quy trình đã duyệt
   mỗi nơi). Hội thoại có nội dung lạ (web, tệp đính kèm, `sources/`) thì trợ lý **không** tự học gì
   từ đó.
 - Ghim một ghi chú lạ (nằm trong `sources/` hoặc bị đánh dấu không tin cậy) làm mọi hội thoại của
-  trợ lý đó bị coi là không tin cậy: công cụ gửi dữ liệu ra ngoài sẽ hỏi bạn từng lần.
+  trợ lý đó bị coi là không tin cậy: công cụ gửi dữ liệu ra ngoài sẽ hỏi bạn từng lần (trừ khi cuộc trò chuyện đặt **Toàn quyền**).
 - Chạy quy trình bằng tay thì các công cụ cần hỏi được tự cho phép trong lần chạy đó (bạn đã bấm
   chạy); mọi lời gọi công cụ được ghi đủ trong **Lịch sử chạy** để xem lại. Bước kiểm chứng chỉ được
   đọc, không được ghi.

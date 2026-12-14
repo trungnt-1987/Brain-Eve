@@ -53,6 +53,7 @@ from eve.projects.extract import ExtractError, check_magic, file_type, run_extra
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.base import EFFORT_LEVELS
 from eve.security.audit import AuditLog
+from eve.tools.brain import is_untrusted
 
 logger = logging.getLogger("eve.projects")
 
@@ -74,7 +75,8 @@ ICONS = (
     "home", "heart", "star", "rocket", "graduation", "wrench", "camera", "music",
 )  # fmt: skip
 COLORS = ("blue", "teal", "green", "amber", "orange", "red", "pink", "violet", "slate")
-TOOL_MODES = ("off", "readonly", "safe", "full")
+#: No "full": it asks nothing, so it is picked in each chat, never kept on a project (v0.1.2).
+TOOL_MODES = ("off", "readonly", "safe")
 SOURCE_KINDS = ("server", "gdrive", "onedrive")
 SOURCE_ACCESS = ("read", "readwrite", "full")
 _MEMORY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
@@ -1275,6 +1277,10 @@ class ProjectService:
             read_files = any(d.kind == "file" for d in docs[:40]) or any(
                 s["kind"] == "file" for s in sources
             )
+            # A linked note with third-party text (web page, chat learning) guards the chat too.
+            read_files = read_files or any(
+                d.kind == "note" and self._note_marked(d.note_path) for d in docs
+            )
             catalog = "\n".join(
                 _fence(
                     f"- {d.name} ({'ghi chú' if d.kind == 'note' else d.file_type.upper()}): "
@@ -1322,6 +1328,14 @@ class ProjectService:
             return self.brain.read(path).body
         except EveError:
             return ""
+
+    def _note_marked(self, path: str | None) -> bool:
+        if not path:
+            return False
+        try:
+            return is_untrusted(path, self.brain.read(path).frontmatter)
+        except EveError:
+            return False
 
     def _excerpts(
         self,

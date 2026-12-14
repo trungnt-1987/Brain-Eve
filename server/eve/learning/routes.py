@@ -16,7 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.learning import harness
+from eve.jobs.service import JobView
+from eve.learning import eveone, harness
 from eve.learning.service import (
     CONFIDENCE_RANGE,
     IDLE_RANGE,
@@ -59,6 +60,8 @@ class SettingsIn(BaseModel):
     #: The periodic Curator (5G, H13), off by default.
     curator_on: bool | None = None
     auto_fix: bool | None = None
+    #: Pages the owner asks Eve to learn from the web skip the review (v0.1.2).
+    wiki_direct: bool | None = None
 
 
 class KeepIn(BaseModel):
@@ -106,7 +109,7 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    for switch in ("paused", "kinds", "curator_on", "auto_fix", "guidance"):
+    for switch in ("paused", "kinds", "curator_on", "auto_fix", "wiki_direct", "guidance"):
         if change.get(switch) is None:
             change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))
@@ -447,3 +450,40 @@ def auto_status(state: StateDep, _: SessionDep) -> dict[str, Any]:
     if auto is None:
         raise NotFoundError("learning from mistakes is not available")
     return auto.stats()
+
+
+class EveOneIn(BaseModel):
+    """The "Cập nhật dự án EveOne" switch."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    on: bool
+
+
+def _eveone(job: JobView | None) -> dict[str, Any]:
+    return {
+        "on": bool(job and job.enabled),
+        "job_id": job.id if job else None,
+        "next_run_at": job.next_run_at if job else None,
+        "last_run_at": job.last_run_at if job else None,
+        "last_status": job.last_status if job else None,
+        "last_error": job.last_error if job else None,
+    }
+
+
+@router.get("/eveone")
+def eveone_status(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The daily copy of eveone.vn: on or off and how its last run went."""
+    return _eveone(eveone.job_of(state.jobs.jobs))
+
+
+@router.put("/eveone")
+def eveone_switch(body: EveOneIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """Turn the daily copy on or off (audited as a job change). Turning it on writes the
+    starting page when there is none."""
+    job = eveone.set_on(
+        state.jobs.jobs, body.on, zone_name=state.jobs.tasks.zone_name, actor=info.username
+    )
+    if body.on:
+        state.eveone.seed()
+    return _eveone(job)

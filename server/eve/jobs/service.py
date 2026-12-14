@@ -95,6 +95,8 @@ class JobAction(StrEnum):
 
     REMIND = "remind"
     PROMPT = "prompt"
+    #: "Cập nhật dự án EveOne" (v0.1.2): made by its switch in Tự học, never by the job form.
+    SITE_SYNC = "site_sync"
 
 
 class InvalidJobError(EveError):
@@ -336,6 +338,8 @@ class JobsService:
         #: Incidents (v0.0.3 C8): a failed run goes to Eve Core, which decides to run it again
         #: once, tell the owner or stay quiet. Without it the failure is told here.
         self.on_error: Callable[[JobView, str], Awaitable[None]] | None = None
+        #: Runs a ``site_sync`` job and returns one line for its history (wired in AppState).
+        self.site_sync: Callable[[], Awaitable[str]] | None = None
         #: Runs again after an incident (Eve Core's "retry"), waiting for the failed run.
         self._retries: set[asyncio.Task[None]] = set()
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
@@ -826,6 +830,14 @@ class JobsService:
                     source_ref=ref,
                     untrusted=untrusted,
                 )
+            elif job.action == JobAction.SITE_SYNC:
+                if self.site_sync is None:
+                    raise EveError("site sync is not available")
+                call = asyncio.ensure_future(self.site_sync())
+                self._calls[job_id] = call
+                if job_id in self._stopping:
+                    call.cancel()
+                output = await call
             else:
                 output = job.payload
                 await asyncio.to_thread(

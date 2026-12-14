@@ -55,7 +55,7 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **Tắt công cụ** | Chỉ trả lời, không chạy công cụ nào |
 | **Chỉ đọc** | Chỉ công cụ đọc dữ liệu (đọc trang web, đọc tin Zalo...) |
 | **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
-| **Toàn quyền (hỏi từng lần)** | Mọi công cụ, kể cả sửa và xoá ghi chú; mỗi công cụ Toàn quyền hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** (máy chủ có thể bật thêm **Cho phép N phút**) |
+| **Toàn quyền (không hỏi)** | Mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Một câu lệnh cài trong trang web hay tệp Eve vừa đọc cũng chạy được, nên chỉ chọn cho việc và nguồn tin cậy. Ở các mức khác, khi cần xác nhận Eve hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** |
 
 ## Lệnh `/plan` và `/goal`
 
@@ -74,7 +74,7 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 ## Lưu ý
 
-- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, mọi công cụ Toàn quyền và công cụ gửi dữ liệu ra ngoài đều hỏi lại.
+- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, công cụ gửi dữ liệu ra ngoài hỏi lại, trừ khi cuộc trò chuyện đặt **Toàn quyền (không hỏi)**.
 - Tệp đính kèm được giữ trên máy chủ 3 ngày rồi tự xoá (sửa câu hỏi trong 3 ngày vẫn giữ tệp).
 - Ảnh gửi kèm được làm sạch trước khi dùng: bỏ thông tin vị trí và máy chụp (EXIF), thu nhỏ cạnh dài còn 1.568 điểm ảnh. Ảnh đã gửi và ảnh Eve tạo nằm trong bộ não ở `attachments/<năm-tháng>/`, có trong bản sao lưu; xoá cuộc trò chuyện (hoặc sửa câu hỏi) thì ảnh của các tin đó bị xoá theo. Ảnh được dọn như bộ nhớ đệm: quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá và tin hiện "Ảnh cũ đã được dọn khỏi bộ não". Muốn giữ lâu thì lưu ảnh ra máy hoặc bật đồng bộ ảnh lên GitHub (khi bật thì không dọn).
 - Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày; đổi ở Cài đặt > **Tạo ảnh** (0 là tắt).

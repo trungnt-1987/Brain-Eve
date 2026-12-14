@@ -288,6 +288,8 @@ class LearningPrefs:
     curator_at: datetime | None = None
     #: Learning from mistakes (H8): off unless the owner turns it on.
     auto_fix: bool = False
+    #: Pages learned from the web on request go straight into wiki/ (v0.1.2); off by default.
+    wiki_direct: bool = False
 
 
 @dataclass(frozen=True)
@@ -435,6 +437,7 @@ class LearningService:
             curator_on=bool(row.curator_on) if row is not None else False,
             curator_at=row.curator_at if row is not None else None,
             auto_fix=bool(row.auto_fix) if row is not None else False,
+            wiki_direct=bool(row.wiki_direct) if row is not None else False,
         )
 
     @staticmethod
@@ -450,6 +453,10 @@ class LearningService:
         if row is None:  # pragma: no cover - the insert above made it
             raise NotFoundError("learning settings row missing")
         return row
+
+    def audit_wiki(self, path: str, *, actor: str) -> None:
+        """A wiki page written without review is on record."""
+        self._audit.record("wiki.write", "success", actor=actor, target=path[:128])
 
     def prefs(self) -> LearningPrefs:
         """The pause switch and the three numbers this Brain uses now."""
@@ -490,6 +497,7 @@ class LearningService:
                 "min_turns",
                 "curator_on",
                 "auto_fix",
+                "wiki_direct",
             )
             if getattr(before, name) != getattr(after, name)
         }
@@ -740,6 +748,7 @@ class LearningService:
                     JobRun.finished_at.is_not(None),
                     JobRun.finished_at <= cutoff,
                     JobRun.status.in_(("ok", "error")),
+                    ScheduledJob.action != "site_sync",  # its lines only count pages
                 )
                 .order_by(JobRun.id)
                 .limit(50)
@@ -1496,6 +1505,11 @@ class LearningService:
             for n in self.brain.notes(WIKI_FOLDER)
             if wiki_pages.is_page(n.path)
         ]
+
+    @property
+    def write_lock(self) -> threading.Lock:
+        """Held while the wiki and its index are read and written (also by the site sync)."""
+        return self._write_lock
 
     def _text(self, path: str) -> str | None:
         full = self.brain.root / path

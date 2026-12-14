@@ -84,7 +84,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
         : await createJob({
             name,
             payload,
-            action,
+            action: action === 'prompt' ? 'prompt' : 'remind',
             schedule,
             ...extra,
             ...(projectId ? { project_id: projectId } : {}),
@@ -126,10 +126,13 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
           <span>{t('tasks.jobForm.name')}</span>
           <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        {/* The site copy has a fixed address: only its name and time can change. */}
+        {action !== 'site_sync' && (
         <label className="tk-field">
           <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
           <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
         </label>
+        )}
         {action === 'prompt' && !job?.card_id && (
           <>
             <div className="tk-field">

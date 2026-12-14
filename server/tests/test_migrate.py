@@ -77,6 +77,21 @@ def at_0010(tmp_path: Path) -> Path:
     return path
 
 
+def test_upgrade_puts_full_access_projects_back(at_0010: Path) -> None:
+    """ "full" meant "ask each time" before v0.1.2: it is not turned into "never ask" unasked."""
+    _seed(at_0010)
+    url = _url(at_0010)
+    migrate.upgrade(url, "0038_channel_agent")
+    con = sqlite3.connect(at_0010)
+    con.execute("UPDATE projects SET tool_mode = 'full'")
+    con.commit()
+    con.close()
+    migrate.upgrade(url)
+    con = sqlite3.connect(at_0010)
+    assert con.execute("SELECT tool_mode FROM projects").fetchall() == [(None,)]
+    con.close()
+
+
 def test_chat_list_upgrade_and_downgrade_keep_messages(at_0010: Path) -> None:
     _seed(at_0010)
     url = _url(at_0010)
@@ -135,7 +150,7 @@ def test_dangling_rows_from_before_only_warn(
     _seed(at_0010, orphan=True)
     with caplog.at_level(logging.WARNING, logger="eve.core.migrate"):
         migrate.upgrade(_url(at_0010))
-    assert migrate.current(_url(at_0010)) == "0037_chatbot_guide"
+    assert migrate.current(_url(at_0010)) == "0039_wiki_direct"
     assert "conversations -> projects: 1" in caplog.text
     assert _count(at_0010, "chat_messages") == 6
 
@@ -144,7 +159,7 @@ BAD_REVISION = """
 from alembic import op
 
 revision = "0099_bad"
-down_revision = "0037_chatbot_guide"
+down_revision = "0039_wiki_direct"
 branch_labels = None
 depends_on = None
 
@@ -173,7 +188,7 @@ def test_new_dangling_rows_fail_every_start(
     for _ in range(2):  # the container restarts and upgrades again: it must fail each time
         with pytest.raises(migrate.MigrationError, match="chat_messages"):
             migrate.upgrade(url)
-        assert migrate.current(url) == "0037_chatbot_guide"
+        assert migrate.current(url) == "0039_wiki_direct"
         assert _count(at_0010, "chat_messages") == 0
 
 
@@ -183,7 +198,7 @@ def test_split_core_keeps_chats_and_drops_the_core_tables(at_0010: Path) -> None
     _seed(at_0010)
     url = _url(at_0010)
     migrate.upgrade(url)
-    assert migrate.current(url) == "0037_chatbot_guide"
+    assert migrate.current(url) == "0039_wiki_direct"
     assert {"users", "auth_sessions", "audit_events", "push_subscriptions"}.isdisjoint(
         _tables(at_0010)
     )

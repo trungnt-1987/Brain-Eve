@@ -309,7 +309,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
-  const [toolMode, setToolMode] = useState<ToolMode>('safe');
+  // Picked for the open chat only: opening another chat starts from its own default again, so
+  // "Toàn quyền" (never asks) does not follow the owner around.
+  const [pickedMode, setPickedMode] = useState<ToolMode | null>(null);
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -498,6 +500,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
 
   const openChat = useCallback(async (chat: Conversation | null) => {
     if (chat) setAttached(null);
+    setPickedMode(null);
     setActiveId(chat?.id ?? null);
     setOpened(chat);
     setError(null);
@@ -857,6 +860,11 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
 
+  // The tool level the next question runs at: the pick, else the project's setting.
+  const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
+  const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
+  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'safe';
+
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.
   useEffect(() => {
@@ -893,7 +901,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
       let id = activeId;
       if (!id) {
         const made = await createEmptyChat(provider, model, scopeProject?.id);
+        const kept = pickedMode; // the same new chat: its picked level stays
         await openChat(made);
+        setPickedMode(kept);
         id = made.id;
         void refreshChats();
       }
@@ -923,7 +933,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
       let id = activeId;
       if (!id) {
         const made = await createEmptyChat(provider, model, scopeProject?.id);
+        const kept = pickedMode; // the same new chat: its picked level stays
         await openChat(made);
+        setPickedMode(kept);
         id = made.id;
         void refreshChats();
       }
@@ -1064,8 +1076,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
           : shown?.model
             ? ''
             : undefined,
-      // In a project the project's tool setting applies on the server (EVE-096).
-      tool_mode: projectId && !persona ? undefined : toolMode,
+      // In a project the project's tool setting applies on the server (EVE-096) unless one
+      // was picked for this chat.
+      tool_mode: projectId && !persona ? (pickedMode ?? undefined) : toolMode,
       replace_from: replaceFrom,
       // A level picked for this chat; without one the card runs its own (round 14 C3).
       effort: current?.effort && effort ? effort : undefined,
@@ -1779,7 +1792,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
     open: (c) => void openChat(c),
     run,
     toolMode,
-    onToolMode: setToolMode,
+    onToolMode: setPickedMode,
     toolsEnabled,
   };
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
@@ -2356,7 +2369,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
             guides={pending ? (pending.help ?? []) : latestHelp(messages)}
             tools={tools}
             toolMode={toolMode}
-            onToolMode={setToolMode}
+            onToolMode={setPickedMode}
             toolsEnabled={toolsEnabled}
             provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
             messageCount={messages.filter((m) => m.id > 0).length}

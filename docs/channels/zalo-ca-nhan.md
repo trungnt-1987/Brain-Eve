@@ -75,7 +75,7 @@ Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
 | `zalo_react` | Toàn quyền | Thả hoặc gỡ cảm xúc trên một tin |
 | `zalo_review_join_requests` | Toàn quyền | Duyệt hoặc từ chối người xin vào nhóm |
 
-Công cụ Toàn quyền: chủ xác nhận từng lần trong khung chat web; kênh nhắn tin không gọi được.
+Công cụ Toàn quyền: chủ xác nhận từng lần trong khung chat web (trừ khi cuộc trò chuyện đặt Toàn quyền); kênh nhắn tin không gọi được.
 Như mẫu (bảng giữ/bỏ 3D, D2): công cụ gửi được tới mọi cuộc chat của tài khoản, kể cả người
 chưa từng nhắn, không giới hạn số lần mỗi giờ; sidecar vẫn giãn cách mỗi tin tối thiểu 3 giây
 và tối đa 60 tin mỗi giờ.

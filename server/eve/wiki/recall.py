@@ -41,6 +41,9 @@ BUDGET_MIN = 1500
 BUDGET_MAX = 24000
 SEARCH_LIMIT = 8
 RELATED_MAX = 6
+#: What a Model that cannot call the tool gets in its prompt (v0.1.2).
+PROMPT_MAX = 4000
+PROMPT_LIMIT = 5
 PASSAGE_CHARS = 1200
 MAX_FILES = 5000
 LAYERS = ("wiki", "sources")
@@ -225,15 +228,13 @@ class WikiRecall:
         text = "\n".join(lines)
         return (text[: budget - 1] + "…" if len(text) > budget else text), False
 
-    def search_text(
-        self, query: str, budget: int = SEARCH_MAX, limit: int = SEARCH_LIMIT
-    ) -> tuple[str, bool]:
-        match = _fts_query(query or "")
-        if match is None:
-            return "Give op=search a query.", False
+    def _search(
+        self, match: str, limit: int
+    ) -> tuple[list[Passage], dict[str, str], dict[str, list[str]], set[str]] | None:
+        """The best passages with the link graph; None when the wiki is empty."""
         with self._lock, self.refresh() as conn:
             if not conn.execute("SELECT 1 FROM files LIMIT 1").fetchone():
-                return NO_NOTES, False
+                return None
             rows = conn.execute(
                 "SELECT rowid, path, heading, text, bm25(passages) FROM passages "
                 "WHERE passages MATCH ? ORDER BY bm25(passages) LIMIT ?",
@@ -246,7 +247,37 @@ class WikiRecall:
             for r in rows
         ]
         hits.sort(key=lambda p: -p.score)
-        hits = hits[:limit]
+        return hits[:limit], by_key, out, marked
+
+    def for_prompt(self, query: str) -> tuple[str, bool] | None:
+        """The passages that fit ``query``, for a Model that cannot call the tool, and whether
+        any is third-party text; None when nothing matches."""
+        match = _fts_query(query or "")
+        found = None if match is None else self._search(match, PROMPT_LIMIT)
+        if found is None or not found[0]:
+            return None
+        hits, marked = found[0], found[3]
+        parts: list[str] = []
+        untrusted, used = False, 0
+        for hit in hits:
+            block = hit.path + (f" > {hit.heading}" if hit.heading else "") + f"\n{hit.text}"
+            if parts and used + len(block) > PROMPT_MAX:
+                continue
+            parts.append(block)
+            used += len(block)
+            untrusted = untrusted or hit.path in marked
+        return "\n\n".join(parts), untrusted
+
+    def search_text(
+        self, query: str, budget: int = SEARCH_MAX, limit: int = SEARCH_LIMIT
+    ) -> tuple[str, bool]:
+        match = _fts_query(query or "")
+        if match is None:
+            return "Give op=search a query.", False
+        found = self._search(match, limit)
+        if found is None:
+            return NO_NOTES, False
+        hits, by_key, out, marked = found
         if not hits:
             return f"Nothing in the wiki or sources matches {query!r}.", False
         parts: list[str] = [f"Passages for {query!r}, best first (read one: op=read id=<id>):"]
