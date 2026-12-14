@@ -669,6 +669,7 @@ class _Socket:
                     "source": request.source,
                     "arguments": request.arguments,
                     "max_minutes": request.max_grant_minutes,
+                    "service": request.service,
                 }
             )
             return await future
@@ -688,7 +689,9 @@ class _Socket:
             minutes = max(0, int(frame.get("minutes") or 0))
         except (TypeError, ValueError):
             minutes = 0
-        future.set_result(ConfirmDecision(approved=frame.get("approve") is True, minutes=minutes))
+        future.set_result(
+            ConfirmDecision(approved=frame.get("approve") is True, minutes=minutes, by_owner=True)
+        )
 
     async def run_reply(self, frame: dict[str, Any], cancel: CancelToken) -> None:
         mode_raw = frame.get("tool_mode")

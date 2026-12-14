@@ -7,7 +7,7 @@ import { request } from "../../api";
 export type Level = "suggest" | "read_docs" | "auto" | "full";
 export type Audience = "all" | "nhom" | "chon";
 export type ReplyWhen = "mention" | "always" | "auto";
-export type Channel = "telegram" | "zalo_personal" | "messenger";
+export type Channel = "telegram" | "zalo_personal" | "messenger" | "threads";
 
 export interface Hours {
   from?: string;
@@ -89,7 +89,7 @@ export interface BotInput {
 export interface Chat {
   account_id: string;
   chat_id: string;
-  chat_type: "private" | "group";
+  chat_type: "private" | "group" | "comment";
   title: string;
   pending: boolean;
   pending_count: number;
@@ -316,7 +316,7 @@ export interface Conversation {
   bot_id: string;
   bot_name: string;
   chat_id: string;
-  chat_type: "private" | "group";
+  chat_type: "private" | "group" | "comment";
   title: string;
   preview: string;
   last_at: string | null;

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from eve.channels.oauth import GRANT_TTL, OAuthError, pkce_pair
 from eve.core.errors import NotFoundError
+from eve.meta.graph import Graph, MetaError
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 
@@ -85,6 +86,7 @@ class Platform:
 def platform(state: AppState) -> Platform:
     found = Platform()
     state.channels.oauth._transport = found.transport
+    state.meta.pages.graph = Graph("v23.0", found.transport)
     state.channels.public_url = lambda: PUBLIC  # type: ignore[method-assign]
     return found
 
@@ -152,10 +154,9 @@ def test_messenger_sign_in_subscribes_the_page(state: AppState, platform: Platfo
     def on_subscribe(request: httpx.Request) -> None:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         seen.update(form)
-        # Meta checks the webhook while it subscribes: the channel answers already.
+        # Meta checks the webhook while it subscribes: the shared address answers already.
         path = urlsplit(form["callback_url"]).path.split("/")
-        answer = state.channels.handshake(
-            "messenger",
+        answer = state.meta.handshake(
             path[-1],
             {
                 "hub.mode": "subscribe",
@@ -163,7 +164,7 @@ def test_messenger_sign_in_subscribes_the_page(state: AppState, platform: Platfo
                 "hub.challenge": "abc123",
             },
         )
-        seen["answer"] = answer
+        seen["answer"] = answer or ""
 
     platform.on_subscribe = on_subscribe
     url = run(
@@ -182,8 +183,10 @@ def test_messenger_sign_in_subscribes_the_page(state: AppState, platform: Platfo
     view = run(oauth.finish("messenger", SESSION, page_id="555", actor="trung"))
     assert view.enabled
     assert seen["answer"] == "abc123"
-    assert seen["callback_url"] == view.webhook_url
-    assert seen["verify_token"] == state.secrets.get("channel.messenger.verify_token")
+    # One app has one webhook: the channel shares it with the Chatbots (v0.1.3).
+    assert seen["callback_url"] == state.meta.pages.webhook_url()
+    assert seen["verify_token"] == state.meta.pages.verify_token()
+    assert state.meta.pages.page("555").token == PAGE_TOKEN
     assert state.secrets.get("channel.messenger.page_token") == PAGE_TOKEN
     assert state.secrets.get("channel.messenger.page_id") == "555"
     assert state.secrets.get("channel.messenger.app_id") == APP_ID
@@ -206,7 +209,7 @@ def test_a_refused_subscription_switches_messenger_off_again(
         oauth.start("messenger", SESSION, app_id=APP_ID, app_secret=APP_SECRET, actor="trung")
     )
     run(oauth.callback("messenger", parse_qs(urlsplit(url).query)["state"][0], "fb-code"))
-    with pytest.raises(OAuthError, match="Callback verification failed"):
+    with pytest.raises(MetaError, match="Callback verification failed"):
         run(oauth.finish("messenger", SESSION, page_id="555", actor="trung"))
     assert not state.channels.get("messenger").enabled
 

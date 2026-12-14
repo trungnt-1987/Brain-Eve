@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
@@ -76,6 +77,7 @@ class BackgroundTools:
         result = BackgroundResult(text="")
 
         async def run(call: ToolCall) -> tuple[str, str]:
+            call = unwrap(call)
             if allow is not None and call.name not in allow:
                 result.refused.append(call.name)
                 return f"Tool {call.name} is not available in this task.", "denied"

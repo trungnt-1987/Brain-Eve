@@ -5,9 +5,10 @@
 // level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { formatDateTime } from "../../ui/datetime";
+import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
 import { type AgentSummary, listAgents } from "../partners/api";
 import {
   type Account,
@@ -782,6 +783,8 @@ function ChannelsTab({
   const [appSecret, setAppSecret] = useState("");
   const [msLabel, setMsLabel] = useState("");
   const [hook, setHook] = useState<MessengerWebhook | null>(null);
+  const [pages, setPages] = useState<MetaPage[]>([]);
+  const [pagePick, setPagePick] = useState("");
   const [zalo, setZalo] = useState<ZaloChoice[]>([]);
   const [zaloPick, setZaloPick] = useState("");
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
@@ -808,6 +811,13 @@ function ChannelsTab({
   useEffect(() => {
     void loadRows();
   }, [loadRows, accounts]);
+
+  // Again after every change: a removed channel gives its Page back.
+  useEffect(() => {
+    getMeta()
+      .then((found) => setPages(found.pages.filter((p) => p.use === "")))
+      .catch(() => setPages([]));
+  }, [accounts]);
 
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
@@ -960,6 +970,49 @@ function ChannelsTab({
             {t("chatbots.channels.add")}
           </button>
         </div>
+      </form>
+      <form
+        className="cb-form"
+        aria-label={t("chatbots.channels.addPage")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(() => assignMetaPage(pagePick, "chatbot")).then((ok) => {
+            if (ok) setPagePick("");
+          });
+        }}
+      >
+        <h2>{t("chatbots.channels.addPage")}</h2>
+        <p className="cb-muted">{t("chatbots.channels.pageIntro")}</p>
+        {pages.length === 0 ? (
+          <p className="cb-muted">
+            {t("chatbots.channels.pageNone")}{" "}
+            <Link to="/connections/library">{t("chatbots.channels.pageOpen")}</Link>
+          </p>
+        ) : (
+          <>
+            <select
+              aria-label={t("chatbots.channels.addPage")}
+              value={pagePick}
+              onChange={(e) => setPagePick(e.target.value)}
+            >
+              <option value="">—</option>
+              {pages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <div className="cb-actions">
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || !pagePick}
+              >
+                {t("chatbots.channels.add")}
+              </button>
+            </div>
+          </>
+        )}
       </form>
       <form
         className="cb-form"

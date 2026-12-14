@@ -245,7 +245,13 @@ def test_every_call_is_audited(hub: McpHub, state: AppState) -> None:
 
 def test_preview_is_short() -> None:
     text = preview_arguments({"a": "x" * 5000}, limit=100)
-    assert len(text) <= 102
+    assert len(text) <= 120
+    assert text.endswith("(+4913)")
+
+
+def test_preview_shows_short_values_before_a_long_text() -> None:
+    text = preview_arguments({"text": "x" * 5000, "page": "Shop A"}, limit=100)
+    assert "Shop A" in text
 
 
 def test_broken_provider_is_ignored(hub: McpHub) -> None:

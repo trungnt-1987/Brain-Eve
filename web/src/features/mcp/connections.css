@@ -88,3 +88,19 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 .conn-github p { margin: 0; }
 .conn-github-form { display: grid; gap: 8px; max-width: 480px; }
 .conn-github-form label { display: grid; gap: 4px; }
+
+/* Google Workspace (v0.1.3) */
+.gg-card { max-width: 720px; }
+.gg-ready { border-color: var(--ok); background: var(--surface-2); }
+.gg-account { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); min-width: 0; }
+.gg-account strong { overflow-wrap: anywhere; }
+.gg-services { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.gg-services small { grid-column: 1 / -1; }
+.conn-form .gg-check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; cursor: pointer; }
+.mt-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.85rem; }
+.mt-checks .is-ok strong { color: var(--ok); }
+.mt-checks .is-bad strong { color: var(--err); }
+.mt-checks .is-extra strong { color: var(--warn); }
+@media (pointer: coarse) {
+  .conn-form .gg-check, .gg-card .conn-more-btn { min-height: 44px; }
+}

@@ -212,8 +212,8 @@ class BrainTools:
         ):
             # Else web text replaces a page with no source named (eve_wiki_learn never does).
             raise ToolError(
-                "this chat read outside text, so an existing wiki page is not replaced; use "
-                "eve_wiki_learn to add to a page, or write a new page"
+                "this chat read outside text, so an existing wiki page is not replaced; write "
+                "a new page that links to it (or eve_wiki_learn for something read on the web)"
             )
         frontmatter: dict[str, Any] = {}
         if existed:

@@ -5,6 +5,34 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Kênh Messenger và Chatbot đang chạy được giữ nguyên. Nên đăng nhập Facebook lại một lần ở Kết nối MCP > Kết nối Meta để Eve tự quản lý webhook.
+- Các kết nối mới đều tuỳ chọn, tắt cho tới khi đăng nhập. Phần Threads và phần Instagram cần ứng dụng Meta đã Live **chưa được thử với tài khoản thật**.
+
+### Tính năng mới
+
+- **Google Workspace** (Kết nối MCP > Thư viện MCP): Gmail, Lịch, Drive, Docs, Sheets, Slides, Tasks, Chat và Danh bạ bằng một lần đăng nhập, qua máy chủ MCP chính thức của Google. Chọn được từng dịch vụ, nối được nhiều tài khoản.
+- **Kết nối Meta:** một lần đăng nhập Facebook cho nhiều Fanpage; mỗi Trang dùng cho Chatbot hoặc làm kênh của chủ; Eve tự đăng ký webhook, có nút Kiểm tra và Sửa webhook.
+- **13 công cụ Fanpage** trong trò chuyện: xem bài, bình luận, số liệu, bài hẹn giờ, bài Instagram; đăng bài chữ, ảnh, nhiều ảnh, video hoặc Reel; hẹn giờ, sửa, xoá, trả lời bình luận.
+- **Chatbot nhận bình luận Facebook, tin nhắn và bình luận Instagram, bình luận Threads.** Mặc định bình luận chỉ hiện trong Hộp thư; chủ bật thì bot mới trả lời công khai. Gửi thêm tin riêng cho người bình luận là tuỳ chọn, tắt sẵn.
+- **Tài liệu hướng dẫn cho Eve:** thêm tệp Kết nối Google Workspace và Kết nối Meta, sửa 8 tệp liên quan.
+
+### Thay đổi
+
+- **Hỏi chủ trước khi gửi, đăng, xoá qua Google và Fanpage khi cuộc trò chuyện đã đọc nội dung bên ngoài**, kể cả ở "Toàn quyền" và trong việc chạy nền. Câu hỏi riêng của Google luôn chuyển tới chủ.
+- **Chatbot trả lời khách không bao giờ dùng được công cụ Google và Fanpage của chủ**, ở mọi mức quyền.
+- Nhiều công cụ của dịch vụ đã nối thì Eve tìm khi cần thay vì gửi cả danh sách trong mỗi câu hỏi.
+- Mỗi Trang hoặc tài khoản Threads chỉ phục vụ một Bộ não. Bot trả lời tối đa 20 bình luận mỗi giờ cho một người và 300 cho một tài khoản.
+
+### Sửa lỗi
+
+- Bật cùng một kênh ở hai Bộ não cùng lúc không còn lọt qua bước kiểm tra trùng.
+- Mọi lần ghi wiki không qua duyệt đều có trong nhật ký; Eve nói rõ khi một trang wiki không được thay.
+- Địa chỉ webhook cũ của Chatbot Messenger chỉ nhận sự kiện của Trang thuộc đúng ứng dụng đã ký.
+
 ## [0.1.2] - 2026-12-14
 
 ### Lưu ý khi cập nhật
