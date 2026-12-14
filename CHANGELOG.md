@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Thay đổi giao diện
+
+- **Chiều cao nút bấm là một tham số chung** `--btn-h` (`web/src/ui/tokens.css`, mặc định 34 px, trước đây khoảng 44 px). Đổi một giá trị là mọi nút chuẩn trên toàn giao diện đổi theo. Trên màn hình cảm ứng vẫn giữ tối thiểu 44 px để dễ bấm.
+- **Chatbot > Hội thoại vừa một màn hình:** danh sách có thanh cuộn riêng (bộ lọc đứng yên phía trên), khung tin nhắn cuộn riêng và mở ở tin mới nhất, ô soạn tin luôn nằm cuối, bảng Thông tin cuộn riêng. Hàng menu (Ghim, Ẩn, Chặn...) gọn một dòng; nút "Ghim tin" của từng tin chỉ hiện khi rê chuột.
+
 ### Sửa lỗi
 
 - **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm đã có trong danh sách mà chưa có tên được Eve hỏi lại Zalo theo id (mỗi 10 phút, tối đa 20 nhóm một lượt), không cần chờ tin mới.

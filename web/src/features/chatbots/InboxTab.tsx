@@ -8,6 +8,7 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -517,6 +518,15 @@ function ChatPane({
     return () => window.clearInterval(timer);
   }, [load]);
 
+  // The newest message is shown: the thread opens at its end and follows a new message.
+  const listEnd = useRef<HTMLOListElement>(null);
+  const newest = messages.at(-1)?.id ?? 0;
+  const opened = detail !== null;
+  useEffect(() => {
+    const el = listEnd.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [newest, opened]);
+
   // A run may return the line to show when it is done (it wins over `done`).
   async function act(run: () => Promise<unknown>, done = "") {
     setBusy(true);
@@ -721,7 +731,7 @@ function ChatPane({
               {t("chatbots.inbox.more")}
             </button>
           )}
-          <ol className="ib-messages">
+          <ol className="ib-messages" ref={listEnd}>
             {all.map((m) => (
               <li key={m.id} className={`ib-msg ib-${m.direction}`}>
                 <span className="ib-sender">
@@ -757,9 +767,11 @@ function ChatPane({
                       ? t("chatbots.inbox.menu.unpinMessage")
                       : t("chatbots.inbox.menu.pinMessage")}
                   </button>
-                  {detail.bot_id &&
-                    m.id === lastIn?.id &&
-                    all[all.length - 1]?.id === m.id && (
+                </span>
+                {detail.bot_id &&
+                  m.id === lastIn?.id &&
+                  all[all.length - 1]?.id === m.id && (
+                    <span className="ib-msg-ask">
                       <button
                         type="button"
                         className="link"
@@ -775,8 +787,8 @@ function ChatPane({
                       >
                         {t("chatbots.inbox.askAi")}
                       </button>
-                    )}
-                </span>
+                    </span>
+                  )}
               </li>
             ))}
           </ol>
@@ -937,6 +949,23 @@ export function InboxTab({
   const [error, setError] = useState("");
   const [listW, setListW] = useState(savedListWidth);
   const pageRef = useRef<HTMLDivElement>(null);
+
+  // On a wide screen the whole page fits the window: the list, the thread and the Thông tin
+  // panel scroll inside it, so the composer never falls below the fold.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = pageRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.setProperty(
+        "--ib-h",
+        `${Math.max(440, Math.round(window.innerHeight - top - 16))}px`,
+      );
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
 
   // The chat keeps at least 360px beside the list.
   const room = () => {

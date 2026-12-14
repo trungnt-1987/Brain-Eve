@@ -568,9 +568,121 @@ button.danger {
 .ib-note-agent {
   background: var(--brand-soft);
 }
+/* Compact rows: the menu under the header is one tight line, a message's own actions show on
+   hover (the "Hỏi A.I." shortcut stays visible), the filters are one height with the buttons. */
+.ib-menu button.link {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+}
+.ib-menu button.link:hover {
+  background: var(--surface-2);
+}
+.ib-msg {
+  position: relative;
+}
+.ib-msg-actions {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  display: none;
+  padding: 0 2px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ib-msg:hover .ib-msg-actions,
+.ib-msg:focus-within .ib-msg-actions {
+  display: flex;
+}
+.ib-msg-actions button.link,
+.ib-msg-ask button.link {
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+}
+@media (hover: none) {
+  .ib-msg-actions {
+    position: static;
+    display: flex;
+    box-shadow: none;
+    background: none;
+  }
+}
+.ib-filters input,
+.ib-filters select {
+  height: var(--btn-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.ib-chat-head h2 {
+  overflow-wrap: anywhere;
+}
+
+/* The page is as tall as the window (set by InboxTab from where it starts). The filters stay on
+   top and the conversations scroll in their own bar; the thread scrolls above the composer and
+   the Thông tin panel scrolls on its own. */
+.ib-page {
+  height: var(--ib-h, calc(100dvh - 200px));
+  min-height: 440px;
+}
+.ib-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  overflow: hidden;
+}
+.ib-list > * {
+  flex: none;
+}
+.ib-list > .ib-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  padding-right: 3px;
+}
+.ib-chat:not(.ib-empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+.ib-body {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.ib-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+}
+.ib-messages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  align-content: start;
+}
+.ib-composer textarea {
+  min-height: 52px;
+}
+.ib-info {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+}
 @media (max-width: 1100px) {
   .ib-body {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .ib-info {
+    max-height: 45%;
   }
 }
 @media (max-width: 720px) {
@@ -590,9 +702,6 @@ button.danger {
   }
   .ib-back {
     display: inline-block;
-  }
-  .ib-list {
-    max-height: none;
   }
 }
 

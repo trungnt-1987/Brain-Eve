@@ -81,10 +81,13 @@ input, select, textarea {
   color: var(--fg);
 }
 
+/* Standard button: its height comes from --btn-h (ui/tokens.css), the same on every screen. The
+   border is always there (transparent on the filled button) so filled and outlined buttons match. */
 button {
   font: inherit;
-  padding: 10px 16px;
-  border: 0;
+  padding: 5px var(--btn-px);
+  padding: var(--btn-pad);
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--accent);
   color: var(--accent-fg);
@@ -130,7 +133,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .empty-state-title { margin: 0; color: var(--ink); font-weight: 600; }
 .empty-state-text { margin: 0; max-width: 46ch; font-size: 0.92rem; }
 .empty-state > button, .empty-state > a { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; }
-.empty-state > a.btn-primary { padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
+.empty-state > a.btn-primary { padding: var(--btn-pad); border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
 .empty-state > button svg, .empty-state > a svg { width: 16px; height: 16px; flex: none; }
 
 /* ---- Screen intro (D1/F9, M12a): one line, the rest under "Tìm hiểu thêm" -------------- */
