@@ -1,6 +1,6 @@
 # 01. Giới thiệu và định vị Eve
 
-Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.2. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
+Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.4. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
 
 ## Eve là gì
 
@@ -36,13 +36,13 @@ Chưa. Eve đang ở giai đoạn thử nghiệm (các bản 0.x): giao diện, 
 
 ### Eve đã có những phiên bản nào?
 Từ khoá: lịch sử phiên bản, release, v0.0.0, v0.0.1, v0.0.2, v0.0.3, bản phát hành.
-v0.0.0 (20/11/2026): bản đầu, nền tảng chat, nhiều Model, bộ nhớ Second Brain, MCP Hub, nhắc hẹn, kênh nhắn tin, Tự học mức 1. v0.0.1 (01/12/2026): bản phát hành có chữ ký đầu tiên, nhiều bộ não tách biệt, trình cập nhật. v0.0.2 (04/12/2026): giao diện và menu sắp xếp lại, thẻ ChatGPT đăng nhập bằng tài khoản, Zalo cá nhân nhiều tài khoản, chuông thông báo, WhatsApp. v0.0.3 (10/12/2026): bản đầu mở cho người thử nghiệm, bộ cài một lệnh, Cộng sự, Kỹ năng, Chatbot, Team, sao lưu đám mây, Giọng nói, ảnh, Tự học mức 2. v0.1.0 (kế tiếp sau v0.0.3, trước đây trong tài liệu dự án gọi là v0.0.4 hoặc v0.4.0): thêm Truy cập từ xa trên giao diện, trình cập nhật tự cập nhật, Claude Code và Zalo cá nhân có sẵn, đăng nhập bằng nút cho Zalo OA và Messenger, Messenger làm chatbot trả lời khách, trang Mức dùng, kết nối GitHub và các dòng mới ở menu "+" của chat. Chi tiết ở file 20.
+v0.0.0 (20/11/2026): bản đầu, nền tảng chat, nhiều Model, bộ nhớ Second Brain, MCP Hub, nhắc hẹn, kênh nhắn tin, Tự học mức 1. v0.0.1 (01/12/2026): bản phát hành có chữ ký đầu tiên, nhiều bộ não tách biệt, trình cập nhật. v0.0.2 (04/12/2026): giao diện và menu sắp xếp lại, thẻ ChatGPT đăng nhập bằng tài khoản, Zalo cá nhân nhiều tài khoản, chuông thông báo, WhatsApp. v0.0.3 (10/12/2026): bản đầu mở cho người thử nghiệm, bộ cài một lệnh, Cộng sự, Kỹ năng, Chatbot, Team, sao lưu đám mây, Giọng nói, ảnh, Tự học mức 2. v0.1.0 (kế tiếp sau v0.0.3, trước đây trong tài liệu dự án gọi là v0.0.4 hoặc v0.4.0): thêm Truy cập từ xa trên giao diện, trình cập nhật tự cập nhật, Claude Code và Zalo cá nhân có sẵn, đăng nhập bằng nút cho Zalo OA và Messenger, Messenger làm chatbot trả lời khách, trang Mức dùng, kết nối GitHub và các dòng mới ở menu "+" của chat. v0.1.1 và v0.1.2 (14/12/2026): sửa lỗi, kênh chọn Cộng sự trả lời, hai công tắc mới ở Tự học. v0.1.3: kết nối Google Workspace và Meta (Fanpage, Instagram, Threads). Chi tiết ở file 20.
 
 ## Tổng quan chức năng
 
 ### Eve có những chức năng chính nào?
 Từ khoá: tính năng, chức năng, danh sách, tổng quan, Eve làm được gì.
-Trò chuyện cùng Eve (nhiều Model, gửi tệp và ảnh, tạo ảnh, giọng nói); Second Brain và Tệp tin (ghi chú Markdown, đồ thị, lịch sử git); Dự án (tài liệu và hướng dẫn riêng); Nhiệm vụ và nhắc hẹn; Việc định kỳ; Tự học (Eve tự rút ký ức, có duyệt và hoàn tác); Kỹ năng (hướng dẫn cách làm việc); Cộng sự và Quy trình (trợ lý riêng, dây chuyền nhiều bước); Team (nhóm trợ lý cùng làm việc); Chatbot (bot trả lời khách trên Telegram, Zalo và Messenger); Kênh nhắn tin; Sao lưu và khôi phục; Công cụ và MCP; Webhook; Thông báo; Kiểm tra bảo mật mã nguồn; Truy cập từ xa; Cập nhật bằng một nút.
+Trò chuyện cùng Eve (nhiều Model, gửi tệp và ảnh, tạo ảnh, giọng nói); Second Brain và Tệp tin (ghi chú Markdown, đồ thị, lịch sử git); Dự án (tài liệu và hướng dẫn riêng); Nhiệm vụ và nhắc hẹn; Việc định kỳ; Tự học (Eve tự rút ký ức, có duyệt và hoàn tác); Kỹ năng (hướng dẫn cách làm việc); Cộng sự và Quy trình (trợ lý riêng, dây chuyền nhiều bước); Team (nhóm trợ lý cùng làm việc); Chatbot (bot trả lời khách trên Telegram, Zalo, Messenger, Instagram và bình luận Facebook, Threads); Kênh nhắn tin; Sao lưu và khôi phục; Công cụ và MCP; kết nối Google Workspace và Fanpage Facebook; Webhook; Thông báo; Kiểm tra bảo mật mã nguồn; Truy cập từ xa; Cập nhật bằng một nút.
 
 ### Eve chạy được trên hệ điều hành nào?
 Từ khoá: hệ điều hành, Windows, macOS, Linux, Ubuntu, hỗ trợ.

@@ -75,6 +75,7 @@ from eve.files.area import FileArea
 from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
 from eve.github.tool import tool as repo_tool
+from eve.gworkspace.service import GoogleWorkspace
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
 from eve.help.tool import tool as help_tool
@@ -109,6 +110,11 @@ from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
+from eve.meta.graph import Graph
+from eve.meta.hub import MetaHub
+from eve.meta.pages import MetaPages
+from eve.meta.threads import ThreadsAccounts
+from eve.meta.tools import PageTools
 from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
@@ -571,6 +577,11 @@ class AppState:
     approvals: ApprovalService
     #: The Chatbot page (v0.0.3 Đợt 3, 3A): customer bots on Telegram and Zalo cá nhân.
     chatbots: Chatbots
+    #: Google accounts connected through Google's MCP servers (v0.1.3).
+    google: GoogleWorkspace
+    #: Facebook Pages connected once for the Chatbots, the owner's channel and the chat (v0.1.3).
+    meta: MetaHub
+    threads: ThreadsAccounts
     #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
     teams: TeamService
     team_runner: TeamRunner
@@ -743,6 +754,13 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+        self.meta.pages.path_prefix = self.channels.path_prefix
+        self.meta.pages.taken = lambda page_id: any(
+            other.meta.in_use(page_id) for other in self._other_brains()
+        )
+        self.threads.taken = lambda account_id: any(
+            other.threads.find(account_id) is not None for other in self._other_brains()
+        )
 
     def _owner_user_id(self) -> int | None:
         with self.core.db.session() as session:
@@ -923,6 +941,15 @@ class AppState:
         except (NotFoundError, InvalidPathError):
             return None
 
+    def _other_brains(self) -> list[AppState]:
+        """Every other open Brain of this Eve."""
+        found: list[AppState] = []
+        for info in self.core.brains.infos():
+            if info.id != self.brain_id:
+                with contextlib.suppress(BrainNotFoundError):  # closed while we looked
+                    found.append(self.core.brains.get(info.id))
+        return found
+
     def _channel_peers(self) -> list[tuple[str, ChannelService]]:
         """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""
         peers: list[tuple[str, ChannelService]] = []
@@ -1000,6 +1027,22 @@ class AppState:
         # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
         tooling.servers.redirect_source = lambda: (
             f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
+        )
+        # Google Workspace through Google's own MCP servers (v0.1.3).
+        google = GoogleWorkspace(
+            secrets,
+            audit,
+            version=__version__,
+            public_url=core.remote.public_url,
+            call_timeout=max(5.0, settings.tool_timeout_seconds - 5),
+        )
+        tooling.hub.add_provider(google)
+        # Facebook Pages: one connection for the Chatbots, the channel and the tools (v0.1.3).
+        meta_pages = MetaPages(
+            secrets,
+            audit,
+            Graph(settings.messenger_graph_version),
+            public_url=lambda: channels.public_url(),
         )
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
@@ -1229,7 +1272,11 @@ class AppState:
             runtime=chatbot_runtime,
             telegram=TelegramChatbots(chatbot_store, chatbot_runtime, secrets),
             messenger=MessengerChatbots(
-                chatbot_store, chatbot_runtime, secrets, version=settings.messenger_graph_version
+                chatbot_store,
+                chatbot_runtime,
+                secrets,
+                version=settings.messenger_graph_version,
+                pages=meta_pages,
             ),
             zalo=(
                 ZaloChatbots(chatbot_store, chatbot_runtime, zalo)
@@ -1241,6 +1288,10 @@ class AppState:
             channels=channels,
             inbox=Inbox(chatbot_store),
         )
+        meta = MetaHub(meta_pages, channels, chatbots, secrets)
+        channels.oauth.page_link = meta
+        threads = ThreadsAccounts(secrets, audit, meta_pages, chatbots)
+        tooling.hub.add_provider(PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz))
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)
         # Bộ phán xử nhóm (3C): the daily review tells the owner; owner-only chat tools.
@@ -1298,6 +1349,9 @@ class AppState:
             audit_workspaces=audit_ws,
             approvals=approvals,
             chatbots=chatbots,
+            google=google,
+            meta=meta,
+            threads=threads,
             teams=teams,
             team_runner=TeamRunner(teams),
             team_docs=TeamDocs(db, FileArea(brain)),
@@ -1463,6 +1517,9 @@ class AppState:
         self._tasks.append(
             asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
         )
+        self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
+        self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
+        self._tasks.append(asyncio.create_task(self.threads.loop(), name=f"eve-threads-{name}"))
         if settings.learning_enabled:
             self._tasks.append(
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")

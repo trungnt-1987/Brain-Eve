@@ -77,6 +77,11 @@ nginx mới là cổng duy nhất của Eve. cloudflared nằm trên mạng riê
 Vì sao khuyến nghị A: nền tảng chỉ cần gọi `/webhooks/ch/...`; mọi thứ khác là của riêng anh
 (ISO 27001 A.8.20, A.8.22: chỉ mở đúng phần cần).
 
+Từ v0.1.3, Chatbot Messenger, Kết nối Meta và Threads dùng thêm địa chỉ khác. Nếu theo phương án A
+và có dùng các phần này, đổi Path thành `^/(webhooks/|privacy/meta$)`. Nút đăng nhập Google, Facebook
+và Threads cần trình duyệt mở được Eve qua chính tên miền công khai, nên phải dùng phương án B hoặc
+Truy cập từ xa trong ứng dụng.
+
 ## 2. Lưu token trên VM
 
 ```bash

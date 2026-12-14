@@ -303,6 +303,9 @@ async def channel_webhook(
     for message in messages:
         if state.channels.reserve(channel_id):
             background.add_task(state.channels.handle, channel_id, message)
+    if channel_id == "messenger":
+        # Customer Pages of the same Meta app arrive here too (v0.1.3).
+        await state.meta.deliver(body, headers, owner=False)
     return {"status": "ok"}
 
 

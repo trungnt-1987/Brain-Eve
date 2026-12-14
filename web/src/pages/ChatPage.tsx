@@ -2061,8 +2061,12 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
             )}
             {confirming && (
               <div className="cx-confirm" role="alertdialog" aria-labelledby="confirm-title">
-                <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
-                <p>{confirming.description}</p>
+                <h3 id="confirm-title">
+                  {confirming.service
+                    ? t('chat.confirm.serviceTitle', { service: confirming.service })
+                    : t('chat.confirm.title', { name: confirming.tool })}
+                </h3>
+                <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
                 <p className="muted">
                   {confirming.source} · {t(`tools.levels.${confirming.level}`)}
                 </p>

@@ -264,6 +264,13 @@ SHIPPED_QUESTIONS = [
     ("Tôi nên dùng Model nào?", "18-tu-van-chon-phuong-an"),
     ("Sao lưu Google Drive cần gì?", "16-sao-luu-khoi-phuc-dong-bo"),
     ("Messenger làm chatbot khách được chưa?", "14-chatbot-tra-loi-khach"),
+    ("Kết nối Google Workspace thế nào?", "23-ket-noi-google-workspace"),
+    ("Cách kết nối Gmail với Eve?", "23-ket-noi-google-workspace"),
+    ("Lỗi redirect_uri_mismatch là gì?", "23-ket-noi-google-workspace"),
+    ("Kết nối Fanpage Facebook thế nào?", "24-ket-noi-meta-facebook-instagram-threads"),
+    ("Chatbot có trả lời bình luận không?", "24-ket-noi-meta-facebook-instagram-threads"),
+    ("Kết nối Instagram thế nào?", "24-ket-noi-meta-facebook-instagram-threads"),
+    ("Kết nối Threads với Eve?", "24-ket-noi-meta-facebook-instagram-threads"),
 ]
 
 
@@ -271,7 +278,7 @@ def test_the_shipped_guide_is_complete() -> None:
     docs = HelpDocs()
     assert docs.available()
     names = [n for n, _ in docs.files()]
-    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(23)]
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(25)]
     assert docs.rules()
 
 
@@ -298,13 +305,13 @@ def test_an_everyday_request_brings_no_guide_block(everyday: str) -> None:
     assert before_turn(HelpDocs(), everyday) is None
 
 
-def test_exactly_the_23_guide_files_ship_with_the_package() -> None:
+def test_exactly_the_25_guide_files_ship_with_the_package() -> None:
     """The files are package data (the Docker image installs the package, not the source tree)."""
     import tomllib
 
     names = sorted(p.name for p in GUIDE_DIR.glob("*.md"))
-    assert len(names) == 23
-    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(23)]
+    assert len(names) == 25
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(25)]
     assert {p.name for p in GUIDE_DIR.iterdir()} <= {*names, ".gitkeep"}
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     config = tomllib.loads(pyproject.read_text(encoding="utf-8"))

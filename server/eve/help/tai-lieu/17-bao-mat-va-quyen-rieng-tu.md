@@ -1,6 +1,6 @@
 # 17. Bảo mật và quyền riêng tư
 
-Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm, và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.2. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
+Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm, và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.4. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
 
 ## Tài khoản và đăng nhập
 
@@ -24,7 +24,7 @@ Ghi chú, hội thoại, tệp và cấu hình nằm trên máy hoặc máy ch�
 
 ### Eve gửi dữ liệu ra ngoài khi nào?
 Từ khoá: dữ liệu gửi đi đâu, nhà cung cấp Model, Google, GitHub, kênh nhắn tin, telemetry, riêng tư, DeepSeek.
-Chỉ khi người dùng bật tính năng tương ứng: gửi nội dung câu hỏi và ngữ cảnh cho nhà cung cấp Model đã kết nối (Claude, ChatGPT, API...); sao lưu đã mã hoá lên Google Drive (quyền drive.file, Eve chỉ thấy tệp do chính Eve tạo); đồng bộ ghi chú lên repo GitHub riêng tư của bạn; tin nhắn đi qua Telegram, Zalo, Messenger, WhatsApp khi bạn bật kênh; tìm web qua DuckDuckGo khi dùng web_search; đường hầm Cloudflare khi bật Truy cập từ xa. Eve kiểm tra bản mới bằng cách hỏi GitHub. DeepSeek xử lý dữ liệu ở Trung Quốc; Ollama giữ dữ liệu trong mạng. Chính sách quyền riêng tư đầy đủ: PRIVACY.md trong kho GitHub (tiếng Việt và tiếng Anh).
+Chỉ khi người dùng bật tính năng tương ứng: gửi nội dung câu hỏi và ngữ cảnh cho nhà cung cấp Model đã kết nối (Claude, ChatGPT, API...); sao lưu đã mã hoá lên Google Drive (quyền drive.file, Eve chỉ thấy tệp do chính Eve tạo); đồng bộ ghi chú lên repo GitHub riêng tư của bạn; từ v0.1.3, các yêu cầu đọc, đăng, sửa gửi tới Google (khi kết nối Google Workspace) và Meta (khi kết nối Fanpage, Instagram, Threads), phần Eve đọc được từ đó có thể nằm trong ngữ cảnh gửi cho Model; tin nhắn đi qua Telegram, Zalo, Messenger, WhatsApp khi bạn bật kênh; tìm web qua DuckDuckGo khi dùng web_search; đường hầm Cloudflare khi bật Truy cập từ xa. Eve kiểm tra bản mới bằng cách hỏi GitHub. DeepSeek xử lý dữ liệu ở Trung Quốc; Ollama giữ dữ liệu trong mạng. Chính sách quyền riêng tư đầy đủ: PRIVACY.md trong kho GitHub (tiếng Việt và tiếng Anh).
 
 ### Chính sách quyền riêng tư với dữ liệu Google ra sao?
 Từ khoá: chính sách quyền riêng tư Google, Limited Use, thu hồi quyền Google, myaccount.google.com permissions, drive.file.

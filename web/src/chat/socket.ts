@@ -48,6 +48,8 @@ export type ServerEvent =
       source: string;
       arguments: string;
       max_minutes: number;
+      /** Set when the connected service itself asks (Google); `arguments` is then its preview. */
+      service?: string;
     }
   | {
       type: 'tool_result';

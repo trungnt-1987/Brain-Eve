@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.2. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.4. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 
@@ -8,11 +8,17 @@ NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong
 
 ### Những gì Eve chưa làm được hoặc chưa kiểm chứng thật?
 Từ khoá: giới hạn, chưa làm được, chưa kiểm thử, OneDrive, Synology, WhatsApp, Zalo OA, Zalo Bot, Messenger chatbot, đa người dùng.
-Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bản cài, không phải hệ thống nhiều người dùng. (2) Chatbot cho khách có Telegram, Zalo cá nhân và (từ v0.1.0) Messenger; Zalo OA, Zalo Bot, WhatsApp hiện chỉ là kênh để chủ nhắn với Eve. Chatbot Messenger chỉ trả lời tin nhắn riêng bằng chữ trong 24 giờ sau tin cuối của khách (quy định của Meta); chưa hỗ trợ bình luận dưới bài viết, Instagram, nút bấm hay mẫu tin, và bot không gửi tệp; khi ứng dụng Meta chưa được duyệt quyền pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời. (3) OneDrive đang ẩn và chưa thử nghiệm thật; Synology ghi là đang phát triển. (4) WhatsApp, Zalo Bot, Zalo OA, Messenger (kể cả chatbot Messenger cho khách) viết theo tài liệu nền tảng nhưng chưa được thử với tài khoản thật đầy đủ, nên có thể phát sinh lỗi. (5) Zalo cá nhân dùng API không chính thức, có rủi ro khoá tài khoản. (6) Đăng nhập ChatGPT và Claude bằng gói là cách phụ thuộc chính sách của nhà cung cấp, có thể thay đổi. (7) Chưa có ứng dụng điện thoại gốc; dùng web hoặc cài PWA. (8) Chưa có bản cài cho Windows hay macOS chạy trực tiếp: cần Ubuntu (có thể trong máy ảo).
+Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bản cài, không phải hệ thống nhiều người dùng. (2) Chatbot cho khách có Telegram, Zalo cá nhân và (từ v0.1.0) Messenger; Zalo OA, Zalo Bot, WhatsApp hiện chỉ là kênh để chủ nhắn với Eve. Chatbot Messenger chỉ trả lời tin nhắn riêng bằng chữ trong 24 giờ sau tin cuối của khách (quy định của Meta); bình luận dưới bài viết, Instagram và Threads có từ v0.1.3; chưa hỗ trợ nút bấm hay mẫu tin, và bot không gửi tệp; khi ứng dụng Meta chưa được duyệt quyền pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời. (3) OneDrive đang ẩn và chưa thử nghiệm thật; Synology ghi là đang phát triển. (4) WhatsApp, Zalo Bot, Zalo OA, Messenger (kể cả chatbot Messenger cho khách) viết theo tài liệu nền tảng nhưng chưa được thử với tài khoản thật đầy đủ, nên có thể phát sinh lỗi. (5) Zalo cá nhân dùng API không chính thức, có rủi ro khoá tài khoản. (6) Đăng nhập ChatGPT và Claude bằng gói là cách phụ thuộc chính sách của nhà cung cấp, có thể thay đổi. (7) Chưa có ứng dụng điện thoại gốc; dùng web hoặc cài PWA. (8) Chưa có bản cài cho Windows hay macOS chạy trực tiếp: cần Ubuntu (có thể trong máy ảo).
 
 ### Eve đang ở giai đoạn thử nghiệm nghĩa là gì?
 Từ khoá: thử nghiệm, beta, ổn định, dữ liệu quan trọng, báo lỗi, Issues.
 Eve ở các bản 0.x: giao diện, cách cài và một số dữ liệu vẫn có thể thay đổi giữa các bản. Nên dùng cho thử nghiệm và việc không quá nhạy cảm, luôn có sao lưu và Tệp khoá khôi phục. Gặp lỗi: mô tả bước làm, bản đang chạy, thông báo nguyên văn (không kèm mật khẩu, khoá, token, ảnh chụp có thông tin riêng) và mở Issue tại kho GitHub trungnt-1987/Brain-Eve; lỗ hổng bảo mật thì báo riêng qua mục Security > Report a vulnerability.
+
+## Bản v0.1.3 so với v0.1.2
+
+### Bản v0.1.3 có gì mới so với v0.1.2?
+Từ khoá: v0.1.3 có gì mới, khác v0.1.2, Google Workspace, Kết nối Meta, Fanpage, Instagram, Threads, bình luận.
+v0.1.3 thêm hai kết nối ở Kết nối MCP > Thư viện MCP. (1) Google Workspace: Gmail, Lịch, Drive, Docs, Sheets, Slides, Tasks, Chat, Danh bạ bằng máy chủ MCP chính thức của Google (tệp 23). (2) Kết nối Meta: nhiều Fanpage trong một lần đăng nhập, công cụ xem số liệu, đăng và hẹn giờ bài, Chatbot nhận bình luận Facebook, tin nhắn và bình luận Instagram, bình luận Threads (tệp 24). Trang đã nối từ bản trước tiếp tục chạy. Mọi phần mới là tuỳ chọn. Phần Threads và phần Instagram cần ứng dụng Meta đã Live chưa được thử với tài khoản thật.
 
 ## Bản v0.1.2 so với v0.1.1
 

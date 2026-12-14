@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Hình đại diện và mức suy luận của trợ lý nằm trong ghi chú của trợ lý. **Trò chuyện với Cộng sự đổi mặc định sang "Toàn quyền"** (xem mục Thay đổi): nếu muốn như cũ, chọn An toàn ngay trong khung chat.
+
 ### Tính năng mới (v0.1.4, Cộng sự)
 
 - **Cột phải của trợ lý chia ba tab: Lịch sử, Công việc, Cài đặt.** Lịch sử mở sẵn. Công việc có danh sách việc của trợ lý (từ Team, Mục tiêu và Quy trình; lọc theo Nguồn và Trạng thái) cùng các mục Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động. Cài đặt có hình đại diện, Tên, Vai trò, Tài liệu, System prompt, Skills, Model, Mức suy luận. Quy trình và Eve Core có hai tab Lịch sử và Cài đặt.
@@ -17,6 +23,34 @@
 ### Thay đổi
 
 - **Trò chuyện với Cộng sự mặc định quyền "Toàn quyền"** (trước là An toàn); nhãn bỏ chữ "(không hỏi)". Chat chính giữ mặc định An toàn. Rủi ro R180 cập nhật.
+
+## [0.1.3] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Kênh Messenger và Chatbot đang chạy được giữ nguyên. Nên đăng nhập Facebook lại một lần ở Kết nối MCP > Kết nối Meta để Eve tự quản lý webhook.
+- Các kết nối mới đều tuỳ chọn, tắt cho tới khi đăng nhập. Phần Threads và phần Instagram cần ứng dụng Meta đã Live **chưa được thử với tài khoản thật**.
+
+### Tính năng mới
+
+- **Google Workspace** (Kết nối MCP > Thư viện MCP): Gmail, Lịch, Drive, Docs, Sheets, Slides, Tasks, Chat và Danh bạ bằng một lần đăng nhập, qua máy chủ MCP chính thức của Google. Chọn được từng dịch vụ, nối được nhiều tài khoản.
+- **Kết nối Meta:** một lần đăng nhập Facebook cho nhiều Fanpage; mỗi Trang dùng cho Chatbot hoặc làm kênh của chủ; Eve tự đăng ký webhook, có nút Kiểm tra và Sửa webhook.
+- **13 công cụ Fanpage** trong trò chuyện: xem bài, bình luận, số liệu, bài hẹn giờ, bài Instagram; đăng bài chữ, ảnh, nhiều ảnh, video hoặc Reel; hẹn giờ, sửa, xoá, trả lời bình luận.
+- **Chatbot nhận bình luận Facebook, tin nhắn và bình luận Instagram, bình luận Threads.** Mặc định bình luận chỉ hiện trong Hộp thư; chủ bật thì bot mới trả lời công khai. Gửi thêm tin riêng cho người bình luận là tuỳ chọn, tắt sẵn.
+- **Tài liệu hướng dẫn cho Eve:** thêm tệp Kết nối Google Workspace và Kết nối Meta, sửa 8 tệp liên quan.
+
+### Thay đổi
+
+- **Hỏi chủ trước khi gửi, đăng, xoá qua Google và Fanpage khi cuộc trò chuyện đã đọc nội dung bên ngoài**, kể cả ở "Toàn quyền" và trong việc chạy nền. Câu hỏi riêng của Google luôn chuyển tới chủ.
+- **Chatbot trả lời khách không bao giờ dùng được công cụ Google và Fanpage của chủ**, ở mọi mức quyền.
+- Nhiều công cụ của dịch vụ đã nối thì Eve tìm khi cần thay vì gửi cả danh sách trong mỗi câu hỏi.
+- Mỗi Trang hoặc tài khoản Threads chỉ phục vụ một Bộ não. Bot trả lời tối đa 20 bình luận mỗi giờ cho một người và 300 cho một tài khoản.
+
+### Sửa lỗi
+
+- Bật cùng một kênh ở hai Bộ não cùng lúc không còn lọt qua bước kiểm tra trùng.
+- Mọi lần ghi wiki không qua duyệt đều có trong nhật ký; Eve nói rõ khi một trang wiki không được thay.
+- Địa chỉ webhook cũ của Chatbot Messenger chỉ nhận sự kiện của Trang thuộc đúng ứng dụng đã ký.
 
 ## [0.1.2] - 2026-12-14
 

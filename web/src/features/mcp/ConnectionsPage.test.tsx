@@ -65,6 +65,13 @@ beforeEach(async () => {
   api = routedFetch({
     'GET /api/mcp/servers': () => jsonResponse(200, [SERVER]),
     'GET /api/github': () => jsonResponse(200, { connected: false, state: 'none', login: null, kind: null, backup_uses_it: false }),
+    'GET /api/meta': () => jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+    'GET /api/meta/threads': () => jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+    'GET /api/meta/threads/signin': () =>
+      jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+    'GET /api/meta/signin': () => jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+    'GET /api/google': () => jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+    'GET /api/google/signin': () => jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
     'GET /api/mcp/catalog': () => jsonResponse(200, [LEARN, GITHUB]),
     'GET /api/mcp/servers/n8n/config': () =>
       jsonResponse(200, { url: SERVER.url, headers: { Authorization: '' }, oauth: false }),

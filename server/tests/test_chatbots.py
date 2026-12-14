@@ -15,11 +15,17 @@ from fastapi.testclient import TestClient
 
 from eve.chatbots.models import ChatbotCustomer, ChatbotMessage
 from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
-from eve.chatbots.store import AccountView, RiskNotConfirmedError, in_hours, parse_hours
+from eve.chatbots.store import (
+    AccountView,
+    RiskNotConfirmedError,
+    clean_ids,
+    in_hours,
+    parse_hours,
+)
 from eve.chatbots.telegram import parse_update
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core.db import utcnow
-from eve.mcp.types import Level, Tool, ToolContext
+from eve.mcp.types import Level, Mode, Tool, ToolContext
 from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import login
@@ -345,6 +351,69 @@ def test_policy(brain: AppState) -> None:
     assert policy("auto", mcp, {}, "chatbot/nhi") == "deny"
     assert policy("full", _tool("eve_wiki", Level.READONLY), {}, "chatbot/nhi") == "deny"
     assert policy("read_docs", note, {}, "chatbot/nhi") == "deny"
+    # The owner's mail and Pages: not even through Phê duyệt (security review v0.1.3, H3).
+    for source in ("google:gmail", "facebook"):
+        tool = _tool("svc__read", Level.READONLY, source=source)
+        assert policy("full", tool, {}, "chatbot/nhi") == "deny"
+
+
+def test_a_customer_bot_never_sees_the_owners_accounts(brain: AppState) -> None:
+    hub = brain.tooling.hub
+    for i in range(30):  # enough for the search tool to appear in the owner's chat
+        hub.register(_tool(f"google__mail_{i}", Level.READONLY, source="google:gmail", lazy=True))
+    hub.register(_tool("fb__posts", Level.READONLY, source="facebook"))
+    assert "eve_tools_find" in {s.name for s in hub.specs(Mode.FULL)}
+    call = ToolCall(id="c1", name="eve_tool_run", arguments={"name": "google__mail_1"})
+    provider = Script(["", "ok"], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, level="full", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "đọc thư của chủ"))
+    names = {t.name for t in provider.requests[0].tools}
+    assert "brain_read" in names
+    assert not [n for n in names if n.startswith(("google__", "fb__", "eve_tool"))]
+    assert brain.approvals.pending_count() == 0
+
+
+def test_people_of_every_channel_can_be_allowed_or_blocked() -> None:
+    good = ["-100123", "555", "ig:17", "igc:18_1", "cmt:9001_1", "th:khach.1"]
+    assert clean_ids([*good, "../x", "ig:a/b", "th:a b", "zz:1"]) == good
+
+
+def test_a_person_blocked_in_the_inbox_is_not_answered_in_public(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["ok"] * 3))
+    bot_id, account_id, sender = make_bot(brain, audience="all", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "chào"))
+    chat = brain.chatbots.store.chat(bot_id, account_id, "555")
+    assert chat is not None
+    asyncio.run(brain.chatbots.block(chat.id, True, actor="trung"))
+    receive(brain, incoming(bot_id, account_id, "chào", chat_id="cmt:1", chat_type="comment",
+                            msg_id="11"))  # fmt: skip
+    assert len(sender.sent) == 1
+
+
+def test_one_writer_cannot_keep_a_bot_answering_in_public(brain: AppState) -> None:
+    """Every nested reply is a chat of its own: the writer is counted too (M1)."""
+    from eve.chatbots import runtime as rt
+
+    total = rt.COMMENTS_PER_WRITER + 3
+    brain.chat.registry.override("fake", lambda: Script(["ok"] * total))
+    bot_id, account_id, sender = make_bot(brain, audience="all", risk_ack=True)
+    for i in range(total):
+        receive(brain, incoming(bot_id, account_id, f"chào {i}", chat_id=f"cmt:{i + 1}",
+                                chat_type="comment", msg_id=f"m{i}"))  # fmt: skip
+    assert len(sender.sent) == rt.COMMENTS_PER_WRITER
+
+
+def test_erasing_a_person_takes_their_own_comment_threads(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["Chào Lan"] * 3))
+    bot_id, account_id, _ = make_bot(brain, audience="all", risk_ack=True)
+    for chat, who, mid in (("cmt:1", "555", "a"), ("cmt:2", "555", "b"), ("cmt:2", "777", "c")):
+        receive(brain, incoming(bot_id, account_id, "Giá sao?", chat_id=chat, sender_id=who,
+                                chat_type="comment", msg_id=mid))  # fmt: skip
+    store = brain.chatbots.store
+    brain.chatbots.erase_customer(bot_id, account_id, "555", actor="trung")
+    assert store.chat(bot_id, account_id, "cmt:1") is None
+    assert store.chat(bot_id, account_id, "cmt:2") is not None  # somebody else wrote there
 
 
 def test_a_decoy_argument_never_skips_the_queue(brain: AppState) -> None:

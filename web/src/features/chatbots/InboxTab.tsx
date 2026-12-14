@@ -106,6 +106,7 @@ function ConversationRow({
           <span className={`ib-dot ib-who-${c.who}`} />
           {t(`chatbots.inbox.who.${c.who}`)}
           {c.chat_type === "group" ? ` · ${t("chatbots.inbox.group")}` : ""}
+          {c.chat_type === "comment" ? ` · ${t("chatbots.inbox.comment")}` : ""}
           {" · "}
           {c.account_label}
           {c.last_at ? ` · ${formatDateTime(c.last_at)}` : ""}
