@@ -183,6 +183,8 @@ function InfoPanel({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  // Two tabs: "Thông tin" (contact, profile, tags) and "Ghi chú" (note, pins, rules, Bàn với Cộng sự).
+  const [tab, setTab] = useState<"info" | "notes">("info");
   const isPrivate = detail.chat_type === "private";
 
   const loadNotes = useCallback(() => {
@@ -210,258 +212,288 @@ function InfoPanel({
   const rules = detail.profile.rules ?? [];
   return (
     <aside className="ib-info" aria-label={t("chatbots.inbox.info.title")}>
-      <h3>{t("chatbots.inbox.info.title")}</h3>
-      {isPrivate && (
-        <form
-          className="ib-contact"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act(
-              () => saveContact(detail.id, { phone, email }),
-              t("chatbots.inbox.info.saved"),
-            );
-          }}
-        >
-          <label>
-            {t("chatbots.inbox.info.phone")}
-            <input
-              value={phone}
-              maxLength={40}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </label>
-          <label>
-            {t("chatbots.inbox.info.email")}
-            <input
-              value={email}
-              maxLength={200}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="secondary" disabled={busy}>
-            {t("chatbots.inbox.info.save")}
-          </button>
-        </form>
-      )}
-      {(detail.profile.name ||
-        detail.profile.xung_ho ||
-        detail.profile.notes) && (
-        <dl className="ib-profile">
-          {detail.profile.name && (
-            <>
-              <dt>{t("chatbots.inbox.info.name")}</dt>
-              <dd>{detail.profile.name}</dd>
-            </>
-          )}
-          {detail.profile.xung_ho && (
-            <>
-              <dt>{t("chatbots.inbox.info.xungHo")}</dt>
-              <dd>{detail.profile.xung_ho}</dd>
-            </>
-          )}
-          {detail.profile.notes && (
-            <>
-              <dt>{t("chatbots.inbox.info.profile")}</dt>
-              <dd>{detail.profile.notes}</dd>
-            </>
-          )}
-        </dl>
-      )}
-      <fieldset>
-        <legend>{t("chatbots.inbox.info.tags")}</legend>
-        {tags.map((tag) => (
-          <label key={tag.id} className="cb-check">
-            <input
-              type="checkbox"
-              checked={on.has(tag.id)}
-              disabled={busy}
-              onChange={(e) =>
-                void act(() => setChatTag(detail.id, tag.id, e.target.checked))
-              }
-            />
-            <span className={`ib-tag ib-c-${tag.color}`}>{tag.name}</span>
-          </label>
-        ))}
-        <form
-          className="ib-inline"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = newTag.trim();
-            if (!name) return;
-            const color = TAG_COLORS[tags.length % TAG_COLORS.length] ?? "";
-            void act(async () => {
-              const tag = await createTag(name, color);
-              await setChatTag(detail.id, tag.id, true);
-              setNewTag("");
-              onTagsChanged();
-            });
-          }}
-        >
-          <input
-            value={newTag}
-            maxLength={40}
-            placeholder={t("chatbots.inbox.info.newTag")}
-            aria-label={t("chatbots.inbox.info.newTag")}
-            onChange={(e) => setNewTag(e.target.value)}
-          />
-          <button type="submit" className="secondary" disabled={busy}>
-            {t("chatbots.inbox.info.addTag")}
-          </button>
-        </form>
-      </fieldset>
-      <label>
-        {t("chatbots.inbox.info.note")}
-        <textarea
-          value={note}
-          rows={3}
-          maxLength={4000}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => {
-            if (note !== detail.note) void act(() => saveNote(detail.id, note));
-          }}
-        />
-      </label>
-      {detail.pins.length > 0 && (
-        <section>
-          <h4>{t("chatbots.inbox.info.pins")}</h4>
-          <ul className="ib-pins">
-            {detail.pins.map((p) => (
-              <li key={p.id}>{p.text}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {isPrivate && rules.length > 0 && (
-        <section>
-          <h4>{t("chatbots.inbox.info.rules")}</h4>
-          <ul className="ib-rules">
-            {rules.map((r, i) => (
-              <li key={`${i}-${r}`}>
-                {r}{" "}
-                <button
-                  type="button"
-                  className="link"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(() =>
-                      saveRules(
-                        detail.id,
-                        rules.filter((_, j) => j !== i),
-                      ),
-                    )
-                  }
-                >
-                  {t("chatbots.inbox.info.removeRule")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {detail.bot_id && (
-        <section className="ib-agent">
-          <h4>{t("chatbots.inbox.agent.title")}</h4>
-          <p className="cb-muted">{t("chatbots.inbox.agent.intro")}</p>
-          <ul className="ib-agent-notes">
-            {notes.map((n) => (
-              <li key={n.id} className={`ib-note-${n.role}`}>
-                {n.text}
-              </li>
-            ))}
-          </ul>
-          {answer?.message && (
-            <p>
-              {t("chatbots.inbox.agent.suggested", { text: answer.message })}{" "}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => onUseMessage(answer.message)}
-              >
-                {t("chatbots.inbox.agent.useMessage")}
-              </button>
-            </p>
-          )}
-          {answer?.lesson && (
-            <p>
-              {t("chatbots.inbox.agent.lesson", { text: answer.lesson })}{" "}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() =>
-                  void act(
-                    () => saveLesson(detail.id, answer.lesson, "customers"),
-                    t("chatbots.inbox.agent.lessonSaved"),
-                  )
-                }
-              >
-                {t("chatbots.inbox.agent.lessonAll")}
-              </button>{" "}
-              {isPrivate && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(
-                      () => saveLesson(detail.id, answer.lesson, "customer"),
-                      t("chatbots.inbox.agent.lessonSaved"),
-                    )
-                  }
-                >
-                  {t("chatbots.inbox.agent.lessonOne")}
-                </button>
-              )}
-            </p>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const text = ask.trim();
-              if (!text) return;
-              void act(async () => {
-                const out = await askAgent(detail.id, text);
-                setAnswer({ message: out.message, lesson: out.lesson });
-                setAsk("");
-                loadNotes();
-              });
-            }}
+      <div
+        className="ib-info-tabs"
+        role="tablist"
+        aria-label={t("chatbots.inbox.info.title")}
+      >
+        {(["info", "notes"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
           >
-            <textarea
-              value={ask}
-              rows={2}
-              maxLength={2000}
-              placeholder={t("chatbots.inbox.agent.placeholder")}
-              aria-label={t("chatbots.inbox.agent.ask")}
-              onChange={(e) => setAsk(e.target.value)}
-            />
-            <div className="cb-actions">
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !ask.trim()}
-              >
-                {t("chatbots.inbox.agent.ask")}
+            {t(`chatbots.inbox.info.tab.${id}`)}
+          </button>
+        ))}
+      </div>
+      {tab === "info" && (
+        <>
+          {isPrivate && (
+            <form
+              className="ib-contact"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void act(
+                  () => saveContact(detail.id, { phone, email }),
+                  t("chatbots.inbox.info.saved"),
+                );
+              }}
+            >
+              <label>
+                {t("chatbots.inbox.info.phone")}
+                <input
+                  value={phone}
+                  maxLength={40}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </label>
+              <label>
+                {t("chatbots.inbox.info.email")}
+                <input
+                  value={email}
+                  maxLength={200}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="secondary" disabled={busy}>
+                {t("chatbots.inbox.info.save")}
               </button>
-              {notes.length > 0 && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      await clearAgent(detail.id);
-                      setAnswer(null);
-                      loadNotes();
-                    })
-                  }
-                >
-                  {t("chatbots.inbox.agent.clear")}
-                </button>
+            </form>
+          )}
+          {(detail.profile.name ||
+            detail.profile.xung_ho ||
+            detail.profile.notes) && (
+            <dl className="ib-profile">
+              {detail.profile.name && (
+                <>
+                  <dt>{t("chatbots.inbox.info.name")}</dt>
+                  <dd>{detail.profile.name}</dd>
+                </>
               )}
-            </div>
-          </form>
-        </section>
+              {detail.profile.xung_ho && (
+                <>
+                  <dt>{t("chatbots.inbox.info.xungHo")}</dt>
+                  <dd>{detail.profile.xung_ho}</dd>
+                </>
+              )}
+              {detail.profile.notes && (
+                <>
+                  <dt>{t("chatbots.inbox.info.profile")}</dt>
+                  <dd>{detail.profile.notes}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          <fieldset>
+            <legend>{t("chatbots.inbox.info.tags")}</legend>
+            {tags.map((tag) => (
+              <label key={tag.id} className="cb-check">
+                <input
+                  type="checkbox"
+                  checked={on.has(tag.id)}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void act(() =>
+                      setChatTag(detail.id, tag.id, e.target.checked),
+                    )
+                  }
+                />
+                <span className={`ib-tag ib-c-${tag.color}`}>{tag.name}</span>
+              </label>
+            ))}
+            <form
+              className="ib-inline"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = newTag.trim();
+                if (!name) return;
+                const color = TAG_COLORS[tags.length % TAG_COLORS.length] ?? "";
+                void act(async () => {
+                  const tag = await createTag(name, color);
+                  await setChatTag(detail.id, tag.id, true);
+                  setNewTag("");
+                  onTagsChanged();
+                });
+              }}
+            >
+              <input
+                value={newTag}
+                maxLength={40}
+                placeholder={t("chatbots.inbox.info.newTag")}
+                aria-label={t("chatbots.inbox.info.newTag")}
+                onChange={(e) => setNewTag(e.target.value)}
+              />
+              <button type="submit" className="secondary" disabled={busy}>
+                {t("chatbots.inbox.info.addTag")}
+              </button>
+            </form>
+          </fieldset>
+        </>
+      )}
+      {tab === "notes" && (
+        <>
+          <label>
+            {t("chatbots.inbox.info.note")}
+            <textarea
+              value={note}
+              rows={3}
+              maxLength={4000}
+              onChange={(e) => setNote(e.target.value)}
+              onBlur={() => {
+                if (note !== detail.note)
+                  void act(() => saveNote(detail.id, note));
+              }}
+            />
+          </label>
+          {detail.pins.length > 0 && (
+            <section>
+              <h4>{t("chatbots.inbox.info.pins")}</h4>
+              <ul className="ib-pins">
+                {detail.pins.map((p) => (
+                  <li key={p.id}>{p.text}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {isPrivate && rules.length > 0 && (
+            <section>
+              <h4>{t("chatbots.inbox.info.rules")}</h4>
+              <ul className="ib-rules">
+                {rules.map((r, i) => (
+                  <li key={`${i}-${r}`}>
+                    {r}{" "}
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          saveRules(
+                            detail.id,
+                            rules.filter((_, j) => j !== i),
+                          ),
+                        )
+                      }
+                    >
+                      {t("chatbots.inbox.info.removeRule")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {detail.bot_id && (
+            <section className="ib-agent">
+              <h4>{t("chatbots.inbox.agent.title")}</h4>
+              <p className="cb-muted">{t("chatbots.inbox.agent.intro")}</p>
+              <ul className="ib-agent-notes">
+                {notes.map((n) => (
+                  <li key={n.id} className={`ib-note-${n.role}`}>
+                    {n.text}
+                  </li>
+                ))}
+              </ul>
+              {answer?.message && (
+                <p>
+                  {t("chatbots.inbox.agent.suggested", {
+                    text: answer.message,
+                  })}{" "}
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => onUseMessage(answer.message)}
+                  >
+                    {t("chatbots.inbox.agent.useMessage")}
+                  </button>
+                </p>
+              )}
+              {answer?.lesson && (
+                <p>
+                  {t("chatbots.inbox.agent.lesson", { text: answer.lesson })}{" "}
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(
+                        () => saveLesson(detail.id, answer.lesson, "customers"),
+                        t("chatbots.inbox.agent.lessonSaved"),
+                      )
+                    }
+                  >
+                    {t("chatbots.inbox.agent.lessonAll")}
+                  </button>{" "}
+                  {isPrivate && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(
+                          () =>
+                            saveLesson(detail.id, answer.lesson, "customer"),
+                          t("chatbots.inbox.agent.lessonSaved"),
+                        )
+                      }
+                    >
+                      {t("chatbots.inbox.agent.lessonOne")}
+                    </button>
+                  )}
+                </p>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const text = ask.trim();
+                  if (!text) return;
+                  void act(async () => {
+                    const out = await askAgent(detail.id, text);
+                    setAnswer({ message: out.message, lesson: out.lesson });
+                    setAsk("");
+                    loadNotes();
+                  });
+                }}
+              >
+                <textarea
+                  value={ask}
+                  rows={2}
+                  maxLength={2000}
+                  placeholder={t("chatbots.inbox.agent.placeholder")}
+                  aria-label={t("chatbots.inbox.agent.ask")}
+                  onChange={(e) => setAsk(e.target.value)}
+                />
+                <div className="cb-actions">
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={busy || !ask.trim()}
+                  >
+                    {t("chatbots.inbox.agent.ask")}
+                  </button>
+                  {notes.length > 0 && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          await clearAgent(detail.id);
+                          setAnswer(null);
+                          loadNotes();
+                        })
+                      }
+                    >
+                      {t("chatbots.inbox.agent.clear")}
+                    </button>
+                  )}
+                </div>
+              </form>
+            </section>
+          )}
+        </>
       )}
       {msg && <p className="cb-muted">{msg}</p>}
     </aside>

@@ -107,6 +107,7 @@ const vi = {
       info: {
         title: "Thông tin",
         toggle: "Ẩn hoặc hiện bảng Thông tin",
+        tab: { info: "Thông tin", notes: "Ghi chú" },
         phone: "Số điện thoại",
         email: "Email",
         save: "Lưu",
@@ -479,6 +480,7 @@ const en = {
       info: {
         title: "Info",
         toggle: "Show or hide the Info panel",
+        tab: { info: "Info", notes: "Notes" },
         phone: "Phone",
         email: "Email",
         save: "Save",
