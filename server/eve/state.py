@@ -76,6 +76,10 @@ from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
 from eve.github.tool import tool as repo_tool
 from eve.gworkspace.service import GoogleWorkspace
+from eve.meta.graph import Graph
+from eve.meta.hub import MetaHub
+from eve.meta.pages import MetaPages
+from eve.meta.tools import PageTools
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
 from eve.help.tool import tool as help_tool
@@ -574,6 +578,8 @@ class AppState:
     chatbots: Chatbots
     #: Google accounts connected through Google's MCP servers (v0.1.3).
     google: GoogleWorkspace
+    #: Facebook Pages connected once for the Chatbots, the owner's channel and the chat (v0.1.3).
+    meta: MetaHub
     #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
     teams: TeamService
     team_runner: TeamRunner
@@ -746,6 +752,7 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+        self.meta.pages.path_prefix = self.channels.path_prefix
 
     def _owner_user_id(self) -> int | None:
         with self.core.db.session() as session:
@@ -1013,6 +1020,13 @@ class AppState:
             call_timeout=max(5.0, settings.tool_timeout_seconds - 5),
         )
         tooling.hub.add_provider(google)
+        # Facebook Pages: one connection for the Chatbots, the channel and the tools (v0.1.3).
+        meta_pages = MetaPages(
+            secrets,
+            audit,
+            Graph(settings.messenger_graph_version),
+            public_url=lambda: channels.public_url(),
+        )
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
         # Skills (v0.0.3 A8): one folder per skill, counters in a sidecar next to the database.
@@ -1241,7 +1255,11 @@ class AppState:
             runtime=chatbot_runtime,
             telegram=TelegramChatbots(chatbot_store, chatbot_runtime, secrets),
             messenger=MessengerChatbots(
-                chatbot_store, chatbot_runtime, secrets, version=settings.messenger_graph_version
+                chatbot_store,
+                chatbot_runtime,
+                secrets,
+                version=settings.messenger_graph_version,
+                pages=meta_pages,
             ),
             zalo=(
                 ZaloChatbots(chatbot_store, chatbot_runtime, zalo)
@@ -1253,6 +1271,9 @@ class AppState:
             channels=channels,
             inbox=Inbox(chatbot_store),
         )
+        meta = MetaHub(meta_pages, channels, chatbots, secrets)
+        channels.oauth.page_link = meta
+        tooling.hub.add_provider(PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz))
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)
         # Bộ phán xử nhóm (3C): the daily review tells the owner; owner-only chat tools.
@@ -1311,6 +1332,7 @@ class AppState:
             approvals=approvals,
             chatbots=chatbots,
             google=google,
+            meta=meta,
             teams=teams,
             team_runner=TeamRunner(teams),
             team_docs=TeamDocs(db, FileArea(brain)),
@@ -1477,6 +1499,7 @@ class AppState:
             asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
         )
         self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
+        self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
         if settings.learning_enabled:
             self._tasks.append(
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")

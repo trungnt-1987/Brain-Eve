@@ -27,6 +27,7 @@ Safety:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -34,7 +35,7 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlencode
 
 import httpx
@@ -42,7 +43,7 @@ import httpx
 from eve.channels.base import ChannelError
 from eve.channels.messenger import GRAPH
 from eve.channels.zalo_oa import TOKEN_URL as ZALO_TOKEN_URL
-from eve.core.errors import NotFoundError
+from eve.core.errors import EveError, NotFoundError
 
 if TYPE_CHECKING:
     from eve.channels.service import ChannelService, ChannelView
@@ -124,6 +125,17 @@ def _platform_message(payload: Any) -> str:
     return ""
 
 
+class PageLink(Protocol):
+    """Who registers a Page at Meta (:class:`eve.meta.hub.MetaHub`): the Pages of an app share
+    one webhook, so the channel must not point it at itself."""
+
+    def check_free(self, page_id: str) -> None: ...
+
+    async def link_channel(
+        self, page_id: str, name: str, token: str, app_id: str, app_secret: str
+    ) -> None: ...
+
+
 class ChannelOAuth:
     """Sign-ins of one Brain's channels."""
 
@@ -133,6 +145,8 @@ class ChannelOAuth:
         self._service = service
         self._transport = transport
         self._grants: dict[str, Grant] = {}
+        #: Set by :class:`eve.state.AppState` (v0.1.3).
+        self.page_link: PageLink | None = None
 
     # -- helpers -----------------------------------------------------------------------------
 
@@ -437,6 +451,8 @@ class ChannelOAuth:
         page = next((p for p in grant.pages if p["id"] == (page_id or "")), None)
         if page is None:
             raise OAuthError("pick one of the Pages listed")
+        if self.page_link is not None:
+            await asyncio.to_thread(self.page_link.check_free, page["id"])
         page_token = grant.tokens[page["id"]]
         adapter = self._service.adapter("messenger")
         self._service.check_secret(adapter.secret_name("app_secret"), grant.app_secret)
@@ -456,8 +472,13 @@ class ChannelOAuth:
         # On first: Meta checks the webhook (GET handshake) while the subscription is made.
         view = self._service.set_enabled("messenger", True, actor=actor)
         try:
-            await self._subscribe(grant, page["id"], page_token, verify_token, view)
-        except OAuthError:
+            if self.page_link is not None:
+                await self.page_link.link_channel(
+                    page["id"], page["name"], page_token, grant.app_id, grant.app_secret
+                )
+            else:
+                await self._subscribe(grant, page["id"], page_token, verify_token, view)
+        except EveError:
             if not was_on:
                 self._service.set_enabled("messenger", False, actor=actor)
             raise

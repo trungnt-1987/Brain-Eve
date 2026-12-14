@@ -855,6 +855,36 @@ class ChannelService:
             messages = []
         return self._accept(channel_id, messages)
 
+    def receive_shared(
+        self, channel_id: str, body: bytes, headers: Mapping[str, str]
+    ) -> list[Inbound]:
+        """New messages of a body that came to an address shared with the Chatbots (v0.1.3).
+
+        The caller checked that address; here the channel must be on, know its own Page (others
+        share the body) and have signed the body with its own app secret."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available or adapter.missing_secrets() or not adapter.secret("page_id"):
+            return []
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            if row is None or not row.enabled:
+                return []
+        try:
+            if not adapter.verify(body, headers, time.time()):
+                return []
+            messages = adapter.parse(body)
+        except Exception:  # malformed input is dropped, never an error page
+            return []
+        return self._accept(channel_id, messages) if messages else []
+
+    def spawn(self, channel_id: str, messages: list[Inbound]) -> None:
+        """Answer messages in the background (from inside the event loop)."""
+        for message in messages:
+            if self.reserve(channel_id):
+                task = asyncio.create_task(self.handle(channel_id, message))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+
     def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
         """Drop repeats (by message id) and count what is new."""
         fresh = [
@@ -957,11 +987,7 @@ class ChannelService:
             return POLL_MIN_SECONDS
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
-            for message in await asyncio.to_thread(self._accept, channel_id, messages):
-                if self.reserve(channel_id):
-                    task = asyncio.create_task(self.handle(channel_id, message))
-                    self._tasks.add(task)
-                    task.add_done_callback(self._tasks.discard)
+            self.spawn(channel_id, await asyncio.to_thread(self._accept, channel_id, messages))
         return 0.0
 
     def cancel_pending(self) -> None:

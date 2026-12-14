@@ -80,9 +80,12 @@ class MessengerAdapter(ChannelAdapter):
         if not isinstance(data, dict) or data.get("object") != "page":
             return []
         found: list[Inbound] = []
+        mine = self.secret("page_id")
         for entry in data.get("entry") or []:
             if not isinstance(entry, dict):
                 continue
+            if mine and str(entry.get("id", "")) != mine:
+                continue  # a customer Page of the same app (v0.1.3: one webhook for all)
             for event in entry.get("messaging") or []:
                 message = event.get("message") if isinstance(event, dict) else None
                 if not isinstance(message, dict) or message.get("is_echo"):

@@ -43,6 +43,7 @@ from eve.gworkspace.routes import router as google_router
 from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
+from eve.meta.routes import router as meta_router
 from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.media.routes import router as images_router
@@ -172,6 +173,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(usage_router)
     app.include_router(github_router)
     app.include_router(google_router)
+    app.include_router(meta_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

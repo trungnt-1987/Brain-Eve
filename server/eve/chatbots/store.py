@@ -925,7 +925,7 @@ class ChatbotStore:
                     bot_id=bot_id,
                     account_id=account_id,
                     chat_id=chat_id[:128],
-                    chat_type="group" if chat_type == "group" else "private",
+                    chat_type=chat_type if chat_type in ("group", "comment") else "private",
                 )
                 session.add(row)
             if title:

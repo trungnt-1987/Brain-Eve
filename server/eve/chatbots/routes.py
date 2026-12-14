@@ -510,7 +510,7 @@ async def messenger_webhook_info(state: StateDep, info: SessionDep) -> dict[str,
     return {
         "url": f"{base}{path}" if base else None,
         "verify_token": messenger.verify_token(),
-        "events": ["messages", "messaging_postbacks", "message_echoes"],
+        "events": ["messages", "messaging_postbacks", "message_echoes", "feed"],
     }
 
 
@@ -581,6 +581,8 @@ async def messenger_webhook(token: str, request: Request, state: StateDep) -> di
     if state.paused:
         raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
     await messenger.handle(body)
+    # The owner's channel may be on another Page of the same app (v0.1.3).
+    await state.meta.deliver(body, headers, bots=False)
     return {"status": "ok"}
 
 

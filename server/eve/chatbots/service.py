@@ -202,6 +202,13 @@ class Chatbots:
                 with contextlib.suppress(EveError):
                     await asyncio.to_thread(self.secrets.delete, name, actor=actor)
             raise
+        if self.messenger.pages is not None:
+            await asyncio.to_thread(
+                functools.partial(
+                    self.messenger.pages.adopt, me["id"], me["name"], page_token, app_secret,
+                    renew=True, actor=actor,
+                )
+            )  # fmt: skip
         # Listening to the Page is a separate step in Meta; a refusal is shown on the account.
         error = ""
         try:
@@ -286,7 +293,7 @@ class Chatbots:
         if view.channel == "messenger":
             with contextlib.suppress(EveError):
                 # Meta stops posting this Page's messages here; the secrets are forgotten.
-                await self.messenger.api(account_id).unsubscribe(view.external_id)
+                await self.messenger.api(view).unsubscribe(view.external_id)
             for name in (token_secret(account_id), app_secret_name(account_id)):
                 with contextlib.suppress(EveError):
                     await asyncio.to_thread(self.secrets.delete, name, actor=actor)
