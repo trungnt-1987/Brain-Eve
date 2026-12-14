@@ -1259,3 +1259,8 @@ button.danger {
 .ib-thread {
   gap: 0;
 }
+
+/* Slimmer tab row under the one-line title. */
+.cb-tabs button {
+  padding: 6px 14px;
+}
