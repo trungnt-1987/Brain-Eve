@@ -554,7 +554,7 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("lets the owner edit how the bot addresses the customer and the profile, but not the name", async () => {
+  it("edits how the bot addresses the customer behind a pencil, never the name", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("eve.chatbots.info", "1");
     page();
@@ -564,15 +564,23 @@ describe("ChatbotsPage", () => {
       name: "Thông tin",
     });
     await user.click(within(panel).getByRole("tab", { name: "Thông tin" }));
-    // The name comes from Zalo: shown as text, never a field.
+    // The facts are plain text now: no field in the panel itself.
+    expect(within(panel).queryByRole("textbox")).toBeNull();
     expect(within(panel).getByText("Tên")).toBeInTheDocument();
-    expect(within(panel).queryByRole("textbox", { name: "Tên" })).toBeNull();
-    await user.type(within(panel).getByLabelText("Xưng hô"), "chị");
+    await user.click(
+      within(panel).getByRole("button", { name: "Sửa thông tin khách" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Sửa thông tin khách",
+    });
+    // The name comes from Zalo: shown as text, never a field.
+    expect(within(dialog).queryByRole("textbox", { name: "Tên" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Xưng hô"), "chị");
     await user.type(
-      within(panel).getByLabelText("Hồ sơ"),
+      within(dialog).getByLabelText("Hồ sơ"),
       "Khách quen, hay hỏi giá sỉ.",
     );
-    await user.click(within(panel).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
     await waitFor(() =>
       expect(posted.find((p) => p.path === "contact")?.body).toEqual({
         phone: "",
@@ -581,6 +589,7 @@ describe("ChatbotsPage", () => {
         notes: "Khách quen, hay hỏi giá sỉ.",
       }),
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     window.localStorage.removeItem("eve.chatbots.info");
   });
 

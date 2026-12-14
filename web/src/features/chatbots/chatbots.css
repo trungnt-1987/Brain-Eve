@@ -517,19 +517,6 @@ button.danger {
   flex: 1 1 120px;
   min-width: 0;
 }
-.ib-profile {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  margin: 0;
-}
-.ib-profile dt {
-  color: var(--muted);
-}
-.ib-profile dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .ib-pins,
 .ib-rules,
 .ib-agent-notes {
@@ -1365,4 +1352,77 @@ button.ib-info-toggle:focus-visible {
 .ib-contact textarea {
   resize: vertical;
   min-height: 4.5rem;
+}
+
+/* Thông tin: the facts are plain text. Hovering the block (or focusing the pencil) shows a round
+   pencil at its corner, like Zalo; it opens the dialog that edits them. */
+.ib-facts {
+  display: grid;
+  gap: 4px;
+}
+.ib-editable {
+  position: relative;
+  padding-right: 36px;
+}
+.ib-facts-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.ib-fact {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+.ib-fact dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ib-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ib-fact-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.ib-fact-empty {
+  color: var(--muted);
+}
+button.ib-edit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.ib-editable:hover button.ib-edit,
+.ib-editable:focus-within button.ib-edit,
+button.ib-edit:focus-visible {
+  opacity: 1;
+}
+button.ib-edit:hover {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+@media (hover: none) {
+  button.ib-edit {
+    opacity: 1;
+  }
+}
+.ib-contact-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { PanelRight } from "lucide-react";
+import { PanelRight, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
@@ -54,6 +54,7 @@ import {
   type Who,
 } from "./api";
 import { Avatar } from "./Avatar";
+import { ProfileEditor } from "./ProfileEditor";
 import {
   MoreMenu,
   TagFilter,
@@ -177,10 +178,7 @@ function InfoPanel({
   onUseMessage: (text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [phone, setPhone] = useState(detail.profile.phone ?? "");
-  const [email, setEmail] = useState(detail.profile.email ?? "");
-  const [xungHo, setXungHo] = useState(detail.profile.xung_ho ?? "");
-  const [profileText, setProfileText] = useState(detail.profile.notes ?? "");
+  const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(detail.note);
   const [notes, setNotes] = useState<AgentNote[]>([]);
   const [ask, setAsk] = useState("");
@@ -239,22 +237,7 @@ function InfoPanel({
       {tab === "info" && (
         <>
           {isPrivate && (
-            <form
-              className="ib-contact"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act(
-                  () =>
-                    saveContact(detail.id, {
-                      phone,
-                      email,
-                      xung_ho: xungHo,
-                      notes: profileText,
-                    }),
-                  t("chatbots.inbox.info.saved"),
-                );
-              }}
-            >
+            <div className="ib-facts">
               <div className="ib-contact-row">
                 <span>{t("chatbots.inbox.info.name")}</span>
                 <span
@@ -264,45 +247,52 @@ function InfoPanel({
                   {detail.profile.name || detail.title}
                 </span>
               </div>
-              <label>
-                {t("chatbots.inbox.info.xungHo")}
-                <input
-                  value={xungHo}
-                  maxLength={40}
-                  placeholder={t("chatbots.inbox.info.xungHoHint")}
-                  onChange={(e) => setXungHo(e.target.value)}
+              <div className="ib-editable">
+                <button
+                  type="button"
+                  className="ib-edit"
+                  aria-label={t("chatbots.inbox.info.edit")}
+                  title={t("chatbots.inbox.info.edit")}
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                </button>
+                <dl className="ib-facts-list">
+                  {(
+                    [
+                      ["xungHo", detail.profile.xung_ho],
+                      ["phone", detail.profile.phone],
+                      ["email", detail.profile.email],
+                    ] as const
+                  ).map(([key, value]) => (
+                    <div key={key} className="ib-fact">
+                      <dt>{t(`chatbots.inbox.info.${key}`)}</dt>
+                      <dd className={value ? "" : "ib-fact-empty"}>
+                        {value || t("chatbots.inbox.info.empty")}
+                      </dd>
+                    </div>
+                  ))}
+                  <div className="ib-fact ib-fact-wide">
+                    <dt>{t("chatbots.inbox.info.profile")}</dt>
+                    <dd className={detail.profile.notes ? "" : "ib-fact-empty"}>
+                      {detail.profile.notes || t("chatbots.inbox.info.empty")}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              {editing && (
+                <ProfileEditor
+                  name={detail.profile.name || detail.title}
+                  profile={detail.profile}
+                  onClose={() => setEditing(false)}
+                  onSave={async (values) => {
+                    await saveContact(detail.id, values);
+                    setMsg(t("chatbots.inbox.info.saved"));
+                    onChanged();
+                  }}
                 />
-              </label>
-              <label>
-                {t("chatbots.inbox.info.phone")}
-                <input
-                  value={phone}
-                  maxLength={40}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </label>
-              <label>
-                {t("chatbots.inbox.info.email")}
-                <input
-                  value={email}
-                  maxLength={200}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-              <label className="ib-contact-wide">
-                {t("chatbots.inbox.info.profile")}
-                <textarea
-                  value={profileText}
-                  rows={5}
-                  maxLength={1500}
-                  placeholder={t("chatbots.inbox.info.profileHint")}
-                  onChange={(e) => setProfileText(e.target.value)}
-                />
-              </label>
-              <button type="submit" className="primary" disabled={busy}>
-                {t("chatbots.inbox.info.save")}
-              </button>
-            </form>
+              )}
+            </div>
           )}
         </>
       )}
