@@ -11,6 +11,10 @@
 - **Một bot Telegram chỉ phục vụ một việc:** không còn dùng được cùng lúc cho kênh của chủ và cho Chatbot khách hàng, ở bất kỳ Bộ não nào; Eve báo rõ bot đang dùng ở đâu (trước đây chỉ chặn trong cùng một Bộ não và chỉ một chiều).
 - **Ô nhập tin nhắn không còn tràn mép phải trên điện thoại** (trang Cộng sự và các khung chat hẹp).
 
+### Tài liệu
+
+- **Cấu hình khuyến nghị chính thức:** 2 CPU, 4 GB RAM, 40 GB đĩa trống (README, hướng dẫn cài, tài liệu Chatbot). Mức tối thiểu bộ cài kiểm tra không đổi: 2 GB RAM, 10 GB đĩa.
+
 ## [0.1.0] - 2026-12-12
 
 ### Lưu ý khi cập nhật
