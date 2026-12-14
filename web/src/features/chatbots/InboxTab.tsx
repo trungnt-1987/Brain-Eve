@@ -53,6 +53,7 @@ import {
   type Tag,
   type Who,
 } from "./api";
+import { Avatar } from "./Avatar";
 import {
   MoreMenu,
   TagFilter,
@@ -124,33 +125,41 @@ function ConversationRow({
         aria-current={active ? "true" : undefined}
         onClick={() => onPick(c.id)}
       >
-        <span className="ib-row-head">
-          <strong>
-            {c.pinned ? "📌 " : ""}
-            {c.title}
-          </strong>
-          {c.unread > 0 && <span className="ib-unread">{c.unread}</span>}
-        </span>
-        <span className="ib-preview">
-          {c.tags.slice(0, 3).map((tag) => (
-            <span key={tag.id} className="ib-rowtag" title={tag.name}>
-              <TagIcon color={tag.color} size={14} />
-            </span>
-          ))}
-          {c.last_direction === "owner"
-            ? `${t("chatbots.inbox.you")}: `
-            : c.last_direction === "out"
-              ? `${t("chatbots.inbox.bot")}: `
-              : ""}
-          {c.preview}
-        </span>
-        <span className="ib-meta">
-          <span className={`ib-dot ib-who-${c.who}`} />
-          {t(`chatbots.inbox.who.${c.who}`)}
-          {c.chat_type === "group" ? ` · ${t("chatbots.inbox.group")}` : ""}
-          {" · "}
-          {c.account_label}
-          {c.last_at ? ` · ${formatDateTime(c.last_at)}` : ""}
+        <Avatar
+          name={c.title}
+          src={c.avatar}
+          group={c.chat_type === "group"}
+          size={46}
+        />
+        <span className="ib-row-body">
+          <span className="ib-row-head">
+            <strong>
+              {c.pinned ? "📌 " : ""}
+              {c.title}
+            </strong>
+            {c.unread > 0 && <span className="ib-unread">{c.unread}</span>}
+          </span>
+          <span className="ib-preview">
+            {c.tags.slice(0, 3).map((tag) => (
+              <span key={tag.id} className="ib-rowtag" title={tag.name}>
+                <TagIcon color={tag.color} size={14} />
+              </span>
+            ))}
+            {c.last_direction === "owner"
+              ? `${t("chatbots.inbox.you")}: `
+              : c.last_direction === "out"
+                ? `${t("chatbots.inbox.bot")}: `
+                : ""}
+            {c.preview}
+          </span>
+          <span className="ib-meta">
+            <span className={`ib-dot ib-who-${c.who}`} />
+            {t(`chatbots.inbox.who.${c.who}`)}
+            {c.chat_type === "group" ? ` · ${t("chatbots.inbox.group")}` : ""}
+            {" · "}
+            {c.account_label}
+            {c.last_at ? ` · ${formatDateTime(c.last_at)}` : ""}
+          </span>
         </span>
       </button>
     </li>
@@ -581,6 +590,13 @@ function ChatPane({
           <button type="button" className="secondary ib-back" onClick={onBack}>
             ← {t("chatbots.inbox.back")}
           </button>
+          <Avatar
+            name={detail.title}
+            src={detail.avatar}
+            group={detail.chat_type === "group"}
+            size={44}
+            className="ib-head-avatar"
+          />
           <div className="ib-chat-title">
             <h2>{detail.title}</h2>
             {detail.bot_id && (
@@ -794,6 +810,14 @@ function ChatPane({
               )}
               {all.map((m) => (
                 <li key={m.id} className={`ib-msg ib-${m.direction}`}>
+                  {m.direction === "in" && (
+                    <Avatar
+                      name={m.sender_name}
+                      src={detail.chat_type === "private" ? detail.avatar : ""}
+                      size={32}
+                      className="ib-msg-avatar"
+                    />
+                  )}
                   <span className="ib-sender">
                     {m.direction === "in"
                       ? m.sender_name

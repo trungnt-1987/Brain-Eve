@@ -167,7 +167,11 @@ export const zaloChoices = () =>
   request<ZaloChoice[]>("GET", `${accounts}/zalo`);
 export const addTelegram = (token: string, label: string) =>
   request<Account>("POST", accounts, { channel: "telegram", token, label });
-export const addMessenger = (pageToken: string, appSecret: string, label: string) =>
+export const addMessenger = (
+  pageToken: string,
+  appSecret: string,
+  label: string,
+) =>
   request<Account>("POST", accounts, {
     channel: "messenger",
     page_token: pageToken,
@@ -332,6 +336,8 @@ export interface Conversation {
   has_draft: boolean;
   phone: string;
   tags: Tag[];
+  /** The picture of the chat (a group photo or the contact's); empty: initials are shown. */
+  avatar?: string;
 }
 
 export interface Draft {
