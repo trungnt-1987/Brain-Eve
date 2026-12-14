@@ -730,6 +730,49 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     assert chat.last_owner_at is not None
 
 
+def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+
+    class Names(FakeZalo):
+        async def account_threads(self, account_id: str, query: str, kind: str = "all") -> Any:
+            assert kind == "group"
+            names = {"900": "Hội chợ Đà Nẵng", "901": ""}
+            return [{"thread_id": query, "type": "group", "name": names.get(query, "")}]
+
+    fake = Names([_entry(1, "cũ")])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    bridge.owner_ref = lambda: "owner1"
+    handed: list[Incoming] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 0
+    fake.entries.append(
+        _entry(2, "Giá bao nhiêu?", thread_id="g5", type="group", group_name="Khách VIP")
+    )
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 1
+    assert handed[0].title == "Khách VIP"
+    # Groups seen before names were kept: asked from Zalo by id; the one Zalo cannot name stays.
+    for chat_id in ("900", "901"):
+        store.seen(bot.id, account.id, chat_id, "group", "")
+    store.seen(bot.id, account.id, "u7", "private", "")
+    assert sorted(store.untitled_groups(account.id)) == ["900", "901"]
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 1
+    chat = store.chat(bot.id, account.id, "900")
+    assert chat is not None
+    assert chat.title == "Hội chợ Đà Nẵng"
+    assert store.untitled_groups(account.id) == ["901"]
+    store.seen(bot.id, account.id, "900", "group", "Tên khác")  # a later name still replaces
+    again = store.chat(bot.id, account.id, "900")
+    assert again is not None
+    assert again.title == "Tên khác"
+
+
 def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
     store = brain.chatbots.store
     fake = FakeZalo([])

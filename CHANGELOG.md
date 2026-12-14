@@ -7,7 +7,8 @@
 
 ### Sửa lỗi
 
-- **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm cũ hiện tên ngay từ tin nhắn kế tiếp.
+- **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm đã có trong danh sách mà chưa có tên được Eve hỏi lại Zalo theo id (mỗi 10 phút, tối đa 20 nhóm một lượt), không cần chờ tin mới.
+- **Chatbot: kéo thanh giữa danh sách và khung chat để đổi độ rộng cột Hội thoại** (240–720 px, nhớ theo trình duyệt; phím mũi tên trái/phải, nhấp đúp để về mặc định).
 
 ## [0.1.2] - 2026-12-14
 

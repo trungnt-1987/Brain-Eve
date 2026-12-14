@@ -935,6 +935,41 @@ class ChatbotStore:
             session.flush()
             return _chat_view(row)
 
+    def untitled_groups(self, account_id: str, limit: int = 20) -> list[str]:
+        """Group chats of this account that still have no name (seen before names were kept)."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ChatbotChat.chat_id)
+                .where(
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_type == "group",
+                    ChatbotChat.title == "",
+                )
+                .distinct()
+                .limit(limit)
+            ).all()
+            return list(rows)
+
+    def fill_group_titles(self, account_id: str, titles: dict[str, str]) -> int:
+        """Give a name to the group chats that have none; a name already there is kept."""
+        done = 0
+        with self._db.session() as session:
+            for chat_id, title in titles.items():
+                name = " ".join(str(title or "").split())[:200]
+                if not name:
+                    continue
+                for row in session.scalars(
+                    select(ChatbotChat).where(
+                        ChatbotChat.account_id == account_id,
+                        ChatbotChat.chat_type == "group",
+                        ChatbotChat.chat_id == chat_id,
+                        ChatbotChat.title == "",
+                    )
+                ):
+                    row.title = name
+                    done += 1
+        return done
+
     def chat(self, bot_id: str, account_id: str, chat_id: str) -> ChatView | None:
         with self._db.session() as session:
             row = session.scalars(

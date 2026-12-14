@@ -55,6 +55,9 @@ ECHO_WINDOW_S = 180.0
 LABELS_TTL_S = 300.0
 SUPERVISE_S = 10.0
 FRIEND_POLL_S = 3600.0
+#: Groups seen before their names were kept: asked from Zalo, a few at a time.
+TITLE_POLL_S = 600.0
+TITLE_MAX_PER_ROUND = 20
 FRIEND_MAX_PER_ROUND = 10
 FRIEND_GAP_S = 3.0
 FRIEND_FAIL_BACKOFF_S = 600.0
@@ -82,6 +85,7 @@ class ZaloChatbots:
         self._labels: dict[str, tuple[float, dict[str, list[str]]]] = {}
         #: Next friend-request round per account, and people whose accept failed: until when.
         self._friend_next: dict[str, float] = {}
+        self._title_next: dict[str, float] = {}
         self._friend_fail: dict[tuple[str, str], float] = {}
         runtime.senders["zalo_personal"] = self
         adapter.on_feed(self._on_feed)
@@ -197,6 +201,9 @@ class ZaloChatbots:
                 account = await asyncio.to_thread(self.store.account, account_id)
                 event = self._wake.setdefault(account.external_id, asyncio.Event())
                 await self.read_once(account)
+                if time.monotonic() >= self._title_next.get(account.id, 0.0):
+                    self._title_next[account.id] = time.monotonic() + TITLE_POLL_S
+                    await self.title_round(account)
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
@@ -239,6 +246,29 @@ class ZaloChatbots:
             if len(entries) < PAGE:
                 break
         return handed
+
+    async def title_round(self, account: AccountView) -> int:
+        """Name the group chats that have none: a name comes with each new message now, but
+        groups seen before that (or whose lookup failed) are asked from Zalo here, by id."""
+        try:
+            wanted = await asyncio.to_thread(
+                self.store.untitled_groups, account.id, TITLE_MAX_PER_ROUND
+            )
+        except EveError:
+            return 0
+        names: dict[str, str] = {}
+        for chat_id in wanted:
+            try:
+                found = await self.adapter.account_threads(account.external_id, chat_id, "group")
+            except EveError as exc:
+                logger.info("zalo group names not read: %s", exc.message)
+                break
+            for thread in found:
+                if thread.get("thread_id") == chat_id and thread.get("name"):
+                    names[chat_id] = str(thread["name"])
+        if not names:
+            return 0
+        return await asyncio.to_thread(self.store.fill_group_titles, account.id, names)
 
     async def friend_round(self, account: AccountView) -> int:
         """Accept waiting friend requests for a bot that asked for it; returns how many."""
