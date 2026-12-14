@@ -5,13 +5,8 @@
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-14
-
 ### Thay đổi
 
-- **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.
-- **Zalo cá nhân khi có nhiều bộ não:** nếu kênh đang bật ở bộ não khác, Eve nói rõ tên bộ não đó thay vì lỗi "sidecar_secret is not set".
-- **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
 - **Kênh nhắn tin: chọn Cộng sự trả lời.** Mỗi kênh có ô "Cộng sự trả lời kênh này" (mặc định Eve, không đổi gì với bản đang chạy). Cộng sự bị xoá thì Eve trả lời lại và báo một lần.
 - **Quyền công cụ "Toàn quyền" không còn hỏi từng lần** (nhãn mới "Toàn quyền (không hỏi)"): trong trò chuyện web, mọi công cụ đang bật chạy ngay, kể cả sửa, xoá, gửi ra ngoài và sau khi đã đọc trang web hay tệp. **Rủi ro:** câu lệnh cài trong nội dung bên ngoài không còn bị hộp hỏi chặn lại. Mức mặc định vẫn là An toàn; kênh nhắn tin, chatbot, Team và việc chạy nền không đổi. Nhật ký ghi `approved: full_mode`. Quyền chọn trong khung chat chỉ áp dụng cho cuộc đang mở. **Dự án không còn đặt được Toàn quyền**: dự án đang đặt mức đó được đưa về mặc định khi nâng cấp (và khi nhập từ gói); chọn Toàn quyền trong từng cuộc trò chuyện.
 - Ghi chú có nội dung từ web (đính kèm vào câu hỏi hoặc nối vào Dự án) làm cuộc trò chuyện được coi là đã đọc nội dung ngoài; chat nhận tin từ kênh nhắn tin không được đưa vào lượt chạy nền Auto.
@@ -19,6 +14,14 @@
 - **Trang wiki lấy từ web** (hai công tắc bên dưới) được đánh dấu là nội dung ngoài: cuộc trò chuyện đọc trang đó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt Toàn quyền). "Học về X" chỉ bổ sung vào trang Eve đã viết từ web, không đụng trang khác; không chạy từ kênh nhắn tin; mỗi lần ghi có trong nhật ký (`wiki.write`).
 - **Cập nhật dự án EveOne (tắt sẵn).** Công tắc trong Tự học > Hoạt động: mỗi ngày 03:00 chép nguyên văn mô tả các dự án từ eveone.vn vào `wiki/eveone/du-an.md`, không qua duyệt. Rủi ro: trang web sai thì wiki sai theo.
 - **Học từ web ghi thẳng vào wiki (tắt sẵn).** Công tắc "Ghi thẳng vào wiki, không cần duyệt" trong Tự học. Bảo "học về X" là Eve đọc web rồi ghi ngay, kèm nguồn đã đọc; không ghi đè trang cũ; từ chối khoá bí mật và câu lệnh. Rủi ro: nguồn web sai thì wiki sai theo.
+
+## [0.1.1] - 2026-12-14
+
+### Thay đổi
+
+- **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.
+- **Zalo cá nhân khi có nhiều bộ não:** nếu kênh đang bật ở bộ não khác, Eve nói rõ tên bộ não đó thay vì lỗi "sidecar_secret is not set".
+- **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
 - **Cộng sự trên điện thoại:** bấm "Tạo trợ lý" (hoặc tạo quy trình) giờ mở ngay bảng nhập; trước đây bảng nằm ở cột phải đang đóng.
 - **Cài đặt > Cập nhật: "Có gì mới" thành khung riêng** dài hết chiều rộng, ngay trên "Quay lại bản trước", cùng khối "Cần biết trước khi cập nhật"; chỉ hiện khi có bản mới, cập nhật xong tự ẩn.
 - **Cài đặt > Cập nhật: hai khung "Bản đang chạy" và "Kiểm tra bản mới" cân nhau:** cùng chiều cao, thẳng hàng trên dưới.
