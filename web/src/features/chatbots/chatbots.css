@@ -434,6 +434,15 @@ button.danger {
 .ib-menu {
   font-size: 13px;
 }
+/* The on/off switch "Cho bot trả lời ở cuộc chat này" sits on the same row as the mode buttons. */
+.ib-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
 .ib-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);

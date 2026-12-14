@@ -601,13 +601,17 @@ function ChatPane({
               </button>
             ))}
           </div>
-          <label className="cb-check">
-            <input
-              type="checkbox"
-              checked={detail.ai_allowed}
-              disabled={busy}
-              onChange={(e) => void act(() => setAi(id, e.target.checked))}
-            />
+          <label className="ib-switch">
+            <span className="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={detail.ai_allowed}
+                disabled={busy}
+                onChange={(e) => void act(() => setAi(id, e.target.checked))}
+              />
+              <span aria-hidden="true" />
+            </span>
             {t("chatbots.inbox.aiHere")}
           </label>
         </div>

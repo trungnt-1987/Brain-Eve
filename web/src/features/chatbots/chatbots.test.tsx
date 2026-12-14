@@ -520,6 +520,9 @@ describe("ChatbotsPage", () => {
     expect(
       await within(chat).findByText("Còn hàng size M không?"),
     ).toBeInTheDocument();
+    expect(
+      within(chat).getByRole("switch", { name: /Cho bot trả lời/ }),
+    ).toBeChecked();
     await waitFor(() =>
       expect(posted.find((p) => p.path === "read")?.body).toEqual({
         read: true,
