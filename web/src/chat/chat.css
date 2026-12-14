@@ -751,3 +751,5 @@
 @media (max-width: 720px) {
   .cx-zcol { max-width: 86%; }
 }
+.cx-bubble .md > :first-child { margin-top: 0; }
+.cx-bubble .md > :last-child { margin-bottom: 0; }
