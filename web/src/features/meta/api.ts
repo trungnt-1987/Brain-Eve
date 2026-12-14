@@ -72,3 +72,44 @@ export const repairMeta = (page_id: string) =>
   request<MetaCheck[]>('POST', '/api/meta/pages/repair', { page_id });
 export const disconnectMeta = (page_id: string, code: string) =>
   request<MetaStatus>('POST', '/api/meta/pages/disconnect', { page_id, code });
+
+// -- Threads: its own sign-in, its own app id and secret ----------------------------------------
+
+export interface ThreadsAccount {
+  id: string;
+  username: string;
+  app_id: string;
+  connected_at: string;
+  comments: CommentMode;
+  /** The Chatbot that answers; empty when none is assigned. */
+  bot: string;
+}
+
+export interface ThreadsStatus {
+  redirect_url: string | null;
+  uninstall_url: string | null;
+  delete_url: string | null;
+  webhook_url: string | null;
+  verify_token: string;
+  accounts: ThreadsAccount[];
+}
+
+export interface ThreadsSignin {
+  status: 'none' | 'waiting' | 'ready' | 'failed';
+  username: string;
+  error: string;
+}
+
+export const getThreads = () => request<ThreadsStatus>('GET', '/api/meta/threads');
+export const getThreadsSignin = () => request<ThreadsSignin>('GET', '/api/meta/threads/signin');
+export const startThreads = (body: { app_id: string; app_secret: string; code: string }) =>
+  request<{ authorization_url: string }>('POST', '/api/meta/threads/signin', body);
+export const finishThreads = () =>
+  request<ThreadsStatus>('POST', '/api/meta/threads/signin/finish');
+export const cancelThreads = () => request<null>('DELETE', '/api/meta/threads/signin');
+export const setThreadsComments = (account_id: string, comments: CommentMode) =>
+  request<ThreadsStatus>('POST', '/api/meta/threads/options', { account_id, comments });
+export const checkThreads = (account_id: string) =>
+  request<MetaCheck[]>('POST', '/api/meta/threads/check', { account_id });
+export const disconnectThreads = (account_id: string, code: string) =>
+  request<ThreadsStatus>('POST', '/api/meta/threads/disconnect', { account_id, code });

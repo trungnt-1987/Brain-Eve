@@ -136,8 +136,16 @@ class _Grant:
     pages: list[MetaPage] = field(default_factory=list, repr=False)
 
 
-def _hash(session_id: str) -> str:
+def session_hash(session_id: str) -> str:
     return hashlib.sha256(session_id.encode()).hexdigest()
+
+
+def check_app(app_id: str, app_secret: str) -> None:
+    """Refuse what cannot be the id and the secret of a Meta app before anyone is asked."""
+    if not _APP_ID.fullmatch(app_id):
+        raise MetaConnectionError("App ID must be the digits shown on the app's page")
+    if not _APP_SECRET.fullmatch(app_secret):
+        raise MetaConnectionError("the App secret does not look right; copy it again")
 
 
 def _page(raw: Any) -> MetaPage | None:
@@ -164,6 +172,8 @@ class MetaPages:
         self._public_url = public_url
         #: ``/b/<Brain id>`` in the webhook address (set by :class:`eve.state.AppState`).
         self.path_prefix = ""
+        #: Whether another Brain answers on a Page already (set by :class:`eve.state.AppState`).
+        self.taken: Callable[[str], bool] = lambda page_id: False
         #: Called after a Page got a new token (set by :class:`eve.meta.hub.MetaHub`).
         self.on_renewed: Callable[[MetaPage], None] = lambda page: None
         self._grants: dict[str, _Grant] = {}
@@ -255,6 +265,11 @@ class MetaPages:
                 actor=actor,
             )
 
+    def check_taken(self, page_id: str) -> None:
+        """One Page, one Brain: two would answer the same person."""
+        if self.taken(page_id):
+            raise ConflictError("another Brain answers on this Page already")
+
     def set_options(
         self,
         page_id: str,
@@ -306,19 +321,19 @@ class MetaPages:
     def hook_token(self) -> str:
         return self._made(HOOK_SECRET)
 
-    def _address(self, path: str) -> str | None:
+    def address(self, path: str) -> str | None:
         base = self._public_url()
         return base + path if base and base.startswith("https://") else None
 
     def redirect_url(self) -> str | None:
         """The address to paste into the Meta app; None without public HTTPS."""
-        return self._address(CALLBACK_PATH)
+        return self.address(CALLBACK_PATH)
 
     def privacy_url(self) -> str | None:
-        return self._address(PRIVACY_PATH)
+        return self.address(PRIVACY_PATH)
 
     def webhook_url(self) -> str | None:
-        return self._address(f"/webhooks{self.path_prefix}/meta/{self.hook_token()}")
+        return self.address(f"/webhooks{self.path_prefix}/meta/{self.hook_token()}")
 
     def app_id(self) -> str:
         return self._load().app_id
@@ -344,7 +359,7 @@ class MetaPages:
 
     def _mine(self, session_id: str) -> tuple[str, _Grant] | None:
         self._purge()
-        mine = _hash(session_id)
+        mine = session_hash(session_id)
         for state, grant in self._grants.items():
             if hmac.compare_digest(grant.session_hash, mine):
                 return state, grant
@@ -369,10 +384,7 @@ class MetaPages:
         typed = (app_secret or "").strip()
         # A new app id needs its own secret: the stored one belongs to the stored app.
         app_secret = typed or (stored.app_secret if app_id == stored.app_id else "")
-        if not _APP_ID.fullmatch(app_id):
-            raise MetaConnectionError("App ID must be the digits shown on the app's page")
-        if not _APP_SECRET.fullmatch(app_secret):
-            raise MetaConnectionError("the App secret does not look right; copy it again")
+        check_app(app_id, app_secret)
         try:
             # The id and the secret must belong together before Facebook is opened.
             await self.graph.call(
@@ -383,7 +395,7 @@ class MetaPages:
                 raise MetaConnectionError("the App ID or the App secret is wrong") from None
             raise
         self._purge()
-        mine = _hash(session_id)
+        mine = session_hash(session_id)
         for state, grant in list(self._grants.items()):  # one sign-in per session
             if grant.session_hash == mine:
                 del self._grants[state]

@@ -177,6 +177,7 @@ class MetaHub:
         """Refuse the owner's channel on a Page whose messages a Chatbot answers."""
         if self.chatbots.store.find_account("messenger", page_id) is not None:
             raise ConflictError("a customer Chatbot answers on this Page: use another Page")
+        self.pages.check_taken(page_id)
 
     async def link_channel(
         self, page_id: str, name: str, token: str, app_id: str, app_secret: str
@@ -208,6 +209,7 @@ class MetaHub:
             raise ConflictError(
                 "this is the owner's Eve Page (Settings > Kênh): use another Page for customers"
             )
+        await asyncio.to_thread(self.pages.check_taken, page_id)
         store = self.chatbots.store
         account = await asyncio.to_thread(
             functools.partial(

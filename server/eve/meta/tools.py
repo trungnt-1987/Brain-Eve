@@ -735,8 +735,8 @@ class PageTools:
             self._tool(
                 "insights",
                 "Numbers of a Page between two dates (default: the last 28 days, at most 90), or "
-                "of one post over its life with post_id: views, viewers, engagement, follows, clicks, "
-                "reactions.",
+                "of one post over its life with post_id: views, viewers, engagement, follows, "
+                "clicks, reactions.",
                 _PAGE
                 | post_id
                 | {

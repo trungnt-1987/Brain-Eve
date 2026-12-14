@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import functools
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -91,6 +92,12 @@ class Chatbots:
     approvals: ApprovalService
     channels: ChannelService
     inbox: Inbox
+    #: Channels kept outside this package (Threads): what checks an account (by its outside id)
+    #: and returns the problem, and what forgets its secrets once it is removed.
+    checks: dict[str, Callable[[str], Awaitable[str]]] = field(default_factory=dict, repr=False)
+    on_removed: dict[str, Callable[[str, str | None], None]] = field(
+        default_factory=dict, repr=False
+    )
     _tasks: list[asyncio.Task[Any]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -182,6 +189,8 @@ class Chatbots:
             raise ConflictError(
                 "this is the owner's Eve Page (Settings > Kênh): use another Page for customers"
             )
+        if self.messenger.pages is not None:
+            await asyncio.to_thread(self.messenger.pages.check_taken, me["id"])
         account = await asyncio.to_thread(
             self.store.add_account,
             "messenger",
@@ -267,7 +276,9 @@ class Chatbots:
                     error = "Messenger: the token now belongs to another Page"
                 else:
                     await self.messenger.api(account).subscribe(me["id"])
-            elif self.zalo is not None:
+            elif account.channel in self.checks:
+                error = await self.checks[account.channel](account.external_id)
+            elif account.channel == "zalo_personal" and self.zalo is not None:
                 states = {a["id"]: a for a in await self.zalo.adapter.accounts()}
                 found = states.get(account.external_id)
                 if found is None:
@@ -290,6 +301,8 @@ class Chatbots:
         if view.channel == "telegram":
             with contextlib.suppress(EveError):
                 await asyncio.to_thread(self.secrets.delete, token_secret(account_id), actor=actor)
+        if view.channel in self.on_removed:
+            await asyncio.to_thread(self.on_removed[view.channel], view.external_id, actor)
         if view.channel == "messenger":
             with contextlib.suppress(EveError):
                 # Meta stops posting this Page's messages here; the secrets are forgotten.

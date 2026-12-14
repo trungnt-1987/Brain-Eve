@@ -79,6 +79,7 @@ from eve.gworkspace.service import GoogleWorkspace
 from eve.meta.graph import Graph
 from eve.meta.hub import MetaHub
 from eve.meta.pages import MetaPages
+from eve.meta.threads import ThreadsAccounts
 from eve.meta.tools import PageTools
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
@@ -580,6 +581,7 @@ class AppState:
     google: GoogleWorkspace
     #: Facebook Pages connected once for the Chatbots, the owner's channel and the chat (v0.1.3).
     meta: MetaHub
+    threads: ThreadsAccounts
     #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
     teams: TeamService
     team_runner: TeamRunner
@@ -753,6 +755,12 @@ class AppState:
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
         self.meta.pages.path_prefix = self.channels.path_prefix
+        self.meta.pages.taken = lambda page_id: any(
+            other.meta.in_use(page_id) for other in self._other_brains()
+        )
+        self.threads.taken = lambda account_id: any(
+            other.threads.find(account_id) is not None for other in self._other_brains()
+        )
 
     def _owner_user_id(self) -> int | None:
         with self.core.db.session() as session:
@@ -932,6 +940,15 @@ class AppState:
             return self.brain.read(path).title
         except (NotFoundError, InvalidPathError):
             return None
+
+    def _other_brains(self) -> list[AppState]:
+        """Every other open Brain of this Eve."""
+        found: list[AppState] = []
+        for info in self.core.brains.infos():
+            if info.id != self.brain_id:
+                with contextlib.suppress(BrainNotFoundError):  # closed while we looked
+                    found.append(self.core.brains.get(info.id))
+        return found
 
     def _channel_peers(self) -> list[tuple[str, ChannelService]]:
         """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""
@@ -1273,6 +1290,7 @@ class AppState:
         )
         meta = MetaHub(meta_pages, channels, chatbots, secrets)
         channels.oauth.page_link = meta
+        threads = ThreadsAccounts(secrets, audit, meta_pages, chatbots)
         tooling.hub.add_provider(PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz))
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)
@@ -1333,6 +1351,7 @@ class AppState:
             chatbots=chatbots,
             google=google,
             meta=meta,
+            threads=threads,
             teams=teams,
             team_runner=TeamRunner(teams),
             team_docs=TeamDocs(db, FileArea(brain)),
@@ -1500,6 +1519,7 @@ class AppState:
         )
         self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
         self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
+        self._tasks.append(asyncio.create_task(self.threads.loop(), name=f"eve-threads-{name}"))
         if settings.learning_enabled:
             self._tasks.append(
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")

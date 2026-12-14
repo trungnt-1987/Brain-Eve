@@ -7,7 +7,7 @@ import { request } from "../../api";
 export type Level = "suggest" | "read_docs" | "auto" | "full";
 export type Audience = "all" | "nhom" | "chon";
 export type ReplyWhen = "mention" | "always" | "auto";
-export type Channel = "telegram" | "zalo_personal" | "messenger";
+export type Channel = "telegram" | "zalo_personal" | "messenger" | "threads";
 
 export interface Hours {
   from?: string;

@@ -346,7 +346,7 @@ const vi = {
       add: "Thêm",
       addPage: "Thêm Fanpage đã kết nối",
       pageIntro:
-        "Trang Facebook được kết nối một lần ở Kết nối MCP > Thư viện MCP > Kết nối Meta, rồi chọn ở đây cho Chatbot.",
+        "Trang Facebook được kết nối một lần ở Kết nối MCP > Thư viện MCP > Kết nối Meta, rồi chọn ở đây cho Chatbot. Tài khoản Threads kết nối ở thẻ Threads và tự có trong danh sách này.",
       pageNone: "Chưa có Trang nào đang chờ. Kết nối Trang tại Kết nối Meta trước.",
       pageOpen: "Mở Kết nối Meta",
       addMessenger: "Thêm Page Messenger",
@@ -723,7 +723,7 @@ const en = {
       add: "Add",
       addPage: "Add a connected Page",
       pageIntro:
-        "Connect Facebook Pages once in MCP connections > MCP library > Meta connection, then pick them here for the Chatbot.",
+        "Connect Facebook Pages once in MCP connections > MCP library > Meta connection, then pick them here for the Chatbot. A Threads account is connected on the Threads card and appears in this list by itself.",
       pageNone: "No connected Page is waiting. Connect the Page in Meta connection first.",
       pageOpen: "Open Meta connection",
       addMessenger: "Add a Messenger Page",

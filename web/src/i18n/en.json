@@ -1131,6 +1131,7 @@
     "refused": "Meta did not accept it: {{reason}}",
     "inUse": "This Page is in use. Take it off the Chatbot or switch the Messenger channel off before disconnecting.",
     "usedByBot": "A Chatbot answers customers on this Page. Pick another Page for the owner's channel.",
+    "otherBrain": "Another Brain uses this Page or account. Take it off that Brain first.",
     "usedByOwner": "This Page is the owner's Messenger channel. Pick another Page for customers.",
     "signInAgain": "This Page was added by hand. Sign in with Facebook again so that Eve can manage the webhook.",
     "use": {
@@ -1178,6 +1179,43 @@
       "no_page": "No Page was shared. Sign in again, pick the Pages and leave the permissions as they are.",
       "no_long_token": "Facebook gave no long-lived access token. Please sign in again.",
       "other": "The Facebook sign-in did not work ({{reason}})."
+    }
+  },
+  "threads": {
+    "title": "Threads",
+    "desc": "Replies under the owner's Threads posts come to the Inbox; a Chatbot can answer them in public when that is turned on. Threads gives apps no private messages.",
+    "count": "{{n}} accounts",
+    "more": "Sign in again or add an account",
+    "signIn": "Sign in with Threads",
+    "formTitle": "Connect Threads",
+    "steps": [
+      "Open the Meta app and add the use case Access the Threads API.",
+      "In that use case's Settings: paste the redirect, uninstall and delete addresses, then copy the Threads App ID and Threads App secret into the two boxes below. They are not the App ID and App secret of the Meta app.",
+      "In the Threads Webhooks: paste the webhook address and the verify token and subscribe to the replies field.",
+      "Click Sign in with Threads and leave the permissions as they are. To receive everybody's replies the app has to be Live."
+    ],
+    "uninstallUrl": "Uninstall Callback URL",
+    "deleteUrl": "Delete Callback URL",
+    "webhookTitle": "Threads webhook address",
+    "webhookHelp": "Paste these two values under the Threads Webhooks of the Meta app and subscribe to the replies field.",
+    "webhookUrl": "Webhook address (Callback URL)",
+    "verifyToken": "Verify token",
+    "confirmHelp": "This connection lets Eve read replies and answer in public under the Threads posts. Enter the password or PIN to confirm.",
+    "ready": "Threads allowed the account @{{name}}.",
+    "expiredSignin": "The sign-in has expired. Click Sign in with Threads to start again.",
+    "noBot": "No bot is assigned. Replies are only kept in the Inbox.",
+    "disconnectHelp": "Eve deletes the access token, this Threads channel of the Chatbots and the replies kept for it. Enter the password or PIN to confirm.",
+    "check": {
+      "token": "The access token works",
+      "renewal": "The access token is good for {{days}} more days; Eve renews it",
+      "received": "Replies have arrived from Threads",
+      "receivedHint": "No reply has arrived yet: check the webhook address, the verify token, the replies field and that the app is Live, then reply from another account to test.",
+      "bot": "A Chatbot is on duty"
+    },
+    "signinError": {
+      "cancelled": "You cancelled the sign-in on Threads' page.",
+      "no_long_token": "Threads gave no long-lived access token. Please sign in again.",
+      "other": "The Threads sign-in did not work ({{reason}})."
     }
   },
   "github": {

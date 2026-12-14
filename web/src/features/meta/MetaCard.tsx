@@ -7,7 +7,6 @@
 import {
   BookOpen,
   Check,
-  Copy,
   ExternalLink,
   LogIn,
   MessageCircle,
@@ -17,10 +16,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
-import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import {
   assignMetaPage,
@@ -40,6 +37,8 @@ import {
   setMetaOptions,
   startMeta,
 } from './api';
+import { CopyLine } from './CopyLine';
+import { message } from './errors';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 const DOCS_URL = 'https://developers.facebook.com/docs/messenger-platform/get-started';
@@ -59,22 +58,6 @@ const CHECKS = [
   'instagram_webhook',
   'subscription',
 ];
-
-function message(err: unknown, t: TFunction): string {
-  if (!(err instanceof ApiError)) return t('meta.failed');
-  if (err.code === 'wrong_secret') return t('totp.wrongSecret');
-  if (err.code === 'account_locked') return t('totp.locked');
-  if (/public HTTPS/.test(err.message)) return t('meta.needPublic');
-  if (/App ID must be/.test(err.message)) return t('meta.badAppId');
-  if (/App ID or the App secret is wrong/.test(err.message)) return t('meta.wrongApp');
-  if (/App secret does not look right/.test(err.message)) return t('meta.badSecret');
-  if (/in use; take it off/.test(err.message)) return t('meta.inUse');
-  if (/customer Chatbot answers/.test(err.message)) return t('meta.usedByBot');
-  if (/owner's Eve Page/.test(err.message)) return t('meta.usedByOwner');
-  if (/sign in with Facebook again/.test(err.message)) return t('meta.signInAgain');
-  if (err.message.startsWith('Meta')) return t('meta.refused', { reason: err.message });
-  return t('meta.failed');
-}
 
 /** "done" or "expired" when Facebook has just sent the browser back. */
 function readReturn(): string | null {
@@ -446,34 +429,6 @@ function PageRow({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function CopyLine({ label, value }: { label: string; value: string }) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  const action = t(copied ? 'meta.copied' : 'meta.copy', { what: label });
-  return (
-    <div>
-      <span>{label}</span>
-      <p className="conn-where">
-        <code>{value}</code>
-        <button type="button" className="btn-icon" onClick={() => void copy()} aria-label={action} title={action}>
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        </button>
-      </p>
     </div>
   );
 }

@@ -24,11 +24,11 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1.1rem; margin-top: 1.5rem; }
 <body>
 <main>
 <h1>Quyền riêng tư</h1>
-<p>Trang này dành cho người nhắn tin hoặc bình luận tới một Trang Facebook hay tài khoản Instagram
-có dùng trợ lý Eve. Eve chạy trên máy chủ riêng của chủ Trang.</p>
+<p>Trang này dành cho người nhắn tin hoặc bình luận tới một Trang Facebook, tài khoản Instagram
+hoặc Threads có dùng trợ lý Eve. Eve chạy trên máy chủ riêng của chủ Trang.</p>
 <h2>Thông tin được nhận</h2>
-<p>Tên hiển thị, nội dung tin nhắn hoặc bình luận, loại tệp đính kèm và thời điểm gửi, do Facebook
-hoặc Instagram chuyển tới khi có người liên hệ với Trang.</p>
+<p>Tên hiển thị, nội dung tin nhắn hoặc bình luận, loại tệp đính kèm và thời điểm gửi, do Facebook,
+Instagram hoặc Threads chuyển tới khi có người liên hệ với Trang.</p>
 <h2>Dùng để làm gì</h2>
 <p>Chỉ để trả lời và để người phụ trách Trang xem lại cuộc trò chuyện. Nội dung có thể được gửi tới
 dịch vụ AI do chủ Trang chọn để soạn câu trả lời. Thông tin không được bán và không dùng cho quảng
@@ -37,15 +37,15 @@ cáo.</p>
 <p>Trên máy chủ của chủ Trang. Nội dung cuộc trò chuyện được mã hoá khi lưu.</p>
 <h2>Yêu cầu xoá</h2>
 <p>Nhắn cho Trang: "Xoá dữ liệu của tôi". Người phụ trách Trang sẽ xoá cuộc trò chuyện khỏi Eve.
-Tin nhắn trong Messenger hoặc Instagram do Meta quản lý và được xoá trong ứng dụng đó.</p>
+Nội dung trên Messenger, Instagram và Threads do Meta quản lý và được xoá trong ứng dụng đó.</p>
 <hr>
 <div lang="en">
 <h1>Privacy</h1>
-<p>This page is for people who message or comment on a Facebook Page or an Instagram account that
-uses the Eve assistant. Eve runs on the Page owner's own server.</p>
+<p>This page is for people who message or comment on a Facebook Page, an Instagram account or a
+Threads account that uses the Eve assistant. Eve runs on the Page owner's own server.</p>
 <h2>What is received</h2>
 <p>The display name, the words of the message or comment, the kind of any attachment and the time,
-as sent by Facebook or Instagram when somebody contacts the Page.</p>
+as sent by Facebook, Instagram or Threads when somebody contacts the Page.</p>
 <h2>What it is used for</h2>
 <p>Only to answer, and to let the people who run the Page read the conversation again. The words may
 be sent to the AI service the Page owner chose, to write the answer. Nothing is sold or used for
@@ -54,8 +54,8 @@ advertising.</p>
 <p>On the Page owner's server. Conversations are encrypted at rest.</p>
 <h2>Asking for deletion</h2>
 <p>Send the Page the message "Delete my data". The people who run the Page will delete the
-conversation from Eve. Messages inside Messenger or Instagram are managed by Meta and are deleted
-in those apps.</p>
+conversation from Eve. What is inside Messenger, Instagram and Threads is managed by Meta and
+deleted in those apps.</p>
 </div>
 </main>
 </body>

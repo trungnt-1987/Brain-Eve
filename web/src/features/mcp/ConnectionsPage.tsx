@@ -20,6 +20,7 @@ import { PageIntro } from '../../ui/PageIntro';
 import { GitHubCard } from '../github/GitHubCard';
 import { GoogleCard } from '../google/GoogleCard';
 import { MetaCard } from '../meta/MetaCard';
+import { ThreadsCard } from '../meta/ThreadsCard';
 import {
   type CatalogEntry,
   connectServer,
@@ -173,6 +174,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
 
       {view === 'mine' && <GitHubCard />}
       {view === 'mine' && <MetaCard view="mine" />}
+      {view === 'mine' && <ThreadsCard view="mine" />}
       {view === 'mine' && <GoogleCard view="mine" />}
       {view === 'mine' && (
       <section aria-label={t('connections.mine')}>
@@ -210,6 +212,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
         <MetaCard view="library" />
+        <ThreadsCard view="library" />
         <GoogleCard view="library" />
         <ul className="conn-grid">
           {catalog.map((entry) => (

@@ -229,7 +229,7 @@ def deliver(state: AppState, body: bytes, secret: str = APP_SECRET) -> bool:
     return asyncio.run(go())
 
 
-# -- the Graph client ----------------------------------------------------------------------------
+# -- the Graph client ------------------------------------------------------------
 
 
 def test_a_token_never_travels_in_an_address_and_errors_hide_it() -> None:
@@ -273,7 +273,7 @@ def test_only_digits_become_part_of_an_address(bad: str) -> None:
         object_id(bad)
 
 
-# -- signing in ----------------------------------------------------------------------------------
+# -- signing in ------------------------------------------------------------
 
 
 def test_signing_in_stores_the_pages_and_registers_one_webhook(
@@ -391,14 +391,14 @@ def test_an_older_channel_learns_its_page(state: AppState, meta: Meta) -> None:
     for key, value in {"page_token": "own-token", "app_secret": APP_SECRET,
                        "verify_token": "v" * 20}.items():  # fmt: skip
         state.secrets.set(f"channel.messenger.{key}", value, actor="t")
-    meta.handle = lambda request: httpx.Response(200, json={"id": PAGE, "name": "Eve"})  # type: ignore[method-assign]
-    state.meta.pages.graph = Graph("v23.0", httpx.MockTransport(meta.handle))
+    me = httpx.MockTransport(lambda _: httpx.Response(200, json={"id": PAGE, "name": "Eve"}))
+    state.meta.pages.graph = Graph("v23.0", me)
     asyncio.run(state.meta.settle())
     assert state.secrets.get("channel.messenger.page_id") == PAGE
     assert state.meta.pages.find(PAGE) is not None
 
 
-# -- who a Page works for ----------------------------------------------------------------------------
+# -- who a Page works for ------------------------------------------------------------
 
 
 def test_a_page_serves_the_owner_or_a_chatbot_never_both(state: AppState, meta: Meta) -> None:
@@ -432,7 +432,7 @@ def test_a_free_page_is_forgotten_everywhere(state: AppState, meta: Meta) -> Non
     assert state.meta.import_existing() == 0  # it does not come back at the next start
 
 
-# -- the shared webhook --------------------------------------------------------------------------------
+# -- the shared webhook ------------------------------------------------------------
 
 
 def test_events_go_to_whoever_the_page_works_for(
@@ -491,7 +491,7 @@ def test_a_paused_brain_asks_again_only_for_its_own_pages(
     assert client.post(url, content=free, headers=signed(free)).status_code == 200
 
 
-# -- comments and Instagram ------------------------------------------------------------------------------
+# -- comments and Instagram ------------------------------------------------------------
 
 
 def test_only_new_comments_of_other_people_are_events() -> None:
@@ -604,7 +604,7 @@ def test_a_person_blocked_in_private_is_not_answered_in_public(
     assert state.chatbots.runtime.silent_reason(bot, chat, item) == "blocked"
 
 
-# -- the check and the repair ------------------------------------------------------------------------------
+# -- the check and the repair ------------------------------------------------------------
 
 
 def test_the_check_names_what_is_missing_and_repair_fixes_the_webhook(
@@ -638,7 +638,7 @@ def test_a_field_meta_refuses_does_not_take_the_messages_away(state: AppState, m
     ]
 
 
-# -- the tools ------------------------------------------------------------------------------------------------
+# -- the tools ------------------------------------------------------------
 
 
 def run_tool(state: AppState, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -788,7 +788,7 @@ def test_after_reading_comments_only_the_owner_lets_a_post_out(
     assert meta.sent(f"/{PAGE}/feed") == []
 
 
-# -- the routes -----------------------------------------------------------------------------------------------
+# -- the routes ------------------------------------------------------------
 
 
 def test_the_api_is_for_the_owner_and_asks_for_the_password(
