@@ -11,7 +11,7 @@ Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
 | Tắt công cụ | Chỉ trả lời, không gọi công cụ |
 | Chỉ đọc | Chỉ công cụ xem dữ liệu (đọc web, đọc tệp) |
 | An toàn (mặc định) | Thêm công cụ chỉ tạo mới, chạy tự động; mỗi thay đổi có dòng "Đã tạo … · Hoàn tác" |
-| Toàn quyền (không hỏi) | Thêm công cụ `full` (sửa, xoá ghi chú...); mọi công cụ đang bật chạy ngay, không hiện hộp hỏi |
+| Toàn quyền | Thêm công cụ `full` (sửa, xoá ghi chú...); mọi công cụ đang bật chạy ngay, không hiện hộp hỏi |
 
 **Công cụ Second Brain (từ v0.0.3).** Có sẵn khi trò chuyện, với mọi Model có hỗ trợ công cụ
 (Claude Code chạy công cụ của Eve qua máy chủ MCP nội bộ `eve`, các công cụ riêng của Claude Code

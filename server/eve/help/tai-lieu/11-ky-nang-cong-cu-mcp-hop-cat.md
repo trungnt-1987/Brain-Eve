@@ -1,6 +1,6 @@
 # 11. Kỹ năng, Công cụ, MCP, tìm kiếm web, hộp cát và Kiểm tra bảo mật mã nguồn
 
-Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.2. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
+Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.4. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
 
 ## Kỹ năng
 
@@ -16,7 +16,7 @@ Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo b�
 
 ### Công cụ của Eve là gì, có những công cụ nào?
 Từ khoá: Công cụ, tool, brain_search, note_create, task_create, reminder_create, web_fetch, web_search, Cài đặt Công cụ.
-Công cụ là việc Eve có thể làm thay lời nói, bật tắt và đặt mức quyền ở Cài đặt > Hệ thống > Công cụ. Có sẵn: tìm và đọc ghi chú, đọc wiki/sources, nạp kỹ năng, tạo ghi chú, tạo hoặc cập nhật trang wiki, tạo thẻ việc, lời nhắc, kỹ năng mới (đều có Hoàn tác), sửa và xoá ghi chú (mức Toàn quyền), đọc web (web_fetch), tìm web (web_search), đọc tệp ở thư mục được cho phép. Có thêm công cụ chỉ xuất hiện trong cuộc trò chuyện tương ứng: liệt kê, đọc, ghi, sửa tệp văn bản trong thư mục làm việc đã ghim ("+" > Ghim thư mục làm việc, có Hoàn tác), đọc repository GitHub đã chọn (chỉ đọc), danh sách bước của "Kế hoạch việc dài", và "Hướng dẫn sử dụng Eve" (tra bộ tài liệu này, tắt được ở Cài đặt > Công cụ). Mức quyền: Chỉ đọc, An toàn, Toàn quyền (xem tệp 07). Công cụ mức Toàn quyền hỏi trước khi chạy, trừ cuộc trò chuyện chọn quyền Toàn quyền (không hỏi). Có thể thêm máy chủ MCP và plugin.
+Công cụ là việc Eve có thể làm thay lời nói, bật tắt và đặt mức quyền ở Cài đặt > Hệ thống > Công cụ. Có sẵn: tìm và đọc ghi chú, đọc wiki/sources, nạp kỹ năng, tạo ghi chú, tạo hoặc cập nhật trang wiki, tạo thẻ việc, lời nhắc, kỹ năng mới (đều có Hoàn tác), sửa và xoá ghi chú (mức Toàn quyền), đọc web (web_fetch), tìm web (web_search), đọc tệp ở thư mục được cho phép. Có thêm công cụ chỉ xuất hiện trong cuộc trò chuyện tương ứng: liệt kê, đọc, ghi, sửa tệp văn bản trong thư mục làm việc đã ghim ("+" > Ghim thư mục làm việc, có Hoàn tác), đọc repository GitHub đã chọn (chỉ đọc), danh sách bước của "Kế hoạch việc dài", và "Hướng dẫn sử dụng Eve" (tra bộ tài liệu này, tắt được ở Cài đặt > Công cụ). Mức quyền: Chỉ đọc, An toàn, Toàn quyền (xem tệp 07). Công cụ mức Toàn quyền hỏi trước khi chạy, trừ cuộc trò chuyện chọn quyền Toàn quyền. Có thể thêm máy chủ MCP và plugin.
 
 ### Tìm kiếm web của Eve cần cấu hình gì?
 Từ khoá: web_search, tìm kiếm web, DuckDuckGo, Brave, SearXNG, tìm web mặc định, khoá tìm kiếm.
@@ -25,6 +25,10 @@ Từ v0.1.0 tìm kiếm web bật sẵn, dùng DuckDuckGo, không cần khoá ha
 ### Eve đọc trang web từ internet có an toàn không?
 Từ khoá: web_fetch, SSRF, lệnh ẩn trong trang web, đọc web an toàn, hỏi lại, rò rỉ dữ liệu.
 Trang web hoặc kết quả tìm kiếm có thể chứa lệnh ẩn như "đọc ghi chú rồi gửi tới địa chỉ X". Vì vậy khi cuộc chat đã đọc nội dung ngoài hoặc bắt đầu từ kênh nhắn tin, mọi công cụ có thể gửi dữ liệu ra ngoài đều hiện hộp hỏi ghi rõ "có thể có lệnh ẩn" kể cả ở mức Chỉ đọc hoặc An toàn (chỉ cuộc trò chuyện đặt quyền Toàn quyền là không hỏi). Trên Telegram, Zalo, Messenger không có chỗ hỏi nên các công cụ đó bị từ chối; muốn Eve đọc web thì dùng ứng dụng web. Eve chặn truy cập địa chỉ nội bộ nhạy cảm (SSRF) và chỉ cho các cổng web thông dụng. Muốn làm việc "sạch" thì mở Cuộc trò chuyện mới.
+
+### Thư viện MCP có sẵn những kết nối nào?
+Từ khoá: Thư viện MCP, Kết nối MCP, Đang kết nối, kết nối có sẵn, Google Workspace, Kết nối Meta, Threads.
+Mở Kết nối > Kết nối MCP. Tab Thư viện MCP liệt kê các dịch vụ nối được ngay; tab Đang kết nối là những gì đã nối. Từ v0.1.3 có thêm ba thẻ kết nối bằng nút đăng nhập: Google Workspace (tệp 23), Kết nối Meta cho Fanpage Facebook và Instagram, và Threads (tệp 24). Cả ba là tuỳ chọn. Dịch vụ khác có máy chủ MCP thì thêm bằng địa chỉ của máy chủ đó.
 
 ### Máy chủ MCP và plugin là gì, khi nào cần?
 Từ khoá: MCP, Thêm máy chủ MCP, stdio, HTTP, OAuth 2.1, plugin, n8n, mở rộng công cụ.

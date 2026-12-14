@@ -559,3 +559,189 @@ def test_share_package_refuses_odd_paths() -> None:
         archive.writestr("run.sh", "x")
     with pytest.raises(InvalidAgentError):
         read_share(buffer.getvalue())
+
+
+# -- avatar and thinking level (v0.1.4) ----------------------------------------------------
+
+
+def _png(side: int = 64) -> bytes:
+    """A tiny valid PNG of ``side`` x ``side`` pixels (what the web app sends)."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    raw = b"".join(b"\x00" + b"\x20" * side for _ in range(side))
+    ihdr = struct.pack(">IIBBBBB", side, side, 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+def test_avatar_and_reasoning_are_kept_in_the_note(brain: AppState) -> None:
+    slug = make_agent(brain, avatar="mascot:1:3:5:2", reasoning="xhigh")
+    agent = brain.agents.get(slug)
+    assert (agent.avatar, agent.reasoning) == ("mascot:1:3:5:2", "xhigh")
+    # None keeps, "" clears.
+    brain.agents.save(slug, name="E", role="r", prompt="p", skills=[], actor="t")
+    assert brain.agents.get(slug).avatar == "mascot:1:3:5:2"
+    brain.agents.save(
+        slug, name="E", role="r", prompt="p", skills=[], actor="t", avatar="", reasoning=""
+    )
+    agent = brain.agents.get(slug)
+    assert (agent.avatar, agent.reasoning) == ("", "")
+    for bad_avatar, bad_level in (("mascot:9:0:0:0", ""), ("<img>", ""), ("", "extreme")):
+        with pytest.raises(InvalidAgentError):
+            brain.agents.save(
+                slug,
+                name="E",
+                role="r",
+                prompt="p",
+                skills=[],
+                actor="t",
+                avatar=bad_avatar,
+                reasoning=bad_level,
+            )
+
+
+def test_a_mascot_replaces_an_uploaded_picture(brain: AppState) -> None:
+    slug = make_agent(brain)
+    brain.agents.set_avatar_image(slug, "a-0123456789abcdef.png", actor="t")
+    assert brain.agents.get(slug).avatar_image == "a-0123456789abcdef.png"
+    brain.agents.save(
+        slug, name="E", role="r", prompt="p", skills=[], actor="t", avatar="mascot:0:0:0:0"
+    )
+    agent = brain.agents.get(slug)
+    assert (agent.avatar, agent.avatar_image) == ("mascot:0:0:0:0", "")
+    with pytest.raises(InvalidAgentError):
+        brain.agents.set_avatar_image(slug, "../../etc/passwd", actor="t")
+
+
+def test_api_agent_avatar_upload_serve_and_remove(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    csrf = login(client, owner_secret)
+    h = {"X-CSRF-Token": csrf}
+    state.init_vault()
+    made = client.post(
+        "/api/agents",
+        json={"name": "Có ảnh", "avatar": "mascot:0:1:2:0", "reasoning": "high"},
+        headers=h,
+    )
+    assert made.status_code == 201, made.text
+    slug = made.json()["slug"]
+    detail = client.get(f"/api/agents/{slug}").json()
+    assert detail["avatar"] == "mascot:0:1:2:0"
+    assert detail["reasoning"] == "high"
+    assert detail["avatar_url"] is None
+    bad = client.put(
+        f"/api/agents/{slug}/avatar",
+        content=b"not a png",
+        headers={**h, "Content-Type": "image/png"},
+    )
+    assert bad.status_code == 422
+    wrong = client.put(
+        f"/api/agents/{slug}/avatar", content=_png(), headers={**h, "Content-Type": "image/jpeg"}
+    )
+    assert wrong.status_code == 422
+    ok = client.put(
+        f"/api/agents/{slug}/avatar", content=_png(), headers={**h, "Content-Type": "image/png"}
+    )
+    assert ok.status_code == 200, ok.text
+    url = ok.json()["avatar_url"]
+    shown = client.get(f"/api/agents/{slug}").json()
+    assert shown["avatar_url"] == url
+    assert shown["avatar"] == ""
+    served = client.get(url)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/api/agents/avatar/..%2Fx.png").status_code in (404, 422)
+    assert client.delete(f"/api/agents/{slug}/avatar", headers=h).status_code == 200
+    assert client.get(url).status_code == 404
+    assert client.get(f"/api/agents/{slug}").json()["avatar_url"] is None
+
+
+def test_an_assistant_chat_uses_its_own_thinking_level(brain: AppState) -> None:
+    slug = make_agent(brain, reasoning="low")
+    assert brain.persona is not None
+    turn = brain.persona.turn(f"agent:{slug}")
+    assert turn is not None
+    assert turn.effort == "low"
+    other = make_agent(brain, name="Không đặt")
+    turn = brain.persona.turn(f"agent:{other}")
+    assert turn is not None
+    assert turn.effort is None
+
+
+def test_the_job_list_gathers_team_goal_and_workflow_work(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    from eve.agents.models import WorkflowRun
+    from eve.resonance.models import Goal
+    from eve.teams.models import TeamJob, TeamStep
+
+    csrf = login(client, owner_secret)
+    state.init_vault()
+    slug = make_agent(state)
+    other = make_agent(state, name="Người khác")
+    with state.db.session() as session:
+        job = TeamJob(team_id="t1", title="Soạn bảng giá", status="blocked", blocked="approval")
+        session.add(job)
+        session.flush()
+        session.add(TeamStep(job_id=job.id, team_id="t1", kind="work", agent=slug))
+        session.add(TeamJob(team_id="t1", title="Việc của người khác", status="running"))
+        session.add(Goal(agent=slug, title="Trả lời trong 5 phút", status="open"))
+        session.add(Goal(agent=slug, title="Xong rồi", status="succeeded"))
+        session.add(
+            WorkflowRun(
+                id="r1",
+                slug="chao-khach",
+                name="Chào khách",
+                status="done",
+                steps=[{"agent": slug}, {"agent": other}],
+            )
+        )
+        session.add(WorkflowRun(id="r2", slug="khac", name="Khác", steps=[{"agent": other}]))
+    jobs = client.get(f"/api/agents/{slug}/jobs").json()["jobs"]
+    assert {(j["source"], j["bucket"], j["title"]) for j in jobs} == {
+        ("team", "needs_you", "Soạn bảng giá"),
+        ("goal", "running", "Trả lời trong 5 phút"),
+        ("workflow", "done", "Chào khách (lần chạy #1)"),
+        ("goal", "done", "Xong rồi"),
+    }
+    assert jobs[0]["bucket"] == "needs_you"
+    assert [j["bucket"] for j in jobs] == sorted(
+        (j["bucket"] for j in jobs), key=["needs_you", "running", "waiting", "done"].index
+    )
+    assert client.get("/api/agents/khong-co/jobs").status_code == 404
+    assert csrf
+
+
+def test_files_uploaded_for_an_assistant_can_be_attached(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    csrf = login(client, owner_secret)
+    h = {"X-CSRF-Token": csrf}
+    state.init_vault()
+    slug = make_agent(state)
+    folder = client.post(f"/api/agents/{slug}/upload-folder", headers=h).json()["path"]
+    assert folder == f"agent-files/{slug}"
+    up = client.post(
+        "/api/files/upload",
+        params={"name": "bang-gia.md", "folder": folder},
+        content="# Bảng giá\n".encode(),
+        headers={**h, "Content-Type": "application/octet-stream"},
+    )
+    assert up.status_code == 201, up.text
+    path = up.json()["path"]
+    added = client.post(f"/api/agents/{slug}/files", json={"path": path}, headers=h)
+    assert added.status_code == 200, added.text
+    detail = client.get(f"/api/agents/{slug}").json()
+    assert [f["path"] for f in detail["file_list"]] == [path]
+    assert client.post("/api/agents/khong-co/upload-folder", headers=h).status_code == 404

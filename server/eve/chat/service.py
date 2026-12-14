@@ -47,6 +47,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
+from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Level, Mode, ToolContext
 from eve.media.eyes import BorrowedEyes
@@ -104,8 +105,18 @@ async def _no_question(request: ConfirmRequest) -> ConfirmDecision:
 def _confirmer(mode: Mode, confirm: Confirmer | None) -> Confirmer | None:
     """Who answers a tool that would ask. At "Toàn quyền" nobody is asked (v0.1.2, the owner's
     choice, as ma_nguon-mau's bypass), also after outside content. Only a turn with an owner at
-    the screen (``confirm``) gets this: channels and unattended work never do."""
-    return _no_question if mode is Mode.FULL and confirm is not None else confirm
+    the screen (``confirm``) gets this: channels and unattended work never do.
+
+    Two kinds of question still reach the owner (``owner_only``, v0.1.3): one the outside service
+    asks itself (Google, C04), and a public action after outside content (C03)."""
+    if mode is not Mode.FULL or confirm is None:
+        return confirm
+    owner = confirm
+
+    async def answer(request: ConfirmRequest) -> ConfirmDecision:
+        return await (owner(request) if request.owner_only else _no_question(request))
+
+    return answer
 
 
 def _question_meta(
@@ -1268,6 +1279,7 @@ class ChatService:
         Code, v0.0.3 B2), so both go through the same Hub, confirmations and receipts.
         """
         events: list[dict[str, Any]] = []
+        call = unwrap(call)  # events, receipts and history name the tool inside
         if project is not None and call.name == MEMORY_TOOL:
             text = "Not saved."
             status = "ok"
@@ -1320,6 +1332,7 @@ class ChatService:
 
     async def _call_event(self, call: ToolCall) -> dict[str, Any]:
         """The "tool_call" event the chat shows while a tool runs."""
+        call = unwrap(call)
         tool = await asyncio.to_thread(self.hub.find, call.name) if self.hub else None
         event: dict[str, Any] = {
             "type": "tool_call",
@@ -1738,6 +1751,8 @@ class ChatService:
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
+        if effort is None and turn is not None and turn.effort:
+            effort = turn.effort  # the assistant's own thinking level
         route_error: EveError | None = None
         # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
         # "follow the order" runs a model the account may use, also from a channel (M12).
@@ -1957,6 +1972,8 @@ class ChatService:
                 )
             # The folder tools exist only in a chat that has a working folder (v0.1.0).
             work_info = self.work.info(conv.id) if self.work is not None else None
+            if turn is not None and turn.repos and self.github is not None:
+                await asyncio.to_thread(self.github.seed, conv.id, turn.repos, actor=actor or "")
             repos = self.github.attached(conv.id) if self.github is not None else []
             if not repos:
                 all_tools = tuple(s for s in all_tools if s.name != "eve_repo_read")

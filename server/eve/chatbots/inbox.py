@@ -233,7 +233,7 @@ class Inbox:
                 stmt = stmt.where(ChatbotChat.account_id.in_(wanted_accounts))
             if bot_id:
                 stmt = stmt.where(ChatbotChat.bot_id == bot_id)
-            if chat_type in ("private", "group"):
+            if chat_type in ("private", "group", "comment"):
                 stmt = stmt.where(ChatbotChat.chat_type == chat_type)
             if status == "hidden":
                 stmt = stmt.where(or_(ChatbotChat.hidden.is_(True), ChatbotChat.blocked.is_(True)))

@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Có đổi cơ sở dữ liệu** (migration 0040: bảng `chatbot_avatars` giữ ảnh đại diện nhỏ của cuộc chat, mã hoá). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước, sidecar Zalo cá nhân được dựng lại cùng lượt. Tên nhóm và ảnh đại diện của các cuộc chat cũ được Eve hỏi lại Zalo dần (mỗi lượt vài cuộc chat), không cần chờ tin mới.
+
 ### Thay đổi giao diện
 
 - **Chiều cao nút bấm là một tham số chung** `--btn-h` (`web/src/ui/tokens.css`, mặc định 34 px, trước đây khoảng 44 px). Đổi một giá trị là mọi nút chuẩn trên toàn giao diện đổi theo. Trên màn hình cảm ứng vẫn giữ tối thiểu 44 px để dễ bấm.
@@ -20,6 +26,53 @@
 
 - **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm đã có trong danh sách mà chưa có tên được Eve hỏi lại Zalo theo id (mỗi 10 phút, tối đa 20 nhóm một lượt), không cần chờ tin mới.
 - **Chatbot: kéo thanh giữa danh sách và khung chat để đổi độ rộng cột Hội thoại** (240–720 px, nhớ theo trình duyệt; phím mũi tên trái/phải, nhấp đúp để về mặc định).
+
+## [0.1.4] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Hình đại diện và mức suy luận của trợ lý nằm trong ghi chú của trợ lý. **Trò chuyện với Cộng sự đổi mặc định sang "Toàn quyền"** (xem mục Thay đổi): nếu muốn như cũ, chọn An toàn ngay trong khung chat.
+
+### Tính năng mới (v0.1.4, Cộng sự)
+
+- **Cột phải của trợ lý chia ba tab: Lịch sử, Công việc, Cài đặt.** Lịch sử mở sẵn. Công việc có danh sách việc của trợ lý (từ Team, Mục tiêu và Quy trình; lọc theo Nguồn và Trạng thái) cùng các mục Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động. Cài đặt có hình đại diện, Tên, Vai trò, Tài liệu, System prompt, Skills, Model, Mức suy luận. Quy trình và Eve Core có hai tab Lịch sử và Cài đặt.
+- **Hình đại diện cho trợ lý**: tải ảnh lên hoặc chọn linh vật (hai bộ Thú nhỏ và Robot, 10 màu, 3 biểu cảm); hiện ở danh sách bên trái và trong chat. Ảnh và linh vật không đi theo gói xuất.
+- **Mức suy luận theo trợ lý** (Theo Model, Tắt, Thấp, Vừa, Cao, Rất cao, Tối đa).
+- **Tài liệu của trợ lý**: ngăn riêng với bốn cách thêm (Tìm trong brain, Tải từ máy lên, Dán link, Repository GitHub). Repo GitHub được chụp vào từng cuộc trò chuyện của trợ lý, chỉ đọc.
+- **Danh sách trái**: hàng gọn có hình đại diện, tag, giờ; hai nút Tạo trợ lý và Nhập (.zip) cùng một hàng.
+- **Khung chat kiểu Zalo** trong trò chuyện với Cộng sự: bong bóng của chủ bên phải (xanh nhạt), của trợ lý bên trái (trắng, có hình và tên trợ lý), giờ nằm trong bong bóng. Biểu tượng thao tác hiện khi rê chuột bên cạnh bong bóng; nút "thích" ở góc dưới phải mở hàng sáu emoji, emoji đã chọn nằm lại ở góc. "Theo đuổi tin này" là một biểu tượng trong nhóm này, không còn chiếm một dòng.
+
+### Thay đổi
+
+- **Trò chuyện với Cộng sự mặc định quyền "Toàn quyền"** (trước là An toàn); nhãn bỏ chữ "(không hỏi)". Chat chính giữ mặc định An toàn. Rủi ro R180 cập nhật.
+
+## [0.1.3] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Kênh Messenger và Chatbot đang chạy được giữ nguyên. Nên đăng nhập Facebook lại một lần ở Kết nối MCP > Kết nối Meta để Eve tự quản lý webhook.
+- Các kết nối mới đều tuỳ chọn, tắt cho tới khi đăng nhập. Phần Threads và phần Instagram cần ứng dụng Meta đã Live **chưa được thử với tài khoản thật**.
+
+### Tính năng mới
+
+- **Google Workspace** (Kết nối MCP > Thư viện MCP): Gmail, Lịch, Drive, Docs, Sheets, Slides, Tasks, Chat và Danh bạ bằng một lần đăng nhập, qua máy chủ MCP chính thức của Google. Chọn được từng dịch vụ, nối được nhiều tài khoản.
+- **Kết nối Meta:** một lần đăng nhập Facebook cho nhiều Fanpage; mỗi Trang dùng cho Chatbot hoặc làm kênh của chủ; Eve tự đăng ký webhook, có nút Kiểm tra và Sửa webhook.
+- **13 công cụ Fanpage** trong trò chuyện: xem bài, bình luận, số liệu, bài hẹn giờ, bài Instagram; đăng bài chữ, ảnh, nhiều ảnh, video hoặc Reel; hẹn giờ, sửa, xoá, trả lời bình luận.
+- **Chatbot nhận bình luận Facebook, tin nhắn và bình luận Instagram, bình luận Threads.** Mặc định bình luận chỉ hiện trong Hộp thư; chủ bật thì bot mới trả lời công khai. Gửi thêm tin riêng cho người bình luận là tuỳ chọn, tắt sẵn.
+- **Tài liệu hướng dẫn cho Eve:** thêm tệp Kết nối Google Workspace và Kết nối Meta, sửa 8 tệp liên quan.
+
+### Thay đổi
+
+- **Hỏi chủ trước khi gửi, đăng, xoá qua Google và Fanpage khi cuộc trò chuyện đã đọc nội dung bên ngoài**, kể cả ở "Toàn quyền" và trong việc chạy nền. Câu hỏi riêng của Google luôn chuyển tới chủ.
+- **Chatbot trả lời khách không bao giờ dùng được công cụ Google và Fanpage của chủ**, ở mọi mức quyền.
+- Nhiều công cụ của dịch vụ đã nối thì Eve tìm khi cần thay vì gửi cả danh sách trong mỗi câu hỏi.
+- Mỗi Trang hoặc tài khoản Threads chỉ phục vụ một Bộ não. Bot trả lời tối đa 20 bình luận mỗi giờ cho một người và 300 cho một tài khoản.
+
+### Sửa lỗi
+
+- Bật cùng một kênh ở hai Bộ não cùng lúc không còn lọt qua bước kiểm tra trùng.
+- Mọi lần ghi wiki không qua duyệt đều có trong nhật ký; Eve nói rõ khi một trang wiki không được thay.
+- Địa chỉ webhook cũ của Chatbot Messenger chỉ nhận sự kiện của Trang thuộc đúng ứng dụng đã ký.
 
 ## [0.1.2] - 2026-12-14
 

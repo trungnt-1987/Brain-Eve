@@ -28,6 +28,7 @@ import hmac
 import logging
 import re
 import secrets
+import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -141,6 +142,11 @@ AGENT_GONE_TEXT = "Cộng sự trả lời kênh này không còn nữa, từ gi
 
 def _hash_code(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode()).hexdigest()
+
+
+#: One for every Brain of this server: "no other Brain has it on" and the write that follows are
+#: one step, so two Brains cannot both pass the check and switch the same channel on.
+_SWITCH_LOCK = threading.RLock()
 
 
 class RiskNotAcceptedError(ChannelError):
@@ -366,6 +372,22 @@ class ChannelService:
         """
         adapter = self.adapter(channel_id)
         risk = adapter.needs_risk_ack and enabled
+        with _SWITCH_LOCK:
+            view = self._switch(adapter, channel_id, enabled, accept_risk=accept_risk)
+        self._audit.record(
+            "channel.enable" if enabled else "channel.disable",
+            "success",
+            actor=actor,
+            target=channel_id,
+            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
+        )
+        return view
+
+    def _switch(
+        self, adapter: ChannelAdapter, channel_id: str, enabled: bool, *, accept_risk: bool
+    ) -> ChannelView:
+        """The checks and the write of :meth:`set_enabled`; the caller holds the switch lock."""
+        risk = adapter.needs_risk_ack and enabled
         if enabled:
             if not adapter.available:
                 raise ChannelError(adapter.unavailable_reason)
@@ -385,13 +407,6 @@ class ChannelService:
             row = self._row(session, channel_id)
             row.enabled = enabled
             view = self._view(row)
-        self._audit.record(
-            "channel.enable" if enabled else "channel.disable",
-            "success",
-            actor=actor,
-            target=channel_id,
-            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
-        )
         return view
 
     @staticmethod
@@ -640,6 +655,10 @@ class ChannelService:
         one-Brain check). True when the link changed: the sidecar starts using it within a few
         seconds. Never raises for the folder: without it the secret is set by hand, as before.
         """
+        with _SWITCH_LOCK:
+            return self._link_zalo(force)
+
+    def _link_zalo(self, force: bool) -> bool:
         adapter = self.adapters.get("zalo_personal")
         folder = self._settings.zalo_link_dir
         if not isinstance(adapter, ZaloPersonalAdapter) or not adapter.available or folder is None:
@@ -855,6 +874,36 @@ class ChannelService:
             messages = []
         return self._accept(channel_id, messages)
 
+    def receive_shared(
+        self, channel_id: str, body: bytes, headers: Mapping[str, str]
+    ) -> list[Inbound]:
+        """New messages of a body that came to an address shared with the Chatbots (v0.1.3).
+
+        The caller checked that address; here the channel must be on, know its own Page (others
+        share the body) and have signed the body with its own app secret."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available or adapter.missing_secrets() or not adapter.secret("page_id"):
+            return []
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            if row is None or not row.enabled:
+                return []
+        try:
+            if not adapter.verify(body, headers, time.time()):
+                return []
+            messages = adapter.parse(body)
+        except Exception:  # malformed input is dropped, never an error page
+            return []
+        return self._accept(channel_id, messages) if messages else []
+
+    def spawn(self, channel_id: str, messages: list[Inbound]) -> None:
+        """Answer messages in the background (from inside the event loop)."""
+        for message in messages:
+            if self.reserve(channel_id):
+                task = asyncio.create_task(self.handle(channel_id, message))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+
     def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
         """Drop repeats (by message id) and count what is new."""
         fresh = [
@@ -957,11 +1006,7 @@ class ChannelService:
             return POLL_MIN_SECONDS
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
-            for message in await asyncio.to_thread(self._accept, channel_id, messages):
-                if self.reserve(channel_id):
-                    task = asyncio.create_task(self.handle(channel_id, message))
-                    self._tasks.add(task)
-                    task.add_done_callback(self._tasks.discard)
+            self.spawn(channel_id, await asyncio.to_thread(self._accept, channel_id, messages))
         return 0.0
 
     def cancel_pending(self) -> None:

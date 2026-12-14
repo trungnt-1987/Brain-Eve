@@ -261,9 +261,10 @@ class WorkflowRunner:
             return str(completion.text).strip()
 
         async def approve(req: ConfirmRequest) -> ConfirmDecision:
-            if req.untrusted:
-                # The taint guard (SR-01) is not the owner's level check: a run never answers
-                # it by itself. The owner is asked when watching the chat; otherwise no.
+            if req.untrusted or req.owner_only:
+                # The taint guard (SR-01) is not the owner's level check, and a service that asks
+                # the owner (v0.1.3) means the owner: a run never answers it by itself. The owner is
+                # asked when watching the chat; otherwise no.
                 decision = (
                     await guard.owner(req) if guard.owner is not None else ConfirmDecision(False)
                 )
@@ -272,7 +273,7 @@ class WorkflowRunner:
                         "tool": req.tool,
                         "confirmed": decision.approved,
                         "asked_owner": guard.owner is not None and not decision.unasked,
-                        "untrusted": True,
+                        "untrusted": req.untrusted,
                         "arguments": req.arguments[:500],
                     }
                 )

@@ -119,7 +119,7 @@ class ChatbotChat(Base):
     bot_id: Mapped[str] = mapped_column(String(16), index=True)
     account_id: Mapped[str] = mapped_column(String(16))
     chat_id: Mapped[str] = mapped_column(String(128))
-    #: private or group.
+    #: private, group, or comment (a public thread under a Page's post, v0.1.3).
     chat_type: Mapped[str] = mapped_column(String(8), default="private")
     title: Mapped[str] = mapped_column(String(200), default="")
     #: Waiting for the owner's "Cho phép" (a group, or a person when the audience is "chon").

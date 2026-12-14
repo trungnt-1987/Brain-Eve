@@ -51,7 +51,7 @@ Zalo**:
 | Bỏ tài khoản | **Xoá** (hỏi lại; dữ liệu đăng nhập và lịch sử tin bị xoá hẳn) |
 
 Eve đọc được tin nhắn của các tài khoản trong 30 ngày gần nhất (lưu mã hoá, tự xoá sau 30 ngày) và
-gửi được tới mọi cuộc chat của tài khoản; mỗi lần gửi đều chờ bạn xác nhận, trừ cuộc trò chuyện đặt **Toàn quyền (không hỏi)**.
+gửi được tới mọi cuộc chat của tài khoản; mỗi lần gửi đều chờ bạn xác nhận, trừ cuộc trò chuyện đặt **Toàn quyền**.
 
 API Zalo Eve dùng là không chính thức: tuyệt đối không dùng để spam hay làm điều điều khoản Zalo
 không cho phép; nên dùng tài khoản phụ. Chi tiết: [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md).

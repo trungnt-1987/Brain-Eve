@@ -43,7 +43,7 @@ def conversations(
     bot_id: Annotated[str, Query(max_length=20)] = "",
     q: Annotated[str, Query(max_length=100)] = "",
     status: Literal["", "unread", "hidden", "pinned", "waiting"] = "",
-    chat_type: Literal["", "private", "group"] = "",
+    chat_type: Literal["", "private", "group", "comment"] = "",
     tags: Annotated[str, Query(max_length=500)] = "",
     has_phone: bool = False,
     sort: Literal["", "waiting"] = "",
