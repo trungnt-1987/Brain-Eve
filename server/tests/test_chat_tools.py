@@ -320,9 +320,7 @@ def test_a_marked_note_guards_the_chat(state: AppState, owner_id: int, linked: b
         events = reply(state, owner_id, "tóm tắt", provider="fake", project_id=project.id)
     else:
         events = reply(state, owner_id, "tóm tắt", provider="fake", note="wiki/tu-web.md")
-    ctx = ToolContext(
-        actor="trung", user_id=owner_id, conversation_id=events[0]["conversation_id"]
-    )
+    ctx = ToolContext(actor="trung", user_id=owner_id, conversation_id=events[0]["conversation_id"])
     assert state.tooling.hub.tainted(ctx)
 
 

@@ -78,7 +78,7 @@ def at_0010(tmp_path: Path) -> Path:
 
 
 def test_upgrade_puts_full_access_projects_back(at_0010: Path) -> None:
-    """"full" meant "ask each time" before v0.1.2: it is not turned into "never ask" unasked."""
+    """ "full" meant "ask each time" before v0.1.2: it is not turned into "never ask" unasked."""
     _seed(at_0010)
     url = _url(at_0010)
     migrate.upgrade(url, "0038_channel_agent")
