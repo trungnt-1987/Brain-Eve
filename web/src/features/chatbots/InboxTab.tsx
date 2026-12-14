@@ -61,7 +61,8 @@ const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
 const REFRESH_MS = 5000;
 // The width of the conversation list, set by dragging the bar beside it and kept per browser.
 const LIST_W_KEY = "eve.chatbots.listWidth";
-const LIST_W_DEFAULT = 320;
+// Wide enough for the five filter buttons on one row.
+const LIST_W_DEFAULT = 580;
 const LIST_W_MIN = 240;
 const LIST_W_MAX = 720;
 const LIST_W_STEP = 24;

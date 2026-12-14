@@ -209,7 +209,8 @@ button.danger {
 /* ---------------------------------------------------------------- Hội thoại (3B) */
 .ib-page {
   display: grid;
-  grid-template-columns: var(--ib-list-w, 320px) 8px minmax(0, 1fr);
+  /* never more than 55% of the page, so a small window keeps room for the chat */
+  grid-template-columns: min(var(--ib-list-w, 580px), 55%) 8px minmax(0, 1fr);
   gap: 4px;
   min-height: 60vh;
 }
@@ -267,10 +268,16 @@ button.danger {
   flex-wrap: wrap;
   gap: 6px;
 }
-.ib-filters input,
+/* The search box takes what the two lists leave; each list is as wide as its text. */
+.ib-filters input {
+  flex: 1 1 140px;
+  min-width: 120px;
+}
 .ib-filters select {
-  flex: 1 1 120px;
-  min-width: 0;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  field-sizing: content;
 }
 .ib-rows {
   list-style: none;
@@ -451,6 +458,7 @@ button.danger {
 }
 /* The on/off switch "Cho bot trả lời ở cuộc chat này" sits on the same row as the mode buttons. */
 .ib-switch {
+  margin-left: auto; /* all the way to the right edge of the row */
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -658,6 +666,8 @@ button.danger {
   max-height: none;
   min-height: 0;
   overflow: hidden;
+  /* the list clips what is outside it, so the focus ring of the first and last control needs room */
+  padding: 4px;
 }
 .ib-list > * {
   flex: none;

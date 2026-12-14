@@ -549,17 +549,17 @@ describe("ChatbotsPage", () => {
     const { container } = page();
     const bar = await screen.findByRole("separator");
     const grid = container.querySelector(".ib-page") as HTMLElement;
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("320px");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("580px");
     bar.focus();
     await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("368px");
-    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("368");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("628px");
+    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("628");
     await user.keyboard("{End}");
     expect(grid.style.getPropertyValue("--ib-list-w")).toBe("720px");
     await user.keyboard("{Home}");
     expect(grid.style.getPropertyValue("--ib-list-w")).toBe("240px");
     await user.dblClick(bar);
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("320px");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("580px");
     window.localStorage.removeItem("eve.chatbots.listWidth");
   });
 
