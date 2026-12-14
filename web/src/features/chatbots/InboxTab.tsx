@@ -188,8 +188,9 @@ function InfoPanel({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  // Two tabs: "Thông tin" (contact, profile) and "Ghi chú" (note, pins, rules, Bàn với Cộng sự).
-  const [tab, setTab] = useState<"info" | "notes">("info");
+  // Two tabs: "Ghi chú" (note, pins, rules, Bàn với Cộng sự; the one shown first) and "Thông tin"
+  // (contact, profile).
+  const [tab, setTab] = useState<"info" | "notes">("notes");
   const isPrivate = detail.chat_type === "private";
 
   const loadNotes = useCallback(() => {
@@ -221,7 +222,7 @@ function InfoPanel({
         role="tablist"
         aria-label={t("chatbots.inbox.info.title")}
       >
-        {(["info", "notes"] as const).map((id) => (
+        {(["notes", "info"] as const).map((id) => (
           <button
             key={id}
             type="button"

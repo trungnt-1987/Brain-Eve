@@ -1310,3 +1310,23 @@ button.danger {
   top: 0;
   left: -40px;
 }
+
+/* Show / hide button of the Thông tin panel: the pale outline of a plain "secondary" button is
+   replaced by the dark one (this selector is stronger than button.secondary). */
+button.ib-info-toggle.secondary {
+  border-color: var(--brand-strong);
+}
+/* Contact form: each field is one row, the label on the left and its box on the right; "Lưu" is a
+   normal-size button at the right edge. */
+.ib-contact {
+  display: grid;
+  gap: 8px;
+}
+.ib-contact label {
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.ib-contact button {
+  justify-self: end;
+}
