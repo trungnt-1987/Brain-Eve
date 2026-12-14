@@ -553,9 +553,7 @@ class EveOneSync:
                 return False
             texts = {name: _text_of([sentence], [link]) for name, sentence, link in SEED}
             files: dict[str, str] = {}
-            self._page_files(
-                files, _body(texts), [HOME_URL], self._now(), {}, True, fetched=False
-            )
+            self._page_files(files, _body(texts), [HOME_URL], self._now(), {}, True, fetched=False)
             self.brain.write_many(
                 files, message="wiki: tệp khởi đầu dự án EveOne", create_only=False
             )

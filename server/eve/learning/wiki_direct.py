@@ -126,9 +126,9 @@ class DirectWiki:
             raise ToolError(f"body must be 1..{MAX_BODY} characters")
         if mode not in MODES:
             raise ToolError(f"mode must be one of {', '.join(MODES)}")
-        read = list(
-            dict.fromkeys(u for u in sources if self.seen.has(ctx.conversation_id, u))
-        )[:MAX_SOURCES]
+        read = list(dict.fromkeys(u for u in sources if self.seen.has(ctx.conversation_id, u)))[
+            :MAX_SOURCES
+        ]
         if screen("\n".join([title, hook, body])):
             raise ToolError(
                 "refused: the text holds a secret or reads like an instruction; nothing was saved"
