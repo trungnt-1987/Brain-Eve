@@ -6,6 +6,8 @@
 import { Users } from "lucide-react";
 import { useState } from "react";
 
+import { brainPath } from "../../api";
+
 const HUES = [4, 24, 42, 142, 172, 200, 226, 262, 292, 330];
 
 function hueOf(seed: string): number {
@@ -42,6 +44,8 @@ export function Avatar({
 }) {
   const [failed, setFailed] = useState(false);
   const photo = src && !failed;
+  // Eve's own pictures live under /api and belong to one Brain: the address needs its prefix.
+  const url = src.startsWith("/api/") ? brainPath(src) : src;
   return (
     <span
       className={`ib-avatar${className ? ` ${className}` : ""}`}
@@ -56,7 +60,7 @@ export function Avatar({
       aria-hidden="true"
     >
       {photo ? (
-        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
       ) : group ? (
         <Users size={Math.round(size * 0.5)} />
       ) : (

@@ -262,6 +262,7 @@ beforeEach(async () => {
     "GET /api/chatbot-inbox/7/messages": () => jsonResponse(200, [MESSAGE]),
     "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
     "POST /api/chatbot-inbox/7/read": record("read", null),
+    "POST /api/chatbot-inbox/7/contact": record("contact", {}),
     "POST /api/chatbot-inbox/7/reply": record("reply", { taken_over: true }),
     "GET /api/chatbot-inbox/channels": () =>
       jsonResponse(200, [
@@ -551,6 +552,36 @@ describe("ChatbotsPage", () => {
     expect(
       await within(chat).findByText("Đã tiếp quản: bot im ở cuộc chat này."),
     ).toBeInTheDocument();
+  });
+
+  it("lets the owner edit how the bot addresses the customer and the profile, but not the name", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", {
+      name: "Thông tin",
+    });
+    await user.click(within(panel).getByRole("tab", { name: "Thông tin" }));
+    // The name comes from Zalo: shown as text, never a field.
+    expect(within(panel).getByText("Tên")).toBeInTheDocument();
+    expect(within(panel).queryByRole("textbox", { name: "Tên" })).toBeNull();
+    await user.type(within(panel).getByLabelText("Xưng hô"), "chị");
+    await user.type(
+      within(panel).getByLabelText("Hồ sơ"),
+      "Khách quen, hay hỏi giá sỉ.",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Lưu" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "contact")?.body).toEqual({
+        phone: "",
+        email: "",
+        xung_ho: "chị",
+        notes: "Khách quen, hay hỏi giá sỉ.",
+      }),
+    );
+    window.localStorage.removeItem("eve.chatbots.info");
   });
 
   it("shows and hides the Thông tin panel with the button at the corner", async () => {

@@ -514,7 +514,12 @@ export const saveNote = (id: number, note: string) =>
   request<null>("POST", `${inbox}/${id}/note`, { note });
 export const saveContact = (
   id: number,
-  contact: { phone?: string; email?: string },
+  contact: {
+    phone?: string;
+    email?: string;
+    xung_ho?: string;
+    notes?: string;
+  },
 ) => request<Profile>("POST", `${inbox}/${id}/contact`, contact);
 export const saveRules = (id: number, rules: string[]) =>
   request<string[]>("POST", `${inbox}/${id}/rules`, { rules });

@@ -45,6 +45,7 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("chatbot_chats", "id", "note_enc"),
     EncryptedColumn("chatbot_chats", "id", "draft_enc"),
     EncryptedColumn("chatbot_chats", "id", "last_preview_enc"),
+    EncryptedColumn("chatbot_avatars", "id", "data_enc"),
     EncryptedColumn("chatbot_agent_notes", "id", "text_enc"),
     # Cải tiến có kiểm chứng (5H): test cases and trial answers. Its version files
     # (<brain data>/improvement/*.enc) are rotated by Blobs.rotate.

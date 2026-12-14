@@ -58,6 +58,9 @@ FRIEND_POLL_S = 3600.0
 #: Groups seen before their names were kept: asked from Zalo, a few at a time.
 TITLE_POLL_S = 600.0
 TITLE_MAX_PER_ROUND = 20
+#: Pictures of the conversations: a small batch each minute (v0.1.5).
+AVATAR_POLL_S = 60.0
+AVATAR_MAX_PER_ROUND = 8
 FRIEND_MAX_PER_ROUND = 10
 FRIEND_GAP_S = 3.0
 FRIEND_FAIL_BACKOFF_S = 600.0
@@ -86,6 +89,7 @@ class ZaloChatbots:
         #: Next friend-request round per account, and people whose accept failed: until when.
         self._friend_next: dict[str, float] = {}
         self._title_next: dict[str, float] = {}
+        self._avatar_next: dict[str, float] = {}
         self._friend_fail: dict[tuple[str, str], float] = {}
         runtime.senders["zalo_personal"] = self
         adapter.on_feed(self._on_feed)
@@ -204,6 +208,9 @@ class ZaloChatbots:
                 if time.monotonic() >= self._title_next.get(account.id, 0.0):
                     self._title_next[account.id] = time.monotonic() + TITLE_POLL_S
                     await self.title_round(account)
+                if time.monotonic() >= self._avatar_next.get(account.id, 0.0):
+                    self._avatar_next[account.id] = time.monotonic() + AVATAR_POLL_S
+                    await self.avatar_round(account)
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
@@ -269,6 +276,34 @@ class ZaloChatbots:
         if not names:
             return 0
         return await asyncio.to_thread(self.store.fill_group_titles, account.id, names)
+
+    async def avatar_round(self, account: AccountView) -> int:
+        """Fetch the pictures (group photo, contact avatar) of a few conversations that have none
+        or an old one; returns how many were kept. The sidecar downloads them with its own
+        checks; Eve keeps them small and encrypted and serves them itself."""
+        try:
+            wanted = await asyncio.to_thread(
+                self.store.avatar_candidates, account.id, AVATAR_MAX_PER_ROUND
+            )
+        except EveError:
+            return 0
+        kept = 0
+        for row_id, chat_id, chat_type in wanted:
+            try:
+                found = await self.adapter.account_avatar(account.external_id, chat_id, chat_type)
+            except EveError as exc:
+                logger.info("zalo avatars not read: %s", exc.message)
+                break
+            saved = False
+            if found:
+                saved = await asyncio.to_thread(
+                    self.store.save_avatar, row_id, str(found["content_type"]), found["data"]
+                )
+            if saved:
+                kept += 1
+            else:
+                await asyncio.to_thread(self.store.fail_avatar, row_id)
+        return kept
 
     async def friend_round(self, account: AccountView) -> int:
         """Accept waiting friend requests for a bot that asked for it; returns how many."""

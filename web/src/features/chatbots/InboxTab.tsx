@@ -179,6 +179,8 @@ function InfoPanel({
   const { t } = useTranslation();
   const [phone, setPhone] = useState(detail.profile.phone ?? "");
   const [email, setEmail] = useState(detail.profile.email ?? "");
+  const [xungHo, setXungHo] = useState(detail.profile.xung_ho ?? "");
+  const [profileText, setProfileText] = useState(detail.profile.notes ?? "");
   const [note, setNote] = useState(detail.note);
   const [notes, setNotes] = useState<AgentNote[]>([]);
   const [ask, setAsk] = useState("");
@@ -242,11 +244,35 @@ function InfoPanel({
               onSubmit={(e) => {
                 e.preventDefault();
                 void act(
-                  () => saveContact(detail.id, { phone, email }),
+                  () =>
+                    saveContact(detail.id, {
+                      phone,
+                      email,
+                      xung_ho: xungHo,
+                      notes: profileText,
+                    }),
                   t("chatbots.inbox.info.saved"),
                 );
               }}
             >
+              <div className="ib-contact-row">
+                <span>{t("chatbots.inbox.info.name")}</span>
+                <span
+                  className="ib-contact-name"
+                  title={t("chatbots.inbox.info.nameHint")}
+                >
+                  {detail.profile.name || detail.title}
+                </span>
+              </div>
+              <label>
+                {t("chatbots.inbox.info.xungHo")}
+                <input
+                  value={xungHo}
+                  maxLength={40}
+                  placeholder={t("chatbots.inbox.info.xungHoHint")}
+                  onChange={(e) => setXungHo(e.target.value)}
+                />
+              </label>
               <label>
                 {t("chatbots.inbox.info.phone")}
                 <input
@@ -263,34 +289,20 @@ function InfoPanel({
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
+              <label className="ib-contact-wide">
+                {t("chatbots.inbox.info.profile")}
+                <textarea
+                  value={profileText}
+                  rows={5}
+                  maxLength={1500}
+                  placeholder={t("chatbots.inbox.info.profileHint")}
+                  onChange={(e) => setProfileText(e.target.value)}
+                />
+              </label>
               <button type="submit" className="primary" disabled={busy}>
                 {t("chatbots.inbox.info.save")}
               </button>
             </form>
-          )}
-          {(detail.profile.name ||
-            detail.profile.xung_ho ||
-            detail.profile.notes) && (
-            <dl className="ib-profile">
-              {detail.profile.name && (
-                <>
-                  <dt>{t("chatbots.inbox.info.name")}</dt>
-                  <dd>{detail.profile.name}</dd>
-                </>
-              )}
-              {detail.profile.xung_ho && (
-                <>
-                  <dt>{t("chatbots.inbox.info.xungHo")}</dt>
-                  <dd>{detail.profile.xung_ho}</dd>
-                </>
-              )}
-              {detail.profile.notes && (
-                <>
-                  <dt>{t("chatbots.inbox.info.profile")}</dt>
-                  <dd>{detail.profile.notes}</dd>
-                </>
-              )}
-            </dl>
           )}
         </>
       )}

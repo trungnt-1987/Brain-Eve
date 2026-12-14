@@ -17,6 +17,7 @@ and added to the Cộng sự's documents (Q1), message text and customer data en
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import logging
@@ -25,7 +26,7 @@ import secrets
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -37,6 +38,7 @@ from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
     ChatbotAgentNote,
+    ChatbotAvatar,
     ChatbotChat,
     ChatbotChatTag,
     ChatbotCustomer,
@@ -393,12 +395,29 @@ def _move_account_rows(session: Any, account_id: str, bot_id: str) -> None:
         session.execute(update(model).where(model.account_id == account_id).values(bot_id=bot_id))
 
 
+#: Pictures of conversations (v0.1.5): small, of an image type only, looked up again after a week,
+#: and after a failed try only a few hours later.
+AVATAR_MAX_BYTES = 300 * 1024
+AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+AVATAR_KEEP = timedelta(days=7)
+AVATAR_RETRY = timedelta(hours=6)
+AVATAR_SCAN = 500
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    """A stored time as an aware UTC one (SQLite gives naive values back)."""
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 def _delete_chat_rows(session: Any, ids: list[int]) -> None:
     """Delete conversations by row id with their tags and "Bàn với Cộng sự" notes."""
     if not ids:
         return
     session.execute(delete(ChatbotChatTag).where(ChatbotChatTag.chat_row_id.in_(ids)))
     session.execute(delete(ChatbotAgentNote).where(ChatbotAgentNote.chat_row_id.in_(ids)))
+    session.execute(delete(ChatbotAvatar).where(ChatbotAvatar.chat_row_id.in_(ids)))
     session.execute(delete(ChatbotChat).where(ChatbotChat.id.in_(ids)))
 
 
@@ -970,6 +989,100 @@ class ChatbotStore:
                     done += 1
         return done
 
+    # ------------------------------------------------------------------ avatars
+    def avatar_candidates(self, account_id: str, limit: int = 8) -> list[tuple[int, str, str]]:
+        """Conversations of this account whose picture is missing or old, newest chats first, as
+        (row id, chat id, "group" | "private"); a failed try waits AVATAR_RETRY."""
+        now = utcnow()
+        with self._db.session() as session:
+            chats = session.execute(
+                select(ChatbotChat.id, ChatbotChat.chat_id, ChatbotChat.chat_type)
+                .where(ChatbotChat.account_id == account_id)
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
+                .limit(AVATAR_SCAN)
+            ).all()
+            have = {
+                row.chat_row_id: row
+                for row in session.scalars(
+                    select(ChatbotAvatar).where(
+                        ChatbotAvatar.chat_row_id.in_([c[0] for c in chats])
+                    )
+                )
+            }
+        out: list[tuple[int, str, str]] = []
+        for row_id, chat_id, chat_type in chats:
+            row = have.get(row_id)
+            if row is not None:
+                failed = _aware(row.failed_at)
+                if failed is not None and now - failed < AVATAR_RETRY:
+                    continue
+                fetched = _aware(row.fetched_at)
+                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                    continue
+            out.append((row_id, chat_id, chat_type))
+            if len(out) >= limit:
+                break
+        return out
+
+    def save_avatar(self, chat_row_id: int, mime: str, data: bytes) -> bool:
+        """Keep the picture of a conversation (encrypted); false when it is not a small image."""
+        if mime not in AVATAR_TYPES or not data or len(data) > AVATAR_MAX_BYTES:
+            return False
+        token = self._enc(base64.b64encode(data).decode("ascii"))
+        with self._db.session() as session:
+            if session.get(ChatbotChat, chat_row_id) is None:
+                return False
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None:
+                row = ChatbotAvatar(chat_row_id=chat_row_id)
+                session.add(row)
+            row.mime = mime
+            row.data_enc = token
+            row.fetched_at = utcnow()
+            row.failed_at = None
+        return True
+
+    def fail_avatar(self, chat_row_id: int) -> None:
+        """A picture could not be fetched: note the time (an older picture, if any, is kept)."""
+        with self._db.session() as session:
+            if session.get(ChatbotChat, chat_row_id) is None:
+                return
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None:
+                row = ChatbotAvatar(chat_row_id=chat_row_id)
+                session.add(row)
+            row.failed_at = utcnow()
+
+    def avatar_of(self, chat_row_id: int) -> tuple[str, bytes] | None:
+        """(mime, bytes) of a conversation's picture, or None."""
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None or not row.data_enc or row.mime not in AVATAR_TYPES:
+                return None
+            mime, token = row.mime, row.data_enc
+        try:
+            return mime, base64.b64decode(self._dec(token), validate=True)
+        except ValueError:
+            return None
+
+    def avatar_versions(self, session: Any, ids: list[int]) -> dict[int, int]:
+        """For the given conversations that have a picture: when it was fetched (epoch seconds),
+        used as the cache key of its address. Read inside the caller's session."""
+        if not ids:
+            return {}
+        rows = session.execute(
+            select(ChatbotAvatar.chat_row_id, ChatbotAvatar.fetched_at).where(
+                ChatbotAvatar.chat_row_id.in_(ids), ChatbotAvatar.data_enc != ""
+            )
+        ).all()
+        return {rid: int((_aware(at) or utcnow()).timestamp()) for rid, at in rows}
+
     def chat(self, bot_id: str, account_id: str, chat_id: str) -> ChatView | None:
         with self._db.session() as session:
             row = session.scalars(
@@ -1292,7 +1405,7 @@ class ChatbotStore:
                 "email",
             ):  # fmt: skip
                 text = re.sub(r"\s+", " ", str(value or "")).strip()
-                limit = 1000 if key == "notes" else 120 if key == "email" else 60
+                limit = 1500 if key == "notes" else 120 if key == "email" else 60
                 if text:
                     current[key] = text[:limit]
                 else:

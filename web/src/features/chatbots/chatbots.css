@@ -1343,3 +1343,26 @@ button.ib-info-toggle:focus-visible {
   padding-top: 0;
   padding-bottom: 0;
 }
+
+/* Thông tin form: the name is read-only text on the same row layout as the fields; the profile
+   box sits under its label's first line. */
+.ib-contact-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ib-contact-name {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ib-contact label.ib-contact-wide {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+.ib-contact textarea {
+  resize: vertical;
+  min-height: 4.5rem;
+}

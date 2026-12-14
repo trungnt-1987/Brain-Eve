@@ -83,6 +83,8 @@ _HTTPS = re.compile(r"^https://[^\s]{1,1990}$")
 #: Media and file transfers carry up to 25 MB (base64 in the signed body).
 TRANSFER_TIMEOUT = 120.0
 FILE_MAX_BYTES = 25 * 1024 * 1024
+#: A conversation's small picture (group photo, contact avatar).
+AVATAR_MAX_BYTES = 300 * 1024
 
 
 def _text(value: object, limit: int) -> str:
@@ -758,6 +760,29 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "sender_id": _opt_id(data.get("sender_id")),
             "data": blob,
         }
+
+    async def account_avatar(
+        self, account_id: str, thread_id: str, chat_type: str
+    ) -> dict[str, Any] | None:
+        """The small picture of a chat (a group's photo or a contact's avatar), or None when
+        Zalo has none. The sidecar finds the address and downloads it with its own checks."""
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": self._thread(thread_id),
+            "type": "group" if chat_type == "group" else "user",
+        }
+        try:
+            data = await self._command("/accounts/avatar", payload, timeout=30.0)
+        except (ChannelSendError, ZaloAccountError):
+            return None
+        raw = data.get("data")
+        try:
+            blob = base64.b64decode(raw, validate=True) if isinstance(raw, str) else b""
+        except ValueError:
+            blob = b""
+        if not blob or len(blob) > AVATAR_MAX_BYTES:
+            return None
+        return {"content_type": _text(data.get("content_type"), 100).lower(), "data": blob}
 
     @staticmethod
     def _thread(value: str) -> str:
