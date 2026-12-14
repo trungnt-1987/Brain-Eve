@@ -1330,3 +1330,9 @@ button.ib-info-toggle.secondary {
 .ib-contact button {
   justify-self: end;
 }
+/* No focus ring outside the show / hide button's own dark border; focus tints its inside instead. */
+button.ib-info-toggle:focus,
+button.ib-info-toggle:focus-visible {
+  outline: none;
+  background: var(--brand-soft);
+}
