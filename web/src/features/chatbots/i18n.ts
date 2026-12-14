@@ -69,7 +69,7 @@ const vi = {
       send: "Gửi",
       sendHint:
         "Gửi tay ở cuộc chat bot đang tự trả lời là tiếp quản: bot im ở đây cho tới khi bạn chọn lại A.I.",
-      draftFromOrder: "A.I. soạn theo ý này",
+      draftFromOrder: "A.I. soạn nội dung",
       takenOver: "Đã tiếp quản: bot im ở cuộc chat này.",
       silentResult: "A.I. chọn không trả lời tin này.",
       draft: {
@@ -468,7 +468,7 @@ const en = {
       send: "Send",
       sendHint:
         "Sending by hand in a chat the bot answers takes it over: the bot stays quiet here until you pick the A.I. again.",
-      draftFromOrder: "A.I. writes it this way",
+      draftFromOrder: "A.I. writes the text",
       takenOver: "Taken over: the bot is quiet in this chat.",
       silentResult: "The A.I. chose not to answer this message.",
       draft: {

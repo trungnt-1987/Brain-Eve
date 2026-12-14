@@ -1180,9 +1180,26 @@ button.danger {
   color: var(--err);
 }
 
-/* The reply box is two lines; its buttons sit at the right: "A.I. soạn theo ý này", then "Gửi". */
+/* The reply box is two lines: the text box on the left, its two buttons stacked on the right
+   ("A.I. soạn nội dung" above "Gửi"), the box as tall as the two buttons. */
+.ib-composer {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px 8px;
+}
+.ib-composer > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .ib-composer .ib-send-row {
-  justify-content: flex-end;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ib-composer .ib-send-row button {
+  white-space: nowrap;
 }
 
 /* Three zones in the middle column, told apart by their background like the Zalo app: the title
