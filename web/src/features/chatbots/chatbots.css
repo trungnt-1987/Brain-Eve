@@ -1121,8 +1121,7 @@ button.danger {
   column-gap: 12px;
   row-gap: 2px;
 }
-.ib-chat-title,
-.ib-chat-title .ib-controls {
+.ib-chat-title {
   display: contents;
 }
 .ib-chat-title h2 {
@@ -1132,11 +1131,19 @@ button.danger {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the three buttons and the switch form one group at the right edge of the row; when the chat is
+   narrow the switch drops under the buttons, still at the right */
+.ib-chat-title .ib-controls {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+}
 .ib-chat-title .ib-modes {
   flex: 0 0 auto;
 }
 .ib-chat-title .ib-switch {
-  margin-left: auto;
+  margin-left: 0;
   white-space: nowrap;
 }
 .ib-chat-title .ib-chat-sub {
