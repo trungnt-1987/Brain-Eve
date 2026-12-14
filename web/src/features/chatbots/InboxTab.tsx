@@ -53,7 +53,13 @@ import {
   type Tag,
   type Who,
 } from "./api";
-import { TagFilter, TagIcon, TagManager, TagPicker } from "./TagMenus";
+import {
+  MoreMenu,
+  TagFilter,
+  TagIcon,
+  TagManager,
+  TagPicker,
+} from "./TagMenus";
 
 // The "Chỉ ghi lại" filter button is gone: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai", "owner"];
@@ -631,117 +637,138 @@ function ChatPane({
                 <span className={`ib-dot ib-who-${detail.who}`} />
                 {t(`chatbots.inbox.code.${detail.who_code}`)}
               </p>
+              <MoreMenu>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => setFlags(id, { pinned: !detail.pinned }))
+                  }
+                >
+                  {detail.pinned
+                    ? t("chatbots.inbox.menu.unpin")
+                    : t("chatbots.inbox.menu.pin")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => setFlags(id, { hidden: !detail.hidden }))
+                  }
+                >
+                  {detail.hidden
+                    ? t("chatbots.inbox.menu.unhide")
+                    : t("chatbots.inbox.menu.hide")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => markRead(id, false)).then(onBack)
+                  }
+                >
+                  {t("chatbots.inbox.menu.unread")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !detail.blocked &&
+                      !window.confirm(t("chatbots.inbox.menu.blockConfirm"))
+                    )
+                      return;
+                    void act(() => blockChat(id, !detail.blocked));
+                  }}
+                >
+                  {detail.blocked
+                    ? t("chatbots.inbox.menu.unblock")
+                    : t("chatbots.inbox.menu.block")}
+                </button>
+                {zaloGroup && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ib-pop-item"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(t("chatbots.inbox.menu.leaveConfirm"))
+                      )
+                        return;
+                      void act(() => leaveGroup(id)).then(
+                        (ok) => ok && onBack(),
+                      );
+                    }}
+                  >
+                    {t("chatbots.inbox.menu.leave")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () =>
+                      download(
+                        `hoi-thoai-${id}.json`,
+                        await exportConversation(id),
+                      ),
+                    )
+                  }
+                >
+                  {t("chatbots.inbox.menu.export")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ib-pop-item danger"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm")))
+                      return;
+                    void act(() => deleteConversation(id)).then(
+                      (ok) => ok && onBack(),
+                    );
+                  }}
+                >
+                  {t("chatbots.inbox.menu.delete")}
+                </button>
+                {detail.chat_type === "private" && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ib-pop-item danger"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(t("chatbots.inbox.menu.eraseConfirm"))
+                      )
+                        return;
+                      void act(() => eraseCustomer(id)).then(
+                        (ok) => ok && onBack(),
+                      );
+                    }}
+                  >
+                    {t("chatbots.inbox.menu.erase")}
+                  </button>
+                )}
+              </MoreMenu>
             </div>
           </div>
         </header>
         {!detail.bot_id && (
           <p className="cb-muted">{t("chatbots.inbox.noBot")}</p>
         )}
-        <div className="ib-menu">
-          <button
-            type="button"
-            className="link"
-            disabled={busy}
-            onClick={() =>
-              void act(() => setFlags(id, { pinned: !detail.pinned }))
-            }
-          >
-            {detail.pinned
-              ? t("chatbots.inbox.menu.unpin")
-              : t("chatbots.inbox.menu.pin")}
-          </button>
-          <button
-            type="button"
-            className="link"
-            disabled={busy}
-            onClick={() =>
-              void act(() => setFlags(id, { hidden: !detail.hidden }))
-            }
-          >
-            {detail.hidden
-              ? t("chatbots.inbox.menu.unhide")
-              : t("chatbots.inbox.menu.hide")}
-          </button>
-          <button
-            type="button"
-            className="link"
-            disabled={busy}
-            onClick={() => void act(() => markRead(id, false)).then(onBack)}
-          >
-            {t("chatbots.inbox.menu.unread")}
-          </button>
-          <button
-            type="button"
-            className="link"
-            disabled={busy}
-            onClick={() => {
-              if (
-                !detail.blocked &&
-                !window.confirm(t("chatbots.inbox.menu.blockConfirm"))
-              )
-                return;
-              void act(() => blockChat(id, !detail.blocked));
-            }}
-          >
-            {detail.blocked
-              ? t("chatbots.inbox.menu.unblock")
-              : t("chatbots.inbox.menu.block")}
-          </button>
-          {zaloGroup && (
-            <button
-              type="button"
-              className="link"
-              disabled={busy}
-              onClick={() => {
-                if (!window.confirm(t("chatbots.inbox.menu.leaveConfirm")))
-                  return;
-                void act(() => leaveGroup(id)).then((ok) => ok && onBack());
-              }}
-            >
-              {t("chatbots.inbox.menu.leave")}
-            </button>
-          )}
-          <button
-            type="button"
-            className="link"
-            disabled={busy}
-            onClick={() =>
-              void act(async () =>
-                download(`hoi-thoai-${id}.json`, await exportConversation(id)),
-              )
-            }
-          >
-            {t("chatbots.inbox.menu.export")}
-          </button>
-          <button
-            type="button"
-            className="link danger"
-            disabled={busy}
-            onClick={() => {
-              if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm")))
-                return;
-              void act(() => deleteConversation(id)).then(
-                (ok) => ok && onBack(),
-              );
-            }}
-          >
-            {t("chatbots.inbox.menu.delete")}
-          </button>
-          {detail.chat_type === "private" && (
-            <button
-              type="button"
-              className="link danger"
-              disabled={busy}
-              onClick={() => {
-                if (!window.confirm(t("chatbots.inbox.menu.eraseConfirm")))
-                  return;
-                void act(() => eraseCustomer(id)).then((ok) => ok && onBack());
-              }}
-            >
-              {t("chatbots.inbox.menu.erase")}
-            </button>
-          )}
-        </div>
         <div className="ib-body">
           <div className="ib-thread">
             {messages.length >= 50 && (

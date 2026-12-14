@@ -83,6 +83,7 @@ const vi = {
         learned: "Đã gửi và bot đã học câu này.",
       },
       menu: {
+        more: "Thêm thao tác",
         pin: "Ghim",
         unpin: "Bỏ ghim",
         hide: "Ẩn",
@@ -481,6 +482,7 @@ const en = {
         learned: "Sent, and the bot learned this reply.",
       },
       menu: {
+        more: "More actions",
         pin: "Pin",
         unpin: "Unpin",
         hide: "Hide",

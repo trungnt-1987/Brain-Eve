@@ -1143,3 +1143,32 @@ button.danger {
   flex: 1 0 100%;
   order: 9;
 }
+
+/* "⋯": every action of a chat (pin, hide, block, export, delete ...) in one drop-down menu. */
+.ib-chat-sub p {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-more {
+  margin-left: auto;
+}
+.ib-morebtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ib-morebtn:hover,
+.ib-morebtn[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+.ib-pop-item.danger {
+  color: var(--err);
+}

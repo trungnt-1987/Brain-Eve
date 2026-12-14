@@ -649,6 +649,24 @@ describe("ChatbotsPage", () => {
     );
   });
 
+  it("keeps the chat actions in one drop-down menu behind the three-dot button", async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(within(chat).queryByRole("button", { name: "Ghim" })).toBeNull();
+    await user.click(
+      within(chat).getByRole("button", { name: "Thêm thao tác" }),
+    );
+    const menu = await within(chat).findByRole("menu", {
+      name: "Thêm thao tác",
+    });
+    for (const name of ["Ghim", "Ẩn", "Chặn", "Xuất JSON"])
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(chat).queryByRole("menu")).toBeNull();
+  });
+
   it("lets the list be widened with the bar beside it, and keeps the width", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem("eve.chatbots.listWidth");

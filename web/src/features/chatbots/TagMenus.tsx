@@ -3,7 +3,13 @@
 // Phân loại (tags) the way the Zalo app shows them (v0.1.5): a tag button under the chat's name
 // with a menu of coloured tags, a "Phân loại" filter menu on the list's filter row, a coloured tag
 // icon on the conversation row, and one dialog to manage the tags ("Quản lý thẻ phân loại").
-import { Check, ChevronDown, Tag as TagGlyph, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  MoreHorizontal,
+  Tag as TagGlyph,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -65,6 +71,37 @@ function ManageItem({ onClick }: { onClick: () => void }): ReactNode {
     >
       {t("chatbots.inbox.tag.manage")}
     </button>
+  );
+}
+
+/** The "⋯" button of a chat: the actions (pin, hide, block, export, delete ...) in one menu. */
+export function MoreMenu({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const { open, setOpen, ref } = usePopover();
+  return (
+    <div className="ib-pop-wrap ib-more" ref={ref}>
+      <button
+        type="button"
+        className="ib-morebtn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("chatbots.inbox.menu.more")}
+        title={t("chatbots.inbox.menu.more")}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          className="ib-pop ib-pop-right"
+          role="menu"
+          aria-label={t("chatbots.inbox.menu.more")}
+          onClick={() => setOpen(false)}
+        >
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
