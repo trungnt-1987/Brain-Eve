@@ -18,6 +18,7 @@
 // sync log says when coverage may be incomplete. Eve is told when new entries arrive (a wake-up
 // with no content; Eve reads them through the tools).
 
+import { GroupNames } from './group-names.js';
 import { log } from './log.js';
 import { fetchMedia } from './media.js';
 import { fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
@@ -122,6 +123,7 @@ export class Bridge {
     this.idsPrimed = false;
     this.readMark = 0; // cursor of zalo_mark_read: a read without ``since`` starts after it
     this.groups = null; // { at, list } cached group names
+    this.groupNames = new GroupNames({ now }); // one group's name, asked when its first message comes
     this.labelCache = null; // { at, value }
     this.lastDropAt = null;
     this.replayGeneration = 0;
@@ -340,6 +342,15 @@ export class Bridge {
    * encrypted history. A seq grows with time, so cursors stay valid after a restart. A message
    * id already kept is skipped (Zalo's replay repeats messages). Returns false when skipped. */
   async keep(entry, { replayed = false, recovered = false } = {}) {
+    // Zalo's message event has the group id but not its name: the name is added here, so the chat
+    // list shows it instead of the id. A name the event carries (a rename) is remembered.
+    if (entry.thread_type === 'group') {
+      if (entry.group_name) this.groupNames.note(entry.thread_id, entry.group_name);
+      else {
+        const name = await this.groupNames.ensure(this.api, entry.thread_id);
+        if (name) entry.group_name = name;
+      }
+    }
     const now = this.now();
     if (entry.msg_id) {
       const key = `${entry.kind ?? 'text'}:${entry.msg_id}`;
@@ -475,6 +486,7 @@ export class Bridge {
     this.contacts.clear();
     this.friends = null;
     this.groups = null;
+    this.groupNames.clear();
     this.labelCache = null;
     this.buffer = [];
     this.ids.clear();
@@ -516,6 +528,7 @@ export class Bridge {
       const info = (await api.getGroupInfo?.(chunk))?.gridInfoMap ?? {};
       for (const id of chunk) {
         const g = info[id] ?? {};
+        this.groupNames.note(id, g.name);
         list.push({ id, name: String(g.name ?? '').slice(0, 100), members: Number.isFinite(Number(g.totalMember)) ? Number(g.totalMember) : null });
       }
     }
