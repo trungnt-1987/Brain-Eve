@@ -75,6 +75,7 @@ from eve.files.area import FileArea
 from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
 from eve.github.tool import tool as repo_tool
+from eve.gworkspace.service import GoogleWorkspace
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
 from eve.help.tool import tool as help_tool
@@ -571,6 +572,8 @@ class AppState:
     approvals: ApprovalService
     #: The Chatbot page (v0.0.3 Đợt 3, 3A): customer bots on Telegram and Zalo cá nhân.
     chatbots: Chatbots
+    #: Google accounts connected through Google's MCP servers (v0.1.3).
+    google: GoogleWorkspace
     #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
     teams: TeamService
     team_runner: TeamRunner
@@ -1001,6 +1004,15 @@ class AppState:
         tooling.servers.redirect_source = lambda: (
             f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
         )
+        # Google Workspace through Google's own MCP servers (v0.1.3).
+        google = GoogleWorkspace(
+            secrets,
+            audit,
+            version=__version__,
+            public_url=core.remote.public_url,
+            call_timeout=max(5.0, settings.tool_timeout_seconds - 5),
+        )
+        tooling.hub.add_provider(google)
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
         # Skills (v0.0.3 A8): one folder per skill, counters in a sidecar next to the database.
@@ -1298,6 +1310,7 @@ class AppState:
             audit_workspaces=audit_ws,
             approvals=approvals,
             chatbots=chatbots,
+            google=google,
             teams=teams,
             team_runner=TeamRunner(teams),
             team_docs=TeamDocs(db, FileArea(brain)),
@@ -1463,6 +1476,7 @@ class AppState:
         self._tasks.append(
             asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
         )
+        self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
         if settings.learning_enabled:
             self._tasks.append(
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")

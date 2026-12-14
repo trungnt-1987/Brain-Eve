@@ -130,6 +130,8 @@
     },
     "confirm": {
       "title": "Allow Eve to run \"{{name}}\"?",
+      "serviceTitle": "{{service}} asks before doing this",
+      "serviceHelp": "This text comes from the service. Read it and choose; if you deny, nothing is done.",
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",
       "deny": "Deny"
@@ -1045,6 +1047,53 @@
     "copied": "Copied"
   },
 
+  "google": {
+    "desc": "Google's own servers: Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat and Contacts with one sign-in. Reading, drafting, creating and editing run right away; sending and deleting ask first, except in a chat set to Full access. For sensitive actions Google also asks you itself.",
+    "connect": "Connect",
+    "addAccount": "Add a Google account",
+    "signIn": "Sign in with Google",
+    "relogin": "Sign in again or change services",
+    "reloginOf": "Sign in again or change services of {{email}}",
+    "disconnectOf": "Disconnect {{email}}",
+    "disconnectTitle": "Disconnect {{email}}?",
+    "disconnectHelp": "Eve deletes the stored sign-in and tells Google to cancel the access. Enter the password or PIN to confirm.",
+    "formTitle": "Connect Google Workspace",
+    "steps": [
+      "Open Google's page for a new OAuth client with the button below. It switches on the APIs you need and ticks \"Use this client for an AI-powered agent\".",
+      "Pick a project or create one, name the client and keep the type Web application.",
+      "Under Authorized redirect URIs, click Add URI and paste the exact redirect address shown below.",
+      "Accept Google's data policy, click Continue, then copy the Client ID and Client secret into the two fields below.",
+      "Click Sign in with Google, choose the account and tick every permission box."
+    ],
+    "openSetup": "Open the OAuth client page",
+    "redirect": "Redirect address (redirect URI)",
+    "copy": "Copy the address",
+    "copied": "Copied",
+    "keepSaved": "Leave empty to keep the stored value",
+    "services": "Services Eve may use",
+    "servicesHint": "Untick what you do not need and Eve will not ask for that permission. Sending Google Chat messages needs a Google Workspace account and a Chat app in the project.",
+    "needPublic": "Google needs a public HTTPS address of Eve. Turn on Remote access in Settings, then come back here.",
+    "badClientId": "The Client ID must end with .apps.googleusercontent.com.",
+    "badClientSecret": "The Client secret is empty or does not look right. Copy it again from Google's page.",
+    "confirmTitle": "Connect Google Workspace",
+    "confirmHelp": "This connection lets Eve read and change your Google data. Enter the password or PIN to confirm.",
+    "ready": "Google allowed the account {{email}}. Save this connection?",
+    "save": "Save the connection",
+    "expired": "The sign-in of this account is no longer valid. Sign in again.",
+    "partial": "Permissions are missing for: {{names}}. Sign in again and tick every box if you need them.",
+    "expiredSignin": "The sign-in has expired. Click Sign in with Google to start again.",
+    "failed": "That did not work. Please try again.",
+    "signinError": {
+      "cancelled": "The sign-in was cancelled on Google's page.",
+      "no_email": "Google did not send the account's email address. Try signing in again.",
+      "no_refresh_token": "Google did not give a lasting sign-in. Try signing in again.",
+      "no_scope": "No permission was given. Sign in again and tick the permission boxes.",
+      "invalid_client": "Google does not accept this Client ID or Client secret. Copy both values again.",
+      "redirect_uri_mismatch": "The redirect address does not match. Paste the exact redirect address into the OAuth client.",
+      "invalid_grant": "The sign-in code has expired. Sign in again.",
+      "other": "The Google sign-in failed ({{reason}})."
+    }
+  },
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",

@@ -85,6 +85,7 @@ from eve.chatbots.store import (
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.help.tool import before_turn as guide_before_turn
+from eve.mcp.finder import FIND_TOOL, unwrap
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall, ToolSpec
 
@@ -1390,6 +1391,8 @@ class ChatbotRuntime:
         if tool is None or tool.name in NEVER or level not in ("auto", "full"):
             return "deny"
         name = tool.name
+        if name == FIND_TOOL:
+            return "run" if level == "full" else "deny"  # names only; running one still waits
         if name in BOT_SAFE and not tool.egress and tool.level is not Level.FULL:
             return "run"
         return "approve" if level == "full" else "deny"
@@ -1418,6 +1421,7 @@ class ChatbotRuntime:
         mode = Mode.FULL if level == "full" else Mode.SAFE
 
         async def run(call: ToolCall) -> tuple[str, str]:
+            call = unwrap(call)  # the policy looks at the tool inside, as the Hub does
             if call.name in DOC_TOOL_NAMES:
                 text = await asyncio.to_thread(
                     run_doc_tool,
@@ -1551,10 +1555,11 @@ class ChatbotRuntime:
         used: list[bool] = []
 
         async def once(req: ConfirmRequest) -> ConfirmDecision:
-            # One approval, one call: a second confirm in the same run is refused.
-            ok = req.tool == held and not used
+            # One approval, one call: a second confirm in the same run is refused, and so is a
+            # question the service asks itself (the owner's card did not show it).
+            ok = req.tool == held and not used and not req.service
             used.append(True)
-            return ConfirmDecision(approved=ok)
+            return ConfirmDecision(approved=ok, by_owner=ok)
 
         outcome = await self.hub.call(call, ctx, Mode.FULL, once)
         if outcome.status != "ok":

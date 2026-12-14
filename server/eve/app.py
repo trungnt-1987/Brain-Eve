@@ -39,6 +39,7 @@ from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.files.routes import router as files_router
 from eve.github.routes import router as github_router
+from eve.gworkspace.routes import router as google_router
 from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
@@ -170,6 +171,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(teams_router)
     app.include_router(usage_router)
     app.include_router(github_router)
+    app.include_router(google_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

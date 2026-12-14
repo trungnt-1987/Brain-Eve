@@ -43,6 +43,7 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.core.log import redact_text
+from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.providers import catalog
@@ -309,15 +310,16 @@ class _Gate:
     def outside(self, tool: Any, tainted: bool) -> bool:
         if tool is None:
             return False
-        if tool.confirm_each or (tainted and (tool.egress or tool.guard_tainted)):
+        if tool.confirm_each or (tainted and (tool.egress or tool.guard_tainted or tool.public)):
             return True
         # An in-scope write is held too once the step has read third-party text.
         return tool.level is Level.FULL and (tool.name not in IN_SCOPE_FULL or tainted)
 
 
-async def _approve(_: ConfirmRequest) -> ConfirmDecision:
-    """For a call the owner approved on a card: run exactly that call."""
-    return ConfirmDecision(approved=True)
+async def _approve(request: ConfirmRequest) -> ConfirmDecision:
+    """For a call the owner approved on a card: run exactly that call. A question the service
+    asks on the way (``service``) was not on the card, so it is not answered here."""
+    return ConfirmDecision(approved=not request.service, by_owner=not request.service)
 
 
 def _gate_confirm(gate: _Gate) -> Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]:
@@ -848,6 +850,7 @@ class TeamRunner:
         specs = tuple(hub.specs(Mode.FULL))
 
         async def run(call: ToolCall) -> tuple[str, str]:
+            call = unwrap(call)  # the gate looks at the tool inside, as the Hub does
             tool = await asyncio.to_thread(hub.find, call.name)
             tainted = gate.tainted or await asyncio.to_thread(hub.tainted, gate.ctx)
             outside = gate.outside(tool, tainted)
@@ -856,7 +859,9 @@ class TeamRunner:
                 return "Not run: the job was stopped or changed. End your turn now.", "error"
             if outside and fp in gate.ran:
                 return f"Already done before a restart, not run again: {gate.ran[fp]}", "ok"
-            if outside and gate.mode != "auto":
+            # A public action after outside text waits for the owner even in an "auto" team.
+            owner_only = tool is not None and tool.public and tainted
+            if outside and (gate.mode != "auto" or owner_only):
                 problem = hub.guard.check_arguments(call.arguments, tool.path_args if tool else ())
                 dumped = json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)
                 if problem is None and redact_text(dumped) != dumped:

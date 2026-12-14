@@ -130,6 +130,8 @@
     },
     "confirm": {
       "title": "Cho phép Eve chạy \"{{name}}\"?",
+      "serviceTitle": "{{service}} hỏi trước khi làm việc này",
+      "serviceHelp": "Đây là nội dung do dịch vụ gửi đến. Bạn đọc kỹ rồi chọn; nếu từ chối thì không có gì được thực hiện.",
       "once": "Cho phép lần này",
       "minutes": "Cho phép {{count}} phút",
       "deny": "Từ chối"
@@ -1045,6 +1047,53 @@
     "copied": "Đã chép"
   },
 
+  "google": {
+    "desc": "Bản chính chủ của Google: Gmail, Lịch, Drive, Docs, Sheets, Slides, Tasks, Chat và Danh bạ trong một lần đăng nhập. Đọc, soạn nháp, tạo và sửa chạy luôn; gửi, xoá thì Eve hỏi trước, trừ cuộc trò chuyện chọn Toàn quyền. Với việc nhạy cảm, Google còn tự hỏi bạn thêm một lần.",
+    "connect": "Kết nối",
+    "addAccount": "Thêm tài khoản Google",
+    "signIn": "Đăng nhập Google",
+    "relogin": "Đăng nhập lại hoặc đổi dịch vụ",
+    "reloginOf": "Đăng nhập lại hoặc đổi dịch vụ của {{email}}",
+    "disconnectOf": "Ngắt kết nối {{email}}",
+    "disconnectTitle": "Ngắt kết nối {{email}}?",
+    "disconnectHelp": "Eve xoá đăng nhập đã lưu và báo Google huỷ quyền truy cập. Nhập mật khẩu hoặc mã PIN để xác nhận.",
+    "formTitle": "Kết nối Google Workspace",
+    "steps": [
+      "Mở trang tạo OAuth client của Google bằng nút bên dưới. Trang này tự bật các API cần thiết và tự chọn \"Use this client for an AI-powered agent\".",
+      "Chọn project có sẵn hoặc tạo project mới, đặt tên cho client, giữ loại Web application.",
+      "Ở mục Authorized redirect URIs, bấm Add URI rồi dán đúng địa chỉ chuyển về bên dưới.",
+      "Đồng ý chính sách dữ liệu của Google, bấm Continue, rồi chép Client ID và Client secret vào hai ô bên dưới.",
+      "Bấm Đăng nhập Google, chọn tài khoản và tích hết các ô quyền."
+    ],
+    "openSetup": "Mở trang tạo OAuth client",
+    "redirect": "Địa chỉ chuyển về (redirect URI)",
+    "copy": "Sao chép địa chỉ",
+    "copied": "Đã sao chép",
+    "keepSaved": "Để trống để giữ giá trị đã lưu",
+    "services": "Dịch vụ cho Eve dùng",
+    "servicesHint": "Bỏ tích dịch vụ không cần để Eve không xin quyền đó. Gửi tin Google Chat cần tài khoản Google Workspace và một Chat app trong project.",
+    "needPublic": "Google cần địa chỉ HTTPS công khai của Eve. Bật Truy cập từ xa trong Cài đặt rồi quay lại đây.",
+    "badClientId": "Client ID phải có đuôi .apps.googleusercontent.com.",
+    "badClientSecret": "Client secret chưa đúng hoặc còn trống. Bạn chép lại từ trang của Google.",
+    "confirmTitle": "Kết nối Google Workspace",
+    "confirmHelp": "Kết nối này cho Eve đọc và thay đổi dữ liệu Google của bạn. Nhập mật khẩu hoặc mã PIN để xác nhận.",
+    "ready": "Google đã cho phép tài khoản {{email}}. Lưu kết nối này?",
+    "save": "Lưu kết nối",
+    "expired": "Đăng nhập của tài khoản này không còn hiệu lực. Bạn đăng nhập lại.",
+    "partial": "Còn thiếu quyền ở: {{names}}. Đăng nhập lại và tích hết các ô quyền nếu cần dùng.",
+    "expiredSignin": "Lượt đăng nhập đã hết hạn. Bạn bấm Đăng nhập Google để làm lại.",
+    "failed": "Không thực hiện được. Vui lòng thử lại.",
+    "signinError": {
+      "cancelled": "Bạn đã huỷ đăng nhập trên trang của Google.",
+      "no_email": "Google không gửi địa chỉ email của tài khoản. Bạn thử đăng nhập lại.",
+      "no_refresh_token": "Google không cấp đăng nhập lâu dài. Bạn thử đăng nhập lại.",
+      "no_scope": "Chưa có quyền nào được cấp. Bạn đăng nhập lại và tích các ô quyền.",
+      "invalid_client": "Google không nhận Client ID hoặc Client secret này. Bạn chép lại hai giá trị.",
+      "redirect_uri_mismatch": "Địa chỉ chuyển về chưa khớp. Bạn dán đúng địa chỉ chuyển về vào OAuth client.",
+      "invalid_grant": "Mã đăng nhập đã hết hạn. Bạn đăng nhập lại.",
+      "other": "Đăng nhập Google không thành công ({{reason}})."
+    }
+  },
   "github": {
     "title": "GitHub",
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",

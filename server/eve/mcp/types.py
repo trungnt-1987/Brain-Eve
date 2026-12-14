@@ -91,7 +91,21 @@ class Receipt:
     images: tuple[dict[str, Any], ...] = ()
 
 
-ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, "str | Receipt"]]
+@dataclass(frozen=True)
+class OwnerQuestion:
+    """A handler hands this back when the outside service itself wants the owner's yes before it
+    acts (Google's approval form, v0.1.3). Nothing has been done yet. The Hub shows ``preview``
+    to the owner; only a yes given there runs ``resume``. The model never sees the question as
+    something it could answer, so text inside a mail or a file cannot answer it either."""
+
+    #: The service that asks ("Gmail") and its own words.
+    service: str
+    preview: str
+    resume: Callable[[], Coroutine[Any, Any, "ToolResult"]] = field(repr=False, compare=False)
+
+
+ToolResult = str | Receipt | OwnerQuestion
+ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, ToolResult]]
 
 
 @dataclass(frozen=True)
@@ -110,6 +124,13 @@ class Tool:
     ``guard_tainted``: the call leaves something that outlives the chat and acts later (a
     skill, a reminder, a task card), so once the chat holds untrusted content the owner is
     asked for each call, as for egress (security review 2A, H1).
+    ``public``: the call changes what strangers see under the owner's name (a Page post, a
+    public reply). Once the chat holds untrusted content only the owner can allow it, also at
+    "Toàn quyền" and in unattended work (v0.1.3, C03).
+    ``lazy``: one of many tools of a connected service; past a limit they are offered through
+    search instead of being listed in every question (``eve.mcp.finder``, v0.1.3).
+    ``timeout``: seconds this tool may take when the Hub's usual limit is too short (a video
+    upload).
     """
 
     name: str
@@ -123,6 +144,9 @@ class Tool:
     egress: bool = False
     confirm_each: bool = False
     guard_tainted: bool = False
+    public: bool = False
+    lazy: bool = False
+    timeout: float | None = None
 
 
 class ToolProvider(Protocol):
@@ -146,6 +170,12 @@ class ConfirmRequest:
     max_grant_minutes: int
     #: Asked because the chat holds third-party text (SR-01), not only for the tool's level.
     untrusted: bool = False
+    #: Only a person who saw this request may say yes (``ConfirmDecision.by_owner``): the Hub
+    #: refuses any other yes, so a confirmer that answers by itself cannot let it through.
+    owner_only: bool = False
+    #: Set when the outside service asks (``OwnerQuestion``): its name. ``arguments`` then holds
+    #: the service's own preview of the action.
+    service: str = ""
 
 
 @dataclass(frozen=True)
@@ -156,6 +186,8 @@ class ConfirmDecision:
     minutes: int = 0
     #: True when nobody was asked: the chat runs at "Toàn quyền" (v0.1.2).
     unasked: bool = False
+    #: True only when a person read this request (or a card with exactly this call) and agreed.
+    by_owner: bool = False
 
 
 Confirmer = Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]

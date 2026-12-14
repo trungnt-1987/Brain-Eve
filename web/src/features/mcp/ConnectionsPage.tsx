@@ -18,6 +18,7 @@ import { TotpPrompt } from '../../components/TotpPrompt';
 import { EmptyState } from '../../ui/EmptyState';
 import { PageIntro } from '../../ui/PageIntro';
 import { GitHubCard } from '../github/GitHubCard';
+import { GoogleCard } from '../google/GoogleCard';
 import {
   type CatalogEntry,
   connectServer,
@@ -170,6 +171,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       )}
 
       {view === 'mine' && <GitHubCard />}
+      {view === 'mine' && <GoogleCard view="mine" />}
       {view === 'mine' && (
       <section aria-label={t('connections.mine')}>
         {servers && servers.length === 0 && (
@@ -205,6 +207,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       {view === 'library' && (
       <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
+        <GoogleCard view="library" />
         <ul className="conn-grid">
           {catalog.map((entry) => (
             <CatalogCard

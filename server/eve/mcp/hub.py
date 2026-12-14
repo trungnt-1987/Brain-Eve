@@ -12,8 +12,11 @@ Order of checks for one call, all in code:
    chat has seen untrusted output, or when the chat comes from a messaging channel, where
    forwarded text is untrusted from the start (SR-01: prompt injection must not be able to
    send what the model has read to an attacker's address without the owner seeing it);
-5. it runs with a timeout; output is scrubbed and large output is shrunk (MCP-06);
-6. one audit event is written whatever happened (MCP-04). Arguments are never written to the
+5. a service may ask the owner itself before it acts (``OwnerQuestion``, v0.1.3); that question
+   goes to the owner whatever the mode, and nobody else's yes counts. The same for a ``public``
+   tool once the chat has seen untrusted output;
+6. it runs with a timeout; output is scrubbed and large output is shrunk (MCP-06);
+7. one audit event is written whatever happened (MCP-04). Arguments are never written to the
    audit log or the application log: they may hold personal data.
 """
 
@@ -33,6 +36,15 @@ from sqlalchemy import select, update
 from eve.chat.models import Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.mcp.finder import (
+    FIND_PARAMETERS,
+    FIND_TOOL,
+    LAZY_LIMIT,
+    RUN_TOOL,
+    lazy_specs,
+    search,
+    unwrap,
+)
 from eve.mcp.guard import SecretGuard
 from eve.mcp.models import ToolSetting
 from eve.mcp.results import ResultStore
@@ -44,11 +56,13 @@ from eve.mcp.types import (
     Level,
     Mode,
     Outcome,
+    OwnerQuestion,
     Receipt,
     Tool,
     ToolContext,
     ToolError,
     ToolProvider,
+    ToolResult,
     allowed,
 )
 from eve.providers.base import ToolCall, ToolSpec
@@ -57,6 +71,10 @@ from eve.security.audit import AuditLog
 logger = logging.getLogger("eve.mcp.hub")
 
 PREVIEW_CHARS = 1500
+#: A service's own preview of an action (Google shows recipients and text) and how many times one
+#: call may ask the owner.
+QUESTION_CHARS = 4000
+MAX_QUESTIONS = 3
 MAX_TAINTED = 5000  # in-memory cache of conversations known to hold untrusted content
 
 
@@ -105,7 +123,7 @@ class McpHub:
 
     def register(self, tool: Tool) -> None:
         """Add a built-in tool (also used by other modules, e.g. jobs)."""
-        if not TOOL_NAME.fullmatch(tool.name):
+        if not TOOL_NAME.fullmatch(tool.name) or tool.name in (FIND_TOOL, RUN_TOOL):
             raise InvalidToolError(f"invalid tool name {tool.name!r}")
         self._builtin[tool.name] = tool
 
@@ -126,6 +144,8 @@ class McpHub:
                 logger.exception("tool provider failed")
                 continue
             for tool in provided:
+                if tool.name in (FIND_TOOL, RUN_TOOL):  # the Hub's own names
+                    continue
                 if TOOL_NAME.fullmatch(tool.name) and tool.name not in tools:
                     tools[tool.name] = tool
         return tools
@@ -147,11 +167,35 @@ class McpHub:
         return [eff for _, eff, on in self.catalog() if on and allowed(eff.level, mode)]
 
     def specs(self, mode: Mode) -> list[ToolSpec]:
-        """Tool definitions for :class:`~eve.providers.base.ProviderRequest`."""
-        return [ToolSpec(t.name, t.description, t.parameters) for t in self.tools(mode)]
+        """Tool definitions for :class:`~eve.providers.base.ProviderRequest`.
+
+        Past ``LAZY_LIMIT`` the ``lazy`` ones are replaced by a search tool and a run tool."""
+        tools = self.tools(mode)
+        lazy = [t for t in tools if t.lazy]
+        listed = tools if len(lazy) <= LAZY_LIMIT else [t for t in tools if not t.lazy]
+        specs = [ToolSpec(t.name, t.description, t.parameters) for t in listed]
+        return specs if len(lazy) <= LAZY_LIMIT else [*specs, *lazy_specs(lazy)]
+
+    def _finder(self) -> Tool:
+        """The search tool. Not in the catalog: there is nothing in it for the owner to set."""
+
+        async def find(args: dict[str, Any], _: ToolContext) -> str:
+            lazy = [t for t in await asyncio.to_thread(self.tools, Mode.FULL) if t.lazy]
+            return search(lazy, str(args.get("query") or ""), str(args.get("source") or ""))
+
+        return Tool(
+            name=FIND_TOOL,
+            description="Search the tools of the owner's connected services.",
+            parameters=FIND_PARAMETERS,
+            level=Level.READONLY,
+            source="builtin",
+            handler=find,
+        )
 
     def find(self, name: str) -> Tool | None:
         """The effective tool, or None when unknown or switched off."""
+        if name == FIND_TOOL:
+            return self._finder()
         for _, eff, on in self.catalog():
             if eff.name == name:
                 return eff if on else None
@@ -291,6 +335,7 @@ class McpHub:
         confirm: Confirmer | None = None,
     ) -> Outcome:
         """Run one tool call through every check. Never raises for tool problems."""
+        call = unwrap(call)
         start = time.monotonic()
         tool = await asyncio.to_thread(self.find, call.name)
         unasked = False
@@ -330,12 +375,16 @@ class McpHub:
         # A guarded egress call is asked every time and never granted for minutes: the
         # owner approves one address, not the tool (SR-01 re-test, bypass 2). The same for a
         # tool whose result acts later (a skill, a reminder) once the chat is tainted.
-        guarded = guarded_egress or (tool.guard_tainted and tainted)
+        # A public action is the owner's alone from then on, whatever the mode (v0.1.3, C03).
+        owner_only = tool.public and tainted
+        guarded = guarded_egress or owner_only or (tool.guard_tainted and tainted)
         ask_each = guarded or tool.confirm_each
         if ask_each or (tool.level is Level.FULL and not self._granted(ctx, tool.name)):
-            decision = await self._ask(tool, call, confirm, untrusted=guarded)
+            decision = await self._ask(
+                tool, call, confirm, untrusted=guarded, owner_only=owner_only
+            )
             if not decision.approved:
-                if guarded and confirm is None:
+                if guarded and (confirm is None or (owner_only and not decision.by_owner)):
                     return finish(
                         "denied",
                         f"Tool {call.name!r} needs the owner's confirmation in the Eve web app "
@@ -347,10 +396,27 @@ class McpHub:
                 self.grant(ctx, tool.name, decision.minutes)
         # Write tools mark what they save from a tainted chat (security review 2A, H2).
         run_ctx = dataclasses.replace(ctx, untrusted=True) if tainted and not ctx.untrusted else ctx
+        limit = tool.timeout or self.timeout
+        questions = 0
         try:
-            raw = await asyncio.wait_for(tool.handler(call.arguments, run_ctx), self.timeout)
+            raw: ToolResult = await asyncio.wait_for(tool.handler(call.arguments, run_ctx), limit)
+            while isinstance(raw, OwnerQuestion):
+                # The time the owner takes to read is not the tool's time.
+                questions += 1
+                if questions > MAX_QUESTIONS:
+                    return finish("denied", f"{raw.service} kept asking; nothing was done.")
+                decision = await self._ask_for(tool, raw, confirm)
+                if not decision.approved:
+                    return finish(
+                        "denied",
+                        f"{raw.service} asks the owner to approve this action and the owner did "
+                        "not approve it, or nobody was there to answer. Nothing was done. Do not "
+                        "try again or look for another way: tell the owner what is waiting.",
+                    )
+                unasked = False
+                raw = await asyncio.wait_for(raw.resume(), limit)
         except TimeoutError:
-            return finish("timeout", f"Tool {call.name!r} took longer than {self.timeout:.0f} s.")
+            return finish("timeout", f"Tool {call.name!r} took longer than {limit:.0f} s.")
         except ToolError as exc:
             return finish("error", f"Tool error: {exc.message}")
         except Exception:
@@ -372,11 +438,52 @@ class McpHub:
             receipt = None
         return finish("ok", text, ref, receipt)
 
-    async def _ask(
-        self, tool: Tool, call: ToolCall, confirm: Confirmer | None, *, untrusted: bool = False
+    async def _answer(
+        self, request: ConfirmRequest, confirm: Confirmer | None
     ) -> ConfirmDecision:
+        """The answer to ``request``; no answer is a no. For an ``owner_only`` request only a
+        person's yes counts (fail closed: a confirmer that agrees by itself is refused here)."""
         if confirm is None:
             return ConfirmDecision(approved=False)
+        try:
+            decision = await asyncio.wait_for(confirm(request), self.confirm_timeout)
+        except TimeoutError:
+            return ConfirmDecision(approved=False)
+        if request.owner_only and decision.approved and not decision.by_owner:
+            return ConfirmDecision(approved=False)
+        return decision
+
+    async def _ask_for(
+        self, tool: Tool, question: OwnerQuestion, confirm: Confirmer | None
+    ) -> ConfirmDecision:
+        """Put a service's own question (``OwnerQuestion``) to the owner, never to the model."""
+        preview = question.preview
+        if len(preview) > QUESTION_CHARS:
+            preview = preview[:QUESTION_CHARS] + "\n…"
+        return await self._answer(
+            ConfirmRequest(
+                id=uuid.uuid4().hex,
+                tool=tool.name,
+                description=f"{question.service} asks before doing this.",
+                level=tool.level,
+                source=tool.source,
+                arguments=preview,
+                max_grant_minutes=0,
+                owner_only=True,
+                service=question.service,
+            ),
+            confirm,
+        )
+
+    async def _ask(
+        self,
+        tool: Tool,
+        call: ToolCall,
+        confirm: Confirmer | None,
+        *,
+        untrusted: bool = False,
+        owner_only: bool = False,
+    ) -> ConfirmDecision:
         description = tool.description[:500]
         if untrusted:
             description = (
@@ -393,8 +500,6 @@ class McpHub:
             arguments=preview_arguments(call.arguments),
             max_grant_minutes=0 if untrusted or tool.confirm_each else self.grant_max_minutes,
             untrusted=untrusted,
+            owner_only=owner_only,
         )
-        try:
-            return await asyncio.wait_for(confirm(request), self.confirm_timeout)
-        except TimeoutError:
-            return ConfirmDecision(approved=False)
+        return await self._answer(request, confirm)
