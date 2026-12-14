@@ -610,9 +610,7 @@ class MessengerChatbots:
                 may_write_privately=bool(event.thread) and page is not None and page.private_reply,
             )
             self.runtime.spawn(
-                self._comment(account, item, event)
-                if event.thread
-                else self._answer(account, item)
+                self._comment(account, item, event) if event.thread else self._answer(account, item)
             )
             sent += 1
         return sent

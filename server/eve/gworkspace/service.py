@@ -649,4 +649,3 @@ _REFUSED = (
     "AI-powered agent', or access was cancelled. Tell the owner to check the client in Google "
     "Cloud and sign in again in Kết nối MCP > Đang kết nối > Google Workspace."
 )
-

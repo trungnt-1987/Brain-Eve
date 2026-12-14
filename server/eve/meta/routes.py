@@ -299,9 +299,7 @@ async def meta_callback(
     except EveError:
         outcome = "expired"
     # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(
-        f"/b/{target.brain_id}/connections?meta={outcome}", status_code=303
-    )
+    response = RedirectResponse(f"/b/{target.brain_id}/connections?meta={outcome}", status_code=303)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
