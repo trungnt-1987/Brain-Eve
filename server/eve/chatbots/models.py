@@ -156,6 +156,24 @@ class ChatbotChat(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class ChatbotAvatar(Base):
+    """The small picture of a conversation (a group's photo or a contact's avatar, v0.1.5), kept
+    so the chat list shows it: the browser may not load pictures from other sites (CSP), so Eve
+    fetches it once, keeps it encrypted here and serves it itself. One row per conversation; it is
+    deleted with the conversation."""
+
+    __tablename__ = "chatbot_avatars"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_row_id: Mapped[int] = mapped_column(Integer, unique=True)
+    mime: Mapped[str] = mapped_column(String(40), default="")
+    #: The picture, base64, encrypted ("" until one was fetched).
+    data_enc: Mapped[str] = mapped_column(Text, default="")
+    fetched_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: The last failed fetch (the next try waits a few hours).
+    failed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
 class ChatbotMessage(Base):
     """One message of a bot's chat (customer, bot or owner), text encrypted."""
 

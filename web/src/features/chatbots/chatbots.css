@@ -8,6 +8,7 @@
 }
 .cb-page:has(.ib-page) {
   max-width: none;
+  gap: 6px;
 }
 .cb-badge {
   display: inline-block;
@@ -208,9 +209,27 @@ button.danger {
 /* ---------------------------------------------------------------- Hội thoại (3B) */
 .ib-page {
   display: grid;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-  gap: 12px;
+  /* never more than 55% of the page, so a small window keeps room for the chat */
+  grid-template-columns: min(var(--ib-list-w, 450px), 55%) 8px minmax(0, 1fr);
+  gap: 4px;
   min-height: 60vh;
+}
+/* The bar between the list and the chat: drag (or Left/Right keys) to widen the list. */
+.ib-resize {
+  align-self: stretch;
+  justify-self: center;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: 4px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.ib-resize:hover,
+.ib-resize:focus-visible,
+.ib-resize:active {
+  background: var(--line);
+  outline: none;
 }
 .ib-list,
 .ib-chat,
@@ -227,16 +246,17 @@ button.danger {
 .ib-who {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
 }
 .ib-who button {
-  padding: 4px 10px;
+  padding: 4px 7px;
+  white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
 }
 .ib-who button[aria-selected="true"] {
@@ -249,10 +269,16 @@ button.danger {
   flex-wrap: wrap;
   gap: 6px;
 }
-.ib-filters input,
+/* The search box takes what the two lists leave; each list is as wide as its text. */
+.ib-filters input {
+  flex: 1 1 110px;
+  min-width: 100px;
+}
 .ib-filters select {
-  flex: 1 1 120px;
-  min-width: 0;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  field-sizing: content;
 }
 .ib-rows {
   list-style: none;
@@ -340,51 +366,8 @@ button.danger {
 .ib-dot.ib-who-owner {
   background: var(--brand);
 }
-.ib-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.ib-tag {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  font-size: 11px;
-  line-height: 18px;
-}
-.ib-c-red {
-  background: #fde2e1;
-  color: #9b1c1c;
-}
-.ib-c-orange {
-  background: #feebd6;
-  color: #92400e;
-}
-.ib-c-yellow {
-  background: #fdf6c3;
-  color: #713f12;
-}
-.ib-c-green {
-  background: #dcfce7;
-  color: #166534;
-}
-.ib-c-teal {
-  background: #ccfbf1;
-  color: #115e59;
-}
-.ib-c-blue {
-  background: #dbeafe;
-  color: #1e40af;
-}
-.ib-c-violet {
-  background: #ede9fe;
-  color: #5b21b6;
-}
-.ib-c-pink {
-  background: #fce7f3;
-  color: #9d174d;
-}
 .ib-chat {
+  position: relative;
   grid-template-rows: auto auto auto 1fr;
   padding: 0 0 0 12px;
   border-left: 1px solid var(--line);
@@ -415,6 +398,31 @@ button.danger {
 }
 .ib-menu {
   font-size: 13px;
+}
+/* The three reply modes read as one choice: the picked one is filled, the others outlined. */
+.ib-modes button {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.ib-modes button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.ib-modes button[aria-checked="true"] {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--btn-ink);
+  font-weight: 600;
+}
+/* The on/off switch "Cho bot trả lời ở cuộc chat này" sits on the same row as the mode buttons. */
+.ib-switch {
+  margin-left: auto; /* all the way to the right edge of the row */
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 .ib-body {
   display: grid;
@@ -509,19 +517,6 @@ button.danger {
   flex: 1 1 120px;
   min-width: 0;
 }
-.ib-profile {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  margin: 0;
-}
-.ib-profile dt {
-  color: var(--muted);
-}
-.ib-profile dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .ib-pins,
 .ib-rules,
 .ib-agent-notes {
@@ -551,14 +546,200 @@ button.danger {
 .ib-note-agent {
   background: var(--brand-soft);
 }
+/* Compact rows: the menu under the header is one tight line, a message's own actions show on
+   hover (the "Hỏi A.I." shortcut stays visible), the filters are one height with the buttons. */
+.ib-menu button.link {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+}
+.ib-menu button.link:hover {
+  background: var(--surface-2);
+}
+.ib-msg {
+  position: relative;
+}
+.ib-msg-actions {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  display: none;
+  padding: 0 2px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ib-msg:hover .ib-msg-actions,
+.ib-msg:focus-within .ib-msg-actions {
+  display: flex;
+}
+.ib-msg-actions button.link,
+.ib-msg-ask button.link {
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+}
+@media (hover: none) {
+  .ib-msg-actions {
+    position: static;
+    display: flex;
+    box-shadow: none;
+    background: none;
+  }
+}
+.ib-filters input,
+.ib-filters select {
+  height: var(--btn-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.ib-chat-head h2 {
+  overflow-wrap: anywhere;
+}
+
+/* The page is as tall as the window (set by InboxTab from where it starts). The filters stay on
+   top and the conversations scroll in their own bar; the thread scrolls above the composer and
+   the Thông tin panel scrolls on its own. */
+.ib-page {
+  height: var(--ib-h, calc(100dvh - 200px));
+  min-height: 440px;
+}
+.ib-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  overflow: hidden;
+  /* the list clips what is outside it, so the focus ring of a control needs room at the sides and
+     bottom; none on top, so the list starts level with the chat header */
+  padding: 0 4px 4px;
+}
+.ib-list > * {
+  flex: none;
+}
+.ib-list > .ib-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  padding-right: 3px;
+}
+/* The chat is two columns when Thông tin is open: the thread (header, modes, menu, messages,
+   composer) and the Thông tin panel, which starts at the very top, level with the header. */
+.ib-chat:not(.ib-empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.ib-chat.ib-with-info {
+  grid-template-columns: minmax(0, 1fr) min(380px, 45%);
+}
+.ib-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+.ib-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.ib-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+}
+.ib-messages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  align-content: start;
+}
+.ib-composer textarea {
+  min-height: 52px;
+}
+.ib-info {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  /* the panel scrolls, so it clips its edges: a gutter at the sides and bottom keeps the focus
+     ring of a field whole; none on top, so the panel starts level with the chat header */
+  padding: 0 4px 4px 12px;
+  /* the same thin vertical line as the one between the list and the chat */
+  border-left: 1px solid var(--line);
+}
+/* Show / hide the Thông tin panel: one square button at the top right corner of the chat. With the
+   panel open it sits on the panel's title row; closed, it takes the corner of the header row. */
+.ib-info-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: var(--btn-h);
+  padding: 0;
+  /* no outer frame: the icon already draws its own dark square */
+  border-color: transparent;
+  color: var(--brand-strong);
+}
+.ib-info-toggle:hover {
+  background: var(--brand-soft);
+}
+.ib-chat:not(.ib-with-info) .ib-chat-head {
+  padding-right: calc(var(--btn-h) + 8px);
+}
+/* Thông tin / Ghi chú: two tabs on the panel's top row, left of the show/hide button. */
+.ib-info-tabs {
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+  min-height: var(--btn-h);
+  padding-right: calc(var(--btn-h) + 8px);
+  border-bottom: 1px solid var(--line);
+}
+.ib-info-tabs button {
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  color: var(--muted);
+}
+.ib-info-tabs button:hover {
+  background: var(--surface-2);
+}
+.ib-info-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--brand);
+  color: var(--brand-strong);
+  font-weight: 600;
+}
 @media (max-width: 1100px) {
-  .ib-body {
-    grid-template-columns: 1fr;
+  .ib-chat.ib-with-info {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .ib-info {
+    max-height: 45vh;
+    padding-left: 4px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 }
 @media (max-width: 720px) {
   .ib-page {
     grid-template-columns: 1fr;
+  }
+  .ib-resize {
+    display: none;
   }
   .ib-page.ib-open .ib-list,
   .ib-page:not(.ib-open) .ib-chat {
@@ -570,9 +751,6 @@ button.danger {
   }
   .ib-back {
     display: inline-block;
-  }
-  .ib-list {
-    max-height: none;
   }
 }
 
@@ -684,4 +862,627 @@ button.danger {
 }
 .jp textarea {
   width: 100%;
+}
+
+/* ---------------------------------------------------------------- Phân loại (tags, like Zalo) */
+.ib-tagc {
+  flex: none;
+  color: var(--muted);
+}
+.ib-tagc-gray {
+  color: #6b7280;
+}
+.ib-tagc-red {
+  color: #dc2626;
+}
+.ib-tagc-orange {
+  color: #ea580c;
+}
+.ib-tagc-yellow {
+  color: #d4a106;
+}
+.ib-tagc-green {
+  color: #16a34a;
+}
+.ib-tagc-teal {
+  color: #0d9488;
+}
+.ib-tagc-blue {
+  color: #2563eb;
+}
+.ib-tagc-violet {
+  color: #7c3aed;
+}
+.ib-tagc-pink {
+  color: #db2777;
+}
+.ib-tagc-none {
+  color: var(--muted);
+}
+/* a tag icon before the preview of a row */
+.ib-rowtag {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: 3px;
+}
+/* the pills and the "Phân loại" menu share one row */
+.ib-whorow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ib-whorow .ib-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ib-pop-wrap {
+  position: relative;
+  flex: none;
+}
+.ib-pill-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ib-pill-menu.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+.ib-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+  max-width: min(320px, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+}
+.ib-pop-right {
+  left: auto;
+  right: 0;
+}
+.ib-pop-title {
+  margin: 2px 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ib-pop-empty {
+  margin: 4px 6px;
+}
+.ib-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ib-pop-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.ib-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-pop-check input {
+  margin: 0;
+}
+.ib-pop-foot {
+  width: 100%;
+  margin-top: 2px;
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: transparent;
+  color: var(--brand-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ib-pop-foot:hover {
+  background: var(--surface-2);
+}
+/* the tag button under the chat's name */
+.ib-chat-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ib-chat-sub p {
+  margin: 0;
+}
+.ib-tagbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.ib-tagbtn:hover {
+  background: var(--surface-2);
+}
+/* Quản lý thẻ phân loại */
+.ib-manage {
+  width: min(560px, 100%);
+}
+.ib-manage-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.ib-manage-row,
+.ib-manage-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ib-manage-row input,
+.ib-manage-add input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.ib-manage-add {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ib-swatches {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ib-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: currentColor;
+  cursor: pointer;
+}
+.ib-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px currentColor;
+}
+@media (max-width: 720px) {
+  .ib-pop-right {
+    right: auto;
+    left: 0;
+  }
+}
+
+/* Focus on a field of Hội thoại: no thick ring outside the field; the pale border itself turns
+   dark (the theme's strong blue). */
+.ib-page input:focus,
+.ib-page input:focus-visible,
+.ib-page select:focus,
+.ib-page select:focus-visible,
+.ib-page textarea:focus,
+.ib-page textarea:focus-visible,
+.ib-manage input:focus,
+.ib-manage input:focus-visible {
+  outline: none;
+  border-color: var(--brand-strong);
+}
+
+/* The chat's name, the three mode buttons and the "Cho bot trả lời" switch share one row (they
+   wrap only when the chat is too narrow); the tag button and the account line sit under the name. */
+.ib-chat-head {
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+.ib-chat-head {
+  flex-wrap: nowrap;
+}
+.ib-chat-title {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+.ib-chat-title h2 {
+  flex: 0 1 auto;
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the three buttons and the switch form one group at the right edge of the row; when the chat is
+   narrow the switch drops under the buttons, still at the right */
+.ib-chat-title .ib-controls {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.ib-chat-title .ib-modes {
+  flex: 0 0 auto;
+}
+.ib-chat-title .ib-switch {
+  margin-left: 0;
+  white-space: nowrap;
+}
+.ib-chat-title .ib-chat-sub {
+  flex: 1 0 100%;
+  order: 9;
+}
+
+/* "⋯": every action of a chat (pin, hide, block, export, delete ...) in one drop-down menu. */
+.ib-chat-sub p {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-more {
+  margin-left: auto;
+}
+.ib-morebtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ib-morebtn:hover,
+.ib-morebtn[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+.ib-pop-item.danger {
+  color: var(--err);
+}
+
+/* The reply box is two lines: the text box on the left, its two buttons stacked on the right
+   ("A.I. soạn nội dung" above "Gửi"), the box as tall as the two buttons. */
+.ib-composer {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px 8px;
+}
+.ib-composer > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ib-composer .ib-send-row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ib-composer .ib-send-row button {
+  white-space: nowrap;
+}
+
+/* Three zones in the middle column, told apart by their background like the Zalo app: the title
+   band (white), the conversation (grey, bubbles on it) and the typing band (white). */
+.ib-chat {
+  --ib-chat-bg: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  padding: 0;
+}
+.ib-chat.ib-with-info {
+  column-gap: 0;
+}
+.ib-main {
+  gap: 0;
+}
+.ib-chat-head {
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ib-chat:not(.ib-with-info) .ib-chat-head {
+  padding-right: calc(var(--btn-h) + 12px);
+}
+.ib-messages {
+  padding: 12px;
+  gap: 8px;
+  background: var(--ib-chat-bg);
+}
+.ib-older {
+  justify-self: center;
+}
+.ib-msg {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ib-msg.ib-out {
+  border-color: transparent;
+  background: var(--brand-soft);
+}
+.ib-msg.ib-owner {
+  border-color: transparent;
+  background: var(--teal-soft);
+}
+.ib-foot {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.ib-main > .cb-muted {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ib-thread {
+  gap: 0;
+}
+
+/* Slimmer tab row under the one-line title. */
+.cb-tabs button {
+  padding: 6px 14px;
+}
+
+/* Avatars, the way the Zalo app shows them: round, on the list rows, in the chat's title and
+   beside each message of a customer. */
+.ib-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+.ib-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ib-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+}
+.ib-row-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ib-msg.ib-in {
+  margin-left: 40px;
+}
+.ib-msg-avatar {
+  position: absolute;
+  top: 0;
+  left: -40px;
+}
+
+/* Show / hide button of the Thông tin panel: no outer frame at all, only the icon (this selector is
+   stronger than button.secondary, which would bring its pale outline back). */
+button.ib-info-toggle.secondary {
+  border-color: transparent;
+}
+/* Contact form: each field is one row, the label on the left and its box on the right; "Lưu" is a
+   normal-size button at the right edge. */
+.ib-contact {
+  display: grid;
+  gap: 8px;
+}
+.ib-contact label {
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.ib-contact button {
+  justify-self: end;
+}
+/* No focus ring around the show / hide button; focus just tints its background. */
+button.ib-info-toggle:focus,
+button.ib-info-toggle:focus-visible {
+  outline: none;
+  background: var(--brand-soft);
+}
+
+/* The contact boxes are the project's standard field height (the same as the buttons). */
+.ib-contact input {
+  height: var(--btn-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Thông tin form: the name is read-only text on the same row layout as the fields; the profile
+   box sits under its label's first line. */
+.ib-contact-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ib-contact-name {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ib-contact label.ib-contact-wide {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+.ib-contact textarea {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+/* Thông tin: the facts are plain text. Hovering the block (or focusing the pencil) shows a round
+   pencil at its corner, like Zalo; it opens the dialog that edits them. */
+.ib-facts {
+  display: grid;
+  gap: 4px;
+}
+.ib-editable {
+  position: relative;
+  padding-right: 36px;
+}
+.ib-facts-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.ib-fact {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+.ib-fact dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ib-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ib-fact-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.ib-fact-empty {
+  color: var(--muted);
+}
+button.ib-edit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.ib-editable:hover button.ib-edit,
+.ib-editable:focus-within button.ib-edit,
+button.ib-edit:focus-visible {
+  opacity: 1;
+}
+button.ib-edit:hover {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+@media (hover: none) {
+  button.ib-edit {
+    opacity: 1;
+  }
+}
+.ib-contact-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Pinned messages like Zalo: a white card, the message icon, "Tin nhắn" in bold, sender and text,
+   "⋯" menu at the right. */
+.ib-pinned {
+  display: grid;
+  gap: 6px;
+}
+.ib-pincard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 6px 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.ib-pincard-icon {
+  color: var(--brand);
+}
+.ib-pincard-body {
+  display: grid;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.ib-pincard-body strong {
+  font-size: 0.85rem;
+}
+.ib-pincard-body span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+button.ib-pinned-more {
+  justify-self: start;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--brand-strong);
+  font-size: 0.88rem;
+}
+button.ib-pinned-more:hover {
+  text-decoration: underline;
+}
+
+/* Pinned messages sit at the top of the conversation, on the grey of the chat, like Zalo. */
+.ib-pinbar {
+  padding: 8px 12px 6px;
+  background: var(--ib-chat-bg);
+  max-height: 45%;
+  overflow-y: auto;
+}
+.ib-pinbar .ib-pincard {
+  padding: 8px 8px 8px 12px;
+}
+.ib-pinbar .ib-pincard-body {
+  font-size: 0.92rem;
 }

@@ -209,6 +209,8 @@ def test_tags_notes_pins_and_contacts(brain: AppState) -> None:
     first = inbox.messages(row)[0]
     inbox.pin_message(row, first["id"], True)
     assert inbox.detail(row)["pins"][0]["id"] == first["id"]
+    assert inbox.detail(row)["pins"][0]["direction"] == first["direction"]
+    assert "sender_name" in inbox.detail(row)["pins"][0]
     inbox.set_contact(row, phone="+84 912 345 678", email="")
     profile = inbox.detail(row)["profile"]
     assert profile["phone"] == "0912345678"
@@ -306,9 +308,36 @@ def test_inbox_api(brain: AppState, client: TestClient, owner_secret: str) -> No
     assert r.json()["now"]["customer"] == 1
     assert client.get("/api/chatbot-inbox/channels").json()[0]["chats"] == 1
     assert client.get("/api/chatbot-inbox/needs-you").json() == {"count": 0}
+    # The owner edits how the bot addresses the customer and the profile text; the form of address
+    # is then the owner's (the model's rewrite keeps it) until it is cleared.
+    r = client.post(
+        f"/api/chatbot-inbox/{row}/contact",
+        json={"xung_ho": "chị", "notes": "Khách quen, hay hỏi giá sỉ."},
+        headers=headers,
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["xung_ho"], r.json()["notes"]) == ("chị", "Khách quen, hay hỏi giá sỉ.")
+    assert r.json()["xung_ho_from"] == "owner"
+    assert r.json()["name"] == "Lan"  # the name still comes from Zalo
+    r = client.post(f"/api/chatbot-inbox/{row}/contact", json={"xung_ho": ""}, headers=headers)
+    assert "xung_ho" not in r.json()
+    assert "xung_ho_from" not in r.json()
+    assert r.json()["notes"] == "Khách quen, hay hỏi giá sỉ."
+    # The picture of the conversation: no address until Eve has one, then Eve serves it.
+    assert client.get(f"/api/chatbot-inbox/{row}").json()["avatar"] == ""
+    assert client.get(f"/api/chatbot-inbox/{row}/avatar").status_code == 404
+    assert brain.chatbots.store.save_avatar(row, "image/png", b"\x89PNG\r\n\x1a\nxx")
+    url = client.get("/api/chatbot-inbox").json()["items"][0]["avatar"]
+    assert url.startswith(f"/api/chatbot-inbox/{row}/avatar?v=")
+    r = client.get(url)
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.content.startswith(b"\x89PNG")
     r = client.post(f"/api/chatbot-inbox/{row}/erase", headers=headers)
     assert r.json()["messages"] == 3
     assert client.get("/api/chatbot-inbox").json()["total"] == 0
+    assert client.get(f"/api/chatbot-inbox/{row}/avatar").status_code == 404
 
 
 class FriendZalo(FakeZalo):

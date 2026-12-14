@@ -48,7 +48,7 @@
 .proj-tile-lg { width: 44px; height: 44px; }
 .proj-tile-lg svg { width: 24px; height: 24px; }
 
-.btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: var(--btn-pad); }
 .btn-primary svg, .btn-danger svg { width: 16px; height: 16px; flex: none; }
 .btn-danger {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;

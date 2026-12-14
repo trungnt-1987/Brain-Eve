@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from datetime import timedelta
 from typing import Any
@@ -12,8 +13,9 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from eve.chatbots.models import ChatbotCustomer, ChatbotMessage
+from eve.chatbots.models import ChatbotAvatar, ChatbotCustomer, ChatbotMessage
 from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
 from eve.chatbots.store import (
     AccountView,
@@ -799,6 +801,49 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     assert chat.last_owner_at is not None
 
 
+def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+
+    class Names(FakeZalo):
+        async def account_threads(self, account_id: str, query: str, kind: str = "all") -> Any:
+            assert kind == "group"
+            names = {"900": "Hội chợ Đà Nẵng", "901": ""}
+            return [{"thread_id": query, "type": "group", "name": names.get(query, "")}]
+
+    fake = Names([_entry(1, "cũ")])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    bridge.owner_ref = lambda: "owner1"
+    handed: list[Incoming] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 0
+    fake.entries.append(
+        _entry(2, "Giá bao nhiêu?", thread_id="g5", type="group", group_name="Khách VIP")
+    )
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 1
+    assert handed[0].title == "Khách VIP"
+    # Groups seen before names were kept: asked from Zalo by id; the one Zalo cannot name stays.
+    for chat_id in ("900", "901"):
+        store.seen(bot.id, account.id, chat_id, "group", "")
+    store.seen(bot.id, account.id, "u7", "private", "")
+    assert sorted(store.untitled_groups(account.id)) == ["900", "901"]
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 1
+    chat = store.chat(bot.id, account.id, "900")
+    assert chat is not None
+    assert chat.title == "Hội chợ Đà Nẵng"
+    assert store.untitled_groups(account.id) == ["901"]
+    store.seen(bot.id, account.id, "900", "group", "Tên khác")  # a later name still replaces
+    again = store.chat(bot.id, account.id, "900")
+    assert again is not None
+    assert again.title == "Tên khác"
+
+
 def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
     store = brain.chatbots.store
     fake = FakeZalo([])
@@ -807,3 +852,44 @@ def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
     asyncio.run(bridge.send(account, "u1", "private", "Xin chào"))
     assert bridge._is_echo("z1", "u1", "Xin chào")
     assert not bridge._is_echo("z1", "u1", "Xin chào")  # consumed once
+
+
+def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+    picture = b"\x89PNG\r\n\x1a\n" + b"x" * 40
+
+    class Pictures(FakeZalo):
+        async def account_avatar(self, account_id: str, thread_id: str, chat_type: str) -> Any:
+            if thread_id == "u1":
+                return {"content_type": "image/png", "data": picture}
+            if thread_id == "u2":
+                return {"content_type": "text/html", "data": b"<script>"}
+            return None
+
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
+    for chat_id, kind in (("u1", "private"), ("u2", "private"), ("g3", "group")):
+        store.seen(bot.id, account.id, chat_id, kind, "")
+    rows = {chat_id: row for row, chat_id, _ in store.avatar_candidates(account.id)}
+    assert sorted(rows) == ["g3", "u1", "u2"]
+    assert asyncio.run(bridge.avatar_round(store.account(account.id))) == 1
+    # Kept: the one good image. A wrong type or no picture is not kept and waits before a retry.
+    assert store.avatar_of(rows["u1"]) == ("image/png", picture)
+    assert store.avatar_of(rows["u2"]) is None
+    assert store.avatar_of(rows["g3"]) is None
+    assert store.avatar_candidates(account.id) == []
+    # Stored encrypted: the raw column never holds the picture.
+    with brain.db.session() as session:
+        token = session.scalars(
+            select(ChatbotAvatar.data_enc).where(ChatbotAvatar.chat_row_id == rows["u1"])
+        ).one()
+    assert token
+    assert base64.b64encode(picture).decode() not in token
+    # Too big or not an image is refused outright.
+    assert not store.save_avatar(rows["u1"], "image/png", b"x" * (300 * 1024 + 1))
+    assert not store.save_avatar(rows["u1"], "image/svg+xml", b"<svg/>")
+    # Deleted with the conversation.
+    brain.chatbots.inbox.delete(rows["u1"], actor="t")
+    assert store.avatar_of(rows["u1"]) is None

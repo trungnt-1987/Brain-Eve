@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
 from eve.chatbots.runtime import SKIP_REASONS
-from eve.core.errors import PermissionDeniedError
+from eve.core.errors import NotFoundError, PermissionDeniedError
 
 router = APIRouter(tags=["chatbot-inbox"])
 
@@ -150,6 +150,25 @@ def detail(chat_id: ChatRow, state: StateDep, info: SessionDep) -> dict[str, Any
     return state.chatbots.inbox.detail(chat_id)
 
 
+@router.get("/api/chatbot-inbox/{chat_id}/avatar")
+def avatar(chat_id: ChatRow, state: StateDep, info: SessionDep) -> Response:
+    """The picture of a conversation (group photo, contact avatar) that Eve fetched and keeps."""
+    _owner(info)
+    found = state.chatbots.store.avatar_of(chat_id)
+    if found is None:
+        raise NotFoundError("no picture")
+    mime, data = found
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
 @router.get("/api/chatbot-inbox/{chat_id}/messages")
 def messages(
     chat_id: ChatRow,
@@ -277,12 +296,16 @@ def note(chat_id: ChatRow, body: NoteIn, state: StateDep, info: SessionDep) -> R
 class ContactIn(BaseModel):
     phone: str | None = Field(default=None, max_length=40)
     email: str | None = Field(default=None, max_length=200)
+    xung_ho: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=1500)
 
 
 @router.post("/api/chatbot-inbox/{chat_id}/contact")
 def contact(chat_id: ChatRow, body: ContactIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     _owner(info)
-    profile = state.chatbots.inbox.set_contact(chat_id, phone=body.phone, email=body.email)
+    profile = state.chatbots.inbox.set_contact(
+        chat_id, phone=body.phone, email=body.email, xung_ho=body.xung_ho, notes=body.notes
+    )
     profile.pop("_avatar_checked", None)
     return profile
 

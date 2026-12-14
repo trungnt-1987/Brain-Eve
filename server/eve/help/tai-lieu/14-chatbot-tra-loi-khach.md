@@ -1,6 +1,6 @@
 # 14. Chatbot trả lời khách (Telegram, Zalo cá nhân, Messenger, Instagram và Threads)
 
-Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.4. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
+Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.5. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
 
 QUAN TRỌNG: Chatbot (bot trả lời khách) hỗ trợ Telegram, Zalo cá nhân và Messenger (từ v0.1.0); từ v0.1.3 thêm bình luận dưới bài viết Facebook, tin nhắn và bình luận Instagram, bình luận Threads (tệp 24). Zalo OA, Zalo Bot và WhatsApp trong Eve chỉ là kênh để chủ sở hữu trò chuyện với Eve (tệp 15), chưa là kênh chatbot cho khách. Kênh Messenger cho khách mới có từ v0.1.0 và chưa được thử với một Page thật: khi người dùng hỏi, nói rõ điều này.
 
@@ -34,7 +34,7 @@ Trên thẻ bot có ba mục: Chờ cho phép (nhóm hoặc người vừa gọi
 
 ### Tôi có thể can thiệp vào cuộc chat của khách thế nào?
 Từ khoá: Hội thoại, Cần bạn, tiếp quản, A.I. soạn tôi duyệt, Tôi trả lời, Chặn, Bot học câu này, Chỉ dặn cho khách này.
-Thẻ Hội thoại gom mọi cuộc chat: Cần bạn (khách đang chờ mà chưa ai trả lời), A.I. đang xử lý, Bạn đang xử lý, Chỉ ghi lại. Trong một cuộc chat chọn A.I. tự trả lời, A.I. soạn tôi duyệt (A.I. viết sẵn, bạn Gửi, Bỏ hoặc Viết lại) hoặc Tôi trả lời. Gõ tay gửi ở chat bot đang tự trả lời là tiếp quản: bot im ở đó tới khi bạn chọn lại A.I. Có Ghi chú riêng, Thẻ, Ghim, Ẩn, Chặn, Xuất JSON, Xoá mọi dữ liệu của khách. Khi gửi câu A.I. soạn, dấu "Bot học câu này" lưu câu đó để bot dùng sau.
+Thẻ Hội thoại gom mọi cuộc chat: Tất cả, Cần bạn (khách đang chờ mà chưa ai trả lời), A.I. xử lý, Bạn xử lý; nút Phân loại lọc theo thẻ phân loại (giống Zalo, quản lý thẻ ở cuối menu Phân loại). Từ v0.1.5 nhóm Zalo hiện tên nhóm thay vì số id, và danh sách hiện ảnh đại diện thật của nhóm và của khách trên Zalo. Trong một cuộc chat chọn A.I. tự trả lời, A.I. soạn tôi duyệt (A.I. viết sẵn, bạn Gửi, Bỏ hoặc Viết lại) hoặc Tôi trả lời. Gõ tay gửi ở chat bot đang tự trả lời là tiếp quản: bot im ở đó tới khi bạn chọn lại A.I. Nút thẻ dưới tên cuộc chat gắn thẻ phân loại; menu "⋯" có Ghim, Ẩn, Chặn, Xuất JSON, Xoá mọi dữ liệu của khách. Tin đã ghim hiện ở đầu khung hội thoại. Bảng bên phải (nút ẩn/hiện ở góc) có tab Ghi chú (ghi chú riêng, Bàn với Cộng sự) và tab Thông tin: Tên lấy từ Zalo; rê chuột vào vùng Xưng hô đến Hồ sơ rồi bấm biểu tượng bút để sửa Xưng hô, số điện thoại, email và Hồ sơ của khách (chat riêng). Bot đọc Tên, Xưng hô và Hồ sơ khi trả lời khách đó; Xưng hô do chủ đặt thì bot không ghi đè. Khi gửi câu A.I. soạn, dấu "Bot học câu này" lưu câu đó để bot dùng sau.
 
 ### Bộ phán xử nhóm là gì?
 Từ khoá: Bộ phán xử, Tự đánh giá, bot im hay nói trong nhóm, ngưỡng, độ hăng hái, Đúng Sai, chủ bot.

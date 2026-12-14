@@ -167,7 +167,11 @@ export const zaloChoices = () =>
   request<ZaloChoice[]>("GET", `${accounts}/zalo`);
 export const addTelegram = (token: string, label: string) =>
   request<Account>("POST", accounts, { channel: "telegram", token, label });
-export const addMessenger = (pageToken: string, appSecret: string, label: string) =>
+export const addMessenger = (
+  pageToken: string,
+  appSecret: string,
+  label: string,
+) =>
   request<Account>("POST", accounts, {
     channel: "messenger",
     page_token: pageToken,
@@ -332,6 +336,8 @@ export interface Conversation {
   has_draft: boolean;
   phone: string;
   tags: Tag[];
+  /** The picture of the chat (a group photo or the contact's); empty: initials are shown. */
+  avatar?: string;
 }
 
 export interface Draft {
@@ -354,7 +360,13 @@ export interface ConversationDetail extends Conversation {
   note: string;
   draft: Draft | null;
   profile: Profile;
-  pins: { id: number; text: string; at: string }[];
+  pins: {
+    id: number;
+    text: string;
+    at: string;
+    direction: "in" | "out" | "owner";
+    sender_name: string;
+  }[];
   ai_allowed: boolean;
   pending: boolean;
 }
@@ -508,7 +520,12 @@ export const saveNote = (id: number, note: string) =>
   request<null>("POST", `${inbox}/${id}/note`, { note });
 export const saveContact = (
   id: number,
-  contact: { phone?: string; email?: string },
+  contact: {
+    phone?: string;
+    email?: string;
+    xung_ho?: string;
+    notes?: string;
+  },
 ) => request<Profile>("POST", `${inbox}/${id}/contact`, contact);
 export const saveRules = (id: number, rules: string[]) =>
   request<string[]>("POST", `${inbox}/${id}/rules`, { rules });
@@ -529,6 +546,10 @@ export const exportConversation = (id: number) =>
 export const listTags = () => request<Tag[]>("GET", `${inbox}/tags`);
 export const createTag = (name: string, color: string) =>
   request<Tag>("POST", `${inbox}/tags`, { name, color });
+export const updateTag = (
+  id: number,
+  patch: { name?: string; color?: string },
+) => request<null>("PATCH", `${inbox}/tags/${id}`, patch);
 export const deleteTag = (id: number) =>
   request<null>("DELETE", `${inbox}/tags/${id}`);
 export const listChannels = () =>

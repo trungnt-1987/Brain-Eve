@@ -5,6 +5,28 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Có đổi cơ sở dữ liệu** (migration 0040: bảng `chatbot_avatars` giữ ảnh đại diện nhỏ của cuộc chat, mã hoá). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước, sidecar Zalo cá nhân được dựng lại cùng lượt. Tên nhóm và ảnh đại diện của các cuộc chat cũ được Eve hỏi lại Zalo dần (mỗi lượt vài cuộc chat), không cần chờ tin mới.
+
+### Thay đổi giao diện
+
+- **Chiều cao nút bấm là một tham số chung** `--btn-h` (`web/src/ui/tokens.css`, mặc định 34 px, trước đây khoảng 44 px). Đổi một giá trị là mọi nút chuẩn trên toàn giao diện đổi theo. Trên màn hình cảm ứng vẫn giữ tối thiểu 44 px để dễ bấm.
+- **Chatbot > Hội thoại vừa một màn hình:** danh sách có thanh cuộn riêng (bộ lọc đứng yên phía trên), khung tin nhắn cuộn riêng và mở ở tin mới nhất, ô soạn tin luôn nằm cuối, bảng Thông tin cuộn riêng. Hàng menu (Ghim, Ẩn, Chặn...) gọn một dòng; nút "Ghim tin" của từng tin chỉ hiện khi rê chuột.
+
+- **Chatbot > Hội thoại, bố cục như Zalo:** ba vùng rõ ràng (tiêu đề nền trắng, hội thoại nền xám với bong bóng trắng/xanh, ô nhập nền trắng); ô nhập 2 dòng, nút "A.I. soạn nội dung" và "Gửi" xếp dọc bên phải; tên cuộc chat, ba nút chọn ai trả lời và công tắc "Cho bot trả lời" gọn trên hai hàng; các thao tác (Ghim, Ẩn, Chặn...) gom vào menu "⋯"; đầu trang Chatbot gọn hơn (mô tả cùng hàng tiêu đề, tab đẩy lên).
+- **Thẻ phân loại kiểu Zalo:** nút thẻ dưới tên cuộc chat, bộ lọc "Phân loại" cùng hàng với các nhãn lọc, biểu tượng thẻ có màu ở dòng xem trước, hộp "Quản lý thẻ phân loại". Nhãn "A.I. xử lý" và "Bạn xử lý".
+- **Bảng bên phải của Hội thoại:** rộng 380 px, có đường kẻ dọc, nút ẩn/hiện ở góc (nhớ theo trình duyệt), hai tab "Ghi chú" (mặc định) và "Thông tin". Tab Thông tin hiện Tên, Xưng hô, số điện thoại, email và Hồ sơ của khách (chat riêng) dạng chữ; rê chuột vào thì hiện **biểu tượng bút** (như Zalo), bấm để mở bảng **sửa Xưng hô, số điện thoại, email, Hồ sơ** trên nền mờ; Tên lấy từ Zalo, không sửa. Xưng hô do chủ đặt thì Model không ghi đè (xoá ô đó thì Model viết lại); Model nền giữ các thông tin chủ đã sửa trong Hồ sơ.
+- **Tin đã ghim kiểu Zalo**, hiện ở đầu vùng hội thoại ở giữa (không còn ở tab Ghi chú): mỗi tin ghim là một thẻ có biểu tượng tin nhắn, chữ "Tin nhắn" đậm, "người gửi: nội dung" và menu "⋯" để bỏ ghim; hiện tin ghim mới nhất, các tin còn lại mở bằng "Xem thêm".
+- **Ảnh đại diện thật của Zalo** (nhóm và chat riêng) trong danh sách, tiêu đề và cạnh tin của khách; không có ảnh thì hiện chữ cái đầu trên nền màu (người) hoặc biểu tượng nhóm. Sidecar tìm địa chỉ ảnh, Eve tải qua đường kiểm tra an toàn, lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_avatars`, migration 0040) và tự phát lại; xoá cùng cuộc chat. Mỗi phút lấy tối đa 8 ảnh, làm mới sau 7 ngày.
+
+### Sửa lỗi
+
+- **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm đã có trong danh sách mà chưa có tên được Eve hỏi lại Zalo theo id (mỗi 10 phút, tối đa 20 nhóm một lượt), không cần chờ tin mới.
+- **Chatbot: kéo thanh giữa danh sách và khung chat để đổi độ rộng cột Hội thoại** (240–720 px, nhớ theo trình duyệt; phím mũi tên trái/phải, nhấp đúp để về mặc định).
+
 ## [0.1.4] - 2026-12-15
 
 ### Lưu ý khi cập nhật

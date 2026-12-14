@@ -99,7 +99,22 @@ const DETAIL: ConversationDetail = {
   note: "",
   draft: null,
   profile: {},
-  pins: [],
+  pins: [
+    {
+      id: 9,
+      text: "Khách cần báo giá trước thứ Sáu",
+      at: "2026-12-06T10:00:00Z",
+      direction: "in",
+      sender_name: "Chị Lan",
+    },
+    {
+      id: 8,
+      text: "Giá sỉ từ 10 cái",
+      at: "2026-12-05T10:00:00Z",
+      direction: "owner",
+      sender_name: "",
+    },
+  ],
   ai_allowed: true,
   pending: false,
 };
@@ -254,11 +269,23 @@ beforeEach(async () => {
         you_total: 1,
         you_by_account: { [ACCOUNT.id]: 1 },
       }),
-    "GET /api/chatbot-inbox/tags": () => jsonResponse(200, []),
+    "GET /api/chatbot-inbox/tags": () =>
+      jsonResponse(200, [
+        { id: 3, name: "Khách quen", color: "green", count: 2 },
+      ]),
+    "POST /api/chatbot-inbox/7/tags": record("chat-tag", null),
+    "POST /api/chatbot-inbox/tags": record("tag-new", {
+      id: 4,
+      name: "Đại lý",
+      color: "blue",
+    }),
+    "PATCH /api/chatbot-inbox/tags/3": record("tag-edit", null),
     "GET /api/chatbot-inbox/7": () => jsonResponse(200, DETAIL),
     "GET /api/chatbot-inbox/7/messages": () => jsonResponse(200, [MESSAGE]),
     "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
     "POST /api/chatbot-inbox/7/read": record("read", null),
+    "POST /api/chatbot-inbox/7/contact": record("contact", {}),
+    "POST /api/chatbot-inbox/7/pins": record("pins", null),
     "POST /api/chatbot-inbox/7/reply": record("reply", { taken_over: true }),
     "GET /api/chatbot-inbox/channels": () =>
       jsonResponse(200, [
@@ -527,6 +554,9 @@ describe("ChatbotsPage", () => {
     expect(
       await within(chat).findByText("Còn hàng size M không?"),
     ).toBeInTheDocument();
+    expect(
+      within(chat).getByRole("switch", { name: /Cho bot trả lời/ }),
+    ).toBeChecked();
     await waitFor(() =>
       expect(posted.find((p) => p.path === "read")?.body).toEqual({
         read: true,
@@ -545,6 +575,217 @@ describe("ChatbotsPage", () => {
     expect(
       await within(chat).findByText("Đã tiếp quản: bot im ở cuộc chat này."),
     ).toBeInTheDocument();
+  });
+
+  it("edits how the bot addresses the customer behind a pencil, never the name", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", {
+      name: "Thông tin",
+    });
+    await user.click(within(panel).getByRole("tab", { name: "Thông tin" }));
+    // The facts are plain text now: no field in the panel itself.
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+    expect(within(panel).getByText("Tên")).toBeInTheDocument();
+    await user.click(
+      within(panel).getByRole("button", { name: "Sửa thông tin khách" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Sửa thông tin khách",
+    });
+    // The name comes from Zalo: shown as text, never a field.
+    expect(within(dialog).queryByRole("textbox", { name: "Tên" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Xưng hô"), "chị");
+    await user.type(
+      within(dialog).getByLabelText("Hồ sơ"),
+      "Khách quen, hay hỏi giá sỉ.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "contact")?.body).toEqual({
+        phone: "",
+        email: "",
+        xung_ho: "chị",
+        notes: "Khách quen, hay hỏi giá sỉ.",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("shows pinned messages on top of the conversation like Zalo: a card, the newest first, the rest on request, unpin in its menu", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", {
+      name: "Thông tin",
+    });
+    const first = await within(chat).findByText(
+      "Chị Lan: Khách cần báo giá trước thứ Sáu",
+    );
+    // On the conversation, no longer in the Ghi chú tab.
+    expect(panel).not.toContainElement(first);
+    expect(within(panel).queryByText("Tin đã ghim")).toBeNull();
+    expect(within(chat).getByText("Tin nhắn")).toBeInTheDocument();
+    expect(within(chat).queryByText(/Giá sỉ từ 10 cái/)).toBeNull();
+    await user.click(
+      within(chat).getByRole("button", { name: "Xem thêm 1 tin ghim" }),
+    );
+    expect(within(chat).getByText("Bạn: Giá sỉ từ 10 cái")).toBeInTheDocument();
+    const card = first.closest<HTMLElement>(".ib-pincard");
+    if (!card) throw new Error("no pin card");
+    await user.click(
+      within(card).getByRole("button", { name: "Thao tác với tin ghim" }),
+    );
+    await user.click(
+      within(card).getByRole("menuitem", { name: "Bỏ ghim tin" }),
+    );
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "pins")?.body).toEqual({
+        message_id: 9,
+        on: false,
+      }),
+    );
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("shows and hides the Thông tin panel with the button at the corner", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "0");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(
+      within(chat).queryByRole("button", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    const toggle = within(chat).getByRole("button", {
+      name: "Ẩn hoặc hiện bảng Thông tin",
+    });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(chat).queryByRole("complementary", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(
+      await within(chat).findByRole("complementary", { name: "Thông tin" }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem("eve.chatbots.info")).toBe("1");
+    await user.click(toggle);
+    expect(
+      within(chat).queryByRole("complementary", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: /Chỉ ghi lại/ }),
+    ).not.toBeInTheDocument();
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("sets a tag like Zalo: tag button under the name, Phân loại filter, manage dialog", async () => {
+    const user = userEvent.setup();
+    page();
+    // the filter sits on the same row as the pills and the old tag drop-down is gone
+    const pill = await screen.findByRole("tab", { name: /Cần bạn/ });
+    const filter = screen.getByRole("button", { name: /Phân loại/ });
+    expect(pill.closest(".ib-whorow")).toBe(filter.closest(".ib-whorow"));
+    expect(pill.closest(".ib-whorow")).not.toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Mọi thẻ" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Bạn xử lý/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /A\.I\. xử lý/ }),
+    ).toBeInTheDocument();
+    await user.click(filter);
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Khách quen/ }),
+    );
+    await waitFor(() =>
+      expect(
+        api.fn.mock.calls.some(([u]) => String(u).includes("tags=3")),
+      ).toBe(true),
+    );
+    // the tag button of the open chat
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    await user.click(
+      within(chat).getByRole("button", { name: "Gắn thẻ phân loại" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: /Khách quen/ }),
+    );
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "chat-tag")?.body).toEqual({
+        tag_id: 3,
+        on: true,
+      }),
+    );
+    // Quản lý thẻ phân loại: rename and add (the tag menu is still open)
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Quản lý thẻ phân loại" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Quản lý thẻ phân loại",
+    });
+    const name = within(dialog).getByDisplayValue("Khách quen");
+    await user.clear(name);
+    await user.type(name, "Khách VIP");
+    await user.tab();
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "tag-edit")?.body).toEqual({
+        name: "Khách VIP",
+      }),
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Thẻ mới" }),
+      "Đại lý",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Thêm thẻ" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "tag-new")?.body).toMatchObject({
+        name: "Đại lý",
+      }),
+    );
+  });
+
+  it("keeps the chat actions in one drop-down menu behind the three-dot button", async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(within(chat).queryByRole("button", { name: "Ghim" })).toBeNull();
+    await user.click(
+      within(chat).getByRole("button", { name: "Thêm thao tác" }),
+    );
+    const menu = await within(chat).findByRole("menu", {
+      name: "Thêm thao tác",
+    });
+    for (const name of ["Ghim", "Ẩn", "Chặn", "Xuất JSON"])
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(chat).queryByRole("menu")).toBeNull();
+  });
+
+  it("lets the list be widened with the bar beside it, and keeps the width", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("eve.chatbots.listWidth");
+    const { container } = page();
+    const bar = await screen.findByRole("separator");
+    const grid = container.querySelector(".ib-page") as HTMLElement;
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("450px");
+    bar.focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("498px");
+    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("498");
+    await user.keyboard("{End}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("720px");
+    await user.keyboard("{Home}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("240px");
+    await user.dblClick(bar);
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("450px");
+    window.localStorage.removeItem("eve.chatbots.listWidth");
   });
 
   it("shows the Thống kê figures next to the period before", async () => {

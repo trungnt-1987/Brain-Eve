@@ -165,6 +165,7 @@ class Inbox:
         accounts: dict[str, AccountView],
         no_bot: dict[str, bool],
         tags: dict[int, list[dict[str, Any]]],
+        avatars: dict[int, int],
     ) -> dict[str, Any]:
         who, code = self._state(chat, bots, no_bot)
         bot = bots.get(chat.bot_id)
@@ -196,6 +197,13 @@ class Inbox:
             "has_draft": chat.has_draft,
             "phone": str(profile.get("phone") or ""),
             "tags": tags.get(chat.id, []),
+            # Eve serves the picture itself (the browser may not load it from Zalo); the number
+            # in the address changes when the picture does, so the browser fetches the new one.
+            "avatar": (
+                f"/api/chatbot-inbox/{chat.id}/avatar?v={avatars[chat.id]}"
+                if chat.id in avatars
+                else ""
+            ),
         }
 
     # ------------------------------------------------------------------ list
@@ -279,8 +287,10 @@ class Inbox:
                 views.sort(key=newest, reverse=True)
             total = len(views)
             page = views[max(0, offset) : max(0, offset) + max(1, min(limit, PAGE_MAX))]
-            tags = self._tags_of(session, [v.id for v, _ in page])
-            items = [self._row(v, r, bots, accounts, no_bot, tags) for v, r in page]
+            ids = [v.id for v, _ in page]
+            tags = self._tags_of(session, ids)
+            avatars = self.store.avatar_versions(session, ids)
+            items = [self._row(v, r, bots, accounts, no_bot, tags, avatars) for v, r in page]
             you_by_account: dict[str, int] = {}
             you_total = 0
             for row in session.scalars(
@@ -311,7 +321,8 @@ class Inbox:
             raw = self._chat_row(session, chat_row_id)
             view = _chat_view(raw)
             tags = self._tags_of(session, [view.id])
-            out = self._row(view, raw, bots, accounts, no_bot, tags)
+            avatars = self.store.avatar_versions(session, [view.id])
+            out = self._row(view, raw, bots, accounts, no_bot, tags, avatars)
             note = self.store._dec(raw.note_enc)
             pins = session.scalars(
                 select(ChatbotMessage)
@@ -324,7 +335,14 @@ class Inbox:
                 .limit(PINS_MAX)
             ).all()
             pinned = [
-                {"id": m.id, "text": self.store._dec(m.text_enc)[:300], "at": m.at} for m in pins
+                {
+                    "id": m.id,
+                    "text": self.store._dec(m.text_enc)[:300],
+                    "at": m.at,
+                    "direction": m.direction,
+                    "sender_name": m.sender_name,
+                }
+                for m in pins
             ]
         bot = bots.get(view.bot_id)
         out.update(
@@ -427,9 +445,17 @@ class Inbox:
             row.note_enc = self.store._enc(text)
 
     def set_contact(
-        self, chat_row_id: int, *, phone: str | None, email: str | None
+        self,
+        chat_row_id: int,
+        *,
+        phone: str | None = None,
+        email: str | None = None,
+        xung_ho: str | None = None,
+        notes: str | None = None,
     ) -> dict[str, Any]:
-        """The owner edits the customer's phone or email ("" clears it; a wrong one is refused)."""
+        """The owner edits the customer's phone, email, form of address or profile text ("" clears
+        it; a wrong phone or email is refused). A form of address the owner sets is never
+        overwritten by the model; clearing it hands the choice back to the model."""
         chat = self.store.chat_by_row(chat_row_id)
         if chat.chat_type != "private":
             raise InvalidChatbotError("contacts belong to private chats")
@@ -444,6 +470,11 @@ class Inbox:
             if email.strip() and not value:
                 raise InvalidChatbotError("not an email address")
             changes["email"] = value
+        if xung_ho is not None:
+            changes["xung_ho"] = xung_ho
+            changes["xung_ho_from"] = "owner" if xung_ho.strip() else ""
+        if notes is not None:
+            changes["notes"] = notes
         return self.store.save_profile(chat.bot_id, chat.account_id, chat.chat_id, changes)
 
     def set_customer_rules(self, chat_row_id: int, rules: list[str]) -> list[str]:

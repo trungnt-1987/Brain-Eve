@@ -36,6 +36,11 @@
   --scroll: #b7c6da;
   --r: 8px;
   --r-sm: 6px;
+  /* Button height, one value for the whole interface (v0.1.5). Change --btn-h to make every
+     standard button taller or shorter; --btn-px is the side padding. */
+  --btn-h: 34px;
+  --btn-px: 14px;
+  --btn-pad: calc((var(--btn-h) - 1lh - 2px) / 2) var(--btn-px);
   --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --side: 272px; /* 256 -> 272 (M12 03/12) so the bold group names fit on one line */
