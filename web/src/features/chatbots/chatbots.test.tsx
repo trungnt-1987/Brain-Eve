@@ -609,7 +609,7 @@ describe("ChatbotsPage", () => {
     window.localStorage.removeItem("eve.chatbots.info");
   });
 
-  it("shows pinned messages like Zalo: a card, the newest first, the rest on request, unpin in the menu", async () => {
+  it("shows pinned messages on top of the conversation like Zalo: a card, the newest first, the rest on request, unpin in its menu", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("eve.chatbots.info", "1");
     page();
@@ -618,26 +618,25 @@ describe("ChatbotsPage", () => {
     const panel = await within(chat).findByRole("complementary", {
       name: "Thông tin",
     });
-    expect(
-      await within(panel).findByText(
-        "Chị Lan: Khách cần báo giá trước thứ Sáu",
-      ),
-    ).toBeInTheDocument();
-    expect(within(panel).getByText("Tin nhắn")).toBeInTheDocument();
-    expect(within(panel).queryByText(/Giá sỉ từ 10 cái/)).toBeNull();
-    await user.click(
-      within(panel).getByRole("button", { name: "Xem thêm 1 tin ghim" }),
+    const first = await within(chat).findByText(
+      "Chị Lan: Khách cần báo giá trước thứ Sáu",
     );
-    expect(
-      within(panel).getByText("Bạn: Giá sỉ từ 10 cái"),
-    ).toBeInTheDocument();
-    const [firstMenu] = within(panel).getAllByRole("button", {
-      name: "Thêm thao tác",
-    });
-    if (!firstMenu) throw new Error("no pin menu");
-    await user.click(firstMenu);
+    // On the conversation, no longer in the Ghi chú tab.
+    expect(panel).not.toContainElement(first);
+    expect(within(panel).queryByText("Tin đã ghim")).toBeNull();
+    expect(within(chat).getByText("Tin nhắn")).toBeInTheDocument();
+    expect(within(chat).queryByText(/Giá sỉ từ 10 cái/)).toBeNull();
     await user.click(
-      within(panel).getByRole("menuitem", { name: "Bỏ ghim tin" }),
+      within(chat).getByRole("button", { name: "Xem thêm 1 tin ghim" }),
+    );
+    expect(within(chat).getByText("Bạn: Giá sỉ từ 10 cái")).toBeInTheDocument();
+    const card = first.closest<HTMLElement>(".ib-pincard");
+    if (!card) throw new Error("no pin card");
+    await user.click(
+      within(card).getByRole("button", { name: "Thao tác với tin ghim" }),
+    );
+    await user.click(
+      within(card).getByRole("menuitem", { name: "Bỏ ghim tin" }),
     );
     await waitFor(() =>
       expect(posted.find((p) => p.path === "pins")?.body).toEqual({

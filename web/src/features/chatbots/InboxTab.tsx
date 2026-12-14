@@ -206,7 +206,7 @@ function PinnedList({
               {sender(p)}: {p.text}
             </span>
           </div>
-          <MoreMenu>
+          <MoreMenu label={t("chatbots.inbox.info.pinActions")}>
             <button
               type="button"
               role="menuitem"
@@ -379,19 +379,6 @@ function InfoPanel({
               }}
             />
           </label>
-          {detail.pins.length > 0 && (
-            <section>
-              <h4>{t("chatbots.inbox.info.pins")}</h4>
-              <PinnedList
-                pins={detail.pins}
-                customer={detail.title}
-                busy={busy}
-                onUnpin={(messageId) =>
-                  void act(() => pinMessage(detail.id, messageId, false))
-                }
-              />
-            </section>
-          )}
           {isPrivate && rules.length > 0 && (
             <section>
               <h4>{t("chatbots.inbox.info.rules")}</h4>
@@ -866,6 +853,18 @@ function ChatPane({
         )}
         <div className="ib-body">
           <div className="ib-thread">
+            {detail.pins.length > 0 && (
+              <div className="ib-pinbar">
+                <PinnedList
+                  pins={detail.pins}
+                  customer={detail.title}
+                  busy={busy}
+                  onUnpin={(messageId) =>
+                    void act(() => pinMessage(id, messageId, false))
+                  }
+                />
+              </div>
+            )}
             <ol className="ib-messages" ref={listEnd}>
               {messages.length >= 50 && (
                 <li className="ib-older">

@@ -1462,8 +1462,27 @@ button.ib-edit:hover {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.ib-pinned-more {
+button.ib-pinned-more {
   justify-self: start;
-  padding: 2px 0;
+  padding: 2px 4px;
+  background: transparent;
   color: var(--brand-strong);
+  font-size: 0.88rem;
+}
+button.ib-pinned-more:hover {
+  text-decoration: underline;
+}
+
+/* Pinned messages sit at the top of the conversation, on the grey of the chat, like Zalo. */
+.ib-pinbar {
+  padding: 8px 12px 6px;
+  background: var(--ib-chat-bg);
+  max-height: 45%;
+  overflow-y: auto;
+}
+.ib-pinbar .ib-pincard {
+  padding: 8px 8px 8px 12px;
+}
+.ib-pinbar .ib-pincard-body {
+  font-size: 0.92rem;
 }

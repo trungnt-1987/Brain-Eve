@@ -75,9 +75,16 @@ function ManageItem({ onClick }: { onClick: () => void }): ReactNode {
 }
 
 /** The "⋯" button of a chat: the actions (pin, hide, block, export, delete ...) in one menu. */
-export function MoreMenu({ children }: { children: ReactNode }) {
+export function MoreMenu({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label?: string;
+}) {
   const { t } = useTranslation();
   const { open, setOpen, ref } = usePopover();
+  const name = label ?? t("chatbots.inbox.menu.more");
   return (
     <div className="ib-pop-wrap ib-more" ref={ref}>
       <button
@@ -85,8 +92,8 @@ export function MoreMenu({ children }: { children: ReactNode }) {
         className="ib-morebtn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t("chatbots.inbox.menu.more")}
-        title={t("chatbots.inbox.menu.more")}
+        aria-label={name}
+        title={name}
         onClick={() => setOpen((v) => !v)}
       >
         <MoreHorizontal size={18} aria-hidden="true" />
@@ -95,7 +102,7 @@ export function MoreMenu({ children }: { children: ReactNode }) {
         <div
           className="ib-pop ib-pop-right"
           role="menu"
-          aria-label={t("chatbots.inbox.menu.more")}
+          aria-label={name}
           onClick={() => setOpen(false)}
         >
           {children}
