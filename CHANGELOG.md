@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Thay đổi
 
 - **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.
@@ -19,7 +21,6 @@
 - **Bộ cài `--chi-cap-nhat` nói đúng tình trạng bản đang chạy:** Eve đã ở bản mới nhất thì báo "không cần bấm Cập nhật ngay" (trước đây vẫn in "nút Cập nhật ngay sẽ lên" cùng bản đó); Eve ở bản cũ hơn thì nói rõ bấm nút để lên bản nào. Dòng Eve đang chạy bản khác không còn hiện như cảnh báo `!` với mã commit dài, mà là một dòng ✓ ghi tên bản.
 - **Một bot Telegram chỉ phục vụ một việc:** không còn dùng được cùng lúc cho kênh của chủ và cho Chatbot khách hàng, ở bất kỳ Bộ não nào; Eve báo rõ bot đang dùng ở đâu (trước đây chỉ chặn trong cùng một Bộ não và chỉ một chiều).
 - **Ô nhập tin nhắn không còn tràn mép phải trên điện thoại** (trang Cộng sự và các khung chat hẹp).
-
 - **Rà soát trước phát hành v0.1.1:** đóng mã QR Zalo khi chưa quét thì kênh tự tắt (trước đây kênh vẫn bật mà không có tài khoản, chặn các Bộ não khác); có thể đóng hộp đăng nhập Zalo khi Eve đang chờ container (hộp tự đóng và huỷ tài khoản vừa tạo khi có trả lời); đổi ngôn ngữ không còn tự mở lại mã QR; câu báo "Bộ não khác đang bật Zalo / đang dùng bot này" bằng tiếng Việt; lệnh `eve secret set` kiểm tra trùng bot như trên web; bỏ qua token sai dạng và Bộ não vừa đóng khi kiểm tra trùng bot.
 
 ### Tài liệu
