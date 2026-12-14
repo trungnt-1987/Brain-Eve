@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { PanelRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
@@ -55,14 +56,16 @@ import {
   type Who,
 } from "./api";
 
-const WHO: Who[] = ["you", "ai", "owner", "log"];
+// The "Chỉ ghi lại" filter button is gone: those chats stay in "Tất cả".
+const WHO: Who[] = ["you", "ai", "owner"];
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
 const REFRESH_MS = 5000;
 // The width of the conversation list, set by dragging the bar beside it and kept per browser.
 const LIST_W_KEY = "eve.chatbots.listWidth";
-// Wide enough for the five filter buttons on one row.
-const LIST_W_DEFAULT = 580;
+const INFO_KEY = "eve.chatbots.info";
+// Wide enough for the four filter buttons on one row.
+const LIST_W_DEFAULT = 450;
 const LIST_W_MIN = 240;
 const LIST_W_MAX = 720;
 const LIST_W_STEP = 24;
@@ -488,7 +491,25 @@ function ChatPane({
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [showInfo, setShowInfo] = useState(false);
+  // The Thông tin panel is open on a wide screen unless it was hidden; the choice is remembered.
+  const [showInfo, setShowInfo] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(INFO_KEY);
+      if (saved === "1" || saved === "0") return saved === "1";
+    } catch {
+      /* no storage: the default below */
+    }
+    return window.innerWidth > 1100;
+  });
+  const toggleInfo = () =>
+    setShowInfo((open) => {
+      try {
+        window.localStorage.setItem(INFO_KEY, open ? "0" : "1");
+      } catch {
+        /* the choice lasts until the page closes */
+      }
+      return !open;
+    });
   const draftAt = useRef("");
 
   // `background`: the timed refresh (it must not count as the owner being active).
@@ -562,6 +583,16 @@ function ChatPane({
       className={`ib-chat${showInfo ? " ib-with-info" : ""}`}
       aria-label={detail.title}
     >
+      <button
+        type="button"
+        className="secondary ib-info-toggle"
+        aria-pressed={showInfo}
+        aria-label={t("chatbots.inbox.info.toggle")}
+        title={t("chatbots.inbox.info.toggle")}
+        onClick={toggleInfo}
+      >
+        <PanelRight size={18} aria-hidden="true" />
+      </button>
       <div className="ib-main">
         <header className="ib-chat-head">
           <button type="button" className="secondary ib-back" onClick={onBack}>
@@ -577,14 +608,6 @@ function ChatPane({
               {t(`chatbots.inbox.code.${detail.who_code}`)}
             </p>
           </div>
-          <button
-            type="button"
-            className="secondary"
-            aria-pressed={showInfo}
-            onClick={() => setShowInfo((v) => !v)}
-          >
-            {t("chatbots.inbox.info.show")}
-          </button>
         </header>
         {detail.bot_id ? (
           <div className="ib-controls">

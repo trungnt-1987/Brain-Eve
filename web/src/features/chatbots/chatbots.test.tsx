@@ -543,23 +543,54 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows and hides the Thông tin panel with the button at the corner", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "0");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(
+      within(chat).queryByRole("button", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    const toggle = within(chat).getByRole("button", {
+      name: "Ẩn hoặc hiện bảng Thông tin",
+    });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(chat).queryByRole("complementary", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(
+      await within(chat).findByRole("complementary", { name: "Thông tin" }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem("eve.chatbots.info")).toBe("1");
+    await user.click(toggle);
+    expect(
+      within(chat).queryByRole("complementary", { name: "Thông tin" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: /Chỉ ghi lại/ }),
+    ).not.toBeInTheDocument();
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
   it("lets the list be widened with the bar beside it, and keeps the width", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem("eve.chatbots.listWidth");
     const { container } = page();
     const bar = await screen.findByRole("separator");
     const grid = container.querySelector(".ib-page") as HTMLElement;
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("580px");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("450px");
     bar.focus();
     await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("628px");
-    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("628");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("498px");
+    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("498");
     await user.keyboard("{End}");
     expect(grid.style.getPropertyValue("--ib-list-w")).toBe("720px");
     await user.keyboard("{Home}");
     expect(grid.style.getPropertyValue("--ib-list-w")).toBe("240px");
     await user.dblClick(bar);
-    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("580px");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("450px");
     window.localStorage.removeItem("eve.chatbots.listWidth");
   });
 
