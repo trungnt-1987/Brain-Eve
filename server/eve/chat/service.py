@@ -78,6 +78,7 @@ from eve.providers.base import (
 from eve.providers.registry import ProviderRegistry
 from eve.providers.routing import MAX_CHAT_HOPS, Step
 from eve.security.audit import AuditLog
+from eve.tools.brain import is_untrusted
 from eve.tools.plan import plan_of
 from eve.work.models import WorkChange, WorkFolder
 
@@ -105,6 +106,21 @@ def _confirmer(mode: Mode, confirm: Confirmer | None) -> Confirmer | None:
     choice, as ma_nguon-mau's bypass), also after outside content. Only a turn with an owner at
     the screen (``confirm``) gets this: channels and unattended work never do."""
     return _no_question if mode is Mode.FULL and confirm is not None else confirm
+
+
+def _question_meta(
+    actor: str | None, plan: bool, goal: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """What is stored with a question. ``channel``: it came in over a messaging channel, so its
+    text stays out of unattended work (resonance Auto)."""
+    meta: dict[str, Any] = {}
+    if plan:
+        meta["chat_plan"] = True
+    elif goal is not None:
+        meta["chat_goal"] = goal
+    if (actor or "").startswith("channel:"):
+        meta["channel"] = True
+    return meta or None
 
 
 @dataclass(frozen=True)
@@ -1518,7 +1534,8 @@ class ChatService:
             mode = tool_mode or Mode(self._settings.tools_default_mode)
             if not self._settings.chat_tools_enabled:
                 mode = Mode.OFF
-            confirm = _confirmer(mode, confirm)
+            if tool_mode is not None:  # never from the server default alone
+                confirm = _confirmer(mode, confirm)
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
             result: Any = None
             async for event in self.workflows.run(
@@ -1680,7 +1697,7 @@ class ChatService:
                 replace_from,
                 file_rows,
                 persona,
-                {"chat_plan": True} if plan else ({"chat_goal": goal.meta} if goal else None),
+                _question_meta(actor, plan, goal.meta if goal else None),
             )
         except BaseException:
             if new_pictures and self.brain is not None:
@@ -1701,6 +1718,9 @@ class ChatService:
             # A pinned document holds third-party text (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         command = self._command(content)
+        if attached is not None and is_untrusted(attached.path, attached.frontmatter):
+            # Third-party text in a note (web page, chat learning) guards the chat too.
+            await asyncio.to_thread(self._mark_untrusted, conv.id)
         if any(r.get("kind") != "image" for r in file_rows):
             # A file is third-party text, also when a question is edited or asked again with
             # it: the chat is guarded like after a web page (SR-01). The owner's own pictures
@@ -1912,7 +1932,8 @@ class ChatService:
                 # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
                 # model, whatever the chat, the project or the client asks for.
                 mode = Mode.OFF
-            confirm = _confirmer(mode, confirm)
+            if tool_mode is not None:  # chosen by the owner, never the server default alone
+                confirm = _confirmer(mode, confirm)
             all_tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
                 if self.hub is not None and mode is not Mode.OFF

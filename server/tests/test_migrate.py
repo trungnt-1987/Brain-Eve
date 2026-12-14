@@ -77,6 +77,21 @@ def at_0010(tmp_path: Path) -> Path:
     return path
 
 
+def test_upgrade_puts_full_access_projects_back(at_0010: Path) -> None:
+    """"full" meant "ask each time" before v0.1.2: it is not turned into "never ask" unasked."""
+    _seed(at_0010)
+    url = _url(at_0010)
+    migrate.upgrade(url, "0038_channel_agent")
+    con = sqlite3.connect(at_0010)
+    con.execute("UPDATE projects SET tool_mode = 'full'")
+    con.commit()
+    con.close()
+    migrate.upgrade(url)
+    con = sqlite3.connect(at_0010)
+    assert con.execute("SELECT tool_mode FROM projects").fetchall() == [(None,)]
+    con.close()
+
+
 def test_chat_list_upgrade_and_downgrade_keep_messages(at_0010: Path) -> None:
     _seed(at_0010)
     url = _url(at_0010)

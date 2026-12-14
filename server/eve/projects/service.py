@@ -53,6 +53,7 @@ from eve.projects.extract import ExtractError, check_magic, file_type, run_extra
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.base import EFFORT_LEVELS
 from eve.security.audit import AuditLog
+from eve.tools.brain import is_untrusted
 
 logger = logging.getLogger("eve.projects")
 
@@ -696,7 +697,9 @@ class ProjectService:
             return False
         icon = item.get("icon") if item.get("icon") in ICONS else "folder"
         color = item.get("color") if item.get("color") in COLORS else "blue"
+        # "full" (no questions asked) is never taken from a file: the owner picks it here.
         mode = item.get("tool_mode") if item.get("tool_mode") in TOOL_MODES else None
+        mode = None if mode == "full" else mode
         pid = uuid.uuid4().hex
         now = self._clock()
         with self._db.session() as session:
@@ -1275,6 +1278,10 @@ class ProjectService:
             read_files = any(d.kind == "file" for d in docs[:40]) or any(
                 s["kind"] == "file" for s in sources
             )
+            # A linked note with third-party text (web page, chat learning) guards the chat too.
+            read_files = read_files or any(
+                d.kind == "note" and self._note_marked(d.note_path) for d in docs
+            )
             catalog = "\n".join(
                 _fence(
                     f"- {d.name} ({'ghi chú' if d.kind == 'note' else d.file_type.upper()}): "
@@ -1322,6 +1329,14 @@ class ProjectService:
             return self.brain.read(path).body
         except EveError:
             return ""
+
+    def _note_marked(self, path: str | None) -> bool:
+        if not path:
+            return False
+        try:
+            return is_untrusted(path, self.brain.read(path).frontmatter)
+        except EveError:
+            return False
 
     def _excerpts(
         self,

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from eve.auth import totp
 from eve.core.config import Settings
-from eve.mcp.types import Level, Mode, Tool, ToolContext
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
 from eve.providers.base import Role, ToolCall
 from eve.state import AppState
 from tests.conftest import login
@@ -277,3 +277,50 @@ def test_providers_say_whether_tools_are_on(
     assert client.get("/api/models").json()["tools_enabled"] is True
     state.settings = state.settings.model_copy(update={"chat_tools_enabled": False})
     assert client.get("/api/models").json()["tools_enabled"] is False
+
+
+@pytest.mark.parametrize("chosen", [True, False])
+def test_only_a_full_access_the_owner_chose_skips_the_question(
+    state: AppState, owner_id: int, chosen: bool
+) -> None:
+    """A project set to full by the owner asks nothing; the server default alone still asks."""
+    state.brain.init()
+    project = state.projects.create(owner_id, name="P", actor="t")
+    if chosen:
+        state.projects.update(owner_id, project.id, {"tool_mode": "full"}, actor="t")
+    else:
+        state.chat._settings = state.chat._settings.model_copy(
+            update={"tools_default_mode": "full"}
+        )
+    asked: list[ConfirmRequest] = []
+
+    async def deny(request: ConfirmRequest) -> ConfirmDecision:
+        asked.append(request)
+        return ConfirmDecision(approved=False)
+
+    calls: list[dict[str, Any]] = []
+    register(state, "danger", Level.FULL, calls)
+    provider = FakeProvider(tool=ToolCall("t1", "danger", {}))
+    state.chat.registry.override("fake", lambda: provider)
+    reply(state, owner_id, "hi", provider="fake", project_id=project.id, confirm=deny)
+    assert len(calls) == (1 if chosen else 0)
+    assert len(asked) == (0 if chosen else 1)
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_a_marked_note_guards_the_chat(state: AppState, owner_id: int, linked: bool) -> None:
+    """Web text kept in a note marks the chat, attached to a question or linked to a project."""
+    state.brain.init()
+    state.brain.write("wiki/tu-web.md", "Chữ lấy từ web.", {"untrusted": True}, actor="t")
+    provider = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider)
+    if linked:
+        project = state.projects.create(owner_id, name="P", actor="t")
+        state.projects.link_note(owner_id, project.id, "wiki/tu-web.md", actor="t")
+        events = reply(state, owner_id, "tóm tắt", provider="fake", project_id=project.id)
+    else:
+        events = reply(state, owner_id, "tóm tắt", provider="fake", note="wiki/tu-web.md")
+    ctx = ToolContext(
+        actor="trung", user_id=owner_id, conversation_id=events[0]["conversation_id"]
+    )
+    assert state.tooling.hub.tainted(ctx)

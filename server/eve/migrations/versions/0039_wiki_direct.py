@@ -4,6 +4,9 @@
 
 Adds ``learning_settings.wiki_direct``: empty (off) for every Brain. Downgrade drops it.
 
+Also puts a project saved as "full" back to the default: up to here that meant "ask each time",
+from v0.1.2 it means "never ask", so the owner picks it again (not undone by a downgrade).
+
 Revision ID: 0039_wiki_direct
 Revises: 0038_channel_agent
 Create Date: 2026-12-13
@@ -25,6 +28,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     with op.batch_alter_table("learning_settings", schema=None) as batch_op:
         batch_op.add_column(sa.Column("wiki_direct", sa.Boolean(), nullable=True))
+    op.execute("UPDATE projects SET tool_mode = NULL WHERE tool_mode = 'full'")
 
 
 def downgrade() -> None:

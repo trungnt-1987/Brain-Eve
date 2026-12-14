@@ -281,7 +281,7 @@ def _site_link(base: str, href: str, hosts_only: bool) -> str | None:
     path = parts.path or "/"
     if not allowed or path.startswith("/cdn-cgi/") or len(path) > 200:
         return None
-    if any(c.isspace() or not c.isprintable() for c in path):  # words, not an address
+    if any(c.isspace() or not c.isprintable() for c in host + path):  # words, not an address
         return None
     return f"https://{host}{path}"
 

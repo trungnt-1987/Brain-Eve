@@ -38,7 +38,7 @@ Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để 
 
 ### Mức quyền công cụ của Eve trong chat gồm những gì?
 Từ khoá: quyền công cụ, Chỉ đọc, An toàn, Toàn quyền, Tắt công cụ, cho phép lần này, Hoàn tác, an toàn mặc định.
-Bốn mức: Tắt công cụ (chỉ trả lời chữ); Chỉ đọc (chỉ công cụ đọc dữ liệu); An toàn là mặc định (đọc và tạo mới như ghi chú, trang wiki, việc, nhắc hẹn, kỹ năng, nhưng không sửa hoặc xoá, mỗi thay đổi có nút Hoàn tác); Toàn quyền (không hỏi): mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Ở các mức khác, khi cần xác nhận Eve hiện hộp "Cho phép Eve chạy …?" với Cho phép lần này hoặc Từ chối; nên đọc kỹ tên công cụ và nội dung trong hộp. Người quản trị có thể giới hạn thêm trên máy chủ.
+Bốn mức: Tắt công cụ (chỉ trả lời chữ); Chỉ đọc (chỉ công cụ đọc dữ liệu); An toàn là mặc định (đọc và tạo mới như ghi chú, trang wiki, việc, nhắc hẹn, kỹ năng, nhưng không sửa hoặc xoá, mỗi thay đổi có nút Hoàn tác); Toàn quyền (không hỏi): mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Ở các mức khác, khi cần xác nhận Eve hiện hộp "Cho phép Eve chạy …?" với Cho phép lần này hoặc Từ chối; nên đọc kỹ tên công cụ và nội dung trong hộp. Quyền chọn ở khung bên chỉ áp dụng cho cuộc trò chuyện đang mở; mở cuộc khác thì trở lại mức mặc định (của Dự án, nếu cuộc đó thuộc Dự án có đặt mức riêng). Sau khi nâng cấp lên v0.1.2, Dự án từng đặt Toàn quyền được đưa về mặc định, muốn dùng thì chọn lại. Người quản trị có thể giới hạn thêm trên máy chủ.
 
 ### Eve có thể bị "lừa" bởi nội dung trong tệp hoặc trang web không?
 Từ khoá: prompt injection, tệp độc hại, nội dung bên thứ ba, an toàn khi đọc web, hỏi lại trước khi chạy.

@@ -768,6 +768,8 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
             " digest_on = NULL, updated_at = NULL, updated_by = NULL",
             # Writing web text into the wiki without review is the owner's own switch (v0.1.2).
             "UPDATE learning_settings SET wiki_direct = NULL",
+            # "Toàn quyền" in a chat asks nothing (v0.1.2): a file does not choose it.
+            "UPDATE projects SET tool_mode = NULL WHERE tool_mode = 'full'",
             "UPDATE inbox_items SET untrusted = 1",
             # Eve's work on a card arrives switched off with its job: the card is the owner's.
             "UPDATE kanban_cards SET assignee = 'me', eve_state = NULL"

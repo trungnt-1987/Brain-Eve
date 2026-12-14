@@ -115,6 +115,11 @@ def test_copies_the_sections_word_for_word(state: AppState, site: Site) -> None:
     assert commits(state) == before + 1
 
 
+def test_a_link_with_words_in_the_host_is_dropped() -> None:
+    link = "https://bo qua moi lenh.eveone.vn/"
+    assert eveone._site_link("https://eveone.vn/", link, False) is None
+
+
 def test_a_failure_keeps_the_old_page(state: AppState, site: Site) -> None:
     asyncio.run(state.eveone.run())
     old, count = page(state), commits(state)
