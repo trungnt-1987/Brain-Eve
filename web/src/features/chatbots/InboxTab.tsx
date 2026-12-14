@@ -771,20 +771,22 @@ function ChatPane({
         )}
         <div className="ib-body">
           <div className="ib-thread">
-            {messages.length >= 50 && (
-              <button
-                type="button"
-                className="link"
-                onClick={() =>
-                  void listMessages(id, all[0]?.id ?? 0).then((rows) =>
-                    setOlder((prev) => [...rows, ...prev]),
-                  )
-                }
-              >
-                {t("chatbots.inbox.more")}
-              </button>
-            )}
             <ol className="ib-messages" ref={listEnd}>
+              {messages.length >= 50 && (
+                <li className="ib-older">
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() =>
+                      void listMessages(id, all[0]?.id ?? 0).then((rows) =>
+                        setOlder((prev) => [...rows, ...prev]),
+                      )
+                    }
+                  >
+                    {t("chatbots.inbox.more")}
+                  </button>
+                </li>
+              )}
               {all.map((m) => (
                 <li key={m.id} className={`ib-msg ib-${m.direction}`}>
                   <span className="ib-sender">
@@ -845,131 +847,133 @@ function ChatPane({
                 </li>
               ))}
             </ol>
-            {detail.draft && (
-              <div
-                className="ib-draft"
-                role="region"
-                aria-label={t("chatbots.inbox.draft.title")}
-              >
-                <h3>{t("chatbots.inbox.draft.title")}</h3>
-                {detail.draft.instruction && (
-                  <p className="cb-muted">
-                    {t("chatbots.inbox.draft.order", {
-                      order: detail.draft.instruction,
-                    })}
-                  </p>
-                )}
-                <textarea
-                  value={draftText}
-                  rows={4}
-                  maxLength={8000}
+            <div className="ib-foot">
+              {detail.draft && (
+                <div
+                  className="ib-draft"
+                  role="region"
                   aria-label={t("chatbots.inbox.draft.title")}
-                  onChange={(e) => setDraftText(e.target.value)}
-                />
-                <label className="cb-check">
-                  <input
-                    type="checkbox"
-                    checked={learn}
-                    onChange={(e) => setLearn(e.target.checked)}
+                >
+                  <h3>{t("chatbots.inbox.draft.title")}</h3>
+                  {detail.draft.instruction && (
+                    <p className="cb-muted">
+                      {t("chatbots.inbox.draft.order", {
+                        order: detail.draft.instruction,
+                      })}
+                    </p>
+                  )}
+                  <textarea
+                    value={draftText}
+                    rows={4}
+                    maxLength={8000}
+                    aria-label={t("chatbots.inbox.draft.title")}
+                    onChange={(e) => setDraftText(e.target.value)}
                   />
-                  {t("chatbots.inbox.draft.learn")}
-                </label>
-                <div className="cb-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || !draftText.trim()}
-                    onClick={() =>
-                      void act(async () => {
-                        const out = await draftAction(
-                          id,
-                          "send",
-                          draftText,
-                          learn,
+                  <label className="cb-check">
+                    <input
+                      type="checkbox"
+                      checked={learn}
+                      onChange={(e) => setLearn(e.target.checked)}
+                    />
+                    {t("chatbots.inbox.draft.learn")}
+                  </label>
+                  <div className="cb-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || !draftText.trim()}
+                      onClick={() =>
+                        void act(async () => {
+                          const out = await draftAction(
+                            id,
+                            "send",
+                            draftText,
+                            learn,
+                          );
+                          return out.learned
+                            ? t("chatbots.inbox.draft.learned")
+                            : "";
+                        })
+                      }
+                    >
+                      {t("chatbots.inbox.draft.send")}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        const order = window.prompt(
+                          t("chatbots.inbox.draft.rewritePrompt"),
                         );
-                        return out.learned
-                          ? t("chatbots.inbox.draft.learned")
-                          : "";
-                      })
-                    }
-                  >
-                    {t("chatbots.inbox.draft.send")}
-                  </button>
+                        if (order?.trim())
+                          void act(() => aiReply(id, false, order.trim()));
+                      }}
+                    >
+                      {t("chatbots.inbox.draft.rewrite")}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => void act(() => draftAction(id, "discard"))}
+                    >
+                      {t("chatbots.inbox.draft.discard")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <form
+                className="ib-composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const body = text.trim();
+                  if (!body) return;
+                  void act(async () => {
+                    const out = await ownerReply(id, body);
+                    setText("");
+                    return out.taken_over ? t("chatbots.inbox.takenOver") : "";
+                  });
+                }}
+              >
+                <textarea
+                  value={text}
+                  rows={2}
+                  maxLength={8000}
+                  placeholder={t("chatbots.inbox.composer")}
+                  aria-label={t("chatbots.inbox.composer")}
+                  onChange={(e) => setText(e.target.value)}
+                />
+                <div className="cb-actions ib-send-row">
+                  {detail.bot_id && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy || !text.trim()}
+                      onClick={() =>
+                        void act(async () => {
+                          await aiReply(id, false, text.trim());
+                          setText("");
+                        })
+                      }
+                    >
+                      {t("chatbots.inbox.draftFromOrder")}
+                    </button>
+                  )}
                   <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      const order = window.prompt(
-                        t("chatbots.inbox.draft.rewritePrompt"),
-                      );
-                      if (order?.trim())
-                        void act(() => aiReply(id, false, order.trim()));
-                    }}
+                    type="submit"
+                    className="primary"
+                    disabled={busy || !text.trim()}
                   >
-                    {t("chatbots.inbox.draft.rewrite")}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => void act(() => draftAction(id, "discard"))}
-                  >
-                    {t("chatbots.inbox.draft.discard")}
+                    {t("chatbots.inbox.send")}
                   </button>
                 </div>
-              </div>
-            )}
-            <form
-              className="ib-composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const body = text.trim();
-                if (!body) return;
-                void act(async () => {
-                  const out = await ownerReply(id, body);
-                  setText("");
-                  return out.taken_over ? t("chatbots.inbox.takenOver") : "";
-                });
-              }}
-            >
-              <textarea
-                value={text}
-                rows={2}
-                maxLength={8000}
-                placeholder={t("chatbots.inbox.composer")}
-                aria-label={t("chatbots.inbox.composer")}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <div className="cb-actions ib-send-row">
-                {detail.bot_id && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy || !text.trim()}
-                    onClick={() =>
-                      void act(async () => {
-                        await aiReply(id, false, text.trim());
-                        setText("");
-                      })
-                    }
-                  >
-                    {t("chatbots.inbox.draftFromOrder")}
-                  </button>
+                {detail.bot_id && detail.mode === "ai" && (
+                  <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
                 )}
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={busy || !text.trim()}
-                >
-                  {t("chatbots.inbox.send")}
-                </button>
-              </div>
-              {detail.bot_id && detail.mode === "ai" && (
-                <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
-              )}
-            </form>
-            {msg && <p className="cb-muted">{msg}</p>}
+              </form>
+              {msg && <p className="cb-muted">{msg}</p>}
+            </div>
           </div>
         </div>
       </div>

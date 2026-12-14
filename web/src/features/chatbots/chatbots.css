@@ -1184,3 +1184,61 @@ button.danger {
 .ib-composer .ib-send-row {
   justify-content: flex-end;
 }
+
+/* Three zones in the middle column, told apart by their background like the Zalo app: the title
+   band (white), the conversation (grey, bubbles on it) and the typing band (white). */
+.ib-chat {
+  --ib-chat-bg: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  padding: 0;
+}
+.ib-chat.ib-with-info {
+  column-gap: 0;
+}
+.ib-main {
+  gap: 0;
+}
+.ib-chat-head {
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ib-chat:not(.ib-with-info) .ib-chat-head {
+  padding-right: calc(var(--btn-h) + 12px);
+}
+.ib-messages {
+  padding: 12px;
+  gap: 8px;
+  background: var(--ib-chat-bg);
+}
+.ib-older {
+  justify-self: center;
+}
+.ib-msg {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ib-msg.ib-out {
+  border-color: transparent;
+  background: var(--brand-soft);
+}
+.ib-msg.ib-owner {
+  border-color: transparent;
+  background: var(--teal-soft);
+}
+.ib-foot {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.ib-main > .cb-muted {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ib-thread {
+  gap: 0;
+}
