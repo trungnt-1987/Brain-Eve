@@ -1959,6 +1959,8 @@ class ChatService:
                 )
             # The folder tools exist only in a chat that has a working folder (v0.1.0).
             work_info = self.work.info(conv.id) if self.work is not None else None
+            if turn is not None and turn.repos and self.github is not None:
+                await asyncio.to_thread(self.github.seed, conv.id, turn.repos, actor=actor or "")
             repos = self.github.attached(conv.id) if self.github is not None else []
             if not repos:
                 all_tools = tuple(s for s in all_tools if s.name != "eve_repo_read")

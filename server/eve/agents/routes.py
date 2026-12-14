@@ -56,6 +56,11 @@ class AssetFileOut(BaseModel):
     exists: bool
 
 
+class AssetRepoOut(BaseModel):
+    repo: str
+    ref: str
+
+
 class AssetLinkOut(BaseModel):
     url: str
     label: str
@@ -95,6 +100,7 @@ class AgentDetail(AgentOut):
     content_hash: str
     file_list: list[AssetFileOut]
     link_list: list[AssetLinkOut]
+    repo_list: list[AssetRepoOut] = Field(default_factory=list)
     memory: str
     memory_path: str
     workflows: list[str]
@@ -153,8 +159,13 @@ class LinkIn(BaseModel):
     label: str = Field(default="", max_length=120)
 
 
+class RepoIn(BaseModel):
+    repo: str = Field(min_length=3, max_length=140)
+    ref: str = Field(default="", max_length=100)
+
+
 class AssetRef(BaseModel):
-    kind: str = Field(pattern=r"^(file|link)$")
+    kind: str = Field(pattern=r"^(file|link|repo)$")
     ref: str = Field(min_length=1, max_length=2000)
     pinned: bool = False
 
@@ -392,6 +403,7 @@ def get_agent(slug: SlugPath, state: StateDep, info: SessionDep) -> AgentDetail:
             for f in agent.files
         ],
         link_list=[AssetLinkOut(url=x.url, label=x.label, pinned=x.pinned) for x in agent.links],
+        repo_list=[AssetRepoOut(repo=r.repo, ref=r.ref) for r in agent.repos],
         memory=state.agents.memory(slug),
         memory_path=state.agents.memory_path(slug),
         workflows=state.workflows.using(slug),
@@ -577,6 +589,17 @@ def add_link(
 ) -> dict[str, str | None]:
     commit = state.agents.add_link(slug, body.url, actor=info.username, label=body.label)
     _audit(state, request, info.username, "agent.link_add", slug)
+    return {"slug": slug, "commit": commit}
+
+
+@router.post("/api/agents/{slug}/repos")
+def add_repo(
+    slug: SlugPath, body: RepoIn, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, str | None]:
+    """A GitHub repository every chat with the assistant reads (a snapshot, on its own branch
+    of the chat; it is downloaded when a chat starts, not now)."""
+    commit = state.agents.add_repo(slug, body.repo, body.ref, actor=info.username)
+    _audit(state, request, info.username, "agent.repo_add", slug)
     return {"slug": slug, "commit": commit}
 
 

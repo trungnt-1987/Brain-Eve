@@ -49,6 +49,7 @@ TAGS_MAX = 20
 SKILLS_MAX = 60
 FILES_MAX = 30
 LINKS_MAX = 30
+REPOS_MAX = 5
 URL_MAX = 2000
 LABEL_MAX = 120
 #: Pinned files are loaded into every turn: at most this much of each, and in all (ma_nguon-mau).
@@ -66,6 +67,8 @@ _PROVIDER = re.compile(r"^[a-z0-9_-]{1,32}$")
 _MASCOT = re.compile(r"^mascot:[0-1]:[0-9]:[0-9]:[0-2]$")
 #: A picture the owner uploaded: ``a-<16 hex>.png`` in ``<data_dir>/agent-avatars``.
 AVATAR_FILE = re.compile(r"^a-[0-9a-f]{16}\.png$")
+_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}/[A-Za-z0-9._-]{1,100}$")
+_REF = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
 #: Thinking levels an assistant may carry (the same as the slider under the chat box).
 _REASONING = ("off", "low", "medium", "high", "xhigh", "ultra")
 
@@ -96,6 +99,15 @@ class AssetLink:
 
 
 @dataclass(frozen=True)
+class AssetRepo:
+    """A GitHub repository every chat with the assistant may read (``owner/name``, a branch
+    or "" for the default one)."""
+
+    repo: str
+    ref: str = ""
+
+
+@dataclass(frozen=True)
 class Agent:
     """One assistant."""
 
@@ -114,6 +126,7 @@ class Agent:
     reasoning: str = ""
     files: tuple[AssetFile, ...] = ()
     links: tuple[AssetLink, ...] = ()
+    repos: tuple[AssetRepo, ...] = ()
     path: str = ""
     content_hash: str = ""
     frontmatter: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
@@ -184,10 +197,34 @@ def _links(raw: Any) -> tuple[AssetLink, ...]:
     return tuple(out[:LINKS_MAX])
 
 
+def _repos(raw: Any) -> tuple[AssetRepo, ...]:
+    out: list[AssetRepo] = []
+    for item in raw or []:
+        if isinstance(item, str):
+            item = {"repo": item}
+        if not isinstance(item, dict):
+            continue
+        repo = str(item.get("repo") or "").strip()
+        ref = str(item.get("ref") or "").strip()
+        if not _REPO.match(repo) or (ref and not _REF.match(ref)):
+            continue
+        if any(x.repo == repo for x in out):
+            continue
+        out.append(AssetRepo(repo, ref))
+    return tuple(out[:REPOS_MAX])
+
+
 def _assets_frontmatter(
-    files: tuple[AssetFile, ...], links: tuple[AssetLink, ...]
+    files: tuple[AssetFile, ...],
+    links: tuple[AssetLink, ...],
+    repos: tuple[AssetRepo, ...] = (),
 ) -> dict[str, Any]:
     return {
+        **(
+            {"repos": [{"repo": r.repo, **({"ref": r.ref} if r.ref else {})} for r in repos]}
+            if repos
+            else {}
+        ),
         "files": [
             {
                 "path": f.path,
@@ -240,6 +277,7 @@ def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") ->
         reasoning=reasoning if reasoning in _REASONING else "",
         files=_files(assets.get("files")),
         links=_links(assets.get("links")),
+        repos=_repos(assets.get("repos")),
         path=path,
         content_hash=content_hash,
         frontmatter=dict(frontmatter),
@@ -526,7 +564,7 @@ class AgentStore:
             if len(agent.files) >= FILES_MAX:
                 raise InvalidAgentError("too many files")
             files = (*agent.files, AssetFile(rel, name[:LABEL_MAX]))
-            fm["assets"] = _assets_frontmatter(files, agent.links)
+            fm["assets"] = _assets_frontmatter(files, agent.links, agent.repos)
 
         return self._change(slug, actor, "add file", edit)
 
@@ -542,20 +580,43 @@ class AgentStore:
             if len(agent.links) >= LINKS_MAX:
                 raise InvalidAgentError("too many links")
             links = (*agent.links, AssetLink(url, (label or "").strip()[:LABEL_MAX]))
-            fm["assets"] = _assets_frontmatter(agent.files, links)
+            fm["assets"] = _assets_frontmatter(agent.files, links, agent.repos)
 
         return self._change(slug, actor, "add link", edit)
 
+    def add_repo(self, slug: str, repo: str, ref: str = "", *, actor: str) -> str | None:
+        """Let every chat with the assistant read a GitHub repository (as a snapshot)."""
+        repo, ref = (repo or "").strip(), (ref or "").strip()
+        if not _REPO.match(repo) or (ref and not _REF.match(ref)):
+            raise InvalidAgentError("not a repository name")
+
+        def edit(fm: dict[str, Any]) -> None:
+            agent = parse_agent(slug, render_note(fm, ""))
+            if any(r.repo == repo for r in agent.repos):
+                return
+            if len(agent.repos) >= REPOS_MAX:
+                raise InvalidAgentError("too many repositories")
+            fm["assets"] = _assets_frontmatter(
+                agent.files, agent.links, (*agent.repos, AssetRepo(repo, ref))
+            )
+
+        return self._change(slug, actor, "add repo", edit)
+
     def remove_asset(self, slug: str, kind: str, ref: str, *, actor: str) -> str | None:
-        """Take a file or a link off the assistant (the file stays in the Brain)."""
+        """Take a file, a link or a repository off the assistant (the file stays in the Brain)."""
 
         def edit(fm: dict[str, Any]) -> None:
             agent = parse_agent(slug, render_note(fm, ""))
             files = tuple(f for f in agent.files if not (kind == "file" and f.path == ref))
             links = tuple(x for x in agent.links if not (kind == "link" and x.url == ref))
-            if len(files) == len(agent.files) and len(links) == len(agent.links):
+            repos = tuple(r for r in agent.repos if not (kind == "repo" and r.repo == ref))
+            if (
+                len(files) == len(agent.files)
+                and len(links) == len(agent.links)
+                and len(repos) == len(agent.repos)
+            ):
                 raise NotFoundError("not attached to this assistant")
-            fm["assets"] = _assets_frontmatter(files, links)
+            fm["assets"] = _assets_frontmatter(files, links, repos)
 
         return self._change(slug, actor, f"remove {kind}", edit)
 
@@ -574,7 +635,7 @@ class AgentStore:
                 AssetLink(x.url, x.label, on) if kind == "link" and x.url == ref else x
                 for x in agent.links
             )
-            fm["assets"] = _assets_frontmatter(files, links)
+            fm["assets"] = _assets_frontmatter(files, links, agent.repos)
 
         return self._change(slug, actor, "pin" if on else "unpin", edit)
 
