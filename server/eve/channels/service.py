@@ -28,6 +28,7 @@ import hmac
 import logging
 import re
 import secrets
+import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -141,6 +142,11 @@ AGENT_GONE_TEXT = "Cộng sự trả lời kênh này không còn nữa, từ gi
 
 def _hash_code(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode()).hexdigest()
+
+
+#: One for every Brain of this server: "no other Brain has it on" and the write that follows are
+#: one step, so two Brains cannot both pass the check and switch the same channel on.
+_SWITCH_LOCK = threading.RLock()
 
 
 class RiskNotAcceptedError(ChannelError):
@@ -366,6 +372,22 @@ class ChannelService:
         """
         adapter = self.adapter(channel_id)
         risk = adapter.needs_risk_ack and enabled
+        with _SWITCH_LOCK:
+            view = self._switch(adapter, channel_id, enabled, accept_risk=accept_risk)
+        self._audit.record(
+            "channel.enable" if enabled else "channel.disable",
+            "success",
+            actor=actor,
+            target=channel_id,
+            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
+        )
+        return view
+
+    def _switch(
+        self, adapter: ChannelAdapter, channel_id: str, enabled: bool, *, accept_risk: bool
+    ) -> ChannelView:
+        """The checks and the write of :meth:`set_enabled`; the caller holds the switch lock."""
+        risk = adapter.needs_risk_ack and enabled
         if enabled:
             if not adapter.available:
                 raise ChannelError(adapter.unavailable_reason)
@@ -385,13 +407,6 @@ class ChannelService:
             row = self._row(session, channel_id)
             row.enabled = enabled
             view = self._view(row)
-        self._audit.record(
-            "channel.enable" if enabled else "channel.disable",
-            "success",
-            actor=actor,
-            target=channel_id,
-            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
-        )
         return view
 
     @staticmethod
@@ -640,6 +655,10 @@ class ChannelService:
         one-Brain check). True when the link changed: the sidecar starts using it within a few
         seconds. Never raises for the folder: without it the secret is set by hand, as before.
         """
+        with _SWITCH_LOCK:
+            return self._link_zalo(force)
+
+    def _link_zalo(self, force: bool) -> bool:
         adapter = self.adapters.get("zalo_personal")
         folder = self._settings.zalo_link_dir
         if not isinstance(adapter, ZaloPersonalAdapter) or not adapter.available or folder is None:
