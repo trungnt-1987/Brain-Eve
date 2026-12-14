@@ -54,7 +54,7 @@ beforeEach(async () => {
         { id: 'received', ok: null, detail: '', repair: false },
       ]),
   });
-  vi.stubGlobal('fetch', api);
+  vi.stubGlobal('fetch', api.fn);
   setCsrfToken('t');
   await i18n.changeLanguage('vi');
 });
@@ -110,7 +110,7 @@ describe('ThreadsCard', () => {
 
   it('stays out of the way while nothing is connected', async () => {
     const { container } = render(<ThreadsCard view="mine" />);
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.fn).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
   });
 });

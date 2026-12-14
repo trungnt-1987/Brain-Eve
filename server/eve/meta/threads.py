@@ -25,6 +25,7 @@ import functools
 import hmac
 import json
 import logging
+import math
 import re
 import secrets
 import threading
@@ -185,6 +186,12 @@ def parse(body: bytes) -> list[Reply]:
     return found
 
 
+#: How long a reply with the very words Eve just published is taken for Eve's own.
+OWN_TEXT_S = 120.0
+#: Before the name of a writer on Threads: never mixed with the ids of other channels.
+WRITER = "th:"
+
+
 class ThreadsAccounts:
     """The connected Threads accounts: sign-in, tokens, webhook and the answers of the bots."""
 
@@ -210,7 +217,8 @@ class ThreadsAccounts:
         self._posts: dict[str, str] = {}
         #: Ids and texts Eve published last. They come back through the webhook, sometimes before
         #: the conversation is stored, and the account may have a new name by then.
-        self._own: deque[str] = deque(maxlen=500)
+        #: A text counts only for a moment: a customer may well write "Dạ" too.
+        self._own: deque[tuple[str, str, float]] = deque(maxlen=500)
         #: Whether another Brain answers on this account already (set by the state).
         self.taken: Callable[[str], bool] = lambda account_id: False
         chatbots.runtime.senders[CHANNEL] = self
@@ -619,6 +627,13 @@ class ThreadsAccounts:
                 await self._receive(reply)
         return True
 
+    def _is_own(self, account_id: str, reply: Reply) -> bool:
+        now = time.monotonic()
+        return any(
+            account_id == owner and what in (reply.id, reply.text) and now < until
+            for owner, what, until in tuple(self._own)
+        )
+
     async def _receive(self, reply: Reply) -> None:
         account = self.account(reply.account_id)
         if self._now() - account.last_webhook > MARK_EVERY:
@@ -631,7 +646,7 @@ class ThreadsAccounts:
         # What the account itself wrote comes back here: answering it would never end.
         if reply.username.lower() == account.username.lower():
             return
-        if {f"{account.id}:{reply.id}", f"{account.id}:{reply.text}"} & set(self._own):
+        if self._is_own(account.id, reply):
             return
         if await asyncio.to_thread(self.chatbots.store.sent_by_bot, view.id, reply.id):
             return
@@ -643,7 +658,7 @@ class ThreadsAccounts:
             channel=CHANNEL,
             chat_id=COMMENT + reply.thread,
             chat_type="comment",
-            sender_id=reply.username,
+            sender_id=WRITER + reply.username.lower(),
             sender_name="@" + reply.username,
             text=reply.text,
             msg_id=reply.id,
@@ -703,9 +718,9 @@ class ThreadsAccounts:
             made = await self._write(
                 found, "threads", {"media_type": "TEXT", "text": chunk, "reply_to_id": target}
             )
-            self._own.append(f"{found.id}:{chunk.strip()}")
+            self._own.append((found.id, chunk.strip(), time.monotonic() + OWN_TEXT_S))
             last = await self._write(found, "threads_publish", {"creation_id": made})
-            self._own.append(f"{found.id}:{last}")
+            self._own.append((found.id, last, math.inf))
         return last
 
     async def _write(self, account: ThreadsAccount, path: str, data: dict[str, str]) -> str:

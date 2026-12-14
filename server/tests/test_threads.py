@@ -191,7 +191,12 @@ def test_only_well_formed_replies_are_read() -> None:
     entry = json.loads(event())
     other = {"entry": [{"id": ME, "changes": [entry["values"]]}]}
     assert parse(json.dumps(other).encode())[0].account_id == ME
-    for bad in ({"id": "../me"}, {"username": "a b"}, {"replied_to": {"id": "x/y"}}):
+    broken: list[dict[str, Any]] = [
+        {"id": "../me"},
+        {"username": "a b"},
+        {"replied_to": {"id": "x/y"}},
+    ]
+    for bad in broken:
         assert parse(event(**bad)) == []
     for junk in (b"[]", b"{}", b'{"values": [1, null]}', b'{"entry": {"changes": "x"}}'):
         assert parse(junk) == []
@@ -329,7 +334,7 @@ def test_the_routes_are_for_the_owner(
         params={"state": param, "code": "the-code"},
         follow_redirects=False,
     )
-    assert back.headers["location"] == "/connections?threads=done"
+    assert back.headers["location"] == f"/b/{state.brain_id}/connections?threads=done"
     shown = client.post(f"{path}/finish", headers=csrf)
     assert shown.json()["accounts"][0]["username"] == "chu.trang"
     assert LONG not in shown.text

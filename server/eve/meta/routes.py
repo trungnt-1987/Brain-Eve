@@ -299,7 +299,9 @@ async def meta_callback(
     except EveError:
         outcome = "expired"
     # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(f"/connections?meta={outcome}", status_code=303)
+    response = RedirectResponse(
+        f"/b/{target.brain_id}/connections?meta={outcome}", status_code=303
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -309,9 +311,7 @@ async def meta_callback(
 async def meta_handshake(token: str, request: Request, state: StateDep) -> PlainTextResponse:
     """Meta's subscription check: the challenge comes back only when both secrets match."""
     _limit(request, state, "meta-hello")
-    answer = await asyncio.to_thread(
-        state.meta.handshake, token, dict(request.query_params)
-    )
+    answer = await asyncio.to_thread(state.meta.handshake, token, dict(request.query_params))
     if answer is None:
         raise AuthenticationError(GENERIC_ERROR)
     return PlainTextResponse(answer)
@@ -378,12 +378,15 @@ async def threads_callback(
     """Threads sends the browser back here; the same rules as Facebook's callback."""
     _limit(request, state, "meta-signin")
     waiting = [b for b in core.brains.all() if b.threads.waiting_for(state_param)]
+    target = waiting[0] if waiting else state
     try:
-        await (waiting[0] if waiting else state).threads.callback(state_param, code, error)
+        await target.threads.callback(state_param, code, error)
         outcome = "done"
     except EveError:
         outcome = "expired"
-    response = RedirectResponse(f"/connections?threads={outcome}", status_code=303)
+    response = RedirectResponse(
+        f"/b/{target.brain_id}/connections?threads={outcome}", status_code=303
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response

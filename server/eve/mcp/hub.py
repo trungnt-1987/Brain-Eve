@@ -449,9 +449,7 @@ class McpHub:
             receipt = None
         return finish("ok", text, ref, receipt)
 
-    async def _answer(
-        self, request: ConfirmRequest, confirm: Confirmer | None
-    ) -> ConfirmDecision:
+    async def _answer(self, request: ConfirmRequest, confirm: Confirmer | None) -> ConfirmDecision:
         """The answer to ``request``; no answer is a no. For an ``owner_only`` request only a
         person's yes counts (fail closed: a confirmer that agrees by itself is refused here)."""
         if confirm is None:

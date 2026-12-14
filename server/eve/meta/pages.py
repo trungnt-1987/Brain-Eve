@@ -712,9 +712,7 @@ class MetaPages:
         return bool(hook.get("active")) and hook.get("callback_url") == self.webhook_url()
 
     def _hook_row(self, hook: dict[str, Any]) -> tuple[str, bool | None, str]:
-        names = {
-            str(f.get("name") if isinstance(f, dict) else f) for f in hook.get("fields") or []
-        }
+        names = {str(f.get("name") if isinstance(f, dict) else f) for f in hook.get("fields") or []}
         lack = [f for f in PAGE_FIELDS + PAGE_EXTRA_FIELDS if f not in names]
         if not self._ours(hook) or any(f in lack for f in PAGE_FIELDS):
             return "webhook", False, ", ".join(lack)
@@ -729,7 +727,9 @@ class MetaPages:
             add("subscription", False, exc.message, repair=True)
             return
         apps = [a for a in got.get("data") or [] if isinstance(a, dict)]
-        mine = next((a for a in apps if not page.app_id or str(a.get("id")) == page.app_id), {})
+        mine: dict[str, Any] = next(
+            (a for a in apps if not page.app_id or str(a.get("id")) == page.app_id), {}
+        )
         fields = {str(f) for f in mine.get("subscribed_fields") or []}
         lack = [f for f in PAGE_FIELDS + PAGE_EXTRA_FIELDS if f not in fields]
         bad = any(f in lack for f in PAGE_FIELDS)

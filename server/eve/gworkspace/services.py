@@ -58,9 +58,7 @@ SERVICES: tuple[GoogleService, ...] = (
             "calendar.events",
         ),
     ),
-    GoogleService(
-        "drive", "Google Drive", _mcp("drivemcp"), ("drive.readonly", "drive.file")
-    ),
+    GoogleService("drive", "Google Drive", _mcp("drivemcp"), ("drive.readonly", "drive.file")),
     GoogleService(
         "docs",
         "Google Docs",

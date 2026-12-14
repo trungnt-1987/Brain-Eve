@@ -123,10 +123,7 @@ def search(tools: list[Tool], query: str, source: str = "") -> str:
     for tool in pool:
         name, about = set(_words(tool.name.replace("_", " "))), set(_words(tool.description))
         origin = set(_words(tool.source))
-        score = sum(
-            4 * (w in name) + 2 * (w in origin) + (w in about)
-            for w in asked
-        )
+        score = sum(4 * (w in name) + 2 * (w in origin) + (w in about) for w in asked)
         if score:
             scored.append((-score, tool.name, tool))
     ranked = exact or [tool for _, _, tool in sorted(scored, key=lambda row: row[:2])]

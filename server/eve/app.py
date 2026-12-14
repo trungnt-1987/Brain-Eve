@@ -43,10 +43,10 @@ from eve.gworkspace.routes import router as google_router
 from eve.improvement.routes import router as improvement_router
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
-from eve.meta.routes import router as meta_router
 from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.media.routes import router as images_router
+from eve.meta.routes import router as meta_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
 from eve.remote.routes import router as remote_router

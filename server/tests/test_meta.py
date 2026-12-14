@@ -500,11 +500,12 @@ def test_only_new_comments_of_other_people_are_events() -> None:
     )
     assert (first.chat_id, first.name, first.post_id) == ("cmt:9001_1", "Chị Lan", POST)
     assert reply.chat_id == "cmt:9001_1"  # one thread, one chat
+    own: dict[str, Any] = {"from": {"id": PAGE, "name": "Trang"}}
     ignored = [
         comment(verb="edited"),
         comment(verb="remove"),
         comment(item="reaction"),
-        comment(**{"from": {"id": PAGE, "name": "Trang"}}),
+        comment(**own),
         comment(comment_id="../me"),
         {"id": PAGE, "changes": [{"field": "feed", "value": "x"}, None]},
     ]
@@ -590,9 +591,7 @@ def test_private_markers_never_stay_in_a_public_answer() -> None:
     assert take_private("Chào") == ("Chào", "")
 
 
-def test_a_person_blocked_in_private_is_not_answered_in_public(
-    state: AppState, meta: Meta
-) -> None:
+def test_a_person_blocked_in_private_is_not_answered_in_public(state: AppState, meta: Meta) -> None:
     sign_in(state)
     account = use_for_chatbot(state)
     store = state.chatbots.store
@@ -767,9 +766,7 @@ def test_a_retired_metric_does_not_hide_the_others(state: AppState, meta: Meta) 
     assert (refused, error) == (["old"], None)
 
 
-def test_after_reading_comments_only_the_owner_lets_a_post_out(
-    state: AppState, meta: Meta
-) -> None:
+def test_after_reading_comments_only_the_owner_lets_a_post_out(state: AppState, meta: Meta) -> None:
     sign_in(state)
     asked: list[ConfirmRequest] = []
 
@@ -807,7 +804,8 @@ def test_the_api_is_for_the_owner_and_asks_for_the_password(
     back = client.get(
         "/api/meta/oauth-callback", params={"state": param, "code": "c"}, follow_redirects=False
     )
-    assert (back.status_code, back.headers["location"]) == (303, "/connections?meta=done")
+    assert back.status_code == 303
+    assert back.headers["location"] == f"/b/{state.brain_id}/connections?meta=done"
     shown = client.get("/api/meta/signin").json()
     assert [p["id"] for p in shown["pages"]] == [PAGE, PAGE_TWO]
     view = client.post("/api/meta/signin/finish", json={"page_ids": [PAGE]}, headers=csrf)
@@ -825,7 +823,7 @@ def test_an_unknown_state_at_the_callback_stores_nothing(
     back = client.get(
         "/api/meta/oauth-callback", params={"state": "x", "code": "c"}, follow_redirects=False
     )
-    assert back.headers["location"] == "/connections?meta=expired"
+    assert back.headers["location"] == f"/b/{state.brain_id}/connections?meta=expired"
     assert meta.requests == []
 
 

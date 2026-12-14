@@ -537,9 +537,7 @@ class MessengerChatbots:
         )
         return challenge if ok else None
 
-    def authentic(
-        self, path_token: str, body: bytes, headers: Mapping[str, str]
-    ) -> frozenset[str]:
+    def authentic(self, path_token: str, body: bytes, headers: Mapping[str, str]) -> frozenset[str]:
         """The Page and Instagram ids the signature speaks for: those whose own app secret signed
         the body. Empty when the path is wrong or nobody signed it."""
         if not hmac.compare_digest(self.hook_token().encode(), path_token[:64].encode()):

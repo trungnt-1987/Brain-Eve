@@ -65,7 +65,7 @@ def appsecret_proof(token: str, app_secret: str) -> str:
 
 def object_id(value: Any, what: str = "id") -> str:
     """``value`` as an id that is safe inside a Graph address."""
-    text = str(value or "").strip()
+    text = str(value or "")
     if not OBJECT_ID.fullmatch(text):
         raise MetaError(f"{what} is not a Meta id")
     return text

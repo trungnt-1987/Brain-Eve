@@ -58,9 +58,7 @@ def google_status(state: StateDep, _: SessionDep) -> dict[str, Any]:
 
 
 @router.post("/api/google/signin")
-def google_start(
-    body: StartIn, request: Request, state: StateDep, info: SessionDep
-) -> StartOut:
+def google_start(body: StartIn, request: Request, state: StateDep, info: SessionDep) -> StartOut:
     """Begin a sign-in after the password or PIN; the browser opens Google's page."""
     confirm_with_secret(state, request, info.user_id, body.code)
     url = state.google.start(
@@ -124,7 +122,9 @@ async def google_callback(
     except EveError:
         outcome = "expired"
     # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(f"/connections?google={outcome}", status_code=303)
+    response = RedirectResponse(
+        f"/b/{target.brain_id}/connections?google={outcome}", status_code=303
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response

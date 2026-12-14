@@ -76,7 +76,8 @@ def test_the_service_question_reaches_the_owner_with_its_own_words(state: AppSta
     out = call(hub, "svc__send", owner, to="a@example.com")
     assert (out.status, out.text, sent) == ("ok", "sent", ["a@example.com"])
     request = owner.seen[0]
-    assert request.service == "Gmail" and request.owner_only
+    assert request.service == "Gmail"
+    assert request.owner_only
     assert request.arguments == "Gửi thư tới a@example.com"
     assert request.max_grant_minutes == 0
 
@@ -104,7 +105,8 @@ def test_a_service_that_keeps_asking_is_stopped(state: AppState) -> None:
     sent: list[str] = []
     hub.register(asking(sent, again=MAX_QUESTIONS))
     assert call(hub, "svc__send", owner, to="x").status == "denied"
-    assert len(owner.seen) == MAX_QUESTIONS and sent == []
+    assert len(owner.seen) == MAX_QUESTIONS
+    assert sent == []
 
 
 def test_the_owners_thinking_time_is_not_the_tools_time(
@@ -170,7 +172,8 @@ def test_public_action_after_outside_content_is_the_owners_alone(state: AppState
     assert [(r.owner_only, r.untrusted, r.service) for r in owner.seen] == [(True, True, "")]
     # Unattended work cannot answer for the owner; a card with exactly this call can.
     out = call(hub, "svc__post", unattended_confirm(hub, CTX))
-    assert out.status == "denied" and "confirmation" in out.text
+    assert out.status == "denied"
+    assert "confirmation" in out.text
     assert call(hub, "svc__post", _approve).status == "ok"
     assert len(done) == 3
 
@@ -202,7 +205,8 @@ def test_few_lazy_tools_are_listed_directly(state: AppState) -> None:
     for tool in _many(LAZY_LIMIT):
         hub.register(tool)
     names = {s.name for s in hub.specs(Mode.SAFE)}
-    assert "svc__mail_0" in names and FIND_TOOL not in names
+    assert "svc__mail_0" in names
+    assert FIND_TOOL not in names
 
 
 def test_many_lazy_tools_are_found_and_run(state: AppState) -> None:
@@ -210,7 +214,8 @@ def test_many_lazy_tools_are_found_and_run(state: AppState) -> None:
     for tool in _many(LAZY_LIMIT + 1):
         hub.register(tool)
     specs = {s.name: s for s in hub.specs(Mode.SAFE)}
-    assert "svc__mail_0" not in specs and {FIND_TOOL, RUN_TOOL} <= set(specs)
+    assert "svc__mail_0" not in specs
+    assert {FIND_TOOL, RUN_TOOL} <= set(specs)
     assert "google:gmail" in specs[FIND_TOOL].description
     found = json.loads(call(hub, FIND_TOOL, None, Mode.READONLY, query="search mail").text)
     assert found["tools"][0]["name"].startswith("svc__mail_")
@@ -225,7 +230,8 @@ def test_the_envelope_never_lowers_a_check(state: AppState) -> None:
         hub.register(tool)
     assert call(hub, RUN_TOOL, None, Mode.SAFE, name="svc__mail_0", arguments={}).status == "denied"
     out = call(hub, RUN_TOOL, owner, Mode.FULL, name="svc__mail_0", arguments={})
-    assert out.status == "denied" and owner.seen[0].tool == "svc__mail_0"
+    assert out.status == "denied"
+    assert owner.seen[0].tool == "svc__mail_0"
 
 
 def test_the_envelope_only_opens_for_connected_services() -> None:
@@ -260,6 +266,8 @@ def test_search_answers_by_name_and_stays_small() -> None:
     exact = json.loads(search(tools, "svc__mail_7"))
     assert [t["name"] for t in exact["tools"]] == ["svc__mail_7"]
     many = search(tools, "search mail")
-    assert len(many) < 8000 and len(json.loads(many)["tools"]) <= 6
+    assert len(many) < 8000
+    assert len(json.loads(many)["tools"]) <= 6
     nothing = json.loads(search(tools, "zzz"))
-    assert nothing["tools"] == [] and "svc__mail_0" in nothing["names"]
+    assert nothing["tools"] == []
+    assert "svc__mail_0" in nothing["names"]

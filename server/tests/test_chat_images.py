@@ -20,7 +20,7 @@ from PIL import Image
 from eve.chat.attachments import AttachmentStore, image_rel_ok
 from eve.chat.service import for_card
 from eve.core.errors import EveError
-from eve.mcp.types import ToolContext
+from eve.mcp.types import Receipt, ToolContext
 from eve.media.gc import PictureSweeper, plan
 from eve.media.image_gen import (
     ImageLimitError,
@@ -389,14 +389,14 @@ def test_the_tool_shows_the_picture_under_the_answer(state: AppState, owner_secr
     assert out == "Reference pictures are only available in a chat with the user."
     # Scheduled work draws too (bảng 5D, D6): the answer names the file in the Brain.
     out = asyncio.run(tool.handler({"prompt": "Con mèo"}, job))
-    assert not isinstance(out, str)
+    assert isinstance(out, Receipt)
     assert "saved in the Brain as attachments/" in out.text
     assert painter.used_today() == 1
     ctx = ToolContext(actor="trung", user_id=_user(state), conversation_id="c" * 32)
     out = asyncio.run(tool.handler({"prompt": "Con mèo", "references": ["nope"]}, ctx))
     assert out == "Picture 'nope' is not in this chat."
     out = asyncio.run(tool.handler({"prompt": "Con mèo"}, ctx))
-    assert not isinstance(out, str)
+    assert isinstance(out, Receipt)
     assert out.label == "Đã tạo ảnh"
     assert out.images[0]["kind"] == "image"
 

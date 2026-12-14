@@ -83,7 +83,8 @@ class Google:
         if url == "https://oauth2.googleapis.com/revoke":
             self.revoked.append(httpx.QueryParams(request.content.decode())["token"])
             return httpx.Response(200, json={})
-        assert request.url.path == "/mcp/v1" and request.url.host.endswith(".googleapis.com")
+        assert request.url.path == "/mcp/v1"
+        assert request.url.host.endswith(".googleapis.com")
         return self.mcp(request)
 
     def token(self, form: dict[str, str]) -> httpx.Response:
@@ -251,7 +252,8 @@ def test_sign_in_with_pkce_and_storage(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     query = begin(state.google)
-    assert query["access_type"] == "offline" and query["prompt"] == "consent"
+    assert query["access_type"] == "offline"
+    assert query["prompt"] == "consent"
     assert query["redirect_uri"] == PUBLIC + "/api/google/oauth-callback"
     asyncio.run(state.google.callback(query["state"], CODE))
     form = google.forms[0]
@@ -379,6 +381,7 @@ def test_after_reading_mail_only_the_owner_lets_anything_out(
     assert run(state, send, full, q="c").status == "ok"
     assert [(r.tool, r.owner_only) for r in seen] == [(send, True)]
 
+
 def test_reading_then_drafting_runs_without_a_question(state: AppState, google: Google) -> None:
     connect(state.google)
     assert run(state, "google__gmail_search_threads", mode=Mode.SAFE, q="a").text == "xong"
@@ -401,7 +404,8 @@ def test_google_question_is_relayed_once_and_exactly(state: AppState, google: Go
         return ConfirmDecision(approved=False, by_owner=True)
 
     assert run(state, "google__gmail_create_draft", yes, q="x").text == "xong"
-    assert seen[0].service == "Gmail" and "a@example.com" in seen[0].arguments
+    assert seen[0].service == "Gmail"
+    assert "a@example.com" in seen[0].arguments
     first, second = google.calls
     assert first["arguments"] == second["arguments"] == {"q": "x"}
     assert second["requestState"] == "state-1"
@@ -446,7 +450,8 @@ def test_a_refused_token_is_renewed_once(state: AppState, google: Google) -> Non
     assert google.calls[-1]["token"] == f"{ACCESS}3"
     google.reject = {f"{ACCESS}{n}" for n in range(10)}
     out = run(state, "google__gmail_search_threads", q="a")
-    assert out.status == "error" and "chu@example.com" in out.text
+    assert out.status == "error"
+    assert "chu@example.com" in out.text
     assert ACCESS not in out.text
 
 
@@ -454,7 +459,8 @@ def test_a_cancelled_sign_in_is_marked(state: AppState, google: Google) -> None:
     connect(state.google)
     google.token_error = "invalid_grant"
     out = run(state, "google__gmail_search_threads", q="a")
-    assert out.status == "error" and "sign in again" in out.text
+    assert out.status == "error"
+    assert "sign in again" in out.text
     assert state.google.view()["accounts"][0]["expired"] is True
     asked = len(google.forms)
     run(state, "google__gmail_search_threads", q="a")
@@ -540,7 +546,8 @@ def test_api_needs_session_and_secret(
     headers = {"X-CSRF-Token": login(client, owner_secret)}
     body = {"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET, "services": ["gmail"]}
     refused = client.post("/api/google/signin", json=body, headers=headers)
-    assert refused.status_code == 400 and "secret_required" in refused.text
+    assert refused.status_code == 400
+    assert "secret_required" in refused.text
     started = client.post("/api/google/signin", json=body | {"code": PASSWORD}, headers=headers)
     query = parse_qs(urlsplit(started.json()["authorization_url"]).query)
     back = client.get(
@@ -548,7 +555,8 @@ def test_api_needs_session_and_secret(
         params={"state": query["state"][0], "code": CODE},
         follow_redirects=False,
     )
-    assert back.status_code == 303 and back.headers["location"] == "/connections?google=done"
+    assert back.status_code == 303
+    assert back.headers["location"] == f"/b/{state.brain_id}/connections?google=done"
     assert client.get("/api/google/signin").json()["email"] == "chu@example.com"
     done = client.post("/api/google/signin/finish", headers=headers).json()
     assert done["accounts"][0]["services"] == ["gmail"]
@@ -564,5 +572,5 @@ def test_callback_with_an_unknown_state(client: TestClient, google: Google) -> N
     back = client.get(
         "/api/google/oauth-callback", params={"state": "x", "code": "y"}, follow_redirects=False
     )
-    assert back.headers["location"] == "/connections?google=expired"
+    assert back.headers["location"] == f"/b/{state.brain_id}/connections?google=expired"
     assert google.forms == []

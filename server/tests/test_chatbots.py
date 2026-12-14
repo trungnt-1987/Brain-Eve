@@ -15,7 +15,13 @@ from fastapi.testclient import TestClient
 
 from eve.chatbots.models import ChatbotCustomer, ChatbotMessage
 from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
-from eve.chatbots.store import AccountView, RiskNotConfirmedError, in_hours, parse_hours
+from eve.chatbots.store import (
+    AccountView,
+    RiskNotConfirmedError,
+    clean_ids,
+    in_hours,
+    parse_hours,
+)
 from eve.chatbots.telegram import parse_update
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core.db import utcnow
@@ -368,13 +374,30 @@ def test_a_customer_bot_never_sees_the_owners_accounts(brain: AppState) -> None:
     assert brain.approvals.pending_count() == 0
 
 
+def test_people_of_every_channel_can_be_allowed_or_blocked() -> None:
+    good = ["-100123", "555", "ig:17", "igc:18_1", "cmt:9001_1", "th:khach.1"]
+    assert clean_ids([*good, "../x", "ig:a/b", "th:a b", "zz:1"]) == good
+
+
+def test_a_person_blocked_in_the_inbox_is_not_answered_in_public(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["ok"] * 3))
+    bot_id, account_id, sender = make_bot(brain, audience="all", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "chào"))
+    chat = brain.chatbots.store.chat(bot_id, account_id, "555")
+    assert chat is not None
+    asyncio.run(brain.chatbots.block(chat.id, True, actor="trung"))
+    receive(brain, incoming(bot_id, account_id, "chào", chat_id="cmt:1", chat_type="comment",
+                            msg_id="11"))  # fmt: skip
+    assert len(sender.sent) == 1
+
+
 def test_one_writer_cannot_keep_a_bot_answering_in_public(brain: AppState) -> None:
     """Every nested reply is a chat of its own: the writer is counted too (M1)."""
     from eve.chatbots import runtime as rt
 
     total = rt.COMMENTS_PER_WRITER + 3
     brain.chat.registry.override("fake", lambda: Script(["ok"] * total))
-    bot_id, account_id, sender = make_bot(brain, audience="all")
+    bot_id, account_id, sender = make_bot(brain, audience="all", risk_ack=True)
     for i in range(total):
         receive(brain, incoming(bot_id, account_id, f"chào {i}", chat_id=f"cmt:{i + 1}",
                                 chat_type="comment", msg_id=f"m{i}"))  # fmt: skip
@@ -383,7 +406,7 @@ def test_one_writer_cannot_keep_a_bot_answering_in_public(brain: AppState) -> No
 
 def test_erasing_a_person_takes_their_own_comment_threads(brain: AppState) -> None:
     brain.chat.registry.override("fake", lambda: Script(["Chào Lan"] * 3))
-    bot_id, account_id, _ = make_bot(brain, audience="all")
+    bot_id, account_id, _ = make_bot(brain, audience="all", risk_ack=True)
     for chat, who, mid in (("cmt:1", "555", "a"), ("cmt:2", "555", "b"), ("cmt:2", "777", "c")):
         receive(brain, incoming(bot_id, account_id, "Giá sao?", chat_id=chat, sender_id=who,
                                 chat_type="comment", msg_id=mid))  # fmt: skip

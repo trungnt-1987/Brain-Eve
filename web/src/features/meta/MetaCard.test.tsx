@@ -67,7 +67,7 @@ beforeEach(async () => {
     'POST /api/meta/pages/repair': () =>
       jsonResponse(200, CHECKS.map((row) => ({ ...row, ok: true, repair: false }))),
   });
-  vi.stubGlobal('fetch', api);
+  vi.stubGlobal('fetch', api.fn);
   setCsrfToken('t');
   await i18n.changeLanguage('vi');
 });
@@ -126,7 +126,7 @@ describe('MetaCard', () => {
 
   it('stays out of the way while nothing is connected', async () => {
     const { container } = render(<MetaCard view="mine" />);
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.fn).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
   });
 

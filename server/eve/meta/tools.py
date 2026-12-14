@@ -492,9 +492,7 @@ class PageTools:
             self._page(args), text, stamp, "bài viết", {"link": link} if link else {}
         )
 
-    async def _upload(
-        self, page: MetaPage, photo: Media, data: dict[str, str]
-    ) -> dict[str, Any]:
+    async def _upload(self, page: MetaPage, photo: Media, data: dict[str, str]) -> dict[str, Any]:
         path = f"{page.id}/photos"
         if photo.url:
             return await self._call(page, "POST", path, data={**data, "url": photo.url})
@@ -534,9 +532,7 @@ class PageTools:
         if not isinstance(refs, list) or not 2 <= len(refs) <= 10:
             raise ToolError("an album needs 2 to 10 photos")
         # Every file is checked before the first one is sent.
-        photos = [
-            await asyncio.to_thread(self._media, ref, PHOTO_EXTS, PHOTO_MAX) for ref in refs
-        ]
+        photos = [await asyncio.to_thread(self._media, ref, PHOTO_EXTS, PHOTO_MAX) for ref in refs]
         stamp, page = self._when(args), self._page(args)
         return await self._with_photos(page, photos, _text(args, "message"), stamp, "album ảnh")
 
@@ -676,7 +672,9 @@ class PageTools:
         async def handler(args: dict[str, Any], _: ToolContext) -> ToolResult:
             try:
                 return await run(args)
-            except MetaError as exc:
+            except ToolError:
+                raise
+            except EveError as exc:  # Meta refused, or the file in the Brain cannot be used
                 raise ToolError(exc.message) from None
 
         return Tool(

@@ -55,7 +55,7 @@ beforeEach(async () => {
     'POST /api/google/signin/finish': () => jsonResponse(200, CONNECTED),
     'POST /api/google/disconnect': () => jsonResponse(200, EMPTY),
   });
-  vi.stubGlobal('fetch', api);
+  vi.stubGlobal('fetch', api.fn);
   setCsrfToken('t');
   await i18n.changeLanguage('vi');
 });
@@ -108,12 +108,12 @@ describe('GoogleCard', () => {
 
   it('stays out of the way while nothing is connected', async () => {
     const { container } = render(<GoogleCard view="mine" />);
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.fn).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
   });
 
   it('says when an account must sign in again', async () => {
-    status = { ...CONNECTED, accounts: [{ ...CONNECTED.accounts[0]!, expired: true }] };
+    status = { ...CONNECTED, accounts: CONNECTED.accounts.map((a) => ({ ...a, expired: true })) };
     render(<GoogleCard view="mine" />);
     expect(await screen.findByText(/không còn hiệu lực/)).toBeInTheDocument();
   });

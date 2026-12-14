@@ -83,8 +83,11 @@ MAX_IDS = 500
 MAX_ACCOUNTS_PER_CHANNEL = 20
 #: Events kept per bot.
 KEEP_EVENTS = 2000
-#: Telegram group ids are negative numbers, users positive; Zalo ids are digits.
-_CHAT_ID = re.compile(r"^(-?\d{1,20}|[0-9a-fA-F]{8,40})$")
+#: Telegram group ids are negative numbers, users positive; Zalo ids are digits. Instagram people,
+#: comment threads and the writers on Threads carry a prefix (v0.1.3).
+_CHAT_ID = re.compile(
+    r"^(-?\d{1,20}|[0-9a-fA-F]{8,40}|(?:ig|igc|cmt):[0-9A-Za-z_]{1,100}|th:[0-9A-Za-z_.]{1,64})$"
+)
 _ICON = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 _AGENT_SLUG = re.compile(r"^[^/\\\x00-\x1f\x7f.][^/\\\x00-\x1f\x7f]{0,63}$")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -1356,9 +1359,7 @@ class ChatbotStore:
         }
 
     @staticmethod
-    def _comment_chats(
-        session: Session, bot_id: str, account_id: str, sender_id: str
-    ) -> list[str]:
+    def _comment_chats(session: Session, bot_id: str, account_id: str, sender_id: str) -> list[str]:
         """The comment threads where this person is the only one who wrote to the bot."""
         wrote = (
             ChatbotMessage.bot_id == bot_id,

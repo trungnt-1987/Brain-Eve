@@ -76,11 +76,6 @@ from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
 from eve.github.tool import tool as repo_tool
 from eve.gworkspace.service import GoogleWorkspace
-from eve.meta.graph import Graph
-from eve.meta.hub import MetaHub
-from eve.meta.pages import MetaPages
-from eve.meta.threads import ThreadsAccounts
-from eve.meta.tools import PageTools
 from eve.help.docs import HelpDocs
 from eve.help.tool import before_turn as help_before_turn
 from eve.help.tool import tool as help_tool
@@ -115,6 +110,11 @@ from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
+from eve.meta.graph import Graph
+from eve.meta.hub import MetaHub
+from eve.meta.pages import MetaPages
+from eve.meta.threads import ThreadsAccounts
+from eve.meta.tools import PageTools
 from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry

@@ -101,7 +101,7 @@ class OwnerQuestion:
     #: The service that asks ("Gmail") and its own words.
     service: str
     preview: str
-    resume: Callable[[], Coroutine[Any, Any, "ToolResult"]] = field(repr=False, compare=False)
+    resume: Callable[[], Coroutine[Any, Any, ToolResult]] = field(repr=False, compare=False)
 
 
 ToolResult = str | Receipt | OwnerQuestion
@@ -125,8 +125,8 @@ class Tool:
     skill, a reminder, a task card), so once the chat holds untrusted content the owner is
     asked for each call, as for egress (security review 2A, H1).
     ``public``: the call reaches other people under the owner's name or cannot be taken back (a
-    Page post, a public reply, a mail, a deletion at Google). Once the chat holds untrusted content only the owner can allow it, also at
-    "Toàn quyền" and in unattended work (v0.1.3, C03).
+    Page post, a public reply, a mail, a deletion at Google). Once the chat holds untrusted
+    content only the owner can allow it, also at "Toàn quyền" and in unattended work (v0.1.3, C03).
     ``lazy``: one of many tools of a connected service; past a limit they are offered through
     search instead of being listed in every question (``eve.mcp.finder``, v0.1.3).
     ``timeout``: seconds this tool may take when the Hub's usual limit is too short (a video
