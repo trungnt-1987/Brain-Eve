@@ -400,7 +400,8 @@ class BrainTools:
             tool(
                 "wiki_write",
                 "Create or replace a page under wiki/ or sources/ (the Brain's wiki layer). "
-                "Use it when saving a source or building wiki pages. Undoable; never deletes.",
+                "Use it when saving a source or building wiki pages. Undoable; never deletes. "
+                "To keep what was learned from the web, use eve_wiki_learn when it is offered.",
                 {"path": text, "body": text, "frontmatter": {"type": "object"}},
                 ["path", "body"],
                 Level.SAFE,

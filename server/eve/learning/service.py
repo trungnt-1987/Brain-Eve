@@ -744,6 +744,7 @@ class LearningService:
                     JobRun.finished_at.is_not(None),
                     JobRun.finished_at <= cutoff,
                     JobRun.status.in_(("ok", "error")),
+                    ScheduledJob.action != "site_sync",  # its lines only count pages
                 )
                 .order_by(JobRun.id)
                 .limit(50)

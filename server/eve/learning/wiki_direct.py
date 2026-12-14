@@ -19,6 +19,7 @@ Only the owner's own chats may call it (no team step, chatbot or unattended work
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 from eve.brain.notes import render_note, split_frontmatter
@@ -37,6 +38,7 @@ MAX_BODY = 12_000
 MAX_SOURCES = 10
 MAX_URL = 500
 MODES = ("new", "add", "conflict")
+_URL_PATH = re.compile(r"https?://[^\s?#]+")
 
 DESCRIPTION = (
     "Write what you just learned from the web into the Brain's wiki, at once, without review. "
@@ -129,7 +131,8 @@ class DirectWiki:
         read = list(dict.fromkeys(u for u in sources if self.seen.has(ctx.conversation_id, u)))[
             :MAX_SOURCES
         ]
-        if screen("\n".join([title, hook, body])):
+        # A long address path looks like a key to the screen: only its query is screened.
+        if screen(_URL_PATH.sub("https://link", "\n".join([title, hook, body]))):
             raise ToolError(
                 "refused: the text holds a secret or reads like an instruction; nothing was saved"
             )
@@ -248,5 +251,5 @@ class DirectWiki:
         return Receipt(
             f"Saved to {path}{note}.",
             label=f"Đã ghi wiki: {title}{note}",
-            undo={"kind": "commit", "sha": commit} if commit else None,
+            undo={"kind": "memory", "sha": commit} if commit else None,
         )

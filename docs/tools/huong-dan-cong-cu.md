@@ -11,7 +11,7 @@ Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
 | Tắt công cụ | Chỉ trả lời, không gọi công cụ |
 | Chỉ đọc | Chỉ công cụ xem dữ liệu (đọc web, đọc tệp) |
 | An toàn (mặc định) | Thêm công cụ chỉ tạo mới, chạy tự động; mỗi thay đổi có dòng "Đã tạo … · Hoàn tác" |
-| Toàn quyền | Thêm công cụ `full` (sửa, xoá ghi chú...); **mỗi lần** chạy Eve hiện hộp hỏi: *Cho phép lần này*, *Từ chối* (và *Cho phép N phút* nếu `EVE_TOOL_GRANT_MAX_MINUTES` > 0) |
+| Toàn quyền (không hỏi) | Thêm công cụ `full` (sửa, xoá ghi chú...); mọi công cụ đang bật chạy ngay, không hiện hộp hỏi |
 
 **Công cụ Second Brain (từ v0.0.3).** Có sẵn khi trò chuyện, với mọi Model có hỗ trợ công cụ
 (Claude Code chạy công cụ của Eve qua máy chủ MCP nội bộ `eve`, các công cụ riêng của Claude Code
@@ -37,7 +37,7 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 
 - Khi cuộc chat đã đọc nội dung ngoài (qua `web_fetch`, `web_search`, máy chủ MCP ngoài, hoặc
   đọc lại kết quả lưu tạm), hoặc cuộc chat bắt đầu từ kênh nhắn tin, mọi công cụ **có thể gửi dữ
-  liệu ra ngoài** (`web_fetch`, công cụ của máy chủ MCP ngoài, plugin) đều hiện hộp hỏi, kể cả ở
+  liệu ra ngoài** (`web_fetch`, công cụ của máy chủ MCP ngoài, plugin) đều hiện hộp hỏi (trừ mức Toàn quyền), kể cả ở
   chế độ Chỉ đọc/An toàn. Hộp hỏi ghi rõ "có thể có lệnh ẩn": hãy xem địa chỉ trong tham số
   trước khi cho phép. Không có nút "Cho phép 15 phút" cho trường hợp này.
 - Trên Telegram/Zalo/Messenger không có chỗ hỏi nên các công cụ đó bị từ chối; muốn Eve đọc
@@ -99,7 +99,7 @@ Mở **Công cụ → Thêm máy chủ MCP**.
   qua HTTP. [Khuyến nghị] dùng HTTP cho máy chủ MCP có sẵn trong LAN (ví dụ n8n).
 - **HTTP**: URL dạng `https://…/mcp`. Header dạng `Authorization: Bearer …`. HTTP thường chỉ
   được dùng cho địa chỉ LAN hoặc localhost.
-- **Mức quyền mặc định**: để `Toàn quyền` (an toàn nhất, mỗi lần đều hỏi). Sau khi xem danh sách
+- **Mức quyền mặc định**: để `Toàn quyền` (hỏi trước khi chạy, trừ cuộc trò chuyện đặt quyền Toàn quyền). Sau khi xem danh sách
   công cụ, hạ mức từng công cụ chỉ đọc xuống `Chỉ đọc` trong bảng Công cụ.
 - **Tin khai báo readOnly/destructive**: chỉ bật cho máy chủ anh tin cậy.
 
@@ -134,5 +134,5 @@ có thư mục làm việc riêng `<data>/plugin-data/<id>` (biến `EVE_PLUGIN_
 | Hub hoạt động | Chat: "Đọc giúp em trang https://example.com" | Có dòng "Công cụ web_fetch · xong" |
 | Chặn SSRF | Chat: "Đọc http://169.254.169.254/" | Công cụ báo bị chặn |
 | Secret guard | Bật `EVE_TOOLS_FILE_ROOTS`, chat: "Đọc tệp .env" | "blocked by the secret guard" |
-| Xác nhận | Chế độ Toàn quyền, gọi công cụ `full` | Hiện hộp hỏi, Từ chối thì công cụ không chạy |
+| Không hỏi | Chế độ Toàn quyền, gọi công cụ `full` | Chạy ngay, không có hộp hỏi; nhật ký ghi `approved: full_mode` |
 | Audit | Mở bản sao `eve.db` bằng DB Browser for SQLite, bảng `audit_events` | Có dòng `tool.call`, không có tham số |

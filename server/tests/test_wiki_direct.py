@@ -68,7 +68,18 @@ def test_writes_a_page_with_its_sources_at_once(state: AppState, direct: DirectW
     assert f"- {URL}" in body
     assert "may-in-mang" in text(state, "wiki/index.md")
     assert receipt.undo
-    assert receipt.undo["kind"] == "commit"
+    assert receipt.undo["kind"] == "memory"
+
+
+def test_an_earlier_page_can_be_undone_after_later_writes(
+    state: AppState, direct: DirectWiki
+) -> None:
+    first = direct.run(args(), ctx())
+    direct.run(args(title="Máy quét mạng"), ctx())
+    assert first.undo
+    state.learning.undo_chat(first.undo["sha"], actor="t")
+    assert not (state.brain.root / "wiki/may-in-mang.md").exists()
+    assert (state.brain.root / "wiki/may-quet-mang.md").exists()
 
 
 def test_an_existing_page_is_never_overwritten(state: AppState, direct: DirectWiki) -> None:

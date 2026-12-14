@@ -577,9 +577,12 @@ def job_of(jobs: JobsService) -> JobView | None:
 
 def set_on(jobs: JobsService, on: bool, *, zone_name: str, actor: str) -> JobView | None:
     """Turn the daily run on or off. The job stays when off, with its history."""
-    job = job_of(jobs)
-    if job is not None:
-        return jobs.update(job.id, enabled=on, actor=actor)
+    found = [job for job in jobs.all() if job.action == JobAction.SITE_SYNC]
+    if found:
+        # a copy made on the Tasks page goes off, so the sync runs once and "off" is off
+        for extra in found[1:]:
+            jobs.update(extra.id, enabled=False, actor=actor)
+        return jobs.update(found[0].id, enabled=on, actor=actor)
     if not on:
         return None
     return jobs.create(

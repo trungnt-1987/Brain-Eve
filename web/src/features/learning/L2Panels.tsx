@@ -344,6 +344,7 @@ export function DirectWikiCard({ settings, saving, onChange }: Props) {
         <span>{t('learn.l2.directOn')}</span>
       </label>
       <p className="lrn-meta">{t('learn.l2.directHint')}</p>
+      {settings.paused && <p className="lrn-meta">{t('learn.l2.directPaused')}</p>}
     </section>
   );
 }

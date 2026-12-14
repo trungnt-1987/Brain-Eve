@@ -48,7 +48,7 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
+from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Level, Mode, ToolContext
 from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.projects.models import Project
@@ -121,6 +121,12 @@ def _question_meta(
     if (actor or "").startswith("channel:"):
         meta["channel"] = True
     return meta or None
+
+
+def _refuses_tools(exc: EveError) -> bool:
+    """Whether a provider turned the request down because its Model has no tool calling."""
+    body = str(getattr(exc, "body", "") or "").lower()
+    return "does not support tool" in body or "support tool use" in body
 
 
 @dataclass(frozen=True)
@@ -1977,6 +1983,8 @@ class ChatService:
             estimated = False
             done: Done | None = None
             wiki_note: str | None = None
+            #: Cards (provider, model) that refused the tools of this turn.
+            toolless: set[tuple[str, str | None]] = set()
             max_rounds = self._settings.tool_max_rounds
             hops = 0
             for round_no in range(max_rounds + 1):
@@ -1988,8 +1996,10 @@ class ChatService:
                     yield {"type": "delta", "text": "\n\n"}
                 while True:
                     # Tools only for a card that can call them (the card may change below).
-                    tools = all_tools if active.supports_tools else ()
-                    memory_tool = memory_allowed and active.supports_tools
+                    card = (current.provider, current.model)
+                    can_call = active.supports_tools and card not in toolless
+                    tools = all_tools if can_call else ()
+                    memory_tool = memory_allowed and can_call
                     ran: dict[str, list[dict[str, Any]]] = {}
                     runner = None
                     if active.runs_tools and tools:
@@ -2010,7 +2020,7 @@ class ChatService:
                             current.provider,
                         )
                     prompt = system
-                    if not active.supports_tools and turn is not None and turn.agent:
+                    if not can_call and turn is not None and turn.agent:
                         # A Cộng sự on a Model without tools cannot search the wiki itself.
                         if wiki_note is None:
                             wiki_note = await self._wiki_note(conv.id, content)
@@ -2067,6 +2077,11 @@ class ChatService:
                                 estimated = estimated or event.usage.estimated
                         break
                     except EveError as exc:
+                        if tools and not parts and not calls and _refuses_tools(exc):
+                            # A Model that cannot call tools (some Ollama ones): the same
+                            # card is asked again without them.
+                            toolless.add(card)
+                            continue
                         # The next card takes over while no text has reached the owner, at most
                         # three times, even after a card ran a tool itself (ma_nguon-mau; bảng
                         # giữ/bỏ 5C, C3: the next card starts over and may run it again).

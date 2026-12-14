@@ -74,7 +74,7 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 ## Lưu ý
 
-- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, mọi công cụ Toàn quyền và công cụ gửi dữ liệu ra ngoài đều hỏi lại.
+- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, công cụ gửi dữ liệu ra ngoài hỏi lại, trừ khi cuộc trò chuyện đặt **Toàn quyền (không hỏi)**.
 - Tệp đính kèm được giữ trên máy chủ 3 ngày rồi tự xoá (sửa câu hỏi trong 3 ngày vẫn giữ tệp).
 - Ảnh gửi kèm được làm sạch trước khi dùng: bỏ thông tin vị trí và máy chụp (EXIF), thu nhỏ cạnh dài còn 1.568 điểm ảnh. Ảnh đã gửi và ảnh Eve tạo nằm trong bộ não ở `attachments/<năm-tháng>/`, có trong bản sao lưu; xoá cuộc trò chuyện (hoặc sửa câu hỏi) thì ảnh của các tin đó bị xoá theo. Ảnh được dọn như bộ nhớ đệm: quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá và tin hiện "Ảnh cũ đã được dọn khỏi bộ não". Muốn giữ lâu thì lưu ảnh ra máy hoặc bật đồng bộ ảnh lên GitHub (khi bật thì không dọn).
 - Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày; đổi ở Cài đặt > **Tạo ảnh** (0 là tắt).

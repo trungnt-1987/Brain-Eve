@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from eve.auth import totp
 from eve.core.config import Settings
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
-from eve.providers.base import Role, ToolCall
+from eve.providers.base import ProviderError, Role, ToolCall
 from eve.state import AppState
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -324,3 +324,24 @@ def test_a_marked_note_guards_the_chat(state: AppState, owner_id: int, linked: b
         actor="trung", user_id=owner_id, conversation_id=events[0]["conversation_id"]
     )
     assert state.tooling.hub.tainted(ctx)
+
+
+def test_a_model_that_refuses_tools_is_asked_again_without_them(
+    state: AppState, owner_id: int
+) -> None:
+    class NoTools(FakeProvider):
+        async def _stream(self, request):  # type: ignore[no-untyped-def]
+            if request.tools:
+                self.requests.append(request)
+                error = ProviderError("the provider returned HTTP 400", kind="request")
+                error.body = '{"error":"gemma3:4b does not support tools"}'
+                raise error
+            async for event in super()._stream(request):
+                yield event
+
+    provider = NoTools(chunks=["x"])
+    state.chat.registry.override("fake", lambda: provider)
+    events = reply(state, owner_id, "hi", provider="fake")
+    assert [bool(r.tools) for r in provider.requests] == [True, False]
+    assert events[-1]["type"] == "done"
+    assert not [e for e in events if e["type"] == "error"]
