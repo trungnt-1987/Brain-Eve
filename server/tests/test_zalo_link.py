@@ -11,14 +11,21 @@ import os
 import re
 import stat
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx
 import pytest
 
 from eve.channels.base import ChannelError
 from eve.channels.service import ChannelService, RiskNotAcceptedError
-from eve.channels.zalo_personal import ZaloPersonalAdapter, read_link, sign_eve, write_link
+from eve.channels.zalo_personal import (
+    ZaloAccountError,
+    ZaloPersonalAdapter,
+    read_link,
+    sign_eve,
+    write_link,
+)
 from eve.state import AppState
 from eve.tools.zalo import ZaloTools
 
@@ -166,3 +173,98 @@ def test_adding_an_account_right_after_linking_waits_for_the_sidecar(
     assert calls == ["/accounts/add"] * 3
     assert len(slept) == 2
     assert link_of(folder)["secret"] == state.secrets.get(SECRET_NAME)
+
+
+def test_listing_and_login_right_after_switching_on_wait_for_the_sidecar(
+    state: AppState, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The screen lists the accounts and opens the QR code straight after the switch.
+    calls: list[str] = []
+    account = {"id": "ffffffffffff", "nickname": "", "state": "logged_out", "login_running": True}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if calls.count(request.url.path) < 2:  # the sidecar has not read the link yet
+            return httpx.Response(409, json={"error": "not_linked"})
+        if request.url.path == "/accounts":
+            return httpx.Response(200, json={"accounts": [account]})
+        return httpx.Response(200, json=account)
+
+    async def no_sleep(seconds: float) -> None:
+        pass
+
+    channels = service(state, httpx.MockTransport(handle), zalo_link_dir=folder)
+    monkeypatch.setattr("eve.channels.service.asyncio.sleep", no_sleep)
+    channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    assert [a["id"] for a in asyncio.run(channels.zalo_accounts())] == ["ffffffffffff"]
+    assert asyncio.run(channels.zalo_login("ffffffffffff", actor="t"))["id"] == "ffffffffffff"
+    assert calls == ["/accounts"] * 2 + ["/accounts/login"] * 2
+
+
+def test_accounts_of_a_second_brain_name_the_brain_that_has_zalo_on(
+    state: AppState, folder: Path
+) -> None:
+    # One sidecar per server: a second Brain has no link, so say where Zalo is on instead of
+    # "sidecar_secret is not set" (found on a phone that showed another Brain, v0.1.1).
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"accounts": []})
+
+    channels = service(state, httpx.MockTransport(handle), zalo_link_dir=folder)
+    on = SimpleNamespace(get=lambda _: SimpleNamespace(enabled=True))
+    channels.peers = lambda: [("Công việc", cast(ChannelService, on))]
+    for command in (
+        channels.zalo_accounts(),
+        channels.zalo_add("Shop", accept_risk=True, actor="t"),
+        channels.zalo_login("ffffffffffff", actor="t"),
+    ):
+        with pytest.raises(ZaloAccountError) as refused:
+            asyncio.run(command)
+        assert refused.value.details == {"reason": "other_brain", "brain": "Công việc"}
+        assert refused.value.status_code == 409
+    assert calls == []  # the sidecar, linked to the other Brain, is not asked
+    assert not (folder / "link.json").exists()
+
+
+def test_removing_the_last_account_switches_the_channel_off(state: AppState, folder: Path) -> None:
+    # Left on with no account, the channel kept every other Brain from using Zalo (v0.1.1).
+    accounts = [
+        {"id": "a1b2c3d4e5f6", "nickname": "", "state": "logged_in"},
+        {"id": "ffffffffffff", "nickname": "", "state": "logged_in"},
+    ]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/accounts/remove":
+            gone = json.loads(request.content)["id"]
+            accounts[:] = [a for a in accounts if a["id"] != gone]
+            return httpx.Response(200, json={"status": "removed"})
+        return httpx.Response(200, json={"accounts": accounts})
+
+    channels = service(state, httpx.MockTransport(handle), zalo_link_dir=folder)
+    channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    asyncio.run(channels.zalo_remove("a1b2c3d4e5f6", actor="t"))
+    assert channels.get("zalo_personal").enabled is True  # one account left
+    asyncio.run(channels.zalo_remove("ffffffffffff", actor="t"))
+    assert channels.get("zalo_personal").enabled is False
+    assert "channel.disable" in [e.action for e in state.audit.recent()]
+
+
+def test_closing_the_first_qr_before_scanning_switches_the_channel_off(
+    state: AppState, folder: Path
+) -> None:
+    # Switched on, QR closed without a scan: the never-logged-in account is gone, so the
+    # channel goes off and another Brain may use Zalo (v0.1.1 review).
+    accounts = [{"id": "a1b2c3d4e5f6", "nickname": "", "state": "qr"}]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/accounts/cancel":
+            accounts.clear()
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"accounts": accounts})
+
+    channels = service(state, httpx.MockTransport(handle), zalo_link_dir=folder)
+    channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    assert asyncio.run(channels.zalo_cancel("a1b2c3d4e5f6", actor="t")) is None
+    assert channels.get("zalo_personal").enabled is False

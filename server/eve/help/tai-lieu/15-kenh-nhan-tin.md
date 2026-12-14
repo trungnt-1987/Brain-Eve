@@ -16,11 +16,11 @@ Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve 
 
 ### Cách kết nối Telegram?
 Từ khoá: Telegram, @BotFather, newbot, token bot, Lưu và bật kênh, /pair, /new, /help.
-Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14).
+Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14). Từ v0.1.1, Eve từ chối lưu token của một bot đang được Chatbot dùng (ở bất kỳ Bộ não nào) và báo bot đó đang dùng ở đâu.
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
-Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, Tôi hiểu rủi ro, sidecar, API không chính thức, khoá tài khoản.
-Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, đánh dấu "Tôi hiểu rủi ro", Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR", quét bằng Zalo trên điện thoại. Có thể thêm nhiều tài khoản; một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
+Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, rủi ro, sidecar, API không chính thức, khoá tài khoản.
+Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR (nếu chưa có tài khoản nào đang đăng nhập), quét bằng Zalo trên điện thoại. Đóng mã QR khi chưa quét, hoặc xoá tài khoản cuối cùng, thì kênh tự tắt. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
 
 ### Cách kết nối Zalo OA (Official Account)?
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.

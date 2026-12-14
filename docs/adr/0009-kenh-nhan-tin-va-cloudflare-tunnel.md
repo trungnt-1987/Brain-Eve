@@ -46,7 +46,8 @@ không mở port trên FortiGate/MikroTik. Mỗi nền tảng xác thực webhoo
    `zca-js` 2.3.0, MIT) trong container `zalo-personal` (profile riêng tới v0.0.3; từ v0.1.0 luôn chạy, nằm chờ tới khi chủ bật), chỉ ở mạng nội bộ. Eve ⇄
    sidecar ký HMAC hai chiều theo lược đồ `eve` của M5, có nonce chống trùng chữ ký. Mặc định
    tắt (2 cờ `EVE_ZALO_PERSONAL_ENABLED` + `EVE_ZALO_PERSONAL_ACCEPT_RISK`; từ v0.1.0 chỉ còn ô
-   "Tôi hiểu rủi ro" mỗi lần bật, chủ quyết định 10/12/2026). Sidecar chỉ đọc
+   "Tôi hiểu rủi ro" mỗi lần bật, chủ quyết định 10/12/2026; từ v0.1.1 bỏ ô này khi bật kênh, giao diện tự gửi
+   xác nhận, chủ quyết định 12/12/2026). Sidecar chỉ đọc
    tin chữ 1:1, chỉ gửi cho người đã nhắn trong 24 giờ, giãn cách và giới hạn tin/giờ, lưu đăng
    nhập mã hoá AES-256-GCM. Mã QR đăng nhập hiện trên giao diện web. Chọn HTTP ký HMAC thay vì
    MCP stdio (kế hoạch ban đầu) để sidecar chạy container riêng, nhất quán với webhook các kênh.

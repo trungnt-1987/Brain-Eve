@@ -6,7 +6,7 @@ Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi c�
 
 ### Làm sao để cập nhật Eve lên bản mới?
 Từ khoá: cập nhật Eve, Cập nhật ngay, update now, lên bản mới, nâng cấp Eve.
-Chỉ chủ sở hữu thấy và dùng được. Mở Cài đặt hệ thống > Cập nhật. Trong khung "Kiểm tra bản mới", bấm Kiểm tra lại để hỏi ngay (Eve cũng tự kiểm tra mỗi ngày lúc 03:00). Nếu có bản mới, trang hiện "Có gì mới" và các điều cần biết trước khi cập nhật. Bấm Cập nhật ngay: Eve làm luôn, không hỏi xác nhận thêm. Khi đang là bản mới nhất thì nút Cập nhật ngay bị mờ, rê chuột vào sẽ thấy lý do.
+Chỉ chủ sở hữu thấy và dùng được. Mở Cài đặt hệ thống > Cập nhật. Trong khung "Kiểm tra bản mới", bấm Kiểm tra lại để hỏi ngay (Eve cũng tự kiểm tra mỗi ngày lúc 03:00). Nếu có bản mới, trang hiện thêm khung "Có gì mới" (ngay trên "Quay lại bản trước") kèm các điều cần biết trước khi cập nhật; cập nhật xong thì khung này tự ẩn. Bấm Cập nhật ngay: Eve làm luôn, không hỏi xác nhận thêm. Khi đang là bản mới nhất thì nút Cập nhật ngay bị mờ, rê chuột vào sẽ thấy lý do.
 
 ### Khi bấm Cập nhật ngay, Eve làm những gì?
 Từ khoá: quy trình cập nhật, sao lưu trước khi cập nhật, kiểm tra chữ ký, tự quay lại, 3 phút.
@@ -58,7 +58,7 @@ Trên máy chủ, trong /opt/brain-eve/deploy: dừng (docker compose down), sao
 
 ### Từ v0.0.3 lên v0.1.0 có gì khác khi dùng và khi cập nhật?
 Từ khoá: v0.0.3 lên v0.1.0, khác biệt, nâng cấp, --chi-cap-nhat, nâng trình cập nhật, EVE_EXTRAS, Zalo cá nhân.
-Máy đang ở v0.0.3 trở về trước (kể cả máy không cài bằng bộ cài một lệnh) chạy một lần, trên máy chủ: sudo bash eve-cai-dat.sh --chi-cap-nhat (thêm --xem-truoc để chỉ xem tệp nào sẽ đổi). Lệnh này chỉ nâng trình cập nhật lên bản mới, kiểm chữ ký, chạy thử rồi mới thay (giữ bản cũ ở tệp .prev); không build, không khởi động lại Eve, không đụng .env và dữ liệu. Sau đó cập nhật lên v0.1.0 (tag eve-v0.1.0) bằng nút Cập nhật ngay như thường; từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm bước này thì nút Cập nhật ngay vẫn chạy như cũ. Bản build lần đầu lâu hơn: ảnh eve-server thêm Claude Code (khoảng 430 MB) và có thêm container tunnel (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật). Máy đã cài Zalo cá nhân bằng script cũ tự chuyển đăng nhập cũ sang volume mới, không phải quét QR lại.
+Máy đang ở v0.0.3 trở về trước (kể cả máy không cài bằng bộ cài một lệnh) chạy một lần, trên máy chủ: sudo bash eve-cai-dat.sh --chi-cap-nhat (thêm --xem-truoc để chỉ xem tệp nào sẽ đổi). Lệnh này chỉ nâng trình cập nhật lên bản mới, kiểm chữ ký, chạy thử rồi mới thay (giữ bản cũ ở tệp .prev); không build, không khởi động lại Eve, không đụng .env và dữ liệu. Sau đó cập nhật lên v0.1.0 (tag eve-v0.1.0) bằng nút Cập nhật ngay như thường; từ đó trình cập nhật tự cập nhật chính nó, không phải làm tay nữa. Không làm bước này thì nút Cập nhật ngay vẫn chạy như cũ. Từ v0.1.1, cuối lệnh này bộ cài nói rõ Eve đã ở bản mới nhất (không cần bấm nút) hay cần bấm Cập nhật ngay để lên bản nào. Bản build lần đầu lâu hơn: ảnh eve-server thêm Claude Code (khoảng 430 MB) và có thêm container tunnel (Truy cập từ xa, khoảng 80 MB, nằm chờ khi chưa bật). Máy đã cài Zalo cá nhân bằng script cũ tự chuyển đăng nhập cũ sang volume mới, không phải quét QR lại.
 
 ### Những tính năng nào chỉ có từ v0.1.0?
 Từ khoá: tính năng v0.1.0, mới ở v0.1.0, so sánh v0.0.3 v0.1.0.

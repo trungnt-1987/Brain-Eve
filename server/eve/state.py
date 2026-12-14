@@ -47,7 +47,7 @@ from eve.brain.notes import render_note
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
 from eve.brains.manager import BrainManager
-from eve.brains.registry import BrainRegistry
+from eve.brains.registry import BrainNotFoundError, BrainRegistry
 from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
@@ -63,7 +63,7 @@ from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
-from eve.chatbots.telegram import TelegramChatbots
+from eve.chatbots.telegram import TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core import notify as notify_mod
 from eve.core.config import Settings
@@ -714,6 +714,7 @@ class AppState:
         self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
         self.channels.peers = self._channel_peers
+        self.channels.bot_in_use = self._chatbot_on_bot
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
@@ -913,11 +914,41 @@ class AppState:
 
     def _channel_peers(self) -> list[tuple[str, ChannelService]]:
         """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""
-        return [
-            (info.label, self.core.brains.get(info.id).channels)
-            for info in self.core.brains.infos()
-            if info.id != self.brain_id
-        ]
+        peers: list[tuple[str, ChannelService]] = []
+        for info in self.core.brains.infos():
+            if info.id == self.brain_id:
+                continue
+            try:
+                peers.append((info.label, self.core.brains.get(info.id).channels))
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+        return peers
+
+    def _chatbot_on_bot(self, channel_id: str, token: str) -> str | None:
+        """The customer Chatbot account, in any Brain, that answers on this Telegram bot."""
+        if channel_id != "telegram":
+            return None
+        uid = token.split(":", 1)[0]
+        if not uid:
+            return None
+        for info in self.core.brains.infos():
+            try:
+                brain = self if info.id == self.brain_id else self.core.brains.get(info.id)
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+            bots = brain.chatbots
+            for account in bots.store.accounts():
+                if account.channel != "telegram":
+                    continue
+                theirs = account.external_uid
+                if not theirs:  # an account added before the bot id was kept
+                    try:
+                        theirs = bots.secrets.get(token_secret(account.id)).split(":", 1)[0]
+                    except NotFoundError:
+                        continue
+                if theirs == uid:
+                    return f'tài khoản "{account.label}" ở "{info.label}"'
+        return None
 
     # ------------------------------------------------------------------ shared services
     @property

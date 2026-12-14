@@ -138,7 +138,7 @@ trong 24 giờ sau tin cuối của chủ tài khoản, nên câu trả lời qu
 ## 5. Zalo cá nhân (EVE-051, việc của chủ sở hữu: EVE-070)
 
 Dùng API không chính thức, tắt cho tới khi chủ bật. Từ v0.1.0 không cần cài gì (giống bản mẫu):
-bật kênh, đánh dấu "Tôi hiểu rủi ro", rồi đăng nhập bằng mã QR trên giao diện web với tài khoản
+bật kênh, rồi đăng nhập bằng mã QR (hiện ngay sau khi bật) trên giao diện web với tài khoản
 Zalo phụ. Chi tiết: [zalo-ca-nhan.md](zalo-ca-nhan.md).
 
 ## Vận hành và an toàn
