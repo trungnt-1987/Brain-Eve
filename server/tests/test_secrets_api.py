@@ -249,7 +249,7 @@ def test_zalo_personal_needs_the_risk_tick(api: TestClient, zalo_on: AppState) -
     assert ok.status_code == 200
     assert ok.json()["enabled"] is True
     event = next(e for e in zalo_on.audit.recent(10) if e.action == "channel.enable")
-    assert event.details == {"accept_risk": "tick"}
+    assert event.details == {"accept_risk": "request"}
     # Switching off never needs the tick.
     assert api.put(url, json={"enabled": False}).json()["enabled"] is False
 

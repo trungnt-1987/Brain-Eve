@@ -144,4 +144,16 @@ describe('ZaloAccounts', () => {
     await user.click(screen.getByRole('button', { name: 'Tôi hiểu rủi ro, hiện mã QR' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Đang có một lần đăng nhập khác.');
   });
+
+  it('says which Brain has Zalo on instead of offering a QR code here', async () => {
+    api.queue(
+      `GET ${BASE}`,
+      jsonResponse(409, {
+        error: { code: 'zalo_account', message: 'x', details: { reason: 'other_brain', brain: 'Công việc' } },
+      }),
+    );
+    render(<ZaloAccounts />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Zalo cá nhân đang bật ở bộ não "Công việc".');
+    expect(screen.getByRole('button', { name: 'Thêm tài khoản' })).toBeDisabled();
+  });
 });

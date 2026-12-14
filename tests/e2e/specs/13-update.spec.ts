@@ -35,11 +35,12 @@ test('update: red dot, the new version and check again', async ({ page }) => {
   ).toHaveAttribute('aria-current', 'page');
 
   await expect(page.getByText(`Version ${NEXT} is out`).first()).toBeVisible();
-  // v0.0.3 A9/A10: what is new, what to know and both buttons in the check card; one timeline.
+  // What is new and what to know have a card of their own (owner 12/12/2026), outside the check
+  // card with both buttons; one timeline (v0.0.3 A10).
   const check = page.getByRole('region', { name: 'Check for a new version' });
-  const news = check.getByRole('group', { name: "What's new" });
+  const news = page.getByRole('region', { name: "What's new" });
   await expect(news.getByText('Trang Cập nhật', { exact: true })).toBeVisible();
-  const know = check.getByRole('note', { name: 'Good to know before you update' });
+  const know = news.getByRole('note', { name: 'Good to know before you update' });
   await expect(know).toContainText('1 database change (migration)');
   await expect(know).toContainText('Cài trình cập nhật');
   await expect(check.getByRole('button', { name: 'Update now' })).toBeDisabled();
@@ -92,7 +93,7 @@ test('update now: one press (no confirm box, no TOTP code), the request for the 
     await openEnglish(page);
     await page.goto('/update');
     const check = page.getByRole('region', { name: 'Check for a new version' });
-    await expect(check.getByRole('note')).toContainText('backs up its data and keys');
+    await expect(page.getByRole('region', { name: "What's new" }).getByRole('note')).toContainText('backs up its data and keys');
     // No TOTP code since 28/11/2026 and no confirm box since v0.0.3 A9 (Trung 04/12); "Go back"
     // keeps its code.
     await check.getByRole('button', { name: 'Update now' }).click();

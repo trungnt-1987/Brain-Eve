@@ -161,6 +161,8 @@ interface ChatPageProps {
   list?: ReactNode;
   /** The right column in place of "what Eve is using" (settings, chats, runs). */
   side?: ReactNode;
+  /** Each new number opens the right column (on a phone, the sheet over the conversation). */
+  sideRequest?: number;
   /** Shown in an empty chat instead of the usual welcome line. */
   welcome?: ReactNode;
   /** An answer finished: the page around may refresh its list (last activity, unread). */
@@ -228,7 +230,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -1712,6 +1714,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     }
     change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
   }
+
+  useEffect(() => {
+    if (!sideRequest) return;
+    if (narrow()) setPanel('side');
+    else change({ sideOpen: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [sideRequest]);
 
   const chat = currentChat();
   const pick = chosen();

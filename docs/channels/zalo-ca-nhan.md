@@ -106,7 +106,7 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 
 | Biện pháp | Cách làm | Vì sao |
 |---|---|---|
-| Chủ tự bật, mỗi lần đều xác nhận | Kênh tắt cho tới khi chủ bật. Mỗi lần bật kênh hoặc thêm tài khoản phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI); `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3). Từ v0.1.0 không còn cờ `EVE_ZALO_PERSONAL_ENABLED=true` và bước cài sidecar (chủ quyết định 10/12/2026, giống bản mẫu); `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn kênh cho cả máy chủ | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
+| Chủ tự bật | Kênh tắt cho tới khi chủ bật. Trên giao diện, bật công tắc là đủ (từ v0.1.1 bỏ ô tích "Tôi hiểu rủi ro", giao diện tự gửi xác nhận; nút thêm tài khoản vẫn ghi "Tôi hiểu rủi ro, hiện mã QR"), CLI vẫn cần `--accept-risk`; `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3). Từ v0.1.0 không còn cờ `EVE_ZALO_PERSONAL_ENABLED=true` và bước cài sidecar (chủ quyết định 10/12/2026, giống bản mẫu); `EVE_ZALO_PERSONAL_ENABLED=false` vẫn tắt hẳn kênh cho cả máy chủ | Không ai bật nhầm, mỗi lần bật đều ghi nhật ký |
 | Sidecar nằm chờ | Container `zalo-personal` luôn chạy nhưng chỉ trả lời kiểm tra sức khoẻ và không kết nối Zalo cho tới khi Eve ghi `link.json` (lúc chủ bật kênh hoặc thêm tài khoản) | Máy không dùng Zalo thì không có kết nối nào tới Zalo |
 | Bí mật do Eve tạo | Eve tạo bí mật dùng chung (64 ký tự hex), lưu mã hoá trong kho bí mật của Brain và ghi vào volume `eve-zalo-link`, chỉ eve-server (ghi) và sidecar (đọc, quyền nhóm 10001, tệp 640) gắn vào | Không ai phải chép tay bí mật; không lộ qua dòng lệnh hay `.env` |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
@@ -115,18 +115,21 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 | Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ gửi (`zalo_send`, `zalo_send_file`, `zalo_react`, `zalo_review_join_requests`): mỗi lần cần xác nhận trong Eve; tới được mọi cuộc chat như mẫu (D2), sidecar giãn cách 3 giây và tối đa 60 tin mỗi giờ | Không gửi hàng loạt |
 | Giới hạn tần suất | Tối thiểu 3 giây giữa 2 tin (+ ngẫu nhiên tới 1,5 giây), tối đa 60 tin/giờ | Giống người thật, tránh bị đánh dấu spam |
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
-| Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
+| Cảnh báo rủi ro | CLI và thẻ kênh trên giao diện web luôn hiện cảnh báo | Chủ thấy rủi ro ngay chỗ bật |
 
 ## Bật Zalo cá nhân (từ v0.1.0: không cần cài gì)
 
 Giống bản mẫu: container `zalo-personal` có sẵn khi cài hoặc cập nhật Eve, không phải chạy script
 hay sửa `.env`.
 
-**Bước 1. Bật kênh:** Kết nối > Kênh nhắn tin > Zalo cá nhân > bật, đánh dấu "Tôi hiểu rủi ro".
+**Bước 1. Bật kênh:** Kết nối > Kênh nhắn tin > Zalo cá nhân > bật. Nếu chưa có tài khoản nào đang
+đăng nhập, Eve mở ngay hộp mã QR: quét mã như ở bước 2.
 Eve tự tạo bí mật dùng chung và nối với sidecar (vài giây). (Chỉ cần cho việc chat với Eve qua
 Zalo; công cụ Zalo dùng được cả khi kênh tắt, sau khi đã thêm tài khoản ở bước 2.)
 
-**Bước 2. Thêm tài khoản bằng mã QR:** thẻ **Zalo cá nhân** > **Thêm tài khoản**. Trong hộp thoại:
+Cả máy chủ có một kết nối Zalo: kênh đang bật ở bộ não này thì bộ não khác không thêm tài khoản được. Xoá tài khoản cuối cùng thì kênh tự tắt.
+
+**Bước 2. Thêm tài khoản khác bằng mã QR:** thẻ **Zalo cá nhân** > **Thêm tài khoản**. Trong hộp thoại:
 đọc cảnh báo, đặt tên gợi nhớ nếu muốn, bấm **Tôi hiểu rủi ro, hiện mã QR**. Trên điện thoại: mở
 Zalo **tài khoản phụ** > biểu tượng QR góc trên > quét mã > xác nhận. Hộp thoại báo "Đã kết nối"
 rồi tự đóng.

@@ -81,12 +81,18 @@
 .upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
 
-/* M12: the running version and the last check side by side (v0.0.3: the check card grows with
-   the news, so each card keeps its own height). */
-.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+/* M12: the running version and the last check side by side. Both cards are as tall as each other
+   and start and end on the same lines (owner 12/12/2026): the facts fill the running card, the
+   buttons sit at the foot of the check card. */
+.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.upd-page .upd-pair > .panel { display: flex; flex-direction: column; }
 /* Narrow cards: the label above its value, so dates and versions are not broken over lines. */
-.upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.upd-pair > .panel { align-content: start; }
+.upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
+.upd-running .upd-facts { flex: 1 0 auto; }
+.upd-check .upd-buttons { margin-top: auto; }
+/* The empty live region takes no room under the buttons. */
+.upd-check > p[role='status']:empty { position: absolute; }
+.upd-tag { display: block; font-size: 0.9rem; }
 .upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
 .upd-about > summary::-webkit-details-marker { display: none; }
 .upd-about > summary::before { content: '▸'; color: var(--muted); transition: transform 0.15s ease; }
@@ -94,13 +100,12 @@
 .upd-about[open] { gap: 12px; }
 .upd-about h4 { margin-top: 8px; }
 
-/* v0.0.3 Đợt 1 (A9, A10, K1-K3): the check card holds "Có gì mới", what to know, both buttons
-   and the progress; one timeline of every version, as in the sample. */
+/* v0.0.3 Đợt 1 (A9, A10, K1-K3): the check card holds both buttons and the progress; "Có gì mới"
+   is a card of its own; one timeline of every version, as in the sample. */
 .upd-group-title svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .upd-features .upd-group-title svg { color: var(--brand-strong); }
 .upd-fixes .upd-group-title svg { color: var(--ok); }
 .upd-security .upd-group-title svg, .upd-notes .upd-group-title svg, .upd-notes .upd-kind { color: var(--warn); }
-.upd-news { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; background: var(--brand-soft); }
 .upd-news-rel { display: grid; gap: 4px; }
 .upd-news-ver { font-weight: 600; }
 .upd-news .upd-items { gap: 2px; }

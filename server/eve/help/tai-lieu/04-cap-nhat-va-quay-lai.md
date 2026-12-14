@@ -6,7 +6,7 @@ Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi c�
 
 ### Làm sao để cập nhật Eve lên bản mới?
 Từ khoá: cập nhật Eve, Cập nhật ngay, update now, lên bản mới, nâng cấp Eve.
-Chỉ chủ sở hữu thấy và dùng được. Mở Cài đặt hệ thống > Cập nhật. Trong khung "Kiểm tra bản mới", bấm Kiểm tra lại để hỏi ngay (Eve cũng tự kiểm tra mỗi ngày lúc 03:00). Nếu có bản mới, trang hiện "Có gì mới" và các điều cần biết trước khi cập nhật. Bấm Cập nhật ngay: Eve làm luôn, không hỏi xác nhận thêm. Khi đang là bản mới nhất thì nút Cập nhật ngay bị mờ, rê chuột vào sẽ thấy lý do.
+Chỉ chủ sở hữu thấy và dùng được. Mở Cài đặt hệ thống > Cập nhật. Trong khung "Kiểm tra bản mới", bấm Kiểm tra lại để hỏi ngay (Eve cũng tự kiểm tra mỗi ngày lúc 03:00). Nếu có bản mới, trang hiện thêm khung "Có gì mới" (ngay trên "Quay lại bản trước") kèm các điều cần biết trước khi cập nhật; cập nhật xong thì khung này tự ẩn. Bấm Cập nhật ngay: Eve làm luôn, không hỏi xác nhận thêm. Khi đang là bản mới nhất thì nút Cập nhật ngay bị mờ, rê chuột vào sẽ thấy lý do.
 
 ### Khi bấm Cập nhật ngay, Eve làm những gì?
 Từ khoá: quy trình cập nhật, sao lưu trước khi cập nhật, kiểm tra chữ ký, tự quay lại, 3 phút.
