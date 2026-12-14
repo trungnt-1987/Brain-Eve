@@ -568,7 +568,9 @@ def test_api_needs_session_and_secret(
     assert gone.json()["accounts"] == []
 
 
-def test_callback_with_an_unknown_state(client: TestClient, google: Google) -> None:
+def test_callback_with_an_unknown_state(
+    client: TestClient, state: AppState, google: Google
+) -> None:
     back = client.get(
         "/api/google/oauth-callback", params={"state": "x", "code": "y"}, follow_redirects=False
     )

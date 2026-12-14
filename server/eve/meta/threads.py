@@ -541,7 +541,7 @@ class ThreadsAccounts:
                 )
                 await self._rename(account.id, await self._whoami(token))
             except EveError as exc:
-                logger.warning("threads: a token was not renewed: %s", exc.message)
+                logger.warning("threads: a sign-in was not renewed: %s", exc.message)
                 gone = isinstance(exc, MetaError) and exc.token_gone
                 view = await asyncio.to_thread(self._channel, account.id) if gone else None
                 if view is not None:

@@ -87,7 +87,7 @@ class Meta:
             return self.subscribe(form)
         if path.endswith("/subscribed_apps"):
             if request.method == "GET":
-                fields = "messages,messaging_postbacks,message_echoes,feed".split(",")
+                fields = ["messages", "messaging_postbacks", "message_echoes", "feed"]
                 return httpx.Response(
                     200, json={"data": [{"id": APP_ID, "subscribed_fields": fields}]}
                 )

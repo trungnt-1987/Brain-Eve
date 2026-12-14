@@ -358,7 +358,7 @@ class GoogleWorkspace:
                 response = await client.post(TOKEN_URL, data=form)
             payload = response.json()
         except httpx.HTTPError as exc:
-            logger.warning("google token endpoint: no answer (%s)", type(exc).__name__)
+            logger.warning("google sign-in: no answer (%s)", type(exc).__name__)
             raise GoogleError("cannot reach Google") from None
         except ValueError:
             payload = None
