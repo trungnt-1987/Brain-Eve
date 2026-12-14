@@ -3,7 +3,14 @@
 // The Hội thoại tab of the Chatbot page (v0.0.3 Đợt 3, 3B): every conversation of the channel
 // accounts, who is handling it (worked out by the server, never here), the chat, the A.I.'s
 // draft, the Thông tin panel and "Bàn với Cộng sự". The list refreshes every 5 seconds.
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
@@ -51,6 +58,26 @@ const WHO: Who[] = ["you", "ai", "owner", "log"];
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
 const REFRESH_MS = 5000;
+// The width of the conversation list, set by dragging the bar beside it and kept per browser.
+const LIST_W_KEY = "eve.chatbots.listWidth";
+const LIST_W_DEFAULT = 320;
+const LIST_W_MIN = 240;
+const LIST_W_MAX = 720;
+const LIST_W_STEP = 24;
+
+const clampWidth = (w: number, room = Infinity) =>
+  Math.round(
+    Math.max(LIST_W_MIN, Math.min(LIST_W_MAX, w, Math.max(LIST_W_MIN, room))),
+  );
+
+function savedListWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(LIST_W_KEY));
+    return Number.isFinite(n) && n > 0 ? clampWidth(n) : LIST_W_DEFAULT;
+  } catch {
+    return LIST_W_DEFAULT;
+  }
+}
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -908,6 +935,51 @@ export function InboxTab({
   const [tags, setTags] = useState<Tag[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [listW, setListW] = useState(savedListWidth);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  // The chat keeps at least 360px beside the list.
+  const room = () => {
+    const width = pageRef.current?.clientWidth ?? 0;
+    return width > 0 ? width - 360 : Infinity;
+  };
+  const setWidth = (w: number, save: boolean) => {
+    const next = clampWidth(w, room());
+    setListW(next);
+    if (save) {
+      try {
+        window.localStorage.setItem(LIST_W_KEY, String(next));
+      } catch {
+        /* a browser that keeps nothing: the width lasts until the page closes */
+      }
+    }
+  };
+  const startDrag = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const bar = e.currentTarget;
+    bar.setPointerCapture?.(e.pointerId);
+    const left = pageRef.current?.getBoundingClientRect().left ?? 0;
+    const move = (ev: globalThis.PointerEvent) =>
+      setWidth(ev.clientX - left, false);
+    const stop = (ev: globalThis.PointerEvent) => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", stop);
+      bar.removeEventListener("pointercancel", stop);
+      setWidth(ev.clientX - left, true);
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
+  };
+  const keyResize = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") setWidth(listW - LIST_W_STEP, true);
+    else if (e.key === "ArrowRight") setWidth(listW + LIST_W_STEP, true);
+    else if (e.key === "Home") setWidth(LIST_W_MIN, true);
+    else if (e.key === "End") setWidth(LIST_W_MAX, true);
+    else return;
+    e.preventDefault();
+  };
 
   const load = useCallback(
     (background = false) => {
@@ -938,7 +1010,11 @@ export function InboxTab({
 
   const counts = page?.who_counts;
   return (
-    <div className={`ib-page${open ? " ib-open" : ""}`}>
+    <div
+      ref={pageRef}
+      className={`ib-page${open ? " ib-open" : ""}`}
+      style={{ "--ib-list-w": `${listW}px` } as React.CSSProperties}
+    >
       <section className="ib-list" aria-label={t("chatbots.tab.inbox")}>
         <div className="ib-who" role="tablist">
           <button
@@ -1045,6 +1121,20 @@ export function InboxTab({
           ))}
         </ul>
       </section>
+      <div
+        className="ib-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("chatbots.inbox.resize")}
+        aria-valuemin={LIST_W_MIN}
+        aria-valuemax={LIST_W_MAX}
+        aria-valuenow={listW}
+        tabIndex={0}
+        title={t("chatbots.inbox.resize")}
+        onPointerDown={startDrag}
+        onKeyDown={keyResize}
+        onDoubleClick={() => setWidth(LIST_W_DEFAULT, true)}
+      />
       {open ? (
         <ChatPane
           key={open}

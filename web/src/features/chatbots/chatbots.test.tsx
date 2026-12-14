@@ -540,6 +540,26 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("lets the list be widened with the bar beside it, and keeps the width", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("eve.chatbots.listWidth");
+    const { container } = page();
+    const bar = await screen.findByRole("separator");
+    const grid = container.querySelector(".ib-page") as HTMLElement;
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("320px");
+    bar.focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("368px");
+    expect(window.localStorage.getItem("eve.chatbots.listWidth")).toBe("368");
+    await user.keyboard("{End}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("720px");
+    await user.keyboard("{Home}");
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("240px");
+    await user.dblClick(bar);
+    expect(grid.style.getPropertyValue("--ib-list-w")).toBe("320px");
+    window.localStorage.removeItem("eve.chatbots.listWidth");
+  });
+
   it("shows the Thống kê figures next to the period before", async () => {
     page("/chatbots?tab=stats");
     expect(await screen.findByText("Đang cần bạn")).toBeInTheDocument();
