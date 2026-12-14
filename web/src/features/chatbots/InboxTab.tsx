@@ -615,7 +615,10 @@ function ChatPane({
                 }
                 onManage={onManageTags}
               />
-              <p className="cb-muted">
+              <p
+                className="cb-muted"
+                title={`${detail.account_label}${detail.bot_name ? ` · ${detail.bot_name}` : ""} · ${t(`chatbots.inbox.code.${detail.who_code}`)}`}
+              >
                 {detail.account_label}
                 {detail.bot_name ? ` · ${detail.bot_name}` : ""}
                 {" · "}
