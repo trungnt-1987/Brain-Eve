@@ -209,6 +209,8 @@ def test_tags_notes_pins_and_contacts(brain: AppState) -> None:
     first = inbox.messages(row)[0]
     inbox.pin_message(row, first["id"], True)
     assert inbox.detail(row)["pins"][0]["id"] == first["id"]
+    assert inbox.detail(row)["pins"][0]["direction"] == first["direction"]
+    assert "sender_name" in inbox.detail(row)["pins"][0]
     inbox.set_contact(row, phone="+84 912 345 678", email="")
     profile = inbox.detail(row)["profile"]
     assert profile["phone"] == "0912345678"

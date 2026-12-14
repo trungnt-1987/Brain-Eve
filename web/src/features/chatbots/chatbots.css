@@ -1426,3 +1426,44 @@ button.ib-edit:hover {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Pinned messages like Zalo: a white card, the message icon, "Tin nhắn" in bold, sender and text,
+   "⋯" menu at the right. */
+.ib-pinned {
+  display: grid;
+  gap: 6px;
+}
+.ib-pincard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 6px 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.ib-pincard-icon {
+  color: var(--brand);
+}
+.ib-pincard-body {
+  display: grid;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.ib-pincard-body strong {
+  font-size: 0.85rem;
+}
+.ib-pincard-body span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ib-pinned-more {
+  justify-self: start;
+  padding: 2px 0;
+  color: var(--brand-strong);
+}

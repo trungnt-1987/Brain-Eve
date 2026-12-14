@@ -99,7 +99,22 @@ const DETAIL: ConversationDetail = {
   note: "",
   draft: null,
   profile: {},
-  pins: [],
+  pins: [
+    {
+      id: 9,
+      text: "Khách cần báo giá trước thứ Sáu",
+      at: "2026-12-06T10:00:00Z",
+      direction: "in",
+      sender_name: "Chị Lan",
+    },
+    {
+      id: 8,
+      text: "Giá sỉ từ 10 cái",
+      at: "2026-12-05T10:00:00Z",
+      direction: "owner",
+      sender_name: "",
+    },
+  ],
   ai_allowed: true,
   pending: false,
 };
@@ -263,6 +278,7 @@ beforeEach(async () => {
     "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
     "POST /api/chatbot-inbox/7/read": record("read", null),
     "POST /api/chatbot-inbox/7/contact": record("contact", {}),
+    "POST /api/chatbot-inbox/7/pins": record("pins", null),
     "POST /api/chatbot-inbox/7/reply": record("reply", { taken_over: true }),
     "GET /api/chatbot-inbox/channels": () =>
       jsonResponse(200, [
@@ -590,6 +606,45 @@ describe("ChatbotsPage", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("shows pinned messages like Zalo: a card, the newest first, the rest on request, unpin in the menu", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", {
+      name: "Thông tin",
+    });
+    expect(
+      await within(panel).findByText(
+        "Chị Lan: Khách cần báo giá trước thứ Sáu",
+      ),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Tin nhắn")).toBeInTheDocument();
+    expect(within(panel).queryByText(/Giá sỉ từ 10 cái/)).toBeNull();
+    await user.click(
+      within(panel).getByRole("button", { name: "Xem thêm 1 tin ghim" }),
+    );
+    expect(
+      within(panel).getByText("Bạn: Giá sỉ từ 10 cái"),
+    ).toBeInTheDocument();
+    const [firstMenu] = within(panel).getAllByRole("button", {
+      name: "Thêm thao tác",
+    });
+    if (!firstMenu) throw new Error("no pin menu");
+    await user.click(firstMenu);
+    await user.click(
+      within(panel).getByRole("menuitem", { name: "Bỏ ghim tin" }),
+    );
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "pins")?.body).toEqual({
+        message_id: 9,
+        on: false,
+      }),
+    );
     window.localStorage.removeItem("eve.chatbots.info");
   });
 

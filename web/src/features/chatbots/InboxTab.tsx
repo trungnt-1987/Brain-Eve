@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { PanelRight, Pencil } from "lucide-react";
+import { MessageSquareText, PanelRight, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
@@ -167,6 +167,74 @@ function ConversationRow({
   );
 }
 
+// ----------------------------------------------------------------------------------- pinned
+/** Pinned messages the way Zalo shows them: a card with a message icon, "Tin nhắn" in bold, the
+ *  sender and the text, and a "⋯" menu to unpin. The newest pin shows; the others open with
+ *  "Xem thêm". */
+function PinnedList({
+  pins,
+  customer,
+  busy,
+  onUnpin,
+}: {
+  pins: ConversationDetail["pins"];
+  customer: string;
+  busy: boolean;
+  onUnpin: (messageId: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const shown = all ? pins : pins.slice(0, 1);
+  const sender = (p: ConversationDetail["pins"][number]) =>
+    p.direction === "owner"
+      ? t("chatbots.inbox.you")
+      : p.direction === "out"
+        ? t("chatbots.inbox.bot")
+        : p.sender_name || customer;
+  return (
+    <div className="ib-pinned">
+      {shown.map((p) => (
+        <div key={p.id} className="ib-pincard">
+          <MessageSquareText
+            className="ib-pincard-icon"
+            size={20}
+            aria-hidden="true"
+          />
+          <div className="ib-pincard-body">
+            <strong>{t("chatbots.inbox.info.pinTitle")}</strong>
+            <span>
+              {sender(p)}: {p.text}
+            </span>
+          </div>
+          <MoreMenu>
+            <button
+              type="button"
+              role="menuitem"
+              className="ib-pop-item"
+              disabled={busy}
+              onClick={() => onUnpin(p.id)}
+            >
+              {t("chatbots.inbox.menu.unpinMessage")}
+            </button>
+          </MoreMenu>
+        </div>
+      ))}
+      {pins.length > 1 && (
+        <button
+          type="button"
+          className="link ib-pinned-more"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+        >
+          {all
+            ? t("chatbots.inbox.info.pinLess")
+            : t("chatbots.inbox.info.pinMore", { count: pins.length - 1 })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------------------------ info panel
 function InfoPanel({
   detail,
@@ -314,11 +382,14 @@ function InfoPanel({
           {detail.pins.length > 0 && (
             <section>
               <h4>{t("chatbots.inbox.info.pins")}</h4>
-              <ul className="ib-pins">
-                {detail.pins.map((p) => (
-                  <li key={p.id}>{p.text}</li>
-                ))}
-              </ul>
+              <PinnedList
+                pins={detail.pins}
+                customer={detail.title}
+                busy={busy}
+                onUnpin={(messageId) =>
+                  void act(() => pinMessage(detail.id, messageId, false))
+                }
+              />
             </section>
           )}
           {isPrivate && rules.length > 0 && (

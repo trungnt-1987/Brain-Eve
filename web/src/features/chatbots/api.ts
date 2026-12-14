@@ -360,7 +360,13 @@ export interface ConversationDetail extends Conversation {
   note: string;
   draft: Draft | null;
   profile: Profile;
-  pins: { id: number; text: string; at: string }[];
+  pins: {
+    id: number;
+    text: string;
+    at: string;
+    direction: "in" | "out" | "owner";
+    sender_name: string;
+  }[];
   ai_allowed: boolean;
   pending: boolean;
 }

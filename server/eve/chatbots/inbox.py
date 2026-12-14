@@ -335,7 +335,14 @@ class Inbox:
                 .limit(PINS_MAX)
             ).all()
             pinned = [
-                {"id": m.id, "text": self.store._dec(m.text_enc)[:300], "at": m.at} for m in pins
+                {
+                    "id": m.id,
+                    "text": self.store._dec(m.text_enc)[:300],
+                    "at": m.at,
+                    "direction": m.direction,
+                    "sender_name": m.sender_name,
+                }
+                for m in pins
             ]
         bot = bots.get(view.bot_id)
         out.update(
