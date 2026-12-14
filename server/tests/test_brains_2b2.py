@@ -34,6 +34,7 @@ from eve.jobs.models import InboxItem, ScheduledJob
 from eve.learning.models import LearnedMemory
 from eve.mcp.external import ServerConfig, ServerInput
 from eve.mcp.models import McpServer, PluginState, ToolSetting
+from eve.projects.models import Project
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
@@ -284,7 +285,9 @@ def test_full_export_is_sealed_and_imports_switched_off(
     one = state.core.brains.get(src)
     one.secrets.set("telegram.bot_token", "999:SECRET-token-value", actor="test")
     api.post(f"/api/b/{src}/chat/conversations", json={"title": "cuộc trò chuyện"})
+    project = one.projects.create(1, name="Dự án", actor="test")
     with one.db.session() as session:
+        session.get(Project, project.id).tool_mode = "full"  # type: ignore[union-attr]
         session.add(PluginState(id="hello", enabled=True))
         session.add(ToolSetting(name="shell", level="full", enabled=True))
         session.add(
@@ -343,6 +346,8 @@ def test_full_export_is_sealed_and_imports_switched_off(
     assert state.core.brains.info(new_id).paused is True
     assert keys["reminders"]["path"] == f"/b/{new_id}/tasks?tab=eve"
     copy = state.core.brains.get(new_id)
+    with copy.db.session() as session:  # "never ask" is not taken from a file
+        assert session.scalar(sa.select(Project.tool_mode)) is None
     with copy.db.session() as session:
         assert session.get(PluginState, "hello").enabled is False  # type: ignore[union-attr]
         assert session.query(ToolSetting).count() == 0
@@ -351,7 +356,8 @@ def test_full_export_is_sealed_and_imports_switched_off(
             {"id": 1, "paused": 1, "idle_minutes": None, "min_confidence": None,
              "max_per_run": None, "digest_on": None, "updated_at": None, "updated_by": None,
              "mode": None, "kinds": None, "min_turns": None, "yields": None,
-             "guidance": None, "curator_on": None, "curator_at": None, "auto_fix": None}
+             "guidance": None, "curator_on": None, "curator_at": None, "auto_fix": None,
+             "wiki_direct": None}
         ]  # fmt: skip
         assert all(not j.enabled for j in session.query(ScheduledJob))
         items = session.query(InboxItem).all()

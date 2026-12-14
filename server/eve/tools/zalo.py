@@ -24,7 +24,8 @@ Act (``safe``): ``zalo_mark_read`` (later reads start after a cursor), ``zalo_ty
 the Brain's ``zalo-media/`` folder, kept out of git and deleted after 30 days; text of PDF,
 Word, Excel and text files is read in a separate limited process).
 
-Send (``full``, egress, the owner confirms every call, channel turns never reach them):
+Send (``full``, egress, the owner confirms every call unless the
+chat is at full access; channel turns never reach them):
 ``zalo_send`` (text, optional quoted reply and styles), ``zalo_send_file`` (a file of the
 Brain), ``zalo_react``, ``zalo_review_join_requests``. Any chat of the account, like ma_nguon-mau
 (keep/remove 3D, D2); the sidecar paces every send.
@@ -675,7 +676,8 @@ class ZaloTools:
                 "(msg_id of an earlier text message in the chat, shown quoted) and styles "
                 "([{start, len, st}] with st b, i, u, s, c_db342e red, c_f27806 orange, "
                 "c_f7b503 yellow, c_15a85f green, f_13 small, f_18 big, lst_1 bullets, lst_2 "
-                "numbers; positions in UTF-16 units). The owner confirms each message. "
+                "numbers; positions in UTF-16 units). The owner confirms each message, "
+                "except at full access. "
                 "Never use it for spam.",
                 {
                     "account": _ACCOUNT,
@@ -706,7 +708,8 @@ class ZaloTools:
             tool(
                 "zalo_send_file",
                 "Send one file of the Brain (a path as on the Tệp tin page, at most 25 MB) to a "
-                "Zalo chat, with an optional caption. The owner confirms each file.",
+                "Zalo chat, with an optional caption. The owner "
+                "confirms each file, except at full access.",
                 {
                     "account": _ACCOUNT,
                     "thread_id": _THREAD,
@@ -725,7 +728,8 @@ class ZaloTools:
                 "zalo_react",
                 "Put an emoji reaction on a Zalo message (heart, like, haha, wow, cry, angry, "
                 "ok, thanks, or the emoji itself), or remove this account's one with 'none'. "
-                "The contact sees it. The owner confirms each one.",
+                "The contact sees it. The owner confirms each one, "
+                "except at full access.",
                 {
                     "account": _ACCOUNT,
                     "thread_id": _THREAD,
@@ -743,7 +747,8 @@ class ZaloTools:
                 "zalo_review_join_requests",
                 "Approve or reject people waiting to join a Zalo group (user ids from "
                 "zalo_join_requests). One outcome per person: done, not_pending, "
-                "already_member, no_permission. The owner confirms each review.",
+                "already_member, no_permission. The owner confirms each "
+                "review, except at full access.",
                 {
                     "account": _ACCOUNT,
                     "thread_id": _THREAD,

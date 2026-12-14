@@ -18,7 +18,8 @@ import {
   type SettingsChange,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
-import { AutoFixCard, CuratorCard, GuidanceCard } from './L2Panels';
+import { EveOneCard } from './EveOneCard';
+import { AutoFixCard, CuratorCard, DirectWikiCard, GuidanceCard } from './L2Panels';
 import { DiaryCards, FiguresLine, LoopCard, useMetrics } from './LoopPanels';
 
 type Field = 'idle_minutes' | 'min_confidence' | 'max_per_run';
@@ -182,6 +183,8 @@ export function ActivityTab({ status, onSettings }: Props) {
       {settings && <GuidanceCard key={settings.guidance ?? ''} settings={settings} saving={saving} onChange={(c) => void change(c)} />}
       {settings && <CuratorCard settings={settings} saving={saving} onChange={(c) => void change(c)} />}
       {settings && <AutoFixCard settings={settings} saving={saving} onChange={(c) => void change(c)} />}
+      {settings && <DirectWikiCard settings={settings} saving={saving} onChange={(c) => void change(c)} />}
+      <EveOneCard />
       {settings && (
         <section className="lrn-card" aria-labelledby="lrn-set-title">
           <div className="lrn-card-head">

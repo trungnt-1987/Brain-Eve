@@ -1,6 +1,6 @@
 # 14. Chatbot trả lời khách (Telegram, Zalo cá nhân và Messenger)
 
-Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.0. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
+Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.2. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
 
 QUAN TRỌNG: Chatbot (bot trả lời khách) hỗ trợ ba kênh: Telegram, Zalo cá nhân và Messenger (từ v0.1.0). Zalo OA, Zalo Bot và WhatsApp trong Eve chỉ là kênh để chủ sở hữu trò chuyện với Eve (tệp 15), chưa là kênh chatbot cho khách. Kênh Messenger cho khách mới có từ v0.1.0 và chưa được thử với một Page thật: khi người dùng hỏi, nói rõ điều này.
 
@@ -12,7 +12,7 @@ Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, h�
 
 ### Cần chuẩn bị gì trước khi tạo chatbot?
 Từ khoá: chuẩn bị chatbot, tạo Cộng sự cho bot, @BotFather, token Telegram, Group Privacy, đăng nhập Zalo cho chatbot.
-Năm bước: (1) Tạo hoặc chọn một Cộng sự (vai trò, cách nói chuyện) và thêm tài liệu khách cần biết (bảng giá, chính sách). (2) Telegram: tạo một bot mới ở @BotFather (khác bot dùng để nói chuyện với Eve); muốn bot đọc tin trong nhóm thì Bot Settings > Group Privacy > Turn off. (3) Thẻ Kênh > Thêm bot Telegram: dán token, bấm Thêm (Eve kiểm tra và cất vào kho bí mật). (4) Zalo: đăng nhập tài khoản Zalo ở Kênh nhắn tin > Zalo cá nhân trước, rồi thẻ Kênh > Thêm tài khoản Zalo cá nhân. (5) Messenger: xem mục "Tôi muốn dùng chatbot trên Messenger..." ở cuối tệp này. Một tài khoản chỉ phục vụ một bot.
+Năm bước: (1) Tạo hoặc chọn một Cộng sự (vai trò, cách nói chuyện) và thêm tài liệu khách cần biết (bảng giá, chính sách). (2) Telegram: tạo một bot mới ở @BotFather (khác bot dùng để nói chuyện với Eve); muốn bot đọc tin trong nhóm thì Bot Settings > Group Privacy > Turn off. (3) Thẻ Kênh > Thêm bot Telegram: dán token, bấm Thêm (Eve kiểm tra và cất vào kho bí mật). (4) Zalo: đăng nhập tài khoản Zalo ở Kênh nhắn tin > Zalo cá nhân trước, rồi thẻ Kênh > Thêm tài khoản Zalo cá nhân. (5) Messenger: xem mục "Tôi muốn dùng chatbot trên Messenger..." ở cuối tệp này. Một tài khoản chỉ phục vụ một bot. Một bot Telegram chỉ dùng cho một việc: bot đã là kênh Telegram của chủ ở bất kỳ Bộ não nào thì không thêm làm bot khách được, và ngược lại (từ v0.1.1 Eve kiểm tra cả hai chiều và báo bot đang dùng ở đâu).
 
 ### Tạo bot và các tuỳ chọn quan trọng?
 Từ khoá: Tạo bot, Tên bot, Ai được bot trả lời, Giờ trực, Bật bot, Chờ khách gõ xong, hồ sơ khách, Nhường khi chủ tự nhắn.

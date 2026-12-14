@@ -216,7 +216,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
 
   const visible = jobs.filter((j) => !hidden.has(j.id) && matchesProject(j.project_id, filter));
   const reminders = visible.filter((j) => j.action === 'remind');
-  const recurring = visible.filter((j) => j.action === 'prompt');
+  const recurring = visible.filter((j) => j.action !== 'remind');
 
   const openCard = onOpenCard;
 

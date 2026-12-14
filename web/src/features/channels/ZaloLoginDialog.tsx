@@ -3,7 +3,8 @@
 // QR login of one Zalo personal account in a dialog over the dimmed page (M12a, like
 // ma_nguon-mau's "Zalo Agent MCP"): the warning and an optional nickname first, then the QR
 // code, polled every 1.5 s until the phone confirms. Closing the dialog cancels a login that
-// was not finished, and an account that never logged in is not kept.
+// was not finished, and an account that never logged in is not kept. Right after the channel is
+// switched on (`autoStart`) the first step is skipped and the QR code is asked for at once.
 import { CheckCircle2, LoaderCircle, QrCode, TriangleAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -32,8 +33,13 @@ function isQrImage(qr: string | null): qr is string {
 }
 
 /** The words for a sidecar error code or a login that ended (qr_expired, duplicate...). */
-export function zaloReason(reason: string | null | undefined, t: TFunction): string {
+export function zaloReason(
+  reason: string | null | undefined,
+  t: TFunction,
+  values: Record<string, unknown> = {},
+): string {
   return t(`channels.zalo.reasons.${reason ?? 'other'}`, {
+    ...values,
     defaultValue: t('channels.zalo.reasons.other'),
   });
 }
@@ -41,7 +47,7 @@ export function zaloReason(reason: string | null | undefined, t: TFunction): str
 export function zaloError(err: unknown, t: TFunction): string {
   if (err instanceof ApiError) {
     const reason = typeof err.details.reason === 'string' ? err.details.reason : null;
-    if (reason) return zaloReason(reason, t);
+    if (reason) return zaloReason(reason, t, err.details);
     return err.message;
   }
   return zaloReason(null, t);
@@ -59,9 +65,11 @@ function stepOf(account: ZaloAccount): Step {
 /** `account`: log in again an account already in the list; none: add a new one. */
 export function ZaloLoginDialog({
   account,
+  autoStart = false,
   onClose,
 }: {
   account?: ZaloAccount;
+  autoStart?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -72,12 +80,19 @@ export function ZaloLoginDialog({
   const [step, setStep] = useState<Step>('intro');
   const [current, setCurrent] = useState<ZaloAccount | null>(account ?? null);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(autoStart);
+  const started = useRef(false);
   const closing = useRef(false);
+  // Closed while the request is on its way: close once it answers (and cancel what it made).
+  const closeAfter = useRef(false);
 
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    if (busy) {
+      closeAfter.current = true;
+      return;
+    }
     const target = current;
     // A login that has not finished is cancelled; the list reloads after either way.
     if (target && step !== 'done') {
@@ -87,7 +102,7 @@ export function ZaloLoginDialog({
     } else {
       onClose();
     }
-  }, [current, step, onClose]);
+  }, [current, step, busy, onClose]);
 
   useDialogKeys(box, first, close);
 
@@ -103,15 +118,32 @@ export function ZaloLoginDialog({
     setMessage(null);
     try {
       const next = current ? await loginZaloAccount(current.id) : await addZaloAccount(nickname);
+      if (closeAfter.current) {
+        void cancelZaloAccount(next.id)
+          .catch(() => undefined)
+          .finally(onClose);
+        return;
+      }
       setCurrent(next);
       setStep('booting');
     } catch (err) {
+      if (closeAfter.current) {
+        onClose();
+        return;
+      }
       setStep('error');
       setMessage(zaloError(err, t));
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    box.current?.focus();
+    void start();
+  });
 
   // Poll while the login runs.
   const polling = step === 'booting' || step === 'qr' || step === 'scanned';
@@ -178,7 +210,7 @@ export function ZaloLoginDialog({
           </button>
         </div>
         <div className="za-dialog-body">
-          {step === 'intro' && (
+          {step === 'intro' && !autoStart && (
             <>
               <div className="za-box za-box-warn" role="note">
                 <TriangleAlert aria-hidden="true" />
@@ -210,7 +242,7 @@ export function ZaloLoginDialog({
               )}
             </>
           )}
-          {step === 'booting' && (
+          {(step === 'booting' || (step === 'intro' && autoStart)) && (
             <p className="za-wait" role="status">
               <LoaderCircle className="za-spin" aria-hidden="true" />
               {t('channels.zalo.dialog.booting')}
@@ -244,7 +276,7 @@ export function ZaloLoginDialog({
           <button type="button" className="btn-soft" onClick={close} disabled={busy}>
             {t('channels.zalo.dialog.close')}
           </button>
-          {step === 'intro' && (
+          {step === 'intro' && !autoStart && (
             <button
               ref={account ? first : undefined}
               type="button"
@@ -255,7 +287,7 @@ export function ZaloLoginDialog({
               {t('channels.zalo.dialog.start')}
             </button>
           )}
-          {step === 'error' && current && (
+          {step === 'error' && (current || autoStart) && (
             <button
               type="button"
               className="btn-primary"

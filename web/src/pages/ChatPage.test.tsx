@@ -839,6 +839,24 @@ describe('ChatPage', () => {
     await waitFor(() => expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument());
   });
 
+  it('does not carry full access over to another chat', async () => {
+    await connected();
+    const user = userEvent.setup();
+    const level = await screen.findByLabelText('Quyền công cụ');
+    await user.selectOptions(level, 'full');
+    expect(level).toHaveValue('full');
+    await user.keyboard('{Alt>}n{/Alt}');
+    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('safe'));
+  });
+
+  it('shows the tool level of the project a new chat joins', async () => {
+    const careful = { ...PROJECT, tool_mode: 'readonly' };
+    localStorage.setItem('eve.chat.scope', careful.id);
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [careful]));
+    await connected();
+    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('readonly'));
+  });
+
   it('builds the socket URL from the page scheme', () => {
     expect(socketUrl({ protocol: 'https:', host: 'eve.example.com' } as Location)).toBe(
       'wss://eve.example.com/ws/chat',

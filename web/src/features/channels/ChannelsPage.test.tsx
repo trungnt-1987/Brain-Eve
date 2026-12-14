@@ -89,6 +89,17 @@ const VERIFY: SecretInfo = {
   updated_at: null,
 };
 
+const ADDED = {
+  id: 'ffffffffffff',
+  nickname: '',
+  zalo_name: '',
+  chat: true,
+  state: 'logged_out',
+  login_running: true,
+  qr: null,
+  reason: null,
+};
+
 let api: ReturnType<typeof routedFetch>;
 
 beforeEach(async () => {
@@ -330,17 +341,40 @@ describe('ChannelsPage', () => {
     await waitFor(() => expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(1));
   });
 
-  it('turns Zalo personal on only after "I understand the risk", with no TOTP', async () => {
+  it('turns Zalo personal on at once and goes to the QR code, with no risk panel', async () => {
+    api.queue('POST /api/channels/zalo_personal/accounts', jsonResponse(201, ADDED));
     const { user, panel } = await openTab('Zalo cá nhân');
     await user.click(within(panel).getByRole('switch'));
-    expect(calls('PUT /api/channels/zalo_personal/enabled')).toHaveLength(0);
-    const ask = within(panel).getByRole('group', { name: 'Bật Zalo cá nhân' });
-    const on = within(ask).getByRole('button', { name: 'Bật kênh' });
-    expect(on).toBeDisabled();
-    await user.click(within(ask).getByRole('checkbox', { name: /Tôi hiểu rủi ro/ }));
-    await user.click(on);
     await waitFor(() => expect(calls('PUT /api/channels/zalo_personal/enabled')).toHaveLength(1));
     expect(body('PUT /api/channels/zalo_personal/enabled')).toEqual({ enabled: true, accept_risk: true });
+    expect(screen.queryByRole('group', { name: 'Bật Zalo cá nhân' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Tôi hiểu rủi ro/ })).toBeNull();
+    const dialog = await screen.findByRole('dialog', { name: 'Kết nối Zalo cá nhân' });
+    await waitFor(() => expect(calls('POST /api/channels/zalo_personal/accounts')).toHaveLength(1));
+    expect(within(dialog).getByText('Đang tạo mã QR…')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Tôi hiểu rủi ro/ })).toBeNull();
     expect(screen.queryByRole('form', TOTP_FORM)).toBeNull();
+  });
+
+  it('opens no QR code when an account is logged in already', async () => {
+    const list = 'GET /api/channels/zalo_personal/accounts';
+    const logged = jsonResponse(200, [{ ...ADDED, state: 'logged_in', login_running: false }]);
+    api.queue(list, logged.clone());
+    api.queue(list, logged.clone());
+    const { user, panel } = await openTab('Zalo cá nhân');
+    await user.click(within(panel).getByRole('switch'));
+    await waitFor(() => expect(calls(list).length).toBeGreaterThanOrEqual(2));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lets the owner pick which Cộng sự answers the channel, Eve by default', async () => {
+    api.queue('GET /api/agents', jsonResponse(200, { agents: [{ slug: 'eve', name: 'Eve Hỗ trợ' }], tags: [], core: null }));
+    api.queue('PUT /api/channels/telegram/agent', jsonResponse(200, { ...BASE, agent_slug: 'eve' }));
+    const { user, panel } = await openTab('Telegram');
+    const who = await within(panel).findByRole('combobox', { name: 'Cộng sự trả lời kênh này' });
+    expect(who).toHaveValue('');
+    await user.selectOptions(who, 'eve');
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/agent')).toHaveLength(1));
+    expect(body('PUT /api/channels/telegram/agent')).toEqual({ agent: 'eve' });
   });
 });

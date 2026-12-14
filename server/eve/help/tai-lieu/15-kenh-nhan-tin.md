@@ -1,6 +1,6 @@
 # 15. Kênh nhắn tin: Telegram, Zalo, Messenger, WhatsApp
 
-Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.0. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
+Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.2. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
 
 ## Nguyên tắc chung
 
@@ -16,11 +16,11 @@ Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve 
 
 ### Cách kết nối Telegram?
 Từ khoá: Telegram, @BotFather, newbot, token bot, Lưu và bật kênh, /pair, /new, /help.
-Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14).
+Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14). Từ v0.1.1, Eve từ chối lưu token của một bot đang được Chatbot dùng (ở bất kỳ Bộ não nào) và báo bot đó đang dùng ở đâu.
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
-Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, Tôi hiểu rủi ro, sidecar, API không chính thức, khoá tài khoản.
-Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, đánh dấu "Tôi hiểu rủi ro", Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR", quét bằng Zalo trên điện thoại. Có thể thêm nhiều tài khoản; một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
+Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, rủi ro, sidecar, API không chính thức, khoá tài khoản.
+Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR (nếu chưa có tài khoản nào đang đăng nhập), quét bằng Zalo trên điện thoại. Đóng mã QR khi chưa quét, hoặc xoá tài khoản cuối cùng, thì kênh tự tắt. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
 
 ### Cách kết nối Zalo OA (Official Account)?
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.
@@ -33,6 +33,10 @@ Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và F
 ### Cách kết nối WhatsApp và Zalo Bot?
 Từ khoá: WhatsApp Business Cloud, Phone number ID, verify token, Zalo Bot Platform, Bot Token, 24 giờ, chưa thử.
 WhatsApp dùng API chính thức WhatsApp Business Cloud của Meta: cần Meta App có sản phẩm WhatsApp và một số WhatsApp Business (số thử nghiệm Meta cấp cũng được); cấu hình verify token, Phone number ID, access token vĩnh viễn, App Secret, bật kênh, kiểm tra token và đăng ký webhook; chỉ đọc tin chữ trong chat riêng và chỉ được trả lời tự do trong 24 giờ sau tin cuối của chủ. Zalo Bot: tạo bot ở Zalo Bot Platform lấy Bot Token, dán vào thẻ Zalo Bot, Lưu và bật kênh, lấy mã ghép. Cả hai chưa được thử nghiệm với tài khoản thật nên có thể cần điều chỉnh; không nên hứa là hoạt động hoàn hảo. Chi tiết từng bước nằm trong tài liệu kênh của kho GitHub.
+
+### Cho một Cộng sự trả lời kênh thay Eve thì làm sao?
+Từ khoá: Cộng sự trả lời kênh này, trợ lý trả lời Telegram, trợ lý trả lời Zalo, đổi người trả lời kênh.
+Mở thẻ kênh, ô "Cộng sự trả lời kênh này" chọn một Cộng sự của bộ não đang dùng (mặc định là Eve). Tin của chủ qua kênh đó chạy với vai, tài liệu, bài học và Model của Cộng sự, có hiệu lực từ tin kế tiếp và mở cuộc trò chuyện mới. Lịch sử nằm ở trang Cộng sự, tiêu đề ghi tên kênh. Công cụ vẫn theo mức quyền của kênh, không rộng hơn. Cộng sự bị xoá thì Eve trả lời lại và báo một lần. Đây là kênh của chủ; bot trả lời khách nằm ở trang Chatbot. Nếu Model của Cộng sự không hỗ trợ công cụ, Eve tự tìm các đoạn wiki khớp với câu hỏi và đưa sẵn cho Cộng sự đọc. Lời dặn kiểu "từ giờ hãy..." gửi qua kênh không được Cộng sự ghi nhớ (tin qua kênh được coi là nội dung từ ngoài); muốn dặn lâu dài thì dặn ở trang Cộng sự.
 
 ## Vận hành và sự cố
 

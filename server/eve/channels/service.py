@@ -22,13 +22,14 @@ Message text is never logged; only channel ids, counts and outcomes are.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import logging
 import re
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -135,6 +136,7 @@ PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
 TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Bạn thử hỏi ngắn hơn nhé."
 NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
+AGENT_GONE_TEXT = "Cộng sự trả lời kênh này không còn nữa, từ giờ Eve trả lời."
 
 
 def _hash_code(code: str) -> str:
@@ -183,6 +185,8 @@ class ChannelView:
     last_received_at: datetime | None
     #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
     poll_failures: int = 0
+    #: The Cộng sự that answers the owner here (v0.1.2); None: Eve herself.
+    agent_slug: str | None = None
 
 
 @dataclass
@@ -244,10 +248,15 @@ class ChannelService:
         self._tasks: set[asyncio.Task[None]] = set()
         #: Live polling state per channel, so the Overview can show a channel that keeps failing.
         self._poll_states: dict[str, PollState] = {}
+        #: When the Zalo link was last written (monotonic clock).
+        self._zalo_linked_at = float("-inf")
         #: ``/b/<Brain id>`` in the webhook URLs shown (set by :class:`eve.state.AppState`).
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
         self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
+        #: (channel id, bot token) -> which customer Chatbot account already uses that bot, in
+        #: any Brain, or None. Set by :class:`eve.state.AppState` (v0.1.1).
+        self.bot_in_use: Callable[[str, str], str | None] | None = None
         #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.1.0).
         self.oauth = ChannelOAuth(self, transport)
 
@@ -333,6 +342,7 @@ class ChannelService:
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
             poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
+            agent_slug=row.agent_slug,
         )
 
     def all(self) -> list[ChannelView]:
@@ -350,8 +360,9 @@ class ChannelService:
     ) -> ChannelView:
         """Switch a channel on or off. On needs every required secret.
 
-        Zalo personal also needs ``accept_risk`` (the owner ticked "I understand the risk"),
-        unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK`` already says so.
+        Zalo personal also needs ``accept_risk``, unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK``
+        already says so. The web sends it itself when the owner switches the channel on: there
+        is no separate "I understand the risk" box (v0.1.1, owner 12/12/2026).
         """
         adapter = self.adapter(channel_id)
         risk = adapter.needs_risk_ack and enabled
@@ -369,6 +380,7 @@ class ChannelService:
                     f"{adapter.label}: confirm that you understand the account-lock risk"
                 )
             self._check_peers(adapter, self._identity(adapter))
+            self._check_bots(adapter, self._identity(adapter))
         with self._db.session() as session:
             row = self._row(session, channel_id)
             row.enabled = enabled
@@ -378,7 +390,7 @@ class ChannelService:
             "success",
             actor=actor,
             target=channel_id,
-            details={"accept_risk": "tick" if accept_risk else "config"} if risk else None,
+            details={"accept_risk": "request" if accept_risk else "config"} if risk else None,
         )
         return view
 
@@ -398,21 +410,41 @@ class ChannelService:
                 continue
             if adapter.one_brain_only:
                 raise ChannelError(
-                    f"{adapter.label} is already on in Brain {label}; switch it off there first"
+                    f'{adapter.label} đang bật ở Bộ não "{label}"; hãy tắt ở đó trước'
                 )
             theirs = self._identity(other.adapter(adapter.id))
             if identity and theirs and hmac.compare_digest(identity, theirs):
                 raise ChannelError(
-                    f"Brain {label} already uses this {adapter.label} bot; "
-                    "one bot or app serves one Brain"
+                    f'Bộ não "{label}" đang dùng bot {adapter.label} này; '
+                    "mỗi bot hoặc ứng dụng chỉ phục vụ một Bộ não"
                 )
 
+    def _check_bots(self, adapter: ChannelAdapter, identity: str | None) -> None:
+        """Refuse the owner's channel on a bot that a customer Chatbot already answers on.
+
+        Both would read the same Telegram updates. The message never shows the token.
+        """
+        if self.bot_in_use is None or not identity or not identity.split(":", 1)[0]:
+            return
+        where = self.bot_in_use(adapter.id, identity)
+        if where:
+            raise ChannelError(
+                f"Bot {adapter.label} này đang dùng cho Chatbot ({where}). Một bot chỉ phục vụ "
+                "một việc: tạo bot khác cho kênh này, hoặc gỡ tài khoản đó khỏi Chatbot trước."
+            )
+
     def check_secret(self, name: str, value: str) -> None:
-        """Before a channel's bot token (or app id) changes while the channel is on."""
+        """Before a channel's bot token (or app id) changes.
+
+        Another Brain on the same bot is checked while the channel is on; a customer Chatbot
+        on the same bot is checked always (v0.1.1).
+        """
         for adapter in self.adapters.values():
             key = adapter.identity_key
-            if key and name == adapter.secret_name(key) and self.get(adapter.id).enabled:
-                self._check_peers(adapter, value)
+            if key and name == adapter.secret_name(key):
+                if self.get(adapter.id).enabled:
+                    self._check_peers(adapter, value)
+                self._check_bots(adapter, value)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
         """New one-time pairing code (replaces any earlier one)."""
@@ -553,7 +585,9 @@ class ChannelService:
         return adapter
 
     async def zalo_accounts(self) -> list[dict[str, object]]:
-        return list(await self.zalo().accounts())
+        adapter = self.zalo()
+        await asyncio.to_thread(self._require_zalo_free)
+        return list(await self._zalo_when_up(adapter.accounts, fresh=self._zalo_just_linked()))
 
     async def zalo_account(self, account_id: str) -> dict[str, object]:
         return dict(await self.zalo().account_status(account_id))
@@ -570,18 +604,30 @@ class ChannelService:
         if not accept_risk:
             raise ChannelError('Zalo cá nhân: tick "I understand the risk" first')
         adapter = self.zalo()
-        fresh = await asyncio.to_thread(self.zalo_link)
+        await asyncio.to_thread(self._require_zalo_free)
+        fresh = await asyncio.to_thread(self.zalo_link) or self._zalo_just_linked()
         view = await self._zalo_when_up(adapter.account_add, nickname, fresh=fresh)
         await self._zalo_audit("add", str(view["id"]), actor)
         return view
 
     # -- Zalo personal without setup (v0.1.0) ---------------------------------------------------
 
-    def _zalo_elsewhere(self) -> bool:
-        """Whether another open Brain has Zalo personal on (the link belongs to that Brain)."""
+    def _zalo_elsewhere(self) -> str | None:
+        """The label of another open Brain that has Zalo personal on (the link is that Brain's)."""
         if self.peers is None:
-            return False
-        return any(other.get("zalo_personal").enabled for _, other in self.peers())
+            return None
+        return next(
+            (label for label, other in self.peers() if other.get("zalo_personal").enabled), None
+        )
+
+    def _require_zalo_free(self) -> None:
+        """Refuse account work while another Brain has Zalo personal on: the sidecar is linked to
+        that Brain, so this one has no secret yet or a stale one. Says which Brain to go to."""
+        if self.get("zalo_personal").enabled:
+            return
+        label = self._zalo_elsewhere()
+        if label is not None:
+            raise ZaloAccountError("other_brain", 409, brain=label)
 
     def zalo_link(self, *, force: bool = False) -> bool:
         """Link the Zalo sidecar to this Brain without any setup step (owner 10/12/2026, as in
@@ -618,19 +664,24 @@ class ChannelService:
             logger.warning("zalo link not written: %s", type(exc).__name__)
             return False
         if changed:
+            self._zalo_linked_at = time.monotonic()
             self._audit.record("channel.zalo_link", "success", target="zalo_personal")
         return changed
 
-    async def _zalo_when_up(
-        self, call: Callable[[str], Any], *args: Any, fresh: bool
-    ) -> dict[str, object]:
+    def _zalo_just_linked(self) -> bool:
+        """Whether the link was written a moment ago: the screen opens the QR code right after
+        switching the channel on, before the sidecar has read the link."""
+        return time.monotonic() - self._zalo_linked_at < ZALO_LINK_WAIT_S
+
+    async def _zalo_when_up[T](
+        self, call: Callable[..., Awaitable[T]], *args: Any, fresh: bool
+    ) -> T:
         """Run an account command; right after a new link the sidecar needs a few seconds to
         read it (or restart), so a refusal for that reason is tried again for up to 20 s."""
         deadline = time.monotonic() + (ZALO_LINK_WAIT_S if fresh else 0)
         while True:
             try:
-                result: dict[str, object] = await call(*args)
-                return result
+                return await call(*args)
             except ChannelSendError:
                 if time.monotonic() >= deadline:
                     raise
@@ -642,13 +693,20 @@ class ChannelService:
             await asyncio.sleep(1.0)
 
     async def zalo_login(self, account_id: str, *, actor: str | None) -> dict[str, object]:
-        view = await self.zalo().account_login(account_id)
+        adapter = self.zalo()
+        await asyncio.to_thread(self._require_zalo_free)
+        view = await self._zalo_when_up(
+            adapter.account_login, account_id, fresh=self._zalo_just_linked()
+        )
         await self._zalo_audit("login", account_id, actor)
         return view
 
     async def zalo_cancel(self, account_id: str, *, actor: str | None) -> dict[str, object] | None:
-        view = await self.zalo().account_cancel(account_id)
+        adapter = self.zalo()
+        view = await adapter.account_cancel(account_id)
         await self._zalo_audit("cancel", account_id, actor)
+        if view is None:  # a QR closed before any scan: the account is gone (v0.1.1 review)
+            await self._zalo_off_when_empty(adapter, actor)
         return view
 
     async def zalo_rename(
@@ -664,8 +722,23 @@ class ChannelService:
         return view
 
     async def zalo_remove(self, account_id: str, *, actor: str | None) -> None:
-        await self.zalo().account_remove(account_id)
+        adapter = self.zalo()
+        await adapter.account_remove(account_id)
         await self._zalo_audit("remove", account_id, actor)
+        await self._zalo_off_when_empty(adapter, actor)
+
+    async def _zalo_off_when_empty(self, adapter: ZaloPersonalAdapter, actor: str | None) -> None:
+        """Switch the channel off once its last account is removed: it has nothing to talk
+        through, and while it stays on no other Brain can use Zalo (owner 12/12/2026)."""
+        if not (await asyncio.to_thread(self.get, "zalo_personal")).enabled:
+            return
+        try:
+            left = await adapter.accounts()
+        except EveError as exc:  # the removal is done; the switch stays as it is
+            logger.warning("zalo accounts not listed: %s", type(exc).__name__)
+            return
+        if not left:
+            await asyncio.to_thread(self.set_enabled, "zalo_personal", False, actor=actor)
 
     def owner_ref(self, channel_id: str) -> str | None:
         """The paired owner's sender id on a channel (None: not paired or channel off). Chatbots
@@ -1021,21 +1094,78 @@ class ChannelService:
         answer = await self.ask(channel_id, message.text, conversation_id)
         await self.deliver(adapter, message.chat_id, answer)
 
+    # -- the Cộng sự that answers (v0.1.2) --------------------------------------------------------
+
+    def set_agent(self, channel_id: str, slug: str | None, *, actor: str | None) -> ChannelView:
+        """Which Cộng sự answers the owner on this channel; None: Eve herself. The next
+        message starts a new chat, so the choice takes effect at once."""
+        if slug:
+            self._check_agent(slug)
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            if row.agent_slug != (slug or None):
+                row.agent_slug = slug or None
+                row.conversation_id = None
+            view = self._view(row)
+        self._audit.record(
+            "channel.agent",
+            "success",
+            actor=actor,
+            target=channel_id,
+            details={"agent": slug or ""},
+        )
+        return view
+
+    def _check_agent(self, slug: str) -> None:
+        """:class:`NotFoundError` when this Brain has no such Cộng sự."""
+        if self._chat.persona is None:
+            raise NotFoundError("assistant not found", slug=slug)
+        self._chat.persona.check(f"agent:{slug}")
+
+    def _persona_for(self, channel_id: str) -> tuple[str | None, str | None]:
+        """``(persona, notice)`` for the next message. A Cộng sự that was deleted hands the
+        channel back to Eve, and the owner is told once."""
+        with self._db.session() as session:
+            slug = self._row(session, channel_id).agent_slug
+        if not slug:
+            return None, None
+        try:
+            self._check_agent(slug)
+        except NotFoundError:
+            self.set_agent(channel_id, None, actor="system")
+            return None, AGENT_GONE_TEXT
+        return f"agent:{slug}", None
+
     async def ask(self, channel_id: str, text: str, conversation_id: str | None) -> str:
         """Run one chat turn for the owner and return the final text."""
         user_id = await asyncio.to_thread(self._owner_user_id)
         if user_id is None:
             return NO_OWNER_TEXT
+        notice = None
         try:
-            return await self._ask(channel_id, user_id, text, conversation_id)
+            persona, notice = await asyncio.to_thread(self._persona_for, channel_id)
+            if notice:
+                conversation_id = None
+            if conversation_id and persona != await asyncio.to_thread(
+                self._chat.persona_of, user_id, conversation_id
+            ):
+                conversation_id = None  # the choice changed while that chat was running
+            answer = await self._ask(channel_id, user_id, text, conversation_id, persona)
         except NotFoundError:
             # The owner deleted the conversation in the web UI: start a new one.
-            return await self._ask(channel_id, user_id, text, None)
+            persona, notice = await asyncio.to_thread(self._persona_for, channel_id)
+            answer = await self._ask(channel_id, user_id, text, None, persona)
         except EveError as exc:
-            return f"Eve không xử lý được tin nhắn: {exc.message}"
+            answer = f"Eve không xử lý được tin nhắn: {exc.message}"
+        return f"{notice}\n\n{answer}" if notice else answer
 
     async def _ask(
-        self, channel_id: str, user_id: int, text: str, conversation_id: str | None
+        self,
+        channel_id: str,
+        user_id: int,
+        text: str,
+        conversation_id: str | None,
+        persona: str | None = None,
     ) -> str:
         cancel = CancelToken()
         loop = asyncio.get_running_loop()
@@ -1049,12 +1179,22 @@ class ChannelService:
                 cancel=cancel,
                 actor=f"channel:{channel_id}",
                 tool_mode=self._tool_mode(),
+                persona=persona,
             ):
                 kind = event.get("type")
                 if kind == "start" and event.get("conversation_id") != conversation_id:
-                    await asyncio.to_thread(
-                        self._set_conversation, channel_id, str(event["conversation_id"])
-                    )
+                    started = str(event["conversation_id"])
+                    await asyncio.to_thread(self._set_conversation, channel_id, started)
+                    if persona:
+                        # The Cộng sự's history says which channel the chat came from.
+                        label = self.adapter(channel_id).label
+                        with contextlib.suppress(EveError):
+                            await asyncio.to_thread(
+                                self._chat.update,
+                                user_id,
+                                started,
+                                title=f"{label} · {event.get('title', '')}",
+                            )
                 elif kind == "delta":
                     parts.append(str(event.get("text", "")))
                 elif kind == "error":

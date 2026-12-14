@@ -136,6 +136,14 @@ describe('PartnersPage', () => {
     });
   });
 
+  it('opens the form on a phone, where the right column is closed', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }) as MediaQueryList);
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Tạo trợ lý/ }));
+    expect(document.querySelector('.cx')).toHaveAttribute('data-panel', 'side');
+  });
+
   it('creates an assistant from the form', async () => {
     fetchApi.queue('POST /api/agents', jsonResponse(201, { slug: 'kiem-chung', commit: 'abc' }));
     page();

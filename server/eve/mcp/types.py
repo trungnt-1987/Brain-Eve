@@ -154,6 +154,8 @@ class ConfirmDecision:
 
     approved: bool
     minutes: int = 0
+    #: True when nobody was asked: the chat runs at "Toàn quyền" (v0.1.2).
+    unasked: bool = False
 
 
 Confirmer = Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]

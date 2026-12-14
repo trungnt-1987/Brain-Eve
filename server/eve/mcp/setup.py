@@ -19,7 +19,7 @@ from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
 from eve.tools.files import FileTools
-from eve.tools.web import WebFetcher, WebSearch, web_tools
+from eve.tools.web import SeenSources, WebFetcher, WebSearch, web_tools
 
 BRAVE_KEY = "tool.web_search.brave_api_key"
 
@@ -33,6 +33,8 @@ class Tooling:
     servers: ExternalServers
     fetcher: WebFetcher
     search: WebSearch
+    #: Pages each chat read with web_fetch (cited by eve_wiki_learn, v0.1.2).
+    seen: SeenSources
 
 
 def build_tooling(
@@ -77,7 +79,8 @@ def build_tooling(
     search = WebSearch(
         settings.web_search_provider, key=brave_key, searxng_url=settings.web_searxng_url
     )
-    for tool in web_tools(fetcher, search):
+    seen = SeenSources()
+    for tool in web_tools(fetcher, search, seen):
         hub.register(tool)
     for tool in FileTools(settings.tools_file_roots, guard).tools():
         hub.register(tool)
@@ -100,4 +103,6 @@ def build_tooling(
         oauth_redirect_url=settings.resolved_mcp_oauth_redirect_url,
     )
     hub.add_provider(servers)
-    return Tooling(hub=hub, plugins=plugins, servers=servers, fetcher=fetcher, search=search)
+    return Tooling(
+        hub=hub, plugins=plugins, servers=servers, fetcher=fetcher, search=search, seen=seen
+    )

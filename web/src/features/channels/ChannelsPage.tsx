@@ -7,8 +7,8 @@
 //
 // Tokens are write-only through /api/secrets: an input is always blank, "saved" shows with the
 // last four characters of long values, and saving or removing needs the password or PIN (D1; TOTP until M12). All
-// fields of a tab are saved together with one code. Zalo personal is switched on only after
-// "I understand the risk", without a TOTP code (D3).
+// fields of a tab are saved together with one code. Zalo personal is switched on with the switch
+// alone (v0.1.1: no "I understand the risk" tick; the warning stays on the card), without a code.
 import { Check, Copy, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api";
 import { TotpPrompt } from "../../components/TotpPrompt";
+import { type AgentSummary, listAgents } from "../partners/api";
 import {
   deleteSecret,
   listSecrets,
@@ -38,6 +39,7 @@ import {
   registerWebhook,
   rotatePath,
   sendTest,
+  setChannelAgent,
   setChannelEnabled,
   startPairing,
   unpairChannel,
@@ -62,8 +64,10 @@ function errorText(err: unknown, t: TFunction): string {
   if (err.code === "wrong_secret") return t("totp.wrongSecret");
   if (err.code === "account_locked") return t("totp.locked");
   if (err.code === "rate_limited") return t("channels.err.rate");
-  if (err.code === "risk_not_accepted") return t("channels.err.risk");
   if (err.code === "invalid_secret") return t("channels.err.empty");
+  // Zalo personal is one per server: switching it on while another Brain has it.
+  const brain = /đang bật ở Bộ não "(.+)"; hãy tắt ở đó trước/.exec(err.message);
+  if (brain) return t("channels.zalo.reasons.other_brain", { brain: brain[1] });
   if (/EVE_PUBLIC_URL/.test(err.message)) return t("channels.err.publicUrl");
   if (/refused|not accepted/.test(err.message))
     return t("channels.err.refused");
@@ -125,6 +129,18 @@ export function ChannelsPage() {
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+
+  // The choice of who answers is left out when the list cannot be read.
+  useEffect(() => {
+    let active = true;
+    listAgents()
+      .then((list) => active && setAgents(list.agents ?? []))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const apply = useCallback((rows: ChannelInfo[], values: SecretInfo[]) => {
     setChannels(rows);
@@ -240,6 +256,7 @@ export function ChannelsPage() {
               key={shown.id}
               channel={shown}
               secrets={secrets}
+              agents={agents}
               onChanged={load}
             />
           </section>
@@ -249,15 +266,17 @@ export function ChannelsPage() {
   );
 }
 
-type Mode = "save" | "remove" | "unpair" | "rotate" | "risk" | null;
+type Mode = "save" | "remove" | "unpair" | "rotate" | null;
 
 function ChannelPanel({
   channel: ch,
   secrets,
+  agents,
   onChanged,
 }: {
   channel: ChannelInfo;
   secrets: Record<string, SecretInfo>;
+  agents: AgentSummary[];
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -268,7 +287,8 @@ function ChannelPanel({
   const [removing, setRemoving] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
-  const [risk, setRisk] = useState(false);
+  // Counts "Zalo switched on just now": the accounts list then goes to the QR code.
+  const [scan, setScan] = useState(0);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [copied, setCopied] = useState(false);
   const status = statusOf(ch);
@@ -285,7 +305,7 @@ function ChannelPanel({
   const typed = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v.trim()),
   );
-  // "Save and turn on" when the channel is off and nothing else (risk tick) stands in the way.
+  // "Save and turn on" when the channel is off (Zalo personal has nothing to save).
   const saveTurnsOn = ch.available && !ch.enabled && !ch.needs_risk_ack;
   const botToken = secrets[`channel.${ch.id}.bot_token`];
 
@@ -311,9 +331,12 @@ function ChannelPanel({
   }
 
   function toggle(on: boolean) {
-    if (on && ch.needs_risk_ack) {
-      setRisk(false);
-      setMode("risk");
+    if (on && ch.id === "zalo_personal") {
+      // The server still asks for accept_risk; the switch itself is the owner's answer.
+      void run(
+        () => setChannelEnabled(ch.id, true, true),
+        t("channels.turnedOn"),
+      ).then((ok) => ok && setScan((n) => n + 1));
       return;
     }
     void run(
@@ -570,57 +593,13 @@ function ChannelPanel({
         </p>
       )}
 
-      {mode === "risk" && (
-        <div
-          className="conn-confirm"
-          role="group"
-          aria-label={t("channels.riskTitle")}
-        >
-          <p>
-            <strong>{t("channels.riskTitle")}</strong>
-          </p>
-          <label className="ch-check">
-            <input
-              type="checkbox"
-              checked={risk}
-              onChange={(e) => setRisk(e.target.checked)}
-            />
-            <span>{t("channels.riskAccept")}</span>
-          </label>
-          {!risk && (
-            <p className="muted conn-sub">{t("channels.riskNeeded")}</p>
-          )}
-          <div className="conn-actions">
-            <button
-              type="button"
-              className="btn-soft"
-              onClick={() => setMode(null)}
-            >
-              {t("channels.cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy || !risk}
-              onClick={() =>
-                void run(
-                  () => setChannelEnabled(ch.id, true, true),
-                  t("channels.turnedOn"),
-                )
-              }
-            >
-              {t("channels.on")}
-            </button>
-          </div>
-        </div>
-      )}
-
       {ch.available && (
         <>
           {!internal && guideBlock}
 
           {internal && (
             <ZaloAccounts
+              scanRequest={scan}
               guide={guideBlock}
               owner={ownerField}
               onChanged={() => void onChanged()}
@@ -862,6 +841,39 @@ function ChannelPanel({
             <p className="error conn-error" role="alert">
               {error}
             </p>
+          )}
+
+          {(agents.length > 0 || ch.agent_slug) && (
+            <div className="ch-field ch-agent">
+              <div className="ch-field-label">
+                <label htmlFor={`ch-${ch.id}-agent`}>
+                  {t("channels.agentField")}
+                </label>
+              </div>
+              <select
+                id={`ch-${ch.id}-agent`}
+                value={ch.agent_slug ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  void run(
+                    () => setChannelAgent(ch.id, e.target.value || null),
+                    t("channels.saved"),
+                  )
+                }
+              >
+                <option value="">{t("channels.agentEve")}</option>
+                {ch.agent_slug &&
+                  !agents.some((a) => a.slug === ch.agent_slug) && (
+                    <option value={ch.agent_slug}>{ch.agent_slug}</option>
+                  )}
+                {agents.map((a) => (
+                  <option key={a.slug} value={a.slug}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <small className="ch-hint">{t("channels.agentHint")}</small>
+            </div>
           )}
 
           <div className="ch-actions">

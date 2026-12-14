@@ -114,17 +114,35 @@ class Chatbots:
         return n
 
     # -- accounts ------------------------------------------------------------------------------
+    def _owner_bot(self, token: str) -> str:
+        """Which Brain uses this Telegram bot as the owner's channel ("" if none).
+
+        This Brain and every other open Brain (v0.1.1): the owner's channel and a customer
+        Chatbot on one bot would read the same updates.
+        """
+        uid = token.split(":", 1)[0]
+        if not uid:
+            return ""
+        try:
+            mine = self.secrets.get(OWNER_TELEGRAM_TOKEN)
+        except NotFoundError:
+            mine = ""
+        if mine and mine.split(":", 1)[0] == uid:
+            return "Bộ não này"
+        for label, other in self.channels.peers() if self.channels.peers else []:
+            theirs = other.adapter("telegram").secret("bot_token") or ""
+            if theirs and theirs.split(":", 1)[0] == uid:
+                return f'"{label}"'
+        return ""
+
     async def add_telegram(self, token: str, label: str, *, actor: str) -> AccountView:
         token = token.strip()
         if not token or len(token) > 200 or any(c.isspace() for c in token):
             raise InvalidChatbotError("paste the bot token from @BotFather")
-        try:
-            owner = await asyncio.to_thread(self.secrets.get, OWNER_TELEGRAM_TOKEN)
-        except NotFoundError:
-            owner = ""
-        if owner and owner.split(":", 1)[0] == token.split(":", 1)[0]:
+        where = await asyncio.to_thread(self._owner_bot, token)
+        if where:
             raise ConflictError(
-                "this is the owner's Eve bot (Settings > Kênh): create another bot for customers"
+                f"Bot này đang là kênh Telegram của chủ ({where}). Tạo một bot khác cho khách hàng."
             )
         me = await TelegramApi(token, self.telegram.transport).me()
         if not me["username"]:

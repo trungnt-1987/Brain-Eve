@@ -1,6 +1,6 @@
 # 19. Lỗi thường gặp và cách xử lý
 
-Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.0. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
+Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.2. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
 
 Nguyên tắc: hỏi người dùng đang ở bản nào, cài bằng cách nào, thấy thông báo gì nguyên văn; không yêu cầu họ gửi mật khẩu, khoá, token. Nếu không chắc nguyên nhân, nói không chắc và hướng dẫn xem nhật ký hoặc báo lỗi ở Issues của kho GitHub.
 
@@ -79,3 +79,7 @@ Từ v0.1.0 bộ cài và trình cập nhật tạo sẵn thư mục chung volum
 ### Đăng nhập GitHub bằng mã không được?
 Từ khoá: Đăng nhập GitHub bằng mã, mã ngắn GitHub, Device Flow, hết hạn mã, Eve Brain, không thấy nút.
 Ở Kết nối > GitHub bấm Đăng nhập GitHub bằng mã (cần mật khẩu hoặc PIN), mở trang github.com/login/device, nhập mã và cho phép ứng dụng GitHub "Eve Brain". Mã hết hạn thì bấm lấy mã mới; từ chối trên GitHub thì bấm lại; không có nút nghĩa là máy chủ chưa có Client ID của ứng dụng GitHub (người quản trị đặt EVE_GITHUB_CLIENT_ID). Lúc nào cũng có thể dán token thay thế. Ứng dụng chỉ thấy repository đã chọn: bấm "Chọn repository cho Eve Brain" rồi chọn đúng repository cần dùng.
+
+### Thêm bot Telegram báo "Bot này đang là kênh Telegram của chủ" hoặc "đang dùng cho Chatbot"?
+Từ khoá: Bot này đang là kênh Telegram của chủ, đang dùng cho Chatbot, một bot chỉ phục vụ một việc, token trùng, bot khách, kênh của chủ.
+Một bot Telegram không dùng được cùng lúc cho kênh của chủ (Kết nối > Kênh nhắn tin > Telegram) và cho Chatbot khách (Chatbot > Kênh), vì hai bên sẽ tranh nhau đọc tin của cùng bot. Từ v0.1.1 Eve kiểm tra ở mọi Bộ não và nêu tên Bộ não hoặc tài khoản đang giữ bot. Cách xử lý: tạo thêm một bot ở @BotFather cho việc còn lại; hoặc gỡ tài khoản đó khỏi Chatbot > Kênh (hay xoá token ở kênh của chủ) rồi thêm lại ở nơi muốn dùng. Eve không bao giờ hiện token trong thông báo này.

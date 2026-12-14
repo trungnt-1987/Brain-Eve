@@ -5,6 +5,48 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-14
+
+### Lưu ý khi cập nhật
+
+- **Có đổi cơ sở dữ liệu** (migration 0038, 0039). Cập nhật bằng nút Cập nhật ngay như thường: trình cập nhật tự sao lưu dữ liệu và khoá trước, lỗi thì tự quay lại.
+- **"Toàn quyền" không còn hỏi trước khi chạy công cụ**, và chỉ chọn được trong từng cuộc trò chuyện. Dự án đang đặt mức này được đưa về mặc định.
+
+### Tính năng mới
+
+- **Kênh nhắn tin: chọn Cộng sự trả lời.** Mỗi kênh có ô "Cộng sự trả lời kênh này" (mặc định Eve, không đổi gì với bản đang chạy). Cộng sự bị xoá thì Eve trả lời lại và báo một lần.
+- **Cộng sự dùng Model không gọi được công cụ** vẫn đọc được wiki: Eve tìm sẵn các đoạn khớp với câu hỏi và đưa vào lời nhắc, dưới dạng dữ liệu, không phải lệnh.
+- **Cập nhật dự án EveOne (tắt sẵn).** Công tắc trong Tự học > Hoạt động: mỗi ngày 03:00 chép nguyên văn mô tả các dự án từ eveone.vn vào `wiki/eveone/du-an.md`, không qua duyệt. Rủi ro: trang web sai thì wiki sai theo.
+- **Học từ web ghi thẳng vào wiki (tắt sẵn).** Công tắc "Ghi thẳng vào wiki, không cần duyệt" trong Tự học. Bảo "học về X" là Eve đọc web rồi ghi ngay, kèm nguồn đã đọc; không ghi đè trang cũ; từ chối khoá bí mật và câu lệnh. Rủi ro: nguồn web sai thì wiki sai theo.
+
+### Thay đổi
+
+- **Quyền công cụ "Toàn quyền" không còn hỏi từng lần** (nhãn mới "Toàn quyền (không hỏi)"): trong trò chuyện web, mọi công cụ đang bật chạy ngay, kể cả sửa, xoá, gửi ra ngoài và sau khi đã đọc trang web hay tệp. **Rủi ro:** câu lệnh cài trong nội dung bên ngoài không còn bị hộp hỏi chặn lại. Mức mặc định vẫn là An toàn; kênh nhắn tin, chatbot, Team và việc chạy nền không đổi. Nhật ký ghi `approved: full_mode`. Quyền chọn trong khung chat chỉ áp dụng cho cuộc đang mở. **Dự án không còn đặt được Toàn quyền**: dự án đang đặt mức đó được đưa về mặc định khi nâng cấp (và khi nhập từ gói); chọn Toàn quyền trong từng cuộc trò chuyện.
+- Ghi chú có nội dung từ web (đính kèm vào câu hỏi hoặc nối vào Dự án) làm cuộc trò chuyện được coi là đã đọc nội dung ngoài; chat nhận tin từ kênh nhắn tin không được đưa vào lượt chạy nền Auto.
+- **Trang wiki lấy từ web** (hai công tắc bên dưới) được đánh dấu là nội dung ngoài: cuộc trò chuyện đọc trang đó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt Toàn quyền). "Học về X" chỉ bổ sung vào trang Eve đã viết từ web, không đụng trang khác; không chạy từ kênh nhắn tin; mỗi lần ghi có trong nhật ký (`wiki.write`).
+
+## [0.1.1] - 2026-12-14
+
+### Thay đổi
+
+- **Zalo cá nhân: bỏ bảng "Bật Zalo cá nhân"** (ô tích "Tôi hiểu rủi ro"). Bật công tắc là Eve hiện ngay mã QR (đã có tài khoản đang đăng nhập thì chỉ bật kênh). Cảnh báo rủi ro vẫn nằm trên thẻ kênh; lệnh CLI vẫn cần `--accept-risk`. Ngay sau khi bật, Eve chờ container Zalo tối đa 20 giây thay vì báo lỗi.
+- **Zalo cá nhân khi có nhiều bộ não:** nếu kênh đang bật ở bộ não khác, Eve nói rõ tên bộ não đó thay vì lỗi "sidecar_secret is not set".
+- **Zalo cá nhân: xoá tài khoản cuối cùng thì kênh tự tắt**, để bộ não khác dùng được Zalo.
+- **Cộng sự trên điện thoại:** bấm "Tạo trợ lý" (hoặc tạo quy trình) giờ mở ngay bảng nhập; trước đây bảng nằm ở cột phải đang đóng.
+- **Cài đặt > Cập nhật: "Có gì mới" thành khung riêng** dài hết chiều rộng, ngay trên "Quay lại bản trước", cùng khối "Cần biết trước khi cập nhật"; chỉ hiện khi có bản mới, cập nhật xong tự ẩn.
+- **Cài đặt > Cập nhật: hai khung "Bản đang chạy" và "Kiểm tra bản mới" cân nhau:** cùng chiều cao, thẳng hàng trên dưới.
+
+### Sửa lỗi
+
+- **Bộ cài `--chi-cap-nhat` nói đúng tình trạng bản đang chạy:** Eve đã ở bản mới nhất thì báo "không cần bấm Cập nhật ngay" (trước đây vẫn in "nút Cập nhật ngay sẽ lên" cùng bản đó); Eve ở bản cũ hơn thì nói rõ bấm nút để lên bản nào. Dòng Eve đang chạy bản khác không còn hiện như cảnh báo `!` với mã commit dài, mà là một dòng ✓ ghi tên bản.
+- **Một bot Telegram chỉ phục vụ một việc:** không còn dùng được cùng lúc cho kênh của chủ và cho Chatbot khách hàng, ở bất kỳ Bộ não nào; Eve báo rõ bot đang dùng ở đâu (trước đây chỉ chặn trong cùng một Bộ não và chỉ một chiều).
+- **Ô nhập tin nhắn không còn tràn mép phải trên điện thoại** (trang Cộng sự và các khung chat hẹp).
+- **Rà soát trước phát hành v0.1.1:** đóng mã QR Zalo khi chưa quét thì kênh tự tắt (trước đây kênh vẫn bật mà không có tài khoản, chặn các Bộ não khác); có thể đóng hộp đăng nhập Zalo khi Eve đang chờ container (hộp tự đóng và huỷ tài khoản vừa tạo khi có trả lời); đổi ngôn ngữ không còn tự mở lại mã QR; câu báo "Bộ não khác đang bật Zalo / đang dùng bot này" bằng tiếng Việt; lệnh `eve secret set` kiểm tra trùng bot như trên web; bỏ qua token sai dạng và Bộ não vừa đóng khi kiểm tra trùng bot.
+
+### Tài liệu
+
+- **Cấu hình khuyến nghị chính thức:** 2 CPU, 4 GB RAM, 40 GB đĩa trống (README, hướng dẫn cài, tài liệu Chatbot). Mức tối thiểu bộ cài kiểm tra không đổi: 2 GB RAM, 10 GB đĩa.
+
 ## [0.1.0] - 2026-12-12
 
 ### Lưu ý khi cập nhật

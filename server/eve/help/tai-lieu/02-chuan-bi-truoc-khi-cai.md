@@ -1,6 +1,6 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.0. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.2. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 
@@ -9,8 +9,8 @@ Từ khoá: cấu hình tối thiểu, RAM, ổ đĩa, CPU, yêu cầu phần c�
 Bộ cài kiểm tra và từ chối cài nếu máy không đủ: Ubuntu 24.04 hoặc 26.04 (amd64 hoặc arm64), ít nhất 2 GB RAM (máy 2 GB thường báo khoảng 1,9 GB là vẫn đạt), ít nhất 10 GB đĩa trống, một tài khoản có sudo, và ra được Internet. Đây là mức tối thiểu để cài được, không phải mức dùng thoải mái.
 
 ### Cấu hình khuyến nghị là gì?
-Từ khoá: cấu hình khuyến nghị, nên dùng bao nhiêu RAM, 4 GB, 8 GB, ổ đĩa.
-Khuyến nghị của tài liệu (suy ra từ các giới hạn mặc định của Eve, không phải ngưỡng chặn): từ 4 GB RAM trở lên và từ 20 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.1.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy dưới khoảng 5 GB RAM: bộ cài tự đặt sẵn trong .env hộp cát 512 MB RAM, 256 MB đĩa tạm (EVE_SANDBOX_MEMORY, EVE_SANDBOX_DISK) và một việc mỗi lần (EVE_SANDBOX_SLOTS=1); tiến trình Codex giữ sẵn tự co theo RAM trống. Máy đủ RAM giữ mặc định; tính năng không đổi.
+Từ khoá: cấu hình khuyến nghị, nên dùng bao nhiêu RAM, 2 CPU, 4 GB, 40 GB, ổ đĩa.
+Cấu hình khuyến nghị chính thức (từ v0.1.1; không phải ngưỡng chặn, bộ cài chỉ chặn dưới mức tối thiểu): 2 CPU, 4 GB RAM, 40 GB đĩa trống. Lý do: hộp cát (container eve-sandbox) mặc định được dùng tối đa 1 GB RAM, tiến trình Codex của thẻ ChatGPT giữ sẵn tối đa 1,2 GB, các ảnh Docker chiếm vài GB (riêng Claude Code từ v0.1.0 thêm khoảng 430 MB), ghi chú, ảnh và bản sao lưu lớn dần theo thời gian. Máy dưới khoảng 5 GB RAM: bộ cài tự đặt sẵn trong .env hộp cát 512 MB RAM, 256 MB đĩa tạm (EVE_SANDBOX_MEMORY, EVE_SANDBOX_DISK) và một việc mỗi lần (EVE_SANDBOX_SLOTS=1); tiến trình Codex giữ sẵn tự co theo RAM trống. Máy đủ RAM giữ mặc định; tính năng không đổi.
 
 ### Có thể cài Eve trên Windows hoặc macOS không?
 Từ khoá: Windows, macOS, Mac, cài trên Windows, máy ảo, WSL.
@@ -56,7 +56,7 @@ Cần: (1) một Cộng sự trong Eve làm "giọng" của bot, kèm tài liệ
 
 ### Có danh sách kiểm tra nhanh trước khi cài không?
 Từ khoá: checklist, danh sách kiểm tra, trước khi cài, sẵn sàng cài.
-Trước khi chạy bộ cài, người dùng nên kiểm tra: (1) máy Ubuntu 24.04 hoặc 26.04, đủ 2 GB RAM và 10 GB đĩa trống (nên 4 GB RAM và 20 GB); (2) có tài khoản sudo; (3) máy ra được Internet, tới github.com; (4) đã quyết định "Chỉ máy này" hay "Mạng nội bộ" (xem file 03); (5) nếu cài trên VPS có IP công khai thì chọn "Chỉ máy này"; (6) có sẵn nơi cất mật khẩu và khoá khôi phục (trình quản lý mật khẩu hoặc USB); (7) đã có ít nhất một tài khoản hoặc khoá AI để kết nối sau khi cài.
+Trước khi chạy bộ cài, người dùng nên kiểm tra: (1) máy Ubuntu 24.04 hoặc 26.04, đủ 2 GB RAM và 10 GB đĩa trống (khuyến nghị 2 CPU, 4 GB RAM, 40 GB đĩa); (2) có tài khoản sudo; (3) máy ra được Internet, tới github.com; (4) đã quyết định "Chỉ máy này" hay "Mạng nội bộ" (xem file 03); (5) nếu cài trên VPS có IP công khai thì chọn "Chỉ máy này"; (6) có sẵn nơi cất mật khẩu và khoá khôi phục (trình quản lý mật khẩu hoặc USB); (7) đã có ít nhất một tài khoản hoặc khoá AI để kết nối sau khi cài.
 
 ### Cài Eve mất bao lâu?
 Từ khoá: thời gian cài, cài lâu, build, tải về, mất bao lâu.

@@ -1,6 +1,6 @@
 # 18. Tư vấn chọn phương án phù hợp
 
-Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.1.0. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
+Bộ câu hỏi ngược và bảng gợi ý để chatbot giúp người dùng chọn cách cài, cách truy cập, Model, kênh, sao lưu. Phiên bản áp dụng: v0.1.2. Từ khoá: tư vấn, nên chọn, so sánh, phù hợp, Nếu bạn là, hỏi ngược, gợi ý, lựa chọn, nên dùng cách nào.
 
 NGUYÊN TẮC TƯ VẤN: luôn tôn trọng quyết định của người dùng và các Model họ đang có và đang dùng. Chỉ gợi ý để tham khảo kèm lý do, không chỉ định, không ép đổi. Hỏi 3 đến 5 câu ngược trước khi gợi ý. Nói rõ ưu và nhược. Không hứa tính năng chưa có.
 
@@ -9,7 +9,7 @@ NGUYÊN TẮC TƯ VẤN: luôn tôn trọng quyết định của người dùng
 ### Nên cài Eve ở đâu: máy tính cá nhân, máy ảo hay VPS?
 Từ khoá: cài ở đâu, VPS hay máy nhà, máy ảo, Raspberry, so sánh nơi cài, chạy 24/7.
 Hỏi ngược: Bạn muốn Eve chạy 24/7 hay chỉ khi bật máy? Bạn cần truy cập từ ngoài nhà không? Bạn có máy Linux hoặc biết dùng máy ảo chưa? Dữ liệu có nhạy cảm đến mức muốn giữ hoàn toàn trong nhà không?
-Gợi ý: Nếu bạn muốn dùng 24/7 và truy cập từ điện thoại thì VPS Ubuntu có 2 GB RAM trở lên (khuyến nghị 4 GB) thường tiện. Nếu bạn ưu tiên dữ liệu ở nhà thì máy ảo hoặc máy Linux trong nhà là hợp lý. Nếu chỉ thử thì máy ảo trên máy tính cá nhân là đủ. Eve cần Ubuntu 24.04 hoặc 26.04 (amd64 hoặc arm64), 2 GB RAM tối thiểu, 10 GB đĩa trống.
+Gợi ý: Nếu bạn muốn dùng 24/7 và truy cập từ điện thoại thì VPS Ubuntu có 2 GB RAM trở lên (khuyến nghị 2 CPU, 4 GB RAM, 40 GB đĩa) thường tiện. Nếu bạn ưu tiên dữ liệu ở nhà thì máy ảo hoặc máy Linux trong nhà là hợp lý. Nếu chỉ thử thì máy ảo trên máy tính cá nhân là đủ. Eve cần Ubuntu 24.04 hoặc 26.04 (amd64 hoặc arm64), 2 GB RAM tối thiểu, 10 GB đĩa trống.
 
 ### Nên chọn "Chỉ máy này" hay "Mạng nội bộ" khi cài?
 Từ khoá: Chỉ máy này, LAN, 127.0.0.1, chọn bind, mạng nội bộ, truy cập từ máy khác.

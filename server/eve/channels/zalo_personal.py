@@ -224,8 +224,8 @@ class ZaloAccountError(EveError):
 
     code = "zalo_account"
 
-    def __init__(self, reason: str, status: int) -> None:
-        super().__init__(f"Zalo cá nhân: {reason.replace('_', ' ')}", reason=reason)
+    def __init__(self, reason: str, status: int, **details: Any) -> None:
+        super().__init__(f"Zalo cá nhân: {reason.replace('_', ' ')}", reason=reason, **details)
         self.status_code = status if status in {400, 403, 404, 409, 413, 429} else 502
 
 

@@ -43,6 +43,9 @@ const vi = {
     needField: 'Còn thiếu: {{field}}.',
     nothingToSave: 'Chưa có gì thay đổi để lưu.',
     turnedOn: 'Đã lưu và bật kênh.',
+    agentField: 'Cộng sự trả lời kênh này',
+    agentEve: 'Eve (mặc định)',
+    agentHint: 'Tin của chủ qua kênh này do Cộng sự được chọn trả lời, kể từ tin kế tiếp.',
     turnedOff: 'Đã tắt kênh. Thông tin kết nối vẫn được giữ.',
     saved: 'Đã lưu.',
     saveOn: 'Lưu thay đổi',
@@ -106,9 +109,6 @@ const vi = {
     rotateAsk: 'Đổi đường dẫn webhook của {{label}}? Đường dẫn cũ ngừng hoạt động ngay; phải đăng ký hoặc dán lại webhook.',
     confirm: 'Xác nhận',
     cancel: 'Huỷ',
-    riskTitle: 'Bật Zalo cá nhân',
-    riskAccept: 'Tôi hiểu rủi ro: tài khoản Zalo có thể bị khoá. Tôi chỉ dùng tài khoản Zalo phụ.',
-    riskNeeded: 'Đánh dấu ô "Tôi hiểu rủi ro" để bật kênh.',
     unavailableHelp: 'Máy chủ đã tắt Zalo cá nhân (EVE_ZALO_PERSONAL_ENABLED=false trong .env). Xoá dòng đó rồi khởi động lại Eve để bật lại.',
     err: {
       publicUrl: 'Chưa có địa chỉ công khai (Cài đặt > Truy cập từ xa) nên chưa đăng ký webhook được.',
@@ -116,7 +116,6 @@ const vi = {
       unreachable: 'Không kết nối được tới nền tảng. Kiểm tra mạng của máy chủ.',
       empty: 'Giá trị chỉ được gồm chữ, số và ký hiệu ASCII, không có dấu cách hay xuống dòng.',
       rate: 'Thao tác hơi nhanh, thử lại sau ít phút.',
-      risk: 'Cần đánh dấu "Tôi hiểu rủi ro" trước khi bật kênh.',
       testFailed: 'Không gửi được tin thử. Kiểm tra token và thử lại.',
     },
     guides: {
@@ -151,8 +150,8 @@ const vi = {
       ],
       zalo_personal: [
         'Dùng tài khoản Zalo phụ, không dùng tài khoản chính.',
-        'Bật kênh và đánh dấu "Tôi hiểu rủi ro".',
-        'Bấm Thêm tài khoản, đặt tên gợi nhớ nếu muốn, rồi quét mã QR bằng Zalo trên điện thoại.',
+        'Bật kênh: Eve hiện ngay mã QR, quét bằng Zalo trên điện thoại.',
+        'Muốn thêm tài khoản khác: bấm Thêm tài khoản, đặt tên gợi nhớ nếu muốn, rồi quét mã QR.',
         'Bấm Lấy mã ghép và gửi /pair <mã> từ tài khoản Zalo chính (tài khoản chủ) tới tài khoản có nhãn "Chat với Eve".',
       ],
     },
@@ -197,6 +196,8 @@ const vi = {
         close: 'Đóng',
       },
       reasons: {
+        other_brain:
+          'Zalo cá nhân đang bật ở bộ não "{{brain}}". Chuyển sang bộ não đó để dùng, hoặc tắt kênh ở đó rồi làm lại ở đây.',
         qr_expired: 'Mã QR đã hết hạn.',
         qr_declined: 'Đăng nhập bị từ chối trên điện thoại.',
         duplicate: 'Tài khoản Zalo này đã có trong Eve.',
@@ -255,6 +256,9 @@ const en = {
     needField: 'Still missing: {{field}}.',
     nothingToSave: 'Nothing has changed yet.',
     turnedOn: 'Saved and turned on.',
+    agentField: 'Assistant that answers this channel',
+    agentEve: 'Eve (default)',
+    agentHint: 'The chosen assistant answers the owner on this channel, from the next message.',
     turnedOff: 'Channel turned off. Its connection details are kept.',
     saved: 'Saved.',
     saveOn: 'Save changes',
@@ -317,9 +321,6 @@ const en = {
     rotateAsk: 'Change the webhook path of {{label}}? The old path stops working at once; register or paste the webhook again.',
     confirm: 'Confirm',
     cancel: 'Cancel',
-    riskTitle: 'Turn on Zalo personal',
-    riskAccept: 'I understand the risk: the Zalo account can be locked. I use a secondary Zalo account only.',
-    riskNeeded: 'Tick "I understand the risk" to turn the channel on.',
     unavailableHelp: 'Zalo personal is switched off on this server (EVE_ZALO_PERSONAL_ENABLED=false in .env). Remove that line and restart Eve to switch it back on.',
     err: {
       publicUrl: 'There is no public address yet (Settings > Remote access), so the webhook cannot be registered.',
@@ -327,7 +328,6 @@ const en = {
       unreachable: "Cannot reach the platform. Check the server's network.",
       empty: 'The value may only hold ASCII letters, digits and symbols, with no spaces or line breaks.',
       rate: 'Too many changes in a short time, try again in a few minutes.',
-      risk: 'Tick "I understand the risk" before turning the channel on.',
       testFailed: 'The test message could not be sent. Check the token and try again.',
     },
     guides: {
@@ -362,8 +362,8 @@ const en = {
       ],
       zalo_personal: [
         'Use a secondary Zalo account, never your main one.',
-        'Turn the channel on and tick "I understand the risk".',
-        'Press Add account, give it a nickname if you like, then scan the QR code with Zalo on the phone.',
+        'Turn the channel on: Eve shows the QR code at once, scan it with Zalo on the phone.',
+        'For another account: press Add account, give it a nickname if you like, then scan the QR code.',
         'Press Get pairing code and send /pair <code> from your main Zalo account to the account marked "Chat with Eve".',
       ],
     },
@@ -407,6 +407,8 @@ const en = {
         close: 'Close',
       },
       reasons: {
+        other_brain:
+          'Zalo personal is on in Brain "{{brain}}". Switch to that Brain to use it, or turn the channel off there and try again here.',
         qr_expired: 'The QR code expired.',
         qr_declined: 'The login was declined on the phone.',
         duplicate: 'This Zalo account is already in Eve.',

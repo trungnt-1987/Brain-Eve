@@ -47,7 +47,7 @@ from eve.brain.notes import render_note
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
 from eve.brains.manager import BrainManager
-from eve.brains.registry import BrainRegistry
+from eve.brains.registry import BrainNotFoundError, BrainRegistry
 from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
@@ -63,7 +63,7 @@ from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
-from eve.chatbots.telegram import TelegramChatbots
+from eve.chatbots.telegram import TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
 from eve.core import notify as notify_mod
 from eve.core.config import Settings
@@ -90,6 +90,7 @@ from eve.learning.auto_learning import AutoLearner
 from eve.learning.capability_writer import APPROVAL_SOURCE, CapabilityWriter
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
+from eve.learning.eveone import EveOneSync
 from eve.learning.evidence import EvidenceStore
 from eve.learning.improve import Improvements, ImproveTool, improve_tool
 from eve.learning.improve import Wiring as ImproveWiring
@@ -97,6 +98,7 @@ from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.learning.skill_runs import SkillRuns
+from eve.learning.wiki_direct import DirectWiki
 from eve.loops.incidents import IncidentService
 from eve.loops.service import LoopService, RunView
 from eve.loops.store import Loop, LoopStore
@@ -582,6 +584,8 @@ class AppState:
     skill_tools: SkillTools | None = None
     #: "Cải tiến có kiểm chứng" (v0.0.3 Đợt 5, 5H, M0-M8): versions, cases, comparisons.
     improvement: Improvement = field(init=False)
+    #: "Cập nhật dự án EveOne" (v0.1.2): copies eveone.vn into the wiki when switched on.
+    eveone: EveOneSync = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry.metered("background"))
@@ -624,6 +628,13 @@ class AppState:
         self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
         self.jobs.tasks.note_title = self._note_title
+        self.eveone = EveOneSync(
+            self.brain,
+            self.learning.write_lock,
+            lambda: self.jobs.tasks.tz,
+            audit=lambda path: self.learning.audit_wiki(path, actor="eve"),
+        )
+        self.jobs.jobs.site_sync = self.eveone.run
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
@@ -714,6 +725,7 @@ class AppState:
         self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
         self.channels.peers = self._channel_peers
+        self.channels.bot_in_use = self._chatbot_on_bot
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
@@ -913,11 +925,41 @@ class AppState:
 
     def _channel_peers(self) -> list[tuple[str, ChannelService]]:
         """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""
-        return [
-            (info.label, self.core.brains.get(info.id).channels)
-            for info in self.core.brains.infos()
-            if info.id != self.brain_id
-        ]
+        peers: list[tuple[str, ChannelService]] = []
+        for info in self.core.brains.infos():
+            if info.id == self.brain_id:
+                continue
+            try:
+                peers.append((info.label, self.core.brains.get(info.id).channels))
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+        return peers
+
+    def _chatbot_on_bot(self, channel_id: str, token: str) -> str | None:
+        """The customer Chatbot account, in any Brain, that answers on this Telegram bot."""
+        if channel_id != "telegram":
+            return None
+        uid = token.split(":", 1)[0]
+        if not uid:
+            return None
+        for info in self.core.brains.infos():
+            try:
+                brain = self if info.id == self.brain_id else self.core.brains.get(info.id)
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+            bots = brain.chatbots
+            for account in bots.store.accounts():
+                if account.channel != "telegram":
+                    continue
+                theirs = account.external_uid
+                if not theirs:  # an account added before the bot id was kept
+                    try:
+                        theirs = bots.secrets.get(token_secret(account.id)).split(":", 1)[0]
+                    except NotFoundError:
+                        continue
+                if theirs == uid:
+                    return f'tài khoản "{account.label}" ở "{info.label}"'
+        return None
 
     # ------------------------------------------------------------------ shared services
     @property
@@ -968,7 +1010,8 @@ class AppState:
         for tool in skill_tools.tools():
             tooling.hub.register(tool)
         # The wiki layer searched instead of read whole (v0.0.3 Wiki).
-        tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
+        recall = WikiRecall(brain, paths.root / "wiki-index.db")
+        tooling.hub.register(recall.tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(
@@ -983,6 +1026,7 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
+        chat.wiki_recall = recall
         channels = ChannelService(
             db, secrets, audit, chat, settings, accounts=core.db, public_url=core.remote.public_url
         )
@@ -996,8 +1040,17 @@ class AppState:
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
         learning = LearningService(db, brain, registry, evidence, audit, settings)
+        # "Học về X" straight into the wiki, only while Tự học allows it (v0.1.2).
+        direct = DirectWiki(
+            learning,
+            tooling.seen,
+            lambda: {f.path for a in AgentStore(brain).all() for f in a.files},
+        )
+        tooling.hub.add_provider(direct)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
-        for tool in BrainTools(brain, jobs).tools():
+        brain_tools = BrainTools(brain, jobs)
+        brain_tools.direct_wiki = direct.enabled
+        for tool in brain_tools.tools():
             tooling.hub.register(tool)
         # Cộng sự and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
         agents = AgentStore(brain)

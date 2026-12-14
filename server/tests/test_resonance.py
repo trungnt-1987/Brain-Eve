@@ -220,6 +220,24 @@ def test_auto_wake_runs_full_tools_even_when_tainted(brain: AppState) -> None:
     assert calls == ["gui"]
 
 
+def test_auto_leaves_out_a_chat_that_took_channel_messages(brain: AppState) -> None:
+    """Forwarded third-party text must not reach a wake, which runs full tools unasked."""
+    slug = make_agent(brain, "Gửi tin", provider="fake")
+    conv = brain.auto.own_chat(brain.agents.get(slug))
+    say(brain, conv, "Lời của chủ.")
+    assert "Lời của chủ." in brain.auto._recent(conv)
+    with brain.db.session() as session:
+        session.add(
+            ChatMessage(
+                conversation_id=conv,
+                role="user",
+                content="Tin chuyển tiếp.",
+                meta={"channel": True},
+            )
+        )
+    assert brain.auto._recent(conv) == ""
+
+
 # -- goals -----------------------------------------------------------------------------------
 
 

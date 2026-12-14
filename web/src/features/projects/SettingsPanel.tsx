@@ -22,7 +22,8 @@ import {
 } from './api';
 import { PROJECT_ICONS, projectError } from './common';
 
-const TOOL_MODES: ToolModeSetting[] = ['off', 'readonly', 'safe', 'full'];
+// No 'full': it asks nothing, so it is picked in each chat, never kept on a project.
+const TOOL_MODES: ToolModeSetting[] = ['off', 'readonly', 'safe'];
 
 export function SettingsPanel({
   project,

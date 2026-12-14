@@ -5,9 +5,9 @@
 // earlier versions. All of it comes from the host updater's state file (ADR 0013); every text
 // from a release note is shown as text. PR11b: "Cập nhật ngay", its progress while Eve restarts,
 // "Quay lại bản trước" for 7 days and the history (ApplyParts.tsx).
-// v0.0.3 Đợt 1, laid out like the sample's update page: "Kiểm tra bản mới" holds "Có gì mới",
-// what to know first (K1), "Kiểm tra lại" and "Cập nhật ngay" side by side (A9, no confirm box)
-// and the progress; below it one timeline of every version (A10) with the day this server moved
+// v0.0.3 Đợt 1, laid out like the sample's update page: "Kiểm tra bản mới" holds "Kiểm tra lại"
+// and "Cập nhật ngay" side by side (A9, no confirm box) and the progress; "Có gì mới" with what
+// to know first (K1) is a card of its own; then one timeline of every version (A10) with the day this server moved
 // to the one in use (K2), and the run log folded at the foot (K3).
 import {
   ChevronLeft,
@@ -97,13 +97,41 @@ function Changes({ release }: { release: Release }) {
   );
 }
 
-/** "Có gì mới" in the check card: the first lines of the newest versions not installed yet. */
-function News({ newer }: { newer: Release[] }) {
+function Notes({ releases }: { releases: Release[] }) {
+  const notes = releases.flatMap((r) => r.sections.filter((s) => s.kind === 'notes').flatMap((s) => s.items));
+  if (notes.length === 0) return null;
+  return (
+    <>
+      {notes.map((item, i) => (
+        <li key={`n-${i}`}>
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            <b>{item.title}</b>
+            {item.summary && `${/[.:!?]$/.test(item.title) ? '' : ':'} ${item.summary}`}
+          </span>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/**
+ * "Có gì mới": a full width card of its own above "Quay lại bản trước" (owner 12/12/2026), with
+ * the first lines of the newest versions not installed yet and what to know before updating
+ * (K1). The page shows it only while there is a newer version, so it goes once Eve has updated.
+ */
+function WhatsNew({ info }: { info: UpdateInfo }) {
   const { t } = useTranslation();
   const id = useId();
+  const { newer } = info;
+  // Counted from the server's checkout to each tag, so the newest one holds them all.
+  const migrations = newer[0]?.migrations ?? null;
   return (
-    <div className="upd-news" role="group" aria-labelledby={`${id}-w`}>
-      <h4 id={`${id}-w`}>{t('update.news.whatsNew')}</h4>
+    <section className="panel upd-news" aria-labelledby={`${id}-w`}>
+      <h3 id={`${id}-w`}>
+        <Sparkles aria-hidden="true" />
+        {t('update.news.whatsNew')}
+      </h3>
       {newer.slice(0, NEWS_RELEASES).map((release) => {
         const items = ordered(release)
           .filter((s) => s.kind !== 'notes')
@@ -128,25 +156,35 @@ function News({ newer }: { newer: Release[] }) {
         );
       })}
       {newer.length > NEWS_RELEASES && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
-    </div>
-  );
-}
-
-function Notes({ releases }: { releases: Release[] }) {
-  const notes = releases.flatMap((r) => r.sections.filter((s) => s.kind === 'notes').flatMap((s) => s.items));
-  if (notes.length === 0) return null;
-  return (
-    <>
-      {notes.map((item, i) => (
-        <li key={`n-${i}`}>
-          <TriangleAlert aria-hidden="true" />
-          <span>
-            <b>{item.title}</b>
-            {item.summary && `${/[.:!?]$/.test(item.title) ? '' : ':'} ${item.summary}`}
-          </span>
-        </li>
-      ))}
-    </>
+      <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
+        <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
+        <ul>
+          <li>
+            <Info aria-hidden="true" />
+            <span>{t('update.news.safety')}</span>
+          </li>
+          {migrations !== null && (
+            <li>
+              <Info aria-hidden="true" />
+              <span>
+                {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
+              </span>
+            </li>
+          )}
+          <li>
+            <Info aria-hidden="true" />
+            <span>{t('update.news.downtime')}</span>
+          </li>
+          {info.more_newer && (
+            <li>
+              <TriangleAlert aria-hidden="true" />
+              <span>{t('update.news.cut', { count: newer.length })}</span>
+            </li>
+          )}
+          <Notes releases={newer} />
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -448,8 +486,6 @@ export function UpdatePage() {
 
   const { running, newer } = info;
   const latest = newer[0];
-  // Counted from the server's checkout to each tag, so the newest one holds them all.
-  const migrations = latest ? latest.migrations : null;
   const stale = info.checked_at !== null && seenAt - new Date(info.checked_at).getTime() > STALE_MS;
   // Only while this page follows a check: a request the updater never takes must not keep the
   // button off for good (asking again reuses it and follows it once more, review N9).
@@ -504,7 +540,7 @@ export function UpdatePage() {
               <dt>{t('update.running.version')}</dt>
               <dd>
                 v{running.version}
-                {running.tag && <span className="muted"> · {t('update.running.release', { tag: running.tag })}</span>}
+                {running.tag && <span className="muted upd-tag">{t('update.running.release', { tag: running.tag })}</span>}
               </dd>
             </div>
             <div>
@@ -554,38 +590,6 @@ export function UpdatePage() {
             </p>
           ))}
 
-          {latest && <News newer={newer} />}
-          {latest && (
-            <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
-              <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
-              <ul>
-                <li>
-                  <Info aria-hidden="true" />
-                  <span>{t('update.news.safety')}</span>
-                </li>
-                {migrations !== null && (
-                  <li>
-                    <Info aria-hidden="true" />
-                    <span>
-                      {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
-                    </span>
-                  </li>
-                )}
-                <li>
-                  <Info aria-hidden="true" />
-                  <span>{t('update.news.downtime')}</span>
-                </li>
-                {info.more_newer && (
-                  <li>
-                    <TriangleAlert aria-hidden="true" />
-                    <span>{t('update.news.cut', { count: newer.length })}</span>
-                  </li>
-                )}
-                <Notes releases={newer} />
-              </ul>
-            </div>
-          )}
-
           <div className="upd-actions upd-buttons">
             <button
               type="button"
@@ -621,6 +625,8 @@ export function UpdatePage() {
           )}
         </section>
       </div>
+
+      {latest && <WhatsNew info={info} />}
 
       {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
