@@ -17,6 +17,7 @@ from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, Field
 
 from eve.agents.avatar import AgentAvatars
+from eve.agents.jobs import agent_jobs
 from eve.agents.lessons import LessonView
 from eve.agents.persona import CORE, MUTE_CHOICES
 from eve.agents.store import (
@@ -590,6 +591,13 @@ def add_link(
     commit = state.agents.add_link(slug, body.url, actor=info.username, label=body.label)
     _audit(state, request, info.username, "agent.link_add", slug)
     return {"slug": slug, "commit": commit}
+
+
+@router.get("/api/agents/{slug}/jobs")
+def list_agent_jobs(slug: SlugPath, state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The "Công việc" tab: jobs of Teams, goals and Quy trình runs this assistant works in."""
+    state.agents.get(slug)
+    return {"jobs": agent_jobs(state.db, slug)}
 
 
 @router.post("/api/agents/{slug}/repos")
