@@ -675,3 +675,79 @@
 .cx-switch-line input { width: 16px; height: 16px; flex: none; }
 .cx-work-new { display: flex; gap: 8px; margin: 10px 0 4px; }
 .cx-work-new input { flex: 1; min-width: 0; }
+
+/* Cộng sự chats (v0.1.4): bubbles as in Zalo. The owner's on the right in light blue, the
+   assistant's on the left in white with its picture and name; the time sits inside the bubble;
+   the icons and the thumbs-up show on hover and take no room of their own. */
+.cx-messages-z { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); gap: 10px; }
+.cx-zalo { display: flex; align-items: flex-end; gap: 8px; max-width: none; }
+.cx-zalo.cx-msg-user { flex-direction: row-reverse; }
+.cx-zalo .cx-avatar { flex: none; width: 34px; height: 34px; border: 0; background: transparent; }
+.cx-zalo .cx-avatar > * { width: 100%; height: 100%; }
+.cx-zalo .cx-owner-av {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 700;
+  overflow: hidden;
+}
+.cx-zalo .cx-owner-av img { width: 100%; height: 100%; object-fit: cover; }
+.cx-zcol { min-width: 0; display: grid; gap: 3px; max-width: min(78%, 760px); }
+.cx-zalo.cx-msg-user .cx-zcol { justify-items: end; }
+.cx-zname { font-size: 0.78rem; color: var(--muted); font-weight: 600; padding-left: 4px; }
+.cx-zrow { position: relative; display: flex; min-width: 0; max-width: 100%; }
+.cx-zalo.cx-msg-user .cx-zrow { justify-content: flex-end; }
+.cx-bubble {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 5%);
+}
+.cx-zalo.cx-msg-assistant .cx-bubble { border-bottom-left-radius: 4px; }
+.cx-zalo.cx-msg-user .cx-bubble {
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--line));
+  border-bottom-right-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+}
+.cx-zalo.cx-msg-error .cx-bubble { border-color: var(--err); }
+.cx-zalo .cx-bubble > p { margin: 0; }
+.cx-zmeta { margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 4px; font-size: 0.72rem; color: var(--muted); }
+.cx-zmeta time { color: var(--muted); }
+.cx-zalo.has-react { margin-bottom: 12px; }
+/* The icons beside the bubble: outside it, over the empty side, so no row of its own. */
+.cx-zalo .cx-actions {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 100%;
+  margin-left: 6px;
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  z-index: 2;
+}
+.cx-zalo.cx-msg-user .cx-actions { left: auto; right: 100%; margin-left: 0; margin-right: 6px; }
+.cx-zalo .cx-actions button { padding: 4px; border-radius: 50%; }
+.cx-zalo .cx-actions button span { display: none; }
+.cx-zalo .cx-actions svg { width: 15px; height: 15px; }
+.cx-zalo .cx-msg-body { display: contents; }
+@media (hover: none) {
+  .cx-zalo .cx-actions { position: static; transform: none; margin: 4px 0 0; box-shadow: none; align-self: flex-start; }
+  .cx-zalo .cx-zrow { flex-direction: column; }
+}
+@media (max-width: 720px) {
+  .cx-zcol { max-width: 86%; }
+}

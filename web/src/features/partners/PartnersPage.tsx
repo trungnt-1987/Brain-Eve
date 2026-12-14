@@ -12,7 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import type { SessionInfo } from '../../api';
+import type { MessageLook } from '../../chat/MessageView';
 import { ChatPage } from '../../pages/ChatPage';
+import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
 import '../tasks/i18n';
@@ -83,7 +86,7 @@ export function sortRows<T extends Row>(rows: T[]): T[] {
   });
 }
 
-export function PartnersPage() {
+export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const raw = params.get('p') ?? 'core';
@@ -141,10 +144,30 @@ export function PartnersPage() {
         ? t('partners.welcomeAgent', { name })
         : t('partners.welcomeWorkflow', { name, input: '{{input}}', interpolation: { escapeValue: false } });
 
+  // Bubbles with a picture beside each (v0.1.4) in a chat with an assistant or the Core.
+  const agent = persona.startsWith('agent:') ? agents.find((a) => a.slug === persona.split(':')[1]) : undefined;
+  const look: MessageLook | undefined =
+    persona === 'core' || persona.startsWith('agent:')
+      ? {
+          assistantName: name,
+          assistant: agent ? (
+            <AgentAvatar slug={agent.slug} avatar={agent.avatar} avatarUrl={agent.avatar_url} size={34} />
+          ) : (
+            <Mascot spec={CORE_MASCOT} size={34} />
+          ),
+          owner: session ? (
+            <UserAvatar session={session} className="cx-owner-av" />
+          ) : (
+            <span className="cx-owner-av">{(Array.from(t('chat.you'))[0] ?? '?').toLocaleUpperCase()}</span>
+          ),
+        }
+      : undefined;
+
   return (
     <>
       <ChatPage
         persona={persona}
+        look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
         sideRequest={formRequest}

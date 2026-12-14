@@ -440,7 +440,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* "Phê duyệt" next to the bell (v0.0.3 Đợt 3, 3A): owner only. */}
             <Route path="approvals" element={<ApprovalsPage liveVersion={liveVersion} />} />
             <Route path="learning" element={<LearningPage />} />
-            <Route path="partners" element={<PartnersPage />} />
+            <Route path="partners" element={<PartnersPage session={session} />} />
             <Route path="chatbots" element={<ChatbotsPage />} />
             <Route path="teams" element={<TeamsPage />} />
             <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />

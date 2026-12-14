@@ -36,3 +36,49 @@
 .rs-form select, .rs-crit input, .rs-crit select, .rs-fieldset input { padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
 .rs-why { color: var(--warn, var(--ink)); font-size: 0.84rem; }
 .rs-draft { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 0.82rem; }
+
+/* The thumbs-up at the corner of an answer and its pill of six emoji (v0.1.4, as in Zalo). */
+.rs-corner { position: absolute; right: 10px; bottom: -13px; z-index: 3; }
+.rs-like {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.rs-like svg { width: 14px; height: 14px; }
+.cx-zalo:hover .rs-like,
+.rs-corner.is-open .rs-like,
+.rs-like:focus-visible,
+.rs-corner.has-emoji .rs-like { opacity: 1; }
+.rs-like:hover { color: var(--brand); border-color: var(--brand); }
+@media (hover: none) { .rs-like { opacity: 1; } }
+.rs-pill {
+  position: absolute;
+  right: -6px;
+  bottom: 100%;
+  display: none;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.rs-corner.is-open .rs-pill { display: flex; }
+.rs-pill button { border: 0; background: transparent; border-radius: 50%; padding: 2px 4px; font-size: 1.35rem; line-height: 1.2; transition: transform 0.1s; }
+.rs-pill button:hover, .rs-pill button:focus-visible { transform: scale(1.25); }
+.rs-pill button[aria-pressed='true'] { background: var(--brand-soft); }
+/* Hover icon "Theo đuổi tin này" and the line it leaves. */
+.rs-pursue-icon { position: relative; display: inline-flex; }
+.rs-pursue-note { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; max-width: 260px; margin: 0; padding: 4px 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 0.8rem; }

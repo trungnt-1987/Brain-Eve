@@ -61,7 +61,7 @@ import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/groups';
-import { type LiveTool, MessageView } from '../chat/MessageView';
+import { type LiveTool, type MessageLook, MessageView } from '../chat/MessageView';
 import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
@@ -165,6 +165,8 @@ interface ChatPageProps {
   sideRequest?: number;
   /** Shown in an empty chat instead of the usual welcome line. */
   welcome?: ReactNode;
+  /** Bubbles with a picture beside each and the assistant's name (Cộng sự chats, v0.1.4). */
+  look?: MessageLook;
   /** An answer finished: the page around may refresh its list (last activity, unread). */
   onActivity?: () => void;
 }
@@ -230,7 +232,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -1959,7 +1961,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
             </button>
           </div>
 
-          <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
+          <div className={`cx-messages${look ? ' cx-messages-z' : ''}`} aria-live="polite" aria-busy={busy ? 'true' : undefined}>
             {messages.length === 0 && !pending && (
               <div className="cx-welcome">
                 <EveSymbol size={48} />
@@ -1986,6 +1988,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
                 labels={labels}
                 resonance={resonanceFor(m)}
                 pursue={pursueFor(m)}
+                look={look}
               />
             ))}
             {pending && (
@@ -2016,6 +2019,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
                 locale={locale}
                 busy
                 labels={labels}
+                look={look}
               />
             )}
             {notice && (
