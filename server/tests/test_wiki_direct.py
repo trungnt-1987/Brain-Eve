@@ -64,9 +64,11 @@ def test_writes_a_page_with_its_sources_at_once(state: AppState, direct: DirectW
     receipt = direct.run(args(sources=[URL, "https://never-read.example.com/"]), ctx())
     front, body = split_frontmatter(text(state, "wiki/may-in-mang.md"))
     assert front["sources"] == [URL]  # only what the chat really read
-    assert "địa chỉ IP cố định" in body and f"- {URL}" in body
+    assert "địa chỉ IP cố định" in body
+    assert f"- {URL}" in body
     assert "may-in-mang" in text(state, "wiki/index.md")
-    assert receipt.undo and receipt.undo["kind"] == "commit"
+    assert receipt.undo
+    assert receipt.undo["kind"] == "commit"
 
 
 def test_an_existing_page_is_never_overwritten(state: AppState, direct: DirectWiki) -> None:
@@ -76,8 +78,10 @@ def test_an_existing_page_is_never_overwritten(state: AppState, direct: DirectWi
     direct.run(args(body="Nên đặt tên máy in theo phòng.", mode="add"), ctx())
     direct.run(args(body="Máy in mạng nên dùng DHCP.", mode="conflict"), ctx())
     page = text(state, "wiki/may-in-mang.md")
-    assert "địa chỉ IP cố định" in page and "theo phòng" in page
-    assert "## Mâu thuẫn" in page and "DHCP" in page
+    assert "địa chỉ IP cố định" in page
+    assert "theo phòng" in page
+    assert "## Mâu thuẫn" in page
+    assert "DHCP" in page
     assert "mâu thuẫn" in text(state, "wiki/_open-questions.md")
 
 
@@ -129,7 +133,8 @@ def test_web_fetch_remembers_what_the_chat_read() -> None:
     search = WebSearch("none", key=lambda: None, searxng_url=None)
     fetch = {t.name: t for t in web_tools(fetcher, search, seen)}["web_fetch"]
     asyncio.run(fetch.handler({"url": f"{URL}/"}, ctx()))
-    assert seen.has("chat-1", URL) and not seen.has("chat-2", URL)
+    assert seen.has("chat-1", URL)
+    assert not seen.has("chat-2", URL)
     assert not seen.has("chat-1", "file:///etc/passwd")
     seen.add("chat-2", URL)
     assert not seen.has("chat-1", URL)  # bounded

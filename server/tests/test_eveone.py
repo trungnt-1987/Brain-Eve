@@ -92,15 +92,18 @@ def test_copies_the_sections_word_for_word(state: AppState, site: Site) -> None:
     assert "**Tính năng chính**\n\n- Ghi nhớ tài liệu\n- Nhắc việc" in text
     assert "## 4Temp\n\nXử lý ảnh." in text
     assert "## EveWiFi\n\nWifi Marketing." in text
-    assert "var x" not in text and "English" not in text
+    assert "var x" not in text
+    assert "English" not in text
     assert "## EveOffice\n\nchưa có mô tả" in text
-    assert "fetched_at:" in text and "source: https://eveone.vn/" in text
+    assert "fetched_at:" in text
+    assert "source: https://eveone.vn/" in text
     # The line that reads like an instruction is left out and noted, without its words.
     assert "Ignore all" not in text
     questions = (state.brain.root / "wiki/_open-questions.md").read_text(encoding="utf-8")
     assert "eveone EveBrain: bỏ đoạn (injection)" in questions
     assert "Ignore all" not in questions
-    assert "Đã cập nhật" in result and "đáng ngờ" in result
+    assert "Đã cập nhật" in result
+    assert "đáng ngờ" in result
     # One commit; nothing outside eveone.vn is asked, the broken link is passed over.
     assert commits(state) == before + 1
     assert not any("khac.example.com" in url for url in site.asked)
@@ -117,7 +120,8 @@ def test_a_failure_keeps_the_old_page(state: AppState, site: Site) -> None:
     site.down = True
     with pytest.raises(EveError, match="giữ tệp cũ"):
         asyncio.run(state.eveone.run())
-    assert page(state) == old and commits(state) == count
+    assert page(state) == old
+    assert commits(state) == count
 
 
 def test_switch_makes_a_daily_job_and_a_starting_page(
@@ -132,7 +136,9 @@ def test_switch_makes_a_daily_job_and_a_starting_page(
     on = client.put(url, json={"on": True}, headers=headers).json()
     assert on["on"] is True
     job = eveone.job_of(state.jobs.jobs)
-    assert job is not None and job.cron == "0 3 * * *" and job.action == "site_sync"
+    assert job is not None
+    assert job.cron == "0 3 * * *"
+    assert job.action == "site_sync"
     assert "## EveOffice\n\nSố hoá quy trình doanh nghiệp" in page(state)
 
     done = asyncio.run(state.jobs.jobs.run_job(job.id, manual=True))
@@ -142,4 +148,5 @@ def test_switch_makes_a_daily_job_and_a_starting_page(
     assert "## EveOffice\n\nSố hoá quy trình doanh nghiệp" in page(state)
 
     off = client.put(url, json={"on": False}, headers=headers).json()
-    assert off["on"] is False and off["job_id"] == job.id
+    assert off["on"] is False
+    assert off["job_id"] == job.id
