@@ -86,6 +86,8 @@ class PersonaTurn:
     agent: str | None = None
     context: str | None = None
     name: str = ""
+    #: The assistant's own thinking level; used when the chat did not pick one.
+    effort: str | None = None
 
 
 @dataclass
@@ -229,6 +231,7 @@ class PersonaService:
             agent=agent.slug,
             context=context,
             name=agent.name,
+            effort=agent.reasoning or None,
         )
 
     def _procedure(self, slug: str, surface: str, started_at: datetime | None) -> str:

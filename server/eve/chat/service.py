@@ -1738,6 +1738,8 @@ class ChatService:
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
+        if effort is None and turn is not None and turn.effort:
+            effort = turn.effort  # the assistant's own thinking level
         route_error: EveError | None = None
         # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
         # "follow the order" runs a model the account may use, also from a channel (M12).

@@ -62,6 +62,12 @@ IMPORT_MAX_FILES = 80
 _URL = re.compile(r"^https?://[^\s<>\"']{3,}$", re.IGNORECASE)
 _MODEL = re.compile(r"^[A-Za-z0-9._:/@+-]{1,128}$")
 _PROVIDER = re.compile(r"^[a-z0-9_-]{1,32}$")
+#: A mascot picked on the form: ``mascot:<set>:<shape>:<palette>:<eyes>`` (numbers only).
+_MASCOT = re.compile(r"^mascot:[0-1]:[0-9]:[0-9]:[0-2]$")
+#: A picture the owner uploaded: ``a-<16 hex>.png`` in ``<data_dir>/agent-avatars``.
+AVATAR_FILE = re.compile(r"^a-[0-9a-f]{16}\.png$")
+#: Thinking levels an assistant may carry (the same as the slider under the chat box).
+_REASONING = ("off", "low", "medium", "high", "xhigh", "ultra")
 
 
 class InvalidAgentError(EveError):
@@ -101,6 +107,11 @@ class Agent:
     tags: tuple[str, ...] = ()
     provider: str = ""
     model: str = ""
+    #: ``mascot:...`` (see _MASCOT) or "" for the letter avatar; ``avatar_image`` wins when set.
+    avatar: str = ""
+    avatar_image: str = ""
+    #: Thinking level of this assistant ("" follows the Model).
+    reasoning: str = ""
     files: tuple[AssetFile, ...] = ()
     links: tuple[AssetLink, ...] = ()
     path: str = ""
@@ -212,6 +223,9 @@ def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") ->
     assets: dict[str, Any] = raw_assets if isinstance(raw_assets, dict) else {}
     model = str(frontmatter.get("model") or "").strip()
     provider = str(frontmatter.get("provider") or frontmatter.get("model_provider") or "").strip()
+    avatar = str(frontmatter.get("avatar") or "").strip()
+    avatar_image = str(frontmatter.get("avatar_image") or "").strip()
+    reasoning = str(frontmatter.get("reasoning") or "").strip()
     return Agent(
         slug=slug,
         name=str(frontmatter.get("name") or slug).strip()[:NAME_MAX] or slug,
@@ -221,6 +235,9 @@ def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") ->
         tags=clean_tags(tags),
         provider=provider if _PROVIDER.match(provider) else "",
         model=model if _MODEL.match(model) else "",
+        avatar=avatar if _MASCOT.match(avatar) else "",
+        avatar_image=avatar_image if AVATAR_FILE.match(avatar_image) else "",
+        reasoning=reasoning if reasoning in _REASONING else "",
         files=_files(assets.get("files")),
         links=_links(assets.get("links")),
         path=path,
@@ -349,8 +366,13 @@ class AgentStore:
         base_hash: str | None = None,
         tags: list[str] | tuple[str, ...] | None = None,
         untrusted: bool | None = None,
+        avatar: str | None = None,
+        reasoning: str | None = None,
     ) -> str | None:
         """Create or change an assistant; returns the commit (for "Hoàn tác").
+
+        ``avatar`` (a mascot) and ``reasoning`` (a thinking level) are kept as they are when
+        None; "" clears them.
 
         ``untrusted``: True marks the note as holding third-party text (written from a guarded
         chat, or imported); False clears the mark (the owner saved it from the form); None
@@ -372,6 +394,10 @@ class AgentStore:
             raise InvalidAgentError("invalid Model")
         if model and not provider:
             raise InvalidAgentError("a Model needs its provider")
+        if avatar and not _MASCOT.match(avatar):
+            raise InvalidAgentError("invalid avatar")
+        if reasoning and reasoning not in _REASONING:
+            raise InvalidAgentError("invalid thinking level")
         path = f"{self.FOLDER}/{slug}.md"
         frontmatter: dict[str, Any] = {}
         exists = self.brain.exists(path)
@@ -388,6 +414,15 @@ class AgentStore:
                 frontmatter[key] = value
             else:
                 frontmatter.pop(key, None)
+        for key, extra in (("avatar", avatar), ("reasoning", reasoning)):
+            if extra is None:
+                continue
+            if extra:
+                frontmatter[key] = extra
+            else:
+                frontmatter.pop(key, None)
+        if avatar:  # a mascot replaces an uploaded picture
+            frontmatter.pop("avatar_image", None)
         frontmatter.setdefault("tags", [])
         frontmatter.setdefault("assets", {"files": [], "links": []})
         if untrusted:
@@ -415,6 +450,22 @@ class AgentStore:
         return self._write(
             slug, frontmatter, note.body, actor=actor, message=f"eve: agent {slug} {what} ({actor})"
         )
+
+    def set_avatar_image(self, slug: str, name: str, *, actor: str) -> tuple[str | None, str]:
+        """Use an uploaded picture ("" goes back to the mascot or letter). Returns the commit
+        and the name of the picture it replaces, so the caller can delete that file."""
+        if name and not AVATAR_FILE.match(name):
+            raise InvalidAgentError("invalid picture")
+        before = self.get(slug).avatar_image
+
+        def edit(fm: dict[str, Any]) -> None:
+            if name:
+                fm["avatar_image"] = name
+                fm.pop("avatar", None)
+            else:
+                fm.pop("avatar_image", None)
+
+        return self._change(slug, actor, "avatar", edit), before
 
     def set_tags(self, slug: str, tags: list[str], *, actor: str) -> str | None:
         clean = list(clean_tags(tags))

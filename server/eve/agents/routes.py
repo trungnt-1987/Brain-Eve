@@ -16,6 +16,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, Field
 
+from eve.agents.avatar import AgentAvatars
 from eve.agents.lessons import LessonView
 from eve.agents.persona import CORE, MUTE_CHOICES
 from eve.agents.store import (
@@ -25,7 +26,9 @@ from eve.agents.store import (
     parse_share_note,
     read_share,
 )
-from eve.auth.routes import SessionDep, StateDep
+from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
+from eve.auth.avatar import InvalidAvatarError
+from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
 from eve.brain.notes import render_note
 from eve.core.errors import EveError, NotFoundError
 from eve.security.web import client_ip
@@ -69,6 +72,12 @@ class AgentOut(BaseModel):
     tags: list[str]
     provider: str
     model: str
+    #: ``mascot:<set>:<shape>:<palette>:<eyes>`` or "" (letter avatar).
+    avatar: str = ""
+    #: Where an uploaded picture is served; it wins over ``avatar``.
+    avatar_url: str | None = None
+    #: Thinking level ("" follows the Model).
+    reasoning: str = ""
     files: int
     links: int
     last_activity: datetime | None = None
@@ -116,6 +125,9 @@ class AgentIn(BaseModel):
     model: str = Field(default="", max_length=128)
     tags: list[str] = Field(default_factory=list, max_length=20)
     base_hash: str | None = None
+    #: None keeps what is saved; "" clears it.
+    avatar: str | None = Field(default=None, max_length=40)
+    reasoning: str | None = Field(default=None, max_length=12)
 
 
 class TagsIn(BaseModel):
@@ -248,6 +260,9 @@ def _agent_out(agent: Agent, summary: dict[str, Any]) -> dict[str, Any]:
         "tags": list(agent.tags),
         "provider": agent.provider,
         "model": agent.model,
+        "avatar": agent.avatar,
+        "avatar_url": f"/api/agents/avatar/{agent.avatar_image}" if agent.avatar_image else None,
+        "reasoning": agent.reasoning,
         "files": len(agent.files),
         "links": len(agent.links),
         "last_activity": info.get("last"),
@@ -402,6 +417,8 @@ def create_agent(
         actor=info.username,
         create_only=True,
         untrusted=False,
+        avatar=body.avatar,
+        reasoning=body.reasoning,
     )
     _audit(state, request, info.username, "agent.create", slug)
     return {"slug": slug, "commit": commit}
@@ -425,9 +442,83 @@ def update_agent(
         actor=info.username,
         base_hash=body.base_hash,
         untrusted=False,
+        avatar=body.avatar,
+        reasoning=body.reasoning,
     )
     _audit(state, request, info.username, "agent.update", slug)
     return {"slug": slug, "commit": commit}
+
+
+def _avatars(state: AppState) -> AgentAvatars:
+    return AgentAvatars(state.settings.data_dir / "agent-avatars")
+
+
+@router.put("/api/agents/{slug}/avatar")
+async def upload_agent_avatar(
+    slug: SlugPath, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, str | None]:
+    """Use a picture for the assistant: the raw bytes of a square PNG the web app made."""
+    state.agents.get(slug)
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "image/png":
+        raise InvalidAvatarError("picture must be a PNG file")
+    declared = request.headers.get("content-length", "")
+    if declared.isascii() and declared.isdigit() and int(declared) > AVATAR_MAX_BYTES:
+        raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > AVATAR_MAX_BYTES:
+            raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
+        chunks.append(chunk)
+    store = _avatars(state)
+    name = store.save(b"".join(chunks))
+    try:
+        commit, before = state.agents.set_avatar_image(slug, name, actor=info.username)
+    except BaseException:
+        store.remove(name)
+        raise
+    store.remove(before)
+    _audit(state, request, info.username, "agent.avatar", slug)
+    return {"slug": slug, "commit": commit, "avatar_url": f"/api/agents/avatar/{name}"}
+
+
+@router.delete("/api/agents/{slug}/avatar")
+def remove_agent_avatar(
+    slug: SlugPath, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, str | None]:
+    """Drop the uploaded picture (the mascot, or the letter, shows again)."""
+    state.agents.get(slug)
+    commit, before = state.agents.set_avatar_image(slug, "", actor=info.username)
+    _avatars(state).remove(before)
+    _audit(state, request, info.username, "agent.avatar_remove", slug)
+    return {"slug": slug, "commit": commit}
+
+
+@router.get("/api/agents/avatar/{name}")
+def get_agent_avatar(
+    state: StateDep,
+    _: BackgroundSessionDep,
+    name: Annotated[str, Path(max_length=40)],
+) -> Response:
+    """An uploaded picture; its name changes with every upload."""
+    path = _avatars(state).path(name)
+    try:
+        data = path.read_bytes() if path is not None else None
+    except OSError:
+        data = None
+    if data is None:
+        raise NotFoundError("no such picture")
+    return Response(
+        data,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 @router.delete("/api/agents/{slug}")
