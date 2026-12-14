@@ -83,10 +83,10 @@ from eve.work.models import WorkChange, WorkFolder
 
 if TYPE_CHECKING:
     from eve.agents.persona import PersonaService
-    from eve.wiki.recall import WikiRecall
     from eve.github.service import GitHubService
     from eve.help.docs import HelpDocs
     from eve.projects.service import ProjectService
+    from eve.wiki.recall import WikiRecall
     from eve.work.service import WorkService
     from eve.workflows.runner import WorkflowRunner
 
