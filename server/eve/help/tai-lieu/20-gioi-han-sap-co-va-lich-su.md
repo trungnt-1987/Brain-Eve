@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.1. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.2. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 
@@ -13,6 +13,12 @@ Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bả
 ### Eve đang ở giai đoạn thử nghiệm nghĩa là gì?
 Từ khoá: thử nghiệm, beta, ổn định, dữ liệu quan trọng, báo lỗi, Issues.
 Eve ở các bản 0.x: giao diện, cách cài và một số dữ liệu vẫn có thể thay đổi giữa các bản. Nên dùng cho thử nghiệm và việc không quá nhạy cảm, luôn có sao lưu và Tệp khoá khôi phục. Gặp lỗi: mô tả bước làm, bản đang chạy, thông báo nguyên văn (không kèm mật khẩu, khoá, token, ảnh chụp có thông tin riêng) và mở Issue tại kho GitHub trungnt-1987/Brain-Eve; lỗ hổng bảo mật thì báo riêng qua mục Security > Report a vulnerability.
+
+## Bản v0.1.2 so với v0.1.1
+
+### Bản v0.1.2 có gì mới so với v0.1.1?
+Từ khoá: v0.1.2 có gì mới, khác v0.1.1, kênh chọn Cộng sự, cập nhật dự án EveOne, ghi thẳng vào wiki, Toàn quyền.
+v0.1.2 có đổi cơ sở dữ liệu, vẫn cập nhật bằng nút Cập nhật ngay (trình cập nhật tự sao lưu trước, lỗi thì tự quay lại). Thay đổi: mỗi kênh nhắn tin chọn được Cộng sự trả lời; Cộng sự dùng Model không gọi được công cụ vẫn đọc được wiki; công tắc "Cập nhật dự án EveOne" (tắt sẵn) chép mô tả dự án từ eveone.vn vào wiki mỗi ngày; công tắc "Ghi thẳng vào wiki, không cần duyệt" (tắt sẵn) cho lệnh "học về X"; mức "Toàn quyền (không hỏi)" chạy công cụ mà không hỏi, chỉ chọn được trong từng cuộc trò chuyện, không đặt được cho Dự án.
 
 ## Bản v0.1.1 so với v0.1.0
 

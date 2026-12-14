@@ -1,6 +1,6 @@
 # 11. Kỹ năng, Công cụ, MCP, tìm kiếm web, hộp cát và Kiểm tra bảo mật mã nguồn
 
-Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.1. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
+Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.2. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
 
 ## Kỹ năng
 

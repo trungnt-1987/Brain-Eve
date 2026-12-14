@@ -5,7 +5,7 @@
 Adds ``learning_settings.wiki_direct``: empty (off) for every Brain. Downgrade drops it.
 
 Also puts a project saved as "full" back to the default: up to here that meant "ask each time",
-from v0.1.2 it means "never ask", so the owner picks it again (not undone by a downgrade).
+from v0.1.2 it means "never ask", which is picked per chat only (not undone by a downgrade).
 
 Revision ID: 0039_wiki_direct
 Revises: 0038_channel_agent
