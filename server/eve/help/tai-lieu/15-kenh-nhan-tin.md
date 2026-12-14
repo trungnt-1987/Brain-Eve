@@ -20,7 +20,7 @@ Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
 Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, rủi ro, sidecar, API không chính thức, khoá tài khoản.
-Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR, quét bằng Zalo trên điện thoại. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
+Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR (nếu chưa có tài khoản nào đang đăng nhập), quét bằng Zalo trên điện thoại. Đóng mã QR khi chưa quét, hoặc xoá tài khoản cuối cùng, thì kênh tự tắt. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện không chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
 
 ### Cách kết nối Zalo OA (Official Account)?
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.

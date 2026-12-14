@@ -121,6 +121,8 @@ class Chatbots:
         Chatbot on one bot would read the same updates.
         """
         uid = token.split(":", 1)[0]
+        if not uid:
+            return ""
         try:
             mine = self.secrets.get(OWNER_TELEGRAM_TOKEN)
         except NotFoundError:

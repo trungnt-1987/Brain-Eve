@@ -219,7 +219,7 @@ def test_one_bot_serves_one_brain(api: TestClient, state: AppState, owner_secret
     _telegram(state, TOKEN_A)
     state.channels.set_enabled("telegram", True, actor="test")
     _telegram(b, TOKEN_A)
-    with pytest.raises(ChannelError, match="Brain Bộ não chính already uses this Telegram bot"):
+    with pytest.raises(ChannelError, match='Bộ não "Bộ não chính" đang dùng bot Telegram này'):
         b.channels.set_enabled("telegram", True, actor="test")
     b.secrets.set("channel.telegram.bot_token", TOKEN_B)
     assert b.channels.set_enabled("telegram", True, actor="test").enabled
@@ -275,7 +275,7 @@ def test_zalo_personal_in_one_brain_only(
         monkeypatch.setattr(adapter, "available", True)
         s.secrets.set("channel.zalo_personal.sidecar_secret", "sidecar-secret-value-0001")
     state.channels.set_enabled("zalo_personal", True, actor="test", accept_risk=True)
-    with pytest.raises(ChannelError, match="already on in Brain Bộ não chính"):
+    with pytest.raises(ChannelError, match='đang bật ở Bộ não "Bộ não chính"'):
         b.channels.set_enabled("zalo_personal", True, actor="test", accept_risk=True)
 
 

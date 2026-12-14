@@ -7,8 +7,8 @@
 //
 // Tokens are write-only through /api/secrets: an input is always blank, "saved" shows with the
 // last four characters of long values, and saving or removing needs the password or PIN (D1; TOTP until M12). All
-// fields of a tab are saved together with one code. Zalo personal is switched on only after
-// "I understand the risk", without a TOTP code (D3).
+// fields of a tab are saved together with one code. Zalo personal is switched on with the switch
+// alone (v0.1.1: no "I understand the risk" tick; the warning stays on the card), without a code.
 import { Check, Copy, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -66,7 +66,7 @@ function errorText(err: unknown, t: TFunction): string {
   if (err.code === "rate_limited") return t("channels.err.rate");
   if (err.code === "invalid_secret") return t("channels.err.empty");
   // Zalo personal is one per server: switching it on while another Brain has it.
-  const brain = /is already on in Brain (.+); switch it off there first/.exec(err.message);
+  const brain = /đang bật ở Bộ não "(.+)"; hãy tắt ở đó trước/.exec(err.message);
   if (brain) return t("channels.zalo.reasons.other_brain", { brain: brain[1] });
   if (/EVE_PUBLIC_URL/.test(err.message)) return t("channels.err.publicUrl");
   if (/refused|not accepted/.test(err.message))
