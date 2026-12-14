@@ -23,7 +23,8 @@ export function Mascot({ spec, size = 40, className }: MascotProps) {
       height={size}
       role="img"
       aria-hidden="true"
-      // Markup of fixed shapes and four small numbers, see mascotMarkup.
+      // Markup of fixed shapes and four small numbers, see mascotMarkup: no text of a user goes in.
+      // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml
       dangerouslySetInnerHTML={{ __html: mascotMarkup(spec) }}
     />
   );
