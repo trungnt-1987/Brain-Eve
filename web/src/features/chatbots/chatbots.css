@@ -666,8 +666,9 @@ button.danger {
   max-height: none;
   min-height: 0;
   overflow: hidden;
-  /* the list clips what is outside it, so the focus ring of the first and last control needs room */
-  padding: 4px;
+  /* the list clips what is outside it, so the focus ring of a control needs room at the sides and
+     bottom; none on top, so the list starts level with the chat header */
+  padding: 0 4px 4px;
 }
 .ib-list > * {
   flex: none;
@@ -679,16 +680,32 @@ button.danger {
   align-content: start;
   padding-right: 3px;
 }
+/* The chat is two columns when Thông tin is open: the thread (header, modes, menu, messages,
+   composer) and the Thông tin panel, which starts at the very top, level with the header. */
 .ib-chat:not(.ib-empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.ib-chat.ib-with-info {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+}
+.ib-main {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  height: 100%;
   min-height: 0;
+  min-width: 0;
 }
 .ib-body {
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 .ib-thread {
@@ -710,14 +727,16 @@ button.danger {
   min-height: 0;
   overflow-y: auto;
   align-content: start;
+  /* the panel scrolls, so it clips its edges: a gutter keeps the focus ring of a field whole */
+  padding: 4px;
 }
 @media (max-width: 1100px) {
-  .ib-body {
-    grid-template-columns: 1fr;
+  .ib-chat.ib-with-info {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .ib-info {
-    max-height: 45%;
+    max-height: 45vh;
   }
 }
 @media (max-width: 720px) {

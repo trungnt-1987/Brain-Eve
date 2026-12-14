@@ -558,382 +558,390 @@ function ChatPane({
   const zaloGroup =
     detail.channel === "zalo_personal" && detail.chat_type === "group";
   return (
-    <section className="ib-chat" aria-label={detail.title}>
-      <header className="ib-chat-head">
-        <button type="button" className="secondary ib-back" onClick={onBack}>
-          ← {t("chatbots.inbox.back")}
-        </button>
-        <div>
-          <h2>{detail.title}</h2>
-          <p className="cb-muted">
-            {detail.account_label}
-            {detail.bot_name ? ` · ${detail.bot_name}` : ""}
-            {" · "}
-            <span className={`ib-dot ib-who-${detail.who}`} />
-            {t(`chatbots.inbox.code.${detail.who_code}`)}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="secondary"
-          aria-pressed={showInfo}
-          onClick={() => setShowInfo((v) => !v)}
-        >
-          {t("chatbots.inbox.info.show")}
-        </button>
-      </header>
-      {detail.bot_id ? (
-        <div className="ib-controls">
-          <div
-            className="ib-modes"
-            role="radiogroup"
-            aria-label={t("chatbots.inbox.mode.label")}
-          >
-            {MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={detail.mode === m}
-                disabled={busy}
-                onClick={() => void act(() => setMode(id, m))}
-              >
-                {t(`chatbots.inbox.mode.${m}`)}
-              </button>
-            ))}
+    <section
+      className={`ib-chat${showInfo ? " ib-with-info" : ""}`}
+      aria-label={detail.title}
+    >
+      <div className="ib-main">
+        <header className="ib-chat-head">
+          <button type="button" className="secondary ib-back" onClick={onBack}>
+            ← {t("chatbots.inbox.back")}
+          </button>
+          <div>
+            <h2>{detail.title}</h2>
+            <p className="cb-muted">
+              {detail.account_label}
+              {detail.bot_name ? ` · ${detail.bot_name}` : ""}
+              {" · "}
+              <span className={`ib-dot ib-who-${detail.who}`} />
+              {t(`chatbots.inbox.code.${detail.who_code}`)}
+            </p>
           </div>
-          <label className="ib-switch">
-            <span className="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={detail.ai_allowed}
-                disabled={busy}
-                onChange={(e) => void act(() => setAi(id, e.target.checked))}
-              />
-              <span aria-hidden="true" />
-            </span>
-            {t("chatbots.inbox.aiHere")}
-          </label>
-        </div>
-      ) : (
-        <p className="cb-muted">{t("chatbots.inbox.noBot")}</p>
-      )}
-      <div className="ib-menu">
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() =>
-            void act(() => setFlags(id, { pinned: !detail.pinned }))
-          }
-        >
-          {detail.pinned
-            ? t("chatbots.inbox.menu.unpin")
-            : t("chatbots.inbox.menu.pin")}
-        </button>
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() =>
-            void act(() => setFlags(id, { hidden: !detail.hidden }))
-          }
-        >
-          {detail.hidden
-            ? t("chatbots.inbox.menu.unhide")
-            : t("chatbots.inbox.menu.hide")}
-        </button>
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() => void act(() => markRead(id, false)).then(onBack)}
-        >
-          {t("chatbots.inbox.menu.unread")}
-        </button>
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() => {
-            if (
-              !detail.blocked &&
-              !window.confirm(t("chatbots.inbox.menu.blockConfirm"))
-            )
-              return;
-            void act(() => blockChat(id, !detail.blocked));
-          }}
-        >
-          {detail.blocked
-            ? t("chatbots.inbox.menu.unblock")
-            : t("chatbots.inbox.menu.block")}
-        </button>
-        {zaloGroup && (
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={showInfo}
+            onClick={() => setShowInfo((v) => !v)}
+          >
+            {t("chatbots.inbox.info.show")}
+          </button>
+        </header>
+        {detail.bot_id ? (
+          <div className="ib-controls">
+            <div
+              className="ib-modes"
+              role="radiogroup"
+              aria-label={t("chatbots.inbox.mode.label")}
+            >
+              {MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={detail.mode === m}
+                  disabled={busy}
+                  onClick={() => void act(() => setMode(id, m))}
+                >
+                  {t(`chatbots.inbox.mode.${m}`)}
+                </button>
+              ))}
+            </div>
+            <label className="ib-switch">
+              <span className="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={detail.ai_allowed}
+                  disabled={busy}
+                  onChange={(e) => void act(() => setAi(id, e.target.checked))}
+                />
+                <span aria-hidden="true" />
+              </span>
+              {t("chatbots.inbox.aiHere")}
+            </label>
+          </div>
+        ) : (
+          <p className="cb-muted">{t("chatbots.inbox.noBot")}</p>
+        )}
+        <div className="ib-menu">
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() =>
+              void act(() => setFlags(id, { pinned: !detail.pinned }))
+            }
+          >
+            {detail.pinned
+              ? t("chatbots.inbox.menu.unpin")
+              : t("chatbots.inbox.menu.pin")}
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() =>
+              void act(() => setFlags(id, { hidden: !detail.hidden }))
+            }
+          >
+            {detail.hidden
+              ? t("chatbots.inbox.menu.unhide")
+              : t("chatbots.inbox.menu.hide")}
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => void act(() => markRead(id, false)).then(onBack)}
+          >
+            {t("chatbots.inbox.menu.unread")}
+          </button>
           <button
             type="button"
             className="link"
             disabled={busy}
             onClick={() => {
-              if (!window.confirm(t("chatbots.inbox.menu.leaveConfirm")))
+              if (
+                !detail.blocked &&
+                !window.confirm(t("chatbots.inbox.menu.blockConfirm"))
+              )
                 return;
-              void act(() => leaveGroup(id)).then((ok) => ok && onBack());
+              void act(() => blockChat(id, !detail.blocked));
             }}
           >
-            {t("chatbots.inbox.menu.leave")}
+            {detail.blocked
+              ? t("chatbots.inbox.menu.unblock")
+              : t("chatbots.inbox.menu.block")}
           </button>
-        )}
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() =>
-            void act(async () =>
-              download(`hoi-thoai-${id}.json`, await exportConversation(id)),
-            )
-          }
-        >
-          {t("chatbots.inbox.menu.export")}
-        </button>
-        <button
-          type="button"
-          className="link danger"
-          disabled={busy}
-          onClick={() => {
-            if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm"))) return;
-            void act(() => deleteConversation(id)).then((ok) => ok && onBack());
-          }}
-        >
-          {t("chatbots.inbox.menu.delete")}
-        </button>
-        {detail.chat_type === "private" && (
+          {zaloGroup && (
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm(t("chatbots.inbox.menu.leaveConfirm")))
+                  return;
+                void act(() => leaveGroup(id)).then((ok) => ok && onBack());
+              }}
+            >
+              {t("chatbots.inbox.menu.leave")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() =>
+              void act(async () =>
+                download(`hoi-thoai-${id}.json`, await exportConversation(id)),
+              )
+            }
+          >
+            {t("chatbots.inbox.menu.export")}
+          </button>
           <button
             type="button"
             className="link danger"
             disabled={busy}
             onClick={() => {
-              if (!window.confirm(t("chatbots.inbox.menu.eraseConfirm")))
+              if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm")))
                 return;
-              void act(() => eraseCustomer(id)).then((ok) => ok && onBack());
+              void act(() => deleteConversation(id)).then(
+                (ok) => ok && onBack(),
+              );
             }}
           >
-            {t("chatbots.inbox.menu.erase")}
+            {t("chatbots.inbox.menu.delete")}
           </button>
-        )}
-      </div>
-      <div className="ib-body">
-        <div className="ib-thread">
-          {messages.length >= 50 && (
+          {detail.chat_type === "private" && (
             <button
               type="button"
-              className="link"
-              onClick={() =>
-                void listMessages(id, all[0]?.id ?? 0).then((rows) =>
-                  setOlder((prev) => [...rows, ...prev]),
-                )
-              }
+              className="link danger"
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm(t("chatbots.inbox.menu.eraseConfirm")))
+                  return;
+                void act(() => eraseCustomer(id)).then((ok) => ok && onBack());
+              }}
             >
-              {t("chatbots.inbox.more")}
+              {t("chatbots.inbox.menu.erase")}
             </button>
           )}
-          <ol className="ib-messages" ref={listEnd}>
-            {all.map((m) => (
-              <li key={m.id} className={`ib-msg ib-${m.direction}`}>
-                <span className="ib-sender">
-                  {m.direction === "in"
-                    ? m.sender_name
-                    : m.direction === "owner"
-                      ? t("chatbots.inbox.you")
-                      : t("chatbots.inbox.bot")}
-                  {" · "}
-                  {formatDateTime(m.at)}
-                  {m.pinned ? " 📌" : ""}
-                </span>
-                <span className="ib-text">{m.text || `[${m.kind}]`}</span>
-                {m.error && (
-                  <span className="cb-error">
-                    {t("chatbots.inbox.failed", { error: m.error })}
+        </div>
+        <div className="ib-body">
+          <div className="ib-thread">
+            {messages.length >= 50 && (
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  void listMessages(id, all[0]?.id ?? 0).then((rows) =>
+                    setOlder((prev) => [...rows, ...prev]),
+                  )
+                }
+              >
+                {t("chatbots.inbox.more")}
+              </button>
+            )}
+            <ol className="ib-messages" ref={listEnd}>
+              {all.map((m) => (
+                <li key={m.id} className={`ib-msg ib-${m.direction}`}>
+                  <span className="ib-sender">
+                    {m.direction === "in"
+                      ? m.sender_name
+                      : m.direction === "owner"
+                        ? t("chatbots.inbox.you")
+                        : t("chatbots.inbox.bot")}
+                    {" · "}
+                    {formatDateTime(m.at)}
+                    {m.pinned ? " 📌" : ""}
                   </span>
-                )}
-                {m.skip_label && (
-                  <span className="ib-skip">
-                    {t("chatbots.inbox.silent", { reason: m.skip_label })}
-                  </span>
-                )}
-                <span className="ib-msg-actions">
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() =>
-                      void act(() => pinMessage(id, m.id, !m.pinned))
-                    }
-                  >
-                    {m.pinned
-                      ? t("chatbots.inbox.menu.unpinMessage")
-                      : t("chatbots.inbox.menu.pinMessage")}
-                  </button>
-                </span>
-                {detail.bot_id &&
-                  m.id === lastIn?.id &&
-                  all[all.length - 1]?.id === m.id && (
-                    <span className="ib-msg-ask">
-                      <button
-                        type="button"
-                        className="link"
-                        disabled={busy}
-                        onClick={() =>
-                          void act(async () => {
-                            const out = await aiReply(id, true);
-                            return out.silent
-                              ? t("chatbots.inbox.silentResult")
-                              : "";
-                          })
-                        }
-                      >
-                        {t("chatbots.inbox.askAi")}
-                      </button>
+                  <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+                  {m.error && (
+                    <span className="cb-error">
+                      {t("chatbots.inbox.failed", { error: m.error })}
                     </span>
                   )}
-              </li>
-            ))}
-          </ol>
-          {detail.draft && (
-            <div
-              className="ib-draft"
-              role="region"
-              aria-label={t("chatbots.inbox.draft.title")}
-            >
-              <h3>{t("chatbots.inbox.draft.title")}</h3>
-              {detail.draft.instruction && (
-                <p className="cb-muted">
-                  {t("chatbots.inbox.draft.order", {
-                    order: detail.draft.instruction,
-                  })}
-                </p>
-              )}
-              <textarea
-                value={draftText}
-                rows={4}
-                maxLength={8000}
+                  {m.skip_label && (
+                    <span className="ib-skip">
+                      {t("chatbots.inbox.silent", { reason: m.skip_label })}
+                    </span>
+                  )}
+                  <span className="ib-msg-actions">
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() =>
+                        void act(() => pinMessage(id, m.id, !m.pinned))
+                      }
+                    >
+                      {m.pinned
+                        ? t("chatbots.inbox.menu.unpinMessage")
+                        : t("chatbots.inbox.menu.pinMessage")}
+                    </button>
+                  </span>
+                  {detail.bot_id &&
+                    m.id === lastIn?.id &&
+                    all[all.length - 1]?.id === m.id && (
+                      <span className="ib-msg-ask">
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(async () => {
+                              const out = await aiReply(id, true);
+                              return out.silent
+                                ? t("chatbots.inbox.silentResult")
+                                : "";
+                            })
+                          }
+                        >
+                          {t("chatbots.inbox.askAi")}
+                        </button>
+                      </span>
+                    )}
+                </li>
+              ))}
+            </ol>
+            {detail.draft && (
+              <div
+                className="ib-draft"
+                role="region"
                 aria-label={t("chatbots.inbox.draft.title")}
-                onChange={(e) => setDraftText(e.target.value)}
-              />
-              <label className="cb-check">
-                <input
-                  type="checkbox"
-                  checked={learn}
-                  onChange={(e) => setLearn(e.target.checked)}
+              >
+                <h3>{t("chatbots.inbox.draft.title")}</h3>
+                {detail.draft.instruction && (
+                  <p className="cb-muted">
+                    {t("chatbots.inbox.draft.order", {
+                      order: detail.draft.instruction,
+                    })}
+                  </p>
+                )}
+                <textarea
+                  value={draftText}
+                  rows={4}
+                  maxLength={8000}
+                  aria-label={t("chatbots.inbox.draft.title")}
+                  onChange={(e) => setDraftText(e.target.value)}
                 />
-                {t("chatbots.inbox.draft.learn")}
-              </label>
+                <label className="cb-check">
+                  <input
+                    type="checkbox"
+                    checked={learn}
+                    onChange={(e) => setLearn(e.target.checked)}
+                  />
+                  {t("chatbots.inbox.draft.learn")}
+                </label>
+                <div className="cb-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || !draftText.trim()}
+                    onClick={() =>
+                      void act(async () => {
+                        const out = await draftAction(
+                          id,
+                          "send",
+                          draftText,
+                          learn,
+                        );
+                        return out.learned
+                          ? t("chatbots.inbox.draft.learned")
+                          : "";
+                      })
+                    }
+                  >
+                    {t("chatbots.inbox.draft.send")}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const order = window.prompt(
+                        t("chatbots.inbox.draft.rewritePrompt"),
+                      );
+                      if (order?.trim())
+                        void act(() => aiReply(id, false, order.trim()));
+                    }}
+                  >
+                    {t("chatbots.inbox.draft.rewrite")}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => void act(() => draftAction(id, "discard"))}
+                  >
+                    {t("chatbots.inbox.draft.discard")}
+                  </button>
+                </div>
+              </div>
+            )}
+            <form
+              className="ib-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const body = text.trim();
+                if (!body) return;
+                void act(async () => {
+                  const out = await ownerReply(id, body);
+                  setText("");
+                  return out.taken_over ? t("chatbots.inbox.takenOver") : "";
+                });
+              }}
+            >
+              <textarea
+                value={text}
+                rows={3}
+                maxLength={8000}
+                placeholder={t("chatbots.inbox.composer")}
+                aria-label={t("chatbots.inbox.composer")}
+                onChange={(e) => setText(e.target.value)}
+              />
               <div className="cb-actions">
                 <button
-                  type="button"
+                  type="submit"
                   className="primary"
-                  disabled={busy || !draftText.trim()}
-                  onClick={() =>
-                    void act(async () => {
-                      const out = await draftAction(
-                        id,
-                        "send",
-                        draftText,
-                        learn,
-                      );
-                      return out.learned
-                        ? t("chatbots.inbox.draft.learned")
-                        : "";
-                    })
-                  }
-                >
-                  {t("chatbots.inbox.draft.send")}
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    const order = window.prompt(
-                      t("chatbots.inbox.draft.rewritePrompt"),
-                    );
-                    if (order?.trim())
-                      void act(() => aiReply(id, false, order.trim()));
-                  }}
-                >
-                  {t("chatbots.inbox.draft.rewrite")}
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => void act(() => draftAction(id, "discard"))}
-                >
-                  {t("chatbots.inbox.draft.discard")}
-                </button>
-              </div>
-            </div>
-          )}
-          <form
-            className="ib-composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const body = text.trim();
-              if (!body) return;
-              void act(async () => {
-                const out = await ownerReply(id, body);
-                setText("");
-                return out.taken_over ? t("chatbots.inbox.takenOver") : "";
-              });
-            }}
-          >
-            <textarea
-              value={text}
-              rows={3}
-              maxLength={8000}
-              placeholder={t("chatbots.inbox.composer")}
-              aria-label={t("chatbots.inbox.composer")}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="cb-actions">
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !text.trim()}
-              >
-                {t("chatbots.inbox.send")}
-              </button>
-              {detail.bot_id && (
-                <button
-                  type="button"
-                  className="secondary"
                   disabled={busy || !text.trim()}
-                  onClick={() =>
-                    void act(async () => {
-                      await aiReply(id, false, text.trim());
-                      setText("");
-                    })
-                  }
                 >
-                  {t("chatbots.inbox.draftFromOrder")}
+                  {t("chatbots.inbox.send")}
                 </button>
+                {detail.bot_id && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy || !text.trim()}
+                    onClick={() =>
+                      void act(async () => {
+                        await aiReply(id, false, text.trim());
+                        setText("");
+                      })
+                    }
+                  >
+                    {t("chatbots.inbox.draftFromOrder")}
+                  </button>
+                )}
+              </div>
+              {detail.bot_id && detail.mode === "ai" && (
+                <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
               )}
-            </div>
-            {detail.bot_id && detail.mode === "ai" && (
-              <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
-            )}
-          </form>
-          {msg && <p className="cb-muted">{msg}</p>}
+            </form>
+            {msg && <p className="cb-muted">{msg}</p>}
+          </div>
         </div>
-        {showInfo && (
-          <InfoPanel
-            key={detail.id}
-            detail={detail}
-            tags={tags}
-            onChanged={load}
-            onTagsChanged={onTagsChanged}
-            onUseMessage={(m) => setText(m)}
-          />
-        )}
       </div>
+      {showInfo && (
+        <InfoPanel
+          key={detail.id}
+          detail={detail}
+          tags={tags}
+          onChanged={load}
+          onTagsChanged={onTagsChanged}
+          onUseMessage={(m) => setText(m)}
+        />
+      )}
     </section>
   );
 }
