@@ -472,7 +472,7 @@ HEAD_NOW="$(as_owner git -C "$DIR" rev-parse HEAD)"
 TAG_COMMIT="$(as_owner git -C "$DIR" rev-parse "$TAG^{commit}")"
 if [ "$HEAD_NOW" != "$TAG_COMMIT" ]; then
   if [ -f "$DIR/deploy/volumes/keys/master.key" ] || [ "$UPGRADE" = 1 ]; then
-    warn "Eve đã cài ở bản khác ($HEAD_NOW). Bộ cài không tự lên bản: dùng nút Cập nhật ngay trong Eve."
+    ok "Eve đang chạy bản $(as_owner git -C "$DIR" describe --tags --always "$HEAD_NOW" 2>/dev/null || echo "$HEAD_NOW"): bộ cài giữ nguyên, lên bản bằng nút Cập nhật ngay trong Eve"
   else
     run as_owner git -C "$DIR" -c advice.detachedHead=false checkout --quiet --detach "$TAG_COMMIT"
   fi
@@ -657,7 +657,11 @@ if [ "$UPGRADE" = 1 ]; then
   say ""
   say "${B}Đã nâng trình cập nhật lên bản của $TAG.${N} Eve không bị build hay khởi động lại, .env và dữ liệu giữ nguyên."
   say "  Từ nay trình cập nhật tự cập nhật chính nó sau mỗi lần \"Cập nhật ngay\": không phải làm lại bước này."
-  say "  Eve đang ở bản $(as_owner git -C "$DIR" describe --tags --always 2>/dev/null || echo không rõ); nút Cập nhật ngay trong Eve sẽ lên $TAG."
+  if [ "$HEAD_NOW" = "$TAG_COMMIT" ]; then
+    say "  Eve đã ở bản mới nhất ($TAG): không cần bấm Cập nhật ngay."
+  else
+    say "  Eve đang ở bản $(as_owner git -C "$DIR" describe --tags --always 2>/dev/null || echo không rõ); bấm Cập nhật ngay trong Eve để lên $TAG."
+  fi
   [ "${#CHANGED[@]}" -eq 0 ] || say "  Bản cũ của tệp đã đổi nằm cạnh tệp mới (đuôi .prev): muốn quay lại thì chép đè rồi chạy systemctl daemon-reload."
   say "  Nhật ký: $LOG."
   exit 0

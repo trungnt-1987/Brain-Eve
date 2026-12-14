@@ -254,6 +254,9 @@ class ChannelService:
         self.path_prefix = ""
         #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
         self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
+        #: (channel id, bot token) -> which customer Chatbot account already uses that bot, in
+        #: any Brain, or None. Set by :class:`eve.state.AppState` (v0.1.1).
+        self.bot_in_use: Callable[[str, str], str | None] | None = None
         #: "Kết nối bằng nút đăng nhập" of Zalo OA and Messenger (v0.1.0).
         self.oauth = ChannelOAuth(self, transport)
 
@@ -377,6 +380,7 @@ class ChannelService:
                     f"{adapter.label}: confirm that you understand the account-lock risk"
                 )
             self._check_peers(adapter, self._identity(adapter))
+            self._check_bots(adapter, self._identity(adapter))
         with self._db.session() as session:
             row = self._row(session, channel_id)
             row.enabled = enabled
@@ -415,12 +419,32 @@ class ChannelService:
                     "one bot or app serves one Brain"
                 )
 
+    def _check_bots(self, adapter: ChannelAdapter, identity: str | None) -> None:
+        """Refuse the owner's channel on a bot that a customer Chatbot already answers on.
+
+        Both would read the same Telegram updates. The message never shows the token.
+        """
+        if self.bot_in_use is None or not identity:
+            return
+        where = self.bot_in_use(adapter.id, identity)
+        if where:
+            raise ChannelError(
+                f"Bot {adapter.label} này đang dùng cho Chatbot ({where}). Một bot chỉ phục vụ "
+                "một việc: tạo bot khác cho kênh này, hoặc gỡ tài khoản đó khỏi Chatbot trước."
+            )
+
     def check_secret(self, name: str, value: str) -> None:
-        """Before a channel's bot token (or app id) changes while the channel is on."""
+        """Before a channel's bot token (or app id) changes.
+
+        Another Brain on the same bot is checked while the channel is on; a customer Chatbot
+        on the same bot is checked always (v0.1.1).
+        """
         for adapter in self.adapters.values():
             key = adapter.identity_key
-            if key and name == adapter.secret_name(key) and self.get(adapter.id).enabled:
-                self._check_peers(adapter, value)
+            if key and name == adapter.secret_name(key):
+                if self.get(adapter.id).enabled:
+                    self._check_peers(adapter, value)
+                self._check_bots(adapter, value)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
         """New one-time pairing code (replaces any earlier one)."""

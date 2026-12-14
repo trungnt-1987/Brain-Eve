@@ -16,7 +16,7 @@ Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve 
 
 ### Cách kết nối Telegram?
 Từ khoá: Telegram, @BotFather, newbot, token bot, Lưu và bật kênh, /pair, /new, /help.
-Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14).
+Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token. Ở Eve: Kết nối > Kênh nhắn tin > thẻ Telegram > dán token vào ô Mã bot > Lưu và bật kênh. Bấm Lấy mã ghép rồi gửi /pair <mã> cho bot trong 10 phút; bot trả lời "Đã ghép tài khoản này với Eve". Thử nhắn "Xin chào"; /new bắt đầu hội thoại mới, /help xem hướng dẫn. Đây là kênh dễ nhất và nên thử trước. Muốn dùng làm chatbot cho khách thì tạo một bot Telegram khác (tệp 14). Từ v0.1.1, Eve từ chối lưu token của một bot đang được Chatbot dùng (ở bất kỳ Bộ não nào) và báo bot đó đang dùng ở đâu.
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
 Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, rủi ro, sidecar, API không chính thức, khoá tài khoản.

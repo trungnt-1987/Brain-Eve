@@ -228,9 +228,7 @@ def test_accounts_of_a_second_brain_name_the_brain_that_has_zalo_on(
     assert not (folder / "link.json").exists()
 
 
-def test_removing_the_last_account_switches_the_channel_off(
-    state: AppState, folder: Path
-) -> None:
+def test_removing_the_last_account_switches_the_channel_off(state: AppState, folder: Path) -> None:
     # Left on with no account, the channel kept every other Brain from using Zalo (v0.1.1).
     accounts = [
         {"id": "a1b2c3d4e5f6", "nickname": "", "state": "logged_in"},

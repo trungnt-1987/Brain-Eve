@@ -17,6 +17,16 @@
 - **Cài đặt > Cập nhật: "Có gì mới" thành khung riêng** dài hết chiều rộng, ngay trên "Quay lại bản trước", cùng khối "Cần biết trước khi cập nhật"; chỉ hiện khi có bản mới, cập nhật xong tự ẩn.
 - **Cài đặt > Cập nhật: hai khung "Bản đang chạy" và "Kiểm tra bản mới" cân nhau:** cùng chiều cao, thẳng hàng trên dưới.
 
+### Sửa lỗi
+
+- **Bộ cài `--chi-cap-nhat` nói đúng tình trạng bản đang chạy:** Eve đã ở bản mới nhất thì báo "không cần bấm Cập nhật ngay" (trước đây vẫn in "nút Cập nhật ngay sẽ lên" cùng bản đó); Eve ở bản cũ hơn thì nói rõ bấm nút để lên bản nào. Dòng Eve đang chạy bản khác không còn hiện như cảnh báo `!` với mã commit dài, mà là một dòng ✓ ghi tên bản.
+- **Một bot Telegram chỉ phục vụ một việc:** không còn dùng được cùng lúc cho kênh của chủ và cho Chatbot khách hàng, ở bất kỳ Bộ não nào; Eve báo rõ bot đang dùng ở đâu (trước đây chỉ chặn trong cùng một Bộ não và chỉ một chiều).
+- **Ô nhập tin nhắn không còn tràn mép phải trên điện thoại** (trang Cộng sự và các khung chat hẹp).
+
+### Tài liệu
+
+- **Cấu hình khuyến nghị chính thức:** 2 CPU, 4 GB RAM, 40 GB đĩa trống (README, hướng dẫn cài, tài liệu Chatbot). Mức tối thiểu bộ cài kiểm tra không đổi: 2 GB RAM, 10 GB đĩa.
+
 ## [0.1.0] - 2026-12-12
 
 ### Lưu ý khi cập nhật

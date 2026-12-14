@@ -1715,10 +1715,15 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
     change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
   }
 
+  // A new request opens the right column. On a phone that is state of this component, set
+  // while rendering; on a wide screen it is the saved column layout, changed after.
+  const [seenSideRequest, setSeenSideRequest] = useState(0);
+  if (sideRequest !== seenSideRequest) {
+    setSeenSideRequest(sideRequest);
+    if (sideRequest && narrow()) setPanel('side');
+  }
   useEffect(() => {
-    if (!sideRequest) return;
-    if (narrow()) setPanel('side');
-    else change({ sideOpen: true });
+    if (sideRequest && !narrow()) change({ sideOpen: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
   }, [sideRequest]);
 

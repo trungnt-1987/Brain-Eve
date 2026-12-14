@@ -16,7 +16,8 @@ code, comments and commit messages are in English.*
 
 ## Cài đặt
 
-Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`:
+Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`. Cấu hình
+khuyến nghị: 2 CPU, 4 GB RAM, 40 GB đĩa trống.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh

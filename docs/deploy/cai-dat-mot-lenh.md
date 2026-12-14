@@ -15,6 +15,7 @@ https, **không cần khoá hay tài khoản GitHub**. Sau đó máy tự thấy
 |---|---|
 | Hệ điều hành | Ubuntu 24.04 hoặc 26.04, amd64 hoặc arm64 |
 | RAM, đĩa | Ít nhất 2 GB RAM, 10 GB trống |
+| Khuyến nghị | 2 CPU, 4 GB RAM, 40 GB đĩa trống (không chặn, chỉ là mức nên dùng) |
 | Quyền | Một tài khoản có `sudo` |
 | Mạng | Ra Internet được, tới `github.com` (https) để lấy mã và bản cập nhật |
 

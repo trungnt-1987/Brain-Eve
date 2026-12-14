@@ -241,6 +241,30 @@ def test_one_bot_serves_one_brain(api: TestClient, state: AppState, owner_secret
     b.channels.check_secret("channel.telegram.bot_token", TOKEN_A)
 
 
+def test_owner_channel_and_customer_chatbot_never_share_a_bot(
+    api: TestClient, state: AppState
+) -> None:
+    """v0.1.1: one Telegram bot is either the owner's channel or a customer Chatbot."""
+    from eve.core.errors import ConflictError
+
+    other = new_brain(api, "Hai")
+    b = brain(state, other)
+    b.chatbots.store.add_account(
+        "telegram", "Shop", external_id="shop_bot", external_uid="111111", actor="test"
+    )
+    # The owner's channel in another Brain may not take the customer bot, on or off.
+    with pytest.raises(ChannelError, match='"Shop" ở "Hai"') as caught:
+        state.channels.check_secret("channel.telegram.bot_token", TOKEN_A)
+    assert TOKEN_A not in str(caught.value)
+    _telegram(state, TOKEN_A)  # stored behind the check, as an old install may have it
+    with pytest.raises(ChannelError, match="đang dùng cho Chatbot"):
+        state.channels.set_enabled("telegram", True, actor="test")
+    state.channels.check_secret("channel.telegram.bot_token", TOKEN_B)
+    # And a customer bot may not take the owner's bot of another Brain.
+    with pytest.raises(ConflictError, match='"Bộ não chính"'):
+        asyncio.run(b.chatbots.add_telegram(TOKEN_A, "", actor="test"))
+
+
 def test_zalo_personal_in_one_brain_only(
     api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
 ) -> None:

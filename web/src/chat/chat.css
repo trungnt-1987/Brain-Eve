@@ -366,7 +366,9 @@
 
 /* Chat box: the text and the send button inside one frame; under it, bottom right, the engine,
    the model level and the context ring (feedback 26/11). */
-.cx-composer { position: relative; margin: 0 16px 10px; display: grid; gap: 6px; }
+/* One column that may shrink below the textarea's own width, so the box never sticks out of a narrow
+   card (Cộng sự page on a phone, v0.1.1). */
+.cx-composer { position: relative; margin: 0 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 /* The "/" menu (v0.0.3 A8): above the box, one row per command, the /command column aligned. */
 .cx-slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6; max-height: min(340px, 50vh); overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); }
 .cx-slash-group { margin: 6px 8px 2px; color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
