@@ -12,7 +12,12 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import type { SessionInfo } from '../../api';
+import type { MessageLook } from '../../chat/MessageView';
 import { ChatPage } from '../../pages/ChatPage';
+import { UserAvatar } from '../../shell/UserAvatar';
+import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
+import { AgentAvatar, Mascot } from '../../ui/Mascot';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import {
@@ -53,11 +58,22 @@ interface Row {
   key: string;
   name: string;
   sub: string;
+  /** Tags shown under the role (assistants only). */
+  tags?: string[];
   last: string | null;
   unread: number;
   pinned: boolean;
   muted: boolean;
   off?: boolean;
+}
+
+/** The mascot of Eve Core: a screen robot on the blue palette. */
+const CORE_MASCOT = { set: 1, shape: 2, pal: 6, eye: 0 };
+
+/** Time of the last activity on a row: the hour today, else the day and month. */
+function shortWhen(iso: string): string {
+  const when = new Date(iso);
+  return sameDay(when, new Date()) ? formatTime(when) : formatDayMonth(when);
 }
 
 /** Pinned first, then the latest talked to; the never used after them, by name (sample). */
@@ -70,7 +86,7 @@ export function sortRows<T extends Row>(rows: T[]): T[] {
   });
 }
 
-export function PartnersPage() {
+export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const raw = params.get('p') ?? 'core';
@@ -128,10 +144,30 @@ export function PartnersPage() {
         ? t('partners.welcomeAgent', { name })
         : t('partners.welcomeWorkflow', { name, input: '{{input}}', interpolation: { escapeValue: false } });
 
+  // Bubbles with a picture beside each (v0.1.4) in a chat with an assistant or the Core.
+  const agent = persona.startsWith('agent:') ? agents.find((a) => a.slug === persona.split(':')[1]) : undefined;
+  const look: MessageLook | undefined =
+    persona === 'core' || persona.startsWith('agent:')
+      ? {
+          assistantName: name,
+          assistant: agent ? (
+            <AgentAvatar slug={agent.slug} avatar={agent.avatar} avatarUrl={agent.avatar_url} size={34} />
+          ) : (
+            <Mascot spec={CORE_MASCOT} size={34} />
+          ),
+          owner: session ? (
+            <UserAvatar session={session} className="cx-owner-av" />
+          ) : (
+            <span className="cx-owner-av">{(Array.from(t('chat.you'))[0] ?? '?').toLocaleUpperCase()}</span>
+          ),
+        }
+      : undefined;
+
   return (
     <>
       <ChatPage
         persona={persona}
+        look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
         sideRequest={formRequest}
@@ -211,6 +247,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
         key: `agent:${a.slug}`,
         name: a.name,
         sub: a.role || (a.skills.length ? a.skills.join(', ') : t('partners.noSkills')),
+        tags: a.tags,
         last: a.last_activity,
         unread: a.unread,
         pinned: a.pinned,
@@ -330,7 +367,14 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     return (
       <li key={row.key} className={active ? 'pt-row on' : 'pt-row'}>
         <button type="button" className="pt-row-main" aria-current={active ? 'true' : undefined} onClick={() => onSelect(row.key)}>
-          <span className="pt-row-icon">{icon}</span>
+          <span className={`pt-av${row.unread > 0 ? ' unread' : ''}`}>
+            {icon}
+            {row.unread > 0 && (
+              <span className="pt-unread" aria-label={t('partners.unread', { count: row.unread })}>
+                {row.unread}
+              </span>
+            )}
+          </span>
           <span className="pt-row-text">
             <span className="pt-row-name">
               {row.name}
@@ -339,12 +383,17 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
               {row.off && <small className="pt-off">{t('partners.off')}</small>}
             </span>
             <span className="pt-row-sub">{row.sub}</span>
+            {row.tags && row.tags.length > 0 && (
+              <span className="pt-row-tags">
+                {row.tags.slice(0, 2).map((tag) => (
+                  <span key={tag} className="pt-tag">
+                    {tag}
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
-          {row.unread > 0 && (
-            <span className="pt-unread" aria-label={t('partners.unread', { count: row.unread })}>
-              {row.unread}
-            </span>
-          )}
+          {row.last && <span className="pt-row-time">{shortWhen(row.last)}</span>}
         </button>
         <button
           type="button"
@@ -447,12 +496,25 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
         </p>
       )}
       <ul className="pt-rows">
-        {tab === 'agents' && card(coreRow, <Sparkles aria-hidden="true" />)}
-        {rows.map((row) =>
-          'agent' in row
-            ? card(row, <Bot aria-hidden="true" />, row.agent as AgentSummary)
-            : card(row, <WorkflowIcon aria-hidden="true" />, undefined, (row as { flow: WorkflowSummary }).flow),
-        )}
+        {tab === 'agents' && card(coreRow, <Mascot spec={CORE_MASCOT} size={42} />)}
+        {rows.map((row) => {
+          if ('agent' in row) {
+            const agent = row.agent as AgentSummary;
+            return card(
+              row,
+              <AgentAvatar slug={agent.slug} avatar={agent.avatar} avatarUrl={agent.avatar_url} size={42} />,
+              agent,
+            );
+          }
+          return card(
+            row,
+            <span className="pt-flow-tile">
+              <WorkflowIcon aria-hidden="true" />
+            </span>,
+            undefined,
+            (row as { flow: WorkflowSummary }).flow,
+          );
+        })}
       </ul>
       {loaded && rows.length === 0 && (
         <p className="muted pt-empty">

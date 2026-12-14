@@ -47,6 +47,10 @@ const LESSON = {
   source: 'owner',
   created_at: '2026-12-05T09:00:00Z',
 };
+const JOBS = [
+  { id: 'team:3', source: 'team', bucket: 'needs_you', title: 'Soạn bảng giá', detail: 'Đang chờ: approval', updated_at: '2026-12-05T09:30:00Z', href: '/teams?team=t1' },
+  { id: 'goal:5', source: 'goal', bucket: 'running', title: 'Trả lời trong 5 phút', detail: '', updated_at: '2026-12-05T09:00:00Z', href: '' },
+];
 const FLOW = {
   slug: 'blog',
   name: 'Viết blog',
@@ -71,6 +75,7 @@ beforeEach(async () => {
     'GET /api/workflows': () => jsonResponse(200, [FLOW]),
     'GET /api/agents/viet-bai': () => jsonResponse(200, DETAIL),
     'GET /api/agents/viet-bai/lessons': () => jsonResponse(200, [LESSON]),
+    'GET /api/agents/viet-bai/jobs': () => jsonResponse(200, { jobs: JOBS }),
     'GET /api/workflows/blog/runs': () => jsonResponse(200, []),
     'GET /api/skills': () => jsonResponse(200, []),
     'POST /api/personas/core/opened': () => new Response(null, { status: 204 }),
@@ -125,8 +130,13 @@ describe('PartnersPage', () => {
 
     await user.click(within(list).getByText('Người viết'));
     expect(await screen.findByText(/Trò chuyện riêng với Người viết/)).toBeInTheDocument();
+    // The history tab shows first; the settings and the work are one click away.
+    expect(await screen.findByRole('tab', { name: 'Lịch sử', selected: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Cài đặt' }));
     expect(await screen.findByDisplayValue('Viết ngắn gọn.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Công việc/ }));
     expect(screen.getByText('Không dùng markdown khi nhắn Zalo')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Lịch sử' }));
     await waitFor(() => expect(calls('GET', '/api/chat/conversations?limit=100&persona=agent%3Aviet-bai').length).toBeGreaterThan(0));
 
     await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Viết thử một đoạn{Enter}');
@@ -164,6 +174,7 @@ describe('PartnersPage', () => {
     fetchApi.queue('POST /api/agents/viet-bai/lessons/7/restore', jsonResponse(200, LESSON));
     page('/partners?p=agent:viet-bai');
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: /Công việc/ }));
     await screen.findByText('Không dùng markdown khi nhắn Zalo');
     await user.click(screen.getByRole('button', { name: 'Thu hồi' }));
     expect(await screen.findByText('Đã thu hồi một bài học')).toBeInTheDocument();
@@ -200,5 +211,65 @@ describe('PartnersPage', () => {
     expect(within(progress).getByText('Đang chạy')).toBeInTheDocument();
     act(() => ws.emit({ type: 'workflow', event: 'step', i: 0, status: 'done', verified: null, attempts: 1 }));
     expect(within(progress).getByText('Xong')).toBeInTheDocument();
+  });
+
+  it('shows the jobs of the assistant with a filter, and the number that wait for the owner', async () => {
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    const work = await screen.findByRole('tab', { name: /Công việc/ });
+    await waitFor(() => expect(within(work).getByLabelText('1 việc cần xử lý')).toBeInTheDocument());
+    await user.click(work);
+    expect(await screen.findByText('Soạn bảng giá')).toBeInTheDocument();
+    expect(screen.getByText('Trả lời trong 5 phút')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Trạng thái'), 'running');
+    expect(screen.queryByText('Soạn bảng giá')).not.toBeInTheDocument();
+    expect(screen.getByText('Trả lời trong 5 phút')).toBeInTheDocument();
+  });
+
+  it('saves the mascot picked for an assistant and its thinking level', async () => {
+    fetchApi.queue('PUT /api/agents/viet-bai', jsonResponse(200, { slug: 'viet-bai', commit: 'c1' }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    await user.click(await screen.findByRole('button', { name: 'Đổi hình đại diện' }));
+    await user.click(screen.getByRole('button', { name: 'Robot' }));
+    await user.click(screen.getByRole('button', { name: 'Đeo kính' }));
+    await user.click(screen.getByRole('button', { name: 'Hồng' }));
+    await user.click(screen.getByRole('button', { name: 'Cười' }));
+    await user.selectOptions(screen.getByLabelText('Mức suy luận'), 'xhigh');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(calls('PUT', '/api/agents/viet-bai')).toHaveLength(1));
+    const body = JSON.parse(String(calls('PUT', '/api/agents/viet-bai')[0]?.[1]?.body)) as { avatar: string; reasoning: string };
+    expect(body).toMatchObject({ avatar: 'mascot:1:6:5:1', reasoning: 'xhigh' });
+  });
+
+  it('opens the documents of the assistant with four ways to add one', async () => {
+    fetchApi.queue('POST /api/agents/viet-bai/links', jsonResponse(200, { slug: 'viet-bai', commit: 'c2' }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    await user.click(await screen.findByRole('button', { name: /Mở tài liệu/ }));
+    const panel = await screen.findByRole('dialog', { name: /Tài liệu của Người viết/ });
+    expect(within(panel).getByText('Bảng giá')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Thêm tài liệu' }));
+    for (const name of ['Tìm trong brain', 'Tải từ máy lên', 'Dán link', 'Repository GitHub'])
+      expect(within(panel).getByRole('tab', { name })).toBeInTheDocument();
+    await user.click(within(panel).getByRole('tab', { name: 'Dán link' }));
+    await user.type(within(panel).getByLabelText('Địa chỉ https://'), 'https://eveone.vn');
+    await user.click(within(panel).getByRole('button', { name: 'Gắn link' }));
+    await waitFor(() => expect(calls('POST', '/api/agents/viet-bai/links')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/api/agents/viet-bai/links')[0]?.[1]?.body))).toMatchObject({ url: 'https://eveone.vn' });
+  });
+
+  it('says GitHub is not connected instead of listing repositories', async () => {
+    fetchApi.queue('GET /api/github', jsonResponse(200, { connected: false, state: 'none', login: null, kind: null, backup_uses_it: false }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    await user.click(await screen.findByRole('button', { name: /Mở tài liệu/ }));
+    const panel = await screen.findByRole('dialog');
+    await user.click(within(panel).getByRole('button', { name: 'Thêm tài liệu' }));
+    await user.click(within(panel).getByRole('tab', { name: 'Repository GitHub' }));
+    expect(await within(panel).findByText(/Chưa kết nối GitHub/)).toBeInTheDocument();
   });
 });

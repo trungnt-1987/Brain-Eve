@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import shutil
 import tempfile
@@ -39,6 +40,9 @@ CHECK_SECONDS = 300
 LIST_SECONDS = 60
 #: What the picker shows at most.
 LIST_MAX = 300
+
+
+logger = logging.getLogger("eve.github")
 
 
 class GitHubConnectError(EveError):
@@ -246,6 +250,22 @@ class GitHubService:
             },
         )
         return made
+
+    def seed(self, conversation_id: str, repos: tuple[tuple[str, str], ...], *, actor: str) -> None:
+        """Attach the repositories an assistant carries to one of its chats, once each. A
+        repository that cannot be fetched now (not connected, gone, too big) is skipped; the
+        chat goes on without it."""
+        if not repos or not self.token():
+            return
+        have = {r["repo"] for r in self.attached(conversation_id)}
+        for full, ref in repos:
+            if full in have:
+                continue
+            owner, _, name = full.partition("/")
+            try:
+                self.attach(conversation_id, owner, name, ref, actor=actor)
+            except EveError as exc:
+                logger.warning("could not attach %s to a chat of an assistant: %s", full, exc)
 
     @staticmethod
     def _view(row: ChatRepo) -> dict[str, Any]:
