@@ -1113,3 +1113,30 @@ button.danger {
   outline: none;
   border-color: var(--brand-strong);
 }
+
+/* The chat's name, its tag button and the account line share one row; a long name or line is cut
+   with an ellipsis instead of wrapping. */
+.ib-chat-title {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ib-chat-title h2 {
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-chat-title .ib-chat-sub {
+  display: contents;
+}
+.ib-chat-title .ib-chat-sub p {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

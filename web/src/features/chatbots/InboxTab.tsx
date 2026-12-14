@@ -575,7 +575,7 @@ function ChatPane({
           <button type="button" className="secondary ib-back" onClick={onBack}>
             ← {t("chatbots.inbox.back")}
           </button>
-          <div>
+          <div className="ib-chat-title">
             <h2>{detail.title}</h2>
             <div className="ib-chat-sub">
               <TagPicker
