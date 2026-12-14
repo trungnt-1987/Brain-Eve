@@ -214,6 +214,7 @@ export const addAgentRepo = (slug: string, repo: string, ref = '') =>
   request<Changed>('POST', `${agent(slug)}/repos`, { repo, ref });
 export const uploadAgentAvatar = (slug: string, png: Blob) =>
   requestBytes<Changed & { avatar_url: string }>('PUT', `${agent(slug)}/avatar`, png, undefined, 'image/png');
+export const uploadAgentFolder = (slug: string) => request<{ path: string }>('POST', `${agent(slug)}/upload-folder`, {});
 export const removeAgentAvatar = (slug: string) => request<Changed>('DELETE', `${agent(slug)}/avatar`);
 
 export interface AgentJob {
