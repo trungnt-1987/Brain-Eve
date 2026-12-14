@@ -1336,3 +1336,10 @@ button.ib-info-toggle:focus-visible {
   outline: none;
   background: var(--brand-soft);
 }
+
+/* The contact boxes are the project's standard field height (the same as the buttons). */
+.ib-contact input {
+  height: var(--btn-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}

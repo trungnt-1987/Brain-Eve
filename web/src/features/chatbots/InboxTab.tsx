@@ -263,7 +263,7 @@ function InfoPanel({
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
-              <button type="submit" className="secondary" disabled={busy}>
+              <button type="submit" className="primary" disabled={busy}>
                 {t("chatbots.inbox.info.save")}
               </button>
             </form>
