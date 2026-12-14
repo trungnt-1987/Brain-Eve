@@ -93,7 +93,8 @@ def encrypt_payload(
     """Encrypt one record with ``aes128gcm`` as RFC 8291 section 3 describes."""
     if len(plaintext) > RECORD_SIZE - 17 - 86:
         raise InvalidSubscriptionError("push payload too large")
-    sender = sender_key or ec.generate_private_key(ec.SECP256R1())
+    # RFC 8291/8292 fix P-256 for Web Push: browsers accept no other curve.
+    sender = sender_key or ec.generate_private_key(ec.SECP256R1())  # nosemgrep
     as_public = _public_bytes(sender.public_key())
     receiver = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_public)
     shared = sender.exchange(ec.ECDH(), receiver)
@@ -204,7 +205,7 @@ class PushService:
         try:
             pem = self._secrets.get(VAPID_KEY_NAME)
         except NotFoundError:
-            key = ec.generate_private_key(ec.SECP256R1())
+            key = ec.generate_private_key(ec.SECP256R1())  # nosemgrep  # VAPID is P-256 (RFC 8292)
             pem = key.private_bytes(
                 serialization.Encoding.PEM,
                 serialization.PrivateFormat.PKCS8,

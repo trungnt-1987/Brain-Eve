@@ -25,6 +25,9 @@ git clone -q /src /srv/work && cd /srv/work && git checkout -q -B eve
 # The working tree as it is now (uncommitted changes too), not only the last commit.
 (cd /src && git ls-files -co --exclude-standard -z | tar --null -T - -cf -) | tar -xf - -C /srv/work
 git add -A && git commit -qm "working tree" --allow-empty
+# Only the test releases below: a real tag (eve-v0.1.0 ...) sorts above them and is signed
+# with the real key, which this test does not pin.
+git tag -l 'eve-v*' | xargs -r git tag -d >/dev/null
 ssh-keygen -q -t ed25519 -N "" -C test-release -f /root/rel
 printf 'release@eve namespaces="git" %s\n' "$(cat /root/rel.pub)" > /root/allowed
 git config gpg.format ssh; git config user.signingkey /root/rel.pub; git config gpg.ssh.allowedSignersFile /root/allowed
