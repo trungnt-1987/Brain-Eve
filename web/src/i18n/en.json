@@ -1319,7 +1319,7 @@
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "mine": "Connected",
-    "none": "No connections yet. Pick a server in the MCP library tab.",
+    "none": "No MCP server yet. Pick a server in the MCP library tab.",
     "openLibrary": "Open the MCP library",
     "catalogTitle": "MCP library",
     "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",

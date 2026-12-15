@@ -52,6 +52,7 @@ import "./channels.css";
 import "./i18n";
 import { formatDateTime } from "../../ui/datetime";
 import { PageIntro } from "../../ui/PageIntro";
+import { keepSelectedTabInView } from "../../ui/tabs";
 
 /** Keys the owner chooses (not copied from the platform), so Eve can offer a random one. */
 const GENERATED = new Set(["verify_token"]);
@@ -219,6 +220,7 @@ export function ChannelsPage() {
           className="tabs ch-tabs"
           role="tablist"
           aria-label={t("channels.title")}
+          ref={(bar) => keepSelectedTabInView(bar)}
         >
           {(channels ?? []).map((ch, index) => {
             const on = ch.id === current;
