@@ -584,10 +584,11 @@
   .content { padding-bottom: calc(16px + var(--bottom-bar)); }
 }
 
-/* Touch targets (PR10, P5): the top bar tools are 44 px squares on a touch screen, closer
-   together. The Brain button gives way (ellipsis). */
+/* Touch targets (PR10, P5): the top bar tools stay 36 px squares, 10 px apart, as the owner chose
+   (15/12); on a touch screen each reaches 44 px with an invisible margin. The Brain button gives
+   way (ellipsis). */
 @media (pointer: coarse) {
-  .topbar-actions { --tool-size: 44px; gap: 8px; }
+  .topbar .tool-btn::after { content: ""; position: absolute; inset: -4px; }
   .brain-btn { padding: 0 8px; gap: 6px; }
   .nav-link { min-height: 44px; }
 }

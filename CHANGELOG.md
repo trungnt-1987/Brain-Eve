@@ -12,7 +12,7 @@
 
 ### Thay đổi giao diện
 
-- **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** ô vuông bo góc 36 px (màn hình cảm ứng 44 px), viền mảnh, cách đều nhau. Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại giữ cỡ 44 px; Khoá vẫn có trong menu bên trái.
+- **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** ô vuông bo góc 36 px (cả màn hình cảm ứng, vùng chạm vẫn rộng 44 px), viền mảnh, cách nhau 10 px. Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại giữ cỡ 44 px; Khoá vẫn có trong menu bên trái.
 - **Chuông thông báo và nút Phê duyệt khi có việc chờ:** viền cam, nền cam nhạt, quầng sáng nhẹ, vòng lan ra theo nhịp và huy hiệu số màu cam ở góc trên bên phải (kiểu của mã nguồn mẫu). Hai nút dùng chung một kiểu ở mọi bảng màu.
 
 - **Không còn viền mờ hay vòng sáng quanh ô nhập và nút lựa chọn khi bấm vào:** chính đường viền đổi sang màu đậm và dày hơn. Áp dụng thêm cho các lựa chọn dạng thanh ("Sáng / Tối / Theo máy"), thẻ bảng màu, ô chọn Model trong khung trò chuyện, thẻ đề xuất được mở từ thông báo và bốn nút đầu trang (rê chuột chỉ đổi màu viền). Ô tích, nút gạt và thanh trượt vẫn giữ vòng focus để dễ thấy bằng bàn phím.
