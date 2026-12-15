@@ -58,6 +58,8 @@ FRIEND_POLL_S = 3600.0
 #: Groups seen before their names were kept: asked from Zalo, a few at a time.
 TITLE_POLL_S = 600.0
 TITLE_MAX_PER_ROUND = 20
+#: A chat Zalo could not name is asked again after this many seconds.
+TITLE_RETRY_S = 6 * 3600.0
 #: Pictures of the conversations: a small batch each minute (v0.1.5).
 AVATAR_POLL_S = 60.0
 AVATAR_MAX_PER_ROUND = 8
@@ -89,6 +91,7 @@ class ZaloChatbots:
         #: Next friend-request round per account, and people whose accept failed: until when.
         self._friend_next: dict[str, float] = {}
         self._title_next: dict[str, float] = {}
+        self._title_failed: dict[tuple[str, str], float] = {}
         self._avatar_next: dict[str, float] = {}
         self._friend_fail: dict[tuple[str, str], float] = {}
         runtime.senders["zalo_personal"] = self
@@ -255,27 +258,56 @@ class ZaloChatbots:
         return handed
 
     async def title_round(self, account: AccountView) -> int:
-        """Name the group chats that have none: a name comes with each new message now, but
-        groups seen before that (or whose lookup failed) are asked from Zalo here, by id."""
+        """Name the chats that show only an id: a group's name comes with each new message now,
+        but groups seen before that (or whose lookup failed) are asked from Zalo here, by id;
+        a person whose name no message carried (the account wrote first) is asked the same way
+        (v0.1.6). A chat Zalo cannot name waits TITLE_RETRY_S before the next try, so it does
+        not take the place of the others."""
+        now = time.monotonic()
+        failed = {k: t for k, t in self._title_failed.items() if now - t < TITLE_RETRY_S}
+        self._title_failed = failed
+        skip = {chat_id for acc, chat_id in failed if acc == account.id}
         try:
-            wanted = await asyncio.to_thread(
-                self.store.untitled_groups, account.id, TITLE_MAX_PER_ROUND
+            groups = await asyncio.to_thread(
+                self.store.untitled_groups, account.id, TITLE_MAX_PER_ROUND, skip
+            )
+            people = await asyncio.to_thread(
+                self.store.unnamed_privates, account.id, TITLE_MAX_PER_ROUND, skip
             )
         except EveError:
             return 0
+        done = 0
         names: dict[str, str] = {}
-        for chat_id in wanted:
+        for chat_id in groups:
             try:
                 found = await self.adapter.account_threads(account.external_id, chat_id, "group")
             except EveError as exc:
                 logger.info("zalo group names not read: %s", exc.message)
                 break
-            for thread in found:
-                if thread.get("thread_id") == chat_id and thread.get("name"):
-                    names[chat_id] = str(thread["name"])
-        if not names:
-            return 0
-        return await asyncio.to_thread(self.store.fill_group_titles, account.id, names)
+            name = next(
+                (str(t["name"]) for t in found if t.get("thread_id") == chat_id and t.get("name")),
+                "",
+            )
+            if name:
+                names[chat_id] = name
+            else:
+                self._title_failed[(account.id, chat_id)] = time.monotonic()
+        if names:
+            done += await asyncio.to_thread(self.store.fill_titles, account.id, names, "group")
+        names = {}
+        for chat_id in people:
+            try:
+                name = await self.adapter.account_profile_name(account.external_id, chat_id)
+            except EveError as exc:
+                logger.info("zalo person names not read: %s", exc.message)
+                break
+            if name:
+                names[chat_id] = name
+            else:
+                self._title_failed[(account.id, chat_id)] = time.monotonic()
+        if names:
+            done += await asyncio.to_thread(self.store.fill_titles, account.id, names, "private")
+        return done
 
     async def avatar_round(self, account: AccountView) -> int:
         """Fetch the pictures (group photo, contact avatar) of a few conversations that have none

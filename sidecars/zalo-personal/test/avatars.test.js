@@ -89,3 +89,13 @@ test('bridge.avatar: something that is not an image is refused; a chat without p
   none.api.getAvatarUrlProfile = async () => ({});
   await assert.rejects(none.bridge.avatar('43', 'user'), (e) => e instanceof SidecarError && e.code === 'not_found');
 });
+
+test('bridge.profile (v0.1.6): a friend is named from the list, anybody else from the profile', async () => {
+  const { bridge, api } = await bridgeWith(async () => ({}));
+  api.getAllFriends = async () => [{ userId: '11', displayName: 'Bạn Thân' }];
+  api.getUserInfo = async (id) => ({ changed_profiles: { [id]: { displayName: 'Người Lạ' } } });
+  assert.deepEqual(await bridge.profile('11'), { name: 'Bạn Thân' });
+  assert.deepEqual(await bridge.profile('22'), { name: 'Người Lạ' });
+  api.getUserInfo = async () => { throw new Error('no'); };
+  assert.deepEqual(await bridge.profile('33'), { name: '' });
+});

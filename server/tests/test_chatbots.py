@@ -728,6 +728,9 @@ class FakeZalo:
         rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
         return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}
 
+    async def account_profile_name(self, account_id: str, thread_id: str) -> str:
+        return ""
+
     async def account_labels(self, *_: Any) -> list[dict[str, Any]]:
         return [{"name": "Gia đình", "threads": [{"thread_id": "fam", "type": "user"}]}]
 
@@ -813,6 +816,9 @@ def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppSta
             names = {"900": "Hội chợ Đà Nẵng", "901": ""}
             return [{"thread_id": query, "type": "group", "name": names.get(query, "")}]
 
+        async def account_profile_name(self, account_id: str, thread_id: str) -> str:
+            return {"u7": "Lan Anh"}.get(thread_id, "")
+
     fake = Names([_entry(1, "cũ")])
     bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
     bridge.owner_ref = lambda: "owner1"
@@ -832,8 +838,17 @@ def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppSta
     for chat_id in ("900", "901"):
         store.seen(bot.id, account.id, chat_id, "group", "")
     store.seen(bot.id, account.id, "u7", "private", "")
+    store.seen(bot.id, account.id, "u8", "private", "")
     assert sorted(store.untitled_groups(account.id)) == ["900", "901"]
-    assert asyncio.run(bridge.title_round(store.account(account.id))) == 1
+    assert sorted(store.unnamed_privates(account.id)) == ["u7", "u8"]
+    # v0.1.6: a person nobody named (the account wrote first) is asked from Zalo as well.
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 2
+    person = store.chat(bot.id, account.id, "u7")
+    assert person is not None
+    assert person.title == "Lan Anh"
+    # What Zalo could not name waits before the next try, so it does not block the others.
+    assert store.unnamed_privates(account.id, skip={"u8"}) == []
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 0
     chat = store.chat(bot.id, account.id, "900")
     assert chat is not None
     assert chat.title == "Hội chợ Đà Nẵng"

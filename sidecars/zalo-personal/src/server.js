@@ -132,6 +132,7 @@ function accountRoutes(accounts) {
         caption: input.caption ?? '',
       }),
     '/accounts/media': (input) => accounts.entry(input.id).bridge.media(input.thread_id, input.msg_id),
+    '/accounts/profile': (input) => accounts.entry(input.id).bridge.profile(input.thread_id),
     '/accounts/avatar': (input) => accounts.entry(input.id).bridge.avatar(input.thread_id, input.type),
     // v0.0.3 3B: Hộp thư (owner only on Eve's side) and friend requests for chatbots.
     '/accounts/block': (input) => accounts.entry(input.id).bridge.block(input.user_id, input.on === true),

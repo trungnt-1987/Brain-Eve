@@ -24,7 +24,7 @@ import logging
 import re
 import secrets
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -411,7 +411,7 @@ def _move_account_rows(session: Any, account_id: str, bot_id: str) -> None:
 AVATAR_MAX_BYTES = 300 * 1024
 AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 AVATAR_KEEP = timedelta(days=7)
-AVATAR_RETRY = timedelta(hours=6)
+AVATAR_RETRY = timedelta(hours=1)
 AVATAR_SCAN = 500
 
 
@@ -965,23 +965,63 @@ class ChatbotStore:
             session.flush()
             return _chat_view(row)
 
-    def untitled_groups(self, account_id: str, limit: int = 20) -> list[str]:
-        """Group chats of this account that still have no name (seen before names were kept)."""
+    def untitled_groups(
+        self, account_id: str, limit: int = 20, skip: Collection[str] = ()
+    ) -> list[str]:
+        """Group chats of this account that still have no name (seen before names were kept),
+        the newest first; ``skip`` holds the ones Zalo could not name lately."""
         with self._db.session() as session:
-            rows = session.scalars(
-                select(ChatbotChat.chat_id)
+            rows = session.execute(
+                select(ChatbotChat.chat_id, ChatbotChat.last_at)
                 .where(
                     ChatbotChat.account_id == account_id,
                     ChatbotChat.chat_type == "group",
                     ChatbotChat.title == "",
                 )
-                .distinct()
-                .limit(limit)
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
             ).all()
-            return list(rows)
+        out: list[str] = []
+        for chat_id, _ in rows:
+            if chat_id not in skip and chat_id not in out:
+                out.append(chat_id)
+            if len(out) >= limit:
+                break
+        return out
+
+    def unnamed_privates(
+        self, account_id: str, limit: int = 20, skip: Collection[str] = ()
+    ) -> list[str]:
+        """Private chats of this account that show only an id: no name from Zalo, none in the
+        customer's profile (v0.1.6), the newest first."""
+        with self._db.session() as session:
+            rows = session.execute(
+                select(ChatbotChat.chat_id)
+                .where(
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_type == "private",
+                    ChatbotChat.title == "",
+                )
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
+                .limit(AVATAR_SCAN)
+            ).all()
+        out: list[str] = []
+        for (chat_id,) in rows:
+            if chat_id in skip or chat_id in out:
+                continue
+            if str(self.profile(account_id, chat_id).get("name") or "").strip():
+                continue
+            out.append(chat_id)
+            if len(out) >= limit:
+                break
+        return out
 
     def fill_group_titles(self, account_id: str, titles: dict[str, str]) -> int:
         """Give a name to the group chats that have none; a name already there is kept."""
+        return self.fill_titles(account_id, titles, "group")
+
+    def fill_titles(self, account_id: str, titles: dict[str, str], chat_type: str) -> int:
+        """Give a name to the chats (``group`` or ``private``) that have none; a name already
+        there is kept."""
         done = 0
         with self._db.session() as session:
             for chat_id, title in titles.items():
@@ -991,7 +1031,7 @@ class ChatbotStore:
                 for row in session.scalars(
                     select(ChatbotChat).where(
                         ChatbotChat.account_id == account_id,
-                        ChatbotChat.chat_type == "group",
+                        ChatbotChat.chat_type == chat_type,
                         ChatbotChat.chat_id == chat_id,
                         ChatbotChat.title == "",
                     )

@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Sửa lỗi (Chatbot, Zalo cá nhân)
+
+- **Ảnh đại diện vẫn là màu nền:** khi sidecar Zalo chưa đăng nhập xong (ngay sau khi cập nhật hoặc khởi động lại), Eve coi nhầm là "cuộc chat này không có ảnh" và không hỏi lại trong 6 giờ. Nay lỗi tạm thời (chưa đăng nhập, không kết nối được sidecar) không còn bị ghi là "không có ảnh"; cuộc chat thật sự không có ảnh được hỏi lại sau 1 giờ (trước đây 6 giờ). Người dùng Zalo: sidecar lấy địa chỉ ảnh bằng hồ sơ người dùng (`getUserInfo`, cả người chưa kết bạn), `getAvatarUrlProfile` chỉ còn là đường dự phòng và đọc được cả hai dạng trả lời.
+- **Chat riêng chỉ hiện dãy số thay tên:** cuộc chat mà tài khoản là người nhắn trước (không tin nào mang tên người kia) nay được Eve hỏi tên từ danh sách bạn bè hoặc hồ sơ Zalo (cùng vòng 10 phút với tên nhóm). Tên chủ đã sửa trong Hồ sơ khách luôn đứng trước tên lấy từ Zalo.
+- Vòng đặt tên nhóm không còn bị kẹt: nhóm Zalo không trả tên được chờ 6 giờ rồi mới hỏi lại, nên không chiếm chỗ của các nhóm khác; nhóm mới nhất được hỏi trước.
+
 ## [0.1.5] - 2026-12-15
 
 ### Lưu ý khi cập nhật
