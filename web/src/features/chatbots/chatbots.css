@@ -316,23 +316,35 @@ button.danger {
 }
 .ib-row-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 .ib-row-head strong {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The unread count: red with white digits, centred, always shown at its full size. A long name is
+   cut with "..." to leave room for it (v0.1.6). */
 .ib-unread {
   flex: none;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: #d92d20;
   color: #fff;
   font-size: 11px;
-  line-height: 18px;
+  font-weight: 600;
+  line-height: 1;
   text-align: center;
 }
 .ib-preview {
@@ -1286,6 +1298,8 @@ button.danger {
 }
 .ib-row-body {
   display: grid;
+  /* one column no wider than the row: a long name must not push the unread count out of it */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
