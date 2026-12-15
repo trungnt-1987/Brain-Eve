@@ -426,6 +426,9 @@
   .topbar .tool-btn.has-unread::before,
   .topbar .tool-btn.has-pending::before { animation: none; opacity: 0; }
 }
+@media (max-width: 480px) {
+  .topbar .tool-lock { display: none; }
+}
 .topbar .bell-count,
 .topbar .ap-badge {
   position: absolute;

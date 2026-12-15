@@ -407,7 +407,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             >
               {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             </button>
-            <button type="button" className="icon-btn tool-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+            {/* On a phone (480 px and narrower) the lock leaves the bar so the other three stay 44 px;
+                it remains in the menu drawer (FootTools), owner 15/12 (A3). */}
+            <button type="button" className="icon-btn tool-btn tool-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
           </div>
