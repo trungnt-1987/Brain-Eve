@@ -7,7 +7,8 @@
 
 ### Thay đổi giao diện
 
-- **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc dưới phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
+- **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở lề phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
+- **Chatbot > Hội thoại, ngày giờ** của mỗi dòng nằm sát lề phải; nút "⋯" khi rê chuột hiện ở lề phải, ngang dòng xem trước (không che giờ).
 - **Chatbot > Hội thoại, số tin chưa đọc:** huy hiệu nền **đỏ, chữ trắng, số căn giữa**, luôn hiện đủ cỡ; tên nhóm hoặc tên người dài được cắt bằng "…" thay vì đẩy huy hiệu ra ngoài dòng (nguyên nhân: cột lưới của dòng giãn theo độ dài tên).
 - **Cộng sự:** trợ lý đang chọn có nền tô màu rõ khác các trợ lý còn lại; viền ảnh đại diện không còn đè lên thanh màu bên trái.
 

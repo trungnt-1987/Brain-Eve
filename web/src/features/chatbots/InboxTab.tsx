@@ -143,15 +143,21 @@ function ConversationRow({
             {c.preview}
           </span>
           <span className="ib-meta">
-            <span className={`ib-dot ib-who-${c.who}`} />
-            {t(`chatbots.inbox.who.${c.who}`)}
-            {c.chat_type === "group" ? ` · ${t("chatbots.inbox.group")}` : ""}
-            {c.chat_type === "comment"
-              ? ` · ${t("chatbots.inbox.comment")}`
-              : ""}
-            {" · "}
-            {c.account_label}
-            {c.last_at ? ` · ${formatDateTime(c.last_at)}` : ""}
+            <span className="ib-meta-l">
+              <span className={`ib-dot ib-who-${c.who}`} />
+              {t(`chatbots.inbox.who.${c.who}`)}
+              {c.chat_type === "group" ? ` · ${t("chatbots.inbox.group")}` : ""}
+              {c.chat_type === "comment"
+                ? ` · ${t("chatbots.inbox.comment")}`
+                : ""}
+              {" · "}
+              {c.account_label}
+            </span>
+            {c.last_at && (
+              <time className="ib-time" dateTime={c.last_at}>
+                {formatDateTime(c.last_at)}
+              </time>
+            )}
           </span>
         </span>
       </button>

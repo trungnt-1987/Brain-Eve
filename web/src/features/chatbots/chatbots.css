@@ -356,11 +356,27 @@ button.danger {
 }
 .ib-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
+}
+.ib-meta-l .ib-dot {
+  margin-right: 4px;
+}
+.ib-meta-l {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The date and time sit at the right margin of the row (v0.1.6). */
+.ib-time {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
 }
 .ib-dot {
   display: inline-block;
@@ -1501,7 +1517,7 @@ button.ib-pinned-more:hover {
   font-size: 0.92rem;
 }
 
-/* The "⋯" of a conversation sits in the list, at the row's lower right, and shows only while the
+/* The "⋯" of a conversation sits in the list, at the row's right, level with the preview line, and shows only while the
    pointer is over the row (or the keyboard is in it, or its menu is open), like the Zalo app.
    On a touch screen there is no hover, so it stays visible there. */
 .ib-rowwrap {
@@ -1513,7 +1529,8 @@ button.ib-pinned-more:hover {
 .ib-row-more {
   position: absolute;
   right: 8px;
-  bottom: 8px;
+  top: calc(50% + 5px);
+  transform: translateY(-50%);
   opacity: 0;
   pointer-events: none;
 }
