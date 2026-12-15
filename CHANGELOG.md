@@ -5,17 +5,13 @@
 
 ## [Unreleased]
 
-### Fixed / Changed (Kênh health, Thống kê)
-- Chatbot > Kênh, "Kiểm tra": a Zalo account that is logged in was reported as an error ("Zalo: logged_in") because the check compared against the wrong state name. Only a logged-out account is an error now. A working account also writes "all well" every two minutes (Zalo and Telegram), so it no longer reads "Chưa kết nối".
-- Account health is one coloured dot with a word on the name line, no extra row: green "Đang hoạt động", red "Lỗi kết nối" (the error text sits on the second line), grey "Chưa kiểm tra". The channel name chip is replaced by the logo.
-- Chatbot > Thống kê redone: joined period control, six compact cards ("Đang cần bạn" first, tinted when above zero; change against the previous period as an arrow, green when better and red when worse, previous value on hover), and "Theo bot" / "Theo kênh" as panels with channel logos and a bar splitting answers between the A.I. and the owner.
-
-### Changed (Kênh tab of Chatbot, focus look)
-- Chatbot > Kênh: each account is one compact row (channel logo, name, state, "Kiểm tra" / "Xoá") in a two-column grid, and the four "Thêm …" forms became one "Thêm kênh" card with a Telegram / Fanpage (Facebook logo) / Messenger / Zalo cá nhân switch showing one form at a time. Every field and function is kept.
-- Every field now shows focus the same way: the pale border itself turns dark, with no ring or glow outside it. The last holdouts (textarea of Ghi chú, model search in chat) were fixed, and selects share the standard `--btn-h` height even where a screen set its own padding or `min-height`.
+## [0.1.6] - 2026-12-15
 
 ### Thay đổi giao diện
 
+- **Chatbot > Kênh:** mỗi tài khoản là một dòng gọn (logo kênh, tên, trạng thái, "Kiểm tra" / "Xoá"), xếp hai cột. Bốn form "Thêm …" gộp thành một thẻ **"Thêm kênh"** có nút chọn loại kèm logo (Telegram, Fanpage, Messenger, Zalo cá nhân), mỗi lần hiện một form; mọi trường và chức năng giữ nguyên.
+- **Chatbot > Kênh, trạng thái tài khoản:** một chấm màu kèm chữ ngay trên dòng tên, không thêm hàng: xanh lá "Đang hoạt động", đỏ "Lỗi kết nối" (nội dung lỗi ở dòng thứ hai, rê chuột xem đủ), xám "Chưa kiểm tra".
+- **Chatbot > Thống kê** thiết kế lại: chọn kỳ (Hôm nay / 7 ngày / 30 ngày) là một cụm nút liền; sáu thẻ số gọn trên một hàng, "Đang cần bạn" đứng đầu và tô màu khi lớn hơn 0; so với kỳ trước bằng mũi tên ▲▼ (xanh khi tốt hơn, đỏ khi kém hơn, rê chuột xem số kỳ trước); "Theo bot" và "Theo kênh" thành hai khung có logo kênh và thanh chia phần trả lời giữa A.I. và chủ.
 - **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc trên phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Menu mở **sang bên phải**, đè lên khung chat như Zalo (không bị danh sách cắt; trên màn hình hẹp tự lùi vào trong). Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
 - **Chatbot > Hội thoại, nền danh sách:** ở giao diện sáng, danh sách hội thoại (menu trái) có nền xám như Zalo và như khung chat bên cạnh, các dòng vẫn là thẻ trắng; giao diện tối giữ nền riêng.
 - **Chatbot > Hội thoại, dòng tin nhắn cuối** ngắn gọn hơn: tin ảnh/video/tệp chỉ còn nhãn ("[photo]", "[video]") thay vì cả đường dẫn dài; đường dẫn dài trong câu rút về tên trang ("zdn.vn/…"); cả dòng cắt ở 45 ký tự bằng "…".
@@ -29,6 +25,8 @@
 
 ### Sửa lỗi (Cộng sự, Chatbot, Zalo cá nhân)
 
+- **Nút "Kiểm tra" của tài khoản Zalo cá nhân báo đỏ "Zalo: logged_in"** dù tài khoản đang chạy bình thường: phép kiểm so với tên trạng thái sai ("connected" thay vì "logged_in"). Nay chỉ tài khoản đã đăng xuất mới báo lỗi. Tài khoản Zalo và Telegram đang chạy cũng tự ghi "hoạt động tốt" mỗi 2 phút, nên không còn hiện "Chưa kết nối".
+- **Viền khi bấm vào ô:** hai ô cuối cùng còn vòng sáng bên ngoài (khung soạn Ghi chú, ô tìm Model trong Trò chuyện) đã đổi theo kiểu chung; ô chọn ở mọi màn hình dùng chung chiều cao chuẩn kể cả nơi trước đây đặt riêng 36/40/44 px.
 - **"Không tải được danh sách: too many requests":** giới hạn mặc định tăng từ 120 lên 600 yêu cầu/phút cho mỗi địa chỉ máy khách (`EVE_RATE_LIMIT_PER_MINUTE`; giao diện có nhiều vùng tự làm mới, 120 là quá thấp; đăng nhập vẫn giữ giới hạn riêng 10/phút). Ngoài ra khi một lần đọc bị từ chối 429, giao diện chờ số giây máy chủ yêu cầu (tối đa 10 giây) rồi đọc lại một lần thay vì báo lỗi.
 - **Ảnh đại diện vẫn là màu nền:** khi sidecar Zalo chưa đăng nhập xong (ngay sau khi cập nhật hoặc khởi động lại), Eve coi nhầm là "cuộc chat này không có ảnh" và không hỏi lại trong 6 giờ. Nay lỗi tạm thời (chưa đăng nhập, không kết nối được sidecar) không còn bị ghi là "không có ảnh"; cuộc chat thật sự không có ảnh được hỏi lại sau 1 giờ (trước đây 6 giờ). Người dùng Zalo: sidecar lấy địa chỉ ảnh bằng hồ sơ người dùng (`getUserInfo`, cả người chưa kết bạn), `getAvatarUrlProfile` chỉ còn là đường dự phòng và đọc được cả hai dạng trả lời.
 - **Chat riêng chỉ hiện dãy số thay tên:** cuộc chat mà tài khoản là người nhắn trước (không tin nào mang tên người kia) nay được Eve hỏi tên từ danh sách bạn bè hoặc hồ sơ Zalo (cùng vòng 10 phút với tên nhóm). Tên chủ đã sửa trong Hồ sơ khách luôn đứng trước tên lấy từ Zalo.
