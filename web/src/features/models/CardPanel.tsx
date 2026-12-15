@@ -25,6 +25,7 @@ import {
   wakeCard,
 } from './api';
 import { formatTime } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
 import { ClaudeConnect } from './ClaudeConnect';
 import { ClaudeSignIn } from './ClaudeSignIn';
@@ -503,12 +504,21 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
   const [expires, setExpires] = useState(plan ? inOneYear() : '');
   const [busy, setBusy] = useState(false);
   const [ack, setAck] = useState(false);
+  const [valueError, setValueError] = useState('');
   const needsAck = Boolean(card.notice) && !card.notice_acked;
   const text = card.notice ? t(`models.notice.${card.id}`, { defaultValue: card.notice }) : null;
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!value.trim() || (needsAck && !ack)) return;
+    if (needsAck && !ack) return;
+    if (!value.trim()) {
+      // UI-049: say what is missing instead of a button locked without a reason.
+      setValueError(
+        t('common.form.required', { field: plan ? t('models.account.tokenLabel') : t('models.account.keyLabel') }),
+      );
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
     setBusy(true);
     const ok = await onSubmit(value.trim(), label.trim(), plan && expires ? expires : null, needsAck && ack);
     setBusy(false);
@@ -516,7 +526,7 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
   }
 
   return (
-    <form className="md-form" onSubmit={(e) => void submit(e)}>
+    <form className="md-form" noValidate onSubmit={(e) => void submit(e)}>
       {text && (needsAck || notice) && (
         <div className="md-notice" role="note">
           <TriangleAlert aria-hidden="true" />
@@ -532,7 +542,10 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
         </div>
       )}
       <label className="md-field">
-        <span>{plan ? t('models.account.tokenLabel') : t('models.account.keyLabel')}</span>
+        <span>
+          {plan ? t('models.account.tokenLabel') : t('models.account.keyLabel')}
+          <RequiredMark />
+        </span>
         {/* new-password: browsers ignore "off" on password fields and offer to keep the key */}
         <input
           type="password"
@@ -540,12 +553,17 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
           data-1p-ignore=""
           data-lpignore="true"
           spellCheck={false}
-          required
+          aria-required="true"
           maxLength={4096}
+          {...invalidProps('md-value-error', valueError)}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            if (valueError) setValueError('');
+          }}
         />
       </label>
+      <FieldError id="md-value-error" text={valueError} />
       {!change && (
         <label className="md-field">
           <span>{t('models.account.nameLabel')}</span>
@@ -565,7 +583,7 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
             {t('models.cancel')}
           </button>
         )}
-        <button type="submit" className="btn-primary" disabled={busy || (needsAck && !ack) || !value.trim()}>
+        <button type="submit" className="btn-primary" disabled={busy || (needsAck && !ack)}>
           {busy ? t('models.account.testing') : t('models.account.save')}
         </button>
       </div>

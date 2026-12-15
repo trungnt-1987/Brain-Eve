@@ -42,3 +42,13 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): void {
 export function invalidProps(id: string, error: string | null | undefined) {
   return error ? { 'aria-invalid': true as const, 'aria-describedby': id } : {};
 }
+
+/** True for an http(s) address with a host, e.g. https://example.com/v1 or http://10.0.0.5:11434. */
+export function isWebAddress(text: string): boolean {
+  try {
+    const url = new URL(text.trim());
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}

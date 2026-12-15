@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight, Circle } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
@@ -182,14 +183,31 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
   const prefilled = !card.endpoint && Boolean(suggested) && url === suggested;
   const [key, setKey] = useState('');
   const [names, setNames] = useState(card.custom_models.join(', '));
+  const [urlError, setUrlError] = useState('');
+  const [keyError, setKeyError] = useState('');
+  const keyNeeded = !addressOnly && !card.key_optional && !card.connected;
   const models = names
     .split(',')
     .map((n) => n.trim())
     .filter(Boolean)
     .slice(0, 20);
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // UI-048: the button stays pressable; a missing or malformed address says so under the field.
+    const urlLabel = addressOnly ? t('models.ollama.url') : t('models.gateway.url');
+    const badUrl = !url.trim()
+      ? t('common.form.required', { field: urlLabel })
+      : isWebAddress(url)
+        ? ''
+        : t('common.form.url');
+    const badKey = keyNeeded && !key.trim() ? t('common.form.required', { field: t('models.gateway.key') }) : '';
+    setUrlError(badUrl);
+    setKeyError(badKey);
+    if (badUrl || badKey) {
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
     const ok = await run(
       () => setEndpoint(card.id, { url: url.trim(), key: key.trim() || null, models: addressOnly ? [] : models }),
       t('models.account.added'),
@@ -201,27 +219,37 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
   }
 
   return (
-    <form className="md-form" onSubmit={(e) => void submit(e)}>
+    <form className="md-form" noValidate onSubmit={(e) => void submit(e)}>
       <label className="md-field">
-        <span>{addressOnly ? t('models.ollama.url') : t('models.gateway.url')}</span>
+        <span>
+          {addressOnly ? t('models.ollama.url') : t('models.gateway.url')}
+          <RequiredMark />
+        </span>
         <input
           type="url"
-          required
-          minLength={8}
+          aria-required="true"
           maxLength={300}
+          {...invalidProps('md-url-error', urlError)}
           inputMode="url"
           spellCheck={false}
           placeholder={addressOnly ? t('models.ollama.urlHelp') : 'https://'}
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            if (urlError) setUrlError('');
+          }}
         />
       </label>
+      <FieldError id="md-url-error" text={urlError} />
       {!addressOnly && <p className="muted small">{t('models.gateway.urlHelp')}</p>}
       {prefilled && <p className="muted small">{t('models.ollama.suggested')}</p>}
       {!addressOnly && (
         <>
           <label className="md-field">
-            <span>{card.key_optional ? t('models.gateway.keyOptional') : t('models.gateway.key')}</span>
+            <span>
+              {card.key_optional ? t('models.gateway.keyOptional') : t('models.gateway.key')}
+              {keyNeeded && <RequiredMark />}
+            </span>
             <input
               type="password"
               autoComplete="new-password"
@@ -229,11 +257,16 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
               data-lpignore="true"
               spellCheck={false}
               maxLength={4096}
-              required={!card.key_optional && !card.connected}
+              aria-required={keyNeeded || undefined}
+              {...invalidProps('md-key-error', keyError)}
               value={key}
-              onChange={(e) => setKey(e.target.value)}
+              onChange={(e) => {
+                setKey(e.target.value);
+                if (keyError) setKeyError('');
+              }}
             />
           </label>
+          <FieldError id="md-key-error" text={keyError} />
           {card.connected && <p className="muted small">{t('models.gateway.keyAgain')}</p>}
           <label className="md-field">
             <span>{t('models.gateway.models')}</span>
@@ -246,7 +279,7 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
         <button type="button" className="btn-soft" onClick={onDone}>
           {t('models.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || url.trim().length < 8}>
+        <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? t('models.account.testing') : addressOnly ? t('models.ollama.check') : t('models.account.save')}
         </button>
       </div>

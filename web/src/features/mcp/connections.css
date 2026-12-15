@@ -120,3 +120,5 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 .conn-github-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .conn-github-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 0; }
 @media (max-width: 480px) { .conn-github { padding: var(--sp-4); } }
+.conn-cell { display: grid; gap: 4px; min-width: 0; }
+.conn-row { align-items: start; }

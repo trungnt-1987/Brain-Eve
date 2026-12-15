@@ -1368,6 +1368,7 @@
       "marketing": "Quảng cáo"
     },
     "id": "Mã kết nối (chữ thường, số, _)",
+    "idBad": "Mã kết nối chỉ gồm chữ thường không dấu, số và dấu _, bắt đầu bằng chữ (ví dụ github_cong_ty).",
     "idHint": "Tên nội bộ do bạn đặt để phân biệt các kết nối, không phải mã lấy từ nhà cung cấp. Để nguyên nếu chỉ có một kết nối loại này.",
     "name": "Tên hiển thị",
     "transport": "Kiểu kết nối",

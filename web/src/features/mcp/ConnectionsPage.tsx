@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
 import { EmptyState } from '../../ui/EmptyState';
 import { PageIntro } from '../../ui/PageIntro';
 import { GitHubCard } from '../github/GitHubCard';
@@ -767,6 +768,8 @@ function ServerForm({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // UI-049: "Lưu" stays pressable; each wrong field says why under itself.
+  const [bad, setBad] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!server) return;
@@ -811,8 +814,20 @@ function ServerForm({
     }
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const wrong: Record<string, string> = {};
+    if (!id) wrong.id = t('common.form.required', { field: t('connections.id') });
+    else if (!new RegExp(`^${ID_PATTERN}$`).test(id)) wrong.id = t('connections.idBad');
+    if (transport === 'stdio' && !command.trim()) wrong.command = t('common.form.required', { field: t('connections.command') });
+    if (transport === 'http')
+      wrong.url = !url.trim() ? t('common.form.required', { field: 'URL' }) : isWebAddress(url) ? '' : t('common.form.url');
+    if (!wrong.url) delete wrong.url;
+    setBad(wrong);
+    if (Object.keys(wrong).length > 0) {
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
     const next = { transport, default_level: level, trust_annotations: trust, enabled };
     if (needsServerTotp(server, next)) setAsking(true);
     else void send();
@@ -841,21 +856,27 @@ function ServerForm({
   }
 
   return (
-    <form className="conn-panel conn-form" onSubmit={submit} aria-label={title}>
+    <form className="conn-panel conn-form" noValidate onSubmit={submit} aria-label={title}>
       <h2 className="conn-title">{title}</h2>
       <div className="conn-row">
-        <label>
-          {t('connections.id')}
-          <input
-            value={id}
-            required
-            disabled={editing}
-            pattern={ID_PATTERN}
-            maxLength={24}
-            onChange={(e) => setId(e.target.value.toLowerCase())}
-          />
-          <small className="muted">{t('connections.idHint')}</small>
-        </label>
+        <div className="conn-cell">
+          <label>
+            <span>
+              {t('connections.id')}
+              <RequiredMark />
+            </span>
+            <input
+              value={id}
+              aria-required="true"
+              disabled={editing}
+              maxLength={24}
+              {...invalidProps('conn-id-error', bad.id)}
+              onChange={(e) => setId(e.target.value.toLowerCase())}
+            />
+            <small className="muted">{t('connections.idHint')}</small>
+          </label>
+          <FieldError id="conn-id-error" text={bad.id} />
+        </div>
         <label>
           {t('connections.name')}
           <input className="conn-plain" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -872,9 +893,19 @@ function ServerForm({
         <>
           <p className="conn-warn">{t('connections.stdioWarn')}</p>
           <label>
-            {t('connections.command')}
-            <input value={command} required spellCheck={false} onChange={(e) => setCommand(e.target.value)} />
+            <span>
+              {t('connections.command')}
+              <RequiredMark />
+            </span>
+            <input
+              value={command}
+              aria-required="true"
+              spellCheck={false}
+              {...invalidProps('conn-command-error', bad.command)}
+              onChange={(e) => setCommand(e.target.value)}
+            />
           </label>
+          <FieldError id="conn-command-error" text={bad.command} />
           <label>
             {t('connections.args')}
             <textarea rows={2} value={args} spellCheck={false} onChange={(e) => setArgs(e.target.value)} />
@@ -886,9 +917,20 @@ function ServerForm({
       ) : (
         <>
           <label>
-            URL
-            <input type="url" value={url} required spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
+            <span>
+              URL
+              <RequiredMark />
+            </span>
+            <input
+              type="url"
+              value={url}
+              aria-required="true"
+              spellCheck={false}
+              {...invalidProps('conn-url-error', bad.url)}
+              onChange={(e) => setUrl(e.target.value)}
+            />
           </label>
+          <FieldError id="conn-url-error" text={bad.url} />
           <Secrets label={t('connections.headers')} hint={editing ? t('connections.keepHint') : null}>
             <textarea
               rows={2}
@@ -936,7 +978,7 @@ function ServerForm({
         <button type="button" className="btn-soft" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || !id}>
+        <button type="submit" className="btn-primary" disabled={busy}>
           {t('connections.save')}
         </button>
       </div>

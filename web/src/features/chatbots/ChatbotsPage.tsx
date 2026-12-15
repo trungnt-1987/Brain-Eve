@@ -209,8 +209,8 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
             if (nameError && e.target.value.trim()) setNameError("");
           }}
         />
-        <FieldError id="cb-name-error" text={nameError} />
       </label>
+      <FieldError id="cb-name-error" text={nameError} />
       <label>
         <span>
           {t("chatbots.agent")}
@@ -231,8 +231,8 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
             </option>
           ))}
         </select>
-        <FieldError id="cb-agent-error" text={agentError} />
       </label>
+      <FieldError id="cb-agent-error" text={agentError} />
       <fieldset>
         <legend>{t("chatbots.form.accounts")}</legend>
         {accounts.length === 0 && (
@@ -1074,8 +1074,8 @@ function ChannelsTab({
               {...missProps("token")}
               onChange={(e) => setToken(e.target.value)}
             />
-            {missLine("token")}
           </label>
+          {missLine("token")}
           <label>
             {t("chatbots.channels.label")}
             <input
@@ -1205,8 +1205,8 @@ function ChannelsTab({
               {...missProps("pageToken")}
               onChange={(e) => setPageToken(e.target.value)}
             />
-            {missLine("pageToken")}
           </label>
+          {missLine("pageToken")}
           <label>
             <span>
               {t("chatbots.channels.appSecret")}
@@ -1221,8 +1221,8 @@ function ChannelsTab({
               {...missProps("appSecret")}
               onChange={(e) => setAppSecret(e.target.value)}
             />
-            {missLine("appSecret")}
           </label>
+          {missLine("appSecret")}
           <label>
             {t("chatbots.channels.label")}
             <input

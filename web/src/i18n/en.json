@@ -1368,6 +1368,7 @@
       "marketing": "Advertising"
     },
     "id": "Connection id (lowercase, digits, _)",
+    "idBad": "The connection id may only hold lowercase letters, digits and _, and starts with a letter (e.g. github_work).",
     "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
     "name": "Display name",
     "transport": "Transport",
