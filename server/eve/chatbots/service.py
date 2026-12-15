@@ -283,8 +283,9 @@ class Chatbots:
                 found = states.get(account.external_id)
                 if found is None:
                     error = "Tài khoản Zalo này không còn đăng nhập trên máy chủ"
-                elif found.get("state") != "connected":
-                    error = f"Zalo: {found.get('state')}"
+                elif found.get("state") in {"logged_out", "qr", "scanned"}:
+                    # "logged_in" is the good state; "unknown" is only the moment after a restart.
+                    error = "Zalo: tài khoản chưa đăng nhập (đăng nhập lại ở Kênh nhắn tin)"
         except EveError as exc:
             error = exc.message
         await asyncio.to_thread(self.store.account_state, account_id, error=error)

@@ -73,6 +73,8 @@ TOLERANCE_SECONDS = 300
 STATES = frozenset({"logged_out", "qr", "scanned", "logged_in", "unknown"})
 _QR = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]{16,200000}$")
 _REASON = re.compile(r"^[a-z0-9_]{1,40}$")
+#: Sidecar answers to a picture request that mean "this chat has no (usable) picture".
+_NO_PICTURE = frozenset({"not_found", "media_unavailable", "bad_media", "too_large"})
 ACCOUNT_ID = re.compile(r"^[a-f0-9]{12}$")
 ACCOUNT_STATES = STATES | {"error"}
 _THREAD_ID = re.compile(r"^[0-9]{1,40}$")
@@ -761,6 +763,15 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "data": blob,
         }
 
+    async def account_profile_name(self, account_id: str, thread_id: str) -> str:
+        """The name of a person (a private chat Eve has no name for), or "" when Zalo gives none."""
+        payload = {"id": self._account_id(account_id), "thread_id": self._thread(thread_id)}
+        try:
+            data = await self._command("/accounts/profile", payload, timeout=30.0)
+        except (ChannelSendError, ZaloAccountError):
+            return ""
+        return _text(data.get("name"), 100)
+
     async def account_avatar(
         self, account_id: str, thread_id: str, chat_type: str
     ) -> dict[str, Any] | None:
@@ -773,8 +784,14 @@ class ZaloPersonalAdapter(ChannelAdapter):
         }
         try:
             data = await self._command("/accounts/avatar", payload, timeout=30.0)
-        except (ChannelSendError, ZaloAccountError):
-            return None
+        except ZaloAccountError as exc:
+            reason = str(exc.details.get("reason") or "")
+            if reason in _NO_PICTURE:
+                return None  # Zalo has no picture for this chat (or it is not an image)
+            # Not logged in yet, a busy or old sidecar: the picture may well exist, so this is
+            # an error (the caller stops and asks again later), not "this chat has none".
+            logger.info("zalo avatar of a %s chat not fetched: %s", payload["type"], reason)
+            raise
         raw = data.get("data")
         try:
             blob = base64.b64decode(raw, validate=True) if isinstance(raw, str) else b""

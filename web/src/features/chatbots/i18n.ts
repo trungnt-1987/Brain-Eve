@@ -378,6 +378,11 @@ const vi = {
       intro:
         "Kênh là tài khoản bot dùng để trả lời. Một tài khoản chỉ phục vụ một bot. Bot Telegram ở đây phải khác bot dùng để nói chuyện với Eve.",
       empty: "Chưa có kênh nào.",
+      addTitle: "Thêm kênh",
+      kindTelegram: "Telegram",
+      kindPage: "Fanpage",
+      kindMessenger: "Messenger",
+      kindZalo: "Zalo cá nhân",
       addTelegram: "Thêm bot Telegram",
       token: "Token từ @BotFather",
       label: "Tên hiển thị (không bắt buộc)",
@@ -411,6 +416,9 @@ const vi = {
       removeConfirm:
         'Xoá kênh "{{name}}"? Bot không trả lời trên kênh này nữa và mọi hội thoại, hồ sơ khách của kênh này bị xoá khỏi Eve.',
       ok: "Hoạt động · {{when}}",
+      stateOk: "Đang hoạt động",
+      stateBad: "Lỗi kết nối",
+      stateNone: "Chưa kiểm tra",
       never: "Chưa kết nối",
       servesBot: "Phục vụ bot {{name}}",
       free: "Chưa gắn bot",
@@ -796,6 +804,11 @@ const en = {
       intro:
         "A channel is the account a bot answers with. One account serves one bot. The Telegram bot here must differ from the one used to talk to Eve.",
       empty: "No channel yet.",
+      addTitle: "Add a channel",
+      kindTelegram: "Telegram",
+      kindPage: "Facebook Page",
+      kindMessenger: "Messenger",
+      kindZalo: "Personal Zalo",
       addTelegram: "Add a Telegram bot",
       token: "Token from @BotFather",
       label: "Display name (optional)",
@@ -829,6 +842,9 @@ const en = {
       removeConfirm:
         'Remove the channel "{{name}}"? The bot stops answering there and every conversation and customer profile of this channel is deleted from Eve.',
       ok: "Working · {{when}}",
+      stateOk: "Working",
+      stateBad: "Connection error",
+      stateNone: "Not checked yet",
       never: "Not connected yet",
       servesBot: "Serves bot {{name}}",
       free: "No bot",

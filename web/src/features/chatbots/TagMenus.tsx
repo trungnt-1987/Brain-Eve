@@ -74,17 +74,50 @@ function ManageItem({ onClick }: { onClick: () => void }): ReactNode {
   );
 }
 
-/** The "⋯" button of a chat: the actions (pin, hide, block, export, delete ...) in one menu. */
+/** The "⋯" button of a chat: the actions (pin, hide, block, export, delete ...) in one menu.
+ *  ``side="right"``: the menu opens to the right of the button (over the chat beside the list,
+ *  like the Zalo app) and is placed by the window, so the list's own clipping does not cut it. */
 export function MoreMenu({
   children,
   label,
+  side,
 }: {
   children: ReactNode;
   label?: string;
+  side?: "right";
 }) {
   const { t } = useTranslation();
   const { open, setOpen, ref } = usePopover();
+  const [spot, setSpot] = useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+  } | null>(null);
   const name = label ?? t("chatbots.inbox.menu.more");
+  // Scrolling the list or resizing the window moves the button away from the menu: close it.
+  useEffect(() => {
+    if (!open || side !== "right") return undefined;
+    const close = () => setOpen(false);
+    window.addEventListener("resize", close);
+    document.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      document.removeEventListener("scroll", close, true);
+    };
+  }, [open, side, setOpen]);
+  function toggle(button: HTMLElement) {
+    if (!open && side === "right") {
+      const r = button.getBoundingClientRect();
+      const width = 248; // the menu's width: min-width 240 plus its border
+      setSpot({
+        // Its left edge starts at the button's, like Zalo; on a narrow screen it stays inside.
+        left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+        top: r.bottom + 4,
+        maxHeight: Math.max(160, window.innerHeight - r.bottom - 16),
+      });
+    }
+    setOpen((v) => !v);
+  }
   return (
     <div className="ib-pop-wrap ib-more" ref={ref}>
       <button
@@ -94,15 +127,20 @@ export function MoreMenu({
         aria-expanded={open}
         aria-label={name}
         title={name}
-        onClick={() => setOpen((v) => !v)}
+        onClick={(e) => toggle(e.currentTarget)}
       >
         <MoreHorizontal size={18} aria-hidden="true" />
       </button>
       {open && (
         <div
-          className="ib-pop ib-pop-right"
+          className={`ib-pop ${side === "right" ? "ib-pop-fixed" : "ib-pop-right"}`}
           role="menu"
           aria-label={name}
+          style={
+            side === "right" && spot
+              ? { left: spot.left, top: spot.top, maxHeight: spot.maxHeight }
+              : undefined
+          }
           onClick={() => setOpen(false)}
         >
           {children}

@@ -502,6 +502,7 @@ describe("ChatbotsPage", () => {
       }),
     );
     await waitFor(() => expect(token).toHaveValue(""));
+    await user.click(screen.getByRole("button", { name: "Zalo cá nhân" }));
     expect(
       screen.getByText(/Chưa có tài khoản Zalo cá nhân/),
     ).toBeInTheDocument();
@@ -511,6 +512,7 @@ describe("ChatbotsPage", () => {
     const user = userEvent.setup();
     page("/chatbots?tab=channels");
     await screen.findByRole("heading", { name: "Shop" });
+    await user.click(screen.getByRole("button", { name: "Messenger" }));
     const form = screen.getByRole("form", { name: "Thêm Page Messenger" });
     expect(
       await within(form).findByDisplayValue(
@@ -750,22 +752,22 @@ describe("ChatbotsPage", () => {
     );
   });
 
-  it("keeps the chat actions in one drop-down menu behind the three-dot button", async () => {
+  it("keeps the chat actions in a drop-down menu behind the three-dot button of the list row", async () => {
     const user = userEvent.setup();
     page();
     await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
     const chat = await screen.findByRole("region", { name: "Chị Lan" });
-    expect(within(chat).queryByRole("button", { name: "Ghim" })).toBeNull();
-    await user.click(
-      within(chat).getByRole("button", { name: "Thêm thao tác" }),
-    );
-    const menu = await within(chat).findByRole("menu", {
+    // v0.1.6: no longer in the open chat's header, but in the row of the list (shown on hover).
+    expect(within(chat).queryByRole("button", { name: "Thêm thao tác" })).toBeNull();
+    const row = screen.getByRole("button", { name: /Chị Lan/ }).closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Thêm thao tác" }));
+    const menu = await within(row).findByRole("menu", {
       name: "Thêm thao tác",
     });
     for (const name of ["Ghim", "Ẩn", "Chặn", "Xuất JSON"])
       expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    expect(within(chat).queryByRole("menu")).toBeNull();
+    expect(within(row).queryByRole("menu")).toBeNull();
   });
 
   it("lets the list be widened with the bar beside it, and keeps the width", async () => {
@@ -792,9 +794,9 @@ describe("ChatbotsPage", () => {
     page("/chatbots?tab=stats");
     expect(await screen.findByText("Đang cần bạn")).toBeInTheDocument();
     expect(screen.getAllByText("12").length).toBeGreaterThan(0);
-    expect(screen.getByText("kỳ trước: 5")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("kỳ trước: 5").length).toBeGreaterThan(0);
     expect(screen.getByText("2 phút")).toBeInTheDocument();
-    expect(screen.getByText("kỳ trước: -")).toBeInTheDocument();
+    expect(screen.getAllByTitle("kỳ trước: -").length).toBeGreaterThan(0);
     const byChannel = screen.getByRole("table", { name: "Theo kênh" });
     expect(within(byChannel).getByText("Telegram")).toBeInTheDocument();
     const byBot = screen.getByRole("table", { name: "Theo bot" });

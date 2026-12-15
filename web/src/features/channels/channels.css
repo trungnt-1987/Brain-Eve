@@ -156,4 +156,4 @@
 @media (max-width: 760px) { .ch-manual[open] { grid-template-columns: minmax(0, 1fr); } }
 
 /* "Who answers this channel" (v0.1.1). */
-.ch-agent select { max-width: 360px; min-height: 44px; }
+.ch-agent select { max-width: 360px; }

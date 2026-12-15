@@ -1,6 +1,6 @@
 # 09. Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo và Webhook
 
-Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.1.5. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
+Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.1.6. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
 
 ## Nhiệm vụ
 

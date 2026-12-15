@@ -171,7 +171,8 @@ class Inbox:
         bot = bots.get(chat.bot_id)
         account = accounts.get(chat.account_id)
         profile = self._profile(chat)
-        title = chat.title or str(profile.get("name") or "") or chat.chat_id
+        # The name the owner (or the profile writer) gave comes first; then the one from Zalo.
+        title = str(profile.get("name") or "") or chat.title or chat.chat_id
         return {
             "id": chat.id,
             "account_id": chat.account_id,

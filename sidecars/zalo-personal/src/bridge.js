@@ -19,6 +19,7 @@
 // with no content; Eve reads them through the tools).
 
 import { Avatars } from './avatars.js';
+import { UserProfiles } from './profiles.js';
 import { GroupNames } from './group-names.js';
 import { log } from './log.js';
 import { fetchMedia } from './media.js';
@@ -127,7 +128,8 @@ export class Bridge {
     this.readMark = 0; // cursor of zalo_mark_read: a read without ``since`` starts after it
     this.groups = null; // { at, list } cached group names
     this.groupNames = new GroupNames({ now }); // one group's name, asked when its first message comes
-    this.avatars = new Avatars({ now }); // the picture address of a chat, asked when Eve wants the picture
+    this.profiles = new UserProfiles({ now }); // a person's name and avatar address (getUserInfo)
+    this.avatars = new Avatars({ now, profiles: this.profiles }); // the picture address of a chat, asked when Eve wants the picture
     this.labelCache = null; // { at, value }
     this.lastDropAt = null;
     this.replayGeneration = 0;
@@ -492,6 +494,7 @@ export class Bridge {
     this.groups = null;
     this.groupNames.clear();
     this.avatars.clear();
+    this.profiles.clear();
     this.labelCache = null;
     this.buffer = [];
     this.ids.clear();
@@ -917,6 +920,21 @@ export class Bridge {
     const kind = String(got.content_type ?? '').split(';')[0].trim().toLowerCase();
     if (!AVATAR_TYPES.has(kind)) throw new SidecarError('media_unavailable', 'the picture is not an image');
     return { content_type: kind, size: got.size, data: got.data.toString('base64') };
+  }
+
+  /** The name of a person (a chat whose name Eve does not know yet), from the friends' list when
+   * the person is a friend, else from Zalo's profile. { name } ("" when unknown). */
+  async profile(threadId) {
+    const api = this.requireLogin();
+    const id = checkThread(threadId);
+    try {
+      const friend = (await this.friendList()).find((f) => f.id === id);
+      if (friend?.name) return { name: friend.name };
+    } catch (error) {
+      log('warning', 'friend list failed', { error: error?.name });
+    }
+    const got = await this.profiles.ensure(api, id);
+    return { name: got?.name ?? '' };
   }
 
   /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */

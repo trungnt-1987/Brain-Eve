@@ -7,15 +7,16 @@
 // only goes to Zalo's own hosts.
 import { log } from './log.js';
 
-const TIMEOUT_MS = 5000;
-const RETRY_MS = 30 * 60_000;
+const TIMEOUT_MS = 12_000;
+const RETRY_MS = 10 * 60_000;
 const KEEP_MS = 6 * 60 * 60_000;
 const CACHE_MAX = 2000;
 const SIZE = 120;
 
 export class Avatars {
-  constructor({ now = Date.now, timeoutMs = TIMEOUT_MS, retryMs = RETRY_MS, keepMs = KEEP_MS } = {}) {
+  constructor({ now = Date.now, timeoutMs = TIMEOUT_MS, retryMs = RETRY_MS, keepMs = KEEP_MS, profiles = null } = {}) {
     this.now = now;
+    this.profiles = profiles; // UserProfiles: a second way to the same address (v0.1.6)
     this.timeoutMs = timeoutMs;
     this.retryMs = retryMs;
     this.keepMs = keepMs;
@@ -76,9 +77,15 @@ export class Avatars {
       const info = (await api.getGroupInfo(id))?.gridInfoMap?.[id];
       return clean(info?.avt) || clean(info?.fullAvt);
     }
+    // A person: getUserInfo gives the name and the avatar in one call (and also for people who
+    // are not friends); getAvatarUrlProfile is the second way. A reply is read in the shapes
+    // Zalo has used (the id as key, or wrapped in "data").
+    const profile = await this.profiles?.ensure(api, id);
+    if (clean(profile?.avatar)) return clean(profile.avatar);
     if (typeof api?.getAvatarUrlProfile !== 'function') return null;
     const got = await api.getAvatarUrlProfile([id], SIZE);
-    return clean(got?.[id]?.avatar);
+    const entry = got?.[id] ?? got?.data?.[id] ?? got?.[`${id}_0`] ?? (typeof got?.avatar === 'string' ? got : null);
+    return clean(entry?.avatar);
   }
 }
 

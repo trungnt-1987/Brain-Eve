@@ -317,7 +317,7 @@ class TelegramChatbots:
                     body["offset"] = offset
                 updates = await api.call("getUpdates", body, read_timeout=POLL_SECONDS + 10)
                 await self._handle(account, updates if isinstance(updates, list) else [])
-                if account.last_error:
+                if self.store.needs_ok(account):
                     await asyncio.to_thread(self.store.account_state, account_id, error="")
                 delay = 5.0
             except asyncio.CancelledError:

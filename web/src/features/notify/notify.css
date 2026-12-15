@@ -112,10 +112,9 @@
 .nt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .nt-bar .tk-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
 .nt-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
-.nt-filter select { min-height: 36px; }
 .nt-search { position: relative; display: inline-flex; align-items: center; flex: 1 1 220px; max-width: 360px; }
 .nt-search svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
-.nt-search input { width: 100%; min-height: 36px; padding-left: 32px; }
+.nt-search input { width: 100%; padding-left: 32px; }
 .nt-readall { display: inline-flex; align-items: center; gap: 6px; }
 .nt-readall svg { width: 16px; height: 16px; }
 .nt-empty { margin: 12px 0; }
