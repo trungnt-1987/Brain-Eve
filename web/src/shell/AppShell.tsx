@@ -400,7 +400,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
             <button
               type="button"
-              className="icon-btn tool-btn"
+              className="icon-btn tool-btn tool-plain"
               aria-label={themeLabel}
               title={themeLabel}
               onClick={() => changeTheme(dark ? 'light' : 'dark')}
@@ -409,7 +409,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             </button>
             {/* On a phone (480 px and narrower) the lock leaves the bar so the other three stay 44 px;
                 it remains in the menu drawer (FootTools), owner 15/12 (A3). */}
-            <button type="button" className="icon-btn tool-btn tool-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+            <button type="button" className="icon-btn tool-btn tool-plain tool-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
           </div>
