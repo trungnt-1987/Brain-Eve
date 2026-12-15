@@ -14,6 +14,7 @@
 - **Chatbot > Hội thoại, số tin chưa đọc:** huy hiệu nền **đỏ, chữ trắng, số căn giữa**, luôn hiện đủ cỡ, nằm ở hàng dưới cùng hàng với tin nhắn cuối; tên nhóm hoặc tên người dài được cắt bằng "…" thay vì đẩy huy hiệu ra ngoài dòng (nguyên nhân: cột lưới của dòng giãn theo độ dài tên).
 - **Toàn bộ giao diện, viền khi bấm vào ô và nút:** ô nhập, ô chọn, ô nhiều dòng, ô tìm kiếm (Trò chuyện, Ghi chú, Kỹ năng, Cộng sự, Chatbot) và các nút khi dùng bàn phím: bấm vào thì **chính đường viền mờ đổi sang xanh đậm**, không còn viền đậm hay vòng sáng bao thêm bên ngoài. Ô tích và nút gạt vẫn giữ vòng focus cũ để dễ thấy bằng bàn phím.
 - **Toàn bộ giao diện, kích thước ô:** ô nhập một dòng và ô chọn dùng chung chiều cao chuẩn `--btn-h` (34 px) như nút bấm, nên đặt cạnh nhau thì thẳng hàng; màn hình cảm ứng vẫn giữ tối thiểu 44 px.
+- **Trò chuyện và Cộng sự, ô nhập tin:** cách khung nội dung phía trên 8 px (trước đây sát nhau); khi bấm vào ô nhập, viền của ô đổi sang xanh đậm, bỏ vòng sáng bao ngoài.
 - **Cộng sự, các ô chọn ("Tất cả trợ lý", "Quyền dùng công cụ" ở cột phải, ô lọc trong tab Công việc) và ô tìm kiếm:** khi bấm vào không còn viền đậm bao ngoài viền mờ; chính viền mờ đổi sang màu đậm, giống ô của Chatbot.
 - **Cộng sự:** trợ lý đang chọn có nền tô màu rõ khác các trợ lý còn lại; viền ảnh đại diện không còn đè lên thanh màu bên trái.
 
