@@ -150,6 +150,8 @@ button:focus-visible:not(:disabled) {
   }
 }
 
+h1, h2, h3, h4, h5, h6, strong, b, th { font-weight: 600; } /* one bold weight (type scale, doc 06) */
+
 /* Standard button: its height comes from --btn-h (ui/tokens.css), the same on every screen. The
    border is always there (transparent on the filled button) so filled and outlined buttons match. */
 button {

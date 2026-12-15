@@ -53,8 +53,6 @@
 .tk-count { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 500; }
 
 /* Buttons of the page. */
-.tk-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: var(--fs-md); }
-.tk-btn svg { width: 16px; height: 16px; flex: none; }
 .tk-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
   border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface-2); color: var(--ink);

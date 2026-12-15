@@ -24,8 +24,6 @@
 .ov-hello p { margin: 0; font-size: var(--fs-md); }
 .ov-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
-.ov-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: var(--fs-md); }
-.ov-primary svg { width: 16px; height: 16px; flex: none; }
 .ov-linkbtn { padding: 0; background: none; color: var(--brand); text-decoration: underline; font-size: inherit; }
 a.secondary { text-decoration: none; white-space: nowrap; }
 
