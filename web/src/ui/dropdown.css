@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* The drop-down of the design system (Dropdown.tsx). A button face and a rounded card of rows. */
 .dd { position: relative; min-width: 0; }
 .dd-face {
