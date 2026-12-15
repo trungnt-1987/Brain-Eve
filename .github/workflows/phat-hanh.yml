@@ -48,10 +48,12 @@ jobs:
           got="$(git show "refs/tags/${tag}:server/eve/__init__.py" | sed -n 's/^__version__ = "\(.*\)"$/\1/p')"
           [ "$got" = "$version" ] || { echo "::error::__version__ ($got) khác tag ($version)"; exit 1; }
           # Notes: the lines under "## [X.Y.Z]" up to the next "## [" of CHANGELOG.md at the tag.
-          git show "refs/tags/${tag}:CHANGELOG.md" | awk -v v="$version" '
-            index($0, "## [" v "]") == 1 { on = 1; next }
-            on && index($0, "## [") == 1 { exit }
-            on { print }' > "$RUNNER_TEMP/notes.md"
+          # awk reads the whole file (no early exit): an early exit closed the pipe while git show was
+          # still writing, and with pipefail the step failed on SIGPIPE (eve-v0.1.8).
+          git show "refs/tags/${tag}:CHANGELOG.md" > "$RUNNER_TEMP/changelog.md"
+          awk -v v="$version" '
+            index($0, "## [") == 1 { on = (index($0, "## [" v "]") == 1 && !done); if (on) done = 1; next }
+            on { print }' "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/notes.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md không có mục $version"; exit 1; }
           {
             echo "tag=$tag"
