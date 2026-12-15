@@ -4,6 +4,7 @@
 // of them; the search box with the group buttons on top; the note panel beside it (over it on a
 // phone). Written for Eve: the layout and the ideas follow the mockup and ma_nguon-mau's graph
 // screen, no code is copied.
+import { confirm } from '../ui/confirm';
 import { ArrowLeft, Clock, Eye, EyeOff, FilePlus2, List, Maximize2, Minus, PanelRight, Plus, Square, Waypoints } from 'lucide-react';
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -506,7 +507,7 @@ export function BrainPage() {
   }
 
   async function remove(target: Note) {
-    if (!window.confirm(t('sb.note.confirmDelete', { title: target.title }))) return;
+    if (!(await confirm({ body: t('sb.note.confirmDelete', { title: target.title }), tone: 'danger' }))) return;
     try {
       await deleteNote(target.path);
       setNote(null);

@@ -3,6 +3,7 @@
 // The "⋯" menu of a conversation (pin, hide, mark unread, block, leave, export, delete, erase),
 // shown in the conversation list when the pointer is over a row, like the Zalo app (v0.1.6). It
 // used to sit in the header of the open chat; the actions are the same.
+import { confirm } from "../../ui/confirm";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -99,15 +100,28 @@ export function ChatMenu({
       {item(
         chat.blocked ? t("chatbots.inbox.menu.unblock") : t("chatbots.inbox.menu.block"),
         () => {
-          if (!chat.blocked && !window.confirm(t("chatbots.inbox.menu.blockConfirm")))
+          if (chat.blocked) {
+            void act(() => blockChat(id, false));
             return;
-          void act(() => blockChat(id, !chat.blocked));
+          }
+          void confirm({
+            body: t("chatbots.inbox.menu.blockConfirm"),
+            confirmLabel: t("chatbots.inbox.menu.block"),
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) void act(() => blockChat(id, true));
+          });
         },
       )}
       {zaloGroup &&
         item(t("chatbots.inbox.menu.leave"), () => {
-          if (!window.confirm(t("chatbots.inbox.menu.leaveConfirm"))) return;
-          void act(() => leaveGroup(id), true);
+          void confirm({
+            body: t("chatbots.inbox.menu.leaveConfirm"),
+            confirmLabel: t("chatbots.inbox.menu.leave"),
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) void act(() => leaveGroup(id), true);
+          });
         })}
       {item(
         t("chatbots.inbox.menu.export"),
@@ -119,8 +133,13 @@ export function ChatMenu({
       {item(
         t("chatbots.inbox.menu.delete"),
         () => {
-          if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm"))) return;
-          void act(() => deleteConversation(id), true);
+          void confirm({
+            body: t("chatbots.inbox.menu.deleteConfirm"),
+            confirmLabel: t("chatbots.inbox.menu.delete"),
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) void act(() => deleteConversation(id), true);
+          });
         },
         "danger",
       )}
@@ -128,8 +147,13 @@ export function ChatMenu({
         item(
           t("chatbots.inbox.menu.erase"),
           () => {
-            if (!window.confirm(t("chatbots.inbox.menu.eraseConfirm"))) return;
-            void act(() => eraseCustomer(id), true);
+            void confirm({
+              body: t("chatbots.inbox.menu.eraseConfirm"),
+              confirmLabel: t("chatbots.inbox.menu.erase"),
+              tone: "danger",
+            }).then((ok) => {
+              if (ok) void act(() => eraseCustomer(id), true);
+            });
           },
           "danger",
         )}

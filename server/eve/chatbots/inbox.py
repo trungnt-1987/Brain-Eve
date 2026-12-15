@@ -22,6 +22,7 @@ import re
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 from sqlalchemy import delete, func, or_, select
 
@@ -135,6 +136,11 @@ class Inbox:
         if row is None:
             raise NotFoundError("conversation not found")
         return row
+
+    def chat_account(self, chat_row_id: int) -> str:
+        """The channel account a conversation belongs to."""
+        with self._db.session() as session:
+            return str(self._chat_row(session, chat_row_id).account_id)
 
     def _tags_of(self, session: Any, ids: list[int]) -> dict[int, list[dict[str, Any]]]:
         if not ids:
@@ -373,12 +379,27 @@ class Inbox:
                     max(1, min(limit, MESSAGES_MAX))
                 )
             ).all()
+            # In a group each member has a picture of their own (v0.1.8); a private chat shows the
+            # contact's picture from the conversation itself.
+            member_pics: dict[str, int] = {}
+            if chat.chat_type == "group":
+                member_pics = self.store.member_avatar_versions(
+                    session,
+                    chat.account_id,
+                    sorted({r.sender_id for r in rows if r.direction == "in" and r.sender_id}),
+                )
             return [
                 {
                     "id": r.id,
                     "direction": r.direction,
                     "sender_id": r.sender_id,
                     "sender_name": r.sender_name,
+                    "sender_avatar": (
+                        f"/api/chatbot-inbox/{chat_row_id}/member-avatar/"
+                        f"{quote(r.sender_id, safe='')}?v={member_pics[r.sender_id]}"
+                        if r.direction == "in" and r.sender_id in member_pics
+                        else ""
+                    ),
                     "text": self.store._dec(r.text_enc),
                     "kind": r.kind,
                     "error": r.error,

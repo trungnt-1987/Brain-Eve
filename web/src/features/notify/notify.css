@@ -16,8 +16,6 @@
 
 /* ---- the bell and its box (T1, T7) ---- */
 .nt-bell { position: relative; }
-.nt-bell .bell { cursor: pointer; }
-.nt-bell .bell[aria-expanded='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .nt-pop {
   position: absolute;
   top: calc(100% + 6px);

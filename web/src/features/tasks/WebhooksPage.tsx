@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { confirm } from '../../ui/confirm';
 import { Plus, Webhook as WebhookIcon } from 'lucide-react';
 import { useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -182,8 +183,9 @@ export function WebhooksPage() {
                 type="button"
                 className="icon"
                 onClick={() => {
-                  if (window.confirm(t('tasks.webhooks.confirmDelete', { name: hook.name })))
-                    void run(() => deleteWebhook(hook.id));
+                  void confirm({ body: t('tasks.webhooks.confirmDelete', { name: hook.name }), confirmLabel: t('tasks.webhooks.delete'), tone: 'danger' }).then((ok) => {
+                    if (ok) void run(() => deleteWebhook(hook.id));
+                  });
                 }}
               >
                 {t('tasks.webhooks.delete')}

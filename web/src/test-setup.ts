@@ -3,6 +3,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { setConfirmHandler } from './ui/confirm';
 
 // The test DOM has no canvas: answer "no context" quietly instead of printing "not implemented".
 HTMLCanvasElement.prototype.getContext = function getContext() {
@@ -11,4 +12,5 @@ HTMLCanvasElement.prototype.getContext = function getContext() {
 
 afterEach(() => {
   cleanup();
+  setConfirmHandler(null);
 });

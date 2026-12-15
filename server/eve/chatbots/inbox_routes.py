@@ -169,6 +169,32 @@ def avatar(chat_id: ChatRow, state: StateDep, info: SessionDep) -> Response:
     )
 
 
+@router.get("/api/chatbot-inbox/{chat_id}/member-avatar/{member_id}")
+def member_avatar(
+    chat_id: ChatRow,
+    member_id: Annotated[str, Path(min_length=1, max_length=128)],
+    state: StateDep,
+    info: SessionDep,
+) -> Response:
+    """The picture of a person who writes in this group chat, fetched and kept by Eve (v0.1.8).
+    The channel account comes from the conversation, never from the address."""
+    _owner(info)
+    chat = state.chatbots.inbox.chat_account(chat_id)
+    found = state.chatbots.store.member_avatar_of(chat, member_id)
+    if found is None:
+        raise NotFoundError("no picture")
+    mime, data = found
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
 @router.get("/api/chatbot-inbox/{chat_id}/messages")
 def messages(
     chat_id: ChatRow,

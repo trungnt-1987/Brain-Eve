@@ -5,6 +5,7 @@
 // Team" (owner 05/12 R2). On a
 // phone the list and the team take the whole width in turn. Messages poll every 3 s while the
 // page is open; every change goes through the owner's session with its CSRF header.
+import { confirm } from '../../ui/confirm';
 import {
   ArrowLeft,
   Check,
@@ -1031,7 +1032,7 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   usePoll(load, 5000);
 
   async function act(job: Job, action: JobAction, brief?: string) {
-    if (action === 'cancel' && !window.confirm(t('teams.job.cancelConfirm', { title: job.title }))) return;
+    if (action === 'cancel' && !(await confirm({ body: t('teams.job.cancelConfirm', { title: job.title }), tone: 'danger' }))) return;
     setError(null);
     try {
       await jobCommand(team.id, job.id, action, brief);
@@ -2527,7 +2528,9 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
                 className="secondary tm-danger"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm(t('teams.goal.revokeConfirm'))) void run(() => revokeMandate(team.id));
+                  void confirm({ body: t('teams.goal.revokeConfirm'), confirmLabel: t('teams.goal.revoke'), tone: 'danger' }).then((ok) => {
+                    if (ok) void run(() => revokeMandate(team.id));
+                  });
                 }}
               >
                 {t('teams.goal.revoke')}
@@ -2888,11 +2891,13 @@ function SettingsDialog({
   }
 
   async function save() {
-    const confirm =
-      (approval === 'auto' && team.approval !== 'auto' && window.confirm(t('teams.set.autoConfirm'))) ||
-      (level === 3 && team.level !== 3 && window.confirm(t('teams.set.level3Confirm')));
-    if (approval === 'auto' && team.approval !== 'auto' && !confirm) return;
-    if (level === 3 && team.level !== 3 && !confirm) return;
+    const autoChange = approval === 'auto' && team.approval !== 'auto';
+    const level3Change = level === 3 && team.level !== 3;
+    let agreed = false;
+    if (autoChange) agreed = await confirm({ body: t('teams.set.autoConfirm'), tone: 'danger' });
+    if (!agreed && level3Change) agreed = await confirm({ body: t('teams.set.level3Confirm'), tone: 'danger' });
+    if (autoChange && !agreed) return;
+    if (level3Change && !agreed) return;
     await run(async () => {
       const next = await updateTeam(team.id, {
         rev: team.rev,
@@ -2902,7 +2907,7 @@ function SettingsDialog({
         approval,
         level,
         caps,
-        confirm: Boolean(confirm),
+        confirm: agreed,
       });
       onSaved(next);
     }, t('teams.set.saved'));
@@ -3060,8 +3065,9 @@ function SettingsDialog({
                   aria-label={t('teams.set.removeMember')}
                   title={t('teams.set.removeMember')}
                   onClick={() => {
-                    if (window.confirm(t('teams.set.removeConfirm', { name: m.name })))
-                      void run(async () => onSaved(await removeMember(team.id, m.slug)));
+                    void confirm({ body: t('teams.set.removeConfirm', { name: m.name }), confirmLabel: t('teams.set.removeMember'), tone: 'danger' }).then((ok) => {
+                      if (ok) void run(async () => onSaved(await removeMember(team.id, m.slug)));
+                    });
                   }}
                 >
                   <Trash2 aria-hidden="true" />
@@ -3150,8 +3156,11 @@ function SettingsDialog({
             type="button"
             className="secondary"
             onClick={() => {
-              if (!archived && !window.confirm(t('teams.set.archiveConfirm'))) return;
-              void run(async () => onSaved(await archiveTeam(team.id, !archived)));
+              const go = () => void run(async () => onSaved(await archiveTeam(team.id, !archived)));
+              if (archived) go();
+              else void confirm({ body: t('teams.set.archiveConfirm'), confirmLabel: t('teams.set.archive') }).then((ok) => {
+                if (ok) go();
+              });
             }}
           >
             {archived ? t('teams.set.restore') : t('teams.set.archive')}
@@ -3160,11 +3169,13 @@ function SettingsDialog({
             type="button"
             className="secondary tm-danger"
             onClick={() => {
-              if (!window.confirm(t('teams.set.deleteConfirm', { name: team.name }))) return;
-              void run(async () => {
-                await deleteTeam(team.id);
-                onClose();
-                onGone();
+              void confirm({ body: t('teams.set.deleteConfirm', { name: team.name }), confirmLabel: t('teams.set.delete'), tone: 'danger' }).then((ok) => {
+                if (!ok) return;
+                void run(async () => {
+                  await deleteTeam(team.id);
+                  onClose();
+                  onGone();
+                });
               });
             }}
           >

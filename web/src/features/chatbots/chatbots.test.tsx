@@ -579,6 +579,25 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows each member's own picture beside their messages in a group, initials when there is none", async () => {
+    const user = userEvent.setup();
+    const saved = { type: DETAIL.chat_type, avatar: MESSAGE.sender_avatar };
+    DETAIL.chat_type = "group";
+    MESSAGE.sender_avatar = "/api/chatbot-inbox/7/member-avatar/42?v=1";
+    try {
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      await within(chat).findByText("Còn hàng size M không?");
+      const img = chat.querySelector(".ib-msg-avatar img");
+      expect(img).not.toBeNull();
+      expect(img?.getAttribute("src")).toContain("/member-avatar/42?v=1");
+    } finally {
+      DETAIL.chat_type = saved.type;
+      MESSAGE.sender_avatar = saved.avatar;
+    }
+  });
+
   it("edits how the bot addresses the customer behind a pencil, never the name", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("eve.chatbots.info", "1");

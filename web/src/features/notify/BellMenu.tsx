@@ -199,7 +199,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
       <button
         ref={buttonRef}
         type="button"
-        className={total > 0 ? 'bell has-unread' : 'bell'}
+        className={total > 0 ? 'tool-btn bell has-unread' : 'tool-btn bell'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}

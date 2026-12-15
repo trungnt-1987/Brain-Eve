@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { countText, formatSize, openKind } from './api';
 import { FilesPage } from './FilesPage';
 
@@ -90,7 +90,7 @@ describe('Tệp tin', () => {
   });
 
   it('creates a folder, deletes a file and offers Hoàn tác', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    answerConfirm(true);
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole('button', { name: '📄 ghi-chu.txt' });

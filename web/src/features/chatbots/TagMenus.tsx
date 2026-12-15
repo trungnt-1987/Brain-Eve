@@ -3,6 +3,7 @@
 // Phân loại (tags) the way the Zalo app shows them (v0.1.5): a tag button under the chat's name
 // with a menu of coloured tags, a "Phân loại" filter menu on the list's filter row, a coloured tag
 // icon on the conversation row, and one dialog to manage the tags ("Quản lý thẻ phân loại").
+import { confirm } from "../../ui/confirm";
 import {
   Check,
   ChevronDown,
@@ -357,13 +358,13 @@ function ManageRow({
         className="secondary danger"
         disabled={busy}
         onClick={() => {
-          if (
-            !window.confirm(
-              t("chatbots.inbox.tag.removeConfirm", { name: tag.name }),
-            )
-          )
-            return;
-          run(() => deleteTag(tag.id));
+          void confirm({
+            body: t("chatbots.inbox.tag.removeConfirm", { name: tag.name }),
+            confirmLabel: t("chatbots.inbox.tag.remove"),
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) run(() => deleteTag(tag.id));
+          });
         }}
       >
         {t("chatbots.inbox.tag.remove")}

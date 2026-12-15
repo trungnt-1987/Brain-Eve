@@ -50,7 +50,8 @@ async function expectIconsFollowPalette(page: Page): Promise<void> {
 
   const lock = page.getByRole('banner').getByRole('button', { name: 'Lock screen' });
   await lock.hover();
-  expect(await svgColour(lock)).toBe(brand);
+  // The colour eases in (0.2 s), so wait for it to land rather than read it mid-way.
+  await expect.poll(() => svgColour(lock)).toBe(brand);
   await page.mouse.move(0, 0);
 }
 

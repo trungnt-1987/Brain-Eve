@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { SkillSummary } from './api';
 import { SkillsPage } from './SkillsPage';
 
@@ -138,14 +138,13 @@ describe('SkillsPage', () => {
   it('asks before deleting a skill, as in the sample (K3)', async () => {
     show();
     const user = userEvent.setup();
-    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const ask = answerConfirm(false, true);
     await user.click(await screen.findByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
-    expect(ask).toHaveBeenCalledWith('Xoá kỹ năng «Báo cáo tuần»?');
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ body: 'Xoá kỹ năng «Báo cáo tuần»?' }));
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
     expect(await screen.findByText('Đã xoá kỹ năng «Báo cáo tuần»')).toBeInTheDocument();
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1);
-    ask.mockRestore();
   });
 
   it('adds a skill and refuses a description over 1,024 characters', async () => {

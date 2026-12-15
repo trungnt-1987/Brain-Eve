@@ -937,14 +937,19 @@ describe('ChatPage', () => {
     const ws = await connected();
     const user = userEvent.setup();
     const menu = screen.getByRole('combobox', { name: 'Xem cuộc trò chuyện theo dự án' });
-    expect(menu).toHaveValue('all');
-    expect(await within(menu).findByRole('option', { name: 'WebSite-OutOffice (2)' })).toBeInTheDocument();
+    expect(menu).toHaveTextContent('Tất cả cuộc trò chuyện');
+    await user.click(menu);
+    expect(await screen.findByRole('option', { name: 'WebSite-OutOffice (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Dự án mới…' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
     // with every chat listed, a row says which project it belongs to
     const row = await screen.findByRole('button', { name: /^Kế hoạch backup/ });
     expect(within(row).getByText('WebSite-OutOffice')).toBeInTheDocument();
     expect(fetchApi.fn.mock.calls.some(([url]) => String(url) === '/api/chat/conversations?limit=100')).toBe(true);
 
-    await user.selectOptions(menu, 'none');
+    await user.click(menu);
+    await user.click(screen.getByRole('option', { name: 'Chưa thuộc dự án' }));
     await waitFor(() =>
       expect(
         fetchApi.fn.mock.calls.some(([url]) => String(url).endsWith('outside_projects=true')),
@@ -952,7 +957,8 @@ describe('ChatPage', () => {
     );
     expect(localStorage.getItem('eve.chat.scope')).toBe('none');
 
-    await user.selectOptions(menu, PROJECT.id);
+    await user.click(menu);
+    await user.click(screen.getByRole('option', { name: 'WebSite-OutOffice (2)' }));
     await waitFor(() =>
       expect(
         fetchApi.fn.mock.calls.some(([url]) => String(url).endsWith(`project_id=${PROJECT.id}`)),
@@ -1044,7 +1050,7 @@ describe('ChatPage', () => {
     await user.type(screen.getByLabelText('Tên dự án'), 'Hạ tầng mạng');
     await user.click(screen.getByRole('button', { name: 'Tạo dự án' }));
     const menu = await screen.findByRole('combobox', { name: 'Xem cuộc trò chuyện theo dự án' });
-    await waitFor(() => expect(menu).toHaveValue(created.id));
+    await waitFor(() => expect(menu).toHaveTextContent('Hạ tầng mạng (0)'));
     const post = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Hạ tầng mạng' });
   });

@@ -178,6 +178,9 @@
 /* Lock, language and light/dark in one row (M12). */
 .foot-tools { display: flex; align-items: center; gap: 2px; padding: 2px 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
+/* The lock lives in the top bar; it shows here only on a phone, where the top bar gives it up. */
+.foot-tools .foot-lock { display: none; }
+@media (max-width: 480px) { .foot-tools .foot-lock { display: inline-grid; } }
 .foot-lang span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; }
 .foot-signout {
   display: inline-flex;
@@ -356,27 +359,91 @@
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.bell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
+.topbar-actions { --tool-size: 36px; margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* The four tools of the top bar, "Phê duyệt", "Thông báo", light/dark and "Khoá" (owner 15/12,
+   as in ma_nguon-mau): one size, one shape, a thin edge on a soft tile. */
+.topbar .tool-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tool-size);
+  height: var(--tool-size);
+  min-width: var(--tool-size);
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 0.85rem;
-  font-weight: 500;
-  white-space: nowrap;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s;
 }
-/* The bell icon is 5% larger than the 17 px icons of the bar (06/12). */
-.bell svg { width: calc(17px * 1.05); height: calc(17px * 1.05); }
-.bell:hover,
-.bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
-.bell-count {
+.topbar .tool-btn svg { width: 18px; height: 18px; }
+.topbar .tool-btn:hover,
+.topbar .tool-btn[aria-current='page'],
+.topbar .tool-btn[aria-expanded='true'] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+.topbar .tool-btn:active { transform: scale(0.96); }
+/* Light/dark and lock are the quiet pair: the icon alone, no edge and no tile (owner 15/12); the
+   icon takes the brand colour on hover, and the edge comes back for the keyboard. */
+.topbar .tool-btn.tool-plain { border-color: transparent; background: transparent; }
+.topbar .tool-btn.tool-plain:hover,
+.topbar .tool-btn.tool-plain[aria-expanded='true'] { border-color: transparent; background: transparent; color: var(--brand); }
+.topbar .tool-btn.tool-plain:focus-visible { border-color: var(--brand-strong); }
+/* Something waits (unread notices, items to approve): an orange edge, a warm tile, a soft halo,
+   a ring now and then and the number on the top right corner. */
+.topbar .tool-btn.has-unread,
+.topbar .tool-btn.has-pending {
+  border-color: var(--notice);
+  background: color-mix(in srgb, var(--notice) 12%, var(--surface));
+  color: var(--ink);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--notice) 14%, transparent),
+    0 0 14px color-mix(in srgb, var(--notice) 22%, transparent);
+}
+.topbar .tool-btn.has-unread:hover svg,
+.topbar .tool-btn.has-pending:hover svg { color: inherit; }
+/* Keyboard focus: the edge itself turns darker and thicker (global rule in styles.css); the lit
+   buttons keep their orange edge and thicken it. No ring around the button (owner 15/12). */
+.topbar .tool-btn.has-unread:focus-visible,
+.topbar .tool-btn.has-pending:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--notice),
+    0 0 0 3px color-mix(in srgb, var(--notice) 14%, transparent),
+    0 0 14px color-mix(in srgb, var(--notice) 22%, transparent);
+}
+.topbar .tool-btn.has-unread::before,
+.topbar .tool-btn.has-pending::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--notice);
+  border-radius: 11px;
+  pointer-events: none;
+  animation: tool-pulse 2.2s ease-out infinite;
+}
+@keyframes tool-pulse {
+  0%, 45% { opacity: 0; transform: scale(1); }
+  65% { opacity: 0.7; }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar .tool-btn { transition: none; }
+  .topbar .tool-btn.has-unread::before,
+  .topbar .tool-btn.has-pending::before { animation: none; opacity: 0; }
+}
+@media (max-width: 480px) {
+  .topbar .tool-lock { display: none; }
+}
+.topbar .bell-count,
+.topbar .ap-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -385,31 +452,11 @@
   border-radius: 9px;
   background: var(--notice);
   color: var(--notice-ink);
-  box-shadow: 0 0 8px var(--notice-glow);
+  box-shadow: 0 0 10px var(--notice-glow);
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-}
-/* Unread notices (M12 D2-35, as in ma_nguon-mau): the bell lights up and a ring spreads out
-   from it now and then. Without unread notices, or with "Ẩn nội dung" on, it stays plain. */
-.bell { position: relative; }
-.bell.has-unread { border-color: var(--notice); background: var(--brand-soft); box-shadow: 0 0 10px var(--notice-glow); }
-.bell.has-unread::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 2px solid var(--notice);
-  border-radius: inherit;
-  pointer-events: none;
-  animation: bell-ring 2.2s ease-out infinite;
-}
-@keyframes bell-ring {
-  0% { opacity: 0.7; transform: scale(1); }
-  70%, 100% { opacity: 0; transform: scale(1.18, 1.45); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bell.has-unread::after { animation: none; opacity: 0; }
 }
 .icon-btn {
   display: inline-grid;
@@ -486,9 +533,6 @@
   .only-narrow { display: inline-grid; }
   .only-wide { display: none; }
   .content { padding: 16px; }
-  .bell { padding: 0 10px; }
-  /* The count floats on the top right corner of the bell, as in ma_nguon-mau. */
-  .bell-count { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -549,12 +593,13 @@
   .content { padding-bottom: calc(16px + var(--bottom-bar)); }
 }
 
-/* Touch targets (PR10, P5): the top bar icons are 44 px squares on a touch screen; their own
-   empty space separates them, so the gap goes. The Brain button gives way (ellipsis). */
+/* Touch targets (PR10, P5): the top bar tools are 36 px squares, 10 px apart, also on a touch screen
+   (owner 15/12). They are left out of the 44 px floor of styles.css; instead an invisible margin of
+   4 px around each one makes the area that answers a finger 44 px, and the 10 px gap keeps the
+   areas from overlapping. The Brain button gives way (ellipsis). */
 @media (pointer: coarse) {
-  .topbar-actions { gap: 0; }
+  .topbar .tool-btn::after { content: ""; position: absolute; inset: -4px; }
   .brain-btn { padding: 0 8px; gap: 6px; }
-  .bell { min-width: 44px; justify-content: center; }
   .nav-link { min-height: 44px; }
 }
 
@@ -639,3 +684,6 @@
 .acct-menu svg { width: 16px; height: 16px; }
 .prof-pic { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .prof-avatar { width: 64px; height: 64px; font-size: 1.5rem; }
+
+/* Shown for a moment while a screen is fetched the first time (v0.1.8, item 1.8). */
+.screen-loading { margin: 24px 0; color: var(--muted); font-size: var(--fs-md); }

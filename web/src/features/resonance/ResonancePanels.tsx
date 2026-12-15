@@ -3,6 +3,7 @@
 // The Auto and Cộng hưởng sections of an assistant on the Cộng sự page (v0.0.3 Q4): its own
 // rhythm with the check-backs it set, the goals it works on in the background, and the lessons
 // on how it presents. Every switch here is the owner's: no chat line reaches them.
+import { confirm } from '../../ui/confirm';
 import { CalendarClock, Target, X } from 'lucide-react';
 import { type FormEvent, Fragment, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -63,7 +64,7 @@ export function AutoSection({ slug }: { slug: string }) {
   async function toggle(on: boolean) {
     if (!state) return;
     // Asked every time Auto goes on (v0.0.3 V3): it hands the assistant full tools.
-    if (on && !window.confirm(t('resonance.auto.confirm', { cap: state.daily_cap }))) return;
+    if (on && !(await confirm({ body: t('resonance.auto.confirm', { cap: state.daily_cap }) }))) return;
     setBusy(true);
     try {
       setState(await setAuto(slug, on, on));
@@ -560,7 +561,7 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
   const awaitingConfirm = goal.block_reason === 'confirm';
 
   async function run(action: GoalAction, extra: Partial<Parameters<typeof goalCommand>[1]> = {}) {
-    if (CONFIRMING.has(action) && !window.confirm(t(`resonance.goals.confirmAsk.${action}`))) return;
+    if (CONFIRMING.has(action) && !(await confirm({ body: t(`resonance.goals.confirmAsk.${action}`), tone: 'danger' }))) return;
     try {
       await goalCommand(goal.id, { action, ...extra });
       setError(null);
@@ -654,7 +655,9 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
                     type="button"
                     className="cx-ghost pt-small"
                     onClick={() => {
-                      if (window.confirm(t('resonance.goals.confirmAsk.drop_guard'))) void run('drop_guard', { guard_id: g.id });
+                      void confirm({ body: t('resonance.goals.confirmAsk.drop_guard'), confirmLabel: t('resonance.goals.actions.drop_guard'), tone: 'danger' }).then((ok) => {
+                        if (ok) void run('drop_guard', { guard_id: g.id });
+                      });
                     }}
                   >
                     {t('resonance.goals.actions.drop_guard')}

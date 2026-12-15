@@ -44,6 +44,7 @@ from eve.chatbots.models import (
     ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
+    ChatbotMemberAvatar,
     ChatbotMessage,
 )
 from eve.core.db import Database, utcnow
@@ -873,7 +874,7 @@ class ChatbotStore:
                 select(ChatbotChat.id).where(ChatbotChat.account_id == account_id)
             ).all()
             _delete_chat_rows(session, list(chat_rows))
-            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent):
+            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent, ChatbotMemberAvatar):
                 session.execute(delete(model).where(model.account_id == account_id))
             session.delete(row)
         self._audit.record("chatbot.account.remove", "success", actor=actor, target=account_id)
@@ -1141,6 +1142,129 @@ class ChatbotStore:
             )
         ).all()
         return {rid: int((_aware(at) or utcnow()).timestamp()) for rid, at in rows}
+
+    # ------------------------------------------------------- pictures of group members (v0.1.8)
+    def member_avatar_candidates(self, account_id: str, limit: int = 8) -> list[str]:
+        """People who wrote in a group chat of this account and whose picture is missing or old,
+        the latest speakers first; a failed try waits AVATAR_RETRY."""
+        now = utcnow()
+        with self._db.session() as session:
+            speakers = [
+                row[0]
+                for row in session.execute(
+                    select(ChatbotMessage.sender_id, func.max(ChatbotMessage.id))
+                    .join(
+                        ChatbotChat,
+                        (ChatbotChat.account_id == ChatbotMessage.account_id)
+                        & (ChatbotChat.chat_id == ChatbotMessage.chat_id),
+                    )
+                    .where(
+                        ChatbotMessage.account_id == account_id,
+                        ChatbotMessage.direction == "in",
+                        ChatbotMessage.sender_id != "",
+                        ChatbotChat.chat_type == "group",
+                    )
+                    .group_by(ChatbotMessage.sender_id)
+                    .order_by(func.max(ChatbotMessage.id).desc())
+                    .limit(AVATAR_SCAN)
+                ).all()
+            ]
+            have = {
+                row.member_id: row
+                for row in session.scalars(
+                    select(ChatbotMemberAvatar).where(
+                        ChatbotMemberAvatar.account_id == account_id,
+                        ChatbotMemberAvatar.member_id.in_(speakers),
+                    )
+                )
+            }
+        out: list[str] = []
+        for member_id in speakers:
+            row = have.get(member_id)
+            if row is not None:
+                failed = _aware(row.failed_at)
+                if failed is not None and now - failed < AVATAR_RETRY:
+                    continue
+                fetched = _aware(row.fetched_at)
+                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                    continue
+            out.append(member_id)
+            if len(out) >= limit:
+                break
+        return out
+
+    def _member_avatar_row(
+        self, session: Any, account_id: str, member_id: str
+    ) -> ChatbotMemberAvatar:
+        row = session.scalars(
+            select(ChatbotMemberAvatar).where(
+                ChatbotMemberAvatar.account_id == account_id,
+                ChatbotMemberAvatar.member_id == member_id,
+            )
+        ).first()
+        if row is None:
+            row = ChatbotMemberAvatar(account_id=account_id, member_id=member_id)
+            session.add(row)
+        return row  # type: ignore[no-any-return]
+
+    def save_member_avatar(self, account_id: str, member_id: str, mime: str, data: bytes) -> bool:
+        """Keep the picture of a group member (encrypted); false when it is not a small image."""
+        if (
+            mime not in AVATAR_TYPES
+            or not data
+            or len(data) > AVATAR_MAX_BYTES
+            or not member_id
+            or len(member_id) > 128
+        ):
+            return False
+        token = self._enc(base64.b64encode(data).decode("ascii"))
+        with self._db.session() as session:
+            row = self._member_avatar_row(session, account_id, member_id)
+            row.mime = mime
+            row.data_enc = token
+            row.fetched_at = utcnow()
+            row.failed_at = None
+        return True
+
+    def fail_member_avatar(self, account_id: str, member_id: str) -> None:
+        """A member's picture could not be fetched: note the time (an older one is kept)."""
+        if not member_id or len(member_id) > 128:
+            return
+        with self._db.session() as session:
+            self._member_avatar_row(session, account_id, member_id).failed_at = utcnow()
+
+    def member_avatar_of(self, account_id: str, member_id: str) -> tuple[str, bytes] | None:
+        """(mime, bytes) of a group member's picture, or None."""
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotMemberAvatar).where(
+                    ChatbotMemberAvatar.account_id == account_id,
+                    ChatbotMemberAvatar.member_id == member_id,
+                )
+            ).first()
+            if row is None or not row.data_enc or row.mime not in AVATAR_TYPES:
+                return None
+            mime, token = row.mime, row.data_enc
+        try:
+            return mime, base64.b64decode(self._dec(token), validate=True)
+        except ValueError:
+            return None
+
+    def member_avatar_versions(
+        self, session: Any, account_id: str, member_ids: list[str]
+    ) -> dict[str, int]:
+        """For the given members that have a picture: when it was fetched (epoch seconds), the
+        cache key of its address. Read inside the caller's session."""
+        if not member_ids:
+            return {}
+        rows = session.execute(
+            select(ChatbotMemberAvatar.member_id, ChatbotMemberAvatar.fetched_at).where(
+                ChatbotMemberAvatar.account_id == account_id,
+                ChatbotMemberAvatar.member_id.in_(member_ids),
+                ChatbotMemberAvatar.data_enc != "",
+            )
+        ).all()
+        return {mid: int((_aware(at) or utcnow()).timestamp()) for mid, at in rows}
 
     def chat(self, bot_id: str, account_id: str, chat_id: str) -> ChatView | None:
         with self._db.session() as session:
@@ -1617,6 +1741,13 @@ class ChatbotStore:
                     )
                 ),
             }
+            # Their picture as a member of groups goes too (v0.1.8).
+            session.execute(
+                delete(ChatbotMemberAvatar).where(
+                    ChatbotMemberAvatar.account_id == account_id,
+                    ChatbotMemberAvatar.member_id == sender_id,
+                )
+            )
             ids = list(
                 session.scalars(
                     select(ChatbotChat.id).where(

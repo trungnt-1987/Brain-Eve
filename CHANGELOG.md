@@ -5,8 +5,31 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-15
+
+### Tính năng mới (Zalo cá nhân)
+
+- **Ảnh đại diện riêng của từng thành viên trong nhóm Zalo:** trong cuộc chat nhóm, mỗi tin hiện ảnh của đúng người gửi (trước đây chỉ có chữ cái đầu trên nền màu). Eve hỏi Zalo ảnh của từng người đã nhắn trong nhóm (mỗi phút tối đa 8 người, làm mới sau 7 ngày, lỗi thì nghỉ 1 giờ), lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_member_avatars`, migration 0041) và tự phát lại, chỉ chủ xem được; xoá khi xoá dữ liệu của người đó hoặc xoá tài khoản kênh. Người chưa có ảnh vẫn hiện chữ cái đầu như cũ.
+- **Có đổi cơ sở dữ liệu** (migration 0041: thêm bảng mới, không đổi dữ liệu cũ). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước.
+
+### Thay đổi giao diện
+
+- **Nền thiết kế mới (Cổng 3, giai đoạn 1):** bảng token mở rộng (cỡ chữ, khoảng cách, cỡ nút 32/36/44, bo góc, tầng lớp, thời lượng chuyển động) và màu mới (`--line-strong`, `--surface-3`, `--info`, `--notice-soft`, `--shadow-menu`…) cho cả 3 chế độ sáng/tối và 5 bảng màu. Viền ô nhập, nút viền và công tắc tắt đạt tương phản 3:1; nút mới `btn-danger`, `ghost`, `btn-sm`, `btn-lg`.
+- **Menu trái chia 4 phần:** (không tiêu đề) Tổng quan · Trò chuyện · Second Brain · Tệp tin; **Công việc** (Dự án, Nhiệm vụ, Việc định kỳ); **Trợ lý AI** (Cộng sự, Team, Chatbot, Kỹ năng, Tự học); **Kết nối**. Không bỏ mục nào. Chân menu không còn bản sao nút Sáng/Tối và Khoá (chỉ còn ở đầu trang; riêng điện thoại ≤480 px nút Khoá nằm ở chân menu).
+- **Mục «Kết nối chatbot» trên Tổng quan gọn hơn:** các kênh đang tắt xếp thành lưới ô đều nhau (3 cột, hoặc 2 cột khi thẻ hẹp), chấm tròn thẳng cột; dòng «Chưa bật kênh nào» cách xa hàng kênh hơn.
+- **Một hộp xác nhận chung cho cả ứng dụng**, thay 34 hộp xác nhận của trình duyệt: cùng kiểu, nút «Huỷ» được chọn sẵn, nút nguy hiểm màu đỏ, Esc để huỷ, Tab không ra ngoài hộp.
+- **Danh sách thả xuống kiểu mới có icon từng dòng và dòng «Dự án mới…» ở cuối** (thành phần `Dropdown`, dùng trước cho ô chọn dự án trong Trò chuyện; bàn phím, chạm và đọc màn hình đều dùng được).
+- **Tải màn hình theo nhu cầu:** trang đầu chỉ tải khung và Tổng quan; mỗi màn hình khác tải khi mở lần đầu (74 tệp mã thay cho một tệp lớn), nhẹ hơn khi mở lần đầu, nhất là trên điện thoại.
+- **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** cùng cỡ 36 px (cả trên màn hình cảm ứng; vùng chạm vô hình vẫn rộng 44 px), cách nhau 10 px. Phê duyệt và Thông báo là ô vuông bo góc viền mảnh; Sáng/Tối và Khoá chỉ còn biểu tượng, không viền và không nền (viền chỉ hiện khi dùng bàn phím). Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại không bị chật; Khoá vẫn có trong menu bên trái.
+- **Chuông thông báo và nút Phê duyệt khi có việc chờ:** viền cam, nền cam nhạt, quầng sáng nhẹ, vòng lan ra theo nhịp và huy hiệu số màu cam ở góc trên bên phải (kiểu của mã nguồn mẫu). Hai nút dùng chung một kiểu ở mọi bảng màu.
+
+- **Không còn viền mờ hay vòng sáng quanh ô nhập và nút lựa chọn khi bấm vào:** chính đường viền đổi sang màu đậm và dày hơn. Áp dụng thêm cho các lựa chọn dạng thanh ("Sáng / Tối / Theo máy"), thẻ bảng màu, ô chọn Model trong khung trò chuyện, thẻ đề xuất được mở từ thông báo và bốn nút đầu trang (rê chuột chỉ đổi màu viền). Ô tích, nút gạt và thanh trượt vẫn giữ vòng focus để dễ thấy bằng bàn phím.
+
+- **Danh sách thả xuống (ô chọn) kiểu thẻ bo tròn như mã nguồn mẫu:** trên Chrome và Edge 135 trở lên, danh sách mở ra là một thẻ bo góc có đổ bóng nhẹ; mỗi lựa chọn là một dòng bo tròn, dòng đang chọn đậm chữ theo màu của bảng màu, dòng đang trỏ vào có nền nhạt (thay cho dải xanh đậm của trình duyệt); mũi tên chỉ xuống quay lên khi đang mở và đường viền ô đổi sang màu đậm. Ô vẫn là ô chọn thật (bàn phím, trình đọc màn hình, biểu mẫu giữ nguyên); trình duyệt khác giữ danh sách của chính nó.
+
 ### Quy trình phát hành
 
+- **Kiểm số phiên bản ngay trong PR vào `eve`:** CI báo đỏ khi số phiên bản chưa được nâng hoặc không khớp giữa máy chủ, web, tài liệu trợ giúp, CHANGELOG và ghi chú phát hành, để không gộp nhầm một bản mang số cũ (trình cập nhật sẽ coi là lỗi và tự quay lại).
 - **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
 
 ## [0.1.7] - 2026-12-15

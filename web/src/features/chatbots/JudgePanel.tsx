@@ -4,6 +4,7 @@
 // decided in groups, Right/Wrong, who may teach the bot (chủ bot), lessons, learned cases, the
 // role profile, recent changes with undo, and Forget all. Message text here is customers' text:
 // shown as plain text only.
+import { confirm } from "../../ui/confirm";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -83,8 +84,13 @@ export function JudgePanel({ bot, onClose, onChanged }: Props) {
           type="button"
           className="secondary danger"
           onClick={() => {
-            if (!window.confirm(t("chatbots.judge.forgetConfirm"))) return;
-            void act(() => judgeForget(bot.id));
+            void confirm({
+              body: t("chatbots.judge.forgetConfirm"),
+              confirmLabel: t("chatbots.judge.forget"),
+              tone: "danger",
+            }).then((ok) => {
+              if (ok) void act(() => judgeForget(bot.id));
+            });
           }}
         >
           {t("chatbots.judge.forget")}

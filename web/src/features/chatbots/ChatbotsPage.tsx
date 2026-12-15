@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The Chatbot page (v0.0.3 Đợt 3, 3A; Q10: in "Công việc & học tập"). Tabs Bot and Kênh now;
+// The Chatbot page (v0.0.3 Đợt 3, 3A; Q10; since Cổng 3 in "Trợ lý AI"). Tabs Bot and Kênh now;
 // Hội thoại and Thống kê come with 3B. A bot is made from a Cộng sự, starts off, and a raised
 // level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
 import { useCallback, useEffect, useState } from "react";
@@ -49,6 +49,7 @@ import {
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
+import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
 
@@ -739,13 +740,13 @@ function BotsTab({
                 type="button"
                 className="secondary danger"
                 onClick={() => {
-                  if (
-                    !window.confirm(
-                      t("chatbots.deleteConfirm", { name: b.name }),
-                    )
-                  )
-                    return;
-                  void act(() => deleteBot(b.id));
+                  void confirm({
+                    body: t("chatbots.deleteConfirm", { name: b.name }),
+                    confirmLabel: t("chatbots.delete"),
+                    tone: "danger",
+                  }).then((ok) => {
+                    if (ok) void act(() => deleteBot(b.id));
+                  });
                 }}
               >
                 {t("chatbots.delete")}
@@ -941,13 +942,13 @@ function ChannelsTab({
                   className="secondary danger"
                   disabled={busy}
                   onClick={() => {
-                    if (
-                      !window.confirm(
-                        t("chatbots.channels.removeConfirm", { name: a.label }),
-                      )
-                    )
-                      return;
-                    void act(() => removeAccount(a.id));
+                    void confirm({
+                      body: t("chatbots.channels.removeConfirm", { name: a.label }),
+                      confirmLabel: t("chatbots.channels.remove"),
+                      tone: "danger",
+                    }).then((ok) => {
+                      if (ok) void act(() => removeAccount(a.id));
+                    });
                   }}
                 >
                   {t("chatbots.channels.remove")}

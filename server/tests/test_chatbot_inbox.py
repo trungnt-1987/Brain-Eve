@@ -340,6 +340,39 @@ def test_inbox_api(brain: AppState, client: TestClient, owner_secret: str) -> No
     assert client.get(f"/api/chatbot-inbox/{row}/avatar").status_code == 404
 
 
+def test_group_messages_carry_each_members_picture(
+    brain: AppState, client: TestClient, owner_secret: str
+) -> None:
+    """v0.1.8: in a group every message shows its own sender's picture; Eve serves it, the
+    account comes from the conversation (never from the address) and a private chat has none."""
+    brain.chat.registry.override("fake", lambda: Script(["ok"]))
+    bot_id, account_id, _ = make_bot(brain)
+    store = brain.chatbots.store
+    store.seen(bot_id, account_id, "g1", "group", "Nhóm")
+    store.add_message(bot_id, account_id, "g1", "in", "chào", sender_id="m1", sender_name="An")
+    store.add_message(bot_id, account_id, "g1", "in", "ê", sender_id="m2", sender_name="Bình")
+    receive(brain, incoming(bot_id, account_id, "Alo"))
+    group, private = row_of(brain, "g1"), row_of(brain)
+    login(client, owner_secret)
+    before = client.get(f"/api/chatbot-inbox/{group}/messages").json()
+    assert [m["sender_avatar"] for m in before] == ["", ""]
+    assert store.save_member_avatar(account_id, "m1", "image/png", b"\x89PNG\r\n\x1a\nxx")
+    rows = client.get(f"/api/chatbot-inbox/{group}/messages").json()
+    assert rows[0]["sender_avatar"].startswith(f"/api/chatbot-inbox/{group}/member-avatar/m1?v=")
+    assert rows[1]["sender_avatar"] == ""  # no picture for m2 yet
+    r = client.get(rows[0]["sender_avatar"])
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.content.startswith(b"\x89PNG")
+    assert client.get(f"/api/chatbot-inbox/{group}/member-avatar/m2").status_code == 404
+    # A private chat shows the contact's picture from the conversation, not a member picture.
+    assert client.get(f"/api/chatbot-inbox/{private}/messages").json()[0]["sender_avatar"] == ""
+    # Only the owner may read it.
+    client.cookies.clear()
+    assert client.get(f"/api/chatbot-inbox/{group}/member-avatar/m1").status_code == 401
+
+
 class FriendZalo(FakeZalo):
     def __init__(self) -> None:
         super().__init__([])
