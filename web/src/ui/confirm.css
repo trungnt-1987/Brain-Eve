@@ -19,5 +19,3 @@
 }
 @keyframes cf-fade { from { opacity: 0; } }
 @keyframes cf-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
-.cf-actions button.cf-danger { background: var(--err); color: var(--err-ink); }
-.cf-actions button.cf-danger:hover:not(:disabled) { filter: brightness(0.92); }

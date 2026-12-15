@@ -178,6 +178,9 @@
 /* Lock, language and light/dark in one row (M12). */
 .foot-tools { display: flex; align-items: center; gap: 2px; padding: 2px 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
+/* The lock lives in the top bar; it shows here only on a phone, where the top bar gives it up. */
+.foot-tools .foot-lock { display: none; }
+@media (max-width: 480px) { .foot-tools .foot-lock { display: inline-grid; } }
 .foot-lang span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; }
 .foot-signout {
   display: inline-flex;
@@ -590,11 +593,11 @@
   .content { padding-bottom: calc(16px + var(--bottom-bar)); }
 }
 
-/* Touch targets (PR10, P5): the top bar tools stay 36 px squares, 10 px apart, as the owner chose
-   (15/12); on a touch screen each reaches 44 px with an invisible margin. The Brain button gives
-   way (ellipsis). */
+/* Touch targets (PR10, P5): the top bar tools are 36 px squares, 10 px apart, as the owner chose
+   (15/12); on a touch screen (a phone) they are 44 px squares, the global floor, still 10 px apart.
+   The Brain button gives way (ellipsis). */
 @media (pointer: coarse) {
-  .topbar .tool-btn::after { content: ""; position: absolute; inset: -4px; }
+  .topbar-actions { --tool-size: 44px; }
   .brain-btn { padding: 0 8px; gap: 6px; }
   .nav-link { min-height: 44px; }
 }

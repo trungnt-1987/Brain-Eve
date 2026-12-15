@@ -175,12 +175,9 @@ describe('AppShell', () => {
     await user.click(banner.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(banner.queryByRole('link')).toBeNull();
-    const tools = within(screen.getByRole('group', { name: 'Khoá, ngôn ngữ và chế độ sáng tối' }));
-    await user.click(tools.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(tools.queryByRole('button', { name: 'Chuyển sang chế độ Tối' })).toBeNull();
-    await user.click(tools.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
-    expect(document.documentElement.dataset.theme).toBe('light');
+    // No second copy of light/dark in the sidebar foot (Cổng 3, UI-017).
+    const tools = within(screen.getByRole('group', { name: 'Ngôn ngữ và khoá màn hình' }));
+    expect(tools.queryByRole('button', { name: /chế độ/ })).toBeNull();
   });
 
   it('"Cài đặt hệ thống" opens Settings at once; avatar + name share a row with the icon tools, above the version (M12 03/12)', async () => {
@@ -190,7 +187,7 @@ describe('AppShell', () => {
     const link = screen.getByRole('link', { name: 'Cài đặt hệ thống' });
     expect(link).toHaveAttribute('href', '/settings');
     const foot = container.querySelector('.side-foot');
-    // Settings link, then the row of who is signed in with lock, language and colour mode on the
+    // Settings link, then the row of who is signed in with language (and the lock on a phone) on the
     // right, then the version line with "Đăng xuất".
     expect(foot?.querySelector('.am-btn + .foot-row + .side-meta')).not.toBeNull();
     const row = foot?.querySelector('.foot-row') as HTMLElement;
@@ -233,7 +230,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('has the daily screens on top, a group "Công việc & học tập" and a group "Kết nối", and remembers it folded (G1, M12)', async () => {
+  it('has the daily screens on top, then the groups "Công việc", "Trợ lý AI" and "Kết nối", and remembers one folded (G1, A2)', async () => {
     const user = userEvent.setup();
     renderShell();
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
@@ -244,19 +241,20 @@ describe('AppShell', () => {
       'Tệp tin',
       'Dự án',
       'Nhiệm vụ',
-      'Team',
       'Việc định kỳ',
-      'Tự học',
       'Cộng sự',
+      'Team',
       'Chatbot',
       'Kỹ năng',
+      'Tự học',
       'Kết nối MCP',
       'Kênh nhắn tin',
       'Webhook',
     ]);
     // Nothing that is not built yet is in the menu (G5).
     expect(within(navEl).queryByText('Sắp có')).toBeNull();
-    expect(within(navEl).getByRole('button', { name: 'Công việc & học tập' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(navEl).getByRole('button', { name: 'Công việc' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(navEl).getByRole('button', { name: 'Trợ lý AI' })).toHaveAttribute('aria-expanded', 'true');
     const group = within(navEl).getByRole('button', { name: 'Kết nối' });
     expect(group).toHaveAttribute('aria-expanded', 'true');
     await user.click(group);

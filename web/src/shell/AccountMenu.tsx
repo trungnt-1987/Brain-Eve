@@ -5,7 +5,7 @@
 // "Đăng xuất" sits on the version line. M12 (owner, 03/12): "Cài đặt hệ thống" opens Settings
 // straight away (no menu), and who is signed in (avatar + name) shares a row with the icon
 // buttons, right above the version line. M12 D2-31: the uploaded picture and display name.
-import { Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
+import { Lock, LogOut, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -59,14 +59,14 @@ export function SystemSettingsLink({ inSettings, updateDot = false }: Props) {
 }
 
 interface FootProps {
-  dark: boolean;
-  onTheme: () => void;
   onLock: () => void;
 }
 
-/** Icon buttons on the right of the avatar row (M12, owner 02/12 and 03/12): lock, language
- * (VI/EN), light/dark. Each has a spoken name and a tooltip, since the icon is all that shows. */
-export function FootTools({ dark, onTheme, onLock }: FootProps) {
+/** Icon buttons on the right of the avatar row: language (VI/EN), and the lock. Light/dark and the
+ * lock live in the top bar (Cổng 3, v0.1.8, UI-017: no second copy here), so the lock shows in this
+ * row only on a phone (480 px and narrower), where the top bar gives it up (owner 15/12, A3). Each
+ * has a spoken name and a tooltip, since the icon is all that shows. */
+export function FootTools({ onLock }: FootProps) {
   const { t, i18n } = useTranslation();
   const current: Language = (LANGUAGES as readonly string[]).includes(i18n.language) ? (i18n.language as Language) : 'vi';
   const next: Language = LANGUAGES.find((lang) => lang !== current) ?? current;
@@ -74,10 +74,9 @@ export function FootTools({ dark, onTheme, onLock }: FootProps) {
     current: t(`shell.languages.${current}`),
     next: t(`shell.languages.${next}`),
   });
-  const themeLabel = t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) });
   return (
     <div className="foot-tools" role="group" aria-label={t('shell.quickTools')}>
-      <button type="button" className="icon-btn foot-tool" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+      <button type="button" className="icon-btn foot-tool foot-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
         <Lock aria-hidden="true" />
       </button>
       <button
@@ -91,9 +90,6 @@ export function FootTools({ dark, onTheme, onLock }: FootProps) {
             (axe label-content-name-mismatch, WCAG 2.5.3). */}
         <span aria-hidden="true">{current.toUpperCase()}</span>
         <span className="visually-hidden">{langLabel}</span>
-      </button>
-      <button type="button" className="icon-btn foot-tool" aria-label={themeLabel} title={themeLabel} onClick={onTheme}>
-        {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
       </button>
     </div>
   );

@@ -365,7 +365,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
           <div className="foot-row">
             <SignedInAs session={session} />
-            <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+            <FootTools onLock={onLock} />
           </div>
           <div className="side-meta">
             <button

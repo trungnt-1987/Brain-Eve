@@ -75,7 +75,7 @@ input, select, textarea {
   min-width: 0;
   font: inherit;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
@@ -175,6 +175,21 @@ button {
 }
 
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Button variants and sizes of the design system (Cổng 3, v0.1.8, standard 07 part 1). The plain
+   button is the primary one; "secondary" is outlined; "ghost" has no tile; "btn-danger" is the
+   filled red one. Sizes: add btn-sm (32 px) or btn-lg (44 px); the standard is 36 px (--btn-h). */
+button.ghost { background: transparent; color: var(--brand-strong); }
+button.ghost:hover:not(:disabled) { background: var(--surface-2); }
+button.secondary:hover:not(:disabled) { background: var(--surface-2); }
+button.btn-danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
+button.btn-danger:hover:not(:disabled) { filter: brightness(0.92); }
+button.btn-sm, a.btn-sm { --btn-h: var(--ctl-sm); --btn-px: 12px; }
+button.btn-lg, a.btn-lg { --btn-h: var(--ctl-lg); --btn-px: 20px; }
+/* A field's edge darkens a little under the pointer, before it is focused (standard 07 part 4). */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):hover:not(:disabled):not(:focus-visible),
+select:not([multiple]):not([size]):hover:not(:disabled):not(:focus-visible),
+textarea:hover:not(:disabled):not(:focus-visible) { border-color: var(--muted); }
 
 .error { color: var(--error); margin: 0; }
 
@@ -385,7 +400,7 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 
 /* Action rows (M4, still used by other screens); the old .tabs rules went with D1/F1. */
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line-strong); }
 
 /* Self-learning (M6) */
 .learn-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
@@ -466,7 +481,7 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 /* On/off switch (a checkbox with role="switch"), shared by Tools, Account and Learning. */
 .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background 0.15s; pointer-events: none; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line-strong); transition: background 0.15s; pointer-events: none; }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); transition: transform 0.15s; }
 .switch input:checked + span { background: var(--brand); }
 .switch input:checked + span::after { transform: translateX(16px); }

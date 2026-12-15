@@ -703,7 +703,8 @@
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
-      "work": "Work & learning",
+      "work": "Work",
+      "ai": "AI assistants",
       "learn": "Connections"
     },
     "update": "Updates",
@@ -752,7 +753,7 @@
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
     "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
-    "quickTools": "Lock, language and light or dark mode"
+    "quickTools": "Language and screen lock"
   },
   "overview": {
     "greet": {

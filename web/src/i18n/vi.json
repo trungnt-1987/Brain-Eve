@@ -703,7 +703,8 @@
     "channels": "Kênh nhắn tin",
     "webhooks": "Webhook",
     "group": {
-      "work": "Công việc & học tập",
+      "work": "Công việc",
+      "ai": "Trợ lý AI",
       "learn": "Kết nối"
     },
     "update": "Cập nhật",
@@ -752,7 +753,7 @@
     "versionCommit": "Mã commit: {{commit}}",
     "versionBuilt": "Build lúc: {{when}}",
     "langSwitch": "Ngôn ngữ: {{current}}. Bấm để đổi sang {{next}}",
-    "quickTools": "Khoá, ngôn ngữ và chế độ sáng tối"
+    "quickTools": "Ngôn ngữ và khoá màn hình"
   },
   "overview": {
     "greet": {

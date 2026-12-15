@@ -59,7 +59,7 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            className={danger ? 'cf-danger' : undefined}
+            className={danger ? 'btn-danger' : undefined}
             onClick={() => onAnswer(true)}
           >
             {options.confirmLabel ?? t('common.confirm.ok')}
@@ -77,33 +77,38 @@ interface Waiting {
   resolve: (agreed: boolean) => void;
 }
 
+let asked = 0;
+
 /** Mount once, in the shell: answers every `confirm()` call of the app with the dialog above. */
 export function ConfirmHost() {
-  // The waiting questions live in a ref so a question still open when the host goes away (the
-  // person signed out, a screen was closed) is answered "no" instead of hanging for ever.
-  const pending = useRef<Waiting[]>([]);
-  const count = useRef(0);
-  const [, refresh] = useState(0);
+  const [queue, setQueue] = useState<Waiting[]>([]);
+  // A question still open when the host goes away (the person signed out, a screen was closed)
+  // is answered "no" instead of hanging for ever; the cleanup reads the queue from this copy.
+  const open = useRef<Waiting[]>([]);
   useEffect(() => {
-    const waiting = pending.current;
+    open.current = queue;
+  }, [queue]);
+  useEffect(() => {
     setConfirmHandler(
       (options) =>
         new Promise<boolean>((resolve) => {
-          count.current += 1;
-          waiting.push({ id: count.current, options, resolve });
-          refresh((n) => n + 1);
+          asked += 1;
+          setQueue((all) => [...all, { id: asked, options, resolve }]);
         }),
     );
     return () => {
       setConfirmHandler(null);
-      waiting.splice(0).forEach((item) => item.resolve(false));
+      open.current.forEach((item) => item.resolve(false));
     };
   }, []);
-  const answer = useCallback((agreed: boolean) => {
-    pending.current.shift()?.resolve(agreed);
-    refresh((n) => n + 1);
-  }, []);
-  const current = pending.current[0];
+  const current = queue[0];
+  const answer = useCallback(
+    (agreed: boolean) => {
+      current?.resolve(agreed);
+      setQueue((all) => all.slice(1));
+    },
+    [current],
+  );
   if (!current) return null;
   return <ConfirmDialog key={current.id} options={current.options} onAnswer={answer} />;
 }

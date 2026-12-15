@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 
 import type { SessionInfo } from './api';
 import type { BrainInfo, BrainList } from './brains/api';
-import { setConfirmHandler, type ConfirmOptions } from './ui/confirm';
+import { setConfirmHandler, type ConfirmHandler } from './ui/confirm';
 
 export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -216,7 +216,7 @@ export const SESSION: SessionInfo = {
  * records the questions asked; test-setup puts the real host back after each test. */
 export function answerConfirm(...answers: boolean[]) {
   const queue = [...answers];
-  const ask = vi.fn(async (_options: ConfirmOptions): Promise<boolean> => {
+  const ask = vi.fn<ConfirmHandler>(async () => {
     const next = queue.length > 1 ? queue.shift() : queue[0];
     return next ?? false;
   });
