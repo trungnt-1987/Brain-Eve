@@ -225,7 +225,7 @@
       "none": "Chưa thuộc dự án",
       "projects": "Dự án",
       "count": "{{name}} ({{count}})",
-      "new": "+ Dự án mới…",
+      "new": "Dự án mới…",
       "create": "Tạo dự án mới",
       "nameLabel": "Tên dự án",
       "namePlaceholder": "Tên dự án mới",

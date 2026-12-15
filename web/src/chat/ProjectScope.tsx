@@ -5,18 +5,17 @@
 // place; open the chosen project's page for its instructions, documents and settings.
 //
 // The menu is a native <select> under a custom face, like the provider menu under the chat box.
-import { ChevronDown, CircleDashed, ExternalLink, FolderPlus, Layers } from 'lucide-react';
+import { CircleDashed, ExternalLink, FolderPlus, Layers } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Project } from '../features/projects/api';
 import { ProjectTile } from '../features/projects/common';
+import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import '../features/projects/projects.css';
 
 /** "all" = every chat, "none" = chats outside projects, otherwise a project id. */
 export type ChatScope = string;
-
-const NEW = '__new__';
 
 interface Props {
   projects: Project[];
@@ -32,6 +31,16 @@ export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onO
   const [creating, setCreating] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const chosen = projects.find((p) => p.id === scope);
+  const options: DropdownOption[] = [
+    { value: 'all', label: t('chat.scope.all'), icon: <Layers aria-hidden="true" /> },
+    { value: 'none', label: t('chat.scope.none'), icon: <CircleDashed aria-hidden="true" /> },
+    ...projects.map((p) => ({
+      value: p.id,
+      label: t('chat.scope.count', { name: p.name, count: p.chats }),
+      icon: <ProjectTile icon={p.icon} color={p.color} size="sm" />,
+      group: t('chat.scope.projects'),
+    })),
+  ];
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -74,43 +83,15 @@ export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onO
 
   return (
     <div className="cx-scope">
-      <span className="cx-pick cx-scope-pick" data-disabled={disabled || undefined}>
-        <span className="cx-pick-face" aria-hidden="true">
-          {chosen ? (
-            <ProjectTile icon={chosen.icon} color={chosen.color} size="sm" />
-          ) : scope === 'none' ? (
-            <CircleDashed />
-          ) : (
-            <Layers />
-          )}
-          <span className="cx-pick-text">
-            {chosen ? chosen.name : t(scope === 'none' ? 'chat.scope.none' : 'chat.scope.all')}
-          </span>
-          <ChevronDown />
-        </span>
-        <select
-          aria-label={t('chat.scope.label')}
-          value={chosen ? chosen.id : scope === 'none' ? 'none' : 'all'}
-          disabled={disabled}
-          onChange={(e) => {
-            if (e.target.value === NEW) setCreating('');
-            else onScope(e.target.value);
-          }}
-        >
-          <option value="all">{t('chat.scope.all')}</option>
-          <option value="none">{t('chat.scope.none')}</option>
-          {projects.length > 0 && (
-            <optgroup label={t('chat.scope.projects')}>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {t('chat.scope.count', { name: p.name, count: p.chats })}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          <option value={NEW}>{t('chat.scope.new')}</option>
-        </select>
-      </span>
+      <Dropdown
+        className="cx-scope-pick"
+        ariaLabel={t('chat.scope.label')}
+        value={chosen ? chosen.id : scope === 'none' ? 'none' : 'all'}
+        options={options}
+        disabled={disabled}
+        onChange={onScope}
+        action={{ label: t('chat.scope.new'), icon: <FolderPlus aria-hidden="true" />, onSelect: () => setCreating('') }}
+      />
       {chosen && (
         <button
           type="button"

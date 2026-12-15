@@ -102,11 +102,9 @@
 /* A narrow list keeps the button's words; the shortcut stays in its tooltip. */
 @container (max-width: 300px) { .cx-new kbd { display: none; } }
 .cx-scope { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.cx-scope .cx-scope-pick { flex: 1; max-width: none; border: 1px solid var(--line); background: var(--surface); }
-.cx-scope .cx-scope-pick .cx-pick-face { flex: 1; padding: 7px 10px; font-size: 0.88rem; }
-.cx-scope .cx-scope-pick .cx-pick-face > svg:last-child { margin-left: auto; }
-.cx-scope .cx-scope-pick .proj-tile { width: 18px; height: 18px; }
-.cx-scope .cx-scope-pick .proj-tile svg { width: 12px; height: 12px; color: inherit; }
+.cx-scope .cx-scope-pick { flex: 1; }
+.cx-scope .dd .proj-tile { width: 18px; height: 18px; }
+.cx-scope .dd .proj-tile svg { width: 12px; height: 12px; color: inherit; }
 .cx-scope .cx-icon { border: 1px solid var(--line); background: var(--surface); width: 34px; height: 34px; }
 .cx-scope .cx-icon svg { width: 16px; height: 16px; }
 .cx-scope-new { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--surface); }
