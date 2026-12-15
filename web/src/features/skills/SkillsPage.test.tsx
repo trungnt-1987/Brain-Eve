@@ -152,11 +152,20 @@ describe('SkillsPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Thêm kỹ năng' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Thêm kỹ năng' }));
+    // UI-045: Save stays pressable; empty fields are named under themselves and nothing is sent.
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(await dialog.findByText('Chưa nhập tên kỹ năng.')).toBeInTheDocument();
+    expect(dialog.getByText('Chưa nhập mô tả.')).toBeInTheDocument();
+    await waitFor(() => expect(dialog.getByLabelText('Tên')).toHaveFocus());
+    expect(dialog.getByLabelText('Tên')).toHaveAttribute('aria-invalid', 'true');
     await user.type(dialog.getByLabelText('Tên'), 'Mới');
+    expect(dialog.queryByText('Chưa nhập tên kỹ năng.')).not.toBeInTheDocument();
     const desc = dialog.getByLabelText(/Mô tả/);
     await user.click(desc);
     await user.paste('x'.repeat(1025));
-    expect(dialog.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    expect(desc).toHaveAttribute('aria-invalid', 'true');
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(calls('POST /api/skills')).toHaveLength(0);
     await user.clear(desc);
     await user.type(desc, 'Viết báo cáo tuần.');
     await user.click(dialog.getByRole('button', { name: 'Lưu' }));

@@ -48,6 +48,12 @@
     "logout": "Đăng xuất"
   },
   "common": {
+    "form": {
+      "required": "Chưa nhập {{field}}.",
+      "requiredMark": "bắt buộc",
+      "min": "{{field}} phải từ {{min}} trở lên.",
+      "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."
+    },
     "screenError": {
       "body": "Màn hình này gặp lỗi khi hiển thị. Bạn mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
       "reload": "Tải lại trang"

@@ -48,6 +48,12 @@
     "logout": "Sign out"
   },
   "common": {
+    "form": {
+      "required": "{{field}} is missing.",
+      "requiredMark": "required",
+      "min": "{{field}} must be {{min}} or more.",
+      "url": "This is not a valid address, for example https://example.com/path."
+    },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
       "reload": "Reload the page"

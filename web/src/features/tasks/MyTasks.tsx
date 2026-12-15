@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
 import { currentOptions } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps } from '../../ui/FieldError';
 import { useDisplay } from '../../ui/display';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
@@ -119,6 +120,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const project = phone ? phoneProject : chosenProject;
   const view: View = phone ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
   const [draft, setDraft] = useState('');
+  // "Thêm" with an empty box says so under the box (UI-044) instead of doing nothing.
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -258,7 +261,12 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   async function add(event: FormEvent) {
     event.preventDefault();
     const title = draft.trim();
-    if (!title) return;
+    if (!title) {
+      setDraftError(t('common.form.required', { field: t('tasks.form.title') }));
+      focusFirstInvalid(event.currentTarget as HTMLFormElement);
+      return;
+    }
+    setDraftError(null);
     setDraft('');
     try {
       const today = dayKey(new Date(), timeZone);
@@ -441,18 +449,24 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           )}
         </div>
         )}
-        <form onSubmit={(e) => void add(e)} className="tk-new">
+        <form onSubmit={(e) => void add(e)} className="tk-new" noValidate>
           <input
             aria-label={t('tasks.page.newCard')}
             placeholder={t('tasks.page.newCard')}
             value={draft}
             maxLength={300}
-            onChange={(e) => setDraft(e.target.value)}
+            aria-required="true"
+            {...invalidProps('tk-new-error', draftError)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (draftError && e.target.value.trim()) setDraftError(null);
+            }}
           />
           <button type="submit" className="tk-btn">
             <Plus aria-hidden="true" />
             {t('tasks.page.add')}
           </button>
+          <FieldError id="tk-new-error" text={draftError} />
         </form>
         {loadFailed && !table && <p className="error">{t('tasks.page.loadFailed')}</p>}
         {error && (

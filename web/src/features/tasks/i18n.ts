@@ -112,6 +112,7 @@ const vi = {
       movedToday: 'Đã dời {{count}} việc sang hôm nay.',
       doneOlder: 'Thẻ xong quá 14 ngày chỉ hiện ở nút lọc "Đã xong".',
     },
+    form: { title: 'tên việc', webhook: 'tên webhook' },
     table: {
       label: 'Danh sách việc',
       task: 'Việc',
@@ -482,6 +483,7 @@ const en: typeof vi = {
       movedToday: 'Moved {{count}} task(s) to today.',
       doneOlder: 'Cards done more than 14 days ago show only under "Done".',
     },
+    form: { title: 'Task name', webhook: 'Webhook name' },
     table: {
       label: 'Task list',
       task: 'Task',

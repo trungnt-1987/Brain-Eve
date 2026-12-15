@@ -188,6 +188,18 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(await screen.findByText('Đã xong "Cấu hình VLAN".')).toBeInTheDocument();
   });
 
+  it('says under the field when a new task has no name (UI-044)', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    const field = screen.getAllByRole('textbox', { name: 'Thêm việc…' })[0] as HTMLElement;
+    await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
+    expect(await screen.findByText('Chưa nhập tên việc.')).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    await user.type(field, 'V');
+    expect(screen.queryByText('Chưa nhập tên việc.')).not.toBeInTheDocument();
+  });
+
   it('deletes only after 8 seconds, and "Hoàn tác" keeps the card', async () => {
     const user = setup();
     renderAt('/tasks?card=k1');

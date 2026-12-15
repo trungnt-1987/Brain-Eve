@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { formatDate } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
@@ -483,8 +484,24 @@ function SkillEditor({
   const first = useRef<HTMLInputElement>(null);
   const listId = useId();
   const tooLong = description.trim().length > DESC_MAX;
+  const formRef = useRef<HTMLFormElement>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [descError, setDescError] = useState<string | null>(null);
 
   async function save() {
+    // UI-045: Save stays pressable; a missing field gets a line under it and the cursor.
+    const nameMissing = !name.trim()
+      ? t('common.form.required', { field: t('skills.form.name') })
+      : null;
+    const descMissing = !description.trim()
+      ? t('common.form.required', { field: t('skills.form.description') })
+      : null;
+    setNameError(nameMissing);
+    setDescError(descMissing);
+    if (nameMissing || descMissing || tooLong) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
     setSaving(true);
     setError(null);
     const input = {
@@ -515,7 +532,7 @@ function SkillEditor({
           </button>
           <button
             type="button"
-            disabled={saving || !name.trim() || !description.trim() || tooLong}
+            disabled={saving}
             onClick={() => void save()}
           >
             {saving ? t('skills.saving') : t('skills.save')}
@@ -524,16 +541,34 @@ function SkillEditor({
       }
     >
       <form
+        ref={formRef}
         className="sk-form"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <label>
-          {t('skills.fields.name')}
-          <input ref={first} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
-        </label>
+        <div className="field-wrap">
+          <label>
+            <span>
+              {t('skills.fields.name')}
+              <RequiredMark />
+            </span>
+            <input
+              ref={first}
+              value={name}
+              maxLength={80}
+              aria-required="true"
+              {...invalidProps('sk-name-error', nameError)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+            />
+          </label>
+          <FieldError id="sk-name-error" text={nameError} />
+        </div>
         <label>
           {t('skills.fields.group')}
           <input value={group} maxLength={60} list={listId} onChange={(e) => setGroup(e.target.value)} />
@@ -543,19 +578,30 @@ function SkillEditor({
             ))}
           </datalist>
         </label>
-        <label>
-          {t('skills.fields.description')}
-          <textarea
-            value={description}
-            rows={3}
-            maxLength={4000}
-            required
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          <small className={tooLong ? 'error' : 'muted'}>
+        <div className="field-wrap">
+          <label>
+            <span>
+              {t('skills.fields.description')}
+              <RequiredMark />
+            </span>
+            <textarea
+              value={description}
+              rows={3}
+              maxLength={4000}
+              aria-required="true"
+              aria-invalid={descError || tooLong ? true : undefined}
+              aria-describedby={descError ? 'sk-desc-error' : 'sk-desc-hint'}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (descError) setDescError(null);
+              }}
+            />
+          </label>
+          <FieldError id="sk-desc-error" text={descError} />
+          <small id="sk-desc-hint" className={tooLong ? 'error' : 'muted'}>
             {t('skills.fields.descriptionHint', { count: description.trim().length, max: DESC_MAX })}
           </small>
-        </label>
+        </div>
         <label>
           {t('skills.fields.body')}
           <textarea
