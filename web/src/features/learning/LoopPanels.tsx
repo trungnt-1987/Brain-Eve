@@ -135,13 +135,15 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
 
 /** "Chỉ số": memories, wiki pages, tokens, learning commits. */
 export function FiguresLine({ metrics }: { metrics: Metrics }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The interface language's separators (UI-036): "3.868" in Vietnamese, "3,868" in English.
+  const num = (n: number) => new Intl.NumberFormat(i18n.language).format(n);
   const items: [string, string][] = [
     [t('learn.activity.figureMemories'), String(metrics.memories)],
     [t('learn.activity.figureWiki'), String(metrics.wiki)],
     [
       t('learn.activity.figureTokens'),
-      `${metrics.tokens.toLocaleString()} (${t('learn.activity.figureTokensToday', { count: metrics.tokens_today })})`,
+      `${num(metrics.tokens)} (${t('learn.activity.figureTokensToday', { count: metrics.tokens_today })})`,
     ],
     [t('learn.activity.figureCommits'), String(metrics.commits)],
   ];

@@ -36,6 +36,7 @@ const vi = {
       backup: 'Trạng thái, lịch sử và nơi lưu bản sao lưu.',
       remote: 'Mở Eve từ bất cứ đâu qua Cloudflare Tunnel, không cần mở cổng hay sửa tệp.',
       update: 'Bản đang chạy, bản mới và ghi chú phát hành.',
+      account: 'Hồ sơ, mật khẩu, khoá màn hình, xác thực 2 lớp và các thiết bị đang đăng nhập.',
     },
     profile: {
       menu: 'Ảnh đại diện và tên hiển thị',
@@ -460,6 +461,7 @@ const en: typeof vi = {
       backup: 'Status, history and where backups are kept.',
       remote: 'Reach Eve from anywhere through a Cloudflare Tunnel, with no open port and no file to edit.',
       update: 'The running version, new versions and their release notes.',
+      account: 'Profile, password, screen lock, two-factor sign-in and signed-in devices.',
     },
     profile: {
       menu: 'Profile picture and display name',

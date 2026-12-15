@@ -6,11 +6,9 @@
 .set-display { display: grid; gap: 4px; }
 .set-group {
   margin: 14px 0 6px;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ink);
 }
 .set-rows { display: grid; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .set-row {
@@ -210,7 +208,7 @@
 .set-planned { display: grid; gap: 8px; justify-items: start; }
 .set-planned p { margin: 0; }
 .set-nav-end { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.set-nav-head { margin: 10px 10px 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.set-nav-head { margin: 10px 10px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .set-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
 .set-back svg { width: 18px; height: 18px; }
 @media (max-width: 759px) {
@@ -349,3 +347,34 @@ kbd {
 .acct-about-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 /* Cài đặt > Tạo ảnh (5D): a short number box. */
 .set-number { width: 7em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+
+/* UI/UX phase 2 (v0.1.9, UI-019): every section opens the same way: its name, one line on what it
+   is for, then its groups. No outer card around a section (the admin sections never had one), so
+   the groups and panels inside stand on the page and nothing is a card inside a card. */
+.set-body > .panel:is(.set-display, .set-voice, .set-images, .set-section) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: 8px;
+}
+.set-body > .panel > h2.page-title + :is(.muted, .set-hint),
+.set-embed-head .muted { margin: 0 0 4px; font-size: var(--fs-md); color: var(--muted); }
+.set-body h2.page-title { font-size: var(--fs-2xl); line-height: 1.3; }
+.set-embed { gap: 16px; }
+.set-nav { border-radius: var(--r-xl); box-shadow: none; }
+.set-rows { border-radius: var(--r-xl); }
+/* The six palettes in even rows of three (two on a phone), none left alone on a line. */
+.set-control:has(> .pal-list) { flex: 1 1 100%; justify-content: stretch; }
+.pal-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+@media (max-width: 599px) { .pal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A phone: a choice of several options fills the width in even cells instead of leaving the last
+   one alone on a second line (Sáng, Tối, Hệ thống / Theo giờ). */
+@media (max-width: 599px) {
+  .set-control:has(> .seg) { flex: 1 1 100%; justify-content: stretch; }
+  .set-control > .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; width: 100%; background: var(--line); }
+  .set-control > .seg:has(> .seg-item:nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .set-control > .seg .seg-item { justify-content: center; background: var(--surface); }
+  .set-control > .seg .seg-item.on { background: var(--btn); }
+  .set-control > .seg .seg-item + .seg-item { border-left: 0; }
+}

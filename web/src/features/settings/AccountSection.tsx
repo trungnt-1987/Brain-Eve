@@ -49,7 +49,11 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
   const [status, setStatus] = useState<ProfileStatus>(null);
   return (
     <>
-      <h2 className="visually-hidden">{t('settings.sections.account')}</h2>
+      {/* Seen like every other section's title (UI-019, v0.1.9): name, then one line. */}
+      <div className="set-embed-head">
+        <h2 className="page-title">{t('settings.sections.account')}</h2>
+        <p className="muted">{t('settings.sectionLead.account')}</p>
+      </div>
       <section className="panel" aria-labelledby="acct-who">
         <div className="acct-card">
           {/* M12 D2-31: picture and name open the profile menu; the role line is gone. */}
