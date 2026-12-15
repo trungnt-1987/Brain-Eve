@@ -1268,6 +1268,7 @@
   "github": {
     "title": "GitHub",
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
+    "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được" },
     "state": {
       "none": "Chưa kết nối.",
       "ok": "Đã kết nối với tài khoản {{login}}.",
@@ -1327,11 +1328,11 @@
     "reenter": "Địa chỉ hoặc lệnh đã đổi nên giá trị bí mật cũ không được giữ: bạn nhập lại {{key}}.",
     "required": "Bạn dán token trước khi thêm.",
     "status": {
-      "ok": "sẵn sàng",
-      "idle": "chưa kết nối",
-      "off": "đang tắt",
-      "error": "lỗi kết nối",
-      "signin": "cần đăng nhập"
+      "ok": "Sẵn sàng",
+      "idle": "Chưa kết nối",
+      "off": "Đang tắt",
+      "error": "Lỗi kết nối",
+      "signin": "Cần đăng nhập"
     },
     "level": "Mặc định: {{level}}",
     "trusted": "Chỉ đọc",

@@ -131,7 +131,7 @@ describe('ConnectionsPage', () => {
   it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
     const { unmount } = renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
-    expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
+    expect(within(card).getByText('Sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
     expect(within(card).getByText('n8n')).toHaveClass('conn-id');
     // The address and the tool count stay off the card (VM test feedback, 26/11).

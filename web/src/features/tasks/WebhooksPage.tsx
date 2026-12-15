@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { confirm } from '../../ui/confirm';
-import { Plus, Webhook as WebhookIcon } from 'lucide-react';
-import { useEffect, useReducer, useState } from 'react';
+import { KeyRound, Plus, Power, PowerOff, Search, Trash2, Webhook as WebhookIcon, X } from 'lucide-react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,6 +14,8 @@ import {
   type Webhook,
   type WebhookSecret,
 } from './api';
+import { type Column, DataTable } from '../../ui/DataTable';
+import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
@@ -71,6 +73,119 @@ export function WebhooksPage() {
     setAction('inbox');
   }
 
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('vi');
+    return q ? hooks.filter((h) => h.name.toLocaleLowerCase('vi').includes(q)) : hooks;
+  }, [hooks, query]);
+
+  function remove(hook: Webhook) {
+    void confirm({
+      body: t('tasks.webhooks.confirmDelete', { name: hook.name }),
+      confirmLabel: t('tasks.webhooks.delete'),
+      tone: 'danger',
+    }).then((ok) => {
+      if (ok) void run(() => deleteWebhook(hook.id));
+    });
+  }
+
+  // v0.1.10 (doc 07 section 10): the list is the shared table. The path sits under the name in
+  // small mono text so it can still be read and selected in full; row actions are icon buttons.
+  const columns: Column<Webhook>[] = [
+    {
+      id: 'name',
+      header: t('tasks.webhooks.col.name'),
+      sort: (h) => h.name,
+      cell: (h) => (
+        <div className="wh-name">
+          <strong title={h.name}>{h.name}</strong>
+          <code title={h.path}>{h.path}</code>
+          {!h.enabled && <span className="sbadge wh-off-inline">{t('tasks.webhooks.off')}</span>}
+        </div>
+      ),
+    },
+    {
+      id: 'scheme',
+      header: t('tasks.webhooks.col.scheme'),
+      width: '140px',
+      secondary: true,
+      sort: (h) => h.scheme,
+      cell: (h) => <span className="sbadge plain">{t(`tasks.webhooks.schemes.${h.scheme}`)}</span>,
+    },
+    {
+      id: 'action',
+      header: t('tasks.webhooks.col.action'),
+      width: '190px',
+      secondary: true,
+      sort: (h) => h.action,
+      cell: (h) => t(`tasks.webhooks.actions.${h.action}`),
+    },
+    {
+      id: 'received',
+      header: t('tasks.webhooks.col.received'),
+      width: '96px',
+      align: 'end',
+      secondary: true,
+      sort: (h) => h.received_count,
+      cell: (h) => h.received_count.toLocaleString(),
+    },
+    {
+      id: 'last',
+      header: t('tasks.webhooks.col.last'),
+      width: '150px',
+      secondary: true,
+      sort: (h) => h.last_received_at,
+      cell: (h) => (h.last_received_at ? formatDateTime(h.last_received_at) : <span className="muted">{t('tasks.webhooks.never')}</span>),
+    },
+    {
+      id: 'status',
+      header: t('tasks.webhooks.col.status'),
+      width: '112px',
+      secondary: true,
+      sort: (h) => (h.enabled ? 0 : 1),
+      cell: (h) => (
+        <span className={`sbadge ${h.enabled ? 'ok' : ''}`}>{h.enabled ? t('tasks.webhooks.on') : t('tasks.webhooks.off')}</span>
+      ),
+    },
+    {
+      id: 'tools',
+      header: t('tasks.webhooks.col.tools'),
+      width: '140px',
+      align: 'end',
+      cell: (h) => (
+        <div className="ibtn-row">
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={`${t('tasks.webhooks.rotate')}: ${h.name}`}
+            title={t('tasks.webhooks.rotate')}
+            onClick={() => void run(async () => setSecret(await rotateWebhook(h.id)))}
+          >
+            <KeyRound aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={`${h.enabled ? t('tasks.webhooks.disable') : t('tasks.webhooks.enable')}: ${h.name}`}
+            title={h.enabled ? t('tasks.webhooks.disable') : t('tasks.webhooks.enable')}
+            onClick={() => void run(() => setWebhookEnabled(h.id, !h.enabled))}
+          >
+            {h.enabled ? <PowerOff aria-hidden="true" /> : <Power aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="ibtn danger"
+            aria-label={`${t('tasks.webhooks.delete')}: ${h.name}`}
+            title={t('tasks.webhooks.delete')}
+            onClick={() => remove(h)}
+          >
+            <Trash2 aria-hidden="true" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   const createButton = (
     <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
       <Plus aria-hidden="true" />
@@ -86,12 +201,19 @@ export function WebhooksPage() {
       </div>
       {error && <p className="error">{t('tasks.error', { message: error })}</p>}
       {secret && (
-        <div className="secret-once" role="alert">
-          <p>{t('tasks.webhooks.secretOnce')}</p>
-          <code>{secret.secret}</code>
-          <p className="muted">
-            {t('tasks.webhooks.url')}: <code>{secret.endpoint.path}</code>
-          </p>
+        <div className="alert warn wh-secret" role="alert">
+          <KeyRound aria-hidden="true" />
+          <div className="alert-body">
+            <p className="alert-title">{t('tasks.webhooks.secretTitle')}</p>
+            <p>{t('tasks.webhooks.secretOnce')}</p>
+            <code>{secret.secret}</code>
+            <p className="muted">
+              {t('tasks.webhooks.url')}: <code>{secret.endpoint.path}</code>
+            </p>
+          </div>
+          <button type="button" className="ibtn" aria-label={t('tasks.webhooks.close')} title={t('tasks.webhooks.close')} onClick={() => setSecret(null)}>
+            <X aria-hidden="true" />
+          </button>
         </div>
       )}
       {open && (
@@ -181,38 +303,30 @@ export function WebhooksPage() {
       {loaded && hooks.length === 0 && !open && (
         <EmptyState icon={WebhookIcon} title={t('tasks.webhooks.empty')} action={createButton} />
       )}
-      <ul className="job-list">
-        {hooks.map((hook) => (
-          <li key={hook.id} className={hook.enabled ? '' : 'disabled'}>
-            <div>
-              <strong>{hook.name}</strong> <span className="tag">{t(`tasks.webhooks.schemes.${hook.scheme}`)}</span>{' '}
-              <span className="tag">{t(`tasks.webhooks.actions.${hook.action}`)}</span>
-            </div>
-            <div className="muted">
-              <code>{hook.path}</code> · {t('tasks.webhooks.received', { count: hook.received_count })}
-            </div>
-            <div className="inbox-actions">
-              <button type="button" onClick={() => void run(async () => setSecret(await rotateWebhook(hook.id)))}>
-                {t('tasks.webhooks.rotate')}
-              </button>
-              <button type="button" onClick={() => void run(() => setWebhookEnabled(hook.id, !hook.enabled))}>
-                {hook.enabled ? t('tasks.webhooks.disable') : t('tasks.webhooks.enable')}
-              </button>
-              <button
-                type="button"
-                className="icon"
-                onClick={() => {
-                  void confirm({ body: t('tasks.webhooks.confirmDelete', { name: hook.name }), confirmLabel: t('tasks.webhooks.delete'), tone: 'danger' }).then((ok) => {
-                    if (ok) void run(() => deleteWebhook(hook.id));
-                  });
-                }}
-              >
-                {t('tasks.webhooks.delete')}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {loaded && hooks.length > 0 && (
+        <DataTable<Webhook>
+          id="webhooks"
+          label={t('tasks.webhooks.tableLabel')}
+          columns={columns}
+          rows={shown}
+          rowKey={(h) => h.id}
+          rowClass={(h) => (h.enabled ? '' : 'wh-off')}
+          empty={{ title: t('tasks.webhooks.empty') }}
+          defaultSort={{ id: 'name', dir: 'asc' }}
+          toolbar={
+            <label className="wh-search">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('tasks.webhooks.search')}
+                placeholder={t('tasks.webhooks.search')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+          }
+        />
+      )}
     </section>
   );
 }

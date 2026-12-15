@@ -1268,6 +1268,7 @@
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
+    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked" },
     "state": {
       "none": "Not connected.",
       "ok": "Connected as {{login}}.",
@@ -1327,11 +1328,11 @@
     "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
     "required": "Paste the token before adding.",
     "status": {
-      "ok": "ready",
-      "idle": "not connected",
-      "off": "off",
-      "error": "connection error",
-      "signin": "sign-in needed"
+      "ok": "Ready",
+      "idle": "Not connected",
+      "off": "Off",
+      "error": "Connection error",
+      "signin": "Sign-in needed"
     },
     "level": "Default: {{level}}",
     "trusted": "Read-only",

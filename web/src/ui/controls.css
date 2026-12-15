@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Small shared pieces of the design system (v0.1.10, doc 07 sections 2, 8 and 13): the status
+   badge, the icon button for row actions and the in-page alert. Loaded once in main.tsx so every
+   screen, lazy or not, gets the same look. */
+
+/* Badge (07 section 8): shows a state, never pressable. 22 px, no border, soft fill, a 6 px dot.
+   The words always say the state too, so colour is never the only sign. */
+.sbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.sbadge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.sbadge.plain::before { display: none; }
+.sbadge.ok { background: var(--ok-soft); color: var(--ok); }
+.sbadge.warn { background: var(--warn-soft); color: var(--warn); }
+.sbadge.danger { background: var(--danger-soft); color: var(--danger); }
+.sbadge.info { background: var(--info-soft); color: var(--info); }
+.sbadge.brand { background: var(--brand-soft); color: var(--brand-strong); }
+
+/* Icon button (07 section 2): no tile, 32 px (44 px touch area on touch screens), grey icon that
+   darkens on hover. Always carries aria-label and title. */
+button.ibtn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+}
+button.ibtn svg { width: 16px; height: 16px; }
+button.ibtn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+button.ibtn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+button.ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+@media (pointer: coarse) {
+  button.ibtn { width: var(--ctl-md); height: var(--ctl-md); }
+}
+.ibtn-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+
+/* Alert (07 section 13): a message that stays in the page. Soft fill by state, 16 px icon, a
+   bold title and a line of text. */
+.alert {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-lg);
+  background: var(--info-soft);
+  color: var(--ink);
+}
+.alert > svg { width: 16px; height: 16px; margin-top: 3px; color: var(--info); }
+.alert.warn { background: var(--warn-soft); }
+.alert.warn > svg { color: var(--warn); }
+.alert.ok { background: var(--ok-soft); }
+.alert.ok > svg { color: var(--ok); }
+.alert-body { display: grid; gap: 4px; min-width: 0; }
+.alert-body > p { margin: 0; }
+.alert-title { font-weight: 600; }
+.alert code { overflow-wrap: anywhere; font-family: var(--f-mono); font-size: var(--fs-sm); }
+/* A table cell of row actions never shows the "…" that clips long text. */
+.dt td:has(> .ibtn-row) { text-overflow: clip; }

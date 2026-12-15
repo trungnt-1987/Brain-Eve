@@ -41,7 +41,7 @@ describe('GitHub card', () => {
     api.queue('PUT /api/github/token', jsonResponse(200, ON));
     const user = userEvent.setup();
     render(<GitHubCard />);
-    expect(await screen.findByText('Chưa kết nối.')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa kết nối')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Kết nối' }));
     await user.type(screen.getByLabelText('Token GitHub'), TOKEN);
     await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
@@ -58,7 +58,7 @@ describe('GitHub card', () => {
     api.queue('GET /api/github', jsonResponse(200, { ...ON, state: 'unknown', login: null }));
     render(<GitHubCard />);
     expect(await screen.findByText(/chưa kiểm tra được lúc này/)).toBeInTheDocument();
-    expect(screen.queryByText('Chưa kết nối.')).toBeNull();
+    expect(screen.queryByText('Chưa kết nối')).toBeNull();
   });
 
   it('disconnects after the password', async () => {
@@ -69,7 +69,7 @@ describe('GitHub card', () => {
     await user.click(await screen.findByRole('button', { name: 'Ngắt kết nối' }));
     await user.type(screen.getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau');
     await user.click(screen.getByRole('button', { name: 'Ngắt kết nối' }));
-    expect(await screen.findByText('Chưa kết nối.')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa kết nối')).toBeInTheDocument();
     expect(bodyOf('POST /api/github/disconnect')).toEqual({ code: 'mat-khau' });
   });
 
@@ -150,7 +150,7 @@ describe('GitHub sign-in with a code', () => {
     api.queue('GET /api/github', jsonResponse(200, { ...ON, kind: 'app', signin: SIGNIN }));
     render(<GitHubCard />);
     const again = await screen.findByRole('button', { name: 'Đăng nhập lại bằng mã' });
-    expect(again).toHaveClass('btn-soft');
+    expect(again).toHaveClass('secondary');
     expect(again).not.toHaveClass('btn-primary');
     expect(screen.queryByRole('button', { name: 'Đăng nhập GitHub bằng mã' })).toBeNull();
   });
@@ -158,7 +158,7 @@ describe('GitHub sign-in with a code', () => {
   it('has no button when the server has no client id', async () => {
     api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: { enabled: false, install_url: null } }));
     render(<GitHubCard />);
-    expect(await screen.findByText('Chưa kết nối.')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa kết nối')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Đăng nhập GitHub bằng mã/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Kết nối' })).toBeInTheDocument(); // pasting a token stays
   });

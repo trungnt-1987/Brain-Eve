@@ -144,10 +144,11 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   return (
     <section className="page connections-page">
       <div className="conn-head">
-        <PageIntro text={t('connections.help')} more={t('connections.helpMore')} />
+        {/* The line under the title already says what MCP is (v0.1.10): the intro gives the next step. */}
+        <PageIntro text={t('connections.helpMore')} />
         <button
           type="button"
-          className="btn-soft"
+          className="secondary conn-add"
           disabled={form?.mode === 'add'}
           onClick={() => setForm({ mode: 'add' })}
         >
@@ -243,7 +244,8 @@ function Status({ server }: { server: ServerInfo }) {
   else if (server.last_error) kind = 'error';
   else if (server.oauth && !server.oauth_connected) kind = 'signin';
   else if (server.connected || server.tools.length > 0) kind = 'ok';
-  return <span className={`conn-status conn-${kind}`}>{t(`connections.status.${kind}`)}</span>;
+  const tone: Record<string, string> = { ok: 'ok', error: 'danger', signin: 'warn', idle: '', off: '' };
+  return <span className={`sbadge ${tone[kind]} conn-${kind}`}>{t(`connections.status.${kind}`)}</span>;
 }
 
 function ServerCard({
@@ -368,7 +370,7 @@ function ServerCard({
       <span className="conn-icons">
         <button
           type="button"
-          className="btn-icon"
+          className="ibtn"
           disabled={locked}
           onClick={onEdit}
           aria-label={t('connections.editOf', { name: server.name })}
@@ -378,7 +380,7 @@ function ServerCard({
         </button>
         <button
           type="button"
-          className="btn-icon btn-icon-danger"
+          className="ibtn danger"
           disabled={locked}
           onClick={() => setMode('delete')}
           aria-label={t('connections.deleteOf', { name: server.name })}
@@ -391,11 +393,11 @@ function ServerCard({
     body = server.enabled ? (
       <>
         <div className="conn-actions conn-card-actions">
-          <button type="button" className="btn-soft" disabled={locked} onClick={onRefresh}>
+          <button type="button" className="secondary" disabled={locked} onClick={onRefresh}>
             <RefreshCw aria-hidden="true" /> {t('connections.refresh')}
           </button>
           {server.oauth && !server.oauth_connected && (
-            <button type="button" className="btn-soft" disabled={locked} onClick={onSignIn}>
+            <button type="button" className="secondary" disabled={locked} onClick={onSignIn}>
               <LogIn aria-hidden="true" /> {t('connections.signIn')}
             </button>
           )}
@@ -414,7 +416,7 @@ function ServerCard({
       </>
     ) : (
       <div className="conn-actions conn-card-actions">
-        <button type="button" className="btn-soft" disabled={locked} onClick={startConnect}>
+        <button type="button" className="secondary" disabled={locked} onClick={startConnect}>
           <Plug aria-hidden="true" /> {t('connections.reconnect')}
         </button>
         {icons}
@@ -424,14 +426,15 @@ function ServerCard({
 
   return (
     <li className="conn-card" aria-label={server.name}>
-      <div className="conn-top">
+      {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
+          on the right. */}
+      <div className="conn-top conn-server-top">
         <Plug aria-hidden="true" className="conn-icon" />
-        <strong>{server.name}</strong>
-        {/* Status on top, the id under it (VM test feedback, 26/11). */}
-        <span className="conn-badge">
-          <Status server={server} />
+        <span className="conn-name">
+          <strong>{server.name}</strong>
           <code className="conn-id">{server.id}</code>
         </span>
+        <Status server={server} />
       </div>
       {/* An http server's address is set by the catalog or the form: the card leaves it out.
           A stdio command runs on the Eve host, so the card keeps showing what runs. */}
@@ -446,7 +449,7 @@ function ServerCard({
           {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
         </span>
         {server.trust_annotations && (
-          <span className="conn-chip" title={t('connections.trustedHelp')}>
+          <span className="sbadge plain" title={t('connections.trustedHelp')}>
             {t('connections.trusted')}
           </span>
         )}
