@@ -378,3 +378,6 @@ kbd {
   .set-control > .seg .seg-item.on { background: var(--btn); }
   .set-control > .seg .seg-item + .seg-item { border-left: 0; }
 }
+/* Two short account cards on one row (PIN, backup recovery key). */
+.acct-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: stretch; }
+.acct-pair > .panel { margin: 0; }

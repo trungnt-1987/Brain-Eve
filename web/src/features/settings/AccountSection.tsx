@@ -92,8 +92,12 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
       <AboutSection />
       <LockTime session={session} onSessionChange={onSessionChange} />
       <TwoFactorSection session={session} onSessionChange={onSessionChange} />
-      <PinSettings session={session} onSessionChange={onSessionChange} />
-      {session.role === 'owner' && <RecoveryKeySection />}
+      {/* PIN and the backup recovery key side by side, half the width each (owner, 15/12 v0.1.9);
+          one under the other on a tablet or phone, and PIN alone takes the row when there is no key. */}
+      <div className="acct-pair">
+        <PinSettings session={session} onSessionChange={onSessionChange} />
+        {session.role === 'owner' && <RecoveryKeySection />}
+      </div>
       <DeviceList />
       <SecurityLog />
     </>
