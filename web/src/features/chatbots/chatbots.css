@@ -929,7 +929,7 @@ button.danger {
     border-left: 0;
   }
   .ib-back {
-    display: inline-block;
+    display: inline-flex;
   }
 }
 
@@ -1838,4 +1838,48 @@ button.ib-pinned-more:hover {
   :root:not([data-theme]) .ib-list {
     background: color-mix(in srgb, var(--ink) 11%, var(--bg));
   }
+}
+
+/* ------------------------------------------- UI/UX phase 2 (v0.1.9): UI-039, UI-040, UI-041, UI-043
+   The chat header follows the width of the chat column, not of the window: with the Thông tin
+   panel open on a computer the column is as narrow as a phone. When it is narrow, the name takes
+   its own line (cut with "…"), the three reply modes share the next line in three equal cells, and
+   the switch goes under them. Nothing is wider than the column any more. */
+.ib-main { container: ib-chat / inline-size; min-width: 0; }
+.ib-back { align-items: center; gap: 6px; flex: none; }
+.ib-back svg { flex: none; }
+@container ib-chat (max-width: 720px) {
+  /* back, picture and name on the first line; the modes and the rest use the full width below */
+  .ib-chat-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 8px; }
+  .ib-chat-head > .ib-back { grid-column: 1; }
+  .ib-chat-title { display: contents; }
+  .ib-chat-title h2 { grid-column: 3; max-width: 100%; }
+  .ib-chat-head:not(:has(.ib-back:not([hidden]))) .ib-chat-title h2 { grid-column: 2 / -1; }
+  .ib-chat-title .ib-controls,
+  .ib-chat-title .ib-chat-sub { grid-column: 1 / -1; margin-left: 0; justify-content: flex-start; }
+  .ib-chat-title .ib-modes {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  /* a long mode name takes two short lines rather than being cut */
+  .ib-chat-title .ib-modes button { min-width: 0; padding: 4px 6px; white-space: normal; line-height: 1.25; text-align: center; }
+  .ib-chat-title .ib-switch { white-space: normal; }
+  .ib-switch .switch { flex: none; }
+}
+/* A phone: the way back is the arrow alone, so the name keeps the room (UI-041). */
+@container ib-chat (max-width: 480px) {
+  .ib-back { padding-inline: 10px; }
+  .ib-back .ib-back-text { display: none; }
+  .ib-chat-head { column-gap: 8px; }
+}
+/* A phone: the pills scroll sideways on one line beside "Phân loại"; the search box has its own
+   full line and the two lists share the next (UI-040). */
+@media (max-width: 600px) {
+  .ib-whorow .ib-who { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ib-whorow .ib-who::-webkit-scrollbar { display: none; }
+  .ib-whorow .ib-who button { flex: none; }
+  .ib-filters input { flex: 1 1 100%; min-width: 0; }
+  .ib-filters select { flex: 1 1 0; min-width: 0; field-sizing: fixed; }
 }
