@@ -103,7 +103,7 @@ export const GraphSearch = forwardRef<GraphSearchHandle, Props>(function GraphSe
         />
         <kbd aria-hidden="true">/</kbd>
       </div>
-      <div className="sb-chips" role="group" aria-label={t('sb.groups.label')}>
+      <div className="chips sb-chips" role="group" aria-label={t('sb.groups.label')}>
         {GROUPS.filter((g) => (counts.get(g) ?? 0) > 0).map((g) => (
           <button key={g} type="button" aria-pressed={shown.has(g)} onClick={() => onToggleGroup(g)}>
             {t(`sb.groups.${g}`)}

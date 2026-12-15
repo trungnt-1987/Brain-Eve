@@ -52,6 +52,8 @@ export interface Column<T> {
   id: string;
   header: string;
   cell: (row: T) => ReactNode;
+  /** The order a first click gives: dates and counts start with the largest ('desc'). */
+  firstDir?: 'asc' | 'desc';
   /** A value to sort by; columns without one cannot be sorted. */
   sort?: (row: T) => string | number | null;
   align?: 'start' | 'end';
@@ -160,7 +162,7 @@ export function DataTable<T>({
 
   const sortBy = (column: Column<T>) => {
     setPage(0);
-    setSort((s) => (s?.id === column.id ? { id: column.id, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { id: column.id, dir: 'asc' }));
+    setSort((s) => (s?.id === column.id ? { id: column.id, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { id: column.id, dir: column.firstDir ?? 'asc' }));
   };
 
   const span = columns.length + (bulk ? 1 : 0);

@@ -102,7 +102,7 @@ describe('Việc định kỳ', () => {
   it('lists loops with their state and switches one on', async () => {
     show();
     expect(await screen.findByText('Quét đơn hàng')).toBeInTheDocument();
-    expect(screen.getByText('⚠ tự tạm dừng')).toBeInTheDocument();
+    expect(screen.getByText('Tự tạm dừng')).toBeInTheDocument();
     expect(screen.getByText('Tự tạm dừng 05/12 17:00', { exact: false })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('switch', { name: 'Bật việc lặp Quét đơn hàng' }));
     await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/don-hang/enabled')).toEqual([{ enabled: true, confirm_full: false, content_hash: 'h' }]));

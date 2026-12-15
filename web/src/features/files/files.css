@@ -1,35 +1,55 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* Tệp tin (v0.0.3 C6). */
-.fl-page { display: grid; gap: 8px; }
-.fl-search { display: flex; gap: 6px; align-items: center; }
-.fl-search svg { width: 18px; height: 18px; color: var(--muted); }
-.fl-search input { flex: 1; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
-.fl-scope { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-.fl-scope button { padding: 6px 10px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
-.fl-scope button[aria-pressed='true'] { background: var(--btn); color: var(--btn-ink); }
-.fl-meta { margin: 0; font-size: 0.84rem; }
-.fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.fl-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* Tệp tin (v0.0.3 C6, rebuilt on the shared DataTable and controls in v0.1.11, doc 07). */
+.fl-page { display: grid; gap: var(--sp-2); }
+.fl-search { display: flex; gap: var(--sp-2); align-items: center; }
+.fl-search > svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.fl-search input[type='search'] { flex: 1; min-width: 0; }
+.fl-scope { flex: none; }
+.fl-scope > button { flex: none; white-space: nowrap; }
+.fl-meta { margin: 0; font-size: var(--fs-sm); }
+.fl-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; }
+.fl-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 .fl-crumbs svg, .fl-bar svg { width: 16px; height: 16px; vertical-align: -3px; }
-.fl-link { padding: 0; border: 0; background: transparent; color: var(--brand, var(--ink)); font: inherit; cursor: pointer; text-decoration: underline; }
-.fl-new input { padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
-.fl-notice { margin: 0; font-size: 0.88rem; }
-.fl-split { display: grid; grid-template-columns: minmax(240px, 2fr) 3fr; gap: 12px; align-items: start; }
-@media (max-width: 900px) { .fl-split { grid-template-columns: 1fr; } }
-.fl-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.fl-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); align-items: center; }
-.fl-row:last-child { border-bottom: 0; }
-.fl-current { background: var(--surface-2, transparent); }
-.fl-name { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.fl-name:hover, .fl-name:focus-visible { text-decoration: underline; }
-.fl-actions { grid-column: 2; grid-row: 1 / 3; }
-.fl-match { grid-column: 1; overflow-wrap: anywhere; }
-.fl-row input { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
-.fl-view { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px; min-width: 0; }
-.fl-viewhead { display: flex; gap: 6px; align-items: center; }
+.fl-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+button.fl-link { padding: 0; border: 0; background: transparent; color: var(--brand-strong); font: inherit; cursor: pointer; text-decoration: underline; min-height: 0; height: auto; }
+.fl-notice { margin: 0; font-size: var(--fs-md); }
+.fl-split { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: var(--sp-3); align-items: start; }
+@media (max-width: 1199px) { .fl-split { grid-template-columns: 1fr; } }
+.fl-listwrap { min-width: 0; }
+.fl-cell { display: grid; gap: 2px; min-width: 0; }
+button.fl-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  justify-self: start;
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+button.fl-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.fl-name:hover, button.fl-name:focus-visible { text-decoration: underline; background: transparent; }
+.fl-kind { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.fl-kind.dir { color: var(--brand); }
+.fl-match { overflow-wrap: anywhere; white-space: normal; font-size: var(--fs-xs); }
+.fl-view { display: grid; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-3); min-width: 0; }
+.fl-viewhead { display: flex; gap: var(--sp-2); align-items: center; }
 .fl-title { flex: 1; overflow-wrap: anywhere; }
-.fl-editor { display: grid; gap: 6px; }
-.fl-editor textarea { min-height: 55vh; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-family: var(--f-mono, ui-monospace, monospace); font-size: 0.86rem; resize: vertical; }
-.fl-status { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 0.84rem; }
+.fl-editor { display: grid; gap: var(--sp-2); }
+.fl-editor textarea { min-height: 55vh; resize: vertical; font-family: var(--f-mono); font-size: var(--fs-md); }
+.fl-status { display: flex; gap: var(--sp-3); align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: var(--fs-sm); }
 .fl-image { max-width: 100%; max-height: 70vh; object-fit: contain; }
+@media (max-width: 820px) {
+  .fl-search { flex-wrap: wrap; }
+  .fl-search input[type='search'] { flex: 1 1 60%; }
+  /* The row buttons are 44 px wide on a finger: three of them, and the rest is the name. */
+  .fl-listwrap col:last-of-type { width: 150px !important; }
+}

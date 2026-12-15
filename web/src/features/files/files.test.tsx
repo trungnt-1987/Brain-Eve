@@ -67,7 +67,7 @@ describe('Tệp tin', () => {
   it('lists the folder, opens a text file and saves it against the hash it read', async () => {
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: '📄 ghi-chu.txt' }));
+    await user.click(await screen.findByRole('button', { name: 'ghi-chu.txt' }));
     const editor = await screen.findByRole('textbox', { name: 'Nội dung của ghi-chu.txt' });
     expect(editor).toHaveValue('Xin chào');
     await user.type(editor, ' anh');
@@ -93,7 +93,7 @@ describe('Tệp tin', () => {
     answerConfirm(true);
     renderPage();
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: '📄 ghi-chu.txt' });
+    await screen.findByRole('button', { name: 'ghi-chu.txt' });
     await user.click(screen.getByRole('button', { name: /Thư mục/ }));
     await user.type(screen.getByRole('textbox', { name: 'Tên thư mục mới' }), 'notes');
     await user.click(screen.getByRole('button', { name: 'Tạo' }));
@@ -108,7 +108,7 @@ describe('Tệp tin', () => {
     fetchApi.queue('GET /api/files/list', jsonResponse(200, ROOT));
     renderPage();
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: '📄 ghi-chu.txt' });
+    await screen.findByRole('button', { name: 'ghi-chu.txt' });
     await user.click(screen.getByRole('button', { name: 'Nội dung' }));
     await user.type(screen.getByRole('searchbox', { name: /Tìm tệp/ }), 'chào');
     expect(await screen.findByText(/dòng 3/)).toBeInTheDocument();

@@ -50,6 +50,17 @@
   --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
   --scrim: rgb(2 8 23 / 45%);
   --scroll: #b7c6da;
+  /* Nine category hues (UI-010): folders of the Second Brain, project colours and chart series.
+     Fixed in every palette so a colour keeps its meaning; each is 3:1 on the page, light and dark. */
+  --cat-0: #2567cb;
+  --cat-1: #087d88;
+  --cat-2: #1f8a54;
+  --cat-3: #a86a00;
+  --cat-4: #c2570c;
+  --cat-5: #c2362c;
+  --cat-6: #be2f74;
+  --cat-7: #6d4bc4;
+  --cat-8: #52647b;
   --r: 8px;
   --r-sm: 6px;
   /* Button height, one value for the whole interface (v0.1.5). Change --btn-h to make every
@@ -145,6 +156,15 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
     --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
     --scroll: #34445f;
+    --cat-0: #79afff;
+    --cat-1: #6ee5e7;
+    --cat-2: #4cc38a;
+    --cat-3: #e8a948;
+    --cat-4: #f59a5b;
+    --cat-5: #ff8a7d;
+    --cat-6: #f48fc0;
+    --cat-7: #b9a2ff;
+    --cat-8: #a5b2c8;
     color-scheme: dark;
   }
 }
@@ -185,6 +205,15 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
   --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
   --scroll: #34445f;
+  --cat-0: #79afff;
+  --cat-1: #6ee5e7;
+  --cat-2: #4cc38a;
+  --cat-3: #e8a948;
+  --cat-4: #f59a5b;
+  --cat-5: #ff8a7d;
+  --cat-6: #f48fc0;
+  --cat-7: #b9a2ff;
+  --cat-8: #a5b2c8;
   color-scheme: dark;
 }
 

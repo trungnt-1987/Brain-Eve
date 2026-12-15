@@ -117,3 +117,6 @@
 @media (pointer: coarse) {
   .dt .dt-pick input { width: 22px; height: 22px; }
 }
+
+/* The row that is open elsewhere on the screen (Tệp tin, Second Brain). */
+.dt tr.dt-current td { background: var(--brand-soft); }

@@ -5,6 +5,8 @@ import i18n from '../../i18n';
 
 const vi = {
   recurring: {
+    tableLabel: 'Danh sách việc lặp',
+    col: { name: 'Việc', mode: 'Chế độ', rhythm: 'Nhịp chạy', when: 'Lần chạy', actions: 'Bật, chạy, sửa' },
     tabs: 'Các mục của Việc định kỳ',
     tab: { loops: 'Việc', incidents: 'Sự cố', log: 'Nhật ký' },
     search: 'Tìm việc lặp theo tên hoặc nhiệm vụ',
@@ -20,7 +22,7 @@ const vi = {
     prev: 'Trước',
     nextPage: 'Sau',
     pageOf: 'Trang {{page}}/{{pages}}',
-    state: { running: 'đang chạy', broken: 'lỗi ghi chú', paused: '⚠ tự tạm dừng', on: 'đang bật', off: 'đang tắt' },
+    state: { running: 'Đang chạy', broken: 'Lỗi ghi chú', paused: 'Tự tạm dừng', on: 'Đang bật', off: 'Đang tắt' },
     mode: { suggest: 'Đề xuất (chỉ đọc)', draft: 'Tự làm (ghi nháp)', full: 'Toàn quyền' },
     modeHint: {
       suggest: 'chỉ đọc và gợi ý, không ghi gì',
@@ -106,6 +108,8 @@ const vi = {
 
 const en: typeof vi = {
   recurring: {
+    tableLabel: 'Loops',
+    col: { name: 'Loop', mode: 'Mode', rhythm: 'Rhythm', when: 'Runs', actions: 'Switch and actions' },
     tabs: 'Recurring work sections',
     tab: { loops: 'Loops', incidents: 'Incidents', log: 'Log' },
     search: 'Search loops by name or task',
@@ -121,7 +125,7 @@ const en: typeof vi = {
     prev: 'Previous',
     nextPage: 'Next',
     pageOf: 'Page {{page}}/{{pages}}',
-    state: { running: 'running', broken: 'note error', paused: '⚠ paused itself', on: 'on', off: 'off' },
+    state: { running: 'Running', broken: 'Note error', paused: 'Paused itself', on: 'On', off: 'Off' },
     mode: { suggest: 'Suggest (read only)', draft: 'Do it (drafts)', full: 'Full access' },
     modeHint: {
       suggest: 'reads and suggests, writes nothing',

@@ -127,7 +127,7 @@ export function ProjectsPage() {
               <div className="proj-card-body">
                 <div className="proj-card-head">
                   <ProjectTile icon={p.icon} color={p.color} />
-                  <strong className="proj-card-name">{p.name}</strong>
+                  <strong className="proj-card-name" title={p.name}>{p.name}</strong>
                 </div>
                 {p.description && <p className="proj-card-desc">{p.description}</p>}
                 <p className="proj-card-meta warn-text">
@@ -147,7 +147,7 @@ export function ProjectsPage() {
               >
                 <div className="proj-card-head">
                   <ProjectTile icon={p.icon} color={p.color} />
-                  <strong className="proj-card-name">{p.name}</strong>
+                  <strong className="proj-card-name" title={p.name}>{p.name}</strong>
                   {p.pinned && (
                     <span className="proj-pin" title={t('projects.pinned')}>
                       <Pin aria-label={t('projects.pinned')} />

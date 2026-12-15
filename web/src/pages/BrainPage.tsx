@@ -645,7 +645,7 @@ export function BrainPage() {
       />
       <div className="sb-top-tools">
         {!graphOff && (
-          <span className="sb-seg" role="group" aria-label={t('sb.view.label')}>
+          <span className="pill-seg sb-seg" role="group" aria-label={t('sb.view.label')}>
             <button type="button" aria-pressed={view === 'graph'} onClick={() => changeView('graph')}>
               <Waypoints aria-hidden="true" />
               {t('sb.view.graph')}
@@ -658,7 +658,7 @@ export function BrainPage() {
         )}
         <button
           type="button"
-          className="sb-icon sb-panel-btn"
+          className="ibtn sb-panel-btn"
           aria-pressed={panelOpen}
           aria-label={panelOpen ? t('sb.panel.close') : t('sb.panel.open')}
           title={panelOpen ? t('sb.panel.close') : t('sb.panel.open')}
@@ -809,7 +809,7 @@ export function BrainPage() {
             <div className="sb-list-bar">
               <span className="sb-meta">{t('sb.list.count', { count: rows.length })}</span>
               {graphOff && <span className="sb-meta">{t('sb.graph.off')}</span>}
-              <button type="button" className="btn-soft" onClick={() => setCreating({})}>
+              <button type="button" className="secondary btn-sm" onClick={() => setCreating({})}>
                 <FilePlus2 aria-hidden="true" />
                 {t('sb.create.title')}
               </button>

@@ -1,14 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* Việc định kỳ page (v0.0.3 C8); rows reuse the Kỹ năng list styles. */
-.rc-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
-.rc-tabs button { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
-.rc-tabs button[aria-selected='true'] { border-bottom-color: var(--brand); color: var(--ink); font-weight: 600; }
+/* The tabs are the shared .tabs (styles.css). */
+.rc-tabs { margin-bottom: var(--sp-3); }
 .rc-scope { display: inline-flex; align-items: center; gap: 6px; }
 .rc-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0; }
 .rc-warn { margin: 4px 0 0; color: var(--warn, #b45309); }
-.rc-state.rc-paused, .rc-state.rc-broken { background: var(--warn-soft, #fef3c7); color: var(--warn, #b45309); }
-.rc-state.rc-off { background: var(--surface-2); color: var(--muted); }
 .rc-modes { display: grid; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); }
 .rc-modes label { display: flex; align-items: flex-start; gap: 8px; }
 .rc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
@@ -22,3 +19,13 @@
 /* A rhythm error under its field must not stretch the other fields of the row (UI-046). */
 .rc-row { align-items: start; }
 .rc-row label { align-content: start; }
+
+/* Table cells (v0.1.11). */
+.rc-cell { display: grid; gap: 2px; min-width: 0; }
+.rc-cell-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.rc-cell-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-task { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.rc-stack { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.35; }
+.rc-actions { gap: var(--sp-1); }
+.dt tr.rc-row-off td { color: var(--muted); }
+.rc-warn { font-size: var(--fs-sm); }
