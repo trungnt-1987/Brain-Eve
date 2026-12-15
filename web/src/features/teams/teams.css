@@ -15,7 +15,7 @@
 .tm-row-text { display: grid; flex: 1; min-width: 0; }
 .tm-row-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .tm-row-sub { overflow: hidden; color: var(--muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
-.tm-count { min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--r-lg); background: var(--brand); color: var(--brand-ink); font-size: var(--fs-xs); line-height: 18px; text-align: center; }
+.tm-count { min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--r-lg); background: var(--brand); color: var(--brand-ink); font-size: var(--fs-xs); line-height: var(--lh-tight); text-align: center; }
 .tm-count.warn { background: var(--warn); color: var(--ink); }
 .tm-pad { padding: 12px; }
 .tm-help { display: none; margin-top: auto; }

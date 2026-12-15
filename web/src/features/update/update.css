@@ -34,7 +34,7 @@
 
 .upd-changes { display: grid; gap: 12px; }
 .upd-group-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); margin: 0 0 4px; }
-.upd-kind { font-weight: 700; }
+.upd-kind { font-weight: 600; }
 .upd-features .upd-kind { color: var(--brand-strong); }
 .upd-fixes .upd-kind { color: var(--ok); }
 .upd-security .upd-kind { color: var(--warn); }
@@ -146,7 +146,7 @@
 .upd-tl-top { position: relative; }
 .upd-tl-toggle {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
 }
 /* The whole line answers the click, not only the number. */
 .upd-tl-toggle::after { content: ''; position: absolute; inset: -4px -6px; border-radius: var(--r-sm); }

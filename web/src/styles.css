@@ -15,7 +15,7 @@ body {
   background: var(--bg) linear-gradient(180deg, var(--bg), var(--bg2)) fixed;
   color: var(--ink);
   font-family: var(--f-body);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   -webkit-font-smoothing: antialiased;
 }
 

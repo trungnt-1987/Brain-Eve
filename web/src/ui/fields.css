@@ -25,7 +25,7 @@ select:not([multiple]):not([size])[aria-invalid='true']:hover:not(:disabled):not
   margin: 4px 0 0;
   font-size: var(--fs-xs);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--lh-normal);
   color: var(--danger);
 }
 .field-error svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }

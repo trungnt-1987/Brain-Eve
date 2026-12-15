@@ -29,7 +29,7 @@
 .webhooks-page .wh-head > p { font-size: var(--fs-md); }
 .wh-name { display: grid; gap: 2px; min-width: 0; padding: 6px 0; white-space: normal; }
 .wh-name strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wh-name code { color: var(--muted); font-family: var(--f-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; line-height: 1.35; }
+.wh-name code { color: var(--muted); font-family: var(--f-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; line-height: var(--lh-tight); }
 .dt tbody tr.wh-off td { color: var(--muted); }
 .wh-search { position: relative; display: flex; align-items: center; width: min(320px, 100%); }
 .wh-search svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
@@ -58,7 +58,7 @@
 .tk-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
   border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface-2); color: var(--ink);
-  font-size: var(--fs-md); text-decoration: none; line-height: 1.3;
+  font-size: var(--fs-md); text-decoration: none; line-height: var(--lh-tight);
 }
 .tk-chip:hover:not(:disabled) { border-color: var(--brand); }
 .tk-chip[aria-pressed='true'] { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
@@ -99,7 +99,7 @@
 /* Card face (C2): title, due, subtasks n/m, icons, labels. */
 .tk-face-title {
   background: transparent; color: var(--ink); padding: 0; text-align: left; font-weight: 500; width: 100%;
-  overflow-wrap: anywhere; border-radius: var(--r-sm); line-height: 1.35;
+  overflow-wrap: anywhere; border-radius: var(--r-sm); line-height: var(--lh-tight);
 }
 .tk-face-title:hover { color: var(--brand-strong); }
 .tk-face-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-sm); color: var(--muted); }
@@ -284,7 +284,7 @@
   background: var(--ink); color: var(--surface); box-shadow: var(--shadow-pop); font-size: var(--fs-md); margin: 0;
 }
 .tk-toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.tk-toast-btn { background: transparent; color: var(--surface); font-weight: 700; text-decoration: underline; padding: 4px 8px; }
+.tk-toast-btn { background: transparent; color: var(--surface); font-weight: 600; text-decoration: underline; padding: 4px 8px; }
 .tk-toast-error { background: var(--err-soft); color: var(--err); }
 
 /* Inside a project's side panel (B4): one column, the drawer lies over the page. */
@@ -338,7 +338,7 @@
 .tk-phone .tk-pl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-phone .tk-pl-n {
   min-width: 24px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-2);
-  color: var(--muted); font-size: var(--fs-sm); font-weight: 700; line-height: 1.7; text-align: center;
+  color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-relaxed); text-align: center;
 }
 .tk-phone .tk-pl-chev { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .tk-tone-all { color: var(--teal) !important; }
@@ -349,7 +349,7 @@
 .tk-tone-cal, .tk-tone-rep { color: var(--brand) !important; }
 .tk-tone-err { color: var(--warn) !important; }
 .tk-phone .tk-psec {
-  margin: 20px 4px 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  margin: 20px 4px 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .tk-phone .tk-pbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 8px 0 4px; }
 .tk-phone .tk-pback {

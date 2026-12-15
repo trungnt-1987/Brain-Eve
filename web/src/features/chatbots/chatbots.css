@@ -20,7 +20,7 @@
   color: var(--on-danger);
   font-size: var(--fs-xs);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-tight);
   text-align: center;
 }
 .cb-tabs {
@@ -1001,7 +1001,7 @@ button.danger {
 .st-value {
   white-space: nowrap;
   font-size: var(--fs-3xl);
-  line-height: 1.15;
+  line-height: var(--lh-tight);
   font-variant-numeric: tabular-nums;
 }
 .st-delta {
@@ -1864,7 +1864,7 @@ button.ib-pinned-more:hover {
     gap: 6px;
   }
   /* a long mode name takes two short lines rather than being cut */
-  .ib-chat-title .ib-modes button { min-width: 0; padding: 4px 6px; white-space: normal; line-height: 1.25; text-align: center; }
+  .ib-chat-title .ib-modes button { min-width: 0; padding: 4px 6px; white-space: normal; line-height: var(--lh-tight); text-align: center; }
   .ib-chat-title .ib-switch { white-space: normal; }
   .ib-switch .switch { flex: none; }
 }
@@ -1924,7 +1924,7 @@ button.ib-pinned-more:hover {
 @media (prefers-reduced-motion: no-preference) {
   .st-skel span { animation: dt-pulse 1.2s ease-in-out infinite; }
 }
-.st-panel .dt th { white-space: normal; line-height: 1.25; }
+.st-panel .dt th { white-space: normal; line-height: var(--lh-tight); }
 
 /* Bot and channel cards (07 section 10): radius lg, 16/20 px inside, no shadow; states as badges. */
 .cb-card { padding: 16px 20px; border-radius: var(--r-lg); box-shadow: none; gap: 8px; }

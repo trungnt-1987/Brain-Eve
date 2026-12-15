@@ -79,7 +79,7 @@
   /* Same size as the rows under it (.nav-grp-items .nav-link), bold, so the group reads as a
      heading (owner 03/12); a bit under 1rem so "CÔNG VIỆC & HỌC TẬP" stays on one line. */
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0;
   white-space: nowrap;
   text-transform: uppercase;
@@ -167,10 +167,10 @@
   border-radius: var(--r-full);
   background: var(--brand-soft);
   color: var(--brand-strong);
-  font-weight: 700;
+  font-weight: 600;
   font-size: var(--fs-md);
 }
-.am-who { display: grid; min-width: 0; line-height: 1.2; }
+.am-who { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .am-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-who small { color: var(--muted); font-size: var(--fs-xs); }
 .side-meta { display: flex; align-items: center; gap: 8px; }
@@ -181,7 +181,7 @@
 /* The lock lives in the top bar; it shows here only on a phone, where the top bar gives it up. */
 .foot-tools .foot-lock { display: none; }
 @media (max-width: 480px) { .foot-tools .foot-lock { display: inline-grid; } }
-.foot-lang span { font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.04em; }
+.foot-lang span { font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.04em; }
 .foot-signout {
   display: inline-flex;
   align-items: center;
@@ -238,7 +238,7 @@
   color: var(--brand-ink);
   font-weight: 600;
 }
-.acct-name { display: grid; min-width: 0; line-height: 1.3; }
+.acct-name { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .acct-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-name small { color: var(--muted); font-size: var(--fs-sm); }
 .acct-card { margin-bottom: 0; }
@@ -418,7 +418,7 @@
   color: var(--notice-ink);
   box-shadow: 0 0 10px var(--notice-glow);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -439,7 +439,7 @@
 .content { flex: 1; min-width: 0; padding: 20px; outline: none; }
 .page-head { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px; max-width: 1280px; }
 .page-head-icon { width: 22px; height: 22px; margin-top: 3px; flex: none; color: var(--brand); }
-.page-head h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.3; }
+.page-head h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: var(--lh-tight); }
 .content:has(.cb-page .ib-page) > .page-head { margin-bottom: 6px; }
 /* Chatbot: the line under the title sits on the title's row, so the tabs start higher (v0.1.5). */
 .content:has(.cb-page) > .page-head { align-items: center; margin-bottom: 2px; }
@@ -530,7 +530,7 @@
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-xs);
-    line-height: 1.2;
+    line-height: var(--lh-tight);
     text-align: center;
     text-decoration: none;
     cursor: pointer;
@@ -560,7 +560,7 @@
 .brain-btn-count { flex: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .brain-pop.bp { width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 80px)); overflow-y: auto; gap: 6px; padding: 12px; }
 .bp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; }
-.bp-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; }
+.bp-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 .bp-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; font-size: var(--fs-md); }
 .bp-head-btn svg { width: 15px; height: 15px; }
 .bp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -571,9 +571,9 @@
 .bp-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .bp-open:disabled { cursor: default; }
 .bp-open:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.bp-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--r-lg); color: var(--white); font-weight: 700; font-size: var(--fs-lg); }
+.bp-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--r-lg); color: var(--white); font-weight: 600; font-size: var(--fs-lg); }
 .bp-item:not(.current) .bp-tile { background: var(--surface-2) !important; color: var(--muted); border: 1px solid var(--line); }
-.bp-name { display: grid; min-width: 0; line-height: 1.3; }
+.bp-name { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .bp-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bp-name small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Row buttons show on the open Brain, and on a row being pointed at or in focus (as in the sample);
@@ -596,7 +596,7 @@
 .bp-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* D2-12 (owner 03/12): four equal buttons, two per row; height 42px -> 38px (about 10% less). */
 .bp-foot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
-.bp-foot-btn { display: flex; align-items: center; justify-content: flex-start; gap: 7px; width: 100%; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.2; text-align: left; text-decoration: none; cursor: pointer; }
+.bp-foot-btn { display: flex; align-items: center; justify-content: flex-start; gap: 7px; width: 100%; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: var(--lh-tight); text-align: left; text-decoration: none; cursor: pointer; }
 .bp-foot-btn svg { flex: none; width: 16px; height: 16px; color: var(--muted); transition: color 0.12s; }
 .bp-foot-btn:hover:not(:disabled), .bp-foot-btn[aria-expanded='true'] { background: var(--surface-2); border-color: var(--brand); }
 .bp-foot-btn:hover:not(:disabled) svg, .bp-foot-btn[aria-expanded='true'] svg, .bp-foot-btn:focus-visible svg { color: var(--brand); }

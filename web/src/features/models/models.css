@@ -109,12 +109,12 @@
 .md-tile { flex: 1 1 0; min-width: 72px; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; }
 .md-tile:hover { border-color: var(--brand); }
 .md-tile.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand) inset; }
-.md-tile-name { font-size: var(--fs-xs); font-weight: 600; line-height: 1.2; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.md-tile-name { font-size: var(--fs-xs); font-weight: 600; line-height: var(--lh-tight); overflow-wrap: normal; word-break: normal; hyphens: none; }
 .md-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
 .md-logo-md { width: 36px; height: 36px; }
 .md-logo-sm { width: 24px; height: 24px; border-radius: var(--r-sm); }
 .md-logo svg { width: 60%; height: 60%; }
-.md-logo-letters { font-weight: 800; font-size: var(--fs-sm); letter-spacing: -0.02em; }
+.md-logo-letters { font-weight: 600; font-size: var(--fs-sm); letter-spacing: -0.02em; }
 .md-logo-sm .md-logo-letters { font-size: var(--fs-xs); }
 .md-connect-head { display: flex; align-items: center; gap: 10px; }
 .md-connect-head h4 { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -25,7 +25,7 @@
 .rc-cell-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .rc-cell-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-task { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
-.rc-stack { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.35; }
+.rc-stack { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: var(--lh-tight); }
 .rc-actions { gap: var(--sp-1); }
 .dt tr.rc-row-off td { color: var(--muted); }
 .rc-warn { font-size: var(--fs-sm); }

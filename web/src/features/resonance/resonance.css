@@ -21,7 +21,7 @@
 .rs-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rs-msg { display: grid; gap: 4px; margin-top: 4px; }
 .rs-emoji { display: flex; flex-wrap: wrap; gap: 2px; }
-.rs-emoji button { background: transparent; border: 1px solid transparent; border-radius: var(--r-full); padding: 1px 6px; font-size: var(--fs-lg); line-height: 1.4; opacity: 0.55; }
+.rs-emoji button { background: transparent; border: 1px solid transparent; border-radius: var(--r-full); padding: 1px 6px; font-size: var(--fs-lg); line-height: var(--lh-normal); opacity: 0.55; }
 .rs-emoji button:hover, .rs-emoji button:focus-visible { opacity: 1; border-color: var(--line); }
 .rs-emoji button[aria-pressed='true'] { opacity: 1; border-color: var(--btn); background: var(--surface-2, transparent); }
 .rs-pursue { display: grid; gap: 4px; margin-top: 4px; justify-items: start; }
@@ -76,7 +76,7 @@
   box-shadow: var(--shadow);
 }
 .rs-corner.is-open .rs-pill { display: flex; }
-.rs-pill button { border: 0; background: transparent; border-radius: 50%; padding: 2px 4px; font-size: var(--fs-3xl); line-height: 1.2; transition: transform 0.1s; }
+.rs-pill button { border: 0; background: transparent; border-radius: 50%; padding: 2px 4px; font-size: var(--fs-3xl); line-height: var(--lh-tight); transition: transform 0.1s; }
 .rs-pill button:hover, .rs-pill button:focus-visible { transform: scale(1.25); }
 .rs-pill button[aria-pressed='true'] { background: var(--brand-soft); }
 /* Hover icon "Theo đuổi tin này" and the line it leaves. */

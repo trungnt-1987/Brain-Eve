@@ -63,7 +63,7 @@
   text-align: left;
 }
 .ls-btn:hover { border-color: var(--muted); }
-.ls-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+.ls-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: var(--lh-tight); }
 .ls-label { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ls-text small { font-size: var(--fs-sm); color: var(--muted); }
 .ls-chev { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform 0.15s; }
@@ -186,7 +186,7 @@
 .set-nav a[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 .set-nav a:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .set-nav svg { width: 18px; height: 18px; flex: none; }
-.set-nav-name { display: grid; min-width: 0; line-height: 1.25; }
+.set-nav-name { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .set-nav-name small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .set-nav .nav-soon { margin-left: auto; }
 /* Not built yet (G5): greyed, still opens a short note on what is coming. */
@@ -321,7 +321,7 @@
 }
 .set-body > .panel > h2.page-title + :is(.muted, .set-hint),
 .set-embed-head .muted { margin: 0 0 4px; font-size: var(--fs-md); color: var(--muted); }
-.set-body h2.page-title { font-size: var(--fs-2xl); line-height: 1.3; }
+.set-body h2.page-title { font-size: var(--fs-2xl); line-height: var(--lh-tight); }
 .set-embed { gap: 16px; }
 .set-nav { border-radius: var(--r-xl); box-shadow: none; }
 .set-rows { border-radius: var(--r-xl); }
