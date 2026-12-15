@@ -423,7 +423,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
             <div>
               <h1>{title}</h1>
-              {/* "Trò chuyện cùng Eve" has no line under its title (owner, M12 02/12). */}
+              {/* "Trò chuyện" has no line under its title (owner, M12 02/12). */}
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>

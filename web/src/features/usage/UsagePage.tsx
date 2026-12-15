@@ -6,11 +6,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { currentOptions, formatDayMonth } from '../../ui/datetime';
 import { GROUPS, type Group, getUsage, PERIODS, type Period, type UsageReport, type UsageRow } from './api';
 import './usageI18n';
 import './usage.css';
 
 const number = (n: number, locale: string) => new Intl.NumberFormat(locale).format(Math.round(n));
+// One way to write numbers on this screen (UI-036): the interface language's separators, also for
+// the percentage, and the day as the owner's date format ("01/12"), not "12-01".
+const percent = (n: number, locale: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n);
+const dayLabel = (day: string) => formatDayMonth(`${day}T00:00:00Z`, { ...currentOptions(), timeZone: 'UTC' });
 
 export function UsagePage() {
   const { t, i18n } = useTranslation();
@@ -98,7 +103,7 @@ export function UsagePage() {
                   {report.delta_pct === 0
                     ? t('usage.delta.same')
                     : t(report.delta_pct > 0 ? 'usage.delta.up' : 'usage.delta.down', {
-                        value: Math.abs(report.delta_pct),
+                        value: percent(Math.abs(report.delta_pct), locale),
                       })}
                 </small>
               )}
@@ -130,14 +135,14 @@ export function UsagePage() {
                 {report.series.map((point) => {
                   const value = point.input + point.output;
                   return (
-                    <li key={point.day} title={`${point.day}: ${number(value, locale)}`}>
+                    <li key={point.day} title={`${dayLabel(point.day)}: ${number(value, locale)}`}>
                       <span
                         className="usage-bar"
                         style={{ height: `${Math.max(3, (value * 100) / peak)}%` }}
                         role="img"
-                        aria-label={`${point.day}: ${number(value, locale)}`}
+                        aria-label={`${dayLabel(point.day)}: ${number(value, locale)}`}
                       />
-                      <small>{point.day.slice(5)}</small>
+                      <small>{dayLabel(point.day)}</small>
                     </li>
                   );
                 })}

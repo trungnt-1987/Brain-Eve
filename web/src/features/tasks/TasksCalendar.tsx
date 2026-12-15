@@ -79,7 +79,7 @@ export function TasksCalendar({ cards, jobs, now, timeZone, onOpenCard, onOpenJo
       />
       {day && (
         <section className="tk-day" aria-live="polite">
-          <h3>{formatLongDate(allDayIso(day), { ...currentOptions(), timeZone: 'UTC' })}</h3>
+          <h2>{formatLongDate(allDayIso(day), { ...currentOptions(), timeZone: 'UTC' })}</h2>
           <ul>
             {dueOn(day).map((card) => (
               <li key={card.id} className={`tk-row prio-${card.priority}`}>

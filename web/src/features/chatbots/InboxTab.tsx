@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { MessageSquareText, PanelRight, Pencil } from "lucide-react";
+import { ArrowLeft, MessageSquareText, PanelRight, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
@@ -654,8 +654,15 @@ function ChatPane({
       </button>
       <div className="ib-main">
         <header className="ib-chat-head">
-          <button type="button" className="secondary ib-back" onClick={onBack}>
-            ← {t("chatbots.inbox.back")}
+          <button
+            type="button"
+            className="secondary ib-back"
+            onClick={onBack}
+            aria-label={t("chatbots.inbox.back")}
+            title={t("chatbots.inbox.back")}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span className="ib-back-text">{t("chatbots.inbox.back")}</span>
           </button>
           <Avatar
             name={detail.title}

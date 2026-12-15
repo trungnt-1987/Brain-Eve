@@ -144,7 +144,6 @@ export function ProjectsPage() {
               <Link
                 to={`/projects/${p.id}`}
                 className="proj-card-body proj-card-link"
-                aria-label={t('projects.open', { name: p.name })}
               >
                 <div className="proj-card-head">
                   <ProjectTile icon={p.icon} color={p.color} />

@@ -137,7 +137,7 @@ describe('ProjectsPage', () => {
     const user = userEvent.setup();
     fetchApi.queue('POST /api/projects', jsonResponse(201, { ...PROJECT, id: 'b'.repeat(32), name: 'Mới' }));
     renderAt('/projects');
-    const card = await screen.findByRole('link', { name: 'Mở dự án Mạng văn phòng' });
+    const card = await screen.findByRole('link', { name: /^Mạng văn phòng/ });
     expect(card).toHaveAttribute('href', `/projects/${PID}`);
     expect(within(card).getByText('1 hội thoại · 2 tài liệu', { exact: false })).toBeInTheDocument();
     expect(within(card).getByLabelText('Đã ghim')).toBeInTheDocument();

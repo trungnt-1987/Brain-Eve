@@ -1231,6 +1231,12 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
 
   function send(event?: FormEvent) {
     event?.preventDefault();
+    // The button stays on while the box is empty; pressing it only brings the cursor back to the box
+    // (Cổng 3, UI-022). Nothing is sent.
+    if (!draft.trim()) {
+      composer.current?.focus();
+      return;
+    }
     if (canSteer && pending?.conversationId && draft.trim()) {
       // Added to the answer that is running (ChatGPT through Codex, 5C).
       if (socket.current?.steer(draft.trim(), pending.conversationId)) setDraft('');
@@ -2326,7 +2332,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
                 <button
                   type="submit"
                   className="cx-send"
-                  disabled={!draft.trim() || connection !== 'open'}
+                  disabled={connection !== 'open'}
                   aria-label={t('chat.send')}
                   title={`${t('chat.send')} (Enter)`}
                 >

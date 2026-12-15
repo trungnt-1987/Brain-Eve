@@ -398,23 +398,23 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
           <>
             {shows('rem') && (
             <section className="tk-section" aria-labelledby="tk-sec-rem">
-              <h3 id="tk-sec-rem">
+              <h2 id="tk-sec-rem">
                 {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
-              </h3>
+              </h2>
               {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
             </section>
             )}
             {shows('rec') && (
             <section className="tk-section" aria-labelledby="tk-sec-rec">
-              <h3 id="tk-sec-rec">
+              <h2 id="tk-sec-rec">
                 {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
-              </h3>
+              </h2>
               {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
             </section>
             )}
             {!projectId && shows('sys') && (
               <section className="tk-section" aria-labelledby="tk-sec-sys">
-                <h3 id="tk-sec-sys">{t('tasks.eveTab.sections.system')}</h3>
+                <h2 id="tk-sec-sys">{t('tasks.eveTab.sections.system')}</h2>
                 <p className="tk-hint">{t('tasks.eveTab.system.note')}</p>
                 <ul className="tk-jobs">
                   <li className="tk-job">
@@ -492,9 +492,9 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
             )}
             {shows('err') && (
             <section className="tk-section" aria-labelledby="tk-sec-err">
-              <h3 id="tk-sec-err">
+              <h2 id="tk-sec-err">
                 {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
-              </h3>
+              </h2>
               {failed.length === 0 ? (
                 <p className="tk-hint">{t('tasks.eveTab.empty.failed')}</p>
               ) : (

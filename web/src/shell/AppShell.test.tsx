@@ -236,7 +236,7 @@ describe('AppShell', () => {
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(navEl).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Tổng quan',
-      'Trò chuyện cùng Eve',
+      'Trò chuyện',
       'Second Brain',
       'Tệp tin',
       'Dự án',
@@ -595,19 +595,19 @@ describe('AppShell', () => {
       return within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' }));
     }
 
-    it('reads Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan from left to right, without Thông báo', async () => {
+    it('reads Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan from left to right, without Thông báo', async () => {
       renderShell('/tasks');
       const items = [...screen.getByRole('navigation', { name: 'Điều hướng nhanh' }).querySelectorAll('.bb-item')];
       expect(items.map((el) => el.getAttribute('aria-label') ?? el.textContent)).toEqual([
         'Thêm, mở toàn bộ menu',
         'Dự án',
         'Nhiệm vụ',
-        'Làm việc',
+        'Trò chuyện',
         'Tổng quan',
       ]);
       expect(bar().getByRole('link', { name: 'Dự án' })).toHaveAttribute('href', '/projects');
       expect(bar().getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/overview');
-      expect(bar().getByRole('link', { name: 'Làm việc' })).toHaveAttribute('href', '/chat');
+      expect(bar().getByRole('link', { name: 'Trò chuyện' })).toHaveAttribute('href', '/chat');
       expect(bar().getByRole('link', { name: 'Nhiệm vụ' })).toHaveAttribute('aria-current', 'page');
       expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveAttribute('aria-expanded', 'false');
       // Notifications live on the bell of the top bar only (owner 04/12).

@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Shared data table (v0.1.9, doc 07 section 10). Row heights: Gọn 36, Vừa 48, Thoáng 60 px. */
+
+.dt { --dt-row: 48px; display: grid; gap: var(--sp-2); min-width: 0; }
+.dt-compact { --dt-row: 36px; }
+.dt-comfortable { --dt-row: 60px; }
+
+.dt-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dt-tools-left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+
+/* Segmented control (doc 07 section 7): surface-2 frame, 3 px inset, the chosen part on surface. */
+.dt-density { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.dt-density button {
+  height: calc(var(--ctl-md) - 8px);
+  padding: 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: calc(var(--r-md) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dt-density button:hover { color: var(--ink); }
+.dt-density button[aria-pressed='true'] { background: var(--surface); border-color: var(--line); color: var(--brand-strong); font-weight: 600; }
+.dt-density button:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+
+.dt-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--brand);
+  border-radius: var(--r-lg);
+  background: var(--brand-soft);
+  font-size: var(--fs-md);
+}
+.dt-bulk > span { font-weight: 600; color: var(--brand-strong); }
+.dt-bulk-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dt-bulk-clear { margin-left: auto; }
+
+.dt-frame { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.dt table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-md); }
+.dt thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  padding: 0 var(--sp-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.dt th.dt-end,
+.dt td.dt-end { text-align: right; font-variant-numeric: tabular-nums; }
+.dt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dt-sort:hover { color: var(--ink); }
+.dt-sort svg { width: 14px; height: 14px; flex: none; }
+.dt-sort .dt-sort-idle { opacity: 0.45; }
+.dt th[aria-sort='ascending'],
+.dt th[aria-sort='descending'] { color: var(--brand-strong); }
+
+.dt tbody td {
+  height: var(--dt-row);
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dt tbody tr:last-child td { border-bottom: 0; }
+.dt tbody tr:hover td { background: var(--surface-2); }
+.dt tbody tr.dt-picked td { background: var(--brand-soft); }
+.dt .dt-pick { width: 44px; padding: 0; text-align: center; }
+.dt .dt-pick input { width: 18px; height: 18px; margin: 0; vertical-align: middle; accent-color: var(--brand); }
+
+.dt-skeleton td span { display: block; height: 12px; border-radius: var(--r-sm); background: var(--surface-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .dt-skeleton td span { animation: dt-pulse 1.2s ease-in-out infinite; }
+}
+@keyframes dt-pulse { 50% { opacity: 0.45; } }
+
+.dt td.dt-state { height: auto; padding: var(--sp-6) var(--sp-4); text-align: center; white-space: normal; }
+.dt-state p { margin: var(--sp-1) 0; }
+.dt-state .dt-state-title { font-size: var(--fs-lg); font-weight: 600; }
+.dt-state-icon { width: 32px; height: 32px; color: var(--brand); }
+.dt-state-icon.err { color: var(--danger); }
+.dt-state button { margin-top: var(--sp-2); }
+
+.dt-pages { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.dt-pages span { margin-right: auto; }
+.dt-pages button { display: inline-flex; align-items: center; gap: 4px; }
+.dt-pages svg { width: 16px; height: 16px; }
+
+/* Phones and narrow windows: the secondary columns step aside. */
+@media (max-width: 820px) {
+  .dt .dt-secondary { display: none; }
+  .dt col.dt-secondary { display: none; }
+}
+@media (pointer: coarse) {
+  .dt .dt-pick input { width: 22px; height: 22px; }
+}

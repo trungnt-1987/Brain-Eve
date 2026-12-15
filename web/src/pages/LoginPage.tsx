@@ -28,8 +28,16 @@ export function LoginPage({ onSignedIn, notice }: Props) {
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState(false);
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // The button stays on; a missing piece is named next to the form and the field gets the focus
+    // (Cổng 3, UI-022), instead of a faded button that does not say what is missing.
+    const missing = !username ? 'username' : !password ? 'password' : needCode && totp.trim().length < 6 ? 'totp' : null;
+    if (missing) {
+      setError(t(`login.error.missing_${missing}`));
+      (event.currentTarget.elements.namedItem(missing) as HTMLInputElement | null)?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -140,7 +148,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy || !username || !password || (needCode && totp.trim().length < 6)}>
+        <button type="submit" disabled={busy}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
         <button type="button" className="btn-link" onClick={() => setForgot(true)}>

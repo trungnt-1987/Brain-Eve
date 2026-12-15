@@ -127,6 +127,21 @@ describe('Việc định kỳ', () => {
     expect(bodies('POST /api/loops')[0]).toMatchObject({ name: 'Tóm tắt email', mode: 'suggest', interval_minutes: 120 });
   });
 
+  it('names wrong fields instead of saving (UI-045, UI-046)', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Thêm việc lặp' }));
+    const rhythm = screen.getByLabelText('Nhịp (phút, ít nhất 5)');
+    await userEvent.clear(rhythm);
+    await userEvent.type(rhythm, '1');
+    await userEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Chưa nhập tên việc lặp.')).toBeInTheDocument();
+    expect(screen.getByText('Chưa nhập mô tả nhiệm vụ.')).toBeInTheDocument();
+    expect(screen.getByText('Nhịp phải là số phút nguyên, từ 5 đến 10080 (7 ngày).')).toBeInTheDocument();
+    expect(rhythm).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(screen.getByLabelText('Tên')).toHaveFocus());
+    expect(bodies('POST /api/loops')).toHaveLength(0);
+  });
+
   it('shows incidents and closes one', async () => {
     show('/recurring?tab=incidents');
     expect(await screen.findByText('Cần đăng nhập lại Gmail.')).toBeInTheDocument();

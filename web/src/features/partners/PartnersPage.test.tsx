@@ -160,7 +160,8 @@ describe('PartnersPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Tạo trợ lý/ }));
     await user.click(screen.getAllByRole('button', { name: 'Tạo trợ lý' }).at(-1) as HTMLElement);
-    expect(await screen.findByText('Nhập tên')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa nhập tên trợ lý.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Tên')).toHaveAttribute('aria-invalid', 'true'));
     await user.type(screen.getByLabelText('Tên'), 'Kiểm chứng');
     await user.type(screen.getByLabelText('Vai trò (mô tả ngắn)'), 'Soi lỗi');
     await user.click(screen.getAllByRole('button', { name: 'Tạo trợ lý' }).at(-1) as HTMLElement);

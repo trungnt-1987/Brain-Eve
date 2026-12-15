@@ -14,6 +14,7 @@ import { useSearchParams } from 'react-router';
 
 import { listBrains, type BrainInfo } from '../../brains/api';
 import { formatDateTime } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { useDialogKeys } from '../learning/dialog';
 import '../skills/skills.css';
 import {
@@ -45,6 +46,10 @@ type Tab = 'loops' | 'incidents' | 'log';
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+/** The server's limits for a loop's rhythm (server/eve/loops/store.py). */
+const MIN_INTERVAL = 5;
+const MAX_INTERVAL = 7 * 24 * 60;
 
 function every(minutes: number, t: TFunction): string {
   if (minutes % 1440 === 0) return t('recurring.everyDays', { count: minutes / 1440 });
@@ -453,8 +458,30 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
   const [askFull, setAskFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  type Wrong = { name?: string; task?: string; interval?: string };
+  const [wrong, setWrong] = useState<Wrong>({});
+
+  // UI-045/UI-046: Save stays pressable; a missing or out-of-range field gets a line under it and
+  // the cursor. The server would quietly round a rhythm under 5 minutes up to 5 (loops/store.py).
+  function check(): Wrong {
+    const out: Wrong = {};
+    if (!form.name.trim()) out.name = t('common.form.required', { field: t('recurring.form.name') });
+    if (!form.task.trim()) out.task = t('common.form.required', { field: t('recurring.form.task') });
+    const n = form.interval_minutes;
+    if (!Number.isInteger(n) || n < MIN_INTERVAL || n > MAX_INTERVAL)
+      out.interval = t('recurring.form.interval', { min: MIN_INTERVAL, max: MAX_INTERVAL });
+    return out;
+  }
 
   async function save(confirmFull: boolean) {
+    const found = check();
+    setWrong(found);
+    if (Object.keys(found).length) {
+      setAskFull(false);
+      focusFirstInvalid(formRef.current);
+      return;
+    }
     if (form.mode === 'full' && !confirmFull) {
       setAskFull(true);
       return;
@@ -485,7 +512,7 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
           </button>
           <button
             type="button"
-            disabled={saving || !form.name.trim() || !form.task.trim()}
+            disabled={saving}
             onClick={() => void save(false)}
           >
             {t('recurring.save')}
@@ -493,26 +520,48 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
         </>
       }
     >
-      <form className="sk-form" onSubmit={(e) => e.preventDefault()}>
-        <label>
-          <span>{t('recurring.field.name')}</span>
-          <input
-            ref={first}
-            value={form.name}
-            maxLength={80}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-        </label>
-        <label>
-          <span>{t('recurring.field.task')}</span>
-          <textarea
-            rows={6}
-            value={form.task}
-            maxLength={6000}
-            placeholder={t('recurring.field.taskHint')}
-            onChange={(e) => setForm({ ...form, task: e.target.value })}
-          />
-        </label>
+      <form ref={formRef} className="sk-form" noValidate onSubmit={(e) => e.preventDefault()}>
+        <div className="field-wrap">
+          <label>
+            <span>
+              {t('recurring.field.name')}
+              <RequiredMark />
+            </span>
+            <input
+              ref={first}
+              value={form.name}
+              maxLength={80}
+              aria-required="true"
+              {...invalidProps('rc-name-error', wrong.name)}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                if (wrong.name) setWrong({ ...wrong, name: undefined });
+              }}
+            />
+          </label>
+          <FieldError id="rc-name-error" text={wrong.name} />
+        </div>
+        <div className="field-wrap">
+          <label>
+            <span>
+              {t('recurring.field.task')}
+              <RequiredMark />
+            </span>
+            <textarea
+              rows={6}
+              value={form.task}
+              maxLength={6000}
+              placeholder={t('recurring.field.taskHint')}
+              aria-required="true"
+              {...invalidProps('rc-task-error', wrong.task)}
+              onChange={(e) => {
+                setForm({ ...form, task: e.target.value });
+                if (wrong.task) setWrong({ ...wrong, task: undefined });
+              }}
+            />
+          </label>
+          <FieldError id="rc-task-error" text={wrong.task} />
+        </div>
         <fieldset className="rc-modes">
           <legend>{t('recurring.field.mode')}</legend>
           {MODES.map((m) => (
@@ -530,16 +579,24 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
           ))}
         </fieldset>
         <div className="rc-row">
-          <label>
-            <span>{t('recurring.field.interval')}</span>
-            <input
-              type="number"
-              min={5}
-              max={10080}
-              value={form.interval_minutes}
-              onChange={(e) => setForm({ ...form, interval_minutes: Number(e.target.value) })}
-            />
-          </label>
+          <div className="field-wrap">
+            <label>
+              <span>{t('recurring.field.interval')}</span>
+              <input
+                type="number"
+                min={MIN_INTERVAL}
+                max={MAX_INTERVAL}
+                step={1}
+                value={Number.isNaN(form.interval_minutes) ? '' : form.interval_minutes}
+                {...invalidProps('rc-interval-error', wrong.interval)}
+                onChange={(e) => {
+                  setForm({ ...form, interval_minutes: e.target.value === '' ? NaN : Number(e.target.value) });
+                  if (wrong.interval) setWrong({ ...wrong, interval: undefined });
+                }}
+              />
+            </label>
+            <FieldError id="rc-interval-error" text={wrong.interval} />
+          </div>
           <label>
             <span>{t('recurring.field.quiet')}</span>
             <input

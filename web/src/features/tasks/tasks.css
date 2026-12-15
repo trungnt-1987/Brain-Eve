@@ -75,13 +75,14 @@
 
 .tk-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .tk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.tk-new { display: flex; gap: 8px; }
+.tk-new { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-new .field-error { flex: 1 1 100%; margin: 0; }
 .tk-new input { flex: 1; }
 
 /* Board (C1): four columns. */
 .tk-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-col { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; min-height: 240px; display: grid; gap: 8px; align-content: start; }
-.tk-col h3 { margin: 4px 4px 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-col :is(h2, h3) { margin: 4px 4px 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
 .tk-col ul, .tk-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tk-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px;
@@ -114,7 +115,7 @@
 /* List (B2): grouped by column, a tick to finish. */
 .tk-list { display: grid; gap: 14px; }
 .tk-list section { display: grid; gap: 6px; }
-.tk-list h3 { margin: 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-list :is(h2, h3) { margin: 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
 .tk-list ul { gap: 6px; }
 .tk-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; min-width: 0;
@@ -153,7 +154,7 @@
 .tk-cal-badge.eve { background: var(--teal-soft); color: var(--teal); }
 .tk-calendar { display: grid; gap: 12px; }
 .tk-day { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.tk-day h3 { margin: 0; font-size: 0.95rem; }
+.tk-day :is(h2, h3) { margin: 0; font-size: 0.95rem; }
 .tk-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 
 /* Drawers (C6): on the right like Second Brain, the whole screen on a phone. */
@@ -173,7 +174,7 @@
 .tk-field textarea { resize: vertical; }
 .tk-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
 .tk-section { display: grid; gap: 8px; min-width: 0; }
-.tk-section h3 { margin: 0; font-size: 0.92rem; display: flex; align-items: baseline; gap: 8px; }
+.tk-section :is(h2, h3) { margin: 0; font-size: 0.92rem; display: flex; align-items: baseline; gap: 8px; }
 .tk-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tk-desc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; max-height: 360px; overflow: auto; }
 .tk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -358,3 +359,63 @@
 .tk-check { display: flex; gap: 8px; align-items: center; }
 .tk-level { align-self: flex-start; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.76rem; }
 .tk-level-full { border-color: var(--warn, var(--line)); font-weight: 600; }
+
+/* "Danh sách" as the shared table (UI/UX phase 2, v0.1.9). The round tick marks a task done; the
+   square box in the first column picks the row. */
+.tk-tcell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tk-tick {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.tk-tick svg { width: 20px; height: 20px; }
+.tk-tick:hover { color: var(--brand); }
+.tk-tick.on { color: var(--ok); }
+.tk-ttitle {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-ttitle:hover { color: var(--brand-strong); text-decoration: underline; }
+.tk-tcell .tk-eve svg { width: 16px; height: 16px; }
+.dt tr.tk-tdone .tk-ttitle { color: var(--muted); text-decoration: line-through; }
+.dt tr.open td { background: var(--brand-soft); }
+
+.tk-status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.tk-status.s-todo { background: var(--brand-soft); color: var(--brand-strong); }
+.tk-status.s-doing { background: var(--warn-soft); color: var(--warn); }
+.tk-status.s-done { background: var(--ok-soft); color: var(--ok); }
+.tk-tdue { font-variant-numeric: tabular-nums; }
+.tk-tdue.late { color: var(--err); font-weight: 600; }
+.tk-tlabels { display: flex; gap: 4px; overflow: hidden; }
+.tk-prio { display: inline-flex; align-items: center; gap: 4px; }
+.tk-prio svg { width: 14px; height: 14px; }
+.tk-prio.p-high { color: var(--err); font-weight: 600; }
+.tk-prio.p-low { color: var(--muted); }
+.dt td .proj-label { margin-left: 0; }
+/* The priority column steps aside on narrow screens; a high priority then shows beside the title. */
+.tk-thigh { display: none; }
+.tk-thigh svg { width: 16px; height: 16px; }
+@media (max-width: 820px) { .tk-thigh { display: inline-flex; } }

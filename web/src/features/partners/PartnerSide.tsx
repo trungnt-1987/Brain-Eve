@@ -12,6 +12,7 @@ import { ApiError } from '../../api';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
 import { AutoSection, GoalsSection, MethodSection, PresentationSection, ReviewerSection } from '../resonance/ResonancePanels';
@@ -228,6 +229,8 @@ function AgentForm({
   const [picture, setPicture] = useState<{ png: Blob | null; preview: string | null } | undefined>(undefined);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(start) || picture !== undefined;
 
   // The assistant changed behind the form (a document was attached): fields not touched follow.
@@ -251,9 +254,12 @@ function AgentForm({
   async function save(event?: FormEvent) {
     event?.preventDefault();
     if (!form.name.trim()) {
-      setError(t('partners.agent.needName'));
+      // UI-047: the line sits under the name field, which is scrolled into sight and focused.
+      setNameError(t('partners.agent.needName'));
+      focusFirstInvalid(formRef.current);
       return;
     }
+    setNameError(null);
     setState('saving');
     try {
       const png = picture?.png ?? null;
@@ -296,7 +302,7 @@ function AgentForm({
 
   const untrusted = Boolean(agent?.untrusted);
   return (
-    <form className="pt-form" onSubmit={(e) => void save(e)} onKeyDown={onKey}>
+    <form ref={formRef} className="pt-form" noValidate onSubmit={(e) => void save(e)} onKeyDown={onKey}>
       <h3>{agent ? t('partners.agent.settings') : t('partners.newAgent')}</h3>
       {untrusted && (
         <p className="pt-warn" role="note">
@@ -316,8 +322,22 @@ function AgentForm({
           setState('idle');
         }}
       />
-      <label htmlFor="pt-name">{t('partners.agent.name')}</label>
-      <input id="pt-name" value={form.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
+      <label htmlFor="pt-name">
+        {t('partners.agent.name')}
+        <RequiredMark />
+      </label>
+      <input
+        id="pt-name"
+        value={form.name}
+        maxLength={80}
+        aria-required="true"
+        {...invalidProps('pt-name-error', nameError)}
+        onChange={(e) => {
+          set({ name: e.target.value });
+          if (nameError) setNameError(null);
+        }}
+      />
+      <FieldError id="pt-name-error" text={nameError} />
       <label htmlFor="pt-role">{t('partners.agent.role')}</label>
       <input id="pt-role" value={form.role} maxLength={300} onChange={(e) => set({ role: e.target.value })} />
       <div className="pt-docfield">

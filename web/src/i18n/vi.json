@@ -12,6 +12,9 @@
     "submitting": "Đang đăng nhập…",
     "error": {
       "unauthenticated": "Sai tên đăng nhập, mật khẩu hoặc mã xác thực.",
+      "missing_username": "Nhập tên đăng nhập.",
+      "missing_password": "Nhập mật khẩu.",
+      "missing_totp": "Nhập mã xác thực (ít nhất 6 ký tự).",
       "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
@@ -45,6 +48,12 @@
     "logout": "Đăng xuất"
   },
   "common": {
+    "form": {
+      "required": "Chưa nhập {{field}}.",
+      "requiredMark": "bắt buộc",
+      "min": "{{field}} phải từ {{min}} trở lên.",
+      "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."
+    },
     "screenError": {
       "body": "Màn hình này gặp lỗi khi hiển thị. Bạn mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
       "reload": "Tải lại trang"
@@ -59,7 +68,7 @@
     "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
-    "title": "Trò chuyện cùng Eve",
+    "title": "Trò chuyện",
     "new": "Cuộc trò chuyện mới",
     "search": "Tìm trong lịch sử",
     "results": "Kết quả tìm kiếm",
@@ -69,7 +78,7 @@
     "provider": "Model",
     "notConfigured": "chưa cấu hình",
     "empty": "Hãy gửi câu hỏi đầu tiên cho Eve.",
-    "input": "Nhắn cho Eve (Enter để gửi, Shift+Enter xuống dòng)",
+    "input": "Nhắn cho Eve…",
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
@@ -688,7 +697,7 @@
   },
   "nav": {
     "overview": "Tổng quan",
-    "chat": "Trò chuyện cùng Eve",
+    "chat": "Trò chuyện",
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
@@ -709,7 +718,7 @@
     },
     "update": "Cập nhật",
     "short": {
-      "chat": "Làm việc"
+      "chat": "Trò chuyện"
     },
     "recurring": "Việc định kỳ",
     "files": "Tệp tin",
@@ -755,6 +764,26 @@
     "langSwitch": "Ngôn ngữ: {{current}}. Bấm để đổi sang {{next}}",
     "quickTools": "Ngôn ngữ và khoá màn hình"
   },
+  "table": {
+    "density": {
+      "label": "Mật độ dòng",
+      "compact": "Gọn",
+      "medium": "Vừa",
+      "comfortable": "Thoáng"
+    },
+    "bulkLabel": "Thao tác với các dòng đã chọn",
+    "picked": "Đã chọn {{count}}",
+    "clear": "Bỏ chọn",
+    "pickPage": "Chọn tất cả dòng trên trang này",
+    "pickRow": "Chọn dòng {{n}}",
+    "loadError": "Chưa tải được dữ liệu.",
+    "retry": "Thử lại",
+    "empty": "Chưa có dữ liệu",
+    "pages": "Chuyển trang",
+    "showing": "Hiển thị {{from}}–{{to}} / {{total}}",
+    "prev": "Trước",
+    "next": "Sau"
+  },
   "overview": {
     "greet": {
       "morning": "Chào buổi sáng, {{name}}",
@@ -763,8 +792,9 @@
     },
     "ask": {
       "label": "Hỏi nhanh Eve",
-      "placeholder": "Hỏi nhanh Eve… (Enter để mở Trò chuyện cùng Eve)",
-      "send": "Hỏi"
+      "placeholder": "Hỏi nhanh Eve…",
+      "send": "Hỏi",
+      "empty": "Nhập câu hỏi trước khi gửi."
     },
     "strip": {
       "count_one": "Eve có {{count}} việc nền đang bật",
@@ -860,6 +890,18 @@
       "showButton": "Hiển thị",
       "autoHeight": "Cho thẻ {{card}} cao vừa nội dung",
       "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
+    },
+    "kpi": {
+      "label": "Số liệu nhanh",
+      "failed": "Chưa tải được",
+      "todoNone": "Không có việc tồn",
+      "remindersNone": "Không có nhắc hẹn hôm nay",
+      "remindersNext": "Gần nhất {{time}}",
+      "remindersDone": "Đã xong hết hôm nay",
+      "channels": "Kênh đang bật",
+      "model": "Model chính",
+      "modelNone": "Chưa có Model chính",
+      "modelBackup": "Dự phòng: {{names}}"
     },
     "part": {
       "greeting": "Lời chào",
