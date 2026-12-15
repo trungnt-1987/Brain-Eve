@@ -8,6 +8,12 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
 import { formatDateTime } from "../../ui/datetime";
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+  RequiredMark,
+} from "../../ui/FieldError";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
 import { type AgentSummary, listAgents } from "../partners/api";
@@ -104,14 +110,29 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [agentError, setAgentError] = useState("");
 
   const needsRisk =
     (RAISED.includes(level) && bot?.level !== level) ||
     (audience === "all" && bot?.audience !== "all");
   const dayNames = t("chatbots.form.days", { returnObjects: true }) as string[];
 
-  async function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // UI-049: the button stays pressable and says what is missing, under the field.
+    const noName = name.trim()
+      ? ""
+      : t("common.form.required", { field: t("chatbots.form.name") });
+    const noAgent = agent
+      ? ""
+      : t("common.form.pick", { field: t("chatbots.agent") });
+    setNameError(noName);
+    setAgentError(noAgent);
+    if (noName || noAgent) {
+      focusFirstInvalid(e.currentTarget);
+      return;
+    }
     if (needsRisk && !risk) {
       setError(t("chatbots.form.riskNeeded"));
       return;
@@ -159,6 +180,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   return (
     <form
       className="cb-form"
+      noValidate
       onSubmit={(e) => void save(e)}
       aria-label={
         bot
@@ -172,21 +194,36 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           : t("chatbots.form.titleNew")}
       </h2>
       <label>
-        {t("chatbots.form.name")}
+        <span>
+          {t("chatbots.form.name")}
+          <RequiredMark />
+        </span>
         <input
           value={name}
           maxLength={60}
-          required
+          aria-required="true"
           placeholder={t("chatbots.form.namePlaceholder")}
-          onChange={(e) => setName(e.target.value)}
+          {...invalidProps("cb-name-error", nameError)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (nameError && e.target.value.trim()) setNameError("");
+          }}
         />
+        <FieldError id="cb-name-error" text={nameError} />
       </label>
       <label>
-        {t("chatbots.agent")}
+        <span>
+          {t("chatbots.agent")}
+          <RequiredMark />
+        </span>
         <select
           value={agent}
-          required
-          onChange={(e) => setAgent(e.target.value)}
+          aria-required="true"
+          {...invalidProps("cb-agent-error", agentError)}
+          onChange={(e) => {
+            setAgent(e.target.value);
+            setAgentError("");
+          }}
         >
           {agents.map((a) => (
             <option key={a.slug} value={a.slug}>
@@ -194,6 +231,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
             </option>
           ))}
         </select>
+        <FieldError id="cb-agent-error" text={agentError} />
       </label>
       <fieldset>
         <legend>{t("chatbots.form.accounts")}</legend>
@@ -420,7 +458,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         <button
           type="submit"
           className="primary"
-          disabled={busy || !name.trim() || !agent}
+          disabled={busy}
         >
           {bot ? t("chatbots.form.save") : t("chatbots.form.create")}
         </button>
@@ -673,10 +711,10 @@ function BotsTab({
           <li key={b.id} className="cb-card">
             <div className="cb-head">
               <h2>{b.name}</h2>
-              <span className={`cb-chip ${b.enabled ? "on" : ""}`}>
+              <span className={`sbadge ${b.enabled ? "ok" : ""}`}>
                 {b.enabled ? t("chatbots.on") : t("chatbots.off")}
               </span>
-              <span className="cb-chip">{b.level_name}</span>
+              <span className="sbadge plain">{b.level_name}</span>
             </div>
             <p className="cb-muted">
               {t("chatbots.agent")}:{" "}
@@ -798,6 +836,28 @@ function ChannelsTab({
   const [pagePick, setPagePick] = useState("");
   const [zalo, setZalo] = useState<ZaloChoice[]>([]);
   const [zaloPick, setZaloPick] = useState("");
+  // UI-049: "Thêm" stays pressable; a missing field says so under itself.
+  const [miss, setMiss] = useState<Record<string, string>>({});
+  function filled(
+    form: HTMLFormElement,
+    fields: [key: string, value: string, label: string, pick?: boolean][],
+  ): boolean {
+    const next: Record<string, string> = {};
+    for (const [key, value, label, pick] of fields) {
+      if (!value.trim())
+        next[key] = t(pick ? "common.form.pick" : "common.form.required", {
+          field: label,
+        });
+    }
+    setMiss(next);
+    if (Object.keys(next).length === 0) return true;
+    focusFirstInvalid(form);
+    return false;
+  }
+  const missProps = (key: string) => invalidProps(`cb-miss-${key}`, miss[key]);
+  const missLine = (key: string) => (
+    <FieldError id={`cb-miss-${key}`} text={miss[key]} />
+  );
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
   const [kind, setKind] = useState<AddKind>("telegram");
   const [busy, setBusy] = useState(false);
@@ -967,7 +1027,10 @@ function ChannelsTab({
               type="button"
               className={`cb-kind ${kind === k.id ? "on" : ""}`}
               aria-pressed={kind === k.id}
-              onClick={() => setKind(k.id)}
+              onClick={() => {
+                setKind(k.id);
+                setMiss({});
+              }}
             >
               <ChannelLogo id={k.logo} className="cb-kind-logo" />
               {t(`chatbots.channels.${k.label}`)}
@@ -978,8 +1041,15 @@ function ChannelsTab({
         <form
           className="cb-form"
           aria-label={t("chatbots.channels.addTelegram")}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (
+              !filled(e.currentTarget, [
+                ["token", token, t("chatbots.channels.token")],
+              ])
+            )
+              return;
             void act(() => addTelegram(token.trim(), tgLabel.trim())).then(
               (ok) => {
                 if (ok) {
@@ -991,15 +1061,20 @@ function ChannelsTab({
           }}
         >
           <label>
-            {t("chatbots.channels.token")}
+            <span>
+              {t("chatbots.channels.token")}
+              <RequiredMark />
+            </span>
             <input
               type="password"
               autoComplete="off"
               value={token}
               maxLength={200}
-              required
+              aria-required="true"
+              {...missProps("token")}
               onChange={(e) => setToken(e.target.value)}
             />
+            {missLine("token")}
           </label>
           <label>
             {t("chatbots.channels.label")}
@@ -1014,7 +1089,7 @@ function ChannelsTab({
             <button
               type="submit"
               className="primary"
-              disabled={busy || !token.trim()}
+              disabled={busy}
             >
               {t("chatbots.channels.add")}
             </button>
@@ -1025,8 +1100,15 @@ function ChannelsTab({
         <form
           className="cb-form"
           aria-label={t("chatbots.channels.addPage")}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (
+              !filled(e.currentTarget, [
+                ["page", pagePick, t("chatbots.channels.pageField"), true],
+              ])
+            )
+              return;
             void act(() => assignMetaPage(pagePick, "chatbot")).then((ok) => {
               if (ok) setPagePick("");
             });
@@ -1043,6 +1125,7 @@ function ChannelsTab({
               <select
                 aria-label={t("chatbots.channels.addPage")}
                 value={pagePick}
+                {...missProps("page")}
                 onChange={(e) => setPagePick(e.target.value)}
               >
                 <option value="">—</option>
@@ -1052,11 +1135,12 @@ function ChannelsTab({
                   </option>
                 ))}
               </select>
+              {missLine("page")}
               <div className="cb-actions">
                 <button
                   type="submit"
                   className="primary"
-                  disabled={busy || !pagePick}
+                  disabled={busy}
                 >
                   {t("chatbots.channels.add")}
                 </button>
@@ -1069,8 +1153,16 @@ function ChannelsTab({
         <form
           className="cb-form"
           aria-label={t("chatbots.channels.addMessenger")}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (
+              !filled(e.currentTarget, [
+                ["pageToken", pageToken, t("chatbots.channels.pageToken")],
+                ["appSecret", appSecret, t("chatbots.channels.appSecret")],
+              ])
+            )
+              return;
             void act(() =>
               addMessenger(pageToken.trim(), appSecret.trim(), msLabel.trim()),
             ).then((ok) => {
@@ -1100,26 +1192,36 @@ function ChannelsTab({
             />
           </label>
           <label>
-            {t("chatbots.channels.pageToken")}
+            <span>
+              {t("chatbots.channels.pageToken")}
+              <RequiredMark />
+            </span>
             <input
               type="password"
               autoComplete="off"
               value={pageToken}
               maxLength={600}
-              required
+              aria-required="true"
+              {...missProps("pageToken")}
               onChange={(e) => setPageToken(e.target.value)}
             />
+            {missLine("pageToken")}
           </label>
           <label>
-            {t("chatbots.channels.appSecret")}
+            <span>
+              {t("chatbots.channels.appSecret")}
+              <RequiredMark />
+            </span>
             <input
               type="password"
               autoComplete="off"
               value={appSecret}
               maxLength={128}
-              required
+              aria-required="true"
+              {...missProps("appSecret")}
               onChange={(e) => setAppSecret(e.target.value)}
             />
+            {missLine("appSecret")}
           </label>
           <label>
             {t("chatbots.channels.label")}
@@ -1134,7 +1236,7 @@ function ChannelsTab({
             <button
               type="submit"
               className="primary"
-              disabled={busy || !pageToken.trim() || !appSecret.trim()}
+              disabled={busy}
             >
               {t("chatbots.channels.add")}
             </button>
@@ -1145,8 +1247,15 @@ function ChannelsTab({
         <form
           className="cb-form"
           aria-label={t("chatbots.channels.addZalo")}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (
+              !filled(e.currentTarget, [
+                ["zalo", zaloPick, t("chatbots.channels.zaloField"), true],
+              ])
+            )
+              return;
             void act(() => addZalo(zaloPick, ""));
           }}
         >
@@ -1155,8 +1264,8 @@ function ChannelsTab({
           ) : (
             <select
               value={zaloPick}
-              required
               aria-label={t("chatbots.channels.addZalo")}
+              {...missProps("zalo")}
               onChange={(e) => setZaloPick(e.target.value)}
             >
               <option value="" />
@@ -1167,12 +1276,13 @@ function ChannelsTab({
               ))}
             </select>
           )}
+          {free.length > 0 && missLine("zalo")}
           <p className="cb-muted">{t("chatbots.channels.zaloNote")}</p>
           <div className="cb-actions">
             <button
               type="submit"
               className="primary"
-              disabled={busy || !zaloPick}
+              disabled={busy}
             >
               {t("chatbots.channels.add")}
             </button>

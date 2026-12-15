@@ -50,6 +50,7 @@
   "common": {
     "form": {
       "required": "{{field}} is missing.",
+      "pick": "Choose {{field}}.",
       "requiredMark": "required",
       "min": "{{field}} must be {{min}} or more.",
       "url": "This is not a valid address, for example https://example.com/path."

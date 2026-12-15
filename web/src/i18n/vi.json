@@ -50,6 +50,7 @@
   "common": {
     "form": {
       "required": "Chưa nhập {{field}}.",
+      "pick": "Chưa chọn {{field}}.",
       "requiredMark": "bắt buộc",
       "min": "{{field}} phải từ {{min}} trở lên.",
       "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."

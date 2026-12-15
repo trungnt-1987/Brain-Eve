@@ -198,6 +198,7 @@ const vi = {
       allAccounts: "Mọi tài khoản",
       bot: "Bot",
       channel: "Kênh",
+      share: "Tỉ lệ A.I. / bạn",
       noBot: "(không có bot)",
     },
     loadFailed: "Không tải được Chatbot.",
@@ -406,6 +407,8 @@ const vi = {
       messengerNote:
         "Dùng một Page khác Page đang nói chuyện với Eve. Bot trả lời tin nhắn riêng trong 24 giờ sau tin cuối của khách; bình luận dưới bài viết hiện trong Hộp thư, muốn bot trả lời thì chọn ở Kết nối Meta. Khi ứng dụng Meta chưa được duyệt, chỉ người trong nhóm của ứng dụng nhận được trả lời.",
       addZalo: "Thêm tài khoản Zalo cá nhân",
+      zaloField: "tài khoản Zalo",
+      pageField: "Fanpage",
       zaloNone:
         "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ (Kênh nhắn tin, Zalo cá nhân).",
       zaloOwner: "(đang dùng để nói chuyện với Eve)",
@@ -625,6 +628,7 @@ const en = {
       allAccounts: "All accounts",
       bot: "Bot",
       channel: "Channel",
+      share: "A.I. / you share",
       noBot: "(no bot)",
     },
     loadFailed: "Could not load the chatbots.",
@@ -832,6 +836,8 @@ const en = {
       messengerNote:
         "Use a Page other than the one that talks to Eve. The bot answers private messages within 24 hours of the customer's last message; comments on posts show in the Inbox, and Meta connection is where the bot is allowed to answer them. Until Meta reviews the app, only people in the app's team get answers.",
       addZalo: "Add a personal Zalo account",
+      zaloField: "a Zalo account",
+      pageField: "a Page",
       zaloNone:
         "No personal Zalo account is signed in on the server (Messaging channels, Zalo cá nhân).",
       zaloOwner: "(used to talk to Eve)",
