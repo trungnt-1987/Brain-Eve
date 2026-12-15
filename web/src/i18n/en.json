@@ -758,6 +758,26 @@
     "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
     "quickTools": "Language and screen lock"
   },
+  "table": {
+    "density": {
+      "label": "Row density",
+      "compact": "Compact",
+      "medium": "Medium",
+      "comfortable": "Comfortable"
+    },
+    "bulkLabel": "Actions for the selected rows",
+    "picked": "{{count}} selected",
+    "clear": "Clear selection",
+    "pickPage": "Select every row on this page",
+    "pickRow": "Select row {{n}}",
+    "loadError": "Could not load the data.",
+    "retry": "Try again",
+    "empty": "Nothing here yet",
+    "pages": "Pages",
+    "showing": "Showing {{from}}–{{to}} of {{total}}",
+    "prev": "Previous",
+    "next": "Next"
+  },
   "overview": {
     "greet": {
       "morning": "Good morning, {{name}}",

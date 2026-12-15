@@ -358,3 +358,63 @@
 .tk-check { display: flex; gap: 8px; align-items: center; }
 .tk-level { align-self: flex-start; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.76rem; }
 .tk-level-full { border-color: var(--warn, var(--line)); font-weight: 600; }
+
+/* "Danh sách" as the shared table (UI/UX phase 2, v0.1.9). The round tick marks a task done; the
+   square box in the first column picks the row. */
+.tk-tcell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tk-tick {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.tk-tick svg { width: 20px; height: 20px; }
+.tk-tick:hover { color: var(--brand); }
+.tk-tick.on { color: var(--ok); }
+.tk-ttitle {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-ttitle:hover { color: var(--brand-strong); text-decoration: underline; }
+.tk-tcell .tk-eve svg { width: 16px; height: 16px; }
+.dt tr.tk-tdone .tk-ttitle { color: var(--muted); text-decoration: line-through; }
+.dt tr.open td { background: var(--brand-soft); }
+
+.tk-status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.tk-status.s-todo { background: var(--brand-soft); color: var(--brand-strong); }
+.tk-status.s-doing { background: var(--warn-soft); color: var(--warn); }
+.tk-status.s-done { background: var(--ok-soft); color: var(--ok); }
+.tk-tdue { font-variant-numeric: tabular-nums; }
+.tk-tdue.late { color: var(--err); font-weight: 600; }
+.tk-tlabels { display: flex; gap: 4px; overflow: hidden; }
+.tk-prio { display: inline-flex; align-items: center; gap: 4px; }
+.tk-prio svg { width: 14px; height: 14px; }
+.tk-prio.p-high { color: var(--err); font-weight: 600; }
+.tk-prio.p-low { color: var(--muted); }
+.dt td .proj-label { margin-left: 0; }
+/* The priority column steps aside on narrow screens; a high priority then shows beside the title. */
+.tk-thigh { display: none; }
+.tk-thigh svg { width: 16px; height: 16px; }
+@media (max-width: 820px) { .tk-thigh { display: inline-flex; } }

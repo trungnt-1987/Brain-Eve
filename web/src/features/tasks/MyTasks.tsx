@@ -33,6 +33,7 @@ import { CardFace } from './CardFace';
 import { allDayIso, dayKey, type Filter, FILTERS, matchesFilter, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { PhoneBar, PhoneRow } from './phone';
+import { TaskTable } from './TaskTable';
 import { TasksCalendar } from './TasksCalendar';
 import { type Undo } from './UndoToasts';
 
@@ -120,6 +121,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -133,6 +135,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
         setBoard({ ...EMPTY, ...data });
         setOlder(done);
         setLoadFailed(false);
+        setLoaded(true);
       })
       .catch(() => {
         if (active) setLoadFailed(true);
@@ -332,6 +335,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   };
 
   const home = phone && !phoneList;
+  // Computers and tablets get the shared table; a phone and the small Overview panel keep the rows.
+  const table = !home && view === 'list' && !phone && !compact;
   const goList = (list: string | null) => {
     const next = new URLSearchParams(params);
     next.delete('filter');
@@ -449,7 +454,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
             {t('tasks.page.add')}
           </button>
         </form>
-        {loadFailed && <p className="error">{t('tasks.page.loadFailed')}</p>}
+        {loadFailed && !table && <p className="error">{t('tasks.page.loadFailed')}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -499,7 +504,24 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           </div>
         )}
 
-        {!home && view === 'list' && (
+        {table && (
+          <TaskTable
+            cards={filter === 'done' ? doneAll : COLUMNS.flatMap((c) => shownIn(c))}
+            now={now}
+            timeZone={timeZone}
+            projects={projects}
+            oneProject={Boolean(projectId) || project !== ''}
+            openId={openId}
+            state={loadFailed ? 'error' : loaded ? 'ready' : 'loading'}
+            onRetry={reload}
+            onOpen={open}
+            onKey={keyMove}
+            onTick={tick}
+            onDelete={remove}
+          />
+        )}
+
+        {!home && view === 'list' && (phone || compact) && (
           <div className="tk-list">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);

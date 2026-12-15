@@ -182,7 +182,7 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
     await user.click(screen.getByRole('button', { name: 'Danh sách' }));
     expect(window.localStorage.getItem('eve.tasks.view')).toBe('list');
-    await user.click(screen.getByRole('checkbox', { name: 'Cấu hình VLAN' }));
+    await user.click(screen.getByRole('button', { name: 'Đánh dấu xong: Cấu hình VLAN' }));
     await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(1));
     expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[0] as number)).toEqual({ version: 1, column: 'done', index: 10000 });
     expect(await screen.findByText('Đã xong "Cấu hình VLAN".')).toBeInTheDocument();

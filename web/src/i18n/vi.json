@@ -758,6 +758,26 @@
     "langSwitch": "Ngôn ngữ: {{current}}. Bấm để đổi sang {{next}}",
     "quickTools": "Ngôn ngữ và khoá màn hình"
   },
+  "table": {
+    "density": {
+      "label": "Mật độ dòng",
+      "compact": "Gọn",
+      "medium": "Vừa",
+      "comfortable": "Thoáng"
+    },
+    "bulkLabel": "Thao tác với các dòng đã chọn",
+    "picked": "Đã chọn {{count}}",
+    "clear": "Bỏ chọn",
+    "pickPage": "Chọn tất cả dòng trên trang này",
+    "pickRow": "Chọn dòng {{n}}",
+    "loadError": "Chưa tải được dữ liệu.",
+    "retry": "Thử lại",
+    "empty": "Chưa có dữ liệu",
+    "pages": "Chuyển trang",
+    "showing": "Hiển thị {{from}}–{{to}} / {{total}}",
+    "prev": "Trước",
+    "next": "Sau"
+  },
   "overview": {
     "greet": {
       "morning": "Chào buổi sáng, {{name}}",

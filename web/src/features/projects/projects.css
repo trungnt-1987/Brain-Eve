@@ -218,6 +218,7 @@
 .proj-tabpanel .tk-page { padding: 12px; }
 
 /* Project label and filter on the global Nhiệm vụ page. */
+.proj-label-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-label {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
   font-size: 0.78rem; color: var(--muted); text-decoration: none;
