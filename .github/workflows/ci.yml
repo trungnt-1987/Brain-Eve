@@ -34,6 +34,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          # A PR that only touches .github/workflows (a CI fix) ships no version: skip the check.
+          if ! git diff --name-only "${BASE_SHA}...HEAD" | grep -qv '^\.github/workflows/'; then
+            echo "Chỉ đổi .github/workflows: bỏ qua kiểm số phiên bản."; exit 0
+          fi
           read_version() { sed -n 's/^__version__ = "\(.*\)"$/\1/p'; }
           v="$(read_version < server/eve/__init__.py)"
           base="$(git show "${BASE_SHA}:server/eve/__init__.py" | read_version)"
@@ -51,8 +55,9 @@ jobs:
           while IFS= read -r f; do
             echo "::error file=$f::Phiên bản áp dụng chưa là v$v"; bad=1
           done < <(grep -L "Phiên bản áp dụng: v${v}\b" $(grep -l "Phiên bản áp dụng: v" -r server/eve/help/tai-lieu) || true)
-          awk -v v="$v" 'index($0, "## [" v "]") == 1 { on = 1; next } on && index($0, "## [") == 1 { exit } on { print }' \
-            CHANGELOG.md | grep -q '[^[:space:]]' || { echo "::error file=CHANGELOG.md::thiếu mục ## [$v] có nội dung"; bad=1; }
+          # awk reads the whole file, no early exit (no SIGPIPE under pipefail).
+          section="$(awk -v v="$v" 'index($0, "## [") == 1 { on = (index($0, "## [" v "]") == 1 && !done); if (on) done = 1; next } on { print }' CHANGELOG.md)"
+          [[ "$section" =~ [^[:space:]] ]] || { echo "::error file=CHANGELOG.md::thiếu mục ## [$v] có nội dung"; bad=1; }
           [ -f "docs/release/v${v}.md" ] || { echo "::error::thiếu docs/release/v${v}.md"; bad=1; }
           exit "$bad"
 
