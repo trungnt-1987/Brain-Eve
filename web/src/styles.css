@@ -457,21 +457,21 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
  * drawn differently (links that stand alone, switches); tests/e2e/specs/mobile-a11y.spec.ts
  * measures every screen on a phone. */
 @media (pointer: coarse) {
-  button,
+  button:not(.tool-btn),
   select,
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
   [role='button'],
   [role='tab'],
   a.btn-soft,
   a.btn-primary,
-  .icon-btn,
+  .icon-btn:not(.tool-btn),
   .skip-link {
     min-height: 44px !important;
   }
-  button,
+  button:not(.tool-btn),
   [role='button'],
   [role='tab'],
-  .icon-btn {
+  .icon-btn:not(.tool-btn) {
     min-width: 44px !important;
   }
   /* A "Show more" line opens with a full-height row. */
