@@ -8,6 +8,7 @@ import './i18n';
 import './ui/tokens.css';
 import './styles.css';
 import './ui/dialog.css';
+import './ui/controls.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

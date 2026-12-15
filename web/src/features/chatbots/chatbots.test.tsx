@@ -524,7 +524,12 @@ describe("ChatbotsPage", () => {
     const secret = within(form).getByLabelText("App secret của ứng dụng Meta");
     expect(token).toHaveAttribute("type", "password");
     expect(secret).toHaveAttribute("type", "password");
-    expect(within(form).getByRole("button", { name: "Thêm" })).toBeDisabled();
+    // UI-049: "Thêm" stays pressable and says which field is missing.
+    await user.click(within(form).getByRole("button", { name: "Thêm" }));
+    expect(token).toHaveAttribute("aria-invalid", "true");
+    expect(within(form).getByText("Chưa nhập Page access token.")).toBeInTheDocument();
+    expect(within(form).getByText("Chưa nhập App secret của ứng dụng Meta.")).toBeInTheDocument();
+    expect(posted.find((p) => p.path === "account")).toBeUndefined();
     await user.type(token, "EAAB-token");
     await user.type(secret, "fakefakefakefakefakefakefakefake");
     await user.click(within(form).getByRole("button", { name: "Thêm" }));

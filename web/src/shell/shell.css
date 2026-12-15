@@ -482,6 +482,11 @@
 .content:has(.cb-page) > .page-head .page-head-icon { margin-top: 0; }
 .content:has(.cb-page) > .page-head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .content:has(.cb-page) > .page-head .page-sub { margin: 0; }
+/* Phone: the line under the title wraps, so the icon stays level with the title (v0.1.10, VM check). */
+@media (max-width: 720px) {
+  .content:has(.cb-page) > .page-head { align-items: flex-start; }
+  .content:has(.cb-page) > .page-head .page-head-icon { margin-top: 3px; }
+}
 .page-sub { margin: 2px 0 0; color: var(--muted); font-size: 0.88rem; }
 
 .page { display: grid; gap: 16px; max-width: 1280px; }

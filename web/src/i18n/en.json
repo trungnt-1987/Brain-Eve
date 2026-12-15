@@ -50,6 +50,7 @@
   "common": {
     "form": {
       "required": "{{field}} is missing.",
+      "pick": "Choose {{field}}.",
       "requiredMark": "required",
       "min": "{{field}} must be {{min}} or more.",
       "url": "This is not a valid address, for example https://example.com/path."
@@ -1268,6 +1269,7 @@
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
+    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked" },
     "state": {
       "none": "Not connected.",
       "ok": "Connected as {{login}}.",
@@ -1317,7 +1319,7 @@
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "mine": "Connected",
-    "none": "No connections yet. Pick a server in the MCP library tab.",
+    "none": "No MCP server yet. Pick a server in the MCP library tab.",
     "openLibrary": "Open the MCP library",
     "catalogTitle": "MCP library",
     "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
@@ -1327,11 +1329,11 @@
     "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
     "required": "Paste the token before adding.",
     "status": {
-      "ok": "ready",
-      "idle": "not connected",
-      "off": "off",
-      "error": "connection error",
-      "signin": "sign-in needed"
+      "ok": "Ready",
+      "idle": "Not connected",
+      "off": "Off",
+      "error": "Connection error",
+      "signin": "Sign-in needed"
     },
     "level": "Default: {{level}}",
     "trusted": "Read-only",
@@ -1366,6 +1368,7 @@
       "marketing": "Advertising"
     },
     "id": "Connection id (lowercase, digits, _)",
+    "idBad": "The connection id may only hold lowercase letters, digits and _, and starts with a letter (e.g. github_work).",
     "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
     "name": "Display name",
     "transport": "Transport",

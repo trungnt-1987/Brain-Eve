@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
 import { EmptyState } from '../../ui/EmptyState';
 import { PageIntro } from '../../ui/PageIntro';
 import { GitHubCard } from '../github/GitHubCard';
@@ -144,10 +145,11 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   return (
     <section className="page connections-page">
       <div className="conn-head">
-        <PageIntro text={t('connections.help')} more={t('connections.helpMore')} />
+        {/* The line under the title already says what MCP is (v0.1.10): the intro gives the next step. */}
+        <PageIntro text={t('connections.helpMore')} />
         <button
           type="button"
-          className="btn-soft"
+          className="secondary conn-add"
           disabled={form?.mode === 'add'}
           onClick={() => setForm({ mode: 'add' })}
         >
@@ -243,7 +245,8 @@ function Status({ server }: { server: ServerInfo }) {
   else if (server.last_error) kind = 'error';
   else if (server.oauth && !server.oauth_connected) kind = 'signin';
   else if (server.connected || server.tools.length > 0) kind = 'ok';
-  return <span className={`conn-status conn-${kind}`}>{t(`connections.status.${kind}`)}</span>;
+  const tone: Record<string, string> = { ok: 'ok', error: 'danger', signin: 'warn', idle: '', off: '' };
+  return <span className={`sbadge ${tone[kind]} conn-${kind}`}>{t(`connections.status.${kind}`)}</span>;
 }
 
 function ServerCard({
@@ -368,7 +371,7 @@ function ServerCard({
       <span className="conn-icons">
         <button
           type="button"
-          className="btn-icon"
+          className="ibtn"
           disabled={locked}
           onClick={onEdit}
           aria-label={t('connections.editOf', { name: server.name })}
@@ -378,7 +381,7 @@ function ServerCard({
         </button>
         <button
           type="button"
-          className="btn-icon btn-icon-danger"
+          className="ibtn danger"
           disabled={locked}
           onClick={() => setMode('delete')}
           aria-label={t('connections.deleteOf', { name: server.name })}
@@ -391,11 +394,11 @@ function ServerCard({
     body = server.enabled ? (
       <>
         <div className="conn-actions conn-card-actions">
-          <button type="button" className="btn-soft" disabled={locked} onClick={onRefresh}>
+          <button type="button" className="secondary" disabled={locked} onClick={onRefresh}>
             <RefreshCw aria-hidden="true" /> {t('connections.refresh')}
           </button>
           {server.oauth && !server.oauth_connected && (
-            <button type="button" className="btn-soft" disabled={locked} onClick={onSignIn}>
+            <button type="button" className="secondary" disabled={locked} onClick={onSignIn}>
               <LogIn aria-hidden="true" /> {t('connections.signIn')}
             </button>
           )}
@@ -414,7 +417,7 @@ function ServerCard({
       </>
     ) : (
       <div className="conn-actions conn-card-actions">
-        <button type="button" className="btn-soft" disabled={locked} onClick={startConnect}>
+        <button type="button" className="secondary" disabled={locked} onClick={startConnect}>
           <Plug aria-hidden="true" /> {t('connections.reconnect')}
         </button>
         {icons}
@@ -424,14 +427,15 @@ function ServerCard({
 
   return (
     <li className="conn-card" aria-label={server.name}>
-      <div className="conn-top">
+      {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
+          on the right. */}
+      <div className="conn-top conn-server-top">
         <Plug aria-hidden="true" className="conn-icon" />
-        <strong>{server.name}</strong>
-        {/* Status on top, the id under it (VM test feedback, 26/11). */}
-        <span className="conn-badge">
-          <Status server={server} />
+        <span className="conn-name">
+          <strong>{server.name}</strong>
           <code className="conn-id">{server.id}</code>
         </span>
+        <Status server={server} />
       </div>
       {/* An http server's address is set by the catalog or the form: the card leaves it out.
           A stdio command runs on the Eve host, so the card keeps showing what runs. */}
@@ -446,7 +450,7 @@ function ServerCard({
           {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
         </span>
         {server.trust_annotations && (
-          <span className="conn-chip" title={t('connections.trustedHelp')}>
+          <span className="sbadge plain" title={t('connections.trustedHelp')}>
             {t('connections.trusted')}
           </span>
         )}
@@ -764,6 +768,8 @@ function ServerForm({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // UI-049: "Lưu" stays pressable; each wrong field says why under itself.
+  const [bad, setBad] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!server) return;
@@ -808,8 +814,20 @@ function ServerForm({
     }
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const wrong: Record<string, string> = {};
+    if (!id) wrong.id = t('common.form.required', { field: t('connections.id') });
+    else if (!new RegExp(`^${ID_PATTERN}$`).test(id)) wrong.id = t('connections.idBad');
+    if (transport === 'stdio' && !command.trim()) wrong.command = t('common.form.required', { field: t('connections.command') });
+    if (transport === 'http')
+      wrong.url = !url.trim() ? t('common.form.required', { field: 'URL' }) : isWebAddress(url) ? '' : t('common.form.url');
+    if (!wrong.url) delete wrong.url;
+    setBad(wrong);
+    if (Object.keys(wrong).length > 0) {
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
     const next = { transport, default_level: level, trust_annotations: trust, enabled };
     if (needsServerTotp(server, next)) setAsking(true);
     else void send();
@@ -838,21 +856,27 @@ function ServerForm({
   }
 
   return (
-    <form className="conn-panel conn-form" onSubmit={submit} aria-label={title}>
+    <form className="conn-panel conn-form" noValidate onSubmit={submit} aria-label={title}>
       <h2 className="conn-title">{title}</h2>
       <div className="conn-row">
-        <label>
-          {t('connections.id')}
-          <input
-            value={id}
-            required
-            disabled={editing}
-            pattern={ID_PATTERN}
-            maxLength={24}
-            onChange={(e) => setId(e.target.value.toLowerCase())}
-          />
-          <small className="muted">{t('connections.idHint')}</small>
-        </label>
+        <div className="conn-cell">
+          <label>
+            <span>
+              {t('connections.id')}
+              <RequiredMark />
+            </span>
+            <input
+              value={id}
+              aria-required="true"
+              disabled={editing}
+              maxLength={24}
+              {...invalidProps('conn-id-error', bad.id)}
+              onChange={(e) => setId(e.target.value.toLowerCase())}
+            />
+            <small className="muted">{t('connections.idHint')}</small>
+          </label>
+          <FieldError id="conn-id-error" text={bad.id} />
+        </div>
         <label>
           {t('connections.name')}
           <input className="conn-plain" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -869,9 +893,19 @@ function ServerForm({
         <>
           <p className="conn-warn">{t('connections.stdioWarn')}</p>
           <label>
-            {t('connections.command')}
-            <input value={command} required spellCheck={false} onChange={(e) => setCommand(e.target.value)} />
+            <span>
+              {t('connections.command')}
+              <RequiredMark />
+            </span>
+            <input
+              value={command}
+              aria-required="true"
+              spellCheck={false}
+              {...invalidProps('conn-command-error', bad.command)}
+              onChange={(e) => setCommand(e.target.value)}
+            />
           </label>
+          <FieldError id="conn-command-error" text={bad.command} />
           <label>
             {t('connections.args')}
             <textarea rows={2} value={args} spellCheck={false} onChange={(e) => setArgs(e.target.value)} />
@@ -883,9 +917,20 @@ function ServerForm({
       ) : (
         <>
           <label>
-            URL
-            <input type="url" value={url} required spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
+            <span>
+              URL
+              <RequiredMark />
+            </span>
+            <input
+              type="url"
+              value={url}
+              aria-required="true"
+              spellCheck={false}
+              {...invalidProps('conn-url-error', bad.url)}
+              onChange={(e) => setUrl(e.target.value)}
+            />
           </label>
+          <FieldError id="conn-url-error" text={bad.url} />
           <Secrets label={t('connections.headers')} hint={editing ? t('connections.keepHint') : null}>
             <textarea
               rows={2}
@@ -933,7 +978,7 @@ function ServerForm({
         <button type="button" className="btn-soft" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || !id}>
+        <button type="submit" className="btn-primary" disabled={busy}>
           {t('connections.save')}
         </button>
       </div>

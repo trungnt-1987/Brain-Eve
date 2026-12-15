@@ -11,7 +11,7 @@
 .conn-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .conn-card {
   display: grid; gap: 8px; align-content: start; min-width: 0; padding: 16px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
 }
 .conn-card p { margin: 0; }
 .conn-cat.is-open { grid-column: 1 / -1; border-color: var(--brand); }
@@ -104,3 +104,21 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   .conn-form .gg-check, .gg-card .conn-more-btn { min-height: 44px; }
 }
+
+/* v0.1.10 (doc 07): one button size, badge for the state, icon buttons for edit/delete. */
+.conn-add { display: inline-flex; align-items: center; gap: 8px; }
+.conn-add svg { width: 16px; height: 16px; }
+.conn-server-top { flex-wrap: nowrap; align-items: flex-start; }
+.conn-server-top .conn-icon { margin-top: 2px; }
+.conn-name { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.conn-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-name .conn-id { font-family: var(--f-mono); font-size: var(--fs-xs); }
+.conn-card-actions .secondary { display: inline-flex; align-items: center; gap: 8px; }
+.conn-card-actions .secondary svg { width: 16px; height: 16px; }
+.conn-icons { gap: 2px; }
+.conn-github { gap: var(--sp-2); margin-bottom: 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-lg); }
+.conn-github-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.conn-github-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 0; }
+@media (max-width: 480px) { .conn-github { padding: var(--sp-4); } }
+.conn-cell { display: grid; gap: 4px; min-width: 0; }
+.conn-row { align-items: start; }

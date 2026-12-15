@@ -28,11 +28,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDate } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
+import { usePhone } from '../tasks/phone';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { VerifiedDialog } from '../improvement/VerifiedDialog';
 import { ImproveDialog } from './ImproveDialog';
@@ -75,6 +77,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const [query, setQuery] = useState('');
   /** The group picked in the left column; null: every group ("Tất cả"). */
   const [group, setGroup] = useState<string | null>(null);
+  const phone = usePhone();
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -162,6 +165,173 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const total = skills?.length ?? 0;
   const on = skills?.filter((s) => s.enabled).length ?? 0;
 
+  /** The switch and the icon buttons of one skill, the same in the table and in the phone list. */
+  function renderActions(skill: SkillSummary) {
+    return (
+      <div className="sk-actions">
+        <label className="sk-switch" title={skill.enabled ? t('skills.turnOff') : t('skills.turnOn')}>
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={skill.enabled}
+              disabled={busy === skill.slug}
+              aria-label={t('skills.enabledFor', { name: skill.name })}
+              onChange={(e) =>
+                void run(skill.slug, () => setSkillEnabled(skill.slug, e.target.checked))
+              }
+            />
+            <span aria-hidden="true" />
+          </span>
+        </label>
+        {owner && skill.slug === AUDIT_SKILL && skill.enabled && (
+          <button
+            type="button"
+            className="ibtn"
+            title={t('audit.open')}
+            aria-label={t('audit.openNamed', { name: skill.name })}
+            onClick={() => setAuditing(true)}
+          >
+            <ShieldCheck aria-hidden="true" />
+          </button>
+        )}
+        {skill.readonly ? (
+          <button
+            type="button"
+            className="ibtn"
+            disabled={busy === skill.slug}
+            title={t('skills.copy')}
+            aria-label={t('skills.copyNamed', { name: skill.name })}
+            onClick={() =>
+              void run(skill.slug, async () => {
+                const made = await copySkill(skill.slug);
+                await edit(made.slug);
+              })
+            }
+          >
+            <Copy aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ibtn"
+            title={t('skills.edit')}
+            aria-label={t('skills.editNamed', { name: skill.name })}
+            onClick={() => void edit(skill.slug)}
+          >
+            <Pencil aria-hidden="true" />
+          </button>
+        )}
+        {!skill.readonly && (
+          <button
+            type="button"
+            className="ibtn"
+            title={t('skills.improve.open')}
+            aria-label={t('skills.improve.openNamed', { name: skill.name })}
+            onClick={() => setImproving(skill)}
+          >
+            <FlaskConical aria-hidden="true" />
+          </button>
+        )}
+        {!skill.readonly && (
+          <button
+            type="button"
+            className="ibtn"
+            title={t('imp.open')}
+            aria-label={t('imp.openNamed', { name: skill.name })}
+            onClick={() => setVerifying(skill)}
+          >
+            <BadgeCheck aria-hidden="true" />
+          </button>
+        )}
+        {!skill.readonly && (
+          <a
+            className="ibtn sk-link"
+            href={exportUrl(skill.slug)}
+            download={`${skill.slug}.zip`}
+            title={t('skills.export')}
+            aria-label={t('skills.exportNamed', { name: skill.name })}
+          >
+            <Download aria-hidden="true" />
+          </a>
+        )}
+        {!skill.readonly && (
+          <button
+            type="button"
+            className="ibtn"
+            disabled={busy === skill.slug}
+            title={t('skills.delete')}
+            aria-label={t('skills.deleteNamed', { name: skill.name })}
+            onClick={() => void remove(skill)}
+          >
+            <Trash2 aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  /** "Used 3 times, last on …", "not seen in use" and the number of reference files. */
+  function usage(skill: SkillSummary) {
+    return (
+      <>
+        {skill.uses > 0 && skill.last_used
+          ? t('skills.usedLast', { count: skill.uses, when: formatDate(new Date(skill.last_used * 1000)) })
+          : skill.stale && (
+              <em className="sk-stale" title={t('skills.staleHint')}>
+                {t('skills.stale')}
+              </em>
+            )}
+        {skill.references.length > 0 && <span>{t('skills.refs', { count: skill.references.length })}</span>}
+      </>
+    );
+  }
+
+  // v0.1.10 (doc 07 section 10): on a computer or tablet the skills are one shared table; a
+  // phone keeps the list of cards, which has room for the description.
+  const columns: Column<SkillSummary>[] = [
+    {
+      id: 'name',
+      header: t('skills.col.name'),
+      sort: (s) => `${s.group}\u0000${s.name}`,
+      cell: (skill) => (
+        <div className="sk-cell">
+          <div className="sk-title">
+            <b title={skill.name}>{skill.name}</b>
+            <code className="muted">{skill.slug}</code>
+            {skill.readonly && <span className="sbadge brand plain">{t('skills.system')}</span>}
+          </div>
+          <p className="sk-desc1" title={skill.description}>
+            {skill.description}
+          </p>
+          {(skill.references.length > 0 || (skill.uses > 0 && skill.last_used) || skill.stale) && (
+            <p className="muted sk-meta sk-meta-cell">{usage(skill)}</p>
+          )}
+        </div>
+      ),
+    },
+    ...(group === null
+      ? [
+          {
+            id: 'group',
+            header: t('skills.col.group'),
+            width: '120px',
+            secondary: true,
+            sort: (s: SkillSummary) => s.group,
+            cell: (s: SkillSummary) => s.group,
+          },
+        ]
+      : []),
+    {
+      id: 'tools',
+      header: t('skills.col.tools'),
+      width: '236px',
+      align: 'end',
+      cell: (skill) => renderActions(skill),
+    },
+  ];
+  const tableRows = groups.flatMap(([, rows]) => rows);
+
   return (
     <section className="page sk-page">
       <div className="sk-toolbar">
@@ -178,36 +348,43 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
         </label>
         <span className="muted">{t('skills.count', { on, total })}</span>
         <span className="spacer" />
-        <button
-          type="button"
-          className="secondary sk-btn"
-          onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}
-        >
-          <MessageSquarePlus aria-hidden="true" />
-          {t('skills.byChat')}
-        </button>
-        <button type="button" className="secondary sk-btn" onClick={() => importInput.current?.click()}>
-          <Upload aria-hidden="true" />
-          {t('skills.import.button')}
-        </button>
-        <input
-          ref={importInput}
-          type="file"
-          hidden
-          accept={IMPORT_TYPES}
-          data-testid="skill-import"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void pickImport(file);
-          }}
-        />
-        <button type="button" className="sk-btn" onClick={() => setEditing({ mode: 'new' })}>
-          <FilePlus2 aria-hidden="true" />
-          {t('skills.add')}
-        </button>
+        {/* The three buttons stay together when the bar wraps (v0.1.10). */}
+        <div className="sk-btns">
+          <button
+            type="button"
+            className="secondary sk-btn"
+            onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}
+          >
+            <MessageSquarePlus aria-hidden="true" />
+            {t('skills.byChat')}
+          </button>
+          <button type="button" className="secondary sk-btn" onClick={() => importInput.current?.click()}>
+            <Upload aria-hidden="true" />
+            {t('skills.import.button')}
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            hidden
+            accept={IMPORT_TYPES}
+            data-testid="skill-import"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void pickImport(file);
+            }}
+          />
+          <button type="button" className="sk-btn" onClick={() => setEditing({ mode: 'new' })}>
+            <FilePlus2 aria-hidden="true" />
+            {t('skills.add')}
+          </button>
+        </div>
       </div>
-      <p className="muted sk-help">{t('skills.help')}</p>
+      {/* v0.1.10: the long explanation is folded, like the other screens' "Tìm hiểu thêm". */}
+      <details className="sk-help">
+        <summary>{t('common.learnMore')}</summary>
+        <p className="muted">{t('skills.help')}</p>
+      </details>
 
       {failed && (
         <p className="error" role="alert">
@@ -242,7 +419,19 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
           </nav>
           <div className="sk-lists">
             {groups.length === 0 && <p className="muted">{t('skills.noMatch')}</p>}
-            {groups.map(([name, rows]) => (
+            {!phone && groups.length > 0 && (
+              <DataTable<SkillSummary>
+                id="skills"
+                label={t('skills.tableLabel')}
+                columns={columns}
+                rows={tableRows}
+                rowKey={(s) => s.slug}
+                rowClass={(s) => (s.enabled ? '' : 'sk-row-off')}
+                pageSize={100}
+                defaultSort={{ id: 'name', dir: 'asc' }}
+              />
+            )}
+            {phone && groups.map(([name, rows]) => (
               <section key={name} className="sk-group" aria-label={name}>
                 <h2>
                   {name} <span className="muted">({rows.length})</span>
@@ -258,122 +447,9 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                           {skill.readonly && <span className="sk-badge">{t('skills.system')}</span>}
                         </div>
                         <p className="sk-desc">{skill.description}</p>
-                        <p className="muted sk-meta">
-                          {skill.uses > 0 && skill.last_used
-                            ? t('skills.usedLast', {
-                                count: skill.uses,
-                                when: formatDate(new Date(skill.last_used * 1000)),
-                              })
-                            : skill.stale && (
-                                <em className="sk-stale" title={t('skills.staleHint')}>
-                                  {t('skills.stale')}
-                                </em>
-                              )}
-                          {skill.references.length > 0 && (
-                            <span>{t('skills.refs', { count: skill.references.length })}</span>
-                          )}
-                        </p>
+                        <p className="muted sk-meta">{usage(skill)}</p>
                       </div>
-                      <div className="sk-actions">
-                        <label className="sk-switch" title={skill.enabled ? t('skills.turnOff') : t('skills.turnOn')}>
-                          <span className="switch">
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              checked={skill.enabled}
-                              disabled={busy === skill.slug}
-                              aria-label={t('skills.enabledFor', { name: skill.name })}
-                              onChange={(e) =>
-                                void run(skill.slug, () => setSkillEnabled(skill.slug, e.target.checked))
-                              }
-                            />
-                            <span aria-hidden="true" />
-                          </span>
-                        </label>
-                        {owner && skill.slug === AUDIT_SKILL && skill.enabled && (
-                          <button
-                            type="button"
-                            className="icon"
-                            title={t('audit.open')}
-                            aria-label={t('audit.openNamed', { name: skill.name })}
-                            onClick={() => setAuditing(true)}
-                          >
-                            <ShieldCheck aria-hidden="true" />
-                          </button>
-                        )}
-                        {skill.readonly ? (
-                          <button
-                            type="button"
-                            className="icon"
-                            disabled={busy === skill.slug}
-                            title={t('skills.copy')}
-                            aria-label={t('skills.copyNamed', { name: skill.name })}
-                            onClick={() =>
-                              void run(skill.slug, async () => {
-                                const made = await copySkill(skill.slug);
-                                await edit(made.slug);
-                              })
-                            }
-                          >
-                            <Copy aria-hidden="true" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="icon"
-                            title={t('skills.edit')}
-                            aria-label={t('skills.editNamed', { name: skill.name })}
-                            onClick={() => void edit(skill.slug)}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </button>
-                        )}
-                        {!skill.readonly && (
-                          <button
-                            type="button"
-                            className="icon"
-                            title={t('skills.improve.open')}
-                            aria-label={t('skills.improve.openNamed', { name: skill.name })}
-                            onClick={() => setImproving(skill)}
-                          >
-                            <FlaskConical aria-hidden="true" />
-                          </button>
-                        )}
-                        {!skill.readonly && (
-                          <button
-                            type="button"
-                            className="icon"
-                            title={t('imp.open')}
-                            aria-label={t('imp.openNamed', { name: skill.name })}
-                            onClick={() => setVerifying(skill)}
-                          >
-                            <BadgeCheck aria-hidden="true" />
-                          </button>
-                        )}
-                        {!skill.readonly && (
-                          <a
-                            className="icon sk-link"
-                            href={exportUrl(skill.slug)}
-                            download={`${skill.slug}.zip`}
-                            title={t('skills.export')}
-                            aria-label={t('skills.exportNamed', { name: skill.name })}
-                          >
-                            <Download aria-hidden="true" />
-                          </a>
-                        )}
-                        {!skill.readonly && (
-                          <button
-                            type="button"
-                            className="icon"
-                            disabled={busy === skill.slug}
-                            title={t('skills.delete')}
-                            aria-label={t('skills.deleteNamed', { name: skill.name })}
-                            onClick={() => void remove(skill)}
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
+                      {renderActions(skill)}
                     </li>
                   ))}
                 </ul>

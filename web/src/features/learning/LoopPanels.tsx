@@ -83,10 +83,10 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
       <div className="lrn-card-head">
         <h3 id="lrn-loop-title">{t('learn.activity.mode')}</h3>
         <div className="lrn-loop-actions">
-          <button type="button" className="btn" disabled={busy || !running} title={t('learn.activity.stopHint')} onClick={() => void stop()}>
+          <button type="button" className="secondary" disabled={busy || !running} title={t('learn.activity.stopHint')} onClick={() => void stop()}>
             {t('learn.activity.stop')}
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void undoLast()}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void undoLast()}>
             {t('learn.activity.undoLast')}
           </button>
         </div>

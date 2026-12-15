@@ -8,7 +8,21 @@ import { useTranslation } from "react-i18next";
 
 import { ChannelLogo } from "../channels/ChannelLogo";
 
+import { DataTable } from "../../ui/DataTable";
 import { type Account, getInsights, type Insights } from "./api";
+
+type BotRow = { id: string; name: string; ai: number; owner: number };
+type ChannelRow = BotRow & { customer: number };
+
+/** A count in a stats table, in the interface language's digits, with the AI/owner dot. */
+function Num({ v, dot }: { v: number; dot?: "ai" | "owner" }) {
+  return (
+    <span className="st-num">
+      {dot && <i className={`st-dot ${dot}`} aria-hidden="true" />}
+      {v.toLocaleString()}
+    </span>
+  );
+}
 
 const DAYS = [1, 7, 30] as const;
 
@@ -166,6 +180,16 @@ export function StatsTab({ accounts }: { accounts: Account[] }) {
         </select>
       </div>
       {error && <p className="cb-error">{error}</p>}
+      {!data && !error && (
+        <div className="st-cards" aria-busy="true" aria-label={t("common.loading")}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="st-card st-skel" aria-hidden="true">
+              <span />
+              <span />
+            </div>
+          ))}
+        </div>
+      )}
       {now && before && (
         <>
           <div className="st-cards">
@@ -219,71 +243,47 @@ export function StatsTab({ accounts }: { accounts: Account[] }) {
           ) : (
             <div className="st-tables">
               <section className="st-panel">
-                <h3>{t("chatbots.stats.byBot")}</h3>
-                <table className="st-table" aria-label={t("chatbots.stats.byBot")}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("chatbots.stats.bot")}</th>
-                      <th scope="col">
-                        <i className="st-dot ai" aria-hidden="true" />
-                        {t("chatbots.stats.ai")}
-                      </th>
-                      <th scope="col">
-                        <i className="st-dot owner" aria-hidden="true" />
-                        {t("chatbots.stats.owner")}
-                      </th>
-                      <th scope="col" className="st-col-bar" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(now.by_bot).map(([id, v]) => (
-                      <tr key={id || "none"}>
-                        <th scope="row">{botName(id)}</th>
-                        <td>{v.ai}</td>
-                        <td>{v.owner}</td>
-                        <td className="st-col-bar">
-                          <Share ai={v.ai} owner={v.owner} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable<BotRow>
+                  toolbar={<h3>{t("chatbots.stats.byBot")}</h3>}
+                  id="chatbot-stats-bots"
+                  label={t("chatbots.stats.byBot")}
+                  rows={Object.entries(now.by_bot).map(([id, v]) => ({ id, name: botName(id), ...v }))}
+                  rowKey={(r) => r.id || "none"}
+                  defaultSort={{ id: "ai", dir: "desc" }}
+                  columns={[
+                    { id: "name", header: t("chatbots.stats.bot"), cell: (r) => <b title={r.name}>{r.name}</b>, sort: (r) => r.name },
+                    { id: "ai", header: t("chatbots.stats.ai"), cell: (r) => <Num v={r.ai} dot="ai" />, sort: (r) => r.ai, align: "end", width: "92px" },
+                    { id: "owner", header: t("chatbots.stats.owner"), cell: (r) => <Num v={r.owner} dot="owner" />, sort: (r) => r.owner, align: "end", width: "92px" },
+                    { id: "share", header: t("chatbots.stats.share"), cell: (r) => <Share ai={r.ai} owner={r.owner} />, width: "150px", secondary: true },
+                  ]}
+                />
               </section>
               <section className="st-panel">
-                <h3>{t("chatbots.stats.byChannel")}</h3>
-                <table className="st-table" aria-label={t("chatbots.stats.byChannel")}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("chatbots.stats.channel")}</th>
-                      <th scope="col">{t("chatbots.stats.customer")}</th>
-                      <th scope="col">
-                        <i className="st-dot ai" aria-hidden="true" />
-                        {t("chatbots.stats.ai")}
-                      </th>
-                      <th scope="col">
-                        <i className="st-dot owner" aria-hidden="true" />
-                        {t("chatbots.stats.owner")}
-                      </th>
-                      <th scope="col" className="st-col-bar" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(now.by_channel).map(([id, v]) => (
-                      <tr key={id || "none"}>
-                        <th scope="row">
-                          <ChannelLogo id={id} className="st-logo" />
-                          {channelName(id)}
-                        </th>
-                        <td>{v.customer}</td>
-                        <td>{v.ai}</td>
-                        <td>{v.owner}</td>
-                        <td className="st-col-bar">
-                          <Share ai={v.ai} owner={v.owner} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable<ChannelRow>
+                  toolbar={<h3>{t("chatbots.stats.byChannel")}</h3>}
+                  id="chatbot-stats-channels"
+                  label={t("chatbots.stats.byChannel")}
+                  rows={Object.entries(now.by_channel).map(([id, v]) => ({ id, name: channelName(id), ...v }))}
+                  rowKey={(r) => r.id || "none"}
+                  defaultSort={{ id: "customer", dir: "desc" }}
+                  columns={[
+                    {
+                      id: "name",
+                      header: t("chatbots.stats.channel"),
+                      cell: (r) => (
+                        <span className="st-ch">
+                          <ChannelLogo id={r.id} className="st-logo" />
+                          {r.name}
+                        </span>
+                      ),
+                      sort: (r) => r.name,
+                    },
+                    { id: "customer", header: t("chatbots.stats.customer"), cell: (r) => <Num v={r.customer} />, sort: (r) => r.customer, align: "end", width: "92px" },
+                    { id: "ai", header: t("chatbots.stats.ai"), cell: (r) => <Num v={r.ai} dot="ai" />, sort: (r) => r.ai, align: "end", width: "92px", secondary: true },
+                    { id: "owner", header: t("chatbots.stats.owner"), cell: (r) => <Num v={r.owner} dot="owner" />, sort: (r) => r.owner, align: "end", width: "92px", secondary: true },
+                    { id: "share", header: t("chatbots.stats.share"), cell: (r) => <Share ai={r.ai} owner={r.owner} />, width: "150px", secondary: true },
+                  ]}
+                />
               </section>
             </div>
           )}

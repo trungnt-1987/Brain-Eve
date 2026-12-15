@@ -100,14 +100,16 @@ function show() {
 }
 
 describe('SkillsPage', () => {
-  it('lists skills by group; system skills can be switched off or copied, not edited or deleted', async () => {
+  it('lists skills in the shared table; system skills can be switched off or copied, not edited or deleted', async () => {
     show();
-    const mine = within(await screen.findByRole('region', { name: 'Chung' }));
-    expect(mine.getByText('Báo cáo tuần')).toBeInTheDocument();
+    // v0.1.10: one table on a computer or tablet (doc 07 section 10), the group in its own column.
+    const table = await screen.findByRole('table', { name: 'Danh sách kỹ năng' });
+    const mine = within(within(table).getByRole('row', { name: /Báo cáo tuần/ }));
+    expect(mine.getByText('Chung')).toBeInTheDocument();
     expect(mine.getByText(/^đã dùng 3 lần, gần nhất/)).toBeInTheDocument();
-    expect(mine.getByText('chưa thấy dùng')).toBeInTheDocument();
-    const system = within(screen.getByRole('region', { name: 'Hệ thống' }));
-    expect(system.getByText('Hệ thống', { selector: '.sk-badge' })).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: /Kỹ năng cũ/ })).getByText('chưa thấy dùng')).toBeInTheDocument();
+    const system = within(within(table).getByRole('row', { name: /query-wiki/ }));
+    expect(system.getByText('Hệ thống', { selector: '.sbadge' })).toBeInTheDocument();
     expect(system.queryByRole('button', { name: /Sửa kỹ năng/ })).toBeNull();
     expect(system.queryByRole('button', { name: /Xoá kỹ năng/ })).toBeNull();
     expect(system.getByRole('button', { name: 'Tạo bản sao của query-wiki để sửa' })).toBeInTheDocument();
@@ -121,8 +123,9 @@ describe('SkillsPage', () => {
     const groups = within(await screen.findByRole('navigation', { name: 'Nhóm kỹ năng' }));
     expect(groups.getByRole('button', { name: /Tất cả/ })).toHaveAttribute('aria-pressed', 'true');
     await user.click(groups.getByRole('button', { name: /Hệ thống/ }));
-    expect(screen.queryByRole('region', { name: 'Chung' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Hệ thống' })).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Danh sách kỹ năng' });
+    expect(within(table).queryByRole('row', { name: /Báo cáo tuần/ })).toBeNull();
+    expect(within(table).getByRole('row', { name: /query-wiki/ })).toBeInTheDocument();
   });
 
   it('switches a skill off', async () => {

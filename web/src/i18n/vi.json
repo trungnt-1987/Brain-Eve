@@ -50,6 +50,7 @@
   "common": {
     "form": {
       "required": "Chưa nhập {{field}}.",
+      "pick": "Chưa chọn {{field}}.",
       "requiredMark": "bắt buộc",
       "min": "{{field}} phải từ {{min}} trở lên.",
       "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."
@@ -1268,6 +1269,7 @@
   "github": {
     "title": "GitHub",
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
+    "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được" },
     "state": {
       "none": "Chưa kết nối.",
       "ok": "Đã kết nối với tài khoản {{login}}.",
@@ -1317,7 +1319,7 @@
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "mine": "Đang kết nối",
-    "none": "Chưa có kết nối nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
+    "none": "Chưa có máy chủ MCP nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
     "openLibrary": "Mở Thư viện MCP",
     "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; bạn chỉ cần dán token hoặc đăng nhập.",
@@ -1327,11 +1329,11 @@
     "reenter": "Địa chỉ hoặc lệnh đã đổi nên giá trị bí mật cũ không được giữ: bạn nhập lại {{key}}.",
     "required": "Bạn dán token trước khi thêm.",
     "status": {
-      "ok": "sẵn sàng",
-      "idle": "chưa kết nối",
-      "off": "đang tắt",
-      "error": "lỗi kết nối",
-      "signin": "cần đăng nhập"
+      "ok": "Sẵn sàng",
+      "idle": "Chưa kết nối",
+      "off": "Đang tắt",
+      "error": "Lỗi kết nối",
+      "signin": "Cần đăng nhập"
     },
     "level": "Mặc định: {{level}}",
     "trusted": "Chỉ đọc",
@@ -1366,6 +1368,7 @@
       "marketing": "Quảng cáo"
     },
     "id": "Mã kết nối (chữ thường, số, _)",
+    "idBad": "Mã kết nối chỉ gồm chữ thường không dấu, số và dấu _, bắt đầu bằng chữ (ví dụ github_cong_ty).",
     "idHint": "Tên nội bộ do bạn đặt để phân biệt các kết nối, không phải mã lấy từ nhà cung cấp. Để nguyên nếu chỉ có một kết nối loại này.",
     "name": "Tên hiển thị",
     "transport": "Kiểu kết nối",

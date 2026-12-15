@@ -10,6 +10,8 @@
 .sk-btn { display: inline-flex; align-items: center; gap: 6px; }
 .sk-btn svg { width: 16px; height: 16px; }
 .sk-help { margin: 0 0 12px; }
+.sk-help summary { cursor: pointer; width: fit-content; color: var(--brand-strong); font-size: var(--fs-sm); }
+.sk-help p { margin: 4px 0 0; max-width: 90ch; }
 .sk-layout { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .sk-groups { position: sticky; top: 8px; display: grid; gap: 2px; }
 .sk-groups button { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
@@ -63,3 +65,30 @@
 .sk-improve-text { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 0.85rem; }
 .sk-note { margin: 0; }
 .sk-note-bad { color: var(--danger, #b42318); }
+
+/* v0.1.10: the skills table (doc 07 section 10). Name, id and badge on the first line, the
+   description cut to one line under it (full text on hover). */
+.sk-cell { display: grid; gap: 2px; min-width: 0; padding: 6px 0; white-space: normal; }
+.sk-cell .sk-title { flex-wrap: nowrap; min-width: 0; }
+.sk-cell .sk-title b { flex: 0 1 auto; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sk-cell .sk-title code { flex: 0 100 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--f-mono); font-size: var(--fs-xs); }
+.sk-cell .sbadge { flex: none; }
+.sk-desc1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.sk-meta-cell { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); line-height: 1.35; }
+.dt tbody tr.sk-row-off td { color: var(--muted); }
+.dt tbody tr.sk-row-off .sk-cell b { color: var(--muted); }
+.sk-lists .dt td .sk-actions { justify-content: flex-end; }
+.sk-actions .ibtn svg { width: 16px; height: 16px; }
+.sk-group h2 { font-size: var(--fs-md); font-weight: 600; }
+.sk-item { border-radius: var(--r-lg); }
+.dt td:has(> .sk-actions) { text-overflow: clip; }
+.sk-groups button { min-height: var(--ctl-md); align-items: center; font-size: var(--fs-md); border-radius: var(--r-md); }
+.sk-groups button[aria-pressed='true'] { color: var(--brand-strong); }
+.sk-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* Tablet and narrow windows: the groups become a row of chips over the table. */
+@media (max-width: 1199px) {
+  .sk-layout { grid-template-columns: minmax(0, 1fr); }
+  .sk-groups { position: static; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+  .sk-groups button { min-height: var(--ctl-sm); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-full); gap: 6px; }
+  .sk-groups button[aria-pressed='true'] { border-color: var(--brand-strong); }
+}

@@ -16,6 +16,7 @@ const vi = {
       never: 'Chưa học lần nào',
       kept_one: '{{count}} điều đã nhớ',
       kept_other: '{{count}} điều đã nhớ',
+      keptNoneYet: 'Chưa có điều nào đủ điều kiện để ghi nhớ.',
       noGit: 'Kho ghi chú chưa là kho git nên Eve chưa ghi được gì.',
     },
     l2: {
@@ -345,6 +346,7 @@ const en: typeof vi = {
       never: 'Never learned yet',
       kept_one: '{{count}} thing remembered',
       kept_other: '{{count}} things remembered',
+      keptNoneYet: 'Nothing has met the bar to be remembered yet.',
       noGit: 'The notes vault is not a git repository, so Eve writes nothing yet.',
     },
     l2: {

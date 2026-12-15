@@ -18,7 +18,7 @@
 .tm-count { min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: var(--brand-ink); font-size: 0.72rem; line-height: 18px; text-align: center; }
 .tm-count.warn { background: var(--warn); color: var(--ink); }
 .tm-pad { padding: 12px; }
-.tm-help { margin-top: auto; }
+.tm-help { display: none; margin-top: auto; }
 
 .tm-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tm-team { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -87,6 +87,7 @@
 .tm-notice { margin-right: auto; }
 
 @media (max-width: 760px) {
+  .tm-help { display: block; }
   .tm-page { grid-template-columns: minmax(0, 1fr); }
   .tm-list { border-right: 0; }
   .tm-page.tm-has-team .tm-list { display: none; }
@@ -174,3 +175,46 @@
 .tm-share-text { margin: 4px 0 0; padding: 8px; max-height: 140px; overflow: auto; white-space: pre-wrap; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font: inherit; font-size: 0.8125rem; }
 .tm-share-pins { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .tm-share-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* v0.1.10 (phase 3): Đang dùng / Đã lưu trữ as one segmented switch, Tạo team and Nhập team side by
+   side at the standard 36 px, the empty right side as an empty state that carries the help text. */
+.tm-list { padding: 12px; }
+.tm-list-head { gap: 10px; }
+.tm-list-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tm-list-btns > button, .tm-list-btns > label { width: 100%; min-height: var(--ctl-md); justify-content: center; white-space: nowrap; }
+.tm-main > .empty-state { margin: auto; max-width: 440px; }
+/* Same frame as Trò chuyện and Cộng sự: fills the screen under the title, no page scroll. */
+.content:has(> .tm-page) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
+.content:has(> .tm-page) > .page-head { margin-bottom: 10px; }
+.tm-page { flex: 1; height: auto; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }
+.tm-scope > button { min-width: 0; }
+@media (max-width: 760px) {
+  .tm-page { grid-template-columns: minmax(0, 1fr); border-radius: var(--r-lg); }
+}
+/* "Xuất team" is a download link: drawn as the same 36 px outlined button as "Cài đặt Team". */
+.tm-head > a.sk-btn, .tm-head > button.sk-btn { min-height: var(--ctl-md); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.tm-head > a.sk-btn:hover { background: var(--surface-2); }
+.tm-head > a.sk-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+.tm-composer textarea { border-color: var(--line-strong); border-radius: var(--r-md); }
+.tm-route { flex: 1; min-width: 0; font-size: var(--fs-xs); }
+@media (max-width: 760px) {
+  /* Phone: name and members on their own rows, the two buttons as icons; the hint under the bar. */
+  .tm-head { flex-wrap: wrap; padding: 8px 10px; gap: 6px 8px; }
+  .tm-head-text { flex: 1 1 0; }
+  .tm-head p { gap: 2px 8px; font-size: var(--fs-xs); }
+  .tm-head > a.sk-btn, .tm-head > button.sk-btn { width: var(--ctl-md); padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .tm-head > a.sk-btn svg, .tm-head > button.sk-btn svg { width: 18px; height: 18px; }
+  .tm-tabs { padding: 4px 8px 0; }
+  .tm-composer { padding: 8px 10px 10px; }
+  .tm-route { order: 9; flex-basis: 100%; }
+}
+.main:has(.tm-page) { height: calc(100dvh - var(--bottom-bar, 0px)); }
+@media (max-width: 1199px) {
+  /* Tablet: the list or one team at a time, as on a phone, so the team gets the full width. */
+  .tm-page { grid-template-columns: minmax(0, 1fr); }
+  .tm-list { border-right: 0; }
+  .tm-page.tm-has-team .tm-list { display: none; }
+  .tm-page:not(.tm-has-team) .tm-main { display: none; }
+  .tm-back { display: inline-flex; }
+  .tm-help { display: block; }
+}

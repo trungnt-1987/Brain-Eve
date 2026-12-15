@@ -493,7 +493,14 @@ describe('ModelsPage', () => {
     await user.click(tab);
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Địa chỉ Ollama')).toHaveAttribute('type', 'url');
-    expect(screen.getByRole('button', { name: 'Kiểm tra và lưu' })).toBeDisabled();
+    // UI-048: the button stays pressable; an empty or malformed address is named under the field.
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra và lưu' }));
+    expect(screen.getByLabelText('Địa chỉ Ollama')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Chưa nhập Địa chỉ Ollama.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Địa chỉ Ollama'), 'may-chu-ollama');
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra và lưu' }));
+    expect(screen.getByText(/Đường dẫn chưa đúng dạng/)).toBeInTheDocument();
+    expect(calls('PUT /api/models/ollama/endpoint')).toHaveLength(0);
   });
 
   it('fills in the Ollama address it found, so the owner only presses the button', async () => {

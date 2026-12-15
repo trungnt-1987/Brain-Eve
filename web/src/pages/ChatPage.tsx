@@ -202,7 +202,8 @@ function savedScope(): ChatScope {
   }
 }
 
-const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
+// v0.1.10: tablets too (≤ 1199 px, doc 06 breakpoints): three columns left the chat about 120 px wide at 1024 px.
+const narrow = () => window.matchMedia?.('(max-width: 1199px)').matches ?? false;
 
 const PASTE_TYPES: Record<string, string> = {
   'image/png': 'png',

@@ -1490,7 +1490,7 @@ button.danger {
 /* Three zones in the middle column, told apart by their background like the Zalo app: the title
    band (white), the conversation (grey, bubbles on it) and the typing band (white). */
 .ib-chat {
-  --ib-chat-bg: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  --ib-chat-bg: var(--surface-2);
   padding: 0;
 }
 .ib-chat.ib-with-info {
@@ -1832,11 +1832,11 @@ button.ib-pinned-more:hover {
 /* Light theme: the conversation list (the left menu) is grey like the Zalo app and like the chat
    beside it; the rows stay white cards on it. The dark theme keeps its own background (v0.1.6). */
 :root[data-theme="light"] .ib-list {
-  background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  background: var(--surface-2);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) .ib-list {
-    background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+    background: var(--surface-2);
   }
 }
 
@@ -1882,4 +1882,61 @@ button.ib-pinned-more:hover {
   .ib-whorow .ib-who button { flex: none; }
   .ib-filters input { flex: 1 1 100%; min-width: 0; }
   .ib-filters select { flex: 1 1 0; min-width: 0; field-sizing: fixed; }
+}
+
+/* ------------------------------------------------ UI/UX phase 3 (v0.1.10): UI-020, UI-035, tables
+   UI-020: the list and the conversation use the shared --surface-2 grey (above) instead of a
+   darker grey of their own; the rows and bubbles stay white cards on it. The inbox sits in the
+   same frame as Trò chuyện, Cộng sự and Team. */
+.ib-page {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  overflow: hidden;
+  gap: 0;
+}
+.ib-list { padding: 8px; }
+/* The drag bar between list and chat stays (it sets the list width); drawn as the 1 px divider. */
+.ib-resize { border-radius: 0; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.ib-resize:hover, .ib-resize:focus-visible, .ib-resize:active { background: linear-gradient(var(--brand), var(--brand)) center / 2px 100% no-repeat; }
+.ib-who button { min-height: 28px; border-radius: var(--r-full); font-size: var(--fs-xs); }
+.ib-list select, .ib-list input:not([type='checkbox']) { font-size: var(--fs-sm); border-radius: var(--r-md); }
+.ib-chat.ib-empty { display: grid; place-items: center; align-content: center; }
+
+/* Thống kê: cards and panels as in 07 (radius lg, 16 px inside, no shadow); the two tables are the
+   shared DataTable (sorting, density); a skeleton while the numbers load (UI-035). */
+.st-seg { border-radius: var(--r-md); background: var(--surface-2); padding: 3px; }
+.st-seg button { border: 1px solid transparent; border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.st-seg button.on { background: var(--surface); border-color: var(--line); color: var(--brand-strong); }
+.st-cards { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.st-card { padding: 14px 16px; border-radius: var(--r-lg); }
+.st-tables { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 4px; }
+.st-panel { padding: 16px; border-radius: var(--r-lg); }
+.st-panel h3 { margin: 0; font-size: var(--fs-md); }
+.st-panel .dt-wrap, .st-panel .dt { margin: 0; }
+.st-ch { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.st-ch .st-logo { margin: 0; }
+.st-num { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.st-num .st-dot { margin: 0; }
+.st-skel { min-height: 74px; align-content: center; }
+.st-skel span { display: block; height: 12px; width: 60%; border-radius: var(--r-sm); background: var(--surface-3); }
+.st-skel span + span { height: 22px; width: 35%; }
+@media (prefers-reduced-motion: no-preference) {
+  .st-skel span { animation: dt-pulse 1.2s ease-in-out infinite; }
+}
+.st-panel .dt th { white-space: normal; line-height: 1.25; }
+
+/* Bot and channel cards (07 section 10): radius lg, 16/20 px inside, no shadow; states as badges. */
+.cb-card { padding: 16px 20px; border-radius: var(--r-lg); box-shadow: none; gap: 8px; }
+.cb-head { align-items: center; gap: 8px; }
+.cb-head h2 { margin-right: 4px; }
+.cb-accts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 12px; }
+.cb-acct { padding: 14px 16px; border-radius: var(--r-lg); box-shadow: none; }
+.cb-add { padding: 16px 20px; border-radius: var(--r-lg); box-shadow: none; }
+/* Touch screens: the "…" of each row is always there and 44 px to tap, so the row keeps room for
+   it on the right (the unread count and time no longer hide under it) and it is drawn light. */
+@media (hover: none) {
+  .ib-rowwrap .ib-row { padding-right: 48px; }
+  .ib-row-more { top: 4px; right: 2px; }
+  .ib-row-more .ib-morebtn { border: 0; background: transparent; color: var(--muted); }
 }

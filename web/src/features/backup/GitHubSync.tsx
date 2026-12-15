@@ -21,6 +21,10 @@ import {
   SYNC_INTERVALS,
   testGitHubSync,
 } from './api';
+import { FieldError, invalidProps } from '../../ui/FieldError';
+
+/** Same rule as the server (github_sync.repo_url): https://github.com/<account>/<repo>, nothing else. */
+const GITHUB_REPO = /^https:\/\/github\.com\/[^/\s?#@:]+\/[^\s?#]+$/;
 
 function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -73,13 +77,23 @@ export function GitHubSync() {
     }
   }
 
-  const save = (extra: GitHubSyncInput = {}) =>
-    act('save', async () => {
+  // UI-048: a malformed address is named under its field before anything is sent (the server
+  // refuses it too, with the same rule).
+  const [urlError, setUrlError] = useState('');
+  const save = (extra: GitHubSyncInput = {}) => {
+    const bad = url.trim() !== '' && !GITHUB_REPO.test(url.trim());
+    setUrlError(bad ? t('ghsync.urlBad') : '');
+    if (bad) {
+      document.getElementById('gh-url')?.focus();
+      return Promise.resolve();
+    }
+    return act('save', async () => {
       const input: GitHubSyncInput = { repo_url: url, branch, interval_hours: interval, ...extra };
       if (token.trim()) input.token = token.trim();
       take(await saveGitHubSync(input));
       setMessage({ ok: true, text: t('ghsync.saved') });
     });
+  };
 
   const flip = (key: 'enabled' | 'sync_images', value: boolean) =>
     act(key, async () => {
@@ -141,18 +155,26 @@ export function GitHubSync() {
       </details>
 
       <div className="gh-form">
-        <label>
-          <span>{t('ghsync.url')}</span>
-          <input
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="https://github.com/ten-tai-khoan/eve-brain-backup"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-        </label>
+        <div className="gh-cell">
+          <label>
+            <span>{t('ghsync.url')}</span>
+            <input
+              id="gh-url"
+              type="url"
+              {...invalidProps('gh-url-error', urlError)}
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://github.com/ten-tai-khoan/eve-brain-backup"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                if (urlError) setUrlError('');
+              }}
+            />
+          </label>
+          <FieldError id="gh-url-error" text={urlError} />
+        </div>
         <label>
           <span>{t('ghsync.token')}</span>
           <input

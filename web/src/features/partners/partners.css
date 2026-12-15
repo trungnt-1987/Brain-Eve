@@ -195,3 +195,15 @@ a.pt-job:hover { border-color: var(--brand); }
 .pt-docs-list li { padding: 4px 0; }
 .pt-doc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-docs-note { font-size: 0.8rem; }
+
+/* v0.1.10 (phase 3): the search box at the standard 36 px with the input border of the design,
+   the role tags as small badges (07 section 8). */
+.pt-search { padding: 0 10px; border-color: var(--line-strong); border-radius: var(--r-md); }
+/* The field keeps the global 36 px height; -1 px above and below lets the box border sit on it. */
+.pt-search input { margin-block: -1px; padding-inline: 0; }
+.pt-filter select { min-height: var(--ctl-md); padding-inline: 10px; border-color: var(--line-strong); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.pt-tag { height: 20px; padding: 0 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; }
+/* Only the rows scroll: the tabs, search and filter stay on top and "Tạo trợ lý" / "Nhập" stay at
+   the bottom, also when the list opens over the chat on a tablet. */
+.pt-list { overflow: hidden; }
+.pt-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }

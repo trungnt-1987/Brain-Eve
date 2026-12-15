@@ -169,16 +169,26 @@ export function GitHubCard() {
 
   return (
     <section className="conn-github" aria-label={t('github.title')}>
-      <h2>
-        <GitBranch aria-hidden="true" /> {t('github.title')}
-      </h2>
+      {/* v0.1.10: the state is a badge on the title row (doc 07 section 8). */}
+      <div className="conn-github-head">
+        <h2>
+          <GitBranch aria-hidden="true" /> {t('github.title')}
+        </h2>
+        <span
+          role="status"
+          className={`sbadge ${!status.connected ? '' : status.state === 'ok' ? 'ok' : status.state === 'rejected' ? 'danger' : 'warn'}`}
+        >
+          {t(`github.badge.${status.connected ? status.state : 'none'}`)}
+        </span>
+      </div>
       <p className="muted">{t('github.help')}</p>
-      <p role="status">
-        {!status.connected && t('github.state.none')}
-        {status.connected && status.state === 'ok' && t('github.state.ok', { login: status.login })}
-        {status.connected && status.state === 'rejected' && t('github.state.rejected')}
-        {status.connected && status.state === 'unknown' && t('github.state.unknown')}
-      </p>
+      {status.connected && (
+        <p>
+          {status.state === 'ok' && t('github.state.ok', { login: status.login })}
+          {status.state === 'rejected' && t('github.state.rejected')}
+          {status.state === 'unknown' && t('github.state.unknown')}
+        </p>
+      )}
       {status.connected && status.backup_uses_it && <p className="muted">{t('github.backupUses')}</p>}
 
       {signin && (
@@ -212,12 +222,12 @@ export function GitHubCard() {
       )}
 
       {mode === null && !signin && (
-        <p>
+        <p className="conn-github-actions">
           {status.signin?.enabled && (
             <>
               <button
                 type="button"
-                className={status.connected ? 'btn-soft' : 'btn-primary'}
+                className={status.connected ? 'secondary' : 'btn-primary'}
                 onClick={() => {
                   setSigninReason(null);
                   setMode('signin');
@@ -228,11 +238,11 @@ export function GitHubCard() {
               </button>{' '}
             </>
           )}
-          <button type="button" className="btn-soft" onClick={() => setMode('connect')}>
+          <button type="button" className="secondary" onClick={() => setMode('connect')}>
             {status.connected ? t('github.replace') : t('github.connect')}
           </button>{' '}
           {status.connected && (
-            <button type="button" className="btn-soft" onClick={() => { setMode('disconnect'); setAsking(true); }}>
+            <button type="button" className="secondary" onClick={() => { setMode('disconnect'); setAsking(true); }}>
               {t('github.disconnect')}
             </button>
           )}

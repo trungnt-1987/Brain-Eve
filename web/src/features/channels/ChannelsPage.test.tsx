@@ -163,7 +163,7 @@ describe('ChannelsPage', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByRole('heading', { name: 'Telegram' })).toBeInTheDocument();
-    expect(within(panel).getByText('đang tắt')).toBeInTheDocument();
+    expect(within(panel).getByText('Đang tắt')).toBeInTheDocument();
     expect(within(panel).getByText(/Gạt công tắc để bật/)).toBeInTheDocument();
     const token = within(panel).getByLabelText('Mã bot (token)');
     expect(token).toHaveAttribute('type', 'password');
@@ -180,7 +180,7 @@ describe('ChannelsPage', () => {
     expect(screen.getByRole('tab', { name: 'Messenger' })).toHaveAttribute('aria-selected', 'true');
     expect(window.localStorage.getItem('eve.channelTab')).toBe('messenger');
     const messenger = screen.getByRole('tabpanel');
-    expect(within(messenger).getByText('chưa cấu hình')).toBeInTheDocument();
+    expect(within(messenger).getByText('Chưa cấu hình')).toBeInTheDocument();
     expect(within(messenger).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');

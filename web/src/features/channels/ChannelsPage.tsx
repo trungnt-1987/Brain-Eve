@@ -52,6 +52,7 @@ import "./channels.css";
 import "./i18n";
 import { formatDateTime } from "../../ui/datetime";
 import { PageIntro } from "../../ui/PageIntro";
+import { keepSelectedTabInView } from "../../ui/tabs";
 
 /** Keys the owner chooses (not copied from the platform), so Eve can offer a random one. */
 const GENERATED = new Set(["verify_token"]);
@@ -97,6 +98,9 @@ function statusOf(ch: ChannelInfo): string {
   if (!ch.owner_bound) return "pair";
   return "ok";
 }
+
+// Badge colour per status class (doc 07 section 8, v0.1.10).
+const BADGE_TONE: Record<string, string> = { ok: "ok", signin: "warn", idle: "", off: "" };
 
 const STATUS_CLASS: Record<string, string> = {
   unavailable: "off",
@@ -216,6 +220,7 @@ export function ChannelsPage() {
           className="tabs ch-tabs"
           role="tablist"
           aria-label={t("channels.title")}
+          ref={(bar) => keepSelectedTabInView(bar)}
         >
           {(channels ?? []).map((ch, index) => {
             const on = ch.id === current;
@@ -446,7 +451,7 @@ function ChannelPanel({
             <span className="muted">{t("channels.notPairedYet")}</span>
             <button
               type="button"
-              className="btn-soft ch-small"
+              className="secondary btn-sm"
               disabled={busy || !ch.enabled}
               title={ch.enabled ? undefined : t("channels.pairOff")}
               onClick={() =>
@@ -460,7 +465,15 @@ function ChannelPanel({
           </>
         )}
       </div>
-      <small className="ch-hint">{t("channels.whoHelp")}</small>
+      {/* UI-042/UI-049 (v0.1.10): say why the account is not paired yet and why the button
+          may be off, in the line under the field instead of only on hover. */}
+      <small className="ch-hint">
+        {!ch.enabled && !ch.owner_bound
+          ? t("channels.pairOff")
+          : !ch.owner_bound
+            ? t("channels.notPairedHelp")
+            : t("channels.whoHelp")}
+      </small>
     </div>
   );
   const where = ch.webhook_url;
@@ -554,7 +567,7 @@ function ChannelPanel({
         <div className="ch-name">
           <ChannelLogo id={ch.id} className="conn-icon" />
           <h2>{ch.label}</h2>
-          <span className={`conn-status conn-${STATUS_CLASS[status]}`}>
+          <span className={`sbadge ${BADGE_TONE[STATUS_CLASS[status] ?? ""] ?? ""}`}>
             {t(`channels.status.${status}`)}
           </span>
         </div>
@@ -880,7 +893,7 @@ function ChannelPanel({
             {ch.can_check && botToken?.set && (
               <button
                 type="button"
-                className="btn-soft"
+                className="secondary"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -894,7 +907,7 @@ function ChannelPanel({
             )}
             <button
               type="button"
-              className="btn-soft"
+              className="secondary"
               disabled={busy || status !== "ok"}
               title={status === "ok" ? undefined : t("channels.testNeedRun")}
               onClick={() =>
