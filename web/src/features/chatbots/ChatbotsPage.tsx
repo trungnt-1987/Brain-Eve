@@ -49,6 +49,7 @@ import {
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
+import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
 
@@ -739,13 +740,13 @@ function BotsTab({
                 type="button"
                 className="secondary danger"
                 onClick={() => {
-                  if (
-                    !window.confirm(
-                      t("chatbots.deleteConfirm", { name: b.name }),
-                    )
-                  )
-                    return;
-                  void act(() => deleteBot(b.id));
+                  void confirm({
+                    body: t("chatbots.deleteConfirm", { name: b.name }),
+                    confirmLabel: t("chatbots.delete"),
+                    tone: "danger",
+                  }).then((ok) => {
+                    if (ok) void act(() => deleteBot(b.id));
+                  });
                 }}
               >
                 {t("chatbots.delete")}
@@ -941,13 +942,13 @@ function ChannelsTab({
                   className="secondary danger"
                   disabled={busy}
                   onClick={() => {
-                    if (
-                      !window.confirm(
-                        t("chatbots.channels.removeConfirm", { name: a.label }),
-                      )
-                    )
-                      return;
-                    void act(() => removeAccount(a.id));
+                    void confirm({
+                      body: t("chatbots.channels.removeConfirm", { name: a.label }),
+                      confirmLabel: t("chatbots.channels.remove"),
+                      tone: "danger",
+                    }).then((ok) => {
+                      if (ok) void act(() => removeAccount(a.id));
+                    });
                   }}
                 >
                   {t("chatbots.channels.remove")}

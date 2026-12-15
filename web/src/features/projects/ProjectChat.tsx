@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The middle of a project page: the project's chats, and one chat with sources under each
 // answer and "Eve đã ghi nhớ: …" with Undo when Eve saves a project memory (round 5, Y3).
+import { confirm } from '../../ui/confirm';
 import { ArrowLeft, FileText, FolderInput, LogOut, MessageSquarePlus, NotebookText, Undo2 } from 'lucide-react';
 import {
   type FormEvent,
@@ -299,7 +300,7 @@ export function ProjectChat({
 
   async function moveOut(conversation: Conversation) {
     const title = conversation.title || t('chat.untitled');
-    if (!window.confirm(t('projects.chat.confirmMoveOut', { title }))) return;
+    if (!(await confirm({ body: t('projects.chat.confirmMoveOut', { title }) }))) return;
     try {
       await moveChat(conversation.id, null);
       onOpen(null);

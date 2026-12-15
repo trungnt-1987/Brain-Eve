@@ -4,6 +4,7 @@
 // improvement panel): cases, experiments with at most 2 candidates, comparisons the owner
 // starts, approval of an exact change, applying to one assistant (optionally a canary), and a
 // routing description for the main chat.
+import { confirm } from '../../ui/confirm';
 import { BadgeCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -402,7 +403,11 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() => window.confirm(t('imp.exp.writeConfirm')) && void act(() => api.eveWrites(id), t('imp.done'))}
+                onClick={() =>
+                  void confirm({ body: t('imp.exp.writeConfirm'), confirmLabel: t('imp.exp.write') }).then((ok) => {
+                    if (ok) void act(() => api.eveWrites(id), t('imp.done'));
+                  })
+                }
               >
                 {t('imp.exp.write')}
               </button>

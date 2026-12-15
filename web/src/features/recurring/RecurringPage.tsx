@@ -4,6 +4,7 @@
 // loops of this Brain or of every Brain, 10 per page. A loop is saved OFF; "Toàn quyền" asks
 // once for the note as saved; "Chạy ngay" lifts an automatic pause; one round runs in the whole
 // server at a time, and "Dừng vòng đang chạy" stops it.
+import { confirm } from '../../ui/confirm';
 import { CirclePlay, CircleStop, FilePlus2, MoveRight, Pencil, Repeat, Search, Trash2, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -123,8 +124,8 @@ export function RecurringPage() {
     void act(row.slug, () => setLoopEnabled(row.brain, row.slug, on, row.content_hash));
   }
 
-  function remove(row: LoopRow) {
-    if (!window.confirm(t('recurring.confirmDelete', { name: row.name }))) return;
+  async function remove(row: LoopRow) {
+    if (!(await confirm({ body: t('recurring.confirmDelete', { name: row.name }), tone: 'danger' }))) return;
     void act(row.slug, () => deleteLoop(row.brain, row.slug));
   }
 
@@ -212,7 +213,7 @@ export function RecurringPage() {
                 onToggle={(on) => toggle(row, on)}
                 onRun={() => void act(row.slug, () => runLoop(row.brain, row.slug))}
                 onEdit={() => setEditing(row)}
-                onDelete={() => remove(row)}
+                onDelete={() => void remove(row)}
                 onMove={() => setMoving(row)}
               />
             ))}

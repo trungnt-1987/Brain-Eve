@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { PartnersPage, sortRows } from './PartnersPage';
 
 const CORE = { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false };
@@ -183,14 +183,15 @@ describe('PartnersPage', () => {
   });
 
   it('asks before deleting an assistant, as in the sample', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = answerConfirm(false);
     page();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Thao tác với Người viết' }));
     await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Xoá trợ lý "Người viết"?'));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.stringContaining('Xoá trợ lý "Người viết"?') }),
+    );
     expect(calls('DELETE', '/api/agents/viet-bai')).toHaveLength(0);
-    confirm.mockRestore();
   });
 
   it('shows a workflow run step by step', async () => {

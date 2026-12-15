@@ -9,7 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
-import { BRAIN, jsonResponse, routedFetch } from '../test-utils';
+import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import { loadDisplay, resetDisplay } from '../ui/display';
 import { BrainPage } from './BrainPage';
 
@@ -375,13 +375,12 @@ describe('BrainPage', () => {
     renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const confirm = answerConfirm(false, true);
     await user.click(screen.getByRole('button', { name: 'Xoá ghi chú' }));
     expect(calls('DELETE', '/api/brain/notes/')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Xoá ghi chú' }));
     expect(await screen.findByText(/Đã xoá ghi chú/)).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledTimes(2);
-    confirm.mockRestore();
   });
 
   it('closes and opens the note panel and remembers it', async () => {

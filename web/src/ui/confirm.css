@@ -1,0 +1,23 @@
+/* The confirm dialog (Cổng 3, v0.1.8). Cards are flat, the edge is the line, no halo. */
+.cf-scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: var(--scrim); }
+.cf-dialog {
+  display: grid; justify-items: start; gap: 8px; width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow: auto;
+  padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop);
+}
+.cf-dialog:focus { outline: none; }
+.cf-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); }
+.cf-icon svg { width: 20px; height: 20px; }
+.cf-icon-danger { background: color-mix(in srgb, var(--err) 14%, var(--surface)); color: var(--err); }
+.cf-title { margin: 4px 0 0; font-size: 1.125rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.cf-body { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.cf-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; margin-top: 12px; }
+.cf-actions button { min-height: 36px; }
+@media (pointer: coarse), (max-width: 820px) { .cf-actions button { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cf-scrim { animation: cf-fade 120ms ease-out; }
+  .cf-dialog { animation: cf-pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes cf-fade { from { opacity: 0; } }
+@keyframes cf-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+.cf-actions button.cf-danger { background: var(--err); color: var(--err-ink); }
+.cf-actions button.cf-danger:hover:not(:disabled) { filter: brightness(0.92); }

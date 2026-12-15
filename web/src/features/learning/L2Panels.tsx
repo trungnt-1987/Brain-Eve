@@ -3,6 +3,7 @@
 // Self-learning level 2 on the Hoạt động tab (v0.0.3 Đợt 5, 5G): the owner's advice on what to
 // learn (H9), the Curator (H13) and learning from mistakes (H8). The "Bài học" tab (K5) is at
 // the end of this file.
+import { confirm } from '../../ui/confirm';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -234,7 +235,7 @@ export function LessonsTab() {
   }, [where, t]);
 
   async function revoke(row: LessonRow) {
-    if (!window.confirm(t('learn.l2.lessonRevokeConfirm'))) return;
+    if (!(await confirm({ body: t('learn.l2.lessonRevokeConfirm'), tone: 'danger' }))) return;
     try {
       await revokeLesson(row.agent, row.id);
       setRows((all) => (all ?? []).filter((r) => r.id !== row.id));

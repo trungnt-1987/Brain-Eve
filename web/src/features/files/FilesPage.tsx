@@ -3,6 +3,7 @@
 // Tệp tin (v0.0.3 C6): every file of the open Brain, as ma_nguon-mau's file manager. Browse,
 // search by name or content, edit text files, see pictures and PDFs, upload, download, zip a
 // folder, rename and delete with Hoàn tác. The server keeps hidden folders and links out.
+import { confirm } from '../../ui/confirm';
 import {
   ArrowLeft,
   ArrowRight,
@@ -304,7 +305,7 @@ export function FilesPage() {
 
   async function remove(entry: FileEntry) {
     const ask = entry.kind === 'dir' ? 'files.confirmDeleteDir' : 'files.confirmDelete';
-    if (!window.confirm(t(ask, { name: entry.name }))) return;
+    if (!(await confirm({ body: t(ask, { name: entry.name }), confirmLabel: t('files.delete'), tone: 'danger' }))) return;
     await act(
       () => deleteEntry(entry.path),
       (c) => t(c.commit ? 'files.deleted' : 'files.deletedNoUndo', { name: entry.name }),
@@ -355,7 +356,10 @@ export function FilesPage() {
         setNotice({ text: t('files.zipTooLarge', { files: '20.000', size: '2 GB' }), error: true });
         return;
       }
-      if (size.ask_first && !window.confirm(t('files.zipAsk', { files: size.files, size: formatSize(size.bytes, i18n.language) })))
+      if (
+        size.ask_first &&
+        !(await confirm({ body: t('files.zipAsk', { files: size.files, size: formatSize(size.bytes, i18n.language) }) }))
+      )
         return;
       window.location.assign(zipUrl(path));
     } catch (err) {

@@ -52,6 +52,10 @@
     "loading": "Loading…",
     "language": "Language",
     "cancel": "Cancel",
+    "confirm": {
+      "title": "Confirm",
+      "ok": "Agree"
+    },
     "learnMore": "Learn more"
   },
   "chat": {

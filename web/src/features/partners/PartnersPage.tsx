@@ -6,6 +6,7 @@
 // chat screen limited to that Cộng sự. Right: its settings and chats, or a workflow's progress
 // and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
 // "/" menu or a notice opens it.
+import { confirm } from '../../ui/confirm';
 import { Bot, Download, EllipsisVertical, Pin, Plus, Search, Sparkles, Upload, Workflow as WorkflowIcon, BellOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -347,11 +348,13 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             className="pt-danger"
             onClick={() => {
               const ask = flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent';
-              if (!window.confirm(t(ask, { name: row.name }))) return;
-              void act(async () => {
-                await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
-                onToast(t('partners.deleted', { name: row.name }));
-                if (persona === row.key) onSelect('core');
+              void confirm({ body: t(ask, { name: row.name }), confirmLabel: t('partners.menu.delete'), tone: 'danger' }).then((ok) => {
+                if (!ok) return;
+                void act(async () => {
+                  await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
+                  onToast(t('partners.deleted', { name: row.name }));
+                  if (persona === row.key) onSelect('core');
+                });
               });
             }}
           >
@@ -478,10 +481,12 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
               type="button"
               className="cx-ghost pt-small"
               onClick={() => {
-                if (!window.confirm(t('partners.tags.confirmRemove', { tag: filter }))) return;
-                void act(async () => {
-                  await deleteTag(filter);
-                  setFilter('');
+                void confirm({ body: t('partners.tags.confirmRemove', { tag: filter }), confirmLabel: t('partners.tags.remove'), tone: 'danger' }).then((ok) => {
+                  if (!ok) return;
+                  void act(async () => {
+                    await deleteTag(filter);
+                    setFilter('');
+                  });
                 });
               }}
             >

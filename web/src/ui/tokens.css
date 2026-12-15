@@ -26,6 +26,7 @@
   --warn-soft: #fdf1dc;
   --err: #c2362c;
   --err-soft: #fbe7e5;
+  --err-ink: #ffffff;
   /* Unread count on the bell, orange as in ma_nguon-mau (M12 D2-35); white on it is over 4.5:1. */
   --notice: #c2410c;
   --notice-ink: #ffffff;
@@ -80,6 +81,7 @@
     --warn-soft: #3a2c12;
     --err: #ff8a7d;
     --err-soft: #3d1d1a;
+    --err-ink: #2a0a07;
     /* Dark ink on the bright orange: white would be 2.6:1 at 10 px. */
     --notice: #ff7a3c;
     --notice-ink: #1f0b00;
@@ -114,6 +116,7 @@
   --warn-soft: #3a2c12;
   --err: #ff8a7d;
   --err-soft: #3d1d1a;
+  --err-ink: #2a0a07;
   --notice: #ff7a3c;
   --notice-ink: #1f0b00;
   --notice-glow: rgb(255 122 60 / 55%);

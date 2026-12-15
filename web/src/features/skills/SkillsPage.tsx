@@ -7,6 +7,7 @@
 // "Tạo bằng lời" (ask Eve in the chat; the eve-builder skill writes it). Eve's own system skills are read-only: they can be switched off
 // for this Brain or copied to change. Deleting asks first, as in ma_nguon-mau (Trung, K3); it is
 // still one commit of the Brain, so the note history can bring it back.
+import { confirm } from '../../ui/confirm';
 import {
   Download,
   FilePlus2,
@@ -132,8 +133,8 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
     }
   }
 
-  function remove(skill: SkillSummary) {
-    if (!window.confirm(t('skills.confirmDelete', { name: skill.name }))) return;
+  async function remove(skill: SkillSummary) {
+    if (!(await confirm({ body: t('skills.confirmDelete', { name: skill.name }), tone: 'danger' }))) return;
     void run(skill.slug, async () => {
       await deleteSkill(skill.slug);
       undo.push({ text: t('skills.deleted', { name: skill.name }) });
@@ -366,7 +367,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                             disabled={busy === skill.slug}
                             title={t('skills.delete')}
                             aria-label={t('skills.deleteNamed', { name: skill.name })}
-                            onClick={() => remove(skill)}
+                            onClick={() => void remove(skill)}
                           >
                             <Trash2 aria-hidden="true" />
                           </button>

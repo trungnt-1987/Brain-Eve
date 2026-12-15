@@ -21,6 +21,7 @@ import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
+import { ConfirmHost } from '../ui/ConfirmDialog';
 import { NotificationsPage } from '../features/notify/NotificationsPage';
 import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
@@ -481,6 +482,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       </div>
       <BottomBar ref={moreRef} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       <NoticeToasts state={toasts} onOpen={openNotice} />
+      <ConfirmHost />
       <ShortcutsHotkey />
       <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />
     </div>
