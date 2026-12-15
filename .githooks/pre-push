@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Bật một lần: git config core.hooksPath .githooks
+exec bash "$(git rev-parse --show-toplevel)/scripts/kiem-tra-header.sh"
