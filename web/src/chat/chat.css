@@ -757,3 +757,9 @@
 }
 .cx-bubble .md > :first-child { margin-top: 0; }
 .cx-bubble .md > :last-child { margin-bottom: 0; }
+
+/* Touch: the composer box keeps a 44 px target on one line (the shorter hint of v0.1.9 no longer
+   wraps to two lines, which used to make it tall enough by chance). */
+@media (pointer: coarse) {
+  .cx-composer textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+}
