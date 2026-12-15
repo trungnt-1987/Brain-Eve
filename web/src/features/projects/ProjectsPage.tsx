@@ -93,7 +93,7 @@ export function ProjectsPage() {
           ))}
         </div>
         <span className="spacer" />
-        <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+        <button type="button" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           {t('projects.new')}
         </button>
@@ -111,7 +111,7 @@ export function ProjectsPage() {
           title={emptyText}
           action={
             view === 'active' ? (
-              <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+              <button type="button" onClick={() => setCreating(true)}>
                 <Plus aria-hidden="true" />
                 {t('projects.createFirst')}
               </button>
@@ -134,7 +134,7 @@ export function ProjectsPage() {
                   {p.purge_at && t('projects.purgeOn', { when: formatDay(p.purge_at) })}
                 </p>
                 <div>
-                  <button type="button" className="btn-soft" onClick={() => void restore(p)}>
+                  <button type="button" className="secondary" onClick={() => void restore(p)}>
                     <ArchiveRestore aria-hidden="true" />
                     {t('projects.restore')}
                   </button>
@@ -283,10 +283,10 @@ function CreateDialog({
           </p>
         )}
         <div className="proj-modal-actions">
-          <button type="button" className="btn-soft" onClick={onClose}>
+          <button type="button" className="secondary" onClick={onClose}>
             {t('projects.create.cancel')}
           </button>
-          <button type="submit" className="btn-primary" disabled={busy || !name.trim()}>
+          <button type="submit" disabled={busy || !name.trim()}>
             {t('projects.create.submit')}
           </button>
         </div>

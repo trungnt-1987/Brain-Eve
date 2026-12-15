@@ -276,10 +276,10 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
         </>
       )}
       <div className="md-form-actions">
-        <button type="button" className="btn-soft" onClick={onDone}>
+        <button type="button" className="secondary" onClick={onDone}>
           {t('models.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" disabled={busy}>
           {busy ? t('models.account.testing') : addressOnly ? t('models.ollama.check') : t('models.account.save')}
         </button>
       </div>

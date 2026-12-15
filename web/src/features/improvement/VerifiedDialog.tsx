@@ -95,7 +95,7 @@ export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: st
             <BadgeCheck aria-hidden="true" />
             {t('imp.title', { name })}
           </h2>
-          <button type="button" className="icon" ref={first} onClick={onClose} aria-label={t('imp.close')}>
+          <button type="button" className="ibtn" ref={first} onClick={onClose} aria-label={t('imp.close')}>
             <X aria-hidden="true" />
           </button>
         </div>

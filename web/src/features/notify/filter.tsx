@@ -216,7 +216,7 @@ export function FilterPanel({ compact = false }: { compact?: boolean }) {
               {c.undone ? (
                 <small className="nt-undone">{t('notify.filter.undone')}</small>
               ) : (
-                <button type="button" className="btn-soft nt-undo" onClick={() => void act(() => undoChange(c.id))}>
+                <button type="button" className="secondary nt-undo" onClick={() => void act(() => undoChange(c.id))}>
                   {t('notify.filter.undo')}
                 </button>
               )}

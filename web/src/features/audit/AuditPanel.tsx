@@ -173,7 +173,7 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
             <ShieldCheck aria-hidden="true" />
             {t('audit.title')}
           </h2>
-          <button type="button" className="icon" onClick={onClose} aria-label={t('audit.close')}>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('audit.close')}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -241,7 +241,7 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
                   </button>
                   <button
                     type="button"
-                    className="icon"
+                    className="ibtn"
                     disabled={busy === ws.id}
                     title={t('audit.delete')}
                     aria-label={t('audit.deleteNamed', { name: ws.name })}

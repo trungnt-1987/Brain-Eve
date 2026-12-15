@@ -161,10 +161,10 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
         <div className="conn-confirm gg-ready" role="status">
           <p>{t('google.ready', { email: signin.email })}</p>
           <div className="conn-actions">
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => void finish()}>
+            <button type="button" disabled={busy} onClick={() => void finish()}>
               <Check aria-hidden="true" /> {t('google.save')}
             </button>
-            <button type="button" className="btn-soft" disabled={busy} onClick={() => void dropSignin()}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void dropSignin()}>
               {t('totp.cancel')}
             </button>
           </div>
@@ -252,7 +252,7 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
         />
       ) : (
         <div className="conn-actions">
-          <button type="button" className={view === 'library' ? 'btn-primary' : 'btn-soft'} onClick={() => setForm('new')}>
+          <button type="button" className={view === 'library' ? undefined : 'secondary'} onClick={() => setForm('new')}>
             <Plus aria-hidden="true" /> {t(accounts.length > 0 ? 'google.addAccount' : 'google.connect')}
           </button>
           {view === 'library' && (
@@ -329,7 +329,7 @@ function GoogleForm({
       <div className="conn-form">
         <p className="conn-warn">{t('google.needPublic')}</p>
         <div className="conn-actions">
-          <button type="button" className="btn-soft" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel}>
             {t('totp.cancel')}
           </button>
         </div>
@@ -434,10 +434,10 @@ function GoogleForm({
         </p>
       )}
       <div className="conn-actions">
-        <button type="submit" className="btn-primary" disabled={!canStart}>
+        <button type="submit" disabled={!canStart}>
           <LogIn aria-hidden="true" /> {t('google.signIn')}
         </button>
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
       </div>

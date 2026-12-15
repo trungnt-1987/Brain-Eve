@@ -173,7 +173,7 @@ export function ClaudeSignIn({
       )}
       {!link ? (
         <div className="md-row-actions">
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>
+          <button type="button" disabled={busy} onClick={() => void start()}>
             <Plug aria-hidden="true" />
             {busy
               ? t('models.signin.starting')
@@ -188,7 +188,7 @@ export function ClaudeSignIn({
                   : t('models.claudeCode.connect')}
           </button>
           {onCancel && (
-            <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
+            <button type="button" className="secondary" disabled={busy} onClick={cancel}>
               {t('models.cancel')}
             </button>
           )}
@@ -198,7 +198,7 @@ export function ClaudeSignIn({
           <ol>
             <li>
               <div className="md-signin-step">
-                <a className="btn-soft" href={link} target="_blank" rel="noopener noreferrer">
+                <a className="secondary" href={link} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden="true" />
                   {t('models.signin.open')}
                 </a>
@@ -221,11 +221,11 @@ export function ClaudeSignIn({
             </li>
           </ol>
           <div className="md-row-actions">
-            <button type="submit" className="btn-primary" disabled={busy || !code.trim()}>
+            <button type="submit" disabled={busy || !code.trim()}>
               <KeyRound aria-hidden="true" />
               {busy ? t('models.signin.saving') : step === 'login' ? t('models.login.save') : t('models.signin.save')}
             </button>
-            <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
+            <button type="button" className="secondary" disabled={busy} onClick={cancel}>
               {t('models.cancel')}
             </button>
           </div>

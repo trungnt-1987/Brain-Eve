@@ -225,7 +225,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
                 {unread > 0 ? t('notify.bell.unreadCount', { count: unread }) : t('notify.bell.allRead')}
               </small>
             </span>
-            <button type="button" className="btn-soft nt-pop-btn" disabled={unread === 0} onClick={() => void markAll()}>
+            <button type="button" className="secondary nt-pop-btn" disabled={unread === 0} onClick={() => void markAll()}>
               <CheckCheck aria-hidden="true" />
               {t('notify.bell.readAll')}
             </button>
@@ -356,7 +356,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
             </div>
           )}
           <div className="nt-pop-foot">
-            <Link to="/notifications" className="btn-soft" onClick={() => close()}>
+            <Link to="/notifications" className="secondary" onClick={() => close()}>
               {t('notify.bell.openPage')}
             </Link>
           </div>

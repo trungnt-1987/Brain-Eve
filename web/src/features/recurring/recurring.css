@@ -5,17 +5,17 @@
 .rc-tabs { margin-bottom: var(--sp-3); }
 .rc-scope { display: inline-flex; align-items: center; gap: 6px; }
 .rc-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0; }
-.rc-warn { margin: 4px 0 0; color: var(--warn, #b45309); }
-.rc-modes { display: grid; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.rc-warn { margin: 4px 0 0; color: var(--warn); }
+.rc-modes { display: grid; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .rc-modes label { display: flex; align-items: flex-start; gap: 8px; }
 .rc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .rc-row label, .sk-form > label { display: grid; gap: 4px; }
-.rc-confirm { padding: 10px 12px; border: 1px solid var(--warn, #b45309); border-radius: var(--r); background: var(--warn-soft, #fef3c7); }
+.rc-confirm { padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); }
 .rc-confirm p { margin: 0 0 8px; }
 .rc-summary { margin: 4px 0 0; white-space: pre-wrap; max-height: 160px; overflow: auto; }
 .rc-recent { margin-top: 16px; }
 .rc-recent summary { cursor: pointer; }
-.rc-incidents h2 { margin: 12px 0 8px; font-size: 1rem; }
+.rc-incidents h2 { margin: 12px 0 8px; font-size: var(--fs-lg); }
 /* A rhythm error under its field must not stretch the other fields of the row (UI-046). */
 .rc-row { align-items: start; }
 .rc-row label { align-content: start; }

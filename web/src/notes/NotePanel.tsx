@@ -401,16 +401,16 @@ export function NotePanel(props: Props) {
       </p>
       {state === 'conflict' && (
         <div className="sb-conflict">
-          <button type="button" className="btn-soft" onClick={() => void resolveConflict(false)}>
+          <button type="button" className="secondary" onClick={() => void resolveConflict(false)}>
             {t('sb.save.takeTheirs')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => void resolveConflict(true)}>
+          <button type="button" className="secondary" onClick={() => void resolveConflict(true)}>
             {t('sb.save.keepMine')}
           </button>
         </div>
       )}
       {state === 'error' && (
-        <button type="button" className="btn-soft" onClick={() => void save()}>
+        <button type="button" className="secondary" onClick={() => void save()}>
           {t('sb.save.retry')}
         </button>
       )}
@@ -428,7 +428,7 @@ export function NotePanel(props: Props) {
                 <button type="button" onClick={() => void restore()}>
                   {t('sb.history.restore')}
                 </button>
-                <button type="button" className="btn-soft" onClick={() => setVersion(null)}>
+                <button type="button" className="secondary" onClick={() => setVersion(null)}>
                   {t('sb.history.back')}
                 </button>
               </div>

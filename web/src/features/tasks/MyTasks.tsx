@@ -3,6 +3,7 @@
 // "Của tôi" on the Nhiệm vụ page (round 10): filter chips with counts (B1), project and label
 // filters, Bảng / Danh sách / Lịch (B2, E5), the four columns Để sau, Cần làm, Đang làm, Xong
 // (C1) with drag and drop or Alt+arrow keys, the card drawer (C6) and "Hoàn tác" (K1).
+import '../projects/projects.css';
 import { CalendarDays, CircleCheck, Folder, Inbox, List, type LucideIcon, Plus, Sun, Clock, CalendarRange } from 'lucide-react';
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';

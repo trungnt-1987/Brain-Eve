@@ -340,7 +340,7 @@ function TeamPane({
   return (
     <div className="tm-team">
       <header className="tm-head">
-        <button type="button" className="icon tm-back" onClick={onBack} aria-label={t('teams.back')}>
+        <button type="button" className="ibtn tm-back" onClick={onBack} aria-label={t('teams.back')}>
           <ArrowLeft aria-hidden="true" />
         </button>
         <div className="tm-head-text">
@@ -693,7 +693,7 @@ function ChatPane({
                   <FileText aria-hidden="true" /> {f.name}
                   <button
                     type="button"
-                    className="icon"
+                    className="ibtn"
                     aria-label={t('teams.clip.remove', { name: f.name })}
                     onClick={() => setFiles((old) => old.filter((x) => x.path !== f.path))}
                   >
@@ -715,7 +715,7 @@ function ChatPane({
             />
             <button
               type="button"
-              className="icon"
+              className="ibtn"
               title={t('teams.clip.add')}
               aria-label={t('teams.clip.add')}
               disabled={files.length >= MAX_CLIP || uploading !== null}
@@ -775,22 +775,22 @@ function MessageRow({
     <li className={cls}>
       <div className="tm-msg-head">
         <strong>{who}</strong>
-        {msg.kind === 'result' ? <span className="sk-badge">{t('teams.result')}</span> : null}
-        {msg.kind === 'job' ? <span className="sk-badge">{t('teams.asJob')}</span> : null}
-        {msg.meta.asks_owner ? <span className="sk-badge warn">{t('teams.asksOwner')}</span> : null}
+        {msg.kind === 'result' ? <span className="sbadge brand plain">{t('teams.result')}</span> : null}
+        {msg.kind === 'job' ? <span className="sbadge brand plain">{t('teams.asJob')}</span> : null}
+        {msg.meta.asks_owner ? <span className="sbadge warn plain">{t('teams.asksOwner')}</span> : null}
         {msg.meta.volunteer ? (
-          <span className="sk-badge soft" title={t('teams.volunteerHint')}>
+          <span className="sbadge plain" title={t('teams.volunteerHint')}>
             <Megaphone aria-hidden="true" /> {t('teams.volunteer')}
           </span>
         ) : null}
-        {msg.meta.untrusted ? <span className="sk-badge soft">{t('teams.untrusted')}</span> : null}
+        {msg.meta.untrusted ? <span className="sbadge plain">{t('teams.untrusted')}</span> : null}
         <time className="muted" dateTime={msg.created_at}>
           {formatDateTime(msg.created_at)}
         </time>
         {!system && !archived ? (
           <button
             type="button"
-            className="icon tm-pin"
+            className="ibtn tm-pin"
             title={msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin')}
             aria-label={t('teams.pin')}
             disabled={Boolean(msg.meta.pinnedHere)}
@@ -1103,15 +1103,15 @@ function JobRow({
     <li className={`sk-item tm-job st-${job.status}`}>
       <div className="sk-main">
         <div className="sk-title">
-          <button type="button" className="icon" onClick={onToggle} aria-expanded={open} aria-label={job.title}>
+          <button type="button" className="ibtn" onClick={onToggle} aria-expanded={open} aria-label={job.title}>
             {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
           </button>
           <strong>
             #{job.id} {job.title}
           </strong>
-          <span className={`sk-badge tm-st-${job.status}`}>{t(`teams.job.status.${job.status}`)}</span>
+          <span className={`sbadge brand plain tm-st-${job.status}`}>{t(`teams.job.status.${job.status}`)}</span>
           {job.status === 'blocked' && job.blocked ? (
-            <span className="sk-badge warn">{t(`teams.job.blocked.${job.blocked}`, { defaultValue: job.blocked })}</span>
+            <span className="sbadge warn plain">{t(`teams.job.blocked.${job.blocked}`, { defaultValue: job.blocked })}</span>
           ) : null}
         </div>
         <p className="muted sk-meta">
@@ -1314,7 +1314,7 @@ function CriteriaFields({ form, onChange }: { form: CriterionDraft[]; onChange: 
                 ) : null}
                 <button
                   type="button"
-                  className="icon"
+                  className="ibtn"
                   aria-label={t('teams.accept.remove')}
                   title={t('teams.accept.remove')}
                   onClick={() => onChange(form.filter((_, j) => j !== i))}
@@ -1386,7 +1386,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
     <section className="tm-accept" aria-label={t('teams.accept.title')}>
       <h4>
         {t('teams.accept.title')}
-        {data ? <span className={`sk-badge tm-acc-${data.status}`}>{t(`teams.accept.status.${data.status}`)}</span> : null}
+        {data ? <span className={`sbadge brand plain tm-acc-${data.status}`}>{t(`teams.accept.status.${data.status}`)}</span> : null}
       </h4>
       {!data && !form ? <p className="muted">{t('teams.accept.none')}</p> : null}
       {data && data.origin !== 'owner' ? (
@@ -1406,7 +1406,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
                   <div>
                     <strong>{c.label || t(`teams.accept.kind.${c.kind}`)}</strong>{' '}
                     <span className="muted">{c.path || c.command || ''}</span>
-                    {check ? <span className={`sk-badge tm-v-${check.verdict}`}>{t(`teams.accept.verdict.${check.verdict}`)}</span> : null}
+                    {check ? <span className={`sbadge brand plain tm-v-${check.verdict}`}>{t(`teams.accept.verdict.${check.verdict}`)}</span> : null}
                   </div>
                   {check?.evidence.detail ? <div className="muted">{check.evidence.detail}</div> : null}
                   {check && typeof check.evidence.exit === 'number' ? (
@@ -1428,7 +1428,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
                   <div>
                     <strong>{t(`teams.accept.kind.${c.kind}`)}</strong>{' '}
                     <span className="muted">{c.evidence.path ?? ''}</span>
-                    <span className={`sk-badge tm-v-${c.verdict}`}>{t(`teams.accept.verdict.${c.verdict}`)}</span>
+                    <span className={`sbadge brand plain tm-v-${c.verdict}`}>{t(`teams.accept.verdict.${c.verdict}`)}</span>
                   </div>
                   {c.evidence.detail ? <div className="muted">{c.evidence.detail}</div> : null}
                 </li>
@@ -2098,9 +2098,9 @@ function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; 
         <div className="sk-title">
           <Icon aria-hidden="true" className="tm-doc-icon" />
           <strong>{doc.name}</strong>
-          <span className="sk-badge">{t(`teams.docs.kind.${doc.kind}`)}</span>
-          {doc.untrusted ? <span className="sk-badge warn">{t('teams.docs.outside')}</span> : null}
-          {doc.truncated ? <span className="sk-badge">{t('teams.docs.truncated')}</span> : null}
+          <span className="sbadge brand plain">{t(`teams.docs.kind.${doc.kind}`)}</span>
+          {doc.untrusted ? <span className="sbadge warn plain">{t('teams.docs.outside')}</span> : null}
+          {doc.truncated ? <span className="sbadge brand plain">{t('teams.docs.truncated')}</span> : null}
         </div>
         <p className="muted sk-meta">
           <span className="tm-doc-path">{doc.kind === 'link' ? doc.url : doc.path}</span>
@@ -2117,7 +2117,7 @@ function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; 
         ) : null}
         <button
           type="button"
-          className="icon tm-danger"
+          className="ibtn tm-danger"
           disabled={disabled}
           aria-label={t('teams.docs.remove')}
           title={`${t('teams.docs.remove')}. ${t('teams.docs.removeHint')}`}
@@ -2200,7 +2200,7 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
       <ShieldCheck aria-hidden="true" className="tm-approval-icon" />
       <div className="sk-main">
         <div className="sk-title">
-          <span className="sk-badge">{t(`teams.approval.kind.${row.kind}`)}</span>
+          <span className="sbadge brand plain">{t(`teams.approval.kind.${row.kind}`)}</span>
           <strong>{row.title}</strong>
         </div>
         <p className="muted sk-meta">
@@ -2344,7 +2344,7 @@ function JudgePane({ team }: { team: Team }) {
           <li key={row.id} className={`tm-decision verdict-${row.verdict}`}>
             <div className="tm-msg-head">
               <strong>{row.name}</strong>
-              <span className={`sk-badge${row.verdict === 'speak' ? '' : ' soft'}`}>
+              <span className={`sbadge plain${row.verdict === 'speak' ? ' brand' : ''}`}>
                 {t(`teams.judge.verdict.${row.verdict}`)}
               </span>
               <span className="muted">{t(`teams.judge.kind.${row.kind}`, { defaultValue: row.kind })}</span>
@@ -2505,7 +2505,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
       <p className="muted">{t('teams.goal.help')}</p>
       {m ? (
         <div className="tm-goal-state">
-          <span className={`sk-badge${m.status === 'active' ? '' : ' soft'}`}>{t(`teams.goal.status.${m.status}`)}</span>
+          <span className={`sbadge plain${m.status === 'active' ? ' brand' : ''}`}>{t(`teams.goal.status.${m.status}`)}</span>
           <span className="muted">{t('teams.goal.version', { version: m.version })}</span>
           <span className="muted">
             {m.observed_at ? t('teams.goal.observedAt', { at: formatDateTime(m.observed_at) }) : t('teams.goal.neverObserved')}
@@ -2664,7 +2664,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
           <li key={opp.id} className="tm-decision">
             <div className="tm-msg-head">
               <strong>{t(`teams.goal.kind.${opp.kind}`, { defaultValue: opp.kind })}</strong>
-              <span className="sk-badge soft">{t(`teams.opportunity.status.${opp.status}`, { defaultValue: opp.status })}</span>
+              <span className="sbadge plain">{t(`teams.opportunity.status.${opp.status}`, { defaultValue: opp.status })}</span>
               <time className="muted" dateTime={opp.created_at}>
                 {formatDateTime(opp.created_at)}
               </time>
@@ -2683,7 +2683,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
       <ul className="sk-list">
         {page.observations.map((o) => (
           <li key={o.id} className="tm-observation">
-            <span className={`sk-badge${o.ok ? ' soft' : ' warn'}`}>{o.ok ? t('teams.goal.ok') : t('teams.goal.notOk')}</span>{' '}
+            <span className={`sbadge plain${o.ok ? '' : ' warn'}`}>{o.ok ? t('teams.goal.ok') : t('teams.goal.notOk')}</span>{' '}
             <span>{o.source === o.ref ? o.source : `${o.source}:${o.ref}`}</span>{' '}
             <time className="muted" dateTime={o.observed_at}>
               {formatDateTime(o.observed_at)}
@@ -2719,7 +2719,7 @@ function Dialog({
       <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
         <div className="key-dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label={t('teams.form.close')}>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('teams.form.close')}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -3064,7 +3064,7 @@ function SettingsDialog({
               {archived || team.members.length <= 1 ? null : (
                 <button
                   type="button"
-                  className="icon"
+                  className="ibtn"
                   aria-label={t('teams.set.removeMember')}
                   title={t('teams.set.removeMember')}
                   onClick={() => {
@@ -3114,7 +3114,7 @@ function SettingsDialog({
               {archived ? null : (
                 <button
                   type="button"
-                  className="icon"
+                  className="ibtn"
                   aria-label={t('teams.set.unpin')}
                   title={t('teams.set.unpin')}
                   onClick={() => void run(async () => {

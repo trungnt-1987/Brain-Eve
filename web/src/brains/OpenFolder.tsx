@@ -143,7 +143,7 @@ export function OpenFolder({ full, maxBrains, onCreated }: OpenFolderProps) {
         </p>
       )}
       <div className="brains-box-actions">
-        <button type="submit" className="btn-primary" disabled={busy || full || path === '' || label.trim() === ''}>
+        <button type="submit" disabled={busy || full || path === '' || label.trim() === ''}>
           <FolderOpen aria-hidden="true" />
           {t('brains.fold.open')}
         </button>

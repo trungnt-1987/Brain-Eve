@@ -202,7 +202,7 @@ export function GitHubCard() {
           <p>{t('github.signin.step2')}</p>
           <DeviceCode code={signin.userCode} />
           <p className="muted">{t('github.signin.waiting')}</p>
-          <button type="button" className="btn-soft" onClick={stopSignin}>
+          <button type="button" className="secondary" onClick={stopSignin}>
             {t('github.cancel')}
           </button>
         </div>
@@ -227,7 +227,7 @@ export function GitHubCard() {
             <>
               <button
                 type="button"
-                className={status.connected ? 'secondary' : 'btn-primary'}
+                className={status.connected ? 'secondary' : undefined}
                 onClick={() => {
                   setSigninReason(null);
                   setMode('signin');
@@ -263,10 +263,10 @@ export function GitHubCard() {
             />
           </label>
           <p className="muted">{t('github.tokenHelp')}</p>
-          <button type="submit" className="btn-primary" disabled={!token.trim()}>
+          <button type="submit" disabled={!token.trim()}>
             {t('github.next')}
           </button>{' '}
-          <button type="button" className="btn-soft" onClick={reset}>
+          <button type="button" className="secondary" onClick={reset}>
             {t('github.cancel')}
           </button>
         </form>

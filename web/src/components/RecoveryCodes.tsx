@@ -40,7 +40,7 @@ export function RecoveryCodes({ codes, onDone }: Props) {
         ))}
       </ol>
       <div className="acct-actions">
-        <button type="button" className="btn-soft" onClick={() => void copy()}>
+        <button type="button" className="secondary" onClick={() => void copy()}>
           {copied ? t('recovery.copied') : t('recovery.copy')}
         </button>
         <button type="button" onClick={onDone}>

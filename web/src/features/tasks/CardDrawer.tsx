@@ -4,6 +4,7 @@
 // full screen on a phone: title, column, priority, project, due date and "remind me", labels,
 // a Markdown description with the note toolbar, the checklist, links, and Eve working on it.
 // Text saves itself 2 seconds after the last key; every other field saves at once.
+import '../../notes/notes.css';
 import { ArrowDown, ArrowUp, Bot, Eye, Pencil, Trash2, X } from 'lucide-react';
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';

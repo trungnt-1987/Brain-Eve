@@ -18,26 +18,26 @@
   margin: 0 auto;
 }
 .auth-brand { display: grid; justify-items: center; gap: 10px; text-align: center; }
-.auth-hello { margin: 0; font-size: 1.35rem; font-weight: 600; color: var(--ink); }
+.auth-hello { margin: 0; font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); }
 .auth-card {
   width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-xl);
   box-shadow: var(--shadow);
   padding: 24px;
   display: grid;
   gap: 14px;
 }
-.auth-card h1 { margin: 0; font-size: 1.25rem; }
-.auth-lead { margin: -6px 0 0; color: var(--muted); font-size: 0.92rem; }
+.auth-card h1 { margin: 0; font-size: var(--fs-2xl); }
+.auth-lead { margin: -6px 0 0; color: var(--muted); font-size: var(--fs-md); }
 .auth-notice {
   margin: 0;
   padding: 10px 12px;
-  border-radius: var(--r);
+  border-radius: var(--r-md);
   background: var(--warn-soft);
   color: var(--ink);
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
 }
 .auth-card form button[type='submit'] { width: 100%; }
 .auth-foot {
@@ -46,28 +46,17 @@
   align-items: center;
   gap: 12px;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
 }
 .auth-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 
-.btn-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 4px;
-  background: none;
-  color: var(--brand);
-  font-size: 0.9rem;
-}
-.btn-link:hover { text-decoration: underline; }
-.btn-link svg { width: 16px; height: 16px; }
 
 .pin-form { gap: 14px; justify-items: center; }
 .pin-label { width: 100%; justify-items: center; text-align: center; }
 .pin-input {
   width: 12ch;
   text-align: center;
-  font-size: 1.4rem;
+  font-size: var(--fs-3xl);
   letter-spacing: 0.4em;
   padding: 8px 0 8px 0.4em;
   background: var(--surface-2);
@@ -92,7 +81,7 @@
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--ink);
-  font-size: 1.25rem;
+  font-size: var(--fs-2xl);
   font-weight: 500;
   width: 52px;
   justify-self: center;
@@ -105,9 +94,9 @@
 .auth-command {
   margin: 4px 0 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.06);
-  font-size: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+  font-size: var(--fs-xs);
   white-space: pre-wrap;
   word-break: break-all;
   user-select: all;

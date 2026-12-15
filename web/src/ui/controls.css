@@ -33,7 +33,14 @@
    line. One rule here replaces the per-screen ones; a screen that needs another size says so with
    a more specific rule (".x svg"). */
 button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
-button > svg, a.btn-sm > svg, a.btn-lg > svg { width: 16px; height: 16px; flex: none; }
+button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { width: 16px; height: 16px; flex: none; }
+/* The outlined button on a link or a label (a button is styled in styles.css). */
+:is(a, label).secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--btn-pad); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: transparent; color: var(--ink); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+:is(a, label).secondary:hover { background: var(--surface-2); }
 
 /* Icon button (07 section 2): no tile, 32 px (44 px touch area on touch screens), grey icon that
    darkens on hover. Always carries aria-label and title. */
@@ -127,3 +134,20 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg { width: 16px; height: 16px; flex: 
 /* A line of state inside a card (note-ok, note-warn): used by the backup and connection screens. */
 .note-ok { color: var(--ok); }
 .note-warn { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--warn); background: var(--warn-soft); font-size: var(--fs-md); color: var(--ink); }
+
+/* A link that looks like the primary button (the only place the old "btn-primary" class is left),
+   and the plain text button used for small "go back" or "copy" actions. */
+a.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--btn-pad); border: 1px solid transparent; border-radius: var(--r-md);
+  background: var(--btn); color: var(--btn-ink); text-decoration: none; white-space: nowrap;
+}
+a.btn-primary > svg { width: 16px; height: 16px; flex: none; }
+button.btn-link {
+  display: inline-flex; align-items: center; gap: var(--sp-2); padding: 6px 4px;
+  background: none; border-color: transparent; color: var(--brand); font-size: var(--fs-md);
+}
+button.btn-link:hover:not(:disabled) { text-decoration: underline; }
+
+/* Small helper text. */
+.small { font-size: var(--fs-sm); }

@@ -43,7 +43,7 @@ export function PasswordForm({ username }: { username: string }) {
     <>
       <button
         type="button"
-        className="btn-soft"
+        className="secondary"
         onClick={() => {
           setDone(null);
           setOpen(true);
@@ -214,7 +214,7 @@ function PasswordDialog({
             <button type="submit" disabled={busy || !ready}>
               {busy ? t('settings.password.saving') : t('settings.password.save')}
             </button>
-            <button type="button" className="btn-soft" onClick={onClose} disabled={busy}>
+            <button type="button" className="secondary" onClick={onClose} disabled={busy}>
               {t('settings.password.cancel')}
             </button>
           </div>

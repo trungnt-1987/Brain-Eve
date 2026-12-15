@@ -27,7 +27,7 @@ export function DeviceCode({ code }: { code: string }) {
       <code className="device-code-text" aria-label={t('deviceCode.label')}>
         {code}
       </code>
-      <button type="button" className="btn-soft device-code-copy" onClick={() => void copy()}>
+      <button type="button" className="secondary device-code-copy" onClick={() => void copy()}>
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
         {copied ? t('deviceCode.copied') : t('deviceCode.copy')}
       </button>

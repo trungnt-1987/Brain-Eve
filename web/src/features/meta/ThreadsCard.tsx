@@ -142,7 +142,6 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
           <div className="conn-actions">
             <button
               type="button"
-              className="btn-primary"
               disabled={busy}
               onClick={() => void finish()}
             >
@@ -150,7 +149,7 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
             </button>
             <button
               type="button"
-              className="btn-soft"
+              className="secondary"
               disabled={busy}
               onClick={() => void dropSignin()}
             >
@@ -184,7 +183,7 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
         <div className="conn-actions">
           <button
             type="button"
-            className={view === 'library' ? 'btn-primary' : 'btn-soft'}
+            className={view === 'library' ? undefined : 'secondary'}
             onClick={() => setForm(true)}
           >
             <Plus aria-hidden="true" />{' '}
@@ -368,7 +367,7 @@ function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: ()
       <div className="conn-form">
         <p className="conn-warn">{t('meta.needPublic')}</p>
         <div className="conn-actions">
-          <button type="button" className="btn-soft" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel}>
             {t('totp.cancel')}
           </button>
         </div>
@@ -446,10 +445,10 @@ function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: ()
         </p>
       )}
       <div className="conn-actions">
-        <button type="submit" className="btn-primary" disabled={!canStart}>
+        <button type="submit" disabled={!canStart}>
           <LogIn aria-hidden="true" /> {t('threads.signIn')}
         </button>
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
       </div>

@@ -3,6 +3,7 @@
 // Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp (v0.0.3 Đợt 5, 5B): optional, turned on
 // with the password, a QR code and one code; off with the password and a current or recovery
 // code; recovery codes renewed with the password (as ma_nguon-mau /auth/2fa/*).
+import '../../components/recovery.css';
 import { ShieldCheck, ShieldOff } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -105,7 +106,7 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
   }
 
   const cancel = (
-    <button type="button" className="btn-soft" disabled={busy} onClick={() => go({ kind: 'idle' })}>
+    <button type="button" className="secondary" disabled={busy} onClick={() => go({ kind: 'idle' })}>
       {t('settings.twoFactor.cancel')}
     </button>
   );
@@ -129,11 +130,11 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
 
       {step.kind === 'idle' && (
         <div className="acct-actions">
-          <button type="button" className="btn-soft" onClick={() => go({ kind: 'password', then: 'renew' })}>
+          <button type="button" className="secondary" onClick={() => go({ kind: 'password', then: 'renew' })}>
             {t('settings.twoFactor.renew')}
           </button>
           {on ? (
-            <button type="button" className="btn-soft" onClick={() => go({ kind: 'off' })}>
+            <button type="button" className="secondary" onClick={() => go({ kind: 'off' })}>
               {t('settings.twoFactor.turnOff')}
             </button>
           ) : (

@@ -92,7 +92,7 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
           </>
         )}
         <div className="brains-box-actions">
-          <button type="button" className="btn-soft" onClick={onClose}>
+          <button type="button" className="secondary" onClick={onClose}>
             {t('brains.close')}
           </button>
         </div>
@@ -133,10 +133,10 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
               {error}
             </p>
           )}
-          <button type="button" className="btn-soft" onClick={onClose}>
+          <button type="button" className="secondary" onClick={onClose}>
             {t('brains.cancel')}
           </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
+          <button type="submit" disabled={busy}>
             {t('brains.exp.make')}
           </button>
         </form>

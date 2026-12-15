@@ -51,7 +51,7 @@ export function BrainDelete({ brain, maxBrains, onDone, onCancel }: BrainDeleteP
       <div className="brains-box" role="note">
         <p>{t('brains.del.isDefault', { name: brain.label })}</p>
         <div className="brains-box-actions">
-          <button type="button" className="btn-soft" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel}>
             {t('brains.close')}
           </button>
         </div>

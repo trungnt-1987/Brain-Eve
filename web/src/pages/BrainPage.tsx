@@ -688,7 +688,7 @@ export function BrainPage() {
         {loadError && (
           <p className="sb-problem sb-float" role="alert">
             {t('sb.error.load')}{' '}
-            <button type="button" className="btn-soft" onClick={() => void reload()}>
+            <button type="button" className="secondary" onClick={() => void reload()}>
               {t('sb.error.retry')}
             </button>
           </p>
@@ -835,7 +835,7 @@ export function BrainPage() {
       {panelOpen && (
         <div className="sb-side">
           {narrow && note && (
-            <button type="button" className="btn-soft sb-back" onClick={() => togglePanel(false)}>
+            <button type="button" className="secondary sb-back" onClick={() => togglePanel(false)}>
               <ArrowLeft aria-hidden="true" />
               {view === 'list' ? t('sb.panel.backList') : t('sb.panel.backGraph')}
             </button>

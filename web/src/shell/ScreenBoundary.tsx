@@ -21,7 +21,7 @@ function ScreenError() {
   return (
     <div className="screen-error" role="alert">
       <p>{t('common.screenError.body')}</p>
-      <button type="button" className="btn-soft" onClick={() => window.location.reload()}>
+      <button type="button" className="secondary" onClick={() => window.location.reload()}>
         {t('common.screenError.reload')}
       </button>
     </div>

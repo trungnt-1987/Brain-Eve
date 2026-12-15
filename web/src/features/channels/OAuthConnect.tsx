@@ -171,7 +171,7 @@ export function OAuthConnect({
       {ready && zalo && (
         <div className="ch-pair" role="status">
           <p>{t('channels.oauth.zaloReady', { name: status?.name || 'OA' })}</p>
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void finish()}>
+          <button type="button" disabled={busy} onClick={() => void finish()}>
             {t('channels.oauth.save')}
           </button>
         </div>
@@ -185,7 +185,7 @@ export function OAuthConnect({
               <span>{p.name || p.id}</span>
             </label>
           ))}
-          <button type="button" className="btn-primary" disabled={busy || !page} onClick={() => void finish()}>
+          <button type="button" disabled={busy || !page} onClick={() => void finish()}>
             {t('channels.oauth.connectPage')}
           </button>
         </fieldset>
@@ -271,7 +271,7 @@ export function OAuthConnect({
         {(ready || status?.status === 'waiting' || failed) && (
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={busy}
             onClick={() => void cancelOAuth(ch.id).then(load)}
           >
@@ -281,7 +281,6 @@ export function OAuthConnect({
         {!ready && (
           <button
             type="button"
-            className="btn-primary"
             disabled={busy || asking || !canStart}
             onClick={() => {
               setError(null);

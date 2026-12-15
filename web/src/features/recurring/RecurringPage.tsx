@@ -520,7 +520,7 @@ function Dialog({
       <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
         <div className="key-dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label={t('recurring.close')}>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('recurring.close')}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -836,7 +836,7 @@ function IncidentsTab() {
         <p className="sk-meta">
           {t('recurring.last24')}{' '}
           {data.by_cause.map((c) => (
-            <span key={c.cause} className="sk-badge soft">
+            <span key={c.cause} className="sbadge plain">
               {t(`recurring.cause.${c.cause}`, { defaultValue: c.cause })}: {c.count}
             </span>
           ))}
@@ -850,8 +850,8 @@ function IncidentsTab() {
             <div className="sk-main">
               <div className="sk-title">
                 <b>{i.title}</b>
-                <span className="sk-badge soft">{t(`recurring.source.${i.source}`, { defaultValue: i.source })}</span>
-                <span className="sk-badge">{t(`recurring.decision.${i.decision}`)}</span>
+                <span className="sbadge plain">{t(`recurring.source.${i.source}`, { defaultValue: i.source })}</span>
+                <span className="sbadge brand plain">{t(`recurring.decision.${i.decision}`)}</span>
               </div>
               <p className="sk-desc">{i.note || i.error}</p>
               <p className="muted sk-meta">
@@ -877,7 +877,7 @@ function IncidentsTab() {
                 <div className="sk-main">
                   <div className="sk-title">
                     <b>{i.title}</b>
-                    <span className="sk-badge soft">{t(`recurring.decision.${i.decision}`)}</span>
+                    <span className="sbadge plain">{t(`recurring.decision.${i.decision}`)}</span>
                   </div>
                   <p className="muted sk-meta">
                     <span>{formatDateTime(new Date(i.created_at))}</span>
@@ -918,9 +918,9 @@ function LogTab() {
             <div className="sk-main">
               <div className="sk-title">
                 <b>{r.name}</b>
-                <span className={`sk-badge rc-run-${r.status}`}>{t(`recurring.run.${r.status}`, { defaultValue: r.status })}</span>
+                <span className={`sbadge brand plain rc-run-${r.status}`}>{t(`recurring.run.${r.status}`, { defaultValue: r.status })}</span>
                 {r.verify && (
-                  <span className="sk-badge soft">
+                  <span className="sbadge plain">
                     {r.verify === 'pass' ? t('recurring.verifyPass') : t('recurring.verifyFail')}
                   </span>
                 )}

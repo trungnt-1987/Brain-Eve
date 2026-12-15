@@ -320,7 +320,7 @@ function ServerCard({
       >
         <p>{del ? t('connections.deleteAsk', { name: server.name }) : t('connections.disconnectAsk', { name: server.name })}</p>
         <div className="conn-actions">
-          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+          <button type="button" className="secondary" onClick={() => setMode(null)}>
             {t('totp.cancel')}
           </button>
           <button
@@ -591,10 +591,10 @@ function RekeyForm({
         </p>
       )}
       <div className="conn-actions">
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || !config}>
+        <button type="submit" disabled={busy || !config}>
           {t('connections.save')}
         </button>
       </div>
@@ -666,7 +666,7 @@ function CatalogCard({
       </p>
       {!open ? (
         <div className="conn-actions">
-          <button type="button" className="btn-primary" disabled={added} onClick={onOpen}>
+          <button type="button" disabled={added} onClick={onOpen}>
             <Plus aria-hidden="true" /> {t('connections.add')}
           </button>
           <a className="conn-link" href={entry.docs} target="_blank" rel="noopener noreferrer">
@@ -725,10 +725,10 @@ function CatalogCard({
             </p>
           )}
           <div className="conn-actions">
-            <button type="button" className="btn-soft" onClick={onClose}>
+            <button type="button" className="secondary" onClick={onClose}>
               {t('totp.cancel')}
             </button>
-            <button type="submit" className="btn-primary" disabled={busy || !ready}>
+            <button type="submit" disabled={busy || !ready}>
               {t('connections.add')}
             </button>
           </div>
@@ -975,10 +975,10 @@ function ServerForm({
         </p>
       )}
       <div className="conn-actions">
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" disabled={busy}>
           {t('connections.save')}
         </button>
       </div>

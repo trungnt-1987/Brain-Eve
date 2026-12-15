@@ -444,7 +444,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                           <Sparkles aria-hidden="true" />
                           <b>{skill.name}</b>
                           <code className="muted">{skill.slug}</code>
-                          {skill.readonly && <span className="sk-badge">{t('skills.system')}</span>}
+                          {skill.readonly && <span className="sbadge brand plain">{t('skills.system')}</span>}
                         </div>
                         <p className="sk-desc">{skill.description}</p>
                         <p className="muted sk-meta">{usage(skill)}</p>
@@ -526,7 +526,7 @@ function Dialog({
             <Sparkles aria-hidden="true" />
             {title}
           </h2>
-          <button type="button" className="icon" onClick={onClose} aria-label={t('skills.close')}>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('skills.close')}>
             <X aria-hidden="true" />
           </button>
         </div>

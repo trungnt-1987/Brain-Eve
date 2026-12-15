@@ -478,7 +478,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           <div className="ov-menu" ref={menuRef}>
             <button
               type="button"
-              className="btn-soft"
+              className="secondary"
               aria-expanded={menuOpen}
               aria-controls="ov-show-menu"
               onClick={() => setMenuOpen((o) => !o)}
@@ -534,7 +534,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
               <>
                 <button
                   type="button"
-                  className="btn-soft"
+                  className="secondary"
                   onClick={() => {
                     setParts({ ...DEFAULT_PARTS });
                     change(
@@ -552,7 +552,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                 </button>
               </>
             ) : (
-              <button type="button" className="btn-soft" onClick={() => setEditing(true)}>
+              <button type="button" className="secondary" onClick={() => setEditing(true)}>
                 <LayoutGrid aria-hidden="true" />
                 {t('overview.edit.start')}
               </button>
@@ -788,7 +788,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                         </small>
                       )}
                     </div>
-                    <Link className="btn-soft" to={item.to}>
+                    <Link className="secondary" to={item.to}>
                       {t('overview.open')}
                     </Link>
                   </li>

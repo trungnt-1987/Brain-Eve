@@ -64,7 +64,7 @@ export function ProfileEditor({
           <h2 id={titleId}>{t("chatbots.inbox.info.editTitle")}</h2>
           <button
             type="button"
-            className="icon"
+            className="ibtn"
             onClick={onClose}
             aria-label={t("chatbots.inbox.info.cancel")}
           >

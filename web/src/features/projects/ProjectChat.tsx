@@ -357,7 +357,7 @@ export function ProjectChat({
       <div className="proj-chat-head">
         {activeId ? (
           <>
-            <button type="button" className="btn-soft" onClick={() => onOpen(null)}>
+            <button type="button" className="secondary" onClick={() => onOpen(null)}>
               <ArrowLeft aria-hidden="true" />
               {t('projects.chat.allChats')}
             </button>
@@ -378,7 +378,7 @@ export function ProjectChat({
           <>
             <h2>{t('projects.chat.title')}</h2>
             <span className="spacer" />
-            <button type="button" className="btn-soft" onClick={() => void openPicker()}>
+            <button type="button" className="secondary" onClick={() => void openPicker()}>
               <FolderInput aria-hidden="true" />
               {t('projects.chat.addExisting')}
             </button>
@@ -398,7 +398,7 @@ export function ProjectChat({
               <li key={c.id}>
                 <span>{c.title || t('chat.untitled')}</span>
                 <span className="muted">{formatWhen(c.updated_at)}</span>
-                <button type="button" className="btn-soft" onClick={() => void moveIn(c)}>
+                <button type="button" className="secondary" onClick={() => void moveIn(c)}>
                   {t('projects.chat.move')}
                 </button>
               </li>

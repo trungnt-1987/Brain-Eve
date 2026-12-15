@@ -5,14 +5,14 @@
 .dv-block ul { margin: 0; padding-left: 4px; list-style: none; }
 .dv-block pre { margin: 0; white-space: pre-wrap; }
 .dv-error { border-color: var(--warn); background: var(--warn-soft); }
-.dv-group h5 { margin: 4px 0; font-size: 0.9rem; }
+.dv-group h5 { margin: 4px 0; font-size: var(--fs-md); }
 .dv-task { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0; }
 .dv-task label { display: inline-flex; gap: 6px; align-items: baseline; cursor: pointer; }
 .dv-done span { color: var(--muted); text-decoration: line-through; }
-.dv-badge { padding: 0 6px; border-radius: 999px; background: var(--brand-soft); font-size: 0.8rem; }
+.dv-badge { padding: 0 6px; border-radius: var(--r-full); background: var(--brand-soft); font-size: var(--fs-sm); }
 .dv-late { background: var(--warn-soft); color: var(--warn); }
 .dv-addform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .dv-addform input:not([type]) { flex: 1 1 200px; }
-.dv-small { padding: 3px 10px; font-size: 0.85rem; }
+.dv-small { padding: 3px 10px; font-size: var(--fs-md); }
 .dv-add { justify-self: start; }
 .dv-add svg { width: 14px; height: 14px; vertical-align: -2px; }

@@ -21,13 +21,13 @@
 .ov-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .ov-hello { min-width: 0; }
 .ov-hello h2 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.3; }
-.ov-hello p { margin: 0; font-size: 0.85rem; }
+.ov-hello p { margin: 0; font-size: var(--fs-md); }
 .ov-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
-.ov-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 0.9rem; }
+.ov-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: var(--fs-md); }
 .ov-primary svg { width: 16px; height: 16px; flex: none; }
 .ov-linkbtn { padding: 0; background: none; color: var(--brand); text-decoration: underline; font-size: inherit; }
-a.btn-soft { text-decoration: none; white-space: nowrap; }
+a.secondary { text-decoration: none; white-space: nowrap; }
 
 .panel.ov-ask { flex: 1 1 360px; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px; min-width: 0; border-radius: var(--r-xl); box-shadow: none; }
 .ov-ask-error { flex: 0 0 100%; margin: 0 4px 2px; color: var(--err); font-size: var(--fs-sm); }
@@ -41,7 +41,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   border-radius: var(--r-sm);
   background: var(--brand-soft);
   color: var(--ink);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   text-decoration: none;
   border: 1px solid transparent;
 }
@@ -50,7 +50,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-strip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ov-editbar { display: grid; gap: 8px; }
-.ov-editbar p { margin: 0; font-size: 0.85rem; }
+.ov-editbar p { margin: 0; font-size: var(--fs-md); }
 .ov-menu { position: relative; }
 .ov-chev { width: 14px !important; height: 14px !important; opacity: 0.7; }
 .ov-menu-panel {
@@ -61,12 +61,12 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   min-width: 240px;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: var(--shadow), 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow), var(--shadow-drop);
 }
 .ov-show { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; }
-.ov-show legend { padding: 2px 8px 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ov-show legend { padding: 2px 8px 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .ov-toggle {
   display: flex;
   align-items: center;
@@ -74,12 +74,12 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   min-height: 36px;
   padding: 0 8px;
   border-radius: var(--r-sm);
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 .ov-toggle:hover { background: var(--surface-2); }
 .ov-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
-.ov-save-error { margin: 0; color: var(--err); font-size: 0.88rem; }
+.ov-save-error { margin: 0; color: var(--err); font-size: var(--fs-md); }
 
 /* 24 columns. Once cards have their own heights (.cells), rows are square cells as tall as a
    column is wide, and each card spans its own number of cells: stretching one card leaves the
@@ -98,7 +98,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 }
 .ov-card-head > svg { width: 18px; height: 18px; color: var(--brand); flex: none; }
 .ov-card h3 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-.ov-more { margin-left: auto; font-size: 0.82rem; color: var(--brand); }
+.ov-more { margin-left: auto; font-size: var(--fs-sm); color: var(--brand); }
 .ov-card-tools { margin-left: auto; display: flex; gap: 2px; }
 .ov-card-tools .icon-btn { width: 30px; height: 30px; }
 .ov-card-tools .icon-btn:disabled { opacity: 0.35; }
@@ -126,10 +126,10 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   right: 0;
   top: -22px;
   padding: 1px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .ov-size {
@@ -137,11 +137,11 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   left: 10px;
   bottom: 8px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -157,7 +157,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--brand);
   cursor: nwse-resize;
@@ -175,10 +175,10 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -194,7 +194,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-row > svg.bad { color: var(--err); }
 .ov-row-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .ov-row-text b { font-weight: 500; }
-.ov-row-text small { color: var(--muted); font-size: 0.8rem; }
+.ov-row-text small { color: var(--muted); font-size: var(--fs-sm); }
 .ov-empty { display: flex; align-items: center; gap: 8px; color: var(--ok); }
 .ov-empty svg { width: 18px; height: 18px; }
 
@@ -209,7 +209,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-sum { margin: 0 0 16px; }
 .ov-list + .ov-off { margin-top: 10px; }
 .ov-off { display: grid; gap: 6px; }
-.ov-off-label { font-size: 0.8rem; color: var(--muted); }
+.ov-off-label { font-size: var(--fs-sm); color: var(--muted); }
 /* The switched-off channels sit in a grid of equal cells (3 columns where the card is wide enough,
    else 2), dot and name aligned to the left so the dots line up (owner 15/12). */
 .ov-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
@@ -226,16 +226,16 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
   overflow: hidden;
   text-overflow: ellipsis;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-2);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   color: var(--ink);
 }
 .ov-chip .ov-dot { width: 8px; height: 8px; }
 
 .ov-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .ov-timeline li { display: grid; grid-template-columns: 52px 14px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; }
-.ov-timeline time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.88rem; }
+.ov-timeline time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--fs-md); }
 .ov-timeline .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--brand); background: var(--surface); }
 .ov-timeline li.past { color: var(--muted); }
 .ov-timeline li.past .dot { background: var(--brand); border-color: var(--brand); opacity: 0.6; }
@@ -249,12 +249,12 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-sys dd { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .ov-sys > div:last-child dt,
 .ov-sys > div:last-child dd { border-bottom: 0; }
-.ov-sys dt { display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: var(--muted); }
+.ov-sys dt { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-sm); color: var(--muted); }
 .ov-sys dt::before { content: ''; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--ok); flex: none; }
 .ov-sys > div.warn dt::before { background: var(--warn); }
 .ov-sys > div.plain dt::before { background: var(--muted); }
-.ov-sys dd { margin: 0; font-weight: 500; display: grid; gap: 1px; overflow-wrap: anywhere; font-size: 0.9rem; }
-.ov-sys dd small { font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.ov-sys dd { margin: 0; font-weight: 500; display: grid; gap: 1px; overflow-wrap: anywhere; font-size: var(--fs-md); }
+.ov-sys dd small { font-weight: 400; color: var(--muted); font-size: var(--fs-sm); }
 .ov-sys > div.warn dd small { color: var(--warn); }
 
 .ov-notes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }

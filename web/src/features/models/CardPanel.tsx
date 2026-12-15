@@ -189,21 +189,21 @@ export function CardPanel({
 
       <div className="md-card-actions">
         {card.multi && !adding && (
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => setAdding(true)}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
             {plan ? t('models.account.addAccount') : t('models.account.addKey')}
           </button>
         )}
         <button
           type="button"
-          className="btn-soft"
+          className="secondary"
           disabled={busy}
           onClick={() => void run(() => testCard(card.id), (result) => t('models.retestOk', { count: result.models }))}
         >
           {t('models.retest')}
         </button>
         {card.kind === 'gateway' && onEditEndpoint && (
-          <button type="button" className="btn-soft" disabled={busy} onClick={onEditEndpoint}>
+          <button type="button" className="secondary" disabled={busy} onClick={onEditEndpoint}>
             {t('models.gateway.edit')}
           </button>
         )}
@@ -245,7 +245,7 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
       {open && (
         <div className="md-menu md-card-menu" role="group" aria-label={name}>
           {!main && (
-            <button type="button" className="btn-soft" title={t('models.card.makeMainHelp')} onClick={() => pick(onMakeMain)}>
+            <button type="button" className="secondary" title={t('models.card.makeMainHelp')} onClick={() => pick(onMakeMain)}>
               <Star aria-hidden="true" />
               {t('models.card.makeMain')}
             </button>
@@ -253,7 +253,7 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
           {until && (
             <button
               type="button"
-              className="btn-soft"
+              className="secondary"
               title={t('models.card.wakeHelp', { time: formatTime(until) })}
               onClick={() => pick(() => void run(async () => setPage(await wakeCard(card.id)), t('models.card.woke', { name: card.label })))}
             >
@@ -263,7 +263,7 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
           )}
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={onBackground}
             aria-pressed={onBackground}
             title={t('models.card.backgroundHelp')}
@@ -280,7 +280,7 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
             <Workflow aria-hidden="true" />
             {onBackground ? t('models.card.backgroundOn') : t('models.card.background')}
           </button>
-          <button type="button" className="btn-soft md-danger-text" onClick={() => pick(() => setAsking(true))}>
+          <button type="button" className="secondary md-danger-text" onClick={() => pick(() => setAsking(true))}>
             <LogOut aria-hidden="true" />
             {t('models.card.disconnect')}
           </button>
@@ -301,7 +301,7 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
           >
             {t('models.card.disconnect')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => setAsking(false)}>
+          <button type="button" className="secondary" onClick={() => setAsking(false)}>
             {t('models.cancel')}
           </button>
         </div>
@@ -388,7 +388,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
         <div className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             onClick={() => {
               setMenu(false);
               void run(() => patchAccount(card.id, account.id, { enabled: !account.enabled }), t('models.saved'));
@@ -396,25 +396,25 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           >
             {account.enabled ? t('models.account.disable') : t('models.account.enable')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => pickMode('rename')}>
+          <button type="button" className="secondary" onClick={() => pickMode('rename')}>
             {t('models.account.rename')}
           </button>
           {claude && (
-            <button type="button" className="btn-soft" onClick={() => pickMode('login')}>
+            <button type="button" className="secondary" onClick={() => pickMode('login')}>
               {account.session ? t('models.login.change') : t('models.login.start')}
             </button>
           )}
           {plan && (
-            <button type="button" className="btn-soft" onClick={() => pickMode('signin')}>
+            <button type="button" className="secondary" onClick={() => pickMode('signin')}>
               {card.oauth ? t('models.chatgpt.again') : account.has_key ? t('models.signin.renew') : t('models.login.getBackup')}
             </button>
           )}
           {!card.oauth && (
-            <button type="button" className="btn-soft" onClick={() => pickMode('key')}>
+            <button type="button" className="secondary" onClick={() => pickMode('key')}>
               {plan ? t('models.account.changeToken') : t('models.account.changeKey')}
             </button>
           )}
-          <button type="button" className="btn-soft" onClick={() => pickMode('remove')}>
+          <button type="button" className="secondary" onClick={() => pickMode('remove')}>
             {t('models.account.remove')}
           </button>
         </div>
@@ -422,10 +422,10 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
       {mode === 'rename' && (
         <form className="md-inline" onSubmit={(e) => void rename(e)}>
           <input aria-label={t('models.account.nameLabel')} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
-          <button type="submit" className="btn-primary" disabled={busy}>
+          <button type="submit" disabled={busy}>
             {t('models.account.rename_save')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+          <button type="button" className="secondary" onClick={() => setMode(null)}>
             {t('models.cancel')}
           </button>
         </form>
@@ -473,7 +473,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           <button type="button" className="btn-danger" disabled={busy} onClick={() => void run(() => removeAccount(card.id, account.id), t('models.saved'))}>
             {t('models.account.remove')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+          <button type="button" className="secondary" onClick={() => setMode(null)}>
             {t('models.cancel')}
           </button>
         </div>
@@ -579,11 +579,11 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
       <p className="muted small">{plan ? t('models.claudeCode.pasteHelp') : t('models.account.keyHelp')}</p>
       <div className="md-form-actions">
         {onCancel && (
-          <button type="button" className="btn-soft" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel}>
             {t('models.cancel')}
           </button>
         )}
-        <button type="submit" className="btn-primary" disabled={busy || (needsAck && !ack)}>
+        <button type="submit" disabled={busy || (needsAck && !ack)}>
           {busy ? t('models.account.testing') : t('models.account.save')}
         </button>
       </div>

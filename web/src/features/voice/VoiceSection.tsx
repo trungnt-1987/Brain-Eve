@@ -277,7 +277,7 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
       <div className="voice-test">
         <button
           type="button"
-          className="btn-soft"
+          className="secondary"
           onClick={() => {
             setStatus(null);
             speak('voice-test', t('voice.test.text')).catch((e: unknown) => setStatus({ ok: false, text: readError(e, t) }));
@@ -372,7 +372,7 @@ function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: 
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="submit" className="btn-soft" disabled={busy || !value.trim()}>
+        <button type="submit" className="secondary" disabled={busy || !value.trim()}>
           {t('voice.fptKey.save')}
         </button>
         {info.fpt_key && (

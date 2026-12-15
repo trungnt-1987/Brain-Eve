@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Công việc liên quan" under a note of the Second Brain (round 10, C4): the cards that link to
 // it, each opening on Nhiệm vụ.
+import '../../notes/notes.css';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';

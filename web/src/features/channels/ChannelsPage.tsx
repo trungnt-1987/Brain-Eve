@@ -540,7 +540,7 @@ function ChannelPanel({
       <div className="conn-actions">
         <button
           type="button"
-          className="btn-soft"
+          className="secondary"
           onClick={() => setMode(null)}
         >
           {t("channels.cancel")}
@@ -689,7 +689,7 @@ function ChannelPanel({
                         {GENERATED.has(key) && (
                           <button
                             type="button"
-                            className="btn-soft ch-small"
+                            className="secondary ch-small"
                             onClick={() => {
                               setValues((v) => ({
                                 ...v,
@@ -922,7 +922,6 @@ function ChannelPanel({
             {!internal && (
               <button
                 type="button"
-                className="btn-primary"
                 disabled={busy || mode === "save"}
                 onClick={save}
               >

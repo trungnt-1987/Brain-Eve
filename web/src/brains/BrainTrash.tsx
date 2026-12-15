@@ -89,7 +89,7 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
       {loadError ? (
         <p role="alert" className="error">
           {t('brains.trash.loadFailed', { error: loadError })}{' '}
-          <button type="button" className="btn-soft" onClick={load}>
+          <button type="button" className="secondary" onClick={load}>
             {t('overview.retry')}
           </button>
         </p>
@@ -113,7 +113,7 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
               <div className="brains-actions">
                 <button
                   type="button"
-                  className="btn-soft"
+                  className="secondary"
                   disabled={busy || full}
                   title={full ? t('brains.error.brain_limit', { max: maxBrains }) : undefined}
                   onClick={() => void restore(b.id, b.label)}
@@ -123,7 +123,7 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
                 </button>
                 <button
                   type="button"
-                  className="btn-soft brains-danger"
+                  className="secondary brains-danger"
                   disabled={busy}
                   onClick={() => {
                     setPurging(b.id);

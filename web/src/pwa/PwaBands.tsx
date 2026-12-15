@@ -132,10 +132,10 @@ export function IosInstallHint({ open, onClose }: { open: boolean; onClose: () =
         <p>{t('pwa.ios.steps')}</p>
         <p className="muted">{t('pwa.ios.why')}</p>
         <div className="pwa-ios-actions">
-          <button type="button" className="btn-soft" onClick={() => close(false)}>
+          <button type="button" className="secondary" onClick={() => close(false)}>
             {t('pwa.ios.later')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => close(true)}>
+          <button type="button" className="secondary" onClick={() => close(true)}>
             {t('pwa.ios.never')}
           </button>
         </div>

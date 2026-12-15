@@ -54,7 +54,7 @@ export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }:
         <ClaudeSignIn card={card} run={run} account={saved} autoStart onDone={onDone} onCancel={later} onFailed={() => setFailed(true)} />
         {failed && <p className="muted small">{t('models.login.step2Failed')}</p>}
         <div className="md-row-actions">
-          <button type="button" className="btn-soft" onClick={later}>
+          <button type="button" className="secondary" onClick={later}>
             {t('models.login.skip')}
           </button>
         </div>
@@ -83,7 +83,7 @@ export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }:
       {failed && (
         <div className="md-row-actions">
           <span className="muted small">{t('models.login.failedHelp')}</span>
-          <button type="button" className="btn-soft" onClick={() => setPhase('tokenOnly')}>
+          <button type="button" className="secondary" onClick={() => setPhase('tokenOnly')}>
             <KeyRound aria-hidden="true" />
             {t('models.login.useToken')}
           </button>

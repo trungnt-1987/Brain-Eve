@@ -131,7 +131,7 @@ export function BrainsPage() {
                   <button type="submit" disabled={busy || name.trim() === ''}>
                     {t('brains.save')}
                   </button>
-                  <button type="button" className="btn-soft" onClick={() => setEditing(null)}>
+                  <button type="button" className="secondary" onClick={() => setEditing(null)}>
                     {t('brains.cancel')}
                   </button>
                 </form>
@@ -171,7 +171,7 @@ export function BrainsPage() {
                 <div className="brains-actions">
                   <button
                     type="button"
-                    className="btn-soft"
+                    className="secondary"
                     disabled={busy}
                     onClick={() => {
                       setEditing(b.id);
@@ -184,7 +184,7 @@ export function BrainsPage() {
                   {!b.is_default && (
                     <button
                       type="button"
-                      className="btn-soft"
+                      className="secondary"
                       disabled={busy}
                       onClick={() => void run(() => makeDefault(b.id), t('brains.defaultDone', { name: b.label }))}
                     >
@@ -194,7 +194,7 @@ export function BrainsPage() {
                   )}
                   <button
                     type="button"
-                    className="btn-soft"
+                    className="secondary"
                     disabled={busy}
                     onClick={() =>
                       void run(
@@ -209,13 +209,13 @@ export function BrainsPage() {
                     {b.paused ? t('brains.resume') : t('brains.pause')}
                   </button>
                   {b.id !== current.id && (
-                    <button type="button" className="btn-soft" onClick={() => openBrain(b.id, HOME_PATH)}>
+                    <button type="button" className="secondary" onClick={() => openBrain(b.id, HOME_PATH)}>
                       {t('brains.open')}
                     </button>
                   )}
                   <button
                     type="button"
-                    className="btn-soft"
+                    className="secondary"
                     aria-expanded={box?.id === b.id && box.kind === 'export'}
                     onClick={() => toggleBox(b.id, 'export')}
                   >
@@ -224,7 +224,7 @@ export function BrainsPage() {
                   </button>
                   <button
                     type="button"
-                    className="btn-soft brains-danger"
+                    className="secondary brains-danger"
                     aria-expanded={box?.id === b.id && box.kind === 'delete'}
                     onClick={() => toggleBox(b.id, 'delete')}
                   >

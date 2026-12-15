@@ -115,7 +115,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
             <FlaskConical aria-hidden="true" />
             {t('skills.improve.title', { name })}
           </h2>
-          <button type="button" className="icon" ref={first} onClick={onClose} aria-label={t('skills.close')}>
+          <button type="button" className="ibtn" ref={first} onClick={onClose} aria-label={t('skills.close')}>
             <X aria-hidden="true" />
           </button>
         </div>

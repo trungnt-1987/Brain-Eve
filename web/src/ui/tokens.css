@@ -49,6 +49,14 @@
   --shadow: 0 1px 2px rgb(23 41 65 / 6%), 0 2px 8px rgb(23 41 65 / 5%);
   --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
   --scrim: rgb(2 8 23 / 45%);
+  --scrim-soft: rgb(2 8 23 / 35%);
+  --white: #ffffff;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow-drop: 0 8px 24px rgb(0 0 0 / 16%);
+  --hairline: rgb(0 0 0 / 12%);
+  --shadow-bar: 0 -2px 10px rgb(2 8 23 / 6%);
+  --shadow-hair: 0 1px 1px rgb(0 0 0 / 5%);
+  --wordmark: #0a93f0;
   --scroll: #b7c6da;
   /* Nine category hues (UI-010): folders of the Second Brain, project colours and chart series.
      Fixed in every palette so a colour keeps its meaning; each is 3:1 on the page, light and dark. */
@@ -61,7 +69,6 @@
   --cat-6: #be2f74;
   --cat-7: #6d4bc4;
   --cat-8: #52647b;
-  --r: 8px;
   --r-sm: 6px;
   /* Button height, one value for the whole interface (v0.1.5). Change --btn-h to make every
      standard button taller or shorter; --btn-px is the side padding. */
@@ -82,6 +89,7 @@
   --fs-xl: 1.125rem;
   --fs-2xl: 1.25rem;
   --fs-3xl: 1.5rem;
+  --fs-4xl: 2rem;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -109,13 +117,6 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   color-scheme: light;
 
-  /* Older names still used by feature styles; they follow the tokens above. */
-  --fg: var(--ink);
-  --card: var(--surface);
-  --border: var(--line);
-  --accent: var(--btn);
-  --accent-fg: var(--btn-ink);
-  --error: var(--err);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -141,7 +142,7 @@
     --warn: #e8a948;
     --warn-soft: #3a2c12;
     --err: #ff8a7d;
-    --err-soft: #3d1d1a;
+      --err-soft: #3d1d1a;
     --err-ink: #2a0a07;
     --info: #7db5ff;
     --info-soft: #14284a;
