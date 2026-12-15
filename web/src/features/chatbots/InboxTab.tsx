@@ -49,6 +49,7 @@ import {
 } from "./api";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
+import { shortPreview } from "./preview";
 import { ProfileEditor } from "./ProfileEditor";
 import {
   MoreMenu,
@@ -140,7 +141,7 @@ function ConversationRow({
               : c.last_direction === "out"
                 ? `${t("chatbots.inbox.bot")}: `
                 : ""}
-            {c.preview}
+            {shortPreview(c.preview)}
           </span>
           <span className="ib-meta">
             <span className="ib-meta-l">
