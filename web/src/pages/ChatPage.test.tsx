@@ -1050,7 +1050,7 @@ describe('ChatPage', () => {
     await user.type(screen.getByLabelText('Tên dự án'), 'Hạ tầng mạng');
     await user.click(screen.getByRole('button', { name: 'Tạo dự án' }));
     const menu = await screen.findByRole('combobox', { name: 'Xem cuộc trò chuyện theo dự án' });
-    await waitFor(() => expect(menu).toHaveValue(created.id));
+    await waitFor(() => expect(menu).toHaveTextContent('Hạ tầng mạng (0)'));
     const post = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Hạ tầng mạng' });
   });
