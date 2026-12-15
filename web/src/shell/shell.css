@@ -382,7 +382,6 @@
   border-color: var(--brand);
   background: var(--brand-soft);
   color: var(--brand-strong);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
 }
 .topbar .tool-btn:active { transform: scale(0.96); }
 /* Something waits (unread notices, items to approve): an orange edge, a warm tile, a soft halo,
@@ -398,7 +397,15 @@
 }
 .topbar .tool-btn.has-unread:hover svg,
 .topbar .tool-btn.has-pending:hover svg { color: inherit; }
-.topbar .tool-btn:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 2px; }
+/* Keyboard focus: the edge itself turns darker and thicker (global rule in styles.css); the lit
+   buttons keep their orange edge and thicken it. No ring around the button (owner 15/12). */
+.topbar .tool-btn.has-unread:focus-visible,
+.topbar .tool-btn.has-pending:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--notice),
+    0 0 0 3px color-mix(in srgb, var(--notice) 14%, transparent),
+    0 0 14px color-mix(in srgb, var(--notice) 22%, transparent);
+}
 .topbar .tool-btn.has-unread::before,
 .topbar .tool-btn.has-pending::before {
   content: '';

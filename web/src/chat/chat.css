@@ -528,7 +528,7 @@
 .cx-pick-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cx-pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font-size: 16px; }
 .cx-pick:hover .cx-pick-face { background: var(--surface-2); }
-.cx-pick:focus-within .cx-pick-face { outline: 2px solid var(--brand); outline-offset: 1px; }
+.cx-pick:focus-within .cx-pick-face { outline: 2px solid var(--brand-strong); outline-offset: -2px; }
 .cx-pick[data-disabled] .cx-pick-face { color: var(--muted); }
 .cx-pick[data-disabled] select { cursor: default; }
 .cx-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); }
