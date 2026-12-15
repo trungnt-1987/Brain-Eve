@@ -128,20 +128,23 @@ function ConversationRow({
               {c.pinned ? "📌 " : ""}
               {c.title}
             </strong>
-            {c.unread > 0 && <span className="ib-unread">{c.unread}</span>}
           </span>
-          <span className="ib-preview">
-            {c.tags.slice(0, 3).map((tag) => (
-              <span key={tag.id} className="ib-rowtag" title={tag.name}>
-                <TagIcon color={tag.color} size={14} />
-              </span>
-            ))}
-            {c.last_direction === "owner"
-              ? `${t("chatbots.inbox.you")}: `
-              : c.last_direction === "out"
-                ? `${t("chatbots.inbox.bot")}: `
-                : ""}
-            {shortPreview(c.preview)}
+          {/* The last message and, at the right of the same line, the unread count. */}
+          <span className="ib-preview-row">
+            <span className="ib-preview">
+              {c.tags.slice(0, 3).map((tag) => (
+                <span key={tag.id} className="ib-rowtag" title={tag.name}>
+                  <TagIcon color={tag.color} size={14} />
+                </span>
+              ))}
+              {c.last_direction === "owner"
+                ? `${t("chatbots.inbox.you")}: `
+                : c.last_direction === "out"
+                  ? `${t("chatbots.inbox.bot")}: `
+                  : ""}
+              {shortPreview(c.preview)}
+            </span>
+            {c.unread > 0 && <span className="ib-unread">{c.unread}</span>}
           </span>
           <span className="ib-meta">
             <span className="ib-meta-l">

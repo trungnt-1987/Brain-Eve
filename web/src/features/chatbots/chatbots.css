@@ -347,7 +347,15 @@ button.danger {
   line-height: 1;
   text-align: center;
 }
+.ib-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .ib-preview {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--muted);
   font-size: 13px;
@@ -1517,7 +1525,7 @@ button.ib-pinned-more:hover {
   font-size: 0.92rem;
 }
 
-/* The "⋯" of a conversation sits in the list, at the row's right, level with the preview line, and shows only while the
+/* The "⋯" of a conversation sits in the list, at the row's top right, and shows only while the
    pointer is over the row (or the keyboard is in it, or its menu is open), like the Zalo app.
    On a touch screen there is no hover, so it stays visible there. */
 .ib-rowwrap {
@@ -1529,8 +1537,7 @@ button.ib-pinned-more:hover {
 .ib-row-more {
   position: absolute;
   right: 8px;
-  top: calc(50% + 5px);
-  transform: translateY(-50%);
+  top: 6px;
   opacity: 0;
   pointer-events: none;
 }
@@ -1543,10 +1550,21 @@ button.ib-pinned-more:hover {
 .ib-row-more .ib-more {
   margin-left: 0;
 }
+/* A small square button with rounded corners, as in Zalo. */
 .ib-row-more .ib-morebtn {
-  padding: 1px 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: 1px solid var(--line);
+  border-radius: 6px;
   background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.ib-row-more .ib-morebtn svg {
+  width: 16px;
+  height: 16px;
 }
 .ib-row-more .ib-morebtn:hover,
 .ib-row-more .ib-morebtn[aria-expanded="true"] {
@@ -1556,5 +1574,9 @@ button.ib-pinned-more:hover {
   .ib-row-more {
     opacity: 1;
     pointer-events: auto;
+  }
+  /* always visible there: the name leaves it room */
+  .ib-rowwrap .ib-row-head {
+    padding-right: 32px;
   }
 }
