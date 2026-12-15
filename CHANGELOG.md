@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-15
+
+### Thay đổi giao diện (giai đoạn 3: trợ lý AI và kết nối)
+
+- **Webhook:** danh sách thành bảng dùng chung (sắp xếp, 3 mật độ); thao tác đổi khoá bí mật, bật/tắt, xoá là nút biểu tượng; ô tìm kiếm; khoá bí mật mới hiện trong khung cảnh báo có nút đóng. Điện thoại không còn cuộn ngang.
+- **Kết nối MCP:** trạng thái thành nhãn màu (Sẵn sàng, Lỗi kết nối, Cần đăng nhập…); nút sửa, xoá là nút biểu tượng; thẻ GitHub có nhãn trạng thái một dòng và các nút cùng cỡ.
+- **Kênh nhắn tin:** trạng thái thành nhãn màu viết hoa chữ đầu; công tắc 40×24 px; tài khoản chủ chưa ghép có dòng giải thích trung tính và nút «Lấy mã ghép» (UI-042).
+- **Kỹ năng:** bảng dùng chung trên máy tính và máy tính bảng (tên, mô tả một dòng, nhóm, bật/tắt và thao tác); điện thoại giữ dạng thẻ; nhóm kỹ năng thành chip trên màn hẹp; phần hướng dẫn thu gọn.
+- **Tự học:** bỏ khung bao ngoài; báo «Chưa có điều nào đủ điều kiện để ghi nhớ» sau lượt học đầu (UI-037); thanh tab trên điện thoại mờ dần ở mép phải và tự cuộn tới tab đang mở (UI-038, áp dụng cho mọi thanh tab).
+- **Cộng sự:** ô tìm và bộ lọc cao 36 px, thẻ vai trò thành nhãn nhỏ, chỉ danh sách trợ lý cuộn; câu «Chưa có trợ lý riêng nào» không còn mâu thuẫn với Eve Core (UI-032).
+- **Trò chuyện và Cộng sự trên máy tính bảng:** từ 1199 px trở xuống khung chat chiếm hết chiều ngang, danh sách và khung bên phải mở đè lên khi bấm.
+- **Team:** «Đang dùng / Đã lưu trữ» thành một công tắc phân đoạn; «Tạo team» và «Nhập team» cạnh nhau; «Xuất team» là nút như «Cài đặt Team»; khung giống Trò chuyện, không còn cuộn cả trang; máy tính bảng và điện thoại hiện danh sách hoặc một team.
+- **Chatbot:** danh sách và vùng hội thoại dùng màu nền chung (UI-020); hộp thư có khung như các màn chat khác; nút «…» của mỗi dòng không còn che số tin chưa đọc trên màn cảm ứng. Thống kê: «Theo bot» và «Theo kênh» thành bảng dùng chung, 6 thẻ số một hàng, khung xương khi đang tải (UI-035). Thẻ bot và kênh bo góc lớn, trạng thái bot là nhãn.
+- **Biểu mẫu báo lỗi ngay tại ô** (tiếp giai đoạn 2): Chatbot › Bot và Kênh, Kết nối MCP › Tự thêm máy chủ, Models (địa chỉ Ollama, cổng API, API key) và Sao lưu › GitHub. Nút Lưu, «Tạo bot», «Thêm» luôn bấm được và nói rõ ô nào thiếu hoặc sai (UI-048, UI-049).
+
+### Sửa lỗi
+
+- **Tab của Team và nút «Đang dùng / Đã lưu trữ» mất kiểu dáng** nếu chưa mở Việc định kỳ, vì kiểu dáng của chúng nằm trong phần chỉ tải cùng màn đó.
+
 ## [0.1.9] - 2026-12-15
 
 ### Thay đổi giao diện (giai đoạn 2: các màn hình chính)
