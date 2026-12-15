@@ -319,7 +319,7 @@ class ZaloChatbots:
             )
         except EveError:
             return 0
-        kept = 0
+        kept = none = 0
         for row_id, chat_id, chat_type in wanted:
             try:
                 found = await self.adapter.account_avatar(account.external_id, chat_id, chat_type)
@@ -334,7 +334,12 @@ class ZaloChatbots:
             if saved:
                 kept += 1
             else:
+                none += 1
                 await asyncio.to_thread(self.store.fail_avatar, row_id)
+        if wanted:
+            # One line per round (at most one a minute): how many pictures came, so a screen
+            # full of initials can be told apart from "Zalo gave none" in the log (v0.1.7).
+            logger.info("zalo avatars: asked %d, kept %d, none %d", len(wanted), kept, none)
         return kept
 
     async def friend_round(self, account: AccountView) -> int:

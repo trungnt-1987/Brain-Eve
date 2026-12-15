@@ -916,9 +916,23 @@ export class Bridge {
     const id = checkThread(threadId);
     const url = await this.avatars.ensure(this.api, id, type);
     if (!url) throw new SidecarError('not_found', 'this chat has no picture');
-    const got = await this.fetch(url, { maxBytes: AVATAR_MAX_BYTES });
-    const kind = String(got.content_type ?? '').split(';')[0].trim().toLowerCase();
-    if (!AVATAR_TYPES.has(kind)) throw new SidecarError('media_unavailable', 'the picture is not an image');
+    const host = hostOf(url);
+    let got;
+    try {
+      got = await this.fetch(url, { maxBytes: AVATAR_MAX_BYTES });
+    } catch (error) {
+      // Logged (host only, never the address): a picture that exists but is not fetched was
+      // silent until v0.1.6, so blank avatars could not be told apart from "no picture".
+      log('info', 'avatar not fetched', { kind: type, host, reason: error?.code ?? error?.message });
+      throw error;
+    }
+    // The bytes decide the type (v0.1.7): Zalo's picture hosts may label a JPEG "image/jpg" or
+    // "application/octet-stream"; only a real JPEG, PNG, GIF or WebP passes.
+    const kind = imageType(got.data);
+    if (!kind || !AVATAR_TYPES.has(kind)) {
+      log('info', 'avatar not an image', { kind: type, host, content_type: String(got.content_type ?? '').slice(0, 60), size: got.size });
+      throw new SidecarError('media_unavailable', 'the picture is not an image');
+    }
     return { content_type: kind, size: got.size, data: got.data.toString('base64') };
   }
 
@@ -1012,4 +1026,22 @@ export function cleanFilename(value) {
   const base = String(value ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim();
   if (!/^[^.].*\.[A-Za-z0-9]{1,10}$/.test(base) || base.length > 120) return null;
   return base;
+}
+
+/** The image type a picture's first bytes show (JPEG, PNG, GIF, WebP), or null. */
+export function imageType(data) {
+  const b = Buffer.isBuffer(data) ? data : Buffer.alloc(0);
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length >= 6 && (b.subarray(0, 6).toString('latin1') === 'GIF87a' || b.subarray(0, 6).toString('latin1') === 'GIF89a')) return 'image/gif';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(String(url)).hostname.slice(0, 100);
+  } catch {
+    return '';
+  }
 }
