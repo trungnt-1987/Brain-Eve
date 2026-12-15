@@ -391,7 +391,7 @@
    icon takes the brand colour on hover, and the edge comes back for the keyboard. */
 .topbar .tool-btn.tool-plain { border-color: transparent; background: transparent; }
 .topbar .tool-btn.tool-plain:hover,
-.topbar .tool-btn.tool-plain[aria-expanded='true'] { border-color: transparent; background: transparent; color: var(--brand-strong); }
+.topbar .tool-btn.tool-plain[aria-expanded='true'] { border-color: transparent; background: transparent; color: var(--brand); }
 .topbar .tool-btn.tool-plain:focus-visible { border-color: var(--brand-strong); }
 /* Something waits (unread notices, items to approve): an orange edge, a warm tile, a soft halo,
    a ring now and then and the number on the top right corner. */
