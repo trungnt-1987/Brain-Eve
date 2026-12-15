@@ -6,6 +6,7 @@
 .sk-search { display: flex; align-items: center; gap: 6px; min-width: min(320px, 100%); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
 .sk-search svg { width: 16px; height: 16px; color: var(--muted); }
 .sk-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; }
+.sk-search:focus-within { border-color: var(--brand-strong); }
 .sk-btn { display: inline-flex; align-items: center; gap: 6px; }
 .sk-btn svg { width: 16px; height: 16px; }
 .sk-help { margin: 0 0 12px; }

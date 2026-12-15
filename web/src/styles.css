@@ -80,6 +80,30 @@ input, select, textarea {
   background: var(--bg);
   color: var(--fg);
 }
+/* One standard height for the single-line fields (v0.1.6): the same --btn-h as the buttons, so a
+   field and a button side by side line up. A screen that needs a taller field sets its own height;
+   the touch floor below still applies. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']),
+select {
+  padding-block: calc((var(--btn-h) - 1lh - 2px) / 2);
+  min-height: var(--btn-h);
+}
+/* Focus on a field or a button: the pale border itself turns dark (the theme's strong blue); no
+   second, thick ring outside it (v0.1.6). Checkboxes, radios and sliders keep the ring. A field
+   inside a bordered box (a search box) turns the box's border: see the .xx-search:focus-within
+   rules of each screen. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand-strong);
+}
+/* :not(:disabled) lifts the weight above one-class button styles (".secondary" and the like). */
+button:focus-visible:not(:disabled) {
+  outline: none;
+  border-color: var(--brand-strong);
+  box-shadow: inset 0 0 0 1px var(--brand-strong);
+}
 
 /* Standard button: its height comes from --btn-h (ui/tokens.css), the same on every screen. The
    border is always there (transparent on the filled button) so filled and outlined buttons match. */
