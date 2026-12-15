@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-15
+
+### Thay đổi giao diện (giai đoạn 4: màn hình còn lại và dọn CSS)
+
+- **Tệp tin:** danh sách thành bảng dùng chung (sắp xếp, 3 mật độ); nút trên thanh công cụ cùng cỡ; ô chọn phạm vi tìm là công tắc phân đoạn. Màn này không còn phụ thuộc kiểu dáng của Trò chuyện và Dự án.
+- **Dự án:** tên dự án dài xuống tối đa 2 dòng, không còn bị cắt (UI-031); màu dự án lấy từ bộ màu chung `--cat-0..8`.
+- **Việc định kỳ:** bảng dùng chung trên máy tính và máy tính bảng, thẻ trên điện thoại; trạng thái là nhãn màu.
+- **Second Brain:** danh sách ghi chú là bảng dùng chung (nhiều liên kết nhất xếp trước); công tắc Đồ thị / Danh sách và chip nhóm dùng kiểu chung.
+- **Mức dùng:** chip chọn kỳ, thẻ số liệu, bảng chi tiết dùng chung, báo lỗi trong khung cảnh báo.
+- **Cập nhật:** nút và nhãn trạng thái dùng kiểu chung; ô thông tin gọn.
+- **Sao lưu:** danh sách bản sao lưu là bảng dùng chung; nút, ghi chú và nhãn Chính / Thiết bị dùng kiểu chung; ô nhập GitHub thẳng hàng.
+- **Dọn CSS toàn ứng dụng:** mã màu viết thẳng còn 0 (chuyển vào token); cỡ chữ về thang 7 mức, độ đậm chữ 400 / 500 / 600, line-height 3 mức; bo góc về thang `--r-sm..xl`; bỏ các tên token cũ (`--fg`, `--card`, `--border`, `--accent`, `--error`, `--r`); thay `btn-soft`, `btn-primary`, `sk-badge`, `icon` bằng `secondary`, `sbadge`, `ibtn`; xoá khoảng 95 luật CSS không còn dùng. Chữ có thể lệch tối đa 1 px so với bản trước.
+
+### Sửa lỗi
+
+- **Kiểu dáng phụ thuộc thứ tự mở màn hình:** Tệp tin, Sao lưu (mã QR, ghi chú), Xác thực 2 lớp, Ngăn kéo thẻ Nhiệm vụ và nhãn Dự án dùng kiểu dáng nằm trong phần chỉ tải cùng màn khác; nay tự nạp đủ.
+
 ## [0.1.10] - 2026-12-15
 
 ### Thay đổi giao diện (giai đoạn 3: trợ lý AI và kết nối)
