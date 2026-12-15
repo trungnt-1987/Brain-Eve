@@ -88,7 +88,7 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await expectAccessibleBasics(page);
   await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();
   await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
-  await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
+  await expect(mine.getByText('No MCP server yet', { exact: false })).toBeVisible();
   await goTo(page, 'Messaging channels');
   // One tab per channel (layout like ma_nguon-mau, 26/11).
   await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
