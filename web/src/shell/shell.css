@@ -683,3 +683,6 @@
 .acct-menu svg { width: 16px; height: 16px; }
 .prof-pic { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .prof-avatar { width: 64px; height: 64px; font-size: 1.5rem; }
+
+/* Shown for a moment while a screen is fetched the first time (v0.1.8, item 1.8). */
+.screen-loading { margin: 24px 0; color: var(--muted); font-size: var(--fs-md); }
