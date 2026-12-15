@@ -38,15 +38,12 @@
 .upd-features .upd-kind { color: var(--brand-strong); }
 .upd-fixes .upd-kind { color: var(--ok); }
 .upd-security .upd-kind { color: var(--warn); }
-.upd-count { margin-left: auto; font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-weight: 400; }
 .upd-items { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .upd-items b { font-weight: 600; }
 .upd-sum { display: block; color: var(--muted); font-size: 0.9rem; }
 
 
 .upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.upd-actions .btn-primary, .upd-actions .btn-soft { display: inline-flex; align-items: center; gap: 6px; }
-.upd-actions svg { width: 16px; height: 16px; }
 .upd-actions p { flex: 1 1 260px; }
 .upd-warn { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); }
 .upd-warn svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
@@ -75,10 +72,10 @@
 .upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; align-items: start; }
 .upd-hist-row + .upd-hist-row { border-top: 1px solid var(--line); }
 .upd-hist-what { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.upd-badge { font-size: 0.78rem; font-weight: 600; border-radius: 999px; padding: 2px 8px; justify-self: start; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
-.upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-.upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
+.upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); }
+.upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); }
+.upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--danger-soft); color: var(--danger); }
+.upd-badge { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
 
 /* M12: the running version and the last check side by side. Both cards are as tall as each other
@@ -88,7 +85,7 @@
 .upd-page .upd-pair > .panel { display: flex; flex-direction: column; }
 /* Narrow cards: the label above its value, so dates and versions are not broken over lines. */
 .upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
-.upd-running .upd-facts { flex: 1 0 auto; }
+.upd-running .upd-facts { align-content: start; }
 .upd-check .upd-buttons { margin-top: auto; }
 /* The empty live region takes no room under the buttons. */
 .upd-check > p[role='status']:empty { position: absolute; }
@@ -112,23 +109,9 @@
 /* "Kiểm tra lại" and "Cập nhật ngay": one row, the same size, lined up (owner 10/12/2026). The
    columns take the width of the wider button; on a narrow phone they share the row. */
 .upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; }
-.upd-buttons > .btn-soft, .upd-buttons > .btn-primary {
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font-size: 0.9rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.upd-buttons > .btn-primary { border-color: var(--accent); }
+.upd-buttons > button { justify-content: center; white-space: nowrap; }
 
 .upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--muted); }
-.upd-pill { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
-.upd-pill.new { background: var(--brand-soft); color: var(--brand-strong); }
-.upd-pill.ok { background: var(--ok-soft); color: var(--ok); }
 .upd-tl { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
 .upd-tl-item { position: relative; display: grid; gap: 8px; padding: 0 0 22px 28px; }
 .upd-tl-item::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: -8px; width: 2px; background: var(--line); }

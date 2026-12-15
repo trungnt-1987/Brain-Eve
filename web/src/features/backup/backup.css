@@ -17,8 +17,7 @@
 
 .bk-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; }
 .bk-run { display: grid; gap: 4px; justify-items: start; }
-.bk-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 0.9rem; }
-.bk-primary svg, .bk-running svg { width: 16px; height: 16px; flex: none; }
+.bk-running svg { width: 16px; height: 16px; flex: none; }
 .bk-running { display: inline-flex; align-items: center; gap: 8px; align-self: center; font-size: 0.9rem; color: var(--brand-strong); }
 .bk-spin { animation: bk-spin 1.2s linear infinite; }
 @keyframes bk-spin { to { transform: rotate(-360deg); } }
@@ -35,27 +34,12 @@
 .bk-target-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .bk-target-name code { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
 .bk-target-main small { overflow-wrap: anywhere; }
-.bk-role { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--brand-soft); color: var(--brand-strong); }
-.bk-role-standby { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); }
 .bk-target-dev { border-style: dashed; }
 .bk-target-dev > svg { color: var(--muted); }
-.bk-dev { font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--warn); background: var(--warn-soft); }
 .bk-empty { display: grid; gap: 4px; padding: 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); }
 .bk-empty p { margin: 0; }
 
-/* Archives table: scrolls sideways on a phone rather than squashing. */
-.bk-table-wrap { overflow-x: auto; }
-.bk-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-.bk-table th { text-align: left; font-weight: 600; font-size: 0.8rem; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
-.bk-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.bk-table tr:last-child td { border-bottom: 0; }
-.bk-cell-action { text-align: right; }
-.bk-small { padding: 4px 10px; font-size: 0.8rem; }
-@media (max-width: 560px) {
-  .bk-table th, .bk-table td { padding: 8px 6px; white-space: normal; }
-  .bk-dl-text { display: none; }
-  .bk-small { padding: 6px 8px; }
-}
+@media (max-width: 560px) { .bk-dl-text { display: none; } }
 
 /* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
 .bk-tile.bk-warn { border-color: var(--warn); }
@@ -69,7 +53,7 @@
 .gh-steps summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .gh-steps ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.9rem; max-width: 90ch; }
 .gh-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 14px; }
-.gh-form label { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; }
+.gh-form label { display: grid; grid-template-rows: 1fr auto; gap: 4px; font-size: var(--fs-sm, 0.85rem); min-width: 0; }
 .gh-form input, .gh-form select { width: 100%; min-width: 0; }
 .gh-switches { display: grid; gap: 6px; }
 .gh-switch { display: inline-flex; align-items: center; gap: 10px; font-size: 0.9rem; }
@@ -109,7 +93,7 @@
 .cl-signin p { margin: 0; }
 .cl-signin-body { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
 /* The QR code stays black on white in the dark theme too, so every phone can read it. */
-.cl-signin img { width: 150px; height: 150px; background: #fff; border-radius: 6px; padding: 4px; }
+.cl-signin img { width: 150px; height: 150px; background: #fff; border-radius: var(--r-sm); padding: 4px; }
 .cl-signin-text { display: grid; gap: 4px; min-width: 0; }
 .cl-signin-text a { overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 4px; }
 .cl-signin-text a svg { width: 13px; height: 13px; }
@@ -119,10 +103,9 @@
 .cl-archives button { margin-left: auto; }
 .cl-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--ok); border-radius: var(--r-sm); background: var(--surface-2); }
 .cl-banner > form { flex-basis: 100%; }
-.bk-cell-action .bk-small svg { width: 14px; height: 14px; }
 .cl-mid { align-items: center; }
 .cl-app { display: grid; gap: 6px; }
-.cl-guide { font-size: 0.85rem; border: 1px solid var(--border, #d0d7de); border-radius: 6px; padding: 8px 12px; }
+.cl-guide { font-size: 0.85rem; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
 .cl-guide summary { cursor: pointer; font-weight: 600; }
 .cl-guide ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; }
 .gh-cell { display: grid; gap: 4px; min-width: 0; }

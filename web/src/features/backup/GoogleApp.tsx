@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { type CloudStatus, type CloudTarget, clearGoogleApp, setGoogleApp } from './api';
+import '../../components/totp.css';
 import './cloudI18n';
 
 type Asking = 'save' | 'remove' | null;
@@ -71,11 +72,11 @@ export function GoogleApp({
       {source === '' && <small className="muted">{t('cloud.noApp', { label: target.label })}</small>}
       {!target.connected && asking === null && (
         <div className="cl-row">
-          <button type="button" className="btn-soft" onClick={() => setAsking('save')}>
+          <button type="button" className="secondary" onClick={() => setAsking('save')}>
             <KeyRound aria-hidden="true" /> {t(source === '' ? 'cloud.appSet' : source === 'ui' ? 'cloud.appChange' : 'cloud.appOwn')}
           </button>
           {source === 'ui' && (
-            <button type="button" className="btn-soft" onClick={() => setAsking('remove')}>
+            <button type="button" className="secondary" onClick={() => setAsking('remove')}>
               {t('cloud.appRemove')}
             </button>
           )}

@@ -123,3 +123,7 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg { width: 16px; height: 16px; flex: 
 .chips > button:hover:not(:disabled), button.chip:hover:not(:disabled) { background: var(--surface-2); }
 .chips > button[aria-pressed='true'], button.chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 .chips > button:focus-visible, button.chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+
+/* A line of state inside a card (note-ok, note-warn): used by the backup and connection screens. */
+.note-ok { color: var(--ok); }
+.note-warn { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--warn); background: var(--warn-soft); font-size: var(--fs-md); color: var(--ink); }

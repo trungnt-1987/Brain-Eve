@@ -16,8 +16,9 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
-import { type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
+import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
 import { GitHubSync } from './GitHubSync';
 import './backup.css';
@@ -181,7 +182,7 @@ export function BackupPage() {
       <div className="bk-run">
         <button
           type="button"
-          className={kind === 'backup' ? 'bk-primary' : 'btn-soft'}
+          className={kind === 'backup' ? undefined : 'secondary'}
           disabled={busy || running !== null || wait > 0}
           onClick={() => void run(kind)}
         >
@@ -191,6 +192,57 @@ export function BackupPage() {
       </div>
     );
   };
+
+  const archiveColumns: Column<Archive>[] = [
+    { id: 'time', header: t('backup.col.time'), sort: (item) => item.created, cell: (item) => when(item.created) },
+    { id: 'size', header: t('backup.col.size'), align: 'end', width: '120px', firstDir: 'desc', sort: (item) => item.size, cell: (item) => size(item.size) },
+    {
+      id: 'test',
+      header: t('backup.col.test'),
+      width: '150px',
+      secondary: true,
+      cell: (item) =>
+        item.restore_test === null ? (
+          <span className="muted">{t('backup.untested')}</span>
+        ) : (
+          <span className={`sbadge ${item.restore_test ? 'ok' : 'danger'}`}>{item.restore_test ? t('backup.ok') : t('backup.bad')}</span>
+        ),
+    },
+    {
+      id: 'actions',
+      header: t('backup.col.actions'),
+      align: 'end',
+      width: '230px',
+      cell: (item) => {
+        const time = when(item.created);
+        return (
+          <span className="ibtn-row">
+            <button
+              type="button"
+              className="secondary btn-sm"
+              disabled={busy}
+              aria-label={t('cloud.restoreOf', { time })}
+              onClick={() => setRestoring(item.name)}
+            >
+              <RotateCcw aria-hidden="true" /> <span className="bk-dl-text">{t('cloud.restore')}</span>
+            </button>
+            <button
+              type="button"
+              className="secondary btn-sm"
+              disabled={busy}
+              aria-label={t('backup.downloadOf', { time })}
+              onClick={() => {
+                setAsking(item.name);
+                setAskError(null);
+              }}
+            >
+              <Download aria-hidden="true" /> <span className="bk-dl-text">{t('backup.download')}</span>
+            </button>
+          </span>
+        );
+      },
+    },
+  ];
 
   return (
     <section className="page backup-page">
@@ -252,7 +304,7 @@ export function BackupPage() {
         {/* Backups by hand are the owner's choice: no warning then, only when a schedule that is on
             did not run (owner 10/12/2026: no notices pushing optional setup). */}
         {data.stale && !manual && (
-          <p className="conn-warn">
+          <p className="note-warn">
             {t(inServer ? 'backup.staleInServer' : 'backup.stale')}
           </p>
         )}
@@ -288,14 +340,14 @@ export function BackupPage() {
         <section className="panel bk-targets">
           <h3>{t('backup.targets')}</h3>
           <p className="muted">{t('backup.targetsHelp')}</p>
-          {!data.rclone_config && <p className="conn-warn">{t('backup.noConfig')}</p>}
+          {!data.rclone_config && <p className="note-warn">{t('backup.noConfig')}</p>}
           <ul className="bk-list">
             {data.targets.map((target) => (
               <li key={target.remote} className="bk-target">
                 <Cloud aria-hidden="true" />
                 <div className="bk-target-main">
                   <div className="bk-target-name">
-                    <span className={`bk-role bk-role-${target.role}`}>{t(`backup.role.${target.role}`)}</span>
+                    <span className={`sbadge ${target.role === 'primary' ? 'brand' : 'plain'}`}>{t(`backup.role.${target.role}`)}</span>
                     <strong>{t(`backup.provider.${target.provider}`)}</strong>
                     <code>{target.remote}</code>
                   </div>
@@ -325,63 +377,15 @@ export function BackupPage() {
         {data.archives.length === 0 ? (
           <p className="muted">{t('backup.archivesEmpty')}</p>
         ) : (
-          <div className="bk-table-wrap">
-            <table className="bk-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('backup.col.time')}</th>
-                  <th scope="col">{t('backup.col.size')}</th>
-                  <th scope="col">{t('backup.col.test')}</th>
-                  <th scope="col">
-                    <span className="visually-hidden">{t('backup.download')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.archives.map((item) => {
-                  const time = when(item.created);
-                  return (
-                    <tr key={item.name}>
-                      <td>{time}</td>
-                      <td>{size(item.size)}</td>
-                      <td>
-                        {item.restore_test === null ? (
-                          <span className="muted">{t('backup.untested')}</span>
-                        ) : (
-                          <span className={item.restore_test ? 'conn-set' : 'error'}>
-                            {item.restore_test ? t('backup.ok') : t('backup.bad')}
-                          </span>
-                        )}
-                      </td>
-                      <td className="bk-cell-action">
-                        <button
-                          type="button"
-                          className="btn-soft bk-small"
-                          disabled={busy}
-                          aria-label={t('cloud.restoreOf', { time })}
-                          onClick={() => setRestoring(item.name)}
-                        >
-                          <RotateCcw aria-hidden="true" /> <span className="bk-dl-text">{t('cloud.restore')}</span>
-                        </button>{' '}
-                        <button
-                          type="button"
-                          className="btn-soft bk-small"
-                          disabled={busy}
-                          aria-label={t('backup.downloadOf', { time })}
-                          onClick={() => {
-                            setAsking(item.name);
-                            setAskError(null);
-                          }}
-                        >
-                          <Download aria-hidden="true" /> <span className="bk-dl-text">{t('backup.download')}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Archive>
+            id="backup-archives"
+            label={t('backup.archives')}
+            columns={archiveColumns}
+            rows={data.archives}
+            rowKey={(item) => item.name}
+            pageSize={25}
+            defaultSort={{ id: 'time', dir: 'desc' }}
+          />
         )}
         {asking && (
           <TotpPrompt

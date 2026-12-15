@@ -143,7 +143,7 @@ export function GitHubSync() {
         <GitBranch aria-hidden="true" className="gh-icon" /> {t('ghsync.title')}
       </h3>
       <p className="muted gh-help">{t('ghsync.help')}</p>
-      {!data.has_git && <p className="conn-warn">{t('ghsync.noGit')}</p>}
+      {!data.has_git && <p className="note-warn">{t('ghsync.noGit')}</p>}
 
       <details className="gh-steps">
         <summary>{t('ghsync.stepsTitle')}</summary>
@@ -236,13 +236,13 @@ export function GitHubSync() {
       </div>
 
       <div className="gh-actions">
-        <button type="button" className="btn-soft" disabled={working} onClick={() => void save()}>
+        <button type="button" className="secondary" disabled={working} onClick={() => void save()}>
           {t('ghsync.save')}
         </button>
-        <button type="button" className="btn-soft" disabled={working || !ready} onClick={() => void test()}>
+        <button type="button" className="secondary" disabled={working || !ready} onClick={() => void test()}>
           {t('ghsync.test')}
         </button>
-        <button type="button" className="bk-primary" disabled={working || !ready} onClick={() => void run()}>
+        <button type="button" disabled={working || !ready} onClick={() => void run()}>
           <RefreshCw aria-hidden="true" className={busy === 'run' || data.running ? 'bk-spin' : undefined} />
           {busy === 'run' || data.running ? t('ghsync.running') : t('ghsync.run')}
         </button>
@@ -250,15 +250,15 @@ export function GitHubSync() {
           (confirmGone ? (
             <span className="gh-confirm">
               {t('ghsync.disconnectAsk')}
-              <button type="button" className="btn-danger bk-small" disabled={working} onClick={() => void disconnect()}>
+              <button type="button" className="btn-danger btn-sm" disabled={working} onClick={() => void disconnect()}>
                 {t('ghsync.disconnect')}
               </button>
-              <button type="button" className="btn-soft bk-small" onClick={() => setConfirmGone(false)}>
+              <button type="button" className="secondary btn-sm" onClick={() => setConfirmGone(false)}>
                 {t('ghsync.cancel')}
               </button>
             </span>
           ) : (
-            <button type="button" className="btn-soft gh-gone" disabled={working} onClick={() => setConfirmGone(true)}>
+            <button type="button" className="secondary gh-gone" disabled={working} onClick={() => setConfirmGone(true)}>
               {t('ghsync.disconnect')}
             </button>
           ))}
@@ -274,7 +274,7 @@ export function GitHubSync() {
         <span className="bk-label">{t('ghsync.last')}</span>
         {last ? (
           <>
-            <span className={last.ok ? 'conn-set' : 'error'}>
+            <span className={last.ok ? 'note-ok' : 'error'}>
               {formatDateTime(new Date(last.at * 1000).toISOString())} · {last.summary}
             </span>
             {last.media_skipped > 0 && (
@@ -299,7 +299,7 @@ export function GitHubSync() {
               </details>
             )}
             {last.warnings.map((w) => (
-              <small key={w} className="conn-warn">
+              <small key={w} className="note-warn">
                 {w}
               </small>
             ))}
