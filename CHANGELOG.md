@@ -14,6 +14,7 @@
 
 - **Nền thiết kế mới (Cổng 3, giai đoạn 1):** bảng token mở rộng (cỡ chữ, khoảng cách, cỡ nút 32/36/44, bo góc, tầng lớp, thời lượng chuyển động) và màu mới (`--line-strong`, `--surface-3`, `--info`, `--notice-soft`, `--shadow-menu`…) cho cả 3 chế độ sáng/tối và 5 bảng màu. Viền ô nhập, nút viền và công tắc tắt đạt tương phản 3:1; nút mới `btn-danger`, `ghost`, `btn-sm`, `btn-lg`.
 - **Menu trái chia 4 phần:** (không tiêu đề) Tổng quan · Trò chuyện · Second Brain · Tệp tin; **Công việc** (Dự án, Nhiệm vụ, Việc định kỳ); **Trợ lý AI** (Cộng sự, Team, Chatbot, Kỹ năng, Tự học); **Kết nối**. Không bỏ mục nào. Chân menu không còn bản sao nút Sáng/Tối và Khoá (chỉ còn ở đầu trang; riêng điện thoại ≤480 px nút Khoá nằm ở chân menu).
+- **Mục «Kết nối chatbot» trên Tổng quan gọn hơn:** các kênh đang tắt xếp thành lưới ô đều nhau (3 cột, hoặc 2 cột khi thẻ hẹp), chấm tròn thẳng cột; dòng «Chưa bật kênh nào» cách xa hàng kênh hơn.
 - **Một hộp xác nhận chung cho cả ứng dụng**, thay 34 hộp xác nhận của trình duyệt: cùng kiểu, nút «Huỷ» được chọn sẵn, nút nguy hiểm màu đỏ, Esc để huỷ, Tab không ra ngoài hộp.
 - **Danh sách thả xuống kiểu mới có icon từng dòng và dòng «Dự án mới…» ở cuối** (thành phần `Dropdown`, dùng trước cho ô chọn dự án trong Trò chuyện; bàn phím, chạm và đọc màn hình đều dùng được).
 - **Tải màn hình theo nhu cầu:** trang đầu chỉ tải khung và Tổng quan; mỗi màn hình khác tải khi mở lần đầu (74 tệp mã thay cho một tệp lớn), nhẹ hơn khi mở lần đầu, nhất là trên điện thoại.
