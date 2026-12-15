@@ -12,7 +12,10 @@
 .pt-search input:focus { outline: none; }
 /* Focus: no thick ring outside the field; the pale border itself turns dark, as in Chatbot (v0.1.6). */
 .pt-search:focus-within { border-color: var(--brand-strong); }
-.pt-filter select:focus, .pt-filter select:focus-visible { outline: none; border-color: var(--brand-strong); }
+.pt-filter select:focus, .pt-filter select:focus-visible,
+.cx-side select:focus, .cx-side select:focus-visible,
+.pt-form select:focus, .pt-form select:focus-visible,
+.pt-jobs-filters select:focus, .pt-jobs-filters select:focus-visible { outline: none; border-color: var(--brand-strong); }
 .pt-filter { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .pt-filter select { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
 .pt-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
