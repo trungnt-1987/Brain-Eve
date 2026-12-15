@@ -217,7 +217,12 @@ textarea:hover:not(:disabled):not(:focus-visible) { border-color: var(--muted); 
 .tabs > button:hover { color: var(--ink); background: var(--surface-2); }
 .tabs > button[aria-selected='true'], .tabs > button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
 .tabs > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-@media (max-width: 720px) { .tabs > button { padding: 8px 10px; } }
+@media (max-width: 720px) {
+  .tabs > button { padding: 8px 10px; }
+  /* UI-038 (v0.1.10): a row of tabs wider than the phone fades out at the right edge, so a cut
+     word reads as "scroll for more"; the end padding lets the last tab leave the fade. */
+  .tabs { padding-right: 28px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+}
 
 /* ---- Empty lists (D1/F3, M12a): centred box with an icon, a line and the first action ---- */
 .empty-state {

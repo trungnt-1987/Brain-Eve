@@ -71,6 +71,8 @@ function Summary({
               : t('learn.summary.never')}
           </span>
           <span>{t('learn.summary.kept', { count: kept })}</span>
+          {/* UI-037 (v0.1.10): Eve has run but kept nothing; say so, so it does not read as a fault. */}
+          {status.last_run_at && kept === 0 && <span className="lrn-none-yet">{t('learn.summary.keptNoneYet')}</span>}
         </p>
         <label className="lrn-onoff" title={t('learn.summary.switchHint')}>
           <span className="switch">
@@ -190,7 +192,18 @@ export function LearningPage() {
         {t('nav.learning')}
       </h2>
       <Summary status={status} kept={memories.length} onSettings={adopt} />
-      <div className="tabs" role="tablist" aria-label={t('learn.tabs.label')}>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label={t('learn.tabs.label')}
+        ref={(bar) => {
+          // On a phone the open tab slides fully into view, also when opened from a link (UI-038).
+          const on = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+          if (on && bar && (on.offsetLeft + on.offsetWidth > bar.clientWidth - 28 || on.offsetLeft < bar.scrollLeft)) {
+            bar.scrollLeft = Math.max(0, on.offsetLeft - 16);
+          }
+        }}
+      >
         {TABS.map((name) => (
           <button
             key={name}

@@ -5,7 +5,10 @@
 .lrn-page { display: grid; gap: 12px; max-width: 1280px; min-width: 0; }
 
 /* H1: the summary line. */
-.lrn-summary { display: grid; gap: 6px; }
+.lrn-summary { display: grid; gap: 6px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+/* v0.1.10 (UI-019 as in Cài đặt): no outer card around the whole screen; the summary is its own card. */
+.lrn-page.panel { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.lrn-none-yet { font-style: italic; }
 .lrn-summary p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 0.9rem; color: var(--muted); }
 .lrn-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
 .lrn-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
@@ -231,3 +234,9 @@
 .lrn-issues li { margin: 2px 0; overflow-wrap: anywhere; }
 .lrn-lesson-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
 .lrn-curator-last { margin-top: 6px; }
+
+/* v0.1.10 (UI-038): the mode name stays on one line above its hint; the cards use the tokens. */
+.lrn-mode { grid-template-columns: auto minmax(0, 1fr); align-items: start; border-color: var(--line-strong); border-radius: var(--r-lg); }
+.lrn-mode-name { grid-column: 2; white-space: nowrap; }
+.lrn-mode > .lrn-meta { grid-column: 2; }
+.lrn-mode-on { border-color: var(--brand); background: var(--brand-soft); }
