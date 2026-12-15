@@ -203,13 +203,13 @@ describe('AppShell', () => {
     expect(meta).not.toHaveTextContent('Eve');
     expect(within(meta).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
     await user.click(link);
-    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('keeps old inbox links working', () => {
+  it('keeps old inbox links working', async () => {
     renderShell('/inbox');
-    expect(screen.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
   });
 
   it('gives each screen its own URL and sends unknown paths to Overview', async () => {
@@ -217,7 +217,7 @@ describe('AppShell', () => {
     renderShell('/no-such-screen');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
     await user.click(nav('Tự học'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Tự học' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tự học' })).toBeInTheDocument();
     expect(nav('Tự học')).toHaveAttribute('aria-current', 'page');
   });
 
@@ -269,7 +269,7 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell('/connections/webhooks');
     // The old tab address lands on the new screen.
-    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
     expect(nav('Webhook')).toHaveAttribute('aria-current', 'page');
     expect(nav('Kết nối MCP')).not.toHaveAttribute('aria-current');
     await user.click(nav('Kênh nhắn tin'));
@@ -294,13 +294,13 @@ describe('AppShell', () => {
       jsonResponse(200, [{ id: 'gh', name: 'GitHub', enabled: true, last_error: 'boom', transport: 'http', url: 'https://x', default_level: 'readonly', trust_annotations: false, secrets: [], tools: [] }]),
     );
     renderShell('/connections/library');
-    const tabs = within(screen.getByRole('navigation', { name: 'Kết nối MCP' }));
+    const tabs = within(await screen.findByRole('navigation', { name: 'Kết nối MCP' }));
     expect(await tabs.findByRole('link', { name: 'Đang kết nối (cần xem)' })).toHaveAttribute('href', '/connections');
   });
 
   it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
     renderShell('/backup');
-    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Sao lưu' })).toBeInTheDocument();
     expect(screen.getByText('Trạng thái, lịch sử và nơi lưu bản sao lưu.')).toBeInTheDocument();
     const sections = within(screen.getByRole('navigation', { name: 'Các mục cài đặt' }));
@@ -402,7 +402,7 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'System settings' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Language: English/ })).toHaveTextContent('EN');
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
