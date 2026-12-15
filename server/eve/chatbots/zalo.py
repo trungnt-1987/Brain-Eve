@@ -214,6 +214,7 @@ class ZaloChatbots:
                 if time.monotonic() >= self._avatar_next.get(account.id, 0.0):
                     self._avatar_next[account.id] = time.monotonic() + AVATAR_POLL_S
                     await self.avatar_round(account)
+                    await self.member_avatar_round(account)
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
@@ -340,6 +341,41 @@ class ZaloChatbots:
             # One line per round (at most one a minute): how many pictures came, so a screen
             # full of initials can be told apart from "Zalo gave none" in the log (v0.1.7).
             logger.info("zalo avatars: asked %d, kept %d, none %d", len(wanted), kept, none)
+        return kept
+
+    async def member_avatar_round(self, account: AccountView) -> int:
+        """Fetch the pictures of a few people who write in group chats (v0.1.8), as avatar_round
+        does for conversations; the sidecar asks Zalo for a person's avatar, never a group's.
+        Returns how many were kept."""
+        try:
+            wanted = await asyncio.to_thread(
+                self.store.member_avatar_candidates, account.id, AVATAR_MAX_PER_ROUND
+            )
+        except EveError:
+            return 0
+        kept = none = 0
+        for member_id in wanted:
+            try:
+                found = await self.adapter.account_avatar(account.external_id, member_id, "private")
+            except EveError as exc:
+                logger.info("zalo member avatars not read: %s", exc.message)
+                break
+            saved = False
+            if found:
+                saved = await asyncio.to_thread(
+                    self.store.save_member_avatar,
+                    account.id,
+                    member_id,
+                    str(found["content_type"]),
+                    found["data"],
+                )
+            if saved:
+                kept += 1
+            else:
+                none += 1
+                await asyncio.to_thread(self.store.fail_member_avatar, account.id, member_id)
+        if wanted:
+            logger.info("zalo member avatars: asked %d, kept %d, none %d", len(wanted), kept, none)
         return kept
 
     async def friend_round(self, account: AccountView) -> int:

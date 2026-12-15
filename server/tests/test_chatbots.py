@@ -16,7 +16,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from eve.chatbots.models import ChatbotAvatar, ChatbotCustomer, ChatbotMessage
+from eve.chatbots.models import (
+    ChatbotAvatar,
+    ChatbotCustomer,
+    ChatbotMemberAvatar,
+    ChatbotMessage,
+)
 from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
 from eve.chatbots.store import (
     AccountView,
@@ -909,6 +914,56 @@ def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: Ap
     # Deleted with the conversation.
     brain.chatbots.inbox.delete(rows["u1"], actor="t")
     assert store.avatar_of(rows["u1"]) is None
+
+
+def test_zalo_group_members_get_their_own_pictures(brain: AppState) -> None:
+    """v0.1.8: each person who writes in a group has a picture of their own (asked as a person,
+    never as the group), kept small and encrypted, and erased with that person's data."""
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+    picture = b"\x89PNG\r\n\x1a\n" + b"y" * 40
+    asked: list[tuple[str, str]] = []
+
+    class Pictures(FakeZalo):
+        async def account_avatar(self, account_id: str, thread_id: str, chat_type: str) -> Any:
+            asked.append((thread_id, chat_type))
+            if thread_id == "m1":
+                return {"content_type": "image/png", "data": picture}
+            if thread_id == "m2":
+                return {"content_type": "text/html", "data": b"<script>"}
+            return None
+
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
+    store.seen(bot.id, account.id, "g1", "group", "Nhóm")
+    store.seen(bot.id, account.id, "u9", "private", "Riêng")
+    for sender, name in (("m1", "An"), ("m2", "Bình"), ("m3", "Chi")):
+        store.add_message(
+            bot.id, account.id, "g1", "in", "chào", sender_id=sender, sender_name=name
+        )
+    # A private chat's contact is not a group member: only group speakers are asked.
+    store.add_message(bot.id, account.id, "u9", "in", "alo", sender_id="u9", sender_name="Riêng")
+    assert sorted(store.member_avatar_candidates(account.id)) == ["m1", "m2", "m3"]
+    assert asyncio.run(bridge.member_avatar_round(store.account(account.id))) == 1
+    assert sorted(asked) == [("m1", "private"), ("m2", "private"), ("m3", "private")]
+    assert store.member_avatar_of(account.id, "m1") == ("image/png", picture)
+    assert store.member_avatar_of(account.id, "m2") is None  # wrong type: refused
+    assert store.member_avatar_of(account.id, "m3") is None  # Zalo gave none
+    assert store.member_avatar_candidates(account.id) == []  # failures wait before a retry
+    # Stored encrypted; too big or not an image is refused outright.
+    with brain.db.session() as session:
+        token = session.scalars(
+            select(ChatbotMemberAvatar.data_enc).where(ChatbotMemberAvatar.member_id == "m1")
+        ).one()
+    assert token
+    assert base64.b64encode(picture).decode() not in token
+    assert not store.save_member_avatar(account.id, "m1", "image/png", b"x" * (300 * 1024 + 1))
+    assert not store.save_member_avatar(account.id, "m1", "image/svg+xml", b"<svg/>")
+    assert not store.save_member_avatar(account.id, "x" * 129, "image/png", picture)
+    # Erasing that person's data removes their picture too.
+    store.erase_customer(bot.id, account.id, "m1", actor="t")
+    assert store.member_avatar_of(account.id, "m1") is None
 
 
 def test_check_account_calls_a_logged_in_zalo_healthy(brain: AppState) -> None:

@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Tính năng mới (Zalo cá nhân)
+
+- **Ảnh đại diện riêng của từng thành viên trong nhóm Zalo:** trong cuộc chat nhóm, mỗi tin hiện ảnh của đúng người gửi (trước đây chỉ có chữ cái đầu trên nền màu). Eve hỏi Zalo ảnh của từng người đã nhắn trong nhóm (mỗi phút tối đa 8 người, làm mới sau 7 ngày, lỗi thì nghỉ 1 giờ), lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_member_avatars`, migration 0041) và tự phát lại, chỉ chủ xem được; xoá khi xoá dữ liệu của người đó hoặc xoá tài khoản kênh. Người chưa có ảnh vẫn hiện chữ cái đầu như cũ.
+- **Có đổi cơ sở dữ liệu** (migration 0041: thêm bảng mới, không đổi dữ liệu cũ). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước.
+
 ### Thay đổi giao diện
 
 - **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** ô vuông bo góc 36 px (màn hình cảm ứng 44 px), viền mảnh, cách đều nhau. Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại giữ cỡ 44 px; Khoá vẫn có trong menu bên trái.

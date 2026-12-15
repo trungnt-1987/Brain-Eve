@@ -376,6 +376,8 @@ export interface InboxMessage {
   direction: "in" | "out" | "owner";
   sender_id: string;
   sender_name: string;
+  /** The member's own picture in a group chat ("" when Eve has none yet). */
+  sender_avatar?: string;
   text: string;
   kind: string;
   error: string;

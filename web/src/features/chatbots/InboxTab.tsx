@@ -766,7 +766,11 @@ function ChatPane({
                   {m.direction === "in" && (
                     <Avatar
                       name={m.sender_name}
-                      src={detail.chat_type === "private" ? detail.avatar : ""}
+                      src={
+                        detail.chat_type === "private"
+                          ? detail.avatar
+                          : (m.sender_avatar ?? "")
+                      }
                       size={32}
                       className="ib-msg-avatar"
                     />
