@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-15
+
+### Sửa lỗi (Zalo cá nhân)
+
+- **Ảnh đại diện Zalo vẫn là màu nền sau v0.1.6:** máy chủ ảnh của Zalo trả loại tệp `image/jpg` (không phải tên chuẩn `image/jpeg`), nên sidecar coi mọi ảnh là "không phải ảnh" và Eve ghi "không có ảnh". Nay sidecar xác định loại ảnh từ chính nội dung tệp (JPEG, PNG, GIF, WebP), không tin nhãn của máy chủ. Các cuộc chat đã bị đánh dấu sẽ được hỏi lại trong vòng 1 giờ sau khi cập nhật.
+- **Nhật ký:** sidecar ghi lý do khi một ảnh có địa chỉ mà không tải được (chỉ ghi tên máy chủ, không ghi địa chỉ ảnh); Eve ghi một dòng mỗi lượt "zalo avatars: asked, kept, none" để biết ảnh có về hay không.
+
 ## [0.1.6] - 2026-12-15
 
 ### Thay đổi giao diện

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { Avatars } from '../src/avatars.js';
-import { Bridge, SidecarError } from '../src/bridge.js';
+import { Bridge, SidecarError, imageType } from '../src/bridge.js';
 import { SendLimiter } from '../src/limiter.js';
 import { CredentialStore } from '../src/store.js';
 
@@ -74,12 +74,28 @@ async function bridgeWith(fetch) {
   return { bridge, api };
 }
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
 test('bridge.avatar: gives the picture as base64, at most 300 KB', async () => {
   const seen = [];
-  const { bridge } = await bridgeWith(async (url, opts) => (seen.push([url, opts.maxBytes]), { data: Buffer.from('JPEGDATA'), content_type: 'image/jpeg; charset=x', size: 8 }));
+  const { bridge } = await bridgeWith(async (url, opts) => (seen.push([url, opts.maxBytes]), { data: JPEG, content_type: 'image/jpeg; charset=x', size: 8 }));
   const out = await bridge.avatar('900', 'group');
-  assert.deepEqual(out, { content_type: 'image/jpeg', size: 8, data: Buffer.from('JPEGDATA').toString('base64') });
+  assert.deepEqual(out, { content_type: 'image/jpeg', size: 8, data: JPEG.toString('base64') });
   assert.deepEqual(seen, [[GROUP_URL, 300 * 1024]]);
+});
+
+test('bridge.avatar (v0.1.7): the bytes decide the type, whatever label the host sends', async () => {
+  for (const label of ['image/jpg', 'application/octet-stream', '']) {
+    const { bridge } = await bridgeWith(async () => ({ data: JPEG, content_type: label, size: 8 }));
+    assert.equal((await bridge.avatar('900', 'group')).content_type, 'image/jpeg', label);
+  }
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+  assert.equal(imageType(png), 'image/png');
+  assert.equal(imageType(Buffer.from('GIF89a...')), 'image/gif');
+  assert.equal(imageType(Buffer.from('RIFF\0\0\0\0WEBPVP8 ')), 'image/webp');
+  assert.equal(imageType(Buffer.from('<svg>')), null);
+  const { bridge } = await bridgeWith(async () => ({ data: Buffer.from('<svg/>'), content_type: 'image/jpeg', size: 6 }));
+  await assert.rejects(bridge.avatar('900', 'group'), (e) => e instanceof SidecarError && e.code === 'media_unavailable');
 });
 
 test('bridge.avatar: something that is not an image is refused; a chat without picture is not_found', async () => {
