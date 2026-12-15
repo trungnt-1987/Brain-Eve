@@ -75,3 +75,22 @@ button.ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; 
 .alert code { overflow-wrap: anywhere; font-family: var(--f-mono); font-size: var(--fs-sm); }
 /* A table cell of row actions never shows the "…" that clips long text. */
 .dt td:has(> .ibtn-row) { text-overflow: clip; }
+
+/* Segmented switch (07 section 7, like the table density switch): a grey track, the chosen part
+   white with brand text. For two or three views of one list, e.g. Đang dùng / Đã lưu trữ. */
+.pill-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.pill-seg > button {
+  flex: 1;
+  min-height: calc(var(--ctl-md) - 8px);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  box-shadow: none;
+}
+.pill-seg > button:hover { background: transparent; color: var(--ink); }
+.pill-seg > button[aria-selected='true'], .pill-seg > button[aria-pressed='true'] { background: var(--surface); border-color: var(--line); color: var(--brand-strong); font-weight: 600; }
+.pill-seg > button:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }

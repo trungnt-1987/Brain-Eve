@@ -38,6 +38,7 @@ import { useSearchParams } from 'react-router';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { formatDateTime } from '../../ui/datetime';
+import { EmptyState } from '../../ui/EmptyState';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
@@ -199,7 +200,7 @@ export function TeamsPage() {
     <section className={`page tm-page${selected ? ' tm-has-team' : ''}`}>
       <aside className="tm-list" aria-label={t('nav.teams')}>
         <div className="tm-list-head">
-          <div className="rc-tabs tm-scope" role="tablist">
+          <div className="pill-seg tm-scope" role="tablist" aria-label={t('teams.scope')}>
             {[false, true].map((on) => (
               <button
                 key={String(on)}
@@ -213,16 +214,18 @@ export function TeamsPage() {
               </button>
             ))}
           </div>
-          <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" /> {t('teams.add')}
-          </button>
-          <ImportTeam
-            onError={(text) => setFailed(text)}
-            onImported={(team) => {
-              void load();
-              open(team.id);
-            }}
-          />
+          <div className="tm-list-btns">
+            <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" /> {t('teams.add')}
+            </button>
+            <ImportTeam
+              onError={(text) => setFailed(text)}
+              onImported={(team) => {
+                void load();
+                open(team.id);
+              }}
+            />
+          </div>
         </div>
         {failed ? <p className="error">{failed}</p> : null}
         {list && teams.length === 0 ? (
@@ -270,7 +273,7 @@ export function TeamsPage() {
             }}
           />
         ) : (
-          <p className="muted tm-pad">{t('teams.pick')}</p>
+          <EmptyState icon={Users} title={t('teams.pick')} text={t('teams.help')} />
         )}
       </div>
       {creating ? (
@@ -356,7 +359,7 @@ function TeamPane({
           <Settings2 aria-hidden="true" /> {t('teams.settings')}
         </button>
       </header>
-      <div className="rc-tabs tm-tabs" role="tablist" aria-label={t('teams.tabs')}>
+      <div className="tabs tm-tabs" role="tablist" aria-label={t('teams.tabs')}>
         {TABS.map((id) => (
           <button
             key={id}

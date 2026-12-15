@@ -570,7 +570,7 @@
 .cx-scrim { display: none; }
 
 /* ---- phone and narrow windows: one column, list and panel open over the chat ---- */
-@media (max-width: 900px) {
+@media (max-width: 1199px) {
   .cx { grid-template-columns: minmax(0, 1fr); border-radius: var(--r-sm); }
   .cx .cx-resize { display: none; }
   .cx .cx-list,
@@ -589,6 +589,9 @@
   .cx[data-panel='side'] .cx-side { display: flex; flex-direction: column; }
   .cx[data-panel='side'] .cx-side { display: block; }
   .cx[data-panel] .cx-scrim { display: block; position: absolute; inset: 0; z-index: 4; border: 0; background: rgb(2 8 23 / 35%); }
+}
+/* Phones only: the composer gets tighter. */
+@media (max-width: 900px) {
   .cx-messages { padding: 12px 12px 6px; }
   .cx-composer { margin: 8px 8px 8px; }
   .cx-pick { max-width: 42%; }
