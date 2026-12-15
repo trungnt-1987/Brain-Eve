@@ -12,6 +12,10 @@
 
 ### Thay đổi giao diện
 
+- **Nền thiết kế mới (Cổng 3, giai đoạn 1):** bảng token mở rộng (cỡ chữ, khoảng cách, cỡ nút 32/36/44, bo góc, tầng lớp, thời lượng chuyển động) và màu mới (`--line-strong`, `--surface-3`, `--info`, `--notice-soft`, `--shadow-menu`…) cho cả 3 chế độ sáng/tối và 5 bảng màu. Viền ô nhập, nút viền và công tắc tắt đạt tương phản 3:1; nút mới `btn-danger`, `ghost`, `btn-sm`, `btn-lg`.
+- **Menu trái chia 4 phần:** (không tiêu đề) Tổng quan · Trò chuyện · Second Brain · Tệp tin; **Công việc** (Dự án, Nhiệm vụ, Việc định kỳ); **Trợ lý AI** (Cộng sự, Team, Chatbot, Kỹ năng, Tự học); **Kết nối**. Không bỏ mục nào. Chân menu không còn bản sao nút Sáng/Tối và Khoá (chỉ còn ở đầu trang; riêng điện thoại ≤480 px nút Khoá nằm ở chân menu).
+- **Một hộp xác nhận chung cho cả ứng dụng**, thay 34 hộp xác nhận của trình duyệt: cùng kiểu, nút «Huỷ» được chọn sẵn, nút nguy hiểm màu đỏ, Esc để huỷ, Tab không ra ngoài hộp.
+- **Tải màn hình theo nhu cầu:** trang đầu chỉ tải khung và Tổng quan; mỗi màn hình khác tải khi mở lần đầu (74 tệp mã thay cho một tệp lớn), nhẹ hơn khi mở lần đầu, nhất là trên điện thoại.
 - **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** cùng cỡ 36 px (44 px trên màn hình cảm ứng như điện thoại, theo chuẩn vùng chạm), cách nhau 10 px. Phê duyệt và Thông báo là ô vuông bo góc viền mảnh; Sáng/Tối và Khoá chỉ còn biểu tượng, không viền và không nền (viền chỉ hiện khi dùng bàn phím). Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại không bị chật; Khoá vẫn có trong menu bên trái.
 - **Chuông thông báo và nút Phê duyệt khi có việc chờ:** viền cam, nền cam nhạt, quầng sáng nhẹ, vòng lan ra theo nhịp và huy hiệu số màu cam ở góc trên bên phải (kiểu của mã nguồn mẫu). Hai nút dùng chung một kiểu ở mọi bảng màu.
 
