@@ -3,6 +3,7 @@
 // The learning loop on the Hoạt động tab (v0.0.3 Đợt 5, H20 as in ma_nguon-mau): how Eve saves
 // (Tự ghi / Đề xuất / Chạy thử), the switches per kind, "Dừng", "Hoàn tác lần học gần nhất",
 // the figures line, the learning commits and the diary by day with what was blocked.
+import { confirm } from '../../ui/confirm';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -56,7 +57,7 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
   }
 
   async function undoLast() {
-    if (!window.confirm(t('learn.activity.undoLastConfirm'))) return;
+    if (!(await confirm({ body: t('learn.activity.undoLastConfirm'), tone: 'danger' }))) return;
     setBusy(true);
     try {
       const out = await undoLastRun();
@@ -134,13 +135,15 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
 
 /** "Chỉ số": memories, wiki pages, tokens, learning commits. */
 export function FiguresLine({ metrics }: { metrics: Metrics }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The interface language's separators (UI-036): "3.868" in Vietnamese, "3,868" in English.
+  const num = (n: number) => new Intl.NumberFormat(i18n.language).format(n);
   const items: [string, string][] = [
     [t('learn.activity.figureMemories'), String(metrics.memories)],
     [t('learn.activity.figureWiki'), String(metrics.wiki)],
     [
       t('learn.activity.figureTokens'),
-      `${metrics.tokens.toLocaleString()} (${t('learn.activity.figureTokensToday', { count: metrics.tokens_today })})`,
+      `${num(metrics.tokens)} (${t('learn.activity.figureTokensToday', { count: metrics.tokens_today })})`,
     ],
     [t('learn.activity.figureCommits'), String(metrics.commits)],
   ];

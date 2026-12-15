@@ -69,7 +69,7 @@ export function ProjectLabel({ project }: { project: Project | undefined }) {
   return (
     <Link to={`/projects/${project.id}`} className="proj-label">
       <ProjectTile icon={project.icon} color={project.color} size="sm" />
-      {project.name}
+      <span className="proj-label-name">{project.name}</span>
     </Link>
   );
 }

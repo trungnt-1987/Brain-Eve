@@ -48,7 +48,7 @@
 .proj-tile-lg { width: 44px; height: 44px; }
 .proj-tile-lg svg { width: 24px; height: 24px; }
 
-.btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: var(--btn-pad); }
 .btn-primary svg, .btn-danger svg { width: 16px; height: 16px; flex: none; }
 .btn-danger {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;
@@ -218,6 +218,7 @@
 .proj-tabpanel .tk-page { padding: 12px; }
 
 /* Project label and filter on the global Nhiệm vụ page. */
+.proj-label-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-label {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
   font-size: 0.78rem; color: var(--muted); text-decoration: none;

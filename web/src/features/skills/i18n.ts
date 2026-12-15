@@ -84,6 +84,7 @@ const vi = {
       descriptionHint: '{{count}}/{{max}} ký tự',
       body: 'Nội dung (Markdown)',
     },
+    form: { name: 'tên kỹ năng', description: 'mô tả' },
     import: {
       button: 'Nhập từ tệp',
       title: 'Nhập kỹ năng',
@@ -182,6 +183,7 @@ const en = {
       descriptionHint: '{{count}}/{{max}} characters',
       body: 'Instructions (Markdown)',
     },
+    form: { name: 'Skill name', description: 'Description' },
     import: {
       button: 'Import from file',
       title: 'Import skill',

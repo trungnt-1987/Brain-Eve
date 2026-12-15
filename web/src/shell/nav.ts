@@ -17,6 +17,7 @@
 // longer a kanban like Nhiệm vụ), Kênh nhắn tin two speech bubbles.
 import {
   Bell,
+  Bot,
   Brain,
   BriefcaseBusiness,
   FolderOpen,
@@ -89,7 +90,7 @@ export const SCREENS: readonly Screen[] = [
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
 
-export type GroupId = 'work' | 'learn';
+export type GroupId = 'work' | 'ai' | 'learn';
 
 export interface NavGroup {
   id: GroupId;
@@ -103,7 +104,11 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.teams, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.chatbots, BY_ID.skills] },
+  // Cổng 3 (owner 15/12, A2): four parts. The top rows above stay without a title; then Công việc,
+  // Trợ lý AI and Kết nối (the id 'learn' stays so a folded group is remembered). Nothing is dropped:
+  // Phê duyệt and Thông báo sit in the top bar, the admin screens in Settings.
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.recurring] },
+  { id: 'ai', icon: Bot, items: [BY_ID.partners, BY_ID.teams, BY_ID.chatbots, BY_ID.skills, BY_ID.learning] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

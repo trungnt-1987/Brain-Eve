@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { SkillSummary } from './api';
 import { SkillsPage } from './SkillsPage';
 
@@ -138,14 +138,13 @@ describe('SkillsPage', () => {
   it('asks before deleting a skill, as in the sample (K3)', async () => {
     show();
     const user = userEvent.setup();
-    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const ask = answerConfirm(false, true);
     await user.click(await screen.findByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
-    expect(ask).toHaveBeenCalledWith('Xoá kỹ năng «Báo cáo tuần»?');
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ body: 'Xoá kỹ năng «Báo cáo tuần»?' }));
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
     expect(await screen.findByText('Đã xoá kỹ năng «Báo cáo tuần»')).toBeInTheDocument();
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1);
-    ask.mockRestore();
   });
 
   it('adds a skill and refuses a description over 1,024 characters', async () => {
@@ -153,11 +152,20 @@ describe('SkillsPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Thêm kỹ năng' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Thêm kỹ năng' }));
+    // UI-045: Save stays pressable; empty fields are named under themselves and nothing is sent.
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(await dialog.findByText('Chưa nhập tên kỹ năng.')).toBeInTheDocument();
+    expect(dialog.getByText('Chưa nhập mô tả.')).toBeInTheDocument();
+    await waitFor(() => expect(dialog.getByLabelText('Tên')).toHaveFocus());
+    expect(dialog.getByLabelText('Tên')).toHaveAttribute('aria-invalid', 'true');
     await user.type(dialog.getByLabelText('Tên'), 'Mới');
+    expect(dialog.queryByText('Chưa nhập tên kỹ năng.')).not.toBeInTheDocument();
     const desc = dialog.getByLabelText(/Mô tả/);
     await user.click(desc);
     await user.paste('x'.repeat(1025));
-    expect(dialog.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    expect(desc).toHaveAttribute('aria-invalid', 'true');
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(calls('POST /api/skills')).toHaveLength(0);
     await user.clear(desc);
     await user.type(desc, 'Viết báo cáo tuần.');
     await user.click(dialog.getByRole('button', { name: 'Lưu' }));

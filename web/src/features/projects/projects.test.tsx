@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { TasksPage } from '../tasks/TasksPage';
 import { ProjectPage } from './ProjectPage';
 import { ProjectsPage } from './ProjectsPage';
@@ -137,7 +137,7 @@ describe('ProjectsPage', () => {
     const user = userEvent.setup();
     fetchApi.queue('POST /api/projects', jsonResponse(201, { ...PROJECT, id: 'b'.repeat(32), name: 'Mới' }));
     renderAt('/projects');
-    const card = await screen.findByRole('link', { name: 'Mở dự án Mạng văn phòng' });
+    const card = await screen.findByRole('link', { name: /^Mạng văn phòng/ });
     expect(card).toHaveAttribute('href', `/projects/${PID}`);
     expect(within(card).getByText('1 hội thoại · 2 tài liệu', { exact: false })).toBeInTheDocument();
     expect(within(card).getByLabelText('Đã ghim')).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('ProjectPage', () => {
 
   it('adds and deletes project memory', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    answerConfirm(true);
     const memory = {
       id: 'm2',
       text: 'Chi nhánh dùng 10.20.0.0/16',

@@ -70,6 +70,11 @@ const vi = {
       cap: 'Tối đa vòng mỗi ngày (0: không giới hạn)',
       notify: 'Báo kết quả mỗi vòng vào chuông',
     },
+    form: {
+      name: 'tên việc lặp',
+      task: 'mô tả nhiệm vụ',
+      interval: 'Nhịp phải là số phút nguyên, từ {{min}} đến {{max}} (7 ngày).',
+    },
     moveTitle: 'Chuyển {{name}}',
     moveTo: 'Sang bộ não',
     noOtherBrain: 'Chưa có bộ não nào khác.',
@@ -165,6 +170,11 @@ const en: typeof vi = {
       quiet: 'Quiet hours (e.g. 23-07)',
       cap: 'Rounds per day at most (0: no limit)',
       notify: 'Report each round in the bell',
+    },
+    form: {
+      name: 'Loop name',
+      task: 'Task',
+      interval: 'Rhythm must be whole minutes, from {{min}} to {{max}} (7 days).',
     },
     moveTitle: 'Move {{name}}',
     moveTo: 'To Brain',

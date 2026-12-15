@@ -12,6 +12,9 @@
     "submitting": "Signing in…",
     "error": {
       "unauthenticated": "Wrong username, password or code.",
+      "missing_username": "Enter your username.",
+      "missing_password": "Enter your password.",
+      "missing_totp": "Enter the verification code (at least 6 characters).",
       "account_locked": "Account locked after too many failed attempts. Try again in {{minutes}} min.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "csrf_origin": "This page was opened from an address that is not allowed.",
@@ -45,6 +48,12 @@
     "logout": "Sign out"
   },
   "common": {
+    "form": {
+      "required": "{{field}} is missing.",
+      "requiredMark": "required",
+      "min": "{{field}} must be {{min}} or more.",
+      "url": "This is not a valid address, for example https://example.com/path."
+    },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
       "reload": "Reload the page"
@@ -52,10 +61,14 @@
     "loading": "Loading…",
     "language": "Language",
     "cancel": "Cancel",
+    "confirm": {
+      "title": "Confirm",
+      "ok": "Agree"
+    },
     "learnMore": "Learn more"
   },
   "chat": {
-    "title": "Chat with Eve",
+    "title": "Chat",
     "new": "New chat",
     "search": "Search history",
     "results": "Search results",
@@ -65,7 +78,7 @@
     "provider": "Model",
     "notConfigured": "not configured",
     "empty": "Send Eve your first question.",
-    "input": "Message Eve (Enter to send, Shift+Enter for a new line)",
+    "input": "Message Eve…",
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
@@ -221,7 +234,7 @@
       "none": "Not in a project",
       "projects": "Projects",
       "count": "{{name}} ({{count}})",
-      "new": "+ New project…",
+      "new": "New project…",
       "create": "Create a project",
       "nameLabel": "Project name",
       "namePlaceholder": "New project name",
@@ -684,7 +697,7 @@
   },
   "nav": {
     "overview": "Overview",
-    "chat": "Chat with Eve",
+    "chat": "Chat",
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
@@ -699,12 +712,13 @@
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
-      "work": "Work & learning",
+      "work": "Work",
+      "ai": "AI assistants",
       "learn": "Connections"
     },
     "update": "Updates",
     "short": {
-      "chat": "Work"
+      "chat": "Chat"
     },
     "recurring": "Recurring work",
     "files": "Files",
@@ -748,7 +762,27 @@
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
     "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
-    "quickTools": "Lock, language and light or dark mode"
+    "quickTools": "Language and screen lock"
+  },
+  "table": {
+    "density": {
+      "label": "Row density",
+      "compact": "Compact",
+      "medium": "Medium",
+      "comfortable": "Comfortable"
+    },
+    "bulkLabel": "Actions for the selected rows",
+    "picked": "{{count}} selected",
+    "clear": "Clear selection",
+    "pickPage": "Select every row on this page",
+    "pickRow": "Select row {{n}}",
+    "loadError": "Could not load the data.",
+    "retry": "Try again",
+    "empty": "Nothing here yet",
+    "pages": "Pages",
+    "showing": "Showing {{from}}–{{to}} of {{total}}",
+    "prev": "Previous",
+    "next": "Next"
   },
   "overview": {
     "greet": {
@@ -758,8 +792,9 @@
     },
     "ask": {
       "label": "Quick question for Eve",
-      "placeholder": "Ask Eve… (Enter opens Chat)",
-      "send": "Ask"
+      "placeholder": "Ask Eve quickly…",
+      "send": "Ask",
+      "empty": "Type a question before sending."
     },
     "strip": {
       "count_one": "Eve has {{count}} background job switched on",
@@ -855,6 +890,18 @@
       "showButton": "Show",
       "autoHeight": "Make card {{card}} just tall enough for its content",
       "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
+    },
+    "kpi": {
+      "label": "Key figures",
+      "failed": "Could not load",
+      "todoNone": "Nothing waiting",
+      "remindersNone": "No reminders today",
+      "remindersNext": "Next at {{time}}",
+      "remindersDone": "All done for today",
+      "channels": "Channels on",
+      "model": "Main Model",
+      "modelNone": "No main Model yet",
+      "modelBackup": "Backup: {{names}}"
     },
     "part": {
       "greeting": "Greeting",

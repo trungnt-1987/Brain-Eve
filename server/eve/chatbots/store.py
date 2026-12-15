@@ -17,15 +17,16 @@ and added to the Cộng sự's documents (Q1), message text and customer data en
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import logging
 import re
 import secrets
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -38,10 +39,12 @@ from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
     ChatbotAgentNote,
+    ChatbotAvatar,
     ChatbotChat,
     ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
+    ChatbotMemberAvatar,
     ChatbotMessage,
 )
 from eve.core.db import Database, utcnow
@@ -404,12 +407,29 @@ def _move_account_rows(session: Any, account_id: str, bot_id: str) -> None:
         session.execute(update(model).where(model.account_id == account_id).values(bot_id=bot_id))
 
 
+#: Pictures of conversations (v0.1.5): small, of an image type only, looked up again after a week,
+#: and after a failed try only a few hours later.
+AVATAR_MAX_BYTES = 300 * 1024
+AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+AVATAR_KEEP = timedelta(days=7)
+AVATAR_RETRY = timedelta(hours=1)
+AVATAR_SCAN = 500
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    """A stored time as an aware UTC one (SQLite gives naive values back)."""
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 def _delete_chat_rows(session: Any, ids: list[int]) -> None:
     """Delete conversations by row id with their tags and "Bàn với Cộng sự" notes."""
     if not ids:
         return
     session.execute(delete(ChatbotChatTag).where(ChatbotChatTag.chat_row_id.in_(ids)))
     session.execute(delete(ChatbotAgentNote).where(ChatbotAgentNote.chat_row_id.in_(ids)))
+    session.execute(delete(ChatbotAvatar).where(ChatbotAvatar.chat_row_id.in_(ids)))
     session.execute(delete(ChatbotChat).where(ChatbotChat.id.in_(ids)))
 
 
@@ -854,7 +874,7 @@ class ChatbotStore:
                 select(ChatbotChat.id).where(ChatbotChat.account_id == account_id)
             ).all()
             _delete_chat_rows(session, list(chat_rows))
-            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent):
+            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent, ChatbotMemberAvatar):
                 session.execute(delete(model).where(model.account_id == account_id))
             session.delete(row)
         self._audit.record("chatbot.account.remove", "success", actor=actor, target=account_id)
@@ -885,6 +905,14 @@ class ChatbotStore:
                 row.last_error = error[:300]
                 if not error:
                     row.last_ok_at = utcnow()
+
+    @staticmethod
+    def needs_ok(account: AccountView) -> bool:
+        """Whether a working poller should write "all well" now: an error to clear, or the last
+        good time is over two minutes old (the screen shows it as the account's health)."""
+        if account.last_error or account.last_ok_at is None:
+            return True
+        return utcnow() - account.last_ok_at > timedelta(minutes=2)
 
     def offsets(self, account_id: str) -> tuple[int, int]:
         """``(telegram offset, zalo cursor)`` of an account."""
@@ -945,6 +973,298 @@ class ChatbotStore:
                 row.last_customer_at = now
             session.flush()
             return _chat_view(row)
+
+    def untitled_groups(
+        self, account_id: str, limit: int = 20, skip: Collection[str] = ()
+    ) -> list[str]:
+        """Group chats of this account that still have no name (seen before names were kept),
+        the newest first; ``skip`` holds the ones Zalo could not name lately."""
+        with self._db.session() as session:
+            rows = session.execute(
+                select(ChatbotChat.chat_id, ChatbotChat.last_at)
+                .where(
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_type == "group",
+                    ChatbotChat.title == "",
+                )
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
+            ).all()
+        out: list[str] = []
+        for chat_id, _ in rows:
+            if chat_id not in skip and chat_id not in out:
+                out.append(chat_id)
+            if len(out) >= limit:
+                break
+        return out
+
+    def unnamed_privates(
+        self, account_id: str, limit: int = 20, skip: Collection[str] = ()
+    ) -> list[str]:
+        """Private chats of this account that show only an id: no name from Zalo, none in the
+        customer's profile (v0.1.6), the newest first."""
+        with self._db.session() as session:
+            rows = session.execute(
+                select(ChatbotChat.chat_id)
+                .where(
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_type == "private",
+                    ChatbotChat.title == "",
+                )
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
+                .limit(AVATAR_SCAN)
+            ).all()
+        out: list[str] = []
+        for (chat_id,) in rows:
+            if chat_id in skip or chat_id in out:
+                continue
+            if str(self.profile(account_id, chat_id).get("name") or "").strip():
+                continue
+            out.append(chat_id)
+            if len(out) >= limit:
+                break
+        return out
+
+    def fill_group_titles(self, account_id: str, titles: dict[str, str]) -> int:
+        """Give a name to the group chats that have none; a name already there is kept."""
+        return self.fill_titles(account_id, titles, "group")
+
+    def fill_titles(self, account_id: str, titles: dict[str, str], chat_type: str) -> int:
+        """Give a name to the chats (``group`` or ``private``) that have none; a name already
+        there is kept."""
+        done = 0
+        with self._db.session() as session:
+            for chat_id, title in titles.items():
+                name = " ".join(str(title or "").split())[:200]
+                if not name:
+                    continue
+                for row in session.scalars(
+                    select(ChatbotChat).where(
+                        ChatbotChat.account_id == account_id,
+                        ChatbotChat.chat_type == chat_type,
+                        ChatbotChat.chat_id == chat_id,
+                        ChatbotChat.title == "",
+                    )
+                ):
+                    row.title = name
+                    done += 1
+        return done
+
+    # ------------------------------------------------------------------ avatars
+    def avatar_candidates(self, account_id: str, limit: int = 8) -> list[tuple[int, str, str]]:
+        """Conversations of this account whose picture is missing or old, newest chats first, as
+        (row id, chat id, "group" | "private"); a failed try waits AVATAR_RETRY."""
+        now = utcnow()
+        with self._db.session() as session:
+            chats = session.execute(
+                select(ChatbotChat.id, ChatbotChat.chat_id, ChatbotChat.chat_type)
+                .where(ChatbotChat.account_id == account_id)
+                .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
+                .limit(AVATAR_SCAN)
+            ).all()
+            have = {
+                row.chat_row_id: row
+                for row in session.scalars(
+                    select(ChatbotAvatar).where(
+                        ChatbotAvatar.chat_row_id.in_([c[0] for c in chats])
+                    )
+                )
+            }
+        out: list[tuple[int, str, str]] = []
+        for row_id, chat_id, chat_type in chats:
+            row = have.get(row_id)
+            if row is not None:
+                failed = _aware(row.failed_at)
+                if failed is not None and now - failed < AVATAR_RETRY:
+                    continue
+                fetched = _aware(row.fetched_at)
+                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                    continue
+            out.append((row_id, chat_id, chat_type))
+            if len(out) >= limit:
+                break
+        return out
+
+    def save_avatar(self, chat_row_id: int, mime: str, data: bytes) -> bool:
+        """Keep the picture of a conversation (encrypted); false when it is not a small image."""
+        if mime not in AVATAR_TYPES or not data or len(data) > AVATAR_MAX_BYTES:
+            return False
+        token = self._enc(base64.b64encode(data).decode("ascii"))
+        with self._db.session() as session:
+            if session.get(ChatbotChat, chat_row_id) is None:
+                return False
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None:
+                row = ChatbotAvatar(chat_row_id=chat_row_id)
+                session.add(row)
+            row.mime = mime
+            row.data_enc = token
+            row.fetched_at = utcnow()
+            row.failed_at = None
+        return True
+
+    def fail_avatar(self, chat_row_id: int) -> None:
+        """A picture could not be fetched: note the time (an older picture, if any, is kept)."""
+        with self._db.session() as session:
+            if session.get(ChatbotChat, chat_row_id) is None:
+                return
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None:
+                row = ChatbotAvatar(chat_row_id=chat_row_id)
+                session.add(row)
+            row.failed_at = utcnow()
+
+    def avatar_of(self, chat_row_id: int) -> tuple[str, bytes] | None:
+        """(mime, bytes) of a conversation's picture, or None."""
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotAvatar).where(ChatbotAvatar.chat_row_id == chat_row_id)
+            ).first()
+            if row is None or not row.data_enc or row.mime not in AVATAR_TYPES:
+                return None
+            mime, token = row.mime, row.data_enc
+        try:
+            return mime, base64.b64decode(self._dec(token), validate=True)
+        except ValueError:
+            return None
+
+    def avatar_versions(self, session: Any, ids: list[int]) -> dict[int, int]:
+        """For the given conversations that have a picture: when it was fetched (epoch seconds),
+        used as the cache key of its address. Read inside the caller's session."""
+        if not ids:
+            return {}
+        rows = session.execute(
+            select(ChatbotAvatar.chat_row_id, ChatbotAvatar.fetched_at).where(
+                ChatbotAvatar.chat_row_id.in_(ids), ChatbotAvatar.data_enc != ""
+            )
+        ).all()
+        return {rid: int((_aware(at) or utcnow()).timestamp()) for rid, at in rows}
+
+    # ------------------------------------------------------- pictures of group members (v0.1.8)
+    def member_avatar_candidates(self, account_id: str, limit: int = 8) -> list[str]:
+        """People who wrote in a group chat of this account and whose picture is missing or old,
+        the latest speakers first; a failed try waits AVATAR_RETRY."""
+        now = utcnow()
+        with self._db.session() as session:
+            speakers = [
+                row[0]
+                for row in session.execute(
+                    select(ChatbotMessage.sender_id, func.max(ChatbotMessage.id))
+                    .join(
+                        ChatbotChat,
+                        (ChatbotChat.account_id == ChatbotMessage.account_id)
+                        & (ChatbotChat.chat_id == ChatbotMessage.chat_id),
+                    )
+                    .where(
+                        ChatbotMessage.account_id == account_id,
+                        ChatbotMessage.direction == "in",
+                        ChatbotMessage.sender_id != "",
+                        ChatbotChat.chat_type == "group",
+                    )
+                    .group_by(ChatbotMessage.sender_id)
+                    .order_by(func.max(ChatbotMessage.id).desc())
+                    .limit(AVATAR_SCAN)
+                ).all()
+            ]
+            have = {
+                row.member_id: row
+                for row in session.scalars(
+                    select(ChatbotMemberAvatar).where(
+                        ChatbotMemberAvatar.account_id == account_id,
+                        ChatbotMemberAvatar.member_id.in_(speakers),
+                    )
+                )
+            }
+        out: list[str] = []
+        for member_id in speakers:
+            row = have.get(member_id)
+            if row is not None:
+                failed = _aware(row.failed_at)
+                if failed is not None and now - failed < AVATAR_RETRY:
+                    continue
+                fetched = _aware(row.fetched_at)
+                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                    continue
+            out.append(member_id)
+            if len(out) >= limit:
+                break
+        return out
+
+    def _member_avatar_row(
+        self, session: Any, account_id: str, member_id: str
+    ) -> ChatbotMemberAvatar:
+        row = session.scalars(
+            select(ChatbotMemberAvatar).where(
+                ChatbotMemberAvatar.account_id == account_id,
+                ChatbotMemberAvatar.member_id == member_id,
+            )
+        ).first()
+        if row is None:
+            row = ChatbotMemberAvatar(account_id=account_id, member_id=member_id)
+            session.add(row)
+        return row  # type: ignore[no-any-return]
+
+    def save_member_avatar(self, account_id: str, member_id: str, mime: str, data: bytes) -> bool:
+        """Keep the picture of a group member (encrypted); false when it is not a small image."""
+        if (
+            mime not in AVATAR_TYPES
+            or not data
+            or len(data) > AVATAR_MAX_BYTES
+            or not member_id
+            or len(member_id) > 128
+        ):
+            return False
+        token = self._enc(base64.b64encode(data).decode("ascii"))
+        with self._db.session() as session:
+            row = self._member_avatar_row(session, account_id, member_id)
+            row.mime = mime
+            row.data_enc = token
+            row.fetched_at = utcnow()
+            row.failed_at = None
+        return True
+
+    def fail_member_avatar(self, account_id: str, member_id: str) -> None:
+        """A member's picture could not be fetched: note the time (an older one is kept)."""
+        if not member_id or len(member_id) > 128:
+            return
+        with self._db.session() as session:
+            self._member_avatar_row(session, account_id, member_id).failed_at = utcnow()
+
+    def member_avatar_of(self, account_id: str, member_id: str) -> tuple[str, bytes] | None:
+        """(mime, bytes) of a group member's picture, or None."""
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotMemberAvatar).where(
+                    ChatbotMemberAvatar.account_id == account_id,
+                    ChatbotMemberAvatar.member_id == member_id,
+                )
+            ).first()
+            if row is None or not row.data_enc or row.mime not in AVATAR_TYPES:
+                return None
+            mime, token = row.mime, row.data_enc
+        try:
+            return mime, base64.b64decode(self._dec(token), validate=True)
+        except ValueError:
+            return None
+
+    def member_avatar_versions(
+        self, session: Any, account_id: str, member_ids: list[str]
+    ) -> dict[str, int]:
+        """For the given members that have a picture: when it was fetched (epoch seconds), the
+        cache key of its address. Read inside the caller's session."""
+        if not member_ids:
+            return {}
+        rows = session.execute(
+            select(ChatbotMemberAvatar.member_id, ChatbotMemberAvatar.fetched_at).where(
+                ChatbotMemberAvatar.account_id == account_id,
+                ChatbotMemberAvatar.member_id.in_(member_ids),
+                ChatbotMemberAvatar.data_enc != "",
+            )
+        ).all()
+        return {mid: int((_aware(at) or utcnow()).timestamp()) for mid, at in rows}
 
     def chat(self, bot_id: str, account_id: str, chat_id: str) -> ChatView | None:
         with self._db.session() as session:
@@ -1268,7 +1588,7 @@ class ChatbotStore:
                 "email",
             ):  # fmt: skip
                 text = re.sub(r"\s+", " ", str(value or "")).strip()
-                limit = 1000 if key == "notes" else 120 if key == "email" else 60
+                limit = 1500 if key == "notes" else 120 if key == "email" else 60
                 if text:
                     current[key] = text[:limit]
                 else:
@@ -1421,6 +1741,13 @@ class ChatbotStore:
                     )
                 ),
             }
+            # Their picture as a member of groups goes too (v0.1.8).
+            session.execute(
+                delete(ChatbotMemberAvatar).where(
+                    ChatbotMemberAvatar.account_id == account_id,
+                    ChatbotMemberAvatar.member_id == sender_id,
+                )
+            )
             ids = list(
                 session.scalars(
                     select(ChatbotChat.id).where(

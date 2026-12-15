@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* The shared dialog shell (.key-scrim, .key-dialog) and <kbd>. They lived in settings.css, which
+   since the lazy screens of v0.1.8 only loads with Cài đặt or Team: opened first from Kỹ năng,
+   Việc định kỳ, Chatbot or Trò chuyện, these dialogs had no style. Loaded with the app (main.tsx). */
+kbd {
+  display: inline-block;
+  min-width: 26px;
+  padding: 2px 7px;
+  font-family: var(--f-mono);
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+}
+.key-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--scrim); }
+.key-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(640px, 100%);
+  max-height: min(720px, calc(100dvh - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-pop);
+}
+.key-dialog:focus { outline: none; }
+.key-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.key-dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1rem; }
+.key-dialog-head h2 svg { width: 20px; height: 20px; color: var(--brand); }
+.key-dialog-body { overflow: auto; padding: 4px 16px 12px; }
+.key-dialog-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 0.85rem; }
+.key-dialog-foot a { color: var(--brand); }

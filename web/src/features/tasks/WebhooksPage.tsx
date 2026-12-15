@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { confirm } from '../../ui/confirm';
 import { Plus, Webhook as WebhookIcon } from 'lucide-react';
 import { useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import {
   type WebhookSecret,
 } from './api';
 import { EmptyState } from '../../ui/EmptyState';
+import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
 /** Incoming webhooks (EVE-040): their own screen in the Kết nối group since round 10 (B3);
  * they used to sit under the reminders. A secret is shown once, when made or rotated.
@@ -29,6 +31,7 @@ export function WebhooksPage() {
   const [secret, setSecret] = useState<WebhookSecret | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -62,6 +65,7 @@ export function WebhooksPage() {
 
   function closeForm() {
     setOpen(false);
+    setNameError(null);
     setName('');
     setScheme('eve');
     setAction('inbox');
@@ -94,8 +98,16 @@ export function WebhooksPage() {
         <form
           className="wh-form panel"
           aria-labelledby="wh-form-title"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            // A missing name is said under the box, in the interface language (UI-044).
+            if (!name.trim()) {
+              setNameError(t('common.form.required', { field: t('tasks.form.webhook') }));
+              focusFirstInvalid(e.currentTarget);
+              return;
+            }
+            setNameError(null);
             void run(async () => {
               setSecret(await createWebhook({ name, scheme, action }));
               closeForm();
@@ -104,15 +116,23 @@ export function WebhooksPage() {
         >
           <h3 id="wh-form-title">{t('tasks.webhooks.create')}</h3>
           <div className="wh-field">
-            <label htmlFor="wh-name">{t('tasks.webhooks.name')}</label>
+            <label htmlFor="wh-name">
+              {t('tasks.webhooks.name')}
+              <RequiredMark />
+            </label>
             <input
               id="wh-name"
-              required
+              aria-required="true"
               maxLength={100}
               placeholder={t('tasks.webhooks.namePlaceholder')}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              {...invalidProps('wh-name-error', nameError)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError && e.target.value.trim()) setNameError(null);
+              }}
             />
+            <FieldError id="wh-name-error" text={nameError} />
           </div>
           <div className="wh-field">
             <label htmlFor="wh-scheme">{t('tasks.webhooks.scheme')}</label>
@@ -182,8 +202,9 @@ export function WebhooksPage() {
                 type="button"
                 className="icon"
                 onClick={() => {
-                  if (window.confirm(t('tasks.webhooks.confirmDelete', { name: hook.name })))
-                    void run(() => deleteWebhook(hook.id));
+                  void confirm({ body: t('tasks.webhooks.confirmDelete', { name: hook.name }), confirmLabel: t('tasks.webhooks.delete'), tone: 'danger' }).then((ok) => {
+                    if (ok) void run(() => deleteWebhook(hook.id));
+                  });
                 }}
               >
                 {t('tasks.webhooks.delete')}

@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# GitHub Release page of a version, made by itself when the owner pushes the signed tag
+# (v0.1.7): the tag's SSH signature is checked against the release key pinned in the installer,
+# the tag must be on `eve` and match __version__, and the notes are that version's section of
+# CHANGELOG.md. No third-party action, no secret: only this run's own token, allowed to write
+# the repository's contents (a release) and nothing else. A release that exists is left alone.
+name: Phát hành
+
+on:
+  push:
+    tags: ["eve-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phat-hanh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tạo trang Release
+    if: github.repository == 'trungnt-1987/Brain-Eve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the GitHub Release of this tag only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Kiểm tag
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          [[ "$tag" =~ ^eve-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::tag không đúng dạng eve-vX.Y.Z"; exit 1; }
+          version="${BASH_REMATCH[1]}"
+          # The annotated tag object itself (checkout may keep only the commit).
+          git fetch --force --no-tags origin "refs/tags/${tag}:refs/tags/${tag}" "refs/heads/eve:refs/remotes/origin/eve"
+          # Signed by the release key pinned in the installer (the same key the updater trusts).
+          signer="$(sed -n 's/^RELEASE_SIGNER="\(ssh-ed25519 [A-Za-z0-9+/=]*\)"$/\1/p' deploy/eve-cai-dat.sh)"
+          [ -n "$signer" ] || { echo "::error::không đọc được khoá ký trong deploy/eve-cai-dat.sh"; exit 1; }
+          printf 'release@eve namespaces="git" %s\n' "$signer" > "$RUNNER_TEMP/allowed_signers"
+          git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" verify-tag "$tag"
+          git merge-base --is-ancestor "refs/tags/${tag}" origin/eve || { echo "::error::tag không nằm trên nhánh eve"; exit 1; }
+          got="$(git show "refs/tags/${tag}:server/eve/__init__.py" | sed -n 's/^__version__ = "\(.*\)"$/\1/p')"
+          [ "$got" = "$version" ] || { echo "::error::__version__ ($got) khác tag ($version)"; exit 1; }
+          # Notes: the lines under "## [X.Y.Z]" up to the next "## [" of CHANGELOG.md at the tag.
+          # awk reads the whole file (no early exit): an early exit closed the pipe while git show was
+          # still writing, and with pipefail the step failed on SIGPIPE (eve-v0.1.8).
+          git show "refs/tags/${tag}:CHANGELOG.md" > "$RUNNER_TEMP/changelog.md"
+          awk -v v="$version" '
+            index($0, "## [") == 1 { on = (index($0, "## [" v "]") == 1 && !done); if (on) done = 1; next }
+            on { print }' "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md không có mục $version"; exit 1; }
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+        id: tag
+      - name: Tạo Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG đã có: giữ nguyên."
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "Eve v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

@@ -14,12 +14,12 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type ChatAttachment, type ChatMessage, type ChatReceipt, chatImageUrl, type ContextNote } from '../api';
-import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
+import { MessageResonance, type MessageResonanceProps, ReactCorner } from '../features/resonance/MessageResonance';
 import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
 import { ReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
@@ -69,6 +69,15 @@ interface Props {
   resonance?: MessageResonanceProps;
   /** "Theo đuổi tin này" under the owner's message in an assistant's chat (bảng 2C B5). */
   pursue?: PursueMessageProps;
+  /** Cộng sự chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
+  look?: MessageLook;
+}
+
+/** Who speaks in a chat drawn as bubbles: the assistant's picture and name, the owner's picture. */
+export interface MessageLook {
+  assistant: ReactNode;
+  assistantName: string;
+  owner: ReactNode;
 }
 
 /**
@@ -206,6 +215,7 @@ export function MessageView({
   onUndo,
   resonance,
   pursue,
+  look,
 }: Props) {
   const { t } = useTranslation();
   const [guideOn] = useGuideSource();
@@ -234,12 +244,239 @@ export function MessageView({
     setSaved(await onSaveNote(message));
   }
 
+  const flags = (
+    <>
+      {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
+      {mine && message.meta?.chat_plan && <span className="muted"> · {t('chat.goal.planTag')}</span>}
+      {mine && message.meta?.chat_goal && (
+        <span className="muted">
+          {' · '}
+          {t(message.meta.chat_goal.auto ? 'chat.goal.autoTag' : 'chat.goal.tag', {
+            n: message.meta.chat_goal.round,
+            max: 5,
+          })}
+        </span>
+      )}
+    </>
+  );
+  const stamp = (
+    <time dateTime={message.created_at} title={!mine && message.model ? message.model : undefined}>
+      {time}
+    </time>
+  );
+  const body = (
+    <>
+      <MessageReroute message={message} labels={labels} />
+      {live && <RunningTools tools={live.tools} />}
+      {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
+      {live?.notice && (
+        <p className="muted" role="status">
+          {t(`chat.notice.${live.notice}`, { defaultValue: '' })}
+        </p>
+      )}
+
+      {editing !== null ? (
+        <form
+          className="cx-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (editing.trim()) onEdit?.(message, editing.trim());
+            setEditing(null);
+          }}
+        >
+          <label className="visually-hidden" htmlFor={`edit-${message.id}`}>
+            {t('chat.editLabel')}
+          </label>
+          <textarea
+            id={`edit-${message.id}`}
+            ref={box}
+            value={editing}
+            maxLength={32000}
+            rows={Math.min(8, editing.split('\n').length + 1)}
+            onChange={(e) => setEditing(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setEditing(null);
+            }}
+          />
+          <p className="muted">{t('chat.editNote')}</p>
+          <div className="cx-edit-actions">
+            <button type="button" className="cx-ghost" onClick={() => setEditing(null)}>
+              {t('common.cancel')}
+            </button>
+            <button type="submit" className="cx-primary" disabled={!editing.trim() || busy}>
+              {t('chat.resend')}
+            </button>
+          </div>
+        </form>
+      ) : mine ? (
+        <>
+          <p className="cx-user-text">{message.content}</p>
+          <Pictures
+            items={(message.meta?.attachments ?? []).filter((f) => f.kind === 'image')}
+            conversationId={conversationId}
+            stored={message.id > 0}
+            label={t('chat.pictures.sent')}
+          />
+          {(message.meta?.attachments ?? []).some((f) => f.kind !== 'image') && (
+            <ul className="cx-files cx-files-sent" aria-label={t('chat.files.sent')}>
+              {message.meta?.attachments?.filter((f) => f.kind !== 'image').map((f) => (
+                <li key={f.id} className="cx-file">
+                  <FileText aria-hidden="true" />
+                  <span className="cx-file-name">{f.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : message.content ? (
+        <Markdown text={message.content} />
+      ) : live ? (
+        <p className="cx-typing" aria-label={t('chat.writing')}>
+          <span />
+          <span />
+          <span />
+        </p>
+      ) : null}
+
+      {!mine && (
+        <Pictures
+          items={message.meta?.images ?? []}
+          conversationId={conversationId}
+          stored={!live && message.id > 0}
+          label={t('chat.pictures.drawn')}
+        />
+      )}
+      {!mine && guideOn && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
+        <p className="cx-guide-source muted">
+          {t('chat.guideSource', {
+            titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
+          })}
+        </p>
+      )}
+      {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
+      {!mine && (
+        <Receipts
+          items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}
+          onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
+        />
+      )}
+      {!mine && !live && message.meta?.memory_claim && (
+        <p className="cx-memory-claim" role="note">
+          {t('chat.memoryClaim')}
+        </p>
+      )}
+      {!mine && !live && (
+        <>
+          <MessageError message={message} />
+          <MessageFooter message={message} />
+        </>
+      )}
+    </>
+  );
+  const canAct = !live && editing === null && message.id > 0;
+  const actions = canAct && (
+    <div className="cx-actions">
+      <button type="button" onClick={() => void copy()} aria-label={t('chat.copyMessage')} title={t('chat.copy')}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
+      </button>
+      {!mine && message.content && <ReadAloud id={`msg-${message.id}`} text={message.content} />}
+      {mine && onEdit && (
+        <button
+          type="button"
+          onClick={() => setEditing(message.content)}
+          disabled={busy}
+          aria-label={t('chat.edit')}
+          title={t('chat.edit')}
+        >
+          <Pencil aria-hidden="true" />
+          <span>{t('chat.edit')}</span>
+        </button>
+      )}
+      {!mine && message.content && onSaveNote && (
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={saved !== null}
+          aria-label={saved ? t('chat.savedNote') : t('chat.saveNote')}
+          title={saved ? t('chat.savedNote') : t('chat.saveNote')}
+        >
+          <NotebookPen aria-hidden="true" />
+          <span>{saved ? t('chat.savedNote') : t('chat.saveNote')}</span>
+        </button>
+      )}
+      {message.content && onCreateTask && (
+        <button
+          type="button"
+          onClick={() => {
+            setMaking(true);
+            void onCreateTask(message)
+              .then(setTask)
+              .finally(() => setMaking(false));
+          }}
+          disabled={task !== null || making}
+          aria-label={task ? t('chat.taskMade') : t('chat.makeTask')}
+          title={task ? t('chat.taskMade') : t('chat.makeTask')}
+        >
+          <ClipboardPlus aria-hidden="true" />
+          <span>{task ? t('chat.taskMade') : t('chat.makeTask')}</span>
+        </button>
+      )}
+      {look && mine && pursue && <PursueMessage {...pursue} compact />}
+    </div>
+  );
+  const notes = (
+    <>
+      {saved && (
+        <p className="cx-saved" role="status">
+          {t('chat.savedAs')} <Link to={`/brain?note=${encodeURIComponent(saved)}`}>{saved}</Link>
+        </p>
+      )}
+      {task && (
+        <p className="cx-saved" role="status">
+          {t('chat.taskMadeLong')} <Link to={`/tasks?card=${encodeURIComponent(task)}`}>{t('chat.openTask')}</Link>
+        </p>
+      )}
+    </>
+  );
+  const rated = Boolean(resonance) && !mine && !live && message.id > 0 && message.status === 'complete';
+  const cls = `cx-msg cx-msg-${message.role} cx-msg-${message.status}${live ? ' cx-msg-live' : ''}`;
+  const anchor = message.id > 0 ? `msg-${message.id}` : undefined;
+
+  if (look) {
+    return (
+      <article
+        id={anchor}
+        className={`${cls} cx-zalo${rated ? ' has-react' : ''}`}
+        aria-busy={live ? 'true' : undefined}
+      >
+        <div className="cx-avatar" aria-hidden="true">
+          {mine ? look.owner : look.assistant}
+        </div>
+        <div className="cx-zcol">
+          {!mine && <b className="cx-zname">{look.assistantName}</b>}
+          <div className="cx-zrow">
+            <div className="cx-bubble">
+              {body}
+              <p className="cx-zmeta">
+                {stamp}
+                {flags}
+              </p>
+              {rated && resonance && <ReactCorner {...resonance} />}
+            </div>
+            {actions}
+          </div>
+          {rated && resonance && (resonance.reaction?.auto || resonance.report) && (
+            <MessageResonance {...resonance} extras />
+          )}
+          {notes}
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <article
-      id={message.id > 0 ? `msg-${message.id}` : undefined}
-      className={`cx-msg cx-msg-${message.role} cx-msg-${message.status}${live ? ' cx-msg-live' : ''}`}
-      aria-busy={live ? 'true' : undefined}
-    >
+    <article id={anchor} className={cls} aria-busy={live ? 'true' : undefined}>
       <div className="cx-avatar" aria-hidden="true">
         {mine ? <User /> : <EveSymbol size={28} />}
       </div>
@@ -247,175 +484,14 @@ export function MessageView({
         <header>
           <b>{mine ? t('chat.you') : 'Eve'}</b>
           {/* The model is named on hover only, as in ma_nguon-mau (review C3, 26/11). */}
-          <time dateTime={message.created_at} title={!mine && message.model ? message.model : undefined}>
-            {time}
-          </time>
-          {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
-          {mine && message.meta?.chat_plan && <span className="muted"> · {t('chat.goal.planTag')}</span>}
-          {mine && message.meta?.chat_goal && (
-            <span className="muted">
-              {' · '}
-              {t(message.meta.chat_goal.auto ? 'chat.goal.autoTag' : 'chat.goal.tag', {
-                n: message.meta.chat_goal.round,
-                max: 5,
-              })}
-            </span>
-          )}
+          {stamp}
+          {flags}
         </header>
-        <MessageReroute message={message} labels={labels} />
-        {live && <RunningTools tools={live.tools} />}
-        {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
-        {live?.notice && (
-          <p className="muted" role="status">
-            {t(`chat.notice.${live.notice}`, { defaultValue: '' })}
-          </p>
-        )}
-
-        {editing !== null ? (
-          <form
-            className="cx-edit"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (editing.trim()) onEdit?.(message, editing.trim());
-              setEditing(null);
-            }}
-          >
-            <label className="visually-hidden" htmlFor={`edit-${message.id}`}>
-              {t('chat.editLabel')}
-            </label>
-            <textarea
-              id={`edit-${message.id}`}
-              ref={box}
-              value={editing}
-              maxLength={32000}
-              rows={Math.min(8, editing.split('\n').length + 1)}
-              onChange={(e) => setEditing(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditing(null);
-              }}
-            />
-            <p className="muted">{t('chat.editNote')}</p>
-            <div className="cx-edit-actions">
-              <button type="button" className="cx-ghost" onClick={() => setEditing(null)}>
-                {t('common.cancel')}
-              </button>
-              <button type="submit" className="cx-primary" disabled={!editing.trim() || busy}>
-                {t('chat.resend')}
-              </button>
-            </div>
-          </form>
-        ) : mine ? (
-          <>
-            <p className="cx-user-text">{message.content}</p>
-            <Pictures
-              items={(message.meta?.attachments ?? []).filter((f) => f.kind === 'image')}
-              conversationId={conversationId}
-              stored={message.id > 0}
-              label={t('chat.pictures.sent')}
-            />
-            {(message.meta?.attachments ?? []).some((f) => f.kind !== 'image') && (
-              <ul className="cx-files cx-files-sent" aria-label={t('chat.files.sent')}>
-                {message.meta?.attachments?.filter((f) => f.kind !== 'image').map((f) => (
-                  <li key={f.id} className="cx-file">
-                    <FileText aria-hidden="true" />
-                    <span className="cx-file-name">{f.name}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : message.content ? (
-          <Markdown text={message.content} />
-        ) : live ? (
-          <p className="cx-typing" aria-label={t('chat.writing')}>
-            <span />
-            <span />
-            <span />
-          </p>
-        ) : null}
-
-        {!mine && (
-          <Pictures
-            items={message.meta?.images ?? []}
-            conversationId={conversationId}
-            stored={!live && message.id > 0}
-            label={t('chat.pictures.drawn')}
-          />
-        )}
-        {!mine && guideOn && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
-          <p className="cx-guide-source muted">
-            {t('chat.guideSource', {
-              titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
-            })}
-          </p>
-        )}
-        {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
-        {!mine && (
-          <Receipts
-            items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}
-            onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
-          />
-        )}
-        {!mine && !live && message.meta?.memory_claim && (
-          <p className="cx-memory-claim" role="note">
-            {t('chat.memoryClaim')}
-          </p>
-        )}
-        {!mine && !live && (
-          <>
-            <MessageError message={message} />
-            <MessageFooter message={message} />
-            {resonance && message.id > 0 && message.status === 'complete' && <MessageResonance {...resonance} />}
-          </>
-        )}
-
-        {!live && editing === null && message.id > 0 && (
-          <div className="cx-actions">
-            <button type="button" onClick={() => void copy()} aria-label={t('chat.copyMessage')} title={t('chat.copy')}>
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
-            </button>
-            {!mine && message.content && <ReadAloud id={`msg-${message.id}`} text={message.content} />}
-            {mine && onEdit && (
-              <button type="button" onClick={() => setEditing(message.content)} disabled={busy}>
-                <Pencil aria-hidden="true" />
-                <span>{t('chat.edit')}</span>
-              </button>
-            )}
-            {!mine && message.content && onSaveNote && (
-              <button type="button" onClick={() => void save()} disabled={saved !== null}>
-                <NotebookPen aria-hidden="true" />
-                <span>{saved ? t('chat.savedNote') : t('chat.saveNote')}</span>
-              </button>
-            )}
-            {message.content && onCreateTask && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMaking(true);
-                  void onCreateTask(message)
-                    .then(setTask)
-                    .finally(() => setMaking(false));
-                }}
-                disabled={task !== null || making}
-              >
-                <ClipboardPlus aria-hidden="true" />
-                <span>{task ? t('chat.taskMade') : t('chat.makeTask')}</span>
-              </button>
-            )}
-          </div>
-        )}
+        {body}
+        {rated && resonance && <MessageResonance {...resonance} />}
+        {actions}
         {mine && pursue && !live && editing === null && message.id > 0 && <PursueMessage {...pursue} />}
-        {saved && (
-          <p className="cx-saved" role="status">
-            {t('chat.savedAs')} <Link to={`/brain?note=${encodeURIComponent(saved)}`}>{saved}</Link>
-          </p>
-        )}
-        {task && (
-          <p className="cx-saved" role="status">
-            {t('chat.taskMadeLong')} <Link to={`/tasks?card=${encodeURIComponent(task)}`}>{t('chat.openTask')}</Link>
-          </p>
-        )}
+        {notes}
       </div>
     </article>
   );

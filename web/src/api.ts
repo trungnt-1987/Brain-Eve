@@ -162,6 +162,9 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
   return new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
 }
 
+/** The longest wait (seconds) after which a read refused with 429 is tried once more. */
+const RETRY_AFTER_MAX_S = 10;
+
 export async function request<T>(
   method: string,
   path: string,
@@ -174,17 +177,28 @@ export async function request<T>(
   if (options.background) headers['X-Eve-Background'] = '1';
   else lastActivitySent = Date.now();
   let response: Response;
-  try {
-    response = await fetch(brainPath(path), {
-      method,
-      headers,
-      credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
-      ...(options.keepalive ? { keepalive: true } : {}),
-    });
-  } catch (error) {
-    reportFailure(error);
-    throw error;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      response = await fetch(brainPath(path), {
+        method,
+        headers,
+        credentials: 'same-origin',
+        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(options.keepalive ? { keepalive: true } : {}),
+      });
+    } catch (error) {
+      reportFailure(error);
+      throw error;
+    }
+    // "Too many requests" on a read: wait the few seconds the server asks for and read once more,
+    // so a busy minute shows the list a moment late instead of an error (v0.1.6). Writes are
+    // never repeated on their own.
+    const wait = Number(response.headers.get('Retry-After'));
+    if (response.status === 429 && method === 'GET' && attempt === 0 && wait > 0 && wait <= RETRY_AFTER_MAX_S) {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      continue;
+    }
+    break;
   }
   reportResponse(response);
   if (!response.ok) throw await toApiError(response, path);

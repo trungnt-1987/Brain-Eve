@@ -8,7 +8,7 @@ import { expect, type Page } from '@playwright/test';
 /** Every screen of the app, by address, with the heading it shows. */
 export const SCREENS: { path: string; heading: string }[] = [
   { path: '/overview', heading: 'Overview' },
-  { path: '/chat', heading: 'Chat with Eve' },
+  { path: '/chat', heading: 'Chat' },
   { path: '/projects', heading: 'Projects' },
   { path: '/tasks', heading: 'Tasks' },
   { path: '/brain', heading: 'Second Brain' },
@@ -93,7 +93,10 @@ export async function smallTargets(page: Page, where: string): Promise<string[]>
       if (box.width < 1 || box.height < 1) continue;
       if (box.right <= 0 || box.left >= window.innerWidth || box.bottom <= 0) continue; // off screen: a closed panel, the skip link until focused
       if (target.tagName === 'A' && getComputedStyle(target).display === 'inline') continue; // a link in a sentence
-      if (box.width >= min - 0.5 && box.height >= min - 0.5) continue;
+      // The top bar tools are 36 px squares with an invisible 4 px margin (::after, inset -4px), so a finger
+      // meets 44 px (owner 15/12; web/src/shell/shell.css).
+      const margin = target.classList.contains('tool-btn') ? 8 : 0;
+      if (box.width + margin >= min - 0.5 && box.height + margin >= min - 0.5) continue;
       const name = (el.getAttribute('aria-label') ?? target.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
       const cls = (target.getAttribute('class') ?? '').split(/\s+/).filter(Boolean).slice(0, 2).join('.');
       lines.add(`${target.tagName.toLowerCase()}${cls ? '.' + cls : ''} "${name}" ${Math.round(box.width)}x${Math.round(box.height)}`);

@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
 import { currentOptions } from '../../ui/datetime';
+import { FieldError, focusFirstInvalid, invalidProps } from '../../ui/FieldError';
 import { useDisplay } from '../../ui/display';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
@@ -33,6 +34,7 @@ import { CardFace } from './CardFace';
 import { allDayIso, dayKey, type Filter, FILTERS, matchesFilter, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { PhoneBar, PhoneRow } from './phone';
+import { TaskTable } from './TaskTable';
 import { TasksCalendar } from './TasksCalendar';
 import { type Undo } from './UndoToasts';
 
@@ -118,8 +120,11 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const project = phone ? phoneProject : chosenProject;
   const view: View = phone ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
   const [draft, setDraft] = useState('');
+  // "Thêm" with an empty box says so under the box (UI-044) instead of doing nothing.
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -133,6 +138,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
         setBoard({ ...EMPTY, ...data });
         setOlder(done);
         setLoadFailed(false);
+        setLoaded(true);
       })
       .catch(() => {
         if (active) setLoadFailed(true);
@@ -255,7 +261,12 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   async function add(event: FormEvent) {
     event.preventDefault();
     const title = draft.trim();
-    if (!title) return;
+    if (!title) {
+      setDraftError(t('common.form.required', { field: t('tasks.form.title') }));
+      focusFirstInvalid(event.currentTarget as HTMLFormElement);
+      return;
+    }
+    setDraftError(null);
     setDraft('');
     try {
       const today = dayKey(new Date(), timeZone);
@@ -332,6 +343,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   };
 
   const home = phone && !phoneList;
+  // Computers and tablets get the shared table; a phone and the small Overview panel keep the rows.
+  const table = !home && view === 'list' && !phone && !compact;
   const goList = (list: string | null) => {
     const next = new URLSearchParams(params);
     next.delete('filter');
@@ -436,20 +449,26 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           )}
         </div>
         )}
-        <form onSubmit={(e) => void add(e)} className="tk-new">
+        <form onSubmit={(e) => void add(e)} className="tk-new" noValidate>
           <input
             aria-label={t('tasks.page.newCard')}
             placeholder={t('tasks.page.newCard')}
             value={draft}
             maxLength={300}
-            onChange={(e) => setDraft(e.target.value)}
+            aria-required="true"
+            {...invalidProps('tk-new-error', draftError)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (draftError && e.target.value.trim()) setDraftError(null);
+            }}
           />
           <button type="submit" className="tk-btn">
             <Plus aria-hidden="true" />
             {t('tasks.page.add')}
           </button>
+          <FieldError id="tk-new-error" text={draftError} />
         </form>
-        {loadFailed && <p className="error">{t('tasks.page.loadFailed')}</p>}
+        {loadFailed && !table && <p className="error">{t('tasks.page.loadFailed')}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -474,9 +493,9 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => drop(e, column)}
                 >
-                  <h3>
+                  <h2>
                     {t(`tasks.kanban.columns.${column}`)} <span className="tk-count">{cards.length}</span>
-                  </h3>
+                  </h2>
                   <ul>
                     {cards.map((card) => (
                       <li
@@ -499,16 +518,33 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           </div>
         )}
 
-        {!home && view === 'list' && (
+        {table && (
+          <TaskTable
+            cards={filter === 'done' ? doneAll : COLUMNS.flatMap((c) => shownIn(c))}
+            now={now}
+            timeZone={timeZone}
+            projects={projects}
+            oneProject={Boolean(projectId) || project !== ''}
+            openId={openId}
+            state={loadFailed ? 'error' : loaded ? 'ready' : 'loading'}
+            onRetry={reload}
+            onOpen={open}
+            onKey={keyMove}
+            onTick={tick}
+            onDelete={remove}
+          />
+        )}
+
+        {!home && view === 'list' && (phone || compact) && (
           <div className="tk-list">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);
               if (cards.length === 0) return null;
               return (
                 <section key={column} aria-label={t(`tasks.kanban.columns.${column}`)}>
-                  <h3>
+                  <h2>
                     {t(`tasks.kanban.columns.${column}`)} <span className="tk-count">{cards.length}</span>
-                  </h3>
+                  </h2>
                   <ul>
                     {cards.map((card) => (
                       <li key={card.id} className={`tk-row prio-${card.priority}${openId === card.id ? ' open' : ''}`}>

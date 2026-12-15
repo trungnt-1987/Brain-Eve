@@ -75,16 +75,99 @@ input, select, textarea {
   min-width: 0;
   font: inherit;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
 }
+/* One standard height for the single-line fields (v0.1.6): the same --btn-h as the buttons, so a
+   field and a button side by side line up. A screen that needs a taller field sets its own height;
+   the touch floor below still applies. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']),
+select:not([multiple]):not([size]) {
+  padding-block: calc((var(--btn-h) - 1lh - 2px) / 2);
+  min-height: var(--btn-h);
+}
+/* Focus on a field or a button: the pale border itself turns dark (the theme's strong blue); no
+   second, thick ring outside it (v0.1.6). Checkboxes, radios and sliders keep the ring. A field
+   inside a bordered box (a search box) turns the box's border: see the .xx-search:focus-within
+   rules of each screen. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):focus-visible,
+select:not([multiple]):not([size]):focus-visible,
+select:not([multiple]):not([size]):focus,
+textarea:not([hidden]):not([disabled]):focus-visible,
+textarea:not([hidden]):not([disabled]):focus {
+  outline: none;
+  border-color: var(--brand-strong);
+  box-shadow: none;
+}
+/* :not(:disabled) lifts the weight above one-class button styles (".secondary" and the like). */
+button:focus-visible:not(:disabled) {
+  outline: none;
+  border-color: var(--brand-strong);
+  box-shadow: inset 0 0 0 1px var(--brand-strong);
+}
 
+/* Drop-down lists (owner 15/12, as the sample's menus): where the browser can restyle the native
+   list (Chrome and Edge 135+, "appearance: base-select"), the list is a rounded card with a soft
+   shadow; each choice is a rounded row, the one chosen is bold in the palette colour, the one
+   pointed at gets a pale tint, and the field's own edge turns dark while the list is open. The
+   select stays a real <select> (keyboard, screen readers, forms, tests); other browsers keep their
+   own list. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { cursor: pointer; }
+  select:not([multiple]):not([size]):open { border-color: var(--brand-strong); }
+  select::picker-icon {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: var(--muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 0.15s;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) {
+    box-sizing: border-box;
+    max-height: min(320px, 50dvh);
+    margin-block: 4px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  select option:hover,
+  select option:focus { background: var(--brand-soft); }
+  select option:checked { color: var(--brand-strong); font-weight: 600; }
+  select option::checkmark { display: none; }
+  select option:disabled { opacity: 0.5; cursor: not-allowed; background: transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker-icon { transition: none; }
+  }
+}
+
+/* Standard button: its height comes from --btn-h (ui/tokens.css), the same on every screen. The
+   border is always there (transparent on the filled button) so filled and outlined buttons match. */
 button {
   font: inherit;
-  padding: 10px 16px;
-  border: 0;
+  padding: 5px var(--btn-px);
+  padding: var(--btn-pad);
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--accent);
   color: var(--accent-fg);
@@ -92,6 +175,21 @@ button {
 }
 
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Button variants and sizes of the design system (Cổng 3, v0.1.8, standard 07 part 1). The plain
+   button is the primary one; "secondary" is outlined; "ghost" has no tile; "btn-danger" is the
+   filled red one. Sizes: add btn-sm (32 px) or btn-lg (44 px); the standard is 36 px (--btn-h). */
+button.ghost { background: transparent; color: var(--brand-strong); }
+button.ghost:hover:not(:disabled) { background: var(--surface-2); }
+button.secondary:hover:not(:disabled) { background: var(--surface-2); }
+button.btn-danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
+button.btn-danger:hover:not(:disabled) { filter: brightness(0.92); }
+button.btn-sm, a.btn-sm { --btn-h: var(--ctl-sm); --btn-px: 12px; }
+button.btn-lg, a.btn-lg { --btn-h: var(--ctl-lg); --btn-px: 20px; }
+/* A field's edge darkens a little under the pointer, before it is focused (standard 07 part 4). */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):hover:not(:disabled):not(:focus-visible),
+select:not([multiple]):not([size]):hover:not(:disabled):not(:focus-visible),
+textarea:hover:not(:disabled):not(:focus-visible) { border-color: var(--muted); }
 
 .error { color: var(--error); margin: 0; }
 
@@ -130,7 +228,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .empty-state-title { margin: 0; color: var(--ink); font-weight: 600; }
 .empty-state-text { margin: 0; max-width: 46ch; font-size: 0.92rem; }
 .empty-state > button, .empty-state > a { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; }
-.empty-state > a.btn-primary { padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
+.empty-state > a.btn-primary { padding: var(--btn-pad); border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
 .empty-state > button svg, .empty-state > a svg { width: 16px; height: 16px; flex: none; }
 
 /* ---- Screen intro (D1/F9, M12a): one line, the rest under "Tìm hiểu thêm" -------------- */
@@ -302,7 +400,7 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 
 /* Action rows (M4, still used by other screens); the old .tabs rules went with D1/F1. */
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line-strong); }
 
 /* Self-learning (M6) */
 .learn-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
@@ -359,21 +457,21 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
  * drawn differently (links that stand alone, switches); tests/e2e/specs/mobile-a11y.spec.ts
  * measures every screen on a phone. */
 @media (pointer: coarse) {
-  button,
+  button:not(.tool-btn),
   select,
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
   [role='button'],
   [role='tab'],
   a.btn-soft,
   a.btn-primary,
-  .icon-btn,
+  .icon-btn:not(.tool-btn),
   .skip-link {
     min-height: 44px !important;
   }
-  button,
+  button:not(.tool-btn),
   [role='button'],
   [role='tab'],
-  .icon-btn {
+  .icon-btn:not(.tool-btn) {
     min-width: 44px !important;
   }
   /* A "Show more" line opens with a full-height row. */
@@ -383,7 +481,7 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 /* On/off switch (a checkbox with role="switch"), shared by Tools, Account and Learning. */
 .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background 0.15s; pointer-events: none; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line-strong); transition: background 0.15s; pointer-events: none; }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); transition: transform 0.15s; }
 .switch input:checked + span { background: var(--brand); }
 .switch input:checked + span::after { transform: translateX(16px); }

@@ -5,6 +5,126 @@
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-15
+
+### Thay đổi giao diện (giai đoạn 2: các màn hình chính)
+
+- **Tổng quan:** hàng 4 thẻ số liệu kiểu Bento luôn hiện ở đầu trang; trên máy tính bảng và điện thoại, thẻ chiếm trọn chiều ngang khi chỉ còn một cột. Nút Hỏi không còn bị làm mờ khi ô trống.
+- **Trò chuyện:** cùng một tên «Trò chuyện» ở menu trái, thanh dưới điện thoại và tiêu đề; gợi ý ô nhập ngắn «Nhắn cho Eve…»; trên màn hình cảm ứng các nút của tin nhắn chỉ còn biểu tượng; tên cuộc trò chuyện dài được cắt gọn bằng «…»; tiêu đề các khung dễ đọc hơn.
+- **Nhiệm vụ: bảng dùng chung mới** cho chế độ Danh sách trên máy tính và máy tính bảng: sắp xếp theo cột, 3 mật độ (Gọn, Vừa, Thoáng; mặc định Vừa, mỗi bảng nhớ riêng), chọn nhiều việc để đánh dấu xong hoặc xoá, trạng thái đang tải, lỗi và trống rõ ràng. Nút tròn là đánh dấu xong, ô vuông là chọn. Máy tính bảng ẩn bớt cột phụ, việc ưu tiên cao có biểu tượng cạnh tên.
+- **Cài đặt:** các mục mở cùng một kiểu (tiêu đề và một dòng giới thiệu, không còn khung bao quanh); tên nhóm viết hoa chữ đầu; bảng màu xếp lưới đều; trên điện thoại các lựa chọn chia ô đều nhau. Mục Tài khoản có tiêu đề và lời giới thiệu; thẻ «PIN mở khoá nhanh» và «Khoá khôi phục sao lưu» nằm cùng hàng, mỗi thẻ một nửa.
+- **Số và ngày theo ngôn ngữ giao diện** ở Mức dùng và Tự học (dấu phân cách số, ngày dạng dd/MM).
+- **Chatbot › Hội thoại khi khung hẹp và trên điện thoại:** tên nhóm một dòng riêng, 3 chế độ trả lời chia ô đều, công tắc ở dưới; nút quay lại trên điện thoại chỉ còn mũi tên; bộ lọc gọn từng dòng; màn 390 px không còn cuộn ngang.
+- **Biểu mẫu báo lỗi ngay tại ô:** nút Lưu luôn bấm được; khi thiếu hoặc sai, ô đó viền đỏ, dưới ô có dòng giải thích tiếng Việt và con trỏ nhảy về ô sai đầu tiên; ô bắt buộc có dấu *. Áp dụng cho Nhiệm vụ (thêm việc), Webhook, Kỹ năng, Việc định kỳ và Cộng sự › Tạo trợ lý. Không còn bong bóng tiếng Anh của trình duyệt.
+- **Việc định kỳ:** nhịp phải là số phút nguyên từ 5 đến 10080 (7 ngày); trước đây nhập 1 phút vẫn lưu được và máy chủ tự làm tròn lên 5 mà không báo.
+- Tiêu đề màn hình và tiêu đề khung theo đúng thứ bậc (hỗ trợ trình đọc màn hình); tên thẻ dự án đọc đúng chữ hiện trên thẻ.
+
+### Sửa lỗi
+
+- **Hộp thoại mất kiểu dáng (lỗi từ v0.1.8):** hộp thoại của Kỹ năng, Việc định kỳ, Chatbot và Trò chuyện hiện thành chữ trơn nếu mở trước khi vào Cài đặt hoặc Team, vì kiểu dáng của chúng nằm trong phần chỉ tải cùng Cài đặt. Nay kiểu dáng hộp thoại tải cùng ứng dụng.
+
+## [0.1.8] - 2026-12-15
+
+### Tính năng mới (Zalo cá nhân)
+
+- **Ảnh đại diện riêng của từng thành viên trong nhóm Zalo:** trong cuộc chat nhóm, mỗi tin hiện ảnh của đúng người gửi (trước đây chỉ có chữ cái đầu trên nền màu). Eve hỏi Zalo ảnh của từng người đã nhắn trong nhóm (mỗi phút tối đa 8 người, làm mới sau 7 ngày, lỗi thì nghỉ 1 giờ), lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_member_avatars`, migration 0041) và tự phát lại, chỉ chủ xem được; xoá khi xoá dữ liệu của người đó hoặc xoá tài khoản kênh. Người chưa có ảnh vẫn hiện chữ cái đầu như cũ.
+- **Có đổi cơ sở dữ liệu** (migration 0041: thêm bảng mới, không đổi dữ liệu cũ). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước.
+
+### Thay đổi giao diện
+
+- **Nền thiết kế mới (Cổng 3, giai đoạn 1):** bảng token mở rộng (cỡ chữ, khoảng cách, cỡ nút 32/36/44, bo góc, tầng lớp, thời lượng chuyển động) và màu mới (`--line-strong`, `--surface-3`, `--info`, `--notice-soft`, `--shadow-menu`…) cho cả 3 chế độ sáng/tối và 5 bảng màu. Viền ô nhập, nút viền và công tắc tắt đạt tương phản 3:1; nút mới `btn-danger`, `ghost`, `btn-sm`, `btn-lg`.
+- **Menu trái chia 4 phần:** (không tiêu đề) Tổng quan · Trò chuyện · Second Brain · Tệp tin; **Công việc** (Dự án, Nhiệm vụ, Việc định kỳ); **Trợ lý AI** (Cộng sự, Team, Chatbot, Kỹ năng, Tự học); **Kết nối**. Không bỏ mục nào. Chân menu không còn bản sao nút Sáng/Tối và Khoá (chỉ còn ở đầu trang; riêng điện thoại ≤480 px nút Khoá nằm ở chân menu).
+- **Mục «Kết nối chatbot» trên Tổng quan gọn hơn:** các kênh đang tắt xếp thành lưới ô đều nhau (3 cột, hoặc 2 cột khi thẻ hẹp), chấm tròn thẳng cột; dòng «Chưa bật kênh nào» cách xa hàng kênh hơn.
+- **Một hộp xác nhận chung cho cả ứng dụng**, thay 34 hộp xác nhận của trình duyệt: cùng kiểu, nút «Huỷ» được chọn sẵn, nút nguy hiểm màu đỏ, Esc để huỷ, Tab không ra ngoài hộp.
+- **Danh sách thả xuống kiểu mới có icon từng dòng và dòng «Dự án mới…» ở cuối** (thành phần `Dropdown`, dùng trước cho ô chọn dự án trong Trò chuyện; bàn phím, chạm và đọc màn hình đều dùng được).
+- **Tải màn hình theo nhu cầu:** trang đầu chỉ tải khung và Tổng quan; mỗi màn hình khác tải khi mở lần đầu (74 tệp mã thay cho một tệp lớn), nhẹ hơn khi mở lần đầu, nhất là trên điện thoại.
+- **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** cùng cỡ 36 px (cả trên màn hình cảm ứng; vùng chạm vô hình vẫn rộng 44 px), cách nhau 10 px. Phê duyệt và Thông báo là ô vuông bo góc viền mảnh; Sáng/Tối và Khoá chỉ còn biểu tượng, không viền và không nền (viền chỉ hiện khi dùng bàn phím). Nút Phê duyệt không còn lớn hơn các nút khác. Trên điện thoại (màn rộng tối đa 480 px) nút Khoá rời khỏi thanh đầu trang để ba nút còn lại không bị chật; Khoá vẫn có trong menu bên trái.
+- **Chuông thông báo và nút Phê duyệt khi có việc chờ:** viền cam, nền cam nhạt, quầng sáng nhẹ, vòng lan ra theo nhịp và huy hiệu số màu cam ở góc trên bên phải (kiểu của mã nguồn mẫu). Hai nút dùng chung một kiểu ở mọi bảng màu.
+
+- **Không còn viền mờ hay vòng sáng quanh ô nhập và nút lựa chọn khi bấm vào:** chính đường viền đổi sang màu đậm và dày hơn. Áp dụng thêm cho các lựa chọn dạng thanh ("Sáng / Tối / Theo máy"), thẻ bảng màu, ô chọn Model trong khung trò chuyện, thẻ đề xuất được mở từ thông báo và bốn nút đầu trang (rê chuột chỉ đổi màu viền). Ô tích, nút gạt và thanh trượt vẫn giữ vòng focus để dễ thấy bằng bàn phím.
+
+- **Danh sách thả xuống (ô chọn) kiểu thẻ bo tròn như mã nguồn mẫu:** trên Chrome và Edge 135 trở lên, danh sách mở ra là một thẻ bo góc có đổ bóng nhẹ; mỗi lựa chọn là một dòng bo tròn, dòng đang chọn đậm chữ theo màu của bảng màu, dòng đang trỏ vào có nền nhạt (thay cho dải xanh đậm của trình duyệt); mũi tên chỉ xuống quay lên khi đang mở và đường viền ô đổi sang màu đậm. Ô vẫn là ô chọn thật (bàn phím, trình đọc màn hình, biểu mẫu giữ nguyên); trình duyệt khác giữ danh sách của chính nó.
+
+### Quy trình phát hành
+
+- **Kiểm số phiên bản ngay trong PR vào `eve`:** CI báo đỏ khi số phiên bản chưa được nâng hoặc không khớp giữa máy chủ, web, tài liệu trợ giúp, CHANGELOG và ghi chú phát hành, để không gộp nhầm một bản mang số cũ (trình cập nhật sẽ coi là lỗi và tự quay lại).
+- **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
+
+## [0.1.7] - 2026-12-15
+
+### Sửa lỗi (Zalo cá nhân)
+
+- **Ảnh đại diện Zalo vẫn là màu nền sau v0.1.6:** máy chủ ảnh của Zalo trả loại tệp `image/jpg` (không phải tên chuẩn `image/jpeg`), nên sidecar coi mọi ảnh là "không phải ảnh" và Eve ghi "không có ảnh". Nay sidecar xác định loại ảnh từ chính nội dung tệp (JPEG, PNG, GIF, WebP), không tin nhãn của máy chủ. Các cuộc chat đã bị đánh dấu sẽ được hỏi lại trong vòng 1 giờ sau khi cập nhật.
+- **Nhật ký:** sidecar ghi lý do khi một ảnh có địa chỉ mà không tải được (chỉ ghi tên máy chủ, không ghi địa chỉ ảnh); Eve ghi một dòng mỗi lượt "zalo avatars: asked, kept, none" để biết ảnh có về hay không.
+
+## [0.1.6] - 2026-12-15
+
+### Thay đổi giao diện
+
+- **Chatbot > Kênh:** mỗi tài khoản là một dòng gọn (logo kênh, tên, trạng thái, "Kiểm tra" / "Xoá"), xếp hai cột. Bốn form "Thêm …" gộp thành một thẻ **"Thêm kênh"** có nút chọn loại kèm logo (Telegram, Fanpage, Messenger, Zalo cá nhân), mỗi lần hiện một form; mọi trường và chức năng giữ nguyên.
+- **Chatbot > Kênh, trạng thái tài khoản:** một chấm màu kèm chữ ngay trên dòng tên, không thêm hàng: xanh lá "Đang hoạt động", đỏ "Lỗi kết nối" (nội dung lỗi ở dòng thứ hai, rê chuột xem đủ), xám "Chưa kiểm tra".
+- **Chatbot > Thống kê** thiết kế lại: chọn kỳ (Hôm nay / 7 ngày / 30 ngày) là một cụm nút liền; sáu thẻ số gọn trên một hàng, "Đang cần bạn" đứng đầu và tô màu khi lớn hơn 0; so với kỳ trước bằng mũi tên ▲▼ (xanh khi tốt hơn, đỏ khi kém hơn, rê chuột xem số kỳ trước); "Theo bot" và "Theo kênh" thành hai khung có logo kênh và thanh chia phần trả lời giữa A.I. và chủ.
+- **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc trên phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Menu mở **sang bên phải**, đè lên khung chat như Zalo (không bị danh sách cắt; trên màn hình hẹp tự lùi vào trong). Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
+- **Chatbot > Hội thoại, nền danh sách:** ở giao diện sáng, danh sách hội thoại (menu trái) có nền xám như Zalo và như khung chat bên cạnh, các dòng vẫn là thẻ trắng; giao diện tối giữ nền riêng.
+- **Chatbot > Hội thoại, dòng tin nhắn cuối** ngắn gọn hơn: tin ảnh/video/tệp chỉ còn nhãn ("[photo]", "[video]") thay vì cả đường dẫn dài; đường dẫn dài trong câu rút về tên trang ("zdn.vn/…"); cả dòng cắt ở 45 ký tự bằng "…".
+- **Chatbot > Hội thoại, ngày giờ** của mỗi dòng nằm sát lề phải; nút "⋯" khi rê chuột hiện ở góc trên phải dòng, là ô chữ nhật nhỏ vừa dòng tên; lề phải của tên luôn chừa chỗ cho nút nên nút không đè lên tên.
+- **Chatbot > Hội thoại, số tin chưa đọc:** huy hiệu nền **đỏ, chữ trắng, số căn giữa**, luôn hiện đủ cỡ, nằm ở hàng dưới cùng hàng với tin nhắn cuối; tên nhóm hoặc tên người dài được cắt bằng "…" thay vì đẩy huy hiệu ra ngoài dòng (nguyên nhân: cột lưới của dòng giãn theo độ dài tên).
+- **Toàn bộ giao diện, viền khi bấm vào ô và nút:** ô nhập, ô chọn, ô nhiều dòng, ô tìm kiếm (Trò chuyện, Ghi chú, Kỹ năng, Cộng sự, Chatbot) và các nút khi dùng bàn phím: bấm vào thì **chính đường viền mờ đổi sang xanh đậm**, không còn viền đậm hay vòng sáng bao thêm bên ngoài. Ô tích và nút gạt vẫn giữ vòng focus cũ để dễ thấy bằng bàn phím.
+- **Toàn bộ giao diện, kích thước ô:** ô nhập một dòng và ô chọn dùng chung chiều cao chuẩn `--btn-h` (34 px) như nút bấm, nên đặt cạnh nhau thì thẳng hàng; màn hình cảm ứng vẫn giữ tối thiểu 44 px.
+- **Trò chuyện và Cộng sự, ô nhập tin:** cách khung nội dung phía trên 8 px (trước đây sát nhau); khi bấm vào ô nhập, viền của ô đổi sang xanh đậm, bỏ vòng sáng bao ngoài.
+- **Cộng sự, các ô chọn ("Tất cả trợ lý", "Quyền dùng công cụ" ở cột phải, ô lọc trong tab Công việc) và ô tìm kiếm:** khi bấm vào không còn viền đậm bao ngoài viền mờ; chính viền mờ đổi sang màu đậm, giống ô của Chatbot.
+- **Cộng sự:** trợ lý đang chọn có nền tô màu rõ khác các trợ lý còn lại; viền ảnh đại diện không còn đè lên thanh màu bên trái.
+
+### Sửa lỗi (Cộng sự, Chatbot, Zalo cá nhân)
+
+- **Nút "Kiểm tra" của tài khoản Zalo cá nhân báo đỏ "Zalo: logged_in"** dù tài khoản đang chạy bình thường: phép kiểm so với tên trạng thái sai ("connected" thay vì "logged_in"). Nay chỉ tài khoản đã đăng xuất mới báo lỗi. Tài khoản Zalo và Telegram đang chạy cũng tự ghi "hoạt động tốt" mỗi 2 phút, nên không còn hiện "Chưa kết nối".
+- **Viền khi bấm vào ô:** hai ô cuối cùng còn vòng sáng bên ngoài (khung soạn Ghi chú, ô tìm Model trong Trò chuyện) đã đổi theo kiểu chung; ô chọn ở mọi màn hình dùng chung chiều cao chuẩn kể cả nơi trước đây đặt riêng 36/40/44 px.
+- **"Không tải được danh sách: too many requests":** giới hạn mặc định tăng từ 120 lên 600 yêu cầu/phút cho mỗi địa chỉ máy khách (`EVE_RATE_LIMIT_PER_MINUTE`; giao diện có nhiều vùng tự làm mới, 120 là quá thấp; đăng nhập vẫn giữ giới hạn riêng 10/phút). Ngoài ra khi một lần đọc bị từ chối 429, giao diện chờ số giây máy chủ yêu cầu (tối đa 10 giây) rồi đọc lại một lần thay vì báo lỗi.
+- **Ảnh đại diện vẫn là màu nền:** khi sidecar Zalo chưa đăng nhập xong (ngay sau khi cập nhật hoặc khởi động lại), Eve coi nhầm là "cuộc chat này không có ảnh" và không hỏi lại trong 6 giờ. Nay lỗi tạm thời (chưa đăng nhập, không kết nối được sidecar) không còn bị ghi là "không có ảnh"; cuộc chat thật sự không có ảnh được hỏi lại sau 1 giờ (trước đây 6 giờ). Người dùng Zalo: sidecar lấy địa chỉ ảnh bằng hồ sơ người dùng (`getUserInfo`, cả người chưa kết bạn), `getAvatarUrlProfile` chỉ còn là đường dự phòng và đọc được cả hai dạng trả lời.
+- **Chat riêng chỉ hiện dãy số thay tên:** cuộc chat mà tài khoản là người nhắn trước (không tin nào mang tên người kia) nay được Eve hỏi tên từ danh sách bạn bè hoặc hồ sơ Zalo (cùng vòng 10 phút với tên nhóm). Tên chủ đã sửa trong Hồ sơ khách luôn đứng trước tên lấy từ Zalo.
+- Vòng đặt tên nhóm không còn bị kẹt: nhóm Zalo không trả tên được chờ 6 giờ rồi mới hỏi lại, nên không chiếm chỗ của các nhóm khác; nhóm mới nhất được hỏi trước.
+
+## [0.1.5] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Có đổi cơ sở dữ liệu** (migration 0040: bảng `chatbot_avatars` giữ ảnh đại diện nhỏ của cuộc chat, mã hoá). Cập nhật bằng nút **Cập nhật ngay** như thường: Eve tự sao lưu trước, sidecar Zalo cá nhân được dựng lại cùng lượt. Tên nhóm và ảnh đại diện của các cuộc chat cũ được Eve hỏi lại Zalo dần (mỗi lượt vài cuộc chat), không cần chờ tin mới.
+
+### Thay đổi giao diện
+
+- **Chiều cao nút bấm là một tham số chung** `--btn-h` (`web/src/ui/tokens.css`, mặc định 34 px, trước đây khoảng 44 px). Đổi một giá trị là mọi nút chuẩn trên toàn giao diện đổi theo. Trên màn hình cảm ứng vẫn giữ tối thiểu 44 px để dễ bấm.
+- **Chatbot > Hội thoại vừa một màn hình:** danh sách có thanh cuộn riêng (bộ lọc đứng yên phía trên), khung tin nhắn cuộn riêng và mở ở tin mới nhất, ô soạn tin luôn nằm cuối, bảng Thông tin cuộn riêng. Hàng menu (Ghim, Ẩn, Chặn...) gọn một dòng; nút "Ghim tin" của từng tin chỉ hiện khi rê chuột.
+
+- **Chatbot > Hội thoại, bố cục như Zalo:** ba vùng rõ ràng (tiêu đề nền trắng, hội thoại nền xám với bong bóng trắng/xanh, ô nhập nền trắng); ô nhập 2 dòng, nút "A.I. soạn nội dung" và "Gửi" xếp dọc bên phải; tên cuộc chat, ba nút chọn ai trả lời và công tắc "Cho bot trả lời" gọn trên hai hàng; các thao tác (Ghim, Ẩn, Chặn...) gom vào menu "⋯"; đầu trang Chatbot gọn hơn (mô tả cùng hàng tiêu đề, tab đẩy lên).
+- **Thẻ phân loại kiểu Zalo:** nút thẻ dưới tên cuộc chat, bộ lọc "Phân loại" cùng hàng với các nhãn lọc, biểu tượng thẻ có màu ở dòng xem trước, hộp "Quản lý thẻ phân loại". Nhãn "A.I. xử lý" và "Bạn xử lý".
+- **Bảng bên phải của Hội thoại:** rộng 380 px, có đường kẻ dọc, nút ẩn/hiện ở góc (nhớ theo trình duyệt), hai tab "Ghi chú" (mặc định) và "Thông tin". Tab Thông tin hiện Tên, Xưng hô, số điện thoại, email và Hồ sơ của khách (chat riêng) dạng chữ; rê chuột vào thì hiện **biểu tượng bút** (như Zalo), bấm để mở bảng **sửa Xưng hô, số điện thoại, email, Hồ sơ** trên nền mờ; Tên lấy từ Zalo, không sửa. Xưng hô do chủ đặt thì Model không ghi đè (xoá ô đó thì Model viết lại); Model nền giữ các thông tin chủ đã sửa trong Hồ sơ.
+- **Tin đã ghim kiểu Zalo**, hiện ở đầu vùng hội thoại ở giữa (không còn ở tab Ghi chú): mỗi tin ghim là một thẻ có biểu tượng tin nhắn, chữ "Tin nhắn" đậm, "người gửi: nội dung" và menu "⋯" để bỏ ghim; hiện tin ghim mới nhất, các tin còn lại mở bằng "Xem thêm".
+- **Ảnh đại diện thật của Zalo** (nhóm và chat riêng) trong danh sách, tiêu đề và cạnh tin của khách; không có ảnh thì hiện chữ cái đầu trên nền màu (người) hoặc biểu tượng nhóm. Sidecar tìm địa chỉ ảnh, Eve tải qua đường kiểm tra an toàn, lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_avatars`, migration 0040) và tự phát lại; xoá cùng cuộc chat. Mỗi phút lấy tối đa 8 ảnh, làm mới sau 7 ngày.
+
+### Sửa lỗi
+
+- **Chatbot Zalo: nhóm hiện tên nhóm thay vì số id.** Tin nhắn nhóm của Zalo chỉ kèm id nhóm, không kèm tên. Zalo cá nhân nay hỏi tên nhóm một lần cho mỗi nhóm (có giới hạn thời gian và tạm nghỉ 10 phút nếu lỗi), nhớ lại và cập nhật khi nhóm đổi tên. Nhóm đã có trong danh sách mà chưa có tên được Eve hỏi lại Zalo theo id (mỗi 10 phút, tối đa 20 nhóm một lượt), không cần chờ tin mới.
+- **Chatbot: kéo thanh giữa danh sách và khung chat để đổi độ rộng cột Hội thoại** (240–720 px, nhớ theo trình duyệt; phím mũi tên trái/phải, nhấp đúp để về mặc định).
+
+## [0.1.4] - 2026-12-15
+
+### Lưu ý khi cập nhật
+
+- **Không đổi cơ sở dữ liệu, không phải làm gì tay.** Hình đại diện và mức suy luận của trợ lý nằm trong ghi chú của trợ lý. **Trò chuyện với Cộng sự đổi mặc định sang "Toàn quyền"** (xem mục Thay đổi): nếu muốn như cũ, chọn An toàn ngay trong khung chat.
+
+### Tính năng mới (v0.1.4, Cộng sự)
+
+- **Cột phải của trợ lý chia ba tab: Lịch sử, Công việc, Cài đặt.** Lịch sử mở sẵn. Công việc có danh sách việc của trợ lý (từ Team, Mục tiêu và Quy trình; lọc theo Nguồn và Trạng thái) cùng các mục Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động. Cài đặt có hình đại diện, Tên, Vai trò, Tài liệu, System prompt, Skills, Model, Mức suy luận. Quy trình và Eve Core có hai tab Lịch sử và Cài đặt.
+- **Hình đại diện cho trợ lý**: tải ảnh lên hoặc chọn linh vật (hai bộ Thú nhỏ và Robot, 10 màu, 3 biểu cảm); hiện ở danh sách bên trái và trong chat. Ảnh và linh vật không đi theo gói xuất.
+- **Mức suy luận theo trợ lý** (Theo Model, Tắt, Thấp, Vừa, Cao, Rất cao, Tối đa).
+- **Tài liệu của trợ lý**: ngăn riêng với bốn cách thêm (Tìm trong brain, Tải từ máy lên, Dán link, Repository GitHub). Repo GitHub được chụp vào từng cuộc trò chuyện của trợ lý, chỉ đọc.
+- **Danh sách trái**: hàng gọn có hình đại diện, tag, giờ; hai nút Tạo trợ lý và Nhập (.zip) cùng một hàng.
+- **Khung chat kiểu Zalo** trong trò chuyện với Cộng sự: bong bóng của chủ bên phải (xanh nhạt), của trợ lý bên trái (trắng, có hình và tên trợ lý), giờ nằm trong bong bóng. Biểu tượng thao tác hiện khi rê chuột bên cạnh bong bóng; nút "thích" ở góc dưới phải mở hàng sáu emoji, emoji đã chọn nằm lại ở góc. "Theo đuổi tin này" là một biểu tượng trong nhóm này, không còn chiếm một dòng.
+
+### Thay đổi
+
+- **Trò chuyện với Cộng sự mặc định quyền "Toàn quyền"** (trước là An toàn); nhãn bỏ chữ "(không hỏi)". Chat chính giữ mặc định An toàn. Rủi ro R180 cập nhật.
+
 ## [0.1.3] - 2026-12-15
 
 ### Lưu ý khi cập nhật

@@ -3,6 +3,7 @@
 // "Cải tiến" a skill (v0.0.3 Đợt 5, 5G H7, like ma_nguon-mau's Improve): examples with known
 // answers next to the skill (13 to 40), a text-only run that proposes and composes a better
 // version, judged on sealed examples. "Áp dụng" only for "Tốt hơn"; "Hoàn tác" reverts it.
+import { confirm } from '../../ui/confirm';
 import { FlaskConical, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -95,9 +96,9 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
     void act(() => saveSkillExamples(slug, items as unknown[]), t('skills.improve.saved'));
   }
 
-  function start() {
+  async function start() {
     const calls = info && info.examples.ok ? info.examples.estimated_calls : 0;
-    if (!window.confirm(t('skills.improve.confirm', { count: calls }))) return;
+    if (!(await confirm({ body: t('skills.improve.confirm', { count: calls }) }))) return;
     void act(() => startSkillRun(slug), t('skills.improve.started'));
   }
 
@@ -198,7 +199,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
           )}
         </div>
         <div className="sk-dialog-foot">
-          <button type="button" className="btn primary" disabled={busy || running || !info?.examples.ok} onClick={start}>
+          <button type="button" className="btn primary" disabled={busy || running || !info?.examples.ok} onClick={() => void start()}>
             {running ? t('skills.improve.running') : t('skills.improve.start')}
           </button>
         </div>

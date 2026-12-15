@@ -76,6 +76,7 @@ import {
   type TodoItem,
   todoItems,
 } from '../overview/data';
+import { KpiRow } from '../overview/KpiRow';
 import '../overview/overview.css';
 import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 
@@ -146,6 +147,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [announce, setAnnounce] = useState('');
   const [ask, setAsk] = useState('');
+  const [askEmpty, setAskEmpty] = useState(false);
   const [dragId, setDragId] = useState<CardId | null>(null);
   const [drop, setDrop] = useState<{ id: CardId; after: boolean } | null>(null);
   const [parts, setParts] = useState<OverviewParts>(() => ({
@@ -397,7 +399,13 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   function submitAsk(event: FormEvent) {
     event.preventDefault();
     const text = ask.trim();
-    if (!text) return;
+    // The button is never greyed out beforehand (UI-022): an empty question says so next to the
+    // field and puts the cursor back in the box.
+    if (!text) {
+      setAskEmpty(true);
+      document.getElementById('ov-ask')?.focus();
+      return;
+    }
     void navigate('/chat', { state: { draft: text } });
   }
 
@@ -445,15 +453,25 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             <input
               id="ov-ask"
               value={ask}
-              onChange={(e) => setAsk(e.target.value)}
+              onChange={(e) => {
+                setAsk(e.target.value);
+                setAskEmpty(false);
+              }}
               placeholder={t('overview.ask.placeholder')}
+              aria-invalid={askEmpty || undefined}
+              aria-describedby={askEmpty ? 'ov-ask-error' : undefined}
               maxLength={4000}
               autoComplete="off"
             />
-            <button type="submit" className="ov-primary" disabled={!ask.trim()}>
+            <button type="submit" className="ov-primary">
               <Send aria-hidden="true" />
               {t('overview.ask.send')}
             </button>
+            {askEmpty && (
+              <p id="ov-ask-error" role="alert" className="ov-ask-error">
+                {t('overview.ask.empty')}
+              </p>
+            )}
           </form>
         )}
         <div className="ov-tools">
@@ -541,6 +559,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             ))}
         </div>
       </div>
+
+      <KpiRow data={data} now={now} loaded={loaded} failed={failed} />
 
       {editing && (
         <div className="ov-editbar">

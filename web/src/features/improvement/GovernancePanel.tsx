@@ -3,6 +3,7 @@
 // Tự học > Cải tiến (v0.0.3 Đợt 5, 5H, M0 + M8, like ma_nguon-mau's improvement governance):
 // the policy switch, what is applied now and "pause everything", what to improve first, and
 // exporting or importing reviewed procedures.
+import { confirm } from '../../ui/confirm';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -102,11 +103,13 @@ export function GovernancePanel() {
           className="btn"
           disabled={busy || (gov?.count ?? 0) + (gov?.grants ?? 0) === 0}
           onClick={() =>
-            window.confirm(t('imp.gov.suspendConfirm')) &&
-            void act(async () => {
-              const out = await api.suspendAll();
-              setNote({ ok: true, text: t('imp.gov.suspended', { count: out.suspended }) });
-            }, t('imp.done'))
+            void confirm({ body: t('imp.gov.suspendConfirm'), confirmLabel: t('imp.gov.suspendAll'), tone: 'danger' }).then((ok) => {
+              if (!ok) return;
+              void act(async () => {
+                const out = await api.suspendAll();
+                setNote({ ok: true, text: t('imp.gov.suspended', { count: out.suspended }) });
+              }, t('imp.done'));
+            })
           }
         >
           {t('imp.gov.suspendAll')}

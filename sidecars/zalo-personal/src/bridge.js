@@ -18,6 +18,9 @@
 // sync log says when coverage may be incomplete. Eve is told when new entries arrive (a wake-up
 // with no content; Eve reads them through the tools).
 
+import { Avatars } from './avatars.js';
+import { UserProfiles } from './profiles.js';
+import { GroupNames } from './group-names.js';
 import { log } from './log.js';
 import { fetchMedia } from './media.js';
 import { fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
@@ -38,6 +41,8 @@ const BUFFER_MAX = 500;
 const BUFFER_AGE_MS = 2 * 3_600_000;
 const FRIENDS_TTL_MS = 10 * 60_000;
 const LABELS_TTL_MS = 60_000;
+const AVATAR_MAX_BYTES = 300 * 1024;
+const AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const IDS_MAX = 50_000;
 const REPLAY_PAGES = 5;
 const REPLAY_SLACK_MS = 5 * 60_000;
@@ -122,6 +127,9 @@ export class Bridge {
     this.idsPrimed = false;
     this.readMark = 0; // cursor of zalo_mark_read: a read without ``since`` starts after it
     this.groups = null; // { at, list } cached group names
+    this.groupNames = new GroupNames({ now }); // one group's name, asked when its first message comes
+    this.profiles = new UserProfiles({ now }); // a person's name and avatar address (getUserInfo)
+    this.avatars = new Avatars({ now, profiles: this.profiles }); // the picture address of a chat, asked when Eve wants the picture
     this.labelCache = null; // { at, value }
     this.lastDropAt = null;
     this.replayGeneration = 0;
@@ -340,6 +348,15 @@ export class Bridge {
    * encrypted history. A seq grows with time, so cursors stay valid after a restart. A message
    * id already kept is skipped (Zalo's replay repeats messages). Returns false when skipped. */
   async keep(entry, { replayed = false, recovered = false } = {}) {
+    // Zalo's message event has the group id but not its name: the name is added here, so the chat
+    // list shows it instead of the id. A name the event carries (a rename) is remembered.
+    if (entry.thread_type === 'group') {
+      if (entry.group_name) this.groupNames.note(entry.thread_id, entry.group_name);
+      else {
+        const name = await this.groupNames.ensure(this.api, entry.thread_id);
+        if (name) entry.group_name = name;
+      }
+    }
     const now = this.now();
     if (entry.msg_id) {
       const key = `${entry.kind ?? 'text'}:${entry.msg_id}`;
@@ -475,6 +492,9 @@ export class Bridge {
     this.contacts.clear();
     this.friends = null;
     this.groups = null;
+    this.groupNames.clear();
+    this.avatars.clear();
+    this.profiles.clear();
     this.labelCache = null;
     this.buffer = [];
     this.ids.clear();
@@ -516,6 +536,7 @@ export class Bridge {
       const info = (await api.getGroupInfo?.(chunk))?.gridInfoMap ?? {};
       for (const id of chunk) {
         const g = info[id] ?? {};
+        this.groupNames.note(id, g.name);
         list.push({ id, name: String(g.name ?? '').slice(0, 100), members: Number.isFinite(Number(g.totalMember)) ? Number(g.totalMember) : null });
       }
     }
@@ -888,6 +909,48 @@ export class Bridge {
     };
   }
 
+  /** The small picture of a chat (a group's photo or a person's avatar) for Eve's chat list.
+   * Only Zalo's own hosts are fetched, at most 300 KB, and only an image is passed on. */
+  async avatar(threadId, type) {
+    this.requireLogin();
+    const id = checkThread(threadId);
+    const url = await this.avatars.ensure(this.api, id, type);
+    if (!url) throw new SidecarError('not_found', 'this chat has no picture');
+    const host = hostOf(url);
+    let got;
+    try {
+      got = await this.fetch(url, { maxBytes: AVATAR_MAX_BYTES });
+    } catch (error) {
+      // Logged (host only, never the address): a picture that exists but is not fetched was
+      // silent until v0.1.6, so blank avatars could not be told apart from "no picture".
+      log('info', 'avatar not fetched', { kind: type, host, reason: error?.code ?? error?.message });
+      throw error;
+    }
+    // The bytes decide the type (v0.1.7): Zalo's picture hosts may label a JPEG "image/jpg" or
+    // "application/octet-stream"; only a real JPEG, PNG, GIF or WebP passes.
+    const kind = imageType(got.data);
+    if (!kind || !AVATAR_TYPES.has(kind)) {
+      log('info', 'avatar not an image', { kind: type, host, content_type: String(got.content_type ?? '').slice(0, 60), size: got.size });
+      throw new SidecarError('media_unavailable', 'the picture is not an image');
+    }
+    return { content_type: kind, size: got.size, data: got.data.toString('base64') };
+  }
+
+  /** The name of a person (a chat whose name Eve does not know yet), from the friends' list when
+   * the person is a friend, else from Zalo's profile. { name } ("" when unknown). */
+  async profile(threadId) {
+    const api = this.requireLogin();
+    const id = checkThread(threadId);
+    try {
+      const friend = (await this.friendList()).find((f) => f.id === id);
+      if (friend?.name) return { name: friend.name };
+    } catch (error) {
+      log('warning', 'friend list failed', { error: error?.name });
+    }
+    const got = await this.profiles.ensure(api, id);
+    return { name: got?.name ?? '' };
+  }
+
   /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */
   remember(threadId) {
     const now = this.now();
@@ -963,4 +1026,22 @@ export function cleanFilename(value) {
   const base = String(value ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim();
   if (!/^[^.].*\.[A-Za-z0-9]{1,10}$/.test(base) || base.length > 120) return null;
   return base;
+}
+
+/** The image type a picture's first bytes show (JPEG, PNG, GIF, WebP), or null. */
+export function imageType(data) {
+  const b = Buffer.isBuffer(data) ? data : Buffer.alloc(0);
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length >= 6 && (b.subarray(0, 6).toString('latin1') === 'GIF87a' || b.subarray(0, 6).toString('latin1') === 'GIF89a')) return 'image/gif';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(String(url)).hostname.slice(0, 100);
+  } catch {
+    return '';
+  }
 }

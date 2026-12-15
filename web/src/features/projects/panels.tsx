@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Right-hand tabs of a project page: instructions, documents and memory (round 5, W1-W4).
+import { confirm } from '../../ui/confirm';
 import { FileText, NotebookText, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { type DragEvent, type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -384,8 +385,9 @@ export function DocumentsPanel({
                   title={t('projects.documents.delete')}
                   aria-label={t('projects.documents.delete')}
                   onClick={() => {
-                    if (window.confirm(t('projects.documents.confirmDelete', { name: d.name })))
-                      void run(() => deleteDocument(project.id, d.id));
+                    void confirm({ body: t('projects.documents.confirmDelete', { name: d.name }), confirmLabel: t('projects.documents.delete'), tone: 'danger' }).then((ok) => {
+                      if (ok) void run(() => deleteDocument(project.id, d.id));
+                    });
                   }}
                 >
                   <Trash2 aria-hidden="true" />
@@ -528,8 +530,9 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
                     title={t('projects.memory.delete')}
                     aria-label={t('projects.memory.delete')}
                     onClick={() => {
-                      if (window.confirm(t('projects.memory.confirmDelete')))
-                        void run(() => deleteMemory(project.id, m.id));
+                      void confirm({ body: t('projects.memory.confirmDelete'), confirmLabel: t('projects.memory.delete'), tone: 'danger' }).then((ok) => {
+                        if (ok) void run(() => deleteMemory(project.id, m.id));
+                      });
                     }}
                   >
                     <Trash2 aria-hidden="true" />

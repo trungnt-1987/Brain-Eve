@@ -238,3 +238,34 @@ def test_cli_login_and_enable_warning(
     assert cli.main(["channel", "logout", "zalo_personal"]) == 0
     assert sidecar.commands() == ["/login", "/logout"]
     get_settings.cache_clear()
+
+
+def test_account_avatar_tells_no_picture_from_not_ready() -> None:
+    """v0.1.6: a chat Zalo has no picture for gives None; a sidecar that is not logged in yet (or
+    not reachable) is an error, so the chat is not written off as picture-less."""
+    from eve.channels.zalo_personal import ZaloAccountError
+
+    adapter = object.__new__(ZaloPersonalAdapter)
+    answers: list[Any] = []
+
+    async def command(path: str, payload: dict[str, Any], timeout: float = 0) -> dict[str, Any]:
+        item = answers.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item  # type: ignore[no-any-return]
+
+    adapter._command = command  # type: ignore[method-assign]
+    acc = "a" * 12
+    answers.append(ZaloAccountError("not_found", 404))
+    assert asyncio.run(adapter.account_avatar(acc, "42", "private")) is None
+    answers.append(ZaloAccountError("not_logged_in", 409))
+    with pytest.raises(ZaloAccountError):
+        asyncio.run(adapter.account_avatar(acc, "42", "private"))
+    answers.append(ChannelSendError("Zalo cá nhân: cannot reach the sidecar"))
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.account_avatar(acc, "42", "private"))
+    answers.append({"content_type": "image/jpeg", "data": "SlBFRw=="})
+    assert asyncio.run(adapter.account_avatar(acc, "42", "private")) == {
+        "content_type": "image/jpeg",
+        "data": b"JPEG",
+    }

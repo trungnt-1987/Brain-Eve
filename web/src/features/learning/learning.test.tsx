@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setBrain, setCsrfToken, type Conversation } from '../../api';
 import i18n from '../../i18n';
 import type { LearnedMemory, LearningSettings, LearningStatus, Proposal, Run } from '../../learningApi';
-import { BRAIN, jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../../test-utils';
 import { UNDO_MS } from '../tasks/UndoToasts';
 import { ChatMemories } from './ChatMemories';
 import { countChanges, parseDiff } from './diff';
@@ -504,7 +504,7 @@ describe('Tự học page', () => {
   it('shows the loop: mode, switches, figures, diary with blocked items, undo of the last run (H20)', async () => {
     setup([memory()], []);
     api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, mode: 'dry_run' }));
-    vi.stubGlobal('confirm', () => true);
+    answerConfirm(true);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page('/learning?tab=activity');
     const dry = await screen.findByRole('radio', { name: /Chạy thử/ });
@@ -574,7 +574,7 @@ describe('Tự học page', () => {
 
   it('lists every assistant\u2019s lessons and revokes one (K5)', async () => {
     setup([memory()], []);
-    vi.stubGlobal('confirm', () => true);
+    answerConfirm(true);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page('/learning?tab=lessons');
     expect(await screen.findByText('Tóm tắt trước khi chia việc.')).toBeInTheDocument();

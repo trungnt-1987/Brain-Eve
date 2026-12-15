@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* A wrong field (standard 07 part 4): red border, no halo; the line under it says why. */
+/* The selectors repeat the global field rules of styles.css (and add the mark) so they win over
+   its focus and hover borders. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden'])[aria-invalid='true'],
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden'])[aria-invalid='true']:focus,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden'])[aria-invalid='true']:focus-visible,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden'])[aria-invalid='true']:hover:not(:disabled):not(:focus-visible),
+textarea:not([hidden])[aria-invalid='true'],
+textarea:not([hidden])[aria-invalid='true']:focus,
+textarea:not([hidden])[aria-invalid='true']:focus-visible,
+textarea:not([hidden])[aria-invalid='true']:hover:not(:disabled):not(:focus-visible),
+select:not([multiple]):not([size])[aria-invalid='true'],
+select:not([multiple]):not([size])[aria-invalid='true']:focus,
+select:not([multiple]):not([size])[aria-invalid='true']:focus-visible,
+select:not([multiple]):not([size])[aria-invalid='true']:hover:not(:disabled):not(:focus-visible) {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--danger);
+}
+.field-error svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.field-req { color: var(--danger); font-weight: 600; }
+.field-req::after { content: ' *'; }
+/* A label that only holds its text and the mark: keep the mark on the text's line (labels are grids). */
+label:has(> .field-req):not(:has(input, textarea, select)) { display: block; }
+/* A field and its error line, kept together inside grid forms. */
+.field-wrap { display: grid; gap: 0; min-width: 0; }
+.field-wrap > small { margin-top: 4px; }

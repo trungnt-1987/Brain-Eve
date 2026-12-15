@@ -16,6 +16,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-version:
+    # Every pull request into `eve` is a release. v0.1.8's first PR left the version at 0.1.7: the
+    # numbers were only checked when the tag was pushed, after the merge. Now the PR itself fails
+    # until the version, the web package, the help guides and the CHANGELOG section all say X.Y.Z.
+    name: Release version (PR vào eve)
+    if: github.event_name == 'pull_request' && github.base_ref == 'eve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Kiểm số phiên bản
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # A PR that only touches .github/workflows (a CI fix) ships no version: skip the check.
+          if ! git diff --name-only "${BASE_SHA}...HEAD" | grep -qv '^\.github/workflows/'; then
+            echo "Chỉ đổi .github/workflows: bỏ qua kiểm số phiên bản."; exit 0
+          fi
+          read_version() { sed -n 's/^__version__ = "\(.*\)"$/\1/p'; }
+          v="$(read_version < server/eve/__init__.py)"
+          base="$(git show "${BASE_SHA}:server/eve/__init__.py" | read_version)"
+          echo "eve: $base -> PR: $v"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::__version__ không đúng dạng X.Y.Z ($v)"; exit 1; }
+          [ "$v" != "$base" ] && [ "$(printf '%s\n%s\n' "$base" "$v" | sort -V | tail -1)" = "$v" ] \
+            || { echo "::error::__version__ ($v) phải lớn hơn bản trên eve ($base): nâng số phiên bản trước khi gộp"; exit 1; }
+          bad=0
+          for f in web/package.json web/package-lock.json; do
+            got="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$f")"
+            [ "$got" = "$v" ] || { echo "::error file=$f::version $got, cần $v"; bad=1; }
+          done
+          got="$(python3 -c 'import json; print(json.load(open("web/package-lock.json"))["packages"][""]["version"])')"
+          [ "$got" = "$v" ] || { echo "::error file=web/package-lock.json::packages[\"\"].version $got, cần $v"; bad=1; }
+          while IFS= read -r f; do
+            echo "::error file=$f::Phiên bản áp dụng chưa là v$v"; bad=1
+          done < <(grep -L "Phiên bản áp dụng: v${v}\b" $(grep -l "Phiên bản áp dụng: v" -r server/eve/help/tai-lieu) || true)
+          # awk reads the whole file, no early exit (no SIGPIPE under pipefail).
+          section="$(awk -v v="$v" 'index($0, "## [") == 1 { on = (index($0, "## [" v "]") == 1 && !done); if (on) done = 1; next } on { print }' CHANGELOG.md)"
+          [[ "$section" =~ [^[:space:]] ]] || { echo "::error file=CHANGELOG.md::thiếu mục ## [$v] có nội dung"; bad=1; }
+          [ -f "docs/release/v${v}.md" ] || { echo "::error::thiếu docs/release/v${v}.md"; bad=1; }
+          exit "$bad"
+
   server:
     name: Server (Python ${{ matrix.python }})
     runs-on: ubuntu-latest

@@ -1751,6 +1751,8 @@ class ChatService:
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
+        if effort is None and turn is not None and turn.effort:
+            effort = turn.effort  # the assistant's own thinking level
         route_error: EveError | None = None
         # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
         # "follow the order" runs a model the account may use, also from a channel (M12).
@@ -1970,6 +1972,8 @@ class ChatService:
                 )
             # The folder tools exist only in a chat that has a working folder (v0.1.0).
             work_info = self.work.info(conv.id) if self.work is not None else None
+            if turn is not None and turn.repos and self.github is not None:
+                await asyncio.to_thread(self.github.seed, conv.id, turn.repos, actor=actor or "")
             repos = self.github.attached(conv.id) if self.github is not None else []
             if not repos:
                 all_tools = tuple(s for s in all_tools if s.name != "eve_repo_read")

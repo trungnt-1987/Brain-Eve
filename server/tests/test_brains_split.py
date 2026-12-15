@@ -169,6 +169,8 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "chatbot_chats.draft_enc": 0,
         "chatbot_chats.last_preview_enc": 0,
         "chatbot_agent_notes.text_enc": 0,
+        "chatbot_avatars.data_enc": 0,
+        "chatbot_member_avatars.data_enc": 0,
         "improvement_cases.input_enc": 0,
         "improvement_cases.contract_enc": 0,
         "improvement_trials.output_enc": 0,
@@ -351,7 +353,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0039_wiki_direct"
+    assert migrate.current(paths.db_url) == "0041_chatbot_member_avatars"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -359,7 +361,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0039_wiki_direct, expected one up to 0011_chat_list"
+        "eve.db is at revision 0041_chatbot_member_avatars, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -481,7 +483,8 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0039_wiki_direct" in captured.err
+        "the split of eve.db did not finish: eve.db is at revision 0041_chatbot_member_avatars"
+        in captured.err
     )
     assert env.legacy_database_path.exists()
     assert not (env.data_dir / "core.db").exists()
@@ -504,6 +507,8 @@ _KNOWN = {
         "chatbot_chats.draft_enc",
         "chatbot_chats.last_preview_enc",
         "chatbot_agent_notes.text_enc",
+        "chatbot_avatars.data_enc",
+        "chatbot_member_avatars.data_enc",
     },
     "eve/improvement/cases.py": {"improvement_cases.input_enc", "improvement_cases.contract_enc"},
     "eve/work/service.py": {"work_changes.before"},

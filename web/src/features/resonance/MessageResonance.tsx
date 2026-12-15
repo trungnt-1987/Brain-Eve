@@ -3,6 +3,7 @@
 // Under an assistant's answer in its own chat (v0.0.3 Q4): the six emoji that set its rhythm,
 // "Đáng lẽ nên nói" / "Nên im" on a message it sent by itself, and "Tin này thế nào?" under a
 // goal report. The page holds the state; this only draws it and calls back.
+import { ThumbsUp } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,9 +21,73 @@ export interface MessageResonanceProps {
   onFeedback: (verdict: Verdict | null, reason?: Reason | null) => void;
 }
 
+/** ``extras`` leaves out the emoji row (a chat that draws the corner thumbs-up instead). */
+
 const REASONS: Reason[] = ['too_long', 'too_many', 'unclear'];
 
-export function MessageResonance({ choices, reaction, report, feedback, onReact, onFeedback }: MessageResonanceProps) {
+/**
+ * The thumbs-up at the bottom-right corner of an answer (v0.1.4, as in Zalo): it shows on hover,
+ * a pill with the six emoji opens above it, and the chosen emoji stays as a small chip. It takes
+ * no room in the chat: the corner overlaps the bubble's edge.
+ */
+export function ReactCorner({ choices, reaction, onReact }: Pick<MessageResonanceProps, 'choices' | 'reaction' | 'onReact'>) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const current = reaction?.emoji ?? null;
+  return (
+    <div
+      className={`rs-corner${current ? ' has-emoji' : ''}${open ? ' is-open' : ''}`}
+      onMouseLeave={() => setOpen(false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="rs-pill" role="group" aria-label={t('resonance.msg.react')}>
+        {choices.map((e) => {
+          const on = current === e;
+          const label = t(on ? 'resonance.msg.takeBack' : 'resonance.msg.reactWith', { emoji: e });
+          return (
+            <button
+              key={e}
+              type="button"
+              aria-pressed={on}
+              aria-label={label}
+              title={label}
+              onClick={() => {
+                onReact(on ? null : e);
+                setOpen(false);
+              }}
+            >
+              {e}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        className="rs-like"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={t('resonance.msg.react')}
+        title={t('resonance.msg.react')}
+        onMouseEnter={() => setOpen(true)}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {current ? <span aria-hidden="true">{current}</span> : <ThumbsUp aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
+export function MessageResonance({
+  choices,
+  reaction,
+  report,
+  feedback,
+  onReact,
+  onFeedback,
+  extras,
+}: MessageResonanceProps & { extras?: boolean }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const current = reaction?.emoji ?? null;
@@ -30,6 +95,7 @@ export function MessageResonance({ choices, reaction, report, feedback, onReact,
 
   return (
     <div className="rs-msg">
+      {!extras && (
       <div className="rs-emoji" role="group" aria-label={t('resonance.msg.react')}>
         {choices.map((e) => {
           const on = current === e;
@@ -47,6 +113,7 @@ export function MessageResonance({ choices, reaction, report, feedback, onReact,
           );
         })}
       </div>
+      )}
       {reaction?.auto && (
         <div className="rs-speak" role="group" aria-label={t('resonance.msg.autoNote')}>
           <small className="muted">{t('resonance.msg.autoNote')}</small>

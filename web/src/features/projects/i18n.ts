@@ -16,7 +16,6 @@ const vi = {
     pinned: 'Đã ghim',
     purgeOn: 'Xoá hẳn vào {{when}}',
     restore: 'Khôi phục',
-    open: 'Mở dự án {{name}}',
     create: {
       title: 'Tạo dự án',
       name: 'Tên dự án',
@@ -82,7 +81,7 @@ const vi = {
       noOutside: 'Không còn hội thoại nào ở ngoài dự án.',
       move: 'Chuyển vào',
       moveOut: 'Đưa ra khỏi dự án',
-      confirmMoveOut: 'Đưa hội thoại "{{title}}" ra khỏi dự án? Hội thoại vẫn còn ở trang Trò chuyện cùng Eve.',
+      confirmMoveOut: 'Đưa hội thoại "{{title}}" ra khỏi dự án? Hội thoại vẫn còn ở trang Trò chuyện.',
       placeholder: 'Hỏi Eve trong dự án này…',
       sources: 'Tài liệu đã đưa cho Eve tham khảo: ',
       part: 'đoạn {{parts}}',
@@ -210,7 +209,6 @@ const en: typeof vi = {
     pinned: 'Pinned',
     purgeOn: 'Deleted for good on {{when}}',
     restore: 'Restore',
-    open: 'Open project {{name}}',
     create: {
       title: 'Create a project',
       name: 'Project name',

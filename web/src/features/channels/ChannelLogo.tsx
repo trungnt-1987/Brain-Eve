@@ -13,6 +13,7 @@ const BRANDS: Record<string, { key: string; color: string }> = {
   telegram: { key: 'telegram', color: '#26A5E4' },
   whatsapp: { key: 'whatsapp', color: '#25D366' },
   messenger: { key: 'messenger', color: '#0866FF' },
+  facebook: { key: 'facebook', color: '#0866FF' },
   zalo_bot: { key: 'zalo', color: '#0068FF' },
   zalo_oa: { key: 'zalo', color: '#0068FF' },
   zalo_personal: { key: 'zalo', color: '#0068FF' },

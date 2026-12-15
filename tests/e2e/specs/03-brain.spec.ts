@@ -77,8 +77,8 @@ test('second brain: graph, new note, autosave, wiki link, search, history, ask E
 
   // Ask Eve: a new chat with the note attached to the first question (round 9, N7).
   await page.getByRole('button', { name: 'Ask Eve about this note' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Chat with Eve', exact: true })).toBeVisible();
-  const chat = page.getByRole('region', { name: 'Chat with Eve' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
+  const chat = page.getByRole('region', { name: 'Chat', exact: true });
   await expect(chat.getByText('Asking about the note: E2E nguồn')).toBeVisible();
   const side = page.getByRole('complementary', { name: 'About this chat' });
   await expect(side.getByRole('heading', { name: 'Attached note' })).toBeVisible();
@@ -98,8 +98,9 @@ test('second brain: graph, new note, autosave, wiki link, search, history, ask E
   await expect(table.getByRole('button', { name: 'E2E nguồn' })).toBeVisible();
   await table.getByRole('button', { name: 'E2E nguồn' }).click();
   await expect(page.getByRole('heading', { name: 'E2E nguồn' })).toBeVisible();
-  page.once('dialog', (d) => void d.accept());
+  // One in-app confirm dialog replaced the browser's confirm box (v0.1.8).
   await page.getByRole('button', { name: 'Delete note' }).click();
+  await page.getByRole('alertdialog', { name: 'Confirm' }).getByRole('button', { name: 'Agree' }).click();
   await expect(page.getByText('Note deleted (recoverable from git history).')).toBeVisible();
   await expect(table.getByRole('button', { name: 'E2E nguồn' })).toHaveCount(0);
   await expectAccessibleBasics(page);

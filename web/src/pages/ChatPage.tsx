@@ -61,7 +61,7 @@ import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/groups';
-import { type LiveTool, MessageView } from '../chat/MessageView';
+import { type LiveTool, type MessageLook, MessageView } from '../chat/MessageView';
 import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
@@ -165,6 +165,8 @@ interface ChatPageProps {
   sideRequest?: number;
   /** Shown in an empty chat instead of the usual welcome line. */
   welcome?: ReactNode;
+  /** Bubbles with a picture beside each and the assistant's name (Cộng sự chats, v0.1.4). */
+  look?: MessageLook;
   /** An answer finished: the page around may refresh its list (last activity, unread). */
   onActivity?: () => void;
 }
@@ -230,7 +232,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -863,7 +865,8 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
-  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'safe';
+  // A chat of the Cộng sự page starts at "Toàn quyền" (the owner's choice, v0.1.4).
+  const toolMode: ToolMode = pickedMode ?? projectMode ?? (persona ? 'full' : 'safe');
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.
@@ -1228,6 +1231,12 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
 
   function send(event?: FormEvent) {
     event?.preventDefault();
+    // The button stays on while the box is empty; pressing it only brings the cursor back to the box
+    // (Cổng 3, UI-022). Nothing is sent.
+    if (!draft.trim()) {
+      composer.current?.focus();
+      return;
+    }
     if (canSteer && pending?.conversationId && draft.trim()) {
       // Added to the answer that is running (ChatGPT through Codex, 5C).
       if (socket.current?.steer(draft.trim(), pending.conversationId)) setDraft('');
@@ -1958,7 +1967,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
             </button>
           </div>
 
-          <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
+          <div className={`cx-messages${look ? ' cx-messages-z' : ''}`} aria-live="polite" aria-busy={busy ? 'true' : undefined}>
             {messages.length === 0 && !pending && (
               <div className="cx-welcome">
                 <EveSymbol size={48} />
@@ -1985,6 +1994,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
                 labels={labels}
                 resonance={resonanceFor(m)}
                 pursue={pursueFor(m)}
+                look={look}
               />
             ))}
             {pending && (
@@ -2015,6 +2025,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
                 locale={locale}
                 busy
                 labels={labels}
+                look={look}
               />
             )}
             {notice && (
@@ -2321,7 +2332,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, onActi
                 <button
                   type="submit"
                   className="cx-send"
-                  disabled={!draft.trim() || connection !== 'open'}
+                  disabled={connection !== 'open'}
                   aria-label={t('chat.send')}
                   title={`${t('chat.send')} (Enter)`}
                 >

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { GOALS_CHANGED, pursueMessage } from './api';
 import { MessageResonance } from './MessageResonance';
 import { PursueMessage } from './PursueMessage';
@@ -212,7 +212,7 @@ const bodyOf = (method: string, path: string) =>
 
 describe('Auto and Cộng hưởng', () => {
   it('asks before Auto goes on and sends the confirmation', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const ask = answerConfirm(false, true);
     render(<AutoSection slug="viet-bai" />);
     const user = userEvent.setup();
     const box = await screen.findByRole('checkbox', { name: 'Bật Auto' });
@@ -253,7 +253,7 @@ describe('Auto and Cộng hưởng', () => {
     await user.click(screen.getByRole('button', { name: 'Đạt' }));
     await waitFor(() => expect(bodyOf('POST', '/api/goals/10/commands')).toEqual([{ action: 'confirm', criterion: 'c1', verdict: 'met' }]));
     // Going back to the old method asks first.
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    answerConfirm(true);
     await user.click(screen.getByRole('button', { name: 'Quay lại cách cũ' }));
     await waitFor(() =>
       expect(bodyOf('POST', '/api/goals/9/commands')).toContainEqual({

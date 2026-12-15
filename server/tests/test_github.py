@@ -343,3 +343,30 @@ def test_chat_routes_attach_list_and_remove(
     assert bad.status_code in (422, 502)
     other = "0" * 32
     assert client.get(f"/api/chat/conversations/{other}/repos").status_code == 404
+
+
+def test_the_repositories_of_an_assistant_reach_each_of_its_chats_once(
+    brain: AppState, owner_id: int
+) -> None:
+    service = connect(brain, [])
+    slug = brain.agents.free_slug("Lập trình")
+    brain.agents.save(slug, name="Lập trình", role="", prompt="", skills=[], actor="t")
+    brain.agents.add_repo(slug, "trung/demo", actor="t")
+    brain.agents.add_repo(slug, "trung/demo", actor="t")  # the same repository is kept once
+    agent = brain.agents.get(slug)
+    assert [(r.repo, r.ref) for r in agent.repos] == [("trung/demo", "")]
+    # A bad name is refused; a repository can be taken off.
+    from eve.agents.store import InvalidAgentError
+
+    with pytest.raises(InvalidAgentError):
+        brain.agents.add_repo(slug, "../etc/passwd", actor="t")
+    conv = brain.chat.create(owner_id, persona=f"agent:{slug}").id
+    repos = tuple((r.repo, r.ref) for r in agent.repos)
+    service.seed(conv, repos, actor="t")
+    service.seed(conv, repos, actor="t")
+    assert [r["repo"] for r in service.attached(conv)] == ["trung/demo"]
+    # A repository that cannot be fetched is skipped, not an error for the chat.
+    service.seed(conv, (("trung/nope", ""),), actor="t")
+    assert [r["repo"] for r in service.attached(conv)] == ["trung/demo"]
+    brain.agents.remove_asset(slug, "repo", "trung/demo", actor="t")
+    assert brain.agents.get(slug).repos == ()

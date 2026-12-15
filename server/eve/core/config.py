@@ -209,7 +209,7 @@ class Settings(BaseSettings):
     )
     login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
-    rate_limit_per_minute: int = Field(default=120, ge=10)
+    rate_limit_per_minute: int = Field(default=600, ge=10)
     login_rate_limit_per_minute: int = Field(default=10, ge=3)
 
     # Models (EVE-017..021, EVE-100). Each card is a provider; API keys live in the secret

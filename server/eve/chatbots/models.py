@@ -156,6 +156,43 @@ class ChatbotChat(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class ChatbotAvatar(Base):
+    """The small picture of a conversation (a group's photo or a contact's avatar, v0.1.5), kept
+    so the chat list shows it: the browser may not load pictures from other sites (CSP), so Eve
+    fetches it once, keeps it encrypted here and serves it itself. One row per conversation; it is
+    deleted with the conversation."""
+
+    __tablename__ = "chatbot_avatars"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_row_id: Mapped[int] = mapped_column(Integer, unique=True)
+    mime: Mapped[str] = mapped_column(String(40), default="")
+    #: The picture, base64, encrypted ("" until one was fetched).
+    data_enc: Mapped[str] = mapped_column(Text, default="")
+    fetched_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: The last failed fetch (the next try waits a few hours).
+    failed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class ChatbotMemberAvatar(Base):
+    """The small picture of a person who writes in a group chat (v0.1.8), kept like the picture of a
+    conversation (ChatbotAvatar): fetched once, encrypted, served by Eve. One row per channel
+    account and member; deleted with the account or when the owner erases that person's data."""
+
+    __tablename__ = "chatbot_member_avatars"
+    __table_args__ = (UniqueConstraint("account_id", "member_id", name="uq_chatbot_member_avatar"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(16))
+    member_id: Mapped[str] = mapped_column(String(128))
+    mime: Mapped[str] = mapped_column(String(40), default="")
+    #: The picture, base64, encrypted ("" until one was fetched).
+    data_enc: Mapped[str] = mapped_column(Text, default="")
+    fetched_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: The last failed fetch (the next try waits a few hours).
+    failed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
 class ChatbotMessage(Base):
     """One message of a bot's chat (customer, bot or owner), text encrypted."""
 

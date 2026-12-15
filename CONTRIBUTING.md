@@ -54,7 +54,7 @@ Eve One dùng giấy phép MIT (chủ dự án chốt lại ngày 20/11/2026, [A
 ```
 
 Với TypeScript/JavaScript dùng `//` thay cho `#`. Test `server/tests/test_license_headers.py`
-kiểm tra header của mọi tệp Python trong `server/`. Tệp chép từ dự án khác dùng header ở
+kiểm tra header của mọi tệp Python trong `server/`. Tệp web, cấu hình, script, CSS cũng cần header (test `server/tests/test_license_headers_repo.py`); chạy `bash scripts/kiem-tra-header.sh` (vài giây, không cần Python hay Node) trước khi đẩy, hoặc bật móc tự động một lần: `git config core.hooksPath .githooks`. Tệp chép từ dự án khác dùng header ở
 [REUSED-CODE.md](REUSED-CODE.md), tệp vendor trong `third_party/` giữ nguyên.
 
 Đóng góp gửi vào repo được cấp phép theo MIT, cùng giấy phép với dự án.

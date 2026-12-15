@@ -5,15 +5,23 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from eve.chatbots.models import ChatbotCustomer, ChatbotMessage
+from eve.chatbots.models import (
+    ChatbotAvatar,
+    ChatbotCustomer,
+    ChatbotMemberAvatar,
+    ChatbotMessage,
+)
 from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
 from eve.chatbots.store import (
     AccountView,
@@ -726,6 +734,9 @@ class FakeZalo:
         rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
         return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}
 
+    async def account_profile_name(self, account_id: str, thread_id: str) -> str:
+        return ""
+
     async def account_labels(self, *_: Any) -> list[dict[str, Any]]:
         return [{"name": "Gia đình", "threads": [{"thread_id": "fam", "type": "user"}]}]
 
@@ -799,6 +810,61 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     assert chat.last_owner_at is not None
 
 
+def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+
+    class Names(FakeZalo):
+        async def account_threads(self, account_id: str, query: str, kind: str = "all") -> Any:
+            assert kind == "group"
+            names = {"900": "Hội chợ Đà Nẵng", "901": ""}
+            return [{"thread_id": query, "type": "group", "name": names.get(query, "")}]
+
+        async def account_profile_name(self, account_id: str, thread_id: str) -> str:
+            return {"u7": "Lan Anh"}.get(thread_id, "")
+
+    fake = Names([_entry(1, "cũ")])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    bridge.owner_ref = lambda: "owner1"
+    handed: list[Incoming] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 0
+    fake.entries.append(
+        _entry(2, "Giá bao nhiêu?", thread_id="g5", type="group", group_name="Khách VIP")
+    )
+    assert asyncio.run(bridge.read_once(store.account(account.id))) == 1
+    assert handed[0].title == "Khách VIP"
+    # Groups seen before names were kept: asked from Zalo by id; the one Zalo cannot name stays.
+    for chat_id in ("900", "901"):
+        store.seen(bot.id, account.id, chat_id, "group", "")
+    store.seen(bot.id, account.id, "u7", "private", "")
+    store.seen(bot.id, account.id, "u8", "private", "")
+    assert sorted(store.untitled_groups(account.id)) == ["900", "901"]
+    assert sorted(store.unnamed_privates(account.id)) == ["u7", "u8"]
+    # v0.1.6: a person nobody named (the account wrote first) is asked from Zalo as well.
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 2
+    person = store.chat(bot.id, account.id, "u7")
+    assert person is not None
+    assert person.title == "Lan Anh"
+    # What Zalo could not name waits before the next try, so it does not block the others.
+    assert store.unnamed_privates(account.id, skip={"u8"}) == []
+    assert asyncio.run(bridge.title_round(store.account(account.id))) == 0
+    chat = store.chat(bot.id, account.id, "900")
+    assert chat is not None
+    assert chat.title == "Hội chợ Đà Nẵng"
+    assert store.untitled_groups(account.id) == ["901"]
+    store.seen(bot.id, account.id, "900", "group", "Tên khác")  # a later name still replaces
+    again = store.chat(bot.id, account.id, "900")
+    assert again is not None
+    assert again.title == "Tên khác"
+
+
 def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
     store = brain.chatbots.store
     fake = FakeZalo([])
@@ -807,3 +873,113 @@ def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
     asyncio.run(bridge.send(account, "u1", "private", "Xin chào"))
     assert bridge._is_echo("z1", "u1", "Xin chào")
     assert not bridge._is_echo("z1", "u1", "Xin chào")  # consumed once
+
+
+def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+    picture = b"\x89PNG\r\n\x1a\n" + b"x" * 40
+
+    class Pictures(FakeZalo):
+        async def account_avatar(self, account_id: str, thread_id: str, chat_type: str) -> Any:
+            if thread_id == "u1":
+                return {"content_type": "image/png", "data": picture}
+            if thread_id == "u2":
+                return {"content_type": "text/html", "data": b"<script>"}
+            return None
+
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
+    for chat_id, kind in (("u1", "private"), ("u2", "private"), ("g3", "group")):
+        store.seen(bot.id, account.id, chat_id, kind, "")
+    rows = {chat_id: row for row, chat_id, _ in store.avatar_candidates(account.id)}
+    assert sorted(rows) == ["g3", "u1", "u2"]
+    assert asyncio.run(bridge.avatar_round(store.account(account.id))) == 1
+    # Kept: the one good image. A wrong type or no picture is not kept and waits before a retry.
+    assert store.avatar_of(rows["u1"]) == ("image/png", picture)
+    assert store.avatar_of(rows["u2"]) is None
+    assert store.avatar_of(rows["g3"]) is None
+    assert store.avatar_candidates(account.id) == []
+    # Stored encrypted: the raw column never holds the picture.
+    with brain.db.session() as session:
+        token = session.scalars(
+            select(ChatbotAvatar.data_enc).where(ChatbotAvatar.chat_row_id == rows["u1"])
+        ).one()
+    assert token
+    assert base64.b64encode(picture).decode() not in token
+    # Too big or not an image is refused outright.
+    assert not store.save_avatar(rows["u1"], "image/png", b"x" * (300 * 1024 + 1))
+    assert not store.save_avatar(rows["u1"], "image/svg+xml", b"<svg/>")
+    # Deleted with the conversation.
+    brain.chatbots.inbox.delete(rows["u1"], actor="t")
+    assert store.avatar_of(rows["u1"]) is None
+
+
+def test_zalo_group_members_get_their_own_pictures(brain: AppState) -> None:
+    """v0.1.8: each person who writes in a group has a picture of their own (asked as a person,
+    never as the group), kept small and encrypted, and erased with that person's data."""
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+    picture = b"\x89PNG\r\n\x1a\n" + b"y" * 40
+    asked: list[tuple[str, str]] = []
+
+    class Pictures(FakeZalo):
+        async def account_avatar(self, account_id: str, thread_id: str, chat_type: str) -> Any:
+            asked.append((thread_id, chat_type))
+            if thread_id == "m1":
+                return {"content_type": "image/png", "data": picture}
+            if thread_id == "m2":
+                return {"content_type": "text/html", "data": b"<script>"}
+            return None
+
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
+    store.seen(bot.id, account.id, "g1", "group", "Nhóm")
+    store.seen(bot.id, account.id, "u9", "private", "Riêng")
+    for sender, name in (("m1", "An"), ("m2", "Bình"), ("m3", "Chi")):
+        store.add_message(
+            bot.id, account.id, "g1", "in", "chào", sender_id=sender, sender_name=name
+        )
+    # A private chat's contact is not a group member: only group speakers are asked.
+    store.add_message(bot.id, account.id, "u9", "in", "alo", sender_id="u9", sender_name="Riêng")
+    assert sorted(store.member_avatar_candidates(account.id)) == ["m1", "m2", "m3"]
+    assert asyncio.run(bridge.member_avatar_round(store.account(account.id))) == 1
+    assert sorted(asked) == [("m1", "private"), ("m2", "private"), ("m3", "private")]
+    assert store.member_avatar_of(account.id, "m1") == ("image/png", picture)
+    assert store.member_avatar_of(account.id, "m2") is None  # wrong type: refused
+    assert store.member_avatar_of(account.id, "m3") is None  # Zalo gave none
+    assert store.member_avatar_candidates(account.id) == []  # failures wait before a retry
+    # Stored encrypted; too big or not an image is refused outright.
+    with brain.db.session() as session:
+        token = session.scalars(
+            select(ChatbotMemberAvatar.data_enc).where(ChatbotMemberAvatar.member_id == "m1")
+        ).one()
+    assert token
+    assert base64.b64encode(picture).decode() not in token
+    assert not store.save_member_avatar(account.id, "m1", "image/png", b"x" * (300 * 1024 + 1))
+    assert not store.save_member_avatar(account.id, "m1", "image/svg+xml", b"<svg/>")
+    assert not store.save_member_avatar(account.id, "x" * 129, "image/png", picture)
+    # Erasing that person's data removes their picture too.
+    store.erase_customer(bot.id, account.id, "m1", actor="t")
+    assert store.member_avatar_of(account.id, "m1") is None
+
+
+def test_check_account_calls_a_logged_in_zalo_healthy(brain: AppState) -> None:
+    """A Zalo account the server shows as "logged_in" is fine; only a logged-out one is an error."""
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    state = {"value": "logged_in"}
+
+    class Adapter:
+        async def accounts(self) -> list[dict[str, Any]]:
+            return [{"id": "z1", "state": state["value"]}]
+
+    service = brain.chatbots
+    service.zalo = SimpleNamespace(adapter=Adapter())  # type: ignore[assignment]
+    assert asyncio.run(service.check_account(account.id)).last_error == ""
+    state["value"] = "unknown"  # just after a restart: nothing to report yet
+    assert asyncio.run(service.check_account(account.id)).last_error == ""
+    state["value"] = "logged_out"
+    assert "chưa đăng nhập" in asyncio.run(service.check_account(account.id)).last_error

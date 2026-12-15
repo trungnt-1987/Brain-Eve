@@ -8,7 +8,7 @@
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
 import { ChevronRight, Lock, Moon, PanelLeft, Sun, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
@@ -17,33 +17,37 @@ import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
 import { AccountNudges } from '../features/welcome/AccountNudges';
 import '../features/approvals/ApprovalsButton';
-import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
-import { NotificationsPage } from '../features/notify/NotificationsPage';
+import { ConfirmHost } from '../ui/ConfirmDialog';
 import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
-import { TasksPage } from '../features/tasks/TasksPage';
-import { WebhooksPage } from '../features/tasks/WebhooksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
-import { ChannelsPage } from '../features/channels/ChannelsPage';
-import { ConnectPage } from '../features/connect/ConnectPage';
-import { ProjectPage } from '../features/projects/ProjectPage';
-import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { useBrains } from '../brains/BrainsContext';
-import { BrainPage } from '../pages/BrainPage';
-import { ChatPage } from '../pages/ChatPage';
-import { LearningPage } from '../features/learning/LearningPage';
-import { PartnersPage } from '../features/partners/PartnersPage';
-import { ChatbotsPage } from '../features/chatbots/ChatbotsPage';
-import { TeamsPage } from '../features/teams/TeamsPage';
-import { FilesPage } from '../features/files/FilesPage';
-import { RecurringPage } from '../features/recurring/RecurringPage';
-import { SkillsPage } from '../features/skills/SkillsPage';
 import { OverviewPage } from '../pages/OverviewPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
+import {
+  ApprovalsPage,
+  BrainPage,
+  ChannelsPage,
+  ChatbotsPage,
+  ChatPage,
+  ConnectPage,
+  FilesPage,
+  LearningPage,
+  NotificationsPage,
+  PartnersPage,
+  ProjectPage,
+  ProjectsPage,
+  RecurringPage,
+  ScreenLoading,
+  SettingsPage,
+  SkillsPage,
+  TasksPage,
+  TeamsPage,
+  WebhooksPage,
+} from './screens';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
 import { formatDateTime } from '../ui/datetime';
 import '../features/update/i18n';
@@ -364,7 +368,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
           <div className="foot-row">
             <SignedInAs session={session} />
-            <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+            <FootTools onLock={onLock} />
           </div>
           <div className="side-meta">
             <button
@@ -400,14 +404,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn tool-btn tool-plain"
               aria-label={themeLabel}
               title={themeLabel}
               onClick={() => changeTheme(dark ? 'light' : 'dark')}
             >
               {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             </button>
-            <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+            {/* On a phone (480 px and narrower) the lock leaves the bar so the other three stay 44 px;
+                it remains in the menu drawer (FootTools), owner 15/12 (A3). */}
+            <button type="button" className="icon-btn tool-btn tool-plain tool-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
           </div>
@@ -417,12 +423,13 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
             <div>
               <h1>{title}</h1>
-              {/* "Trò chuyện cùng Eve" has no line under its title (owner, M12 02/12). */}
+              {/* "Trò chuyện" has no line under its title (owner, M12 02/12). */}
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
           <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
+          <Suspense fallback={<ScreenLoading />}>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
             <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
@@ -440,7 +447,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* "Phê duyệt" next to the bell (v0.0.3 Đợt 3, 3A): owner only. */}
             <Route path="approvals" element={<ApprovalsPage liveVersion={liveVersion} />} />
             <Route path="learning" element={<LearningPage />} />
-            <Route path="partners" element={<PartnersPage />} />
+            <Route path="partners" element={<PartnersPage session={session} />} />
             <Route path="chatbots" element={<ChatbotsPage />} />
             <Route path="teams" element={<TeamsPage />} />
             <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
@@ -474,11 +481,13 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             ))}
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
+          </Suspense>
           </ScreenBoundary>
         </main>
       </div>
       <BottomBar ref={moreRef} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       <NoticeToasts state={toasts} onOpen={openNotice} />
+      <ConfirmHost />
       <ShortcutsHotkey />
       <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />
     </div>
