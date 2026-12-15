@@ -400,14 +400,14 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn tool-btn"
               aria-label={themeLabel}
               title={themeLabel}
               onClick={() => changeTheme(dark ? 'light' : 'dark')}
             >
               {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             </button>
-            <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+            <button type="button" className="icon-btn tool-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
           </div>

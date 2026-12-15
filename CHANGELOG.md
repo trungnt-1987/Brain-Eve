@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Thay đổi giao diện
+
+- **Bốn nút đầu trang (Phê duyệt, Thông báo, Sáng/Tối, Khoá) cùng một kích thước và kiểu dáng:** ô vuông bo góc 36 px (màn hình cảm ứng 44 px), viền mảnh, cách đều nhau. Nút Phê duyệt không còn lớn hơn các nút khác.
+- **Chuông thông báo và nút Phê duyệt khi có việc chờ:** viền cam, nền cam nhạt, quầng sáng nhẹ, vòng lan ra theo nhịp và huy hiệu số màu cam ở góc trên bên phải (kiểu của mã nguồn mẫu). Hai nút dùng chung một kiểu ở mọi bảng màu.
+
 ### Quy trình phát hành
 
 - **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
