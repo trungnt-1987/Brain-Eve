@@ -108,6 +108,59 @@ button:focus-visible:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--brand-strong);
 }
 
+/* Drop-down lists (owner 15/12, as the sample's menus): where the browser can restyle the native
+   list (Chrome and Edge 135+, "appearance: base-select"), the list is a rounded card with a soft
+   shadow; each choice is a rounded row, the one chosen is bold in the palette colour, the one
+   pointed at gets a pale tint, and the field's own edge turns dark while the list is open. The
+   select stays a real <select> (keyboard, screen readers, forms, tests); other browsers keep their
+   own list. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { cursor: pointer; }
+  select:not([multiple]):not([size]):open { border-color: var(--brand-strong); }
+  select::picker-icon {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: var(--muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 0.15s;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) {
+    box-sizing: border-box;
+    max-height: min(320px, 50dvh);
+    margin-block: 4px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  select option:hover,
+  select option:focus { background: var(--brand-soft); }
+  select option:checked { color: var(--brand-strong); font-weight: 600; }
+  select option::checkmark { display: none; }
+  select option:disabled { opacity: 0.5; cursor: not-allowed; background: transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker-icon { transition: none; }
+  }
+}
+
 /* Standard button: its height comes from --btn-h (ui/tokens.css), the same on every screen. The
    border is always there (transparent on the filled button) so filled and outlined buttons match. */
 button {

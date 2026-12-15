@@ -12,6 +12,8 @@
 
 - **Không còn viền mờ hay vòng sáng quanh ô nhập và nút lựa chọn khi bấm vào:** chính đường viền đổi sang màu đậm và dày hơn. Áp dụng thêm cho các lựa chọn dạng thanh ("Sáng / Tối / Theo máy"), thẻ bảng màu, ô chọn Model trong khung trò chuyện, thẻ đề xuất được mở từ thông báo và bốn nút đầu trang (rê chuột chỉ đổi màu viền). Ô tích, nút gạt và thanh trượt vẫn giữ vòng focus để dễ thấy bằng bàn phím.
 
+- **Danh sách thả xuống (ô chọn) kiểu thẻ bo tròn như mã nguồn mẫu:** trên Chrome và Edge 135 trở lên, danh sách mở ra là một thẻ bo góc có đổ bóng nhẹ; mỗi lựa chọn là một dòng bo tròn, dòng đang chọn đậm chữ theo màu của bảng màu, dòng đang trỏ vào có nền nhạt (thay cho dải xanh đậm của trình duyệt); mũi tên chỉ xuống quay lên khi đang mở và đường viền ô đổi sang màu đậm. Ô vẫn là ô chọn thật (bàn phím, trình đọc màn hình, biểu mẫu giữ nguyên); trình duyệt khác giữ danh sách của chính nó.
+
 ### Quy trình phát hành
 
 - **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
