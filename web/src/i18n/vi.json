@@ -763,7 +763,7 @@
     },
     "ask": {
       "label": "Hỏi nhanh Eve",
-      "placeholder": "Hỏi nhanh Eve… (Enter để mở Trò chuyện cùng Eve)",
+      "placeholder": "Hỏi nhanh Eve…",
       "send": "Hỏi"
     },
     "strip": {
@@ -860,6 +860,18 @@
       "showButton": "Hiển thị",
       "autoHeight": "Cho thẻ {{card}} cao vừa nội dung",
       "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
+    },
+    "kpi": {
+      "label": "Số liệu nhanh",
+      "failed": "Chưa tải được",
+      "todoNone": "Không có việc tồn",
+      "remindersNone": "Không có nhắc hẹn hôm nay",
+      "remindersNext": "Gần nhất {{time}}",
+      "remindersDone": "Đã xong hết hôm nay",
+      "channels": "Kênh đang bật",
+      "model": "Model chính",
+      "modelNone": "Chưa có Model chính",
+      "modelBackup": "Dự phòng: {{names}}"
     },
     "part": {
       "greeting": "Lời chào",

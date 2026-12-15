@@ -76,6 +76,7 @@ import {
   type TodoItem,
   todoItems,
 } from '../overview/data';
+import { KpiRow } from '../overview/KpiRow';
 import '../overview/overview.css';
 import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 
@@ -397,7 +398,12 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   function submitAsk(event: FormEvent) {
     event.preventDefault();
     const text = ask.trim();
-    if (!text) return;
+    // The button is never greyed out beforehand (UI-022): an empty question puts the cursor
+    // back in the box instead.
+    if (!text) {
+      document.getElementById('ov-ask')?.focus();
+      return;
+    }
     void navigate('/chat', { state: { draft: text } });
   }
 
@@ -450,7 +456,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
               maxLength={4000}
               autoComplete="off"
             />
-            <button type="submit" className="ov-primary" disabled={!ask.trim()}>
+            <button type="submit" className="ov-primary">
               <Send aria-hidden="true" />
               {t('overview.ask.send')}
             </button>
@@ -541,6 +547,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             ))}
         </div>
       </div>
+
+      <KpiRow data={data} now={now} loaded={loaded} failed={failed} />
 
       {editing && (
         <div className="ov-editbar">

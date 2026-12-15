@@ -763,7 +763,7 @@
     },
     "ask": {
       "label": "Quick question for Eve",
-      "placeholder": "Ask Eve… (Enter opens Chat)",
+      "placeholder": "Ask Eve quickly…",
       "send": "Ask"
     },
     "strip": {
@@ -860,6 +860,18 @@
       "showButton": "Show",
       "autoHeight": "Make card {{card}} just tall enough for its content",
       "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
+    },
+    "kpi": {
+      "label": "Key figures",
+      "failed": "Could not load",
+      "todoNone": "Nothing waiting",
+      "remindersNone": "No reminders today",
+      "remindersNext": "Next at {{time}}",
+      "remindersDone": "All done for today",
+      "channels": "Channels on",
+      "model": "Main Model",
+      "modelNone": "No main Model yet",
+      "modelBackup": "Backup: {{names}}"
     },
     "part": {
       "greeting": "Greeting",
