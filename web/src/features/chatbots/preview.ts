@@ -4,7 +4,7 @@
 // tag ("[photo]", "[video]": the long address after it says nothing to the owner), any other long
 // address shrinks to its site name, and the whole line is cut with "…".
 
-const MAX = 60;
+const MAX = 45;
 const URL_RE = /https?:\/\/[^\s]+/g;
 
 export function shortPreview(text: string): string {

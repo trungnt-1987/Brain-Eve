@@ -320,6 +320,8 @@ button.danger {
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  /* the right edge is kept for the "⋯" button, so it never covers the name */
+  padding-right: 44px;
 }
 .ib-row-head strong {
   flex: 1 1 auto;
@@ -1537,7 +1539,7 @@ button.ib-pinned-more:hover {
 .ib-row-more {
   position: absolute;
   right: 8px;
-  top: 6px;
+  top: 7px;
   opacity: 0;
   pointer-events: none;
 }
@@ -1550,17 +1552,16 @@ button.ib-pinned-more:hover {
 .ib-row-more .ib-more {
   margin-left: 0;
 }
-/* A small square button with rounded corners, as in Zalo. */
+/* A small rectangle that fits the name line (v0.1.6). */
 .ib-row-more .ib-morebtn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 22px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 .ib-row-more .ib-morebtn svg {
   width: 16px;
@@ -1574,9 +1575,5 @@ button.ib-pinned-more:hover {
   .ib-row-more {
     opacity: 1;
     pointer-events: auto;
-  }
-  /* always visible there: the name leaves it room */
-  .ib-rowwrap .ib-row-head {
-    padding-right: 32px;
   }
 }

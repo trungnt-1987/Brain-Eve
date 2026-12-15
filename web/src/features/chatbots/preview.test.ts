@@ -17,7 +17,7 @@ describe("shortPreview", () => {
   });
   it("cuts a long line with an ellipsis", () => {
     const out = shortPreview("a".repeat(100));
-    expect(Array.from(out)).toHaveLength(60);
+    expect(Array.from(out)).toHaveLength(45);
     expect(out.endsWith("…")).toBe(true);
     expect(shortPreview("  Xin   chào ")).toBe("Xin chào");
   });
