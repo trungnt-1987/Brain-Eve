@@ -84,7 +84,7 @@ input, select, textarea {
    field and a button side by side line up. A screen that needs a taller field sets its own height;
    the touch floor below still applies. */
 input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']),
-select {
+select:not([multiple]):not([size]) {
   padding-block: calc((var(--btn-h) - 1lh - 2px) / 2);
   min-height: var(--btn-h);
 }
@@ -93,10 +93,13 @@ select {
    inside a bordered box (a search box) turns the box's border: see the .xx-search:focus-within
    rules of each screen. */
 input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+select:not([multiple]):not([size]):focus-visible,
+select:not([multiple]):not([size]):focus,
+textarea:not([hidden]):not([disabled]):focus-visible,
+textarea:not([hidden]):not([disabled]):focus {
   outline: none;
   border-color: var(--brand-strong);
+  box-shadow: none;
 }
 /* :not(:disabled) lifts the weight above one-class button styles (".secondary" and the like). */
 button:focus-visible:not(:disabled) {

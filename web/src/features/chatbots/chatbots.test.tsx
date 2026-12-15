@@ -502,6 +502,7 @@ describe("ChatbotsPage", () => {
       }),
     );
     await waitFor(() => expect(token).toHaveValue(""));
+    await user.click(screen.getByRole("button", { name: "Zalo cá nhân" }));
     expect(
       screen.getByText(/Chưa có tài khoản Zalo cá nhân/),
     ).toBeInTheDocument();
@@ -511,6 +512,7 @@ describe("ChatbotsPage", () => {
     const user = userEvent.setup();
     page("/chatbots?tab=channels");
     await screen.findByRole("heading", { name: "Shop" });
+    await user.click(screen.getByRole("button", { name: "Messenger" }));
     const form = screen.getByRole("form", { name: "Thêm Page Messenger" });
     expect(
       await within(form).findByDisplayValue(
@@ -792,9 +794,9 @@ describe("ChatbotsPage", () => {
     page("/chatbots?tab=stats");
     expect(await screen.findByText("Đang cần bạn")).toBeInTheDocument();
     expect(screen.getAllByText("12").length).toBeGreaterThan(0);
-    expect(screen.getByText("kỳ trước: 5")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("kỳ trước: 5").length).toBeGreaterThan(0);
     expect(screen.getByText("2 phút")).toBeInTheDocument();
-    expect(screen.getByText("kỳ trước: -")).toBeInTheDocument();
+    expect(screen.getAllByTitle("kỳ trước: -").length).toBeGreaterThan(0);
     const byChannel = screen.getByRole("table", { name: "Theo kênh" });
     expect(within(byChannel).getByText("Telegram")).toBeInTheDocument();
     const byBot = screen.getByRole("table", { name: "Theo bot" });

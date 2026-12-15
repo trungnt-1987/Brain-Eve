@@ -217,7 +217,7 @@ class ZaloChatbots:
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
-                if account.last_error:
+                if self.store.needs_ok(account):
                     await asyncio.to_thread(self.store.account_state, account_id, error="")
                 delay = 5.0
                 with contextlib.suppress(TimeoutError):

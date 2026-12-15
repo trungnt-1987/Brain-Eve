@@ -905,6 +905,14 @@ class ChatbotStore:
                 if not error:
                     row.last_ok_at = utcnow()
 
+    @staticmethod
+    def needs_ok(account: AccountView) -> bool:
+        """Whether a working poller should write "all well" now: an error to clear, or the last
+        good time is over two minutes old (the screen shows it as the account's health)."""
+        if account.last_error or account.last_ok_at is None:
+            return True
+        return utcnow() - account.last_ok_at > timedelta(minutes=2)
+
     def offsets(self, account_id: str) -> tuple[int, int]:
         """``(telegram offset, zalo cursor)`` of an account."""
         with self._db.session() as session:

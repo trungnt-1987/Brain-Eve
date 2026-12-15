@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### Fixed / Changed (Kênh health, Thống kê)
+- Chatbot > Kênh, "Kiểm tra": a Zalo account that is logged in was reported as an error ("Zalo: logged_in") because the check compared against the wrong state name. Only a logged-out account is an error now. A working account also writes "all well" every two minutes (Zalo and Telegram), so it no longer reads "Chưa kết nối".
+- Account health is one coloured dot with a word on the name line, no extra row: green "Đang hoạt động", red "Lỗi kết nối" (the error text sits on the second line), grey "Chưa kiểm tra". The channel name chip is replaced by the logo.
+- Chatbot > Thống kê redone: joined period control, six compact cards ("Đang cần bạn" first, tinted when above zero; change against the previous period as an arrow, green when better and red when worse, previous value on hover), and "Theo bot" / "Theo kênh" as panels with channel logos and a bar splitting answers between the A.I. and the owner.
+
+### Changed (Kênh tab of Chatbot, focus look)
+- Chatbot > Kênh: each account is one compact row (channel logo, name, state, "Kiểm tra" / "Xoá") in a two-column grid, and the four "Thêm …" forms became one "Thêm kênh" card with a Telegram / Fanpage (Facebook logo) / Messenger / Zalo cá nhân switch showing one form at a time. Every field and function is kept.
+- Every field now shows focus the same way: the pale border itself turns dark, with no ring or glow outside it. The last holdouts (textarea of Ghi chú, model search in chat) were fixed, and selects share the standard `--btn-h` height even where a screen set its own padding or `min-height`.
+
 ### Thay đổi giao diện
 
 - **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc trên phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Menu mở **sang bên phải**, đè lên khung chat như Zalo (không bị danh sách cắt; trên màn hình hẹp tự lùi vào trong). Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).

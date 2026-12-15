@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
 import { formatDateTime } from "../../ui/datetime";
+import { ChannelLogo } from "../channels/ChannelLogo";
 import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
 import { type AgentSummary, listAgents } from "../partners/api";
 import {
@@ -767,6 +768,15 @@ function BotsTab({
 }
 
 // ------------------------------------------------------------------------------------ channels tab
+type AddKind = "telegram" | "page" | "messenger" | "zalo";
+// What can be added here, one form at a time (the logo tells the channel at a glance).
+const KINDS: { id: AddKind; logo: string; label: string }[] = [
+  { id: "telegram", logo: "telegram", label: "kindTelegram" },
+  { id: "page", logo: "facebook", label: "kindPage" },
+  { id: "messenger", logo: "messenger", label: "kindMessenger" },
+  { id: "zalo", logo: "zalo_personal", label: "kindZalo" },
+];
+
 function ChannelsTab({
   bots,
   accounts,
@@ -788,6 +798,7 @@ function ChannelsTab({
   const [zalo, setZalo] = useState<ZaloChoice[]>([]);
   const [zaloPick, setZaloPick] = useState("");
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
+  const [kind, setKind] = useState<AddKind>("telegram");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -847,55 +858,76 @@ function ChannelsTab({
       {accounts.length === 0 && (
         <p className="cb-muted">{t("chatbots.channels.empty")}</p>
       )}
-      <ul className="cb-bots">
+      <ul className="cb-accts">
         {accounts.map((a) => {
           const row = rows[a.id];
           return (
-            <li key={a.id} className="cb-card">
-              <div className="cb-head">
-                <h2>{a.label}</h2>
-                <span className="cb-chip">{a.channel_name}</span>
-                {a.channel === "telegram" && (
-                  <span className="cb-muted">@{a.external_id}</span>
-                )}
+            <li key={a.id} className="cb-acct">
+              <span className="cb-acct-logowrap" role="img" aria-label={a.channel_name} title={a.channel_name}>
+                <ChannelLogo id={a.channel} className="cb-acct-logo" />
+              </span>
+              <div className="cb-acct-main">
+                <div className="cb-acct-name">
+                  <h2>{a.label}</h2>
+                  {a.channel === "telegram" && (
+                    <span className="cb-muted">@{a.external_id}</span>
+                  )}
+                  <span
+                    className={`cb-state ${a.last_error ? "bad" : a.last_ok_at ? "ok" : ""}`}
+                    title={
+                      a.last_error ||
+                      (a.last_ok_at
+                        ? t("chatbots.channels.ok", {
+                            when: formatDateTime(a.last_ok_at),
+                          })
+                        : "")
+                    }
+                  >
+                    {a.last_error
+                      ? t("chatbots.channels.stateBad")
+                      : a.last_ok_at
+                        ? t("chatbots.channels.stateOk")
+                        : t("chatbots.channels.stateNone")}
+                  </span>
+                </div>
+                <div className="cb-muted cb-acct-line">
+                  <span>
+                    {a.bot_id
+                      ? t("chatbots.channels.servesBot", {
+                          name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
+                        })
+                      : t("chatbots.channels.free")}
+                  </span>
+                  {row && (
+                    <span>
+                      {t("chatbots.channels.counts", {
+                        chats: row.chats,
+                        you: row.needs_you,
+                      })}
+                    </span>
+                  )}
+                  {!a.bot_id && row && (
+                    <label className="cb-check">
+                      <input
+                        type="checkbox"
+                        checked={row.no_bot}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          void act(() => setNoBot(a.id, on));
+                        }}
+                      />
+                      {t("chatbots.channels.noBot")}
+                    </label>
+                  )}
+                  {a.last_error && (
+                    <span className="cb-acct-err" title={a.last_error}>
+                      {a.last_error}
+                    </span>
+                  )}
+                </div>
               </div>
-              <p className="cb-muted">
-                {a.bot_id
-                  ? t("chatbots.channels.servesBot", {
-                      name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
-                    })
-                  : t("chatbots.channels.free")}
-                {" · "}
-                {a.last_ok_at
-                  ? t("chatbots.channels.ok", {
-                      when: formatDateTime(a.last_ok_at),
-                    })
-                  : t("chatbots.channels.never")}
-              </p>
-              {row && (
-                <p className="cb-muted">
-                  {t("chatbots.channels.counts", {
-                    chats: row.chats,
-                    you: row.needs_you,
-                  })}
-                </p>
-              )}
-              {a.last_error && <p className="cb-error">{a.last_error}</p>}
-              {!a.bot_id && row && (
-                <label className="cb-check">
-                  <input
-                    type="checkbox"
-                    checked={row.no_bot}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      void act(() => setNoBot(a.id, on));
-                    }}
-                  />
-                  {t("chatbots.channels.noBot")}
-                </label>
-              )}
-              <div className="cb-actions">
+              <div className="cb-actions cb-acct-actions">
                 <button
                   type="button"
                   className="secondary"
@@ -925,207 +957,228 @@ function ChannelsTab({
           );
         })}
       </ul>
-      <form
-        className="cb-form"
-        aria-label={t("chatbots.channels.addTelegram")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(() => addTelegram(token.trim(), tgLabel.trim())).then(
-            (ok) => {
-              if (ok) {
-                setToken("");
-                setTgLabel("");
-              }
-            },
-          );
-        }}
-      >
-        <h2>{t("chatbots.channels.addTelegram")}</h2>
-        <label>
-          {t("chatbots.channels.token")}
-          <input
-            type="password"
-            autoComplete="off"
-            value={token}
-            maxLength={200}
-            required
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </label>
-        <label>
-          {t("chatbots.channels.label")}
-          <input
-            value={tgLabel}
-            maxLength={60}
-            onChange={(e) => setTgLabel(e.target.value)}
-          />
-        </label>
-        <p className="cb-muted">{t("chatbots.channels.groupsNote")}</p>
-        <div className="cb-actions">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !token.trim()}
-          >
-            {t("chatbots.channels.add")}
-          </button>
-        </div>
-      </form>
-      <form
-        className="cb-form"
-        aria-label={t("chatbots.channels.addPage")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(() => assignMetaPage(pagePick, "chatbot")).then((ok) => {
-            if (ok) setPagePick("");
-          });
-        }}
-      >
-        <h2>{t("chatbots.channels.addPage")}</h2>
-        <p className="cb-muted">{t("chatbots.channels.pageIntro")}</p>
-        {pages.length === 0 ? (
-          <p className="cb-muted">
-            {t("chatbots.channels.pageNone")}{" "}
-            <Link to="/connections/library">{t("chatbots.channels.pageOpen")}</Link>
-          </p>
-        ) : (
-          <>
-            <select
-              aria-label={t("chatbots.channels.addPage")}
-              value={pagePick}
-              onChange={(e) => setPagePick(e.target.value)}
+      <section className="cb-add" aria-label={t("chatbots.channels.addTitle")}>
+        <h2 className="cb-add-title">{t("chatbots.channels.addTitle")}</h2>
+        <div className="cb-kinds">
+          {KINDS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className={`cb-kind ${kind === k.id ? "on" : ""}`}
+              aria-pressed={kind === k.id}
+              onClick={() => setKind(k.id)}
             >
-              <option value="">—</option>
-              {pages.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+              <ChannelLogo id={k.logo} className="cb-kind-logo" />
+              {t(`chatbots.channels.${k.label}`)}
+            </button>
+          ))}
+        </div>
+      {kind === "telegram" && (
+        <form
+          className="cb-form"
+          aria-label={t("chatbots.channels.addTelegram")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() => addTelegram(token.trim(), tgLabel.trim())).then(
+              (ok) => {
+                if (ok) {
+                  setToken("");
+                  setTgLabel("");
+                }
+              },
+            );
+          }}
+        >
+          <label>
+            {t("chatbots.channels.token")}
+            <input
+              type="password"
+              autoComplete="off"
+              value={token}
+              maxLength={200}
+              required
+              onChange={(e) => setToken(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("chatbots.channels.label")}
+            <input
+              value={tgLabel}
+              maxLength={60}
+              onChange={(e) => setTgLabel(e.target.value)}
+            />
+          </label>
+          <p className="cb-muted">{t("chatbots.channels.groupsNote")}</p>
+          <div className="cb-actions">
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !token.trim()}
+            >
+              {t("chatbots.channels.add")}
+            </button>
+          </div>
+        </form>
+      )}
+      {kind === "page" && (
+        <form
+          className="cb-form"
+          aria-label={t("chatbots.channels.addPage")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() => assignMetaPage(pagePick, "chatbot")).then((ok) => {
+              if (ok) setPagePick("");
+            });
+          }}
+        >
+          <p className="cb-muted">{t("chatbots.channels.pageIntro")}</p>
+          {pages.length === 0 ? (
+            <p className="cb-muted">
+              {t("chatbots.channels.pageNone")}{" "}
+              <Link to="/connections/library">{t("chatbots.channels.pageOpen")}</Link>
+            </p>
+          ) : (
+            <>
+              <select
+                aria-label={t("chatbots.channels.addPage")}
+                value={pagePick}
+                onChange={(e) => setPagePick(e.target.value)}
+              >
+                <option value="">—</option>
+                {pages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <div className="cb-actions">
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={busy || !pagePick}
+                >
+                  {t("chatbots.channels.add")}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      )}
+      {kind === "messenger" && (
+        <form
+          className="cb-form"
+          aria-label={t("chatbots.channels.addMessenger")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() =>
+              addMessenger(pageToken.trim(), appSecret.trim(), msLabel.trim()),
+            ).then((ok) => {
+              if (ok) {
+                setPageToken("");
+                setAppSecret("");
+                setMsLabel("");
+              }
+            });
+          }}
+        >
+          <p className="cb-muted">{t("chatbots.channels.messengerSteps")}</p>
+          <label>
+            {t("chatbots.channels.webhookUrl")}
+            <input
+              readOnly
+              value={hook?.url ?? t("chatbots.channels.webhookNone")}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          <label>
+            {t("chatbots.channels.verifyToken")}
+            <input
+              readOnly
+              value={hook?.verify_token ?? ""}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          <label>
+            {t("chatbots.channels.pageToken")}
+            <input
+              type="password"
+              autoComplete="off"
+              value={pageToken}
+              maxLength={600}
+              required
+              onChange={(e) => setPageToken(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("chatbots.channels.appSecret")}
+            <input
+              type="password"
+              autoComplete="off"
+              value={appSecret}
+              maxLength={128}
+              required
+              onChange={(e) => setAppSecret(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("chatbots.channels.label")}
+            <input
+              value={msLabel}
+              maxLength={60}
+              onChange={(e) => setMsLabel(e.target.value)}
+            />
+          </label>
+          <p className="cb-muted">{t("chatbots.channels.messengerNote")}</p>
+          <div className="cb-actions">
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !pageToken.trim() || !appSecret.trim()}
+            >
+              {t("chatbots.channels.add")}
+            </button>
+          </div>
+        </form>
+      )}
+      {kind === "zalo" && (
+        <form
+          className="cb-form"
+          aria-label={t("chatbots.channels.addZalo")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() => addZalo(zaloPick, ""));
+          }}
+        >
+          {free.length === 0 ? (
+            <p className="cb-muted">{t("chatbots.channels.zaloNone")}</p>
+          ) : (
+            <select
+              value={zaloPick}
+              required
+              aria-label={t("chatbots.channels.addZalo")}
+              onChange={(e) => setZaloPick(e.target.value)}
+            >
+              <option value="" />
+              {free.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name} {z.owner_chat ? t("chatbots.channels.zaloOwner") : ""}
                 </option>
               ))}
             </select>
-            <div className="cb-actions">
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !pagePick}
-              >
-                {t("chatbots.channels.add")}
-              </button>
-            </div>
-          </>
-        )}
-      </form>
-      <form
-        className="cb-form"
-        aria-label={t("chatbots.channels.addMessenger")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(() =>
-            addMessenger(pageToken.trim(), appSecret.trim(), msLabel.trim()),
-          ).then((ok) => {
-            if (ok) {
-              setPageToken("");
-              setAppSecret("");
-              setMsLabel("");
-            }
-          });
-        }}
-      >
-        <h2>{t("chatbots.channels.addMessenger")}</h2>
-        <p className="cb-muted">{t("chatbots.channels.messengerSteps")}</p>
-        <label>
-          {t("chatbots.channels.webhookUrl")}
-          <input
-            readOnly
-            value={hook?.url ?? t("chatbots.channels.webhookNone")}
-            onFocus={(e) => e.target.select()}
-          />
-        </label>
-        <label>
-          {t("chatbots.channels.verifyToken")}
-          <input
-            readOnly
-            value={hook?.verify_token ?? ""}
-            onFocus={(e) => e.target.select()}
-          />
-        </label>
-        <label>
-          {t("chatbots.channels.pageToken")}
-          <input
-            type="password"
-            autoComplete="off"
-            value={pageToken}
-            maxLength={600}
-            required
-            onChange={(e) => setPageToken(e.target.value)}
-          />
-        </label>
-        <label>
-          {t("chatbots.channels.appSecret")}
-          <input
-            type="password"
-            autoComplete="off"
-            value={appSecret}
-            maxLength={128}
-            required
-            onChange={(e) => setAppSecret(e.target.value)}
-          />
-        </label>
-        <label>
-          {t("chatbots.channels.label")}
-          <input
-            value={msLabel}
-            maxLength={60}
-            onChange={(e) => setMsLabel(e.target.value)}
-          />
-        </label>
-        <p className="cb-muted">{t("chatbots.channels.messengerNote")}</p>
-        <div className="cb-actions">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !pageToken.trim() || !appSecret.trim()}
-          >
-            {t("chatbots.channels.add")}
-          </button>
-        </div>
-      </form>
-      <form
-        className="cb-form"
-        aria-label={t("chatbots.channels.addZalo")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(() => addZalo(zaloPick, ""));
-        }}
-      >
-        <h2>{t("chatbots.channels.addZalo")}</h2>
-        {free.length === 0 ? (
-          <p className="cb-muted">{t("chatbots.channels.zaloNone")}</p>
-        ) : (
-          <select
-            value={zaloPick}
-            required
-            aria-label={t("chatbots.channels.addZalo")}
-            onChange={(e) => setZaloPick(e.target.value)}
-          >
-            <option value="" />
-            {free.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.name} {z.owner_chat ? t("chatbots.channels.zaloOwner") : ""}
-              </option>
-            ))}
-          </select>
-        )}
-        <p className="cb-muted">{t("chatbots.channels.zaloNote")}</p>
-        <div className="cb-actions">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !zaloPick}
-          >
-            {t("chatbots.channels.add")}
-          </button>
-        </div>
-      </form>
+          )}
+          <p className="cb-muted">{t("chatbots.channels.zaloNote")}</p>
+          <div className="cb-actions">
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !zaloPick}
+            >
+              {t("chatbots.channels.add")}
+            </button>
+          </div>
+        </form>
+      )}
+      </section>
       {error && <p className="cb-error">{error}</p>}
     </div>
   );

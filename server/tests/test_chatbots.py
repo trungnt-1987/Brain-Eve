@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -908,3 +909,22 @@ def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: Ap
     # Deleted with the conversation.
     brain.chatbots.inbox.delete(rows["u1"], actor="t")
     assert store.avatar_of(rows["u1"]) is None
+
+
+def test_check_account_calls_a_logged_in_zalo_healthy(brain: AppState) -> None:
+    """A Zalo account the server shows as "logged_in" is fine; only a logged-out one is an error."""
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    state = {"value": "logged_in"}
+
+    class Adapter:
+        async def accounts(self) -> list[dict[str, Any]]:
+            return [{"id": "z1", "state": state["value"]}]
+
+    service = brain.chatbots
+    service.zalo = SimpleNamespace(adapter=Adapter())  # type: ignore[assignment]
+    assert asyncio.run(service.check_account(account.id)).last_error == ""
+    state["value"] = "unknown"  # just after a restart: nothing to report yet
+    assert asyncio.run(service.check_account(account.id)).last_error == ""
+    state["value"] = "logged_out"
+    assert "chưa đăng nhập" in asyncio.run(service.check_account(account.id)).last_error

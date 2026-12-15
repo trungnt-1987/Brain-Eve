@@ -84,6 +84,147 @@
   gap: 6px;
   box-shadow: var(--shadow);
 }
+.cb-accts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 8px;
+}
+.cb-acct {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  padding: 8px 10px;
+}
+.cb-acct-logowrap {
+  display: inline-flex;
+}
+.cb-acct-logo {
+  width: 28px;
+  height: 28px;
+}
+.cb-acct-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.cb-acct-name {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.cb-acct-name h2 {
+  margin: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-acct-name .cb-chip {
+  flex: none;
+}
+.cb-acct-line {
+  margin: 0;
+  font-size: 12.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+}
+.cb-acct-err {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--err);
+}
+/* Health of the account: grey until known, green when it works, red on an error or lost link. */
+.cb-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cb-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.cb-state.ok {
+  color: var(--ok);
+}
+.cb-state.ok::before {
+  background: var(--ok);
+}
+.cb-state.bad {
+  color: var(--err);
+}
+.cb-state.bad::before {
+  background: var(--err);
+}
+.cb-acct-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.cb-acct-actions button {
+  padding-inline: 10px;
+}
+.cb-add {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  padding: 10px 12px;
+  display: grid;
+  gap: 10px;
+}
+.cb-add-title {
+  margin: 0;
+  font-size: 14px;
+}
+.cb-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cb-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--btn-h);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.cb-kind.on {
+  background: var(--brand-soft);
+  border-color: var(--brand-strong);
+}
+.cb-kind-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.cb-add .cb-form {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: 560px;
+}
 .cb-head {
   display: flex;
   flex-wrap: wrap;
@@ -792,61 +933,165 @@ button.danger {
   }
 }
 
-/* ---------------------------------------------------------------- Thống kê (3B) */
+/* ---------------------------------------------------------------- Thống kê (3B, redone v0.1.6) */
 .st-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.st-bar [role="group"] {
-  display: flex;
-  gap: 4px;
+/* The three periods are one joined control, not three loose buttons. */
+.st-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  padding: 2px;
+  gap: 2px;
+}
+.st-seg button {
+  min-height: calc(var(--btn-h) - 6px);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 14px;
+}
+.st-seg button.on {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+.st-bar select {
+  min-width: 200px;
 }
 .st-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 .st-card {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   background: var(--surface);
+  min-width: 0;
+}
+.st-card.warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.st-card.warn .st-value {
+  color: var(--warn);
 }
 .st-label {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
+}
+.st-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 .st-value {
-  font-size: 22px;
+  white-space: nowrap;
+  font-size: 24px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.st-delta {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.st-delta.good {
+  color: var(--ok);
+}
+.st-delta.bad {
+  color: var(--err);
 }
 .st-tables {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.st-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  padding: 10px 12px 6px;
+  min-width: 0;
+}
+.st-panel h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
 }
 .st-table {
   border-collapse: collapse;
   width: 100%;
   font-size: 13px;
-}
-.st-table caption {
-  text-align: left;
-  font-weight: 600;
-  padding-bottom: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .st-table th,
 .st-table td {
-  padding: 4px 8px;
+  padding: 6px 6px;
   border-bottom: 1px solid var(--line);
   text-align: right;
+  white-space: nowrap;
+}
+.st-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.st-table thead th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
 }
 .st-table th[scope="row"],
 .st-table thead th:first-child {
   text-align: left;
+}
+.st-table th[scope="row"] {
+  font-weight: 600;
+}
+.st-logo {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.st-col-bar {
+  width: 22%;
+  min-width: 60px;
+}
+.st-share {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.st-share-ai,
+.st-dot.ai {
+  background: var(--brand);
+}
+.st-share-owner,
+.st-dot.owner {
+  background: var(--ok);
+}
+.st-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
 }
 
 /* Bộ phán xử (3C) */

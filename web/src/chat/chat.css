@@ -356,7 +356,7 @@
 .cx-local-card small { flex-basis: 100%; color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
 .cx-local-card .cx-mmain { padding: 0 6px; border: 1px solid var(--brand); border-radius: 999px; color: var(--brand-strong); font-size: 0.65rem; letter-spacing: 0.02em; }
 .cx-local-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9rem; }
-.cx-local-model select { min-width: 0; max-width: 100%; min-height: 34px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.cx-local-model select { min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
 .cx-local-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--ok); border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ink); }
 .cx-local-back > svg { flex: none; width: 18px; height: 18px; color: var(--ok); }
 .cx-local-back > span { flex: 1 1 12rem; min-width: 0; }
@@ -484,7 +484,7 @@
 .cx-pop { position: absolute; right: 4px; bottom: calc(100% + 6px); z-index: 60; box-sizing: border-box; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(15 30 55 / 18%); }
 .cx-mpop { width: min(340px, calc(100vw - 32px)); max-height: min(62vh, 520px); overflow: auto; overscroll-behavior: contain; padding: 8px; }
 .cx-msearch { display: block; box-sizing: border-box; width: 100%; margin-bottom: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9rem; }
-.cx-msearch:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.cx-msearch:focus { outline: none; border-color: var(--brand-strong); }
 .cx-mprov { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 8px 4px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-align: left; cursor: pointer; }
 .cx-mprov:hover { color: var(--ink); }
 .cx-mprov:focus-visible, .cx-mitem:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
