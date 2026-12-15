@@ -55,8 +55,8 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
 test('tools in Settings, MCP connections in two tabs, channels on their own screen', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Chat with Eve');
-  const chat = page.getByRole('region', { name: 'Chat with Eve' });
+  await goTo(page, 'Chat');
+  const chat = page.getByRole('region', { name: 'Chat', exact: true });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
   // Tool calls in chat are on by default since v0.0.3 (B1): the chat panel has its Tools section
   // with the way to Settings. (Before, this checked the section was absent, which also passed

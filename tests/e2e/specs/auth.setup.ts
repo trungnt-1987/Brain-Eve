@@ -13,7 +13,12 @@ setup('login: wrong code is refused, then owner signs in with password + TOTP', 
   await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible();
 
   const submit = page.getByRole('button', { name: 'Đăng nhập' });
-  await expect(submit).toBeDisabled();
+  // The button stays on (UI-022, v0.1.9): pressed with nothing typed, the form names what is
+  // missing and puts the cursor in that field.
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText('Nhập tên đăng nhập.');
+  await expect(page.getByLabel('Tên đăng nhập')).toBeFocused();
   await page.getByLabel('Tên đăng nhập').fill(username);
   await page.getByLabel('Mật khẩu').fill(PASSWORD);
   // Two-factor sign-in is on for this owner: the code box shows only after a right password
