@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-15
+
+### Thay đổi giao diện (giai đoạn 2: các màn hình chính)
+
+- **Tổng quan:** hàng 4 thẻ số liệu kiểu Bento luôn hiện ở đầu trang; trên máy tính bảng và điện thoại, thẻ chiếm trọn chiều ngang khi chỉ còn một cột. Nút Hỏi không còn bị làm mờ khi ô trống.
+- **Trò chuyện:** cùng một tên «Trò chuyện» ở menu trái, thanh dưới điện thoại và tiêu đề; gợi ý ô nhập ngắn «Nhắn cho Eve…»; trên màn hình cảm ứng các nút của tin nhắn chỉ còn biểu tượng; tên cuộc trò chuyện dài được cắt gọn bằng «…»; tiêu đề các khung dễ đọc hơn.
+- **Nhiệm vụ: bảng dùng chung mới** cho chế độ Danh sách trên máy tính và máy tính bảng: sắp xếp theo cột, 3 mật độ (Gọn, Vừa, Thoáng; mặc định Vừa, mỗi bảng nhớ riêng), chọn nhiều việc để đánh dấu xong hoặc xoá, trạng thái đang tải, lỗi và trống rõ ràng. Nút tròn là đánh dấu xong, ô vuông là chọn. Máy tính bảng ẩn bớt cột phụ, việc ưu tiên cao có biểu tượng cạnh tên.
+- **Cài đặt:** các mục mở cùng một kiểu (tiêu đề và một dòng giới thiệu, không còn khung bao quanh); tên nhóm viết hoa chữ đầu; bảng màu xếp lưới đều; trên điện thoại các lựa chọn chia ô đều nhau. Mục Tài khoản có tiêu đề và lời giới thiệu; thẻ «PIN mở khoá nhanh» và «Khoá khôi phục sao lưu» nằm cùng hàng, mỗi thẻ một nửa.
+- **Số và ngày theo ngôn ngữ giao diện** ở Mức dùng và Tự học (dấu phân cách số, ngày dạng dd/MM).
+- **Chatbot › Hội thoại khi khung hẹp và trên điện thoại:** tên nhóm một dòng riêng, 3 chế độ trả lời chia ô đều, công tắc ở dưới; nút quay lại trên điện thoại chỉ còn mũi tên; bộ lọc gọn từng dòng; màn 390 px không còn cuộn ngang.
+- **Biểu mẫu báo lỗi ngay tại ô:** nút Lưu luôn bấm được; khi thiếu hoặc sai, ô đó viền đỏ, dưới ô có dòng giải thích tiếng Việt và con trỏ nhảy về ô sai đầu tiên; ô bắt buộc có dấu *. Áp dụng cho Nhiệm vụ (thêm việc), Webhook, Kỹ năng, Việc định kỳ và Cộng sự › Tạo trợ lý. Không còn bong bóng tiếng Anh của trình duyệt.
+- **Việc định kỳ:** nhịp phải là số phút nguyên từ 5 đến 10080 (7 ngày); trước đây nhập 1 phút vẫn lưu được và máy chủ tự làm tròn lên 5 mà không báo.
+- Tiêu đề màn hình và tiêu đề khung theo đúng thứ bậc (hỗ trợ trình đọc màn hình); tên thẻ dự án đọc đúng chữ hiện trên thẻ.
+
+### Sửa lỗi
+
+- **Hộp thoại mất kiểu dáng (lỗi từ v0.1.8):** hộp thoại của Kỹ năng, Việc định kỳ, Chatbot và Trò chuyện hiện thành chữ trơn nếu mở trước khi vào Cài đặt hoặc Team, vì kiểu dáng của chúng nằm trong phần chỉ tải cùng Cài đặt. Nay kiểu dáng hộp thoại tải cùng ứng dụng.
+
 ## [0.1.8] - 2026-12-15
 
 ### Tính năng mới (Zalo cá nhân)
