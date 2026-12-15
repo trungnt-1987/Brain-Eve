@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-15
+
 ### Tính năng mới (Zalo cá nhân)
 
 - **Ảnh đại diện riêng của từng thành viên trong nhóm Zalo:** trong cuộc chat nhóm, mỗi tin hiện ảnh của đúng người gửi (trước đây chỉ có chữ cái đầu trên nền màu). Eve hỏi Zalo ảnh của từng người đã nhắn trong nhóm (mỗi phút tối đa 8 người, làm mới sau 7 ngày, lỗi thì nghỉ 1 giờ), lưu ảnh nhỏ (tối đa 300 KB) mã hoá trong bộ não (bảng `chatbot_member_avatars`, migration 0041) và tự phát lại, chỉ chủ xem được; xoá khi xoá dữ liệu của người đó hoặc xoá tài khoản kênh. Người chưa có ảnh vẫn hiện chữ cái đầu như cũ.
@@ -27,6 +29,7 @@
 
 ### Quy trình phát hành
 
+- **Kiểm số phiên bản ngay trong PR vào `eve`:** CI báo đỏ khi số phiên bản chưa được nâng hoặc không khớp giữa máy chủ, web, tài liệu trợ giúp, CHANGELOG và ghi chú phát hành, để không gộp nhầm một bản mang số cũ (trình cập nhật sẽ coi là lỗi và tự quay lại).
 - **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
 
 ## [0.1.7] - 2026-12-15
