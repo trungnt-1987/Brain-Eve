@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Quy trình phát hành
+
+- **Trang GitHub Release tự tạo** khi tag `eve-vX.Y.Z` có chữ ký được đẩy lên (workflow "Phát hành"): kiểm chữ ký bằng khoá ký ghim trong trình cài, kiểm tag nằm trên `eve` và khớp số phiên bản, nội dung lấy từ mục của phiên bản đó trong CHANGELOG. Chỉ dùng token của chính lượt chạy với quyền ghi nội dung repo, không action bên ngoài, không bí mật mới.
+
 ## [0.1.7] - 2026-12-15
 
 ### Sửa lỗi (Zalo cá nhân)

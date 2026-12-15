@@ -65,6 +65,12 @@ Không bắt buộc: thêm khoá công khai vào GitHub ở **Settings > SSH and
 
 Kết quả cần có ở bước 5: `Good "git" signature for release@eve with ED25519 key SHA256:...`.
 
+Trang GitHub Release (từ v0.1.7) tự tạo sau bước 6: workflow `.github/workflows/phat-hanh.yml` kiểm
+chữ ký của tag bằng khoá ký ghim trong `deploy/eve-cai-dat.sh`, kiểm tag nằm trên `eve` và khớp
+`__version__`, rồi tạo Release "Eve vX.Y.Z" (bản mới nhất) với nội dung là mục `## [X.Y.Z]` của
+`CHANGELOG.md`. Release đã có thì giữ nguyên. Xem kết quả ở tab Actions, mục "Phát hành". Tag sai
+chữ ký, không ở `eve` hoặc thiếu mục CHANGELOG thì lượt chạy báo lỗi và không tạo Release.
+
 Vì sao bước 2 quan trọng: sau khi chạy bản mới, trình cập nhật so số phiên bản Eve báo với số trong
 tag. Lệch thì nó coi bản mới lỗi (`wrong_version`) và tự quay lại.
 
