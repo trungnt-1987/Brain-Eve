@@ -12,6 +12,9 @@
     "submitting": "Signing in…",
     "error": {
       "unauthenticated": "Wrong username, password or code.",
+      "missing_username": "Enter your username.",
+      "missing_password": "Enter your password.",
+      "missing_totp": "Enter the verification code (at least 6 characters).",
       "account_locked": "Account locked after too many failed attempts. Try again in {{minutes}} min.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "csrf_origin": "This page was opened from an address that is not allowed.",
@@ -764,7 +767,8 @@
     "ask": {
       "label": "Quick question for Eve",
       "placeholder": "Ask Eve quickly…",
-      "send": "Ask"
+      "send": "Ask",
+      "empty": "Type a question before sending."
     },
     "strip": {
       "count_one": "Eve has {{count}} background job switched on",

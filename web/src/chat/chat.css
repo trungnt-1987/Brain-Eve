@@ -129,7 +129,7 @@
 .cx-groups,
 .cx-hits { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
 .cx-groups section + section { margin-top: 10px; }
-.cx-groups h3 {
+.cx-groups h2 {
   margin: 0 0 4px;
   padding: 0 8px;
   color: var(--muted);

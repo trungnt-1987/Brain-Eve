@@ -474,9 +474,9 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => drop(e, column)}
                 >
-                  <h3>
+                  <h2>
                     {t(`tasks.kanban.columns.${column}`)} <span className="tk-count">{cards.length}</span>
-                  </h3>
+                  </h2>
                   <ul>
                     {cards.map((card) => (
                       <li
@@ -506,9 +506,9 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
               if (cards.length === 0) return null;
               return (
                 <section key={column} aria-label={t(`tasks.kanban.columns.${column}`)}>
-                  <h3>
+                  <h2>
                     {t(`tasks.kanban.columns.${column}`)} <span className="tk-count">{cards.length}</span>
-                  </h3>
+                  </h2>
                   <ul>
                     {cards.map((card) => (
                       <li key={card.id} className={`tk-row prio-${card.priority}${openId === card.id ? ' open' : ''}`}>

@@ -16,7 +16,6 @@ const vi = {
     pinned: 'Đã ghim',
     purgeOn: 'Xoá hẳn vào {{when}}',
     restore: 'Khôi phục',
-    open: 'Mở dự án {{name}}',
     create: {
       title: 'Tạo dự án',
       name: 'Tên dự án',
@@ -210,7 +209,6 @@ const en: typeof vi = {
     pinned: 'Pinned',
     purgeOn: 'Deleted for good on {{when}}',
     restore: 'Restore',
-    open: 'Open project {{name}}',
     create: {
       title: 'Create a project',
       name: 'Project name',

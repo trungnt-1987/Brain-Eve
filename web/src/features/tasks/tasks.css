@@ -81,7 +81,7 @@
 /* Board (C1): four columns. */
 .tk-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-col { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; min-height: 240px; display: grid; gap: 8px; align-content: start; }
-.tk-col h3 { margin: 4px 4px 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-col :is(h2, h3) { margin: 4px 4px 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
 .tk-col ul, .tk-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tk-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px;
@@ -114,7 +114,7 @@
 /* List (B2): grouped by column, a tick to finish. */
 .tk-list { display: grid; gap: 14px; }
 .tk-list section { display: grid; gap: 6px; }
-.tk-list h3 { margin: 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-list :is(h2, h3) { margin: 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
 .tk-list ul { gap: 6px; }
 .tk-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; min-width: 0;
@@ -153,7 +153,7 @@
 .tk-cal-badge.eve { background: var(--teal-soft); color: var(--teal); }
 .tk-calendar { display: grid; gap: 12px; }
 .tk-day { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.tk-day h3 { margin: 0; font-size: 0.95rem; }
+.tk-day :is(h2, h3) { margin: 0; font-size: 0.95rem; }
 .tk-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 
 /* Drawers (C6): on the right like Second Brain, the whole screen on a phone. */
@@ -173,7 +173,7 @@
 .tk-field textarea { resize: vertical; }
 .tk-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
 .tk-section { display: grid; gap: 8px; min-width: 0; }
-.tk-section h3 { margin: 0; font-size: 0.92rem; display: flex; align-items: baseline; gap: 8px; }
+.tk-section :is(h2, h3) { margin: 0; font-size: 0.92rem; display: flex; align-items: baseline; gap: 8px; }
 .tk-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tk-desc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; max-height: 360px; overflow: auto; }
 .tk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

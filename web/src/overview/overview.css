@@ -29,7 +29,8 @@
 .ov-linkbtn { padding: 0; background: none; color: var(--brand); text-decoration: underline; font-size: inherit; }
 a.btn-soft { text-decoration: none; white-space: nowrap; }
 
-.panel.ov-ask { flex: 1 1 360px; display: flex; gap: 8px; padding: 6px; min-width: 0; border-radius: var(--r-xl); box-shadow: none; }
+.panel.ov-ask { flex: 1 1 360px; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px; min-width: 0; border-radius: var(--r-xl); box-shadow: none; }
+.ov-ask-error { flex: 0 0 100%; margin: 0 4px 2px; color: var(--err); font-size: var(--fs-sm); }
 .ov-ask input { flex: 1; min-width: 0; }
 
 .ov-strip {

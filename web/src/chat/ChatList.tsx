@@ -222,7 +222,7 @@ export function ChatList({
         <div className="cx-groups">
           {groupChats(chats, now, archivedView).map((group) => (
             <section key={group.id} aria-labelledby={`cx-g-${group.id}`}>
-              <h3 id={`cx-g-${group.id}`}>{t(`chat.groups.${group.id}`)}</h3>
+              <h2 id={`cx-g-${group.id}`}>{t(`chat.groups.${group.id}`)}</h2>
               <ul>
                 {group.items.map((c) => {
                   const title = c.title || t('chat.untitled');

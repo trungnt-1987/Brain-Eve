@@ -125,7 +125,11 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Mật khẩu')).toHaveValue('correct horse battery');
     await user.type(box, '123');
-    expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled();
+    // UI-022: the button stays on; a short code is named at the field and nothing is sent.
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nhập mã xác thực');
+    expect(box).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     await user.type(box, '456');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();

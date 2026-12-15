@@ -12,6 +12,9 @@
     "submitting": "Đang đăng nhập…",
     "error": {
       "unauthenticated": "Sai tên đăng nhập, mật khẩu hoặc mã xác thực.",
+      "missing_username": "Nhập tên đăng nhập.",
+      "missing_password": "Nhập mật khẩu.",
+      "missing_totp": "Nhập mã xác thực (ít nhất 6 ký tự).",
       "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
@@ -764,7 +767,8 @@
     "ask": {
       "label": "Hỏi nhanh Eve",
       "placeholder": "Hỏi nhanh Eve…",
-      "send": "Hỏi"
+      "send": "Hỏi",
+      "empty": "Nhập câu hỏi trước khi gửi."
     },
     "strip": {
       "count_one": "Eve có {{count}} việc nền đang bật",
