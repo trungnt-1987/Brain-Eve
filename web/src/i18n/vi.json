@@ -1319,7 +1319,7 @@
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "mine": "Đang kết nối",
-    "none": "Chưa có kết nối nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
+    "none": "Chưa có máy chủ MCP nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
     "openLibrary": "Mở Thư viện MCP",
     "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; bạn chỉ cần dán token hoặc đăng nhập.",

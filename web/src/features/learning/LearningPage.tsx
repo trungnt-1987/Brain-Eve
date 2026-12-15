@@ -29,6 +29,7 @@ import './i18n';
 import './learning.css';
 import { MemoriesTab } from './MemoriesTab';
 import { isPending, ReviewTab } from './ReviewTab';
+import { keepSelectedTabInView } from '../../ui/tabs';
 
 type Tab = 'review' | 'memories' | 'lessons' | 'activity' | 'improve';
 const TABS: Tab[] = ['review', 'memories', 'lessons', 'activity', 'improve'];
@@ -196,13 +197,8 @@ export function LearningPage() {
         className="tabs"
         role="tablist"
         aria-label={t('learn.tabs.label')}
-        ref={(bar) => {
-          // On a phone the open tab slides fully into view, also when opened from a link (UI-038).
-          const on = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
-          if (on && bar && (on.offsetLeft + on.offsetWidth > bar.clientWidth - 28 || on.offsetLeft < bar.scrollLeft)) {
-            bar.scrollLeft = Math.max(0, on.offsetLeft - 16);
-          }
-        }}
+        // On a phone the open tab slides fully into view, also when opened from a link (UI-038).
+        ref={(bar) => keepSelectedTabInView(bar)}
       >
         {TABS.map((name) => (
           <button
