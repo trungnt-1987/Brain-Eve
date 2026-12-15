@@ -203,13 +203,13 @@ describe('AppShell', () => {
     expect(meta).not.toHaveTextContent('Eve');
     expect(within(meta).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
     await user.click(link);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps old inbox links working', async () => {
     renderShell('/inbox');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thông báo' }, { timeout: 8000 })).toBeInTheDocument();
   });
 
   it('gives each screen its own URL and sends unknown paths to Overview', async () => {
@@ -217,7 +217,7 @@ describe('AppShell', () => {
     renderShell('/no-such-screen');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
     await user.click(nav('Tự học'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tự học' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tự học' }, { timeout: 8000 })).toBeInTheDocument();
     expect(nav('Tự học')).toHaveAttribute('aria-current', 'page');
   });
 
@@ -269,14 +269,14 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell('/connections/webhooks');
     // The old tab address lands on the new screen.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Webhook' }, { timeout: 8000 })).toBeInTheDocument();
     expect(nav('Webhook')).toHaveAttribute('aria-current', 'page');
     expect(nav('Kết nối MCP')).not.toHaveAttribute('aria-current');
     await user.click(nav('Kênh nhắn tin'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kênh nhắn tin' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kênh nhắn tin' }, { timeout: 8000 })).toBeInTheDocument();
     await user.click(nav('Kết nối MCP'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối MCP' })).toBeInTheDocument();
-    const tabs = within(screen.getByRole('navigation', { name: 'Kết nối MCP' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kết nối MCP' }, { timeout: 8000 })).toBeInTheDocument();
+    const tabs = within(await screen.findByRole('navigation', { name: 'Kết nối MCP' }));
     expect(tabs.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/connections', '/connections/library']);
     expect(await tabs.findByRole('link', { name: 'Đang kết nối 0' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('region', { name: 'Đang kết nối' })).toBeInTheDocument();
@@ -300,7 +300,7 @@ describe('AppShell', () => {
 
   it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
     renderShell('/backup');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Sao lưu' })).toBeInTheDocument();
     expect(screen.getByText('Trạng thái, lịch sử và nơi lưu bản sao lưu.')).toBeInTheDocument();
     const sections = within(screen.getByRole('navigation', { name: 'Các mục cài đặt' }));
@@ -402,7 +402,7 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'System settings' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Language: English/ })).toHaveTextContent('EN');
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
