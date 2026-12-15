@@ -66,7 +66,7 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
               }}
             />
             <PasswordForm username={session.username} />
-            <button type="button" className="btn-soft" onClick={onSignOut}>
+            <button type="button" className="secondary" onClick={onSignOut}>
               <LogOut aria-hidden="true" />
               {t('home.logout')}
             </button>
@@ -249,11 +249,11 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
       {session.quick_unlock_days === 0 && <p className="muted">{t('account.pinServerOff')}</p>}
       {mode === 'idle' ? (
         <div className="acct-actions">
-          <button type="button" className="btn-soft" onClick={() => reset('set')}>
+          <button type="button" className="secondary" onClick={() => reset('set')}>
             {session.pin_set ? t('account.changePin') : t('account.setPin')}
           </button>
           {session.pin_set && (
-            <button type="button" className="btn-soft" disabled={busy} onClick={() => void removeNow()}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void removeNow()}>
               {t('account.removePin')}
             </button>
           )}
@@ -291,7 +291,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
             <button type="submit" disabled={busy || !ready}>
               {t('account.savePin')}
             </button>
-            <button type="button" className="btn-soft" onClick={() => reset('idle')}>
+            <button type="button" className="secondary" onClick={() => reset('idle')}>
               {t('account.cancel')}
             </button>
           </div>
@@ -367,7 +367,7 @@ function AboutSection() {
       />
       <div className="acct-about-row">
         <small className="muted">{t('account.aboutCount', { count: text.length, max })}</small>
-        <button type="button" className="btn-soft" disabled={!loaded || busy || text === saved} onClick={() => void save()}>
+        <button type="button" className="secondary" disabled={!loaded || busy || text === saved} onClick={() => void save()}>
           {t('account.aboutSave')}
         </button>
       </div>

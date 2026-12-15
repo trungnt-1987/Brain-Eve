@@ -273,14 +273,13 @@ export function ZaloLoginDialog({
           )}
         </div>
         <div className="za-dialog-foot">
-          <button type="button" className="btn-soft" onClick={close} disabled={busy}>
+          <button type="button" className="secondary" onClick={close} disabled={busy}>
             {t('channels.zalo.dialog.close')}
           </button>
           {step === 'intro' && !autoStart && (
             <button
               ref={account ? first : undefined}
               type="button"
-              className="btn-primary"
               disabled={busy}
               onClick={() => void start()}
             >
@@ -290,7 +289,6 @@ export function ZaloLoginDialog({
           {step === 'error' && (current || autoStart) && (
             <button
               type="button"
-              className="btn-primary"
               disabled={busy}
               onClick={() => void start()}
             >

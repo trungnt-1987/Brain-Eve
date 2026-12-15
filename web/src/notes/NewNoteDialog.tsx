@@ -135,13 +135,13 @@ export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onC
         )}
         <div className="sb-modal-actions">
           {!fromLink && (
-            <button type="button" className="btn-soft sb-daily" disabled={busy} onClick={() => void run(() => onDaily(dailyNote()))}>
+            <button type="button" className="secondary sb-daily" disabled={busy} onClick={() => void run(() => onDaily(dailyNote()))}>
               <CalendarDays aria-hidden="true" />
               {t('sb.create.daily')}
             </button>
           )}
           <span className="sb-grow" />
-          <button type="button" className="btn-soft" onClick={onClose}>
+          <button type="button" className="secondary" onClick={onClose}>
             {t('common.cancel')}
           </button>
           <button type="submit" disabled={busy || !title}>

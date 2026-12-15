@@ -259,7 +259,7 @@ export function DocumentsPanel({
             if (e.target.files && e.target.files.length > 0) void upload(e.target.files);
           }}
         />
-        <label htmlFor="proj-upload" className="btn-soft proj-upload-btn">
+        <label htmlFor="proj-upload" className="secondary proj-upload-btn">
           <Upload aria-hidden="true" />
           {t('projects.documents.upload')}
         </label>
@@ -279,7 +279,7 @@ export function DocumentsPanel({
           value={googleUrl}
           onChange={(e) => setGoogleUrl(e.target.value)}
         />
-        <button type="submit" className="btn-soft" disabled={!googleUrl.trim() || googleBusy}>
+        <button type="submit" className="secondary" disabled={!googleUrl.trim() || googleBusy}>
           <Plus aria-hidden="true" />
           {t('projects.documents.add')}
         </button>
@@ -305,7 +305,7 @@ export function DocumentsPanel({
             </option>
           ))}
         </datalist>
-        <button type="submit" className="btn-soft" disabled={!notePath.trim()}>
+        <button type="submit" className="secondary" disabled={!notePath.trim()}>
           <Plus aria-hidden="true" />
           {t('projects.documents.add')}
         </button>
@@ -356,7 +356,7 @@ export function DocumentsPanel({
                 />
                 <div className="proj-row">
                   <span className="spacer" />
-                  <button type="button" className="btn-soft" onClick={() => setEditing(null)}>
+                  <button type="button" className="secondary" onClick={() => setEditing(null)}>
                     {t('projects.documents.cancel')}
                   </button>
                   <button type="submit">{t('projects.documents.save')}</button>
@@ -500,7 +500,7 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
                 />
                 <div className="proj-row">
                   <span className="spacer" />
-                  <button type="button" className="btn-soft" onClick={() => setEditing(null)}>
+                  <button type="button" className="secondary" onClick={() => setEditing(null)}>
                     {t('projects.memory.cancel')}
                   </button>
                   <button type="submit">{t('projects.memory.save')}</button>

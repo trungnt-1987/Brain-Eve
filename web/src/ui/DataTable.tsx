@@ -52,6 +52,8 @@ export interface Column<T> {
   id: string;
   header: string;
   cell: (row: T) => ReactNode;
+  /** The order a first click gives: dates and counts start with the largest ('desc'). */
+  firstDir?: 'asc' | 'desc';
   /** A value to sort by; columns without one cannot be sorted. */
   sort?: (row: T) => string | number | null;
   align?: 'start' | 'end';
@@ -160,7 +162,7 @@ export function DataTable<T>({
 
   const sortBy = (column: Column<T>) => {
     setPage(0);
-    setSort((s) => (s?.id === column.id ? { id: column.id, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { id: column.id, dir: 'asc' }));
+    setSort((s) => (s?.id === column.id ? { id: column.id, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { id: column.id, dir: column.firstDir ?? 'asc' }));
   };
 
   const span = columns.length + (bulk ? 1 : 0);
@@ -177,7 +179,7 @@ export function DataTable<T>({
         <div className="dt-bulk" role="region" aria-label={t('table.bulkLabel')}>
           <span aria-live="polite">{t('table.picked', { count: picked.size })}</span>
           <div className="dt-bulk-actions">{bulk(pickedRows, clear)}</div>
-          <button type="button" className="btn-soft dt-bulk-clear" onClick={clear}>
+          <button type="button" className="secondary dt-bulk-clear" onClick={clear}>
             {t('table.clear')}
           </button>
         </div>
@@ -262,7 +264,7 @@ export function DataTable<T>({
                   <CircleAlert aria-hidden="true" className="dt-state-icon err" />
                   <p role="alert">{t('table.loadError')}</p>
                   {onRetry && (
-                    <button type="button" className="btn-soft" onClick={onRetry}>
+                    <button type="button" className="secondary" onClick={onRetry}>
                       {t('table.retry')}
                     </button>
                   )}
@@ -312,13 +314,13 @@ export function DataTable<T>({
       {state === 'ready' && sorted.length > pageSize && (
         <nav className="dt-pages" aria-label={t('table.pages')}>
           <span>{t('table.showing', { from, to, total: sorted.length })}</span>
-          <button type="button" className="btn-soft" disabled={current === 0} onClick={() => setPage(current - 1)}>
+          <button type="button" className="secondary" disabled={current === 0} onClick={() => setPage(current - 1)}>
             <ChevronLeft aria-hidden="true" />
             {t('table.prev')}
           </button>
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={current >= pages - 1}
             onClick={() => setPage(current + 1)}
           >

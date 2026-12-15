@@ -133,7 +133,7 @@ export function ProjectPage() {
   return (
     <section className="proj-page">
       <header className="proj-head">
-        <Link to="/projects" className="btn-soft proj-back">
+        <Link to="/projects" className="secondary proj-back">
           <ArrowLeft aria-hidden="true" />
           {t('projects.page.back')}
         </Link>
@@ -146,12 +146,12 @@ export function ProjectPage() {
         </div>
         <span className="spacer" />
         {!project.archived && (
-          <button type="button" className="btn-soft" onClick={() => void toggle({ pinned: !project.pinned })}>
+          <button type="button" className="secondary" onClick={() => void toggle({ pinned: !project.pinned })}>
             {project.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
             {project.pinned ? t('projects.page.unpin') : t('projects.page.pin')}
           </button>
         )}
-        <button type="button" className="btn-soft" onClick={() => void toggle({ archived: !project.archived })}>
+        <button type="button" className="secondary" onClick={() => void toggle({ archived: !project.archived })}>
           {project.archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
           {project.archived ? t('projects.page.unarchive') : t('projects.page.archive')}
         </button>

@@ -40,6 +40,7 @@ import {
   undoRestore,
   waitForRestart,
 } from './api';
+import '../../components/totp.css';
 import './backup.css';
 import './cloudI18n';
 
@@ -141,10 +142,10 @@ export function RecoveryKeyActions({
   return (
     <div className="cl-keyactions">
       <div className="cl-row">
-        <button type="button" className={again ? 'btn-soft' : 'bk-primary'} onClick={() => setAsking('file')}>
+        <button type="button" className={again ? 'secondary' : undefined} onClick={() => setAsking('file')}>
           <Download aria-hidden="true" /> {t(again ? 'cloud.downloadAgain' : 'cloud.download')}
         </button>
-        <button type="button" className="btn-soft" onClick={() => setAsking('code')}>
+        <button type="button" className="secondary" onClick={() => setAsking('code')}>
           <KeyRound aria-hidden="true" /> {t('cloud.showCode')}
         </button>
       </div>
@@ -270,14 +271,14 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
       </h4>
       <p className="muted">{t('cloud.keyLead')}</p>
       {key.confirmed ? (
-        <p className="conn-set">{t('cloud.keyDone')}</p>
+        <p className="note-ok">{t('cloud.keyDone')}</p>
       ) : (
         <ol className="cl-steps">
           <li>{t('cloud.keyStep1')}</li>
           <li>{t('cloud.keyStep2')}</li>
         </ol>
       )}
-      {key.stale_brains > 0 && <p className="conn-warn">{t('cloud.keyStale', { count: key.stale_brains })}</p>}
+      {key.stale_brains > 0 && <p className="note-warn">{t('cloud.keyStale', { count: key.stale_brains })}</p>}
       <RecoveryKeyActions
         again={Boolean(key.downloaded_at)}
         onDownloaded={(value) => {
@@ -306,7 +307,7 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
             />
             <small className="muted">{t('cloud.confirmCodeHint')}</small>
           </label>
-          <button type="submit" className="btn-soft" disabled={busy || code.replace(/[^A-Z0-9]/g, '').length < 30}>
+          <button type="submit" className="secondary" disabled={busy || code.replace(/[^A-Z0-9]/g, '').length < 30}>
             {t('cloud.confirm')}
           </button>
         </form>
@@ -344,14 +345,14 @@ function EncryptRow({ data, onChange }: { data: CloudStatus; onChange: (next: Cl
   return (
     <div className="cl-box">
       <h4>{t('cloud.encryptTitle')}</h4>
-      <p className={data.encrypt ? 'conn-set' : 'conn-warn'}>{t(data.encrypt ? 'cloud.encryptOn' : 'cloud.encryptOff')}</p>
+      <p className={data.encrypt ? 'note-ok' : 'note-warn'}>{t(data.encrypt ? 'cloud.encryptOn' : 'cloud.encryptOff')}</p>
       <div className="cl-row">
         {data.encrypt ? (
-          <button type="button" className="btn-soft" onClick={() => setAsking(true)}>
+          <button type="button" className="secondary" onClick={() => setAsking(true)}>
             {t('cloud.encryptOffBtn')}
           </button>
         ) : (
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => void set(true)}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void set(true)}>
             {t('cloud.encryptOnBtn')}
           </button>
         )}
@@ -405,7 +406,7 @@ function SignInBox({ flow, label, onCancel }: { flow: SignIn; label: string; onC
           </span>
         </div>
       </div>
-      <button type="button" className="btn-soft" onClick={onCancel}>
+      <button type="button" className="secondary" onClick={onCancel}>
         {t('cloud.signinCancel')}
       </button>
     </div>
@@ -548,7 +549,7 @@ function TargetRow({
       {target.connected ? <Cloud aria-hidden="true" /> : <CloudOff aria-hidden="true" className="cl-off" />}
       <div className="bk-target-main">
         <div className="bk-target-name">
-          <span className={`bk-role bk-role-${target.role}`}>{t(`cloud.role.${target.role}`)}</span>
+          <span className={`sbadge ${target.role === 'primary' ? 'brand' : 'plain'}`}>{t(`cloud.role.${target.role}`)}</span>
           <strong>{label}</strong>
         </div>
         {body}
@@ -557,7 +558,7 @@ function TargetRow({
             {(!target.connected || target.needs_login) && (
               <button
                 type="button"
-                className="btn-soft"
+                className="secondary"
                 disabled={busy || needKey}
                 title={needKey ? t('cloud.needKey') : undefined}
                 onClick={() => setAsking('connect')}
@@ -567,10 +568,10 @@ function TargetRow({
             )}
             {target.connected && (
               <>
-                <button type="button" className="btn-soft" disabled={busy} onClick={() => void browse()}>
+                <button type="button" className="secondary" disabled={busy} onClick={() => void browse()}>
                   {t(archives ? 'cloud.browseHide' : 'cloud.browse')}
                 </button>
-                <button type="button" className="btn-soft" disabled={busy} onClick={() => setAsking('disconnect')}>
+                <button type="button" className="secondary" disabled={busy} onClick={() => setAsking('disconnect')}>
                   {t('cloud.disconnect')}
                 </button>
               </>
@@ -620,7 +621,7 @@ function TargetRow({
                     <span className="muted">{size(item.size)}</span>
                     <button
                       type="button"
-                      className="btn-soft bk-small"
+                      className="secondary btn-sm"
                       aria-label={t('cloud.restoreOf', { time })}
                       onClick={() => setRestoring(item)}
                     >
@@ -717,13 +718,13 @@ export function RestoreBanner({ data, onRestarting }: { data: CloudStatus; onRes
   const recent = done && now - Date.parse(done.at) < DONE_BANNER_DAYS * 86_400_000;
 
   if (data.restore_pending) {
-    return <p className="conn-warn">{t('cloud.pending', { archive: data.restore_pending.archive })}</p>;
+    return <p className="note-warn">{t('cloud.pending', { archive: data.restore_pending.archive })}</p>;
   }
   if (!done || !recent) return null;
   return (
     <div className="cl-banner" role="status">
       <span>{t('cloud.doneBanner', { archive: done.archive, at: formatDateTime(done.at) })}</span>
-      <button type="button" className="btn-soft" onClick={() => setAsking(true)}>
+      <button type="button" className="secondary" onClick={() => setAsking(true)}>
         <Undo2 aria-hidden="true" /> {t('cloud.undo')}
       </button>
       {asking && (
@@ -779,7 +780,7 @@ export function CloudBackup({
           <div className="bk-target-main">
             <div className="bk-target-name">
               <strong>{t('backup.synology')}</strong>
-              <span className="bk-dev">{t('backup.inDev')}</span>
+              <span className="sbadge warn plain">{t('backup.inDev')}</span>
             </div>
             <small className="muted">{t('backup.synologyHelp')}</small>
           </div>

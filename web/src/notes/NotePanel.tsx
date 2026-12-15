@@ -342,7 +342,7 @@ export function NotePanel(props: Props) {
           {t('sb.note.links', { count: current.links.length })}
         </span>
         <span className="sb-grow" />
-        <span className="sb-seg" role="group" aria-label={t('sb.note.mode')}>
+        <span className="pill-seg sb-seg" role="group" aria-label={t('sb.note.mode')}>
           <button type="button" aria-pressed={mode === 'view'} onClick={() => onMode('view')}>
             {t('sb.note.view')}
           </button>
@@ -350,16 +350,16 @@ export function NotePanel(props: Props) {
             {t('sb.note.edit')}
           </button>
         </span>
-        <button type="button" className="sb-icon" aria-pressed={history !== null} aria-label={t('sb.history.open')} title={t('sb.history.open')} onClick={() => void openHistory()}>
+        <button type="button" className="ibtn" aria-pressed={history !== null} aria-label={t('sb.history.open')} title={t('sb.history.open')} onClick={() => void openHistory()}>
           <History aria-hidden="true" />
         </button>
-        <button type="button" className="sb-icon" aria-label={t('sb.note.ask')} title={t('sb.note.ask')} onClick={() => props.onAskEve(current)}>
+        <button type="button" className="ibtn" aria-label={t('sb.note.ask')} title={t('sb.note.ask')} onClick={() => props.onAskEve(current)}>
           <Bot aria-hidden="true" />
         </button>
-        <button type="button" className="sb-icon" aria-label={t('sb.note.delete')} title={t('sb.note.delete')} onClick={() => props.onDelete(current)}>
+        <button type="button" className="ibtn" aria-label={t('sb.note.delete')} title={t('sb.note.delete')} onClick={() => props.onDelete(current)}>
           <Trash2 aria-hidden="true" />
         </button>
-        <button type="button" className="sb-icon" aria-label={t('sb.note.close')} title={t('sb.note.close')} onClick={props.onClose}>
+        <button type="button" className="ibtn" aria-label={t('sb.note.close')} title={t('sb.note.close')} onClick={props.onClose}>
           <X aria-hidden="true" />
         </button>
       </div>
@@ -401,16 +401,16 @@ export function NotePanel(props: Props) {
       </p>
       {state === 'conflict' && (
         <div className="sb-conflict">
-          <button type="button" className="btn-soft" onClick={() => void resolveConflict(false)}>
+          <button type="button" className="secondary" onClick={() => void resolveConflict(false)}>
             {t('sb.save.takeTheirs')}
           </button>
-          <button type="button" className="btn-soft" onClick={() => void resolveConflict(true)}>
+          <button type="button" className="secondary" onClick={() => void resolveConflict(true)}>
             {t('sb.save.keepMine')}
           </button>
         </div>
       )}
       {state === 'error' && (
-        <button type="button" className="btn-soft" onClick={() => void save()}>
+        <button type="button" className="secondary" onClick={() => void save()}>
           {t('sb.save.retry')}
         </button>
       )}
@@ -428,7 +428,7 @@ export function NotePanel(props: Props) {
                 <button type="button" onClick={() => void restore()}>
                   {t('sb.history.restore')}
                 </button>
-                <button type="button" className="btn-soft" onClick={() => setVersion(null)}>
+                <button type="button" className="secondary" onClick={() => setVersion(null)}>
                   {t('sb.history.back')}
                 </button>
               </div>

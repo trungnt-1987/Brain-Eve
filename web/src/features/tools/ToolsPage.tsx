@@ -389,7 +389,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
     <div className="plugins-tab">
       <div className="plugins-head">
         <p className="muted">{t('tools.plugins.help')}</p>
-        <button type="button" className="btn-soft" disabled={busy} onClick={() => void run(() => load(true))}>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => load(true))}>
           <RefreshCw aria-hidden="true" />
           {t('tools.plugins.rescan')}
         </button>
@@ -462,7 +462,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
                 {plugin.status === 'on' ? (
                   <button
                     type="button"
-                    className="btn-soft"
+                    className="secondary"
                     disabled={busy}
                     onClick={() => void run(async () => {
                       await disablePlugin(plugin.id);
@@ -475,7 +475,6 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
                   plugin.status !== 'invalid' && (
                     <button
                       type="button"
-                      className="btn-primary"
                       disabled={busy}
                       onClick={() => {
                         setEnabling(plugin);

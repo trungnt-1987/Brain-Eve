@@ -67,7 +67,7 @@ export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
             <span className="md-kind">{t('models.connected')}</span>
           </p>
           <div className="md-row-actions">
-            <button type="button" className="btn-soft" disabled={busy} onClick={() => setEditing(true)}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setEditing(true)}>
               {t('models.gateway.edit')}
             </button>
             {asking ? (
@@ -76,12 +76,12 @@ export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
                 <button type="button" className="btn-danger" disabled={busy} onClick={() => void run(() => removeEndpoint(card.id), t('models.saved'))}>
                   {t('models.yes')}
                 </button>
-                <button type="button" className="btn-soft" onClick={() => setAsking(false)}>
+                <button type="button" className="secondary" onClick={() => setAsking(false)}>
                   {t('models.cancel')}
                 </button>
               </span>
             ) : (
-              <button type="button" className="btn-soft" disabled={busy} onClick={() => setAsking(true)}>
+              <button type="button" className="secondary" disabled={busy} onClick={() => setAsking(true)}>
                 {t('models.ollama.remove')}
               </button>
             )}
@@ -109,7 +109,7 @@ export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
                   ) : (
                     <button
                       type="button"
-                      className="btn-soft"
+                      className="secondary"
                       disabled={busy}
                       onClick={() => void run(async () => setPage(await setCardSetting(card.id, { model: name, effort: card.effort })), t('models.saved'))}
                     >

@@ -266,7 +266,7 @@ export function SettingsPanel({
               <span className="spacer" />
               <button
                 type="button"
-                className="btn-soft"
+                className="secondary"
                 onClick={() => {
                   setTrashing(false);
                   setTrashError(null);

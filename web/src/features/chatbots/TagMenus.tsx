@@ -431,7 +431,7 @@ export function TagManager({
           </h2>
           <button
             type="button"
-            className="icon"
+            className="ibtn"
             onClick={onClose}
             aria-label={t("chatbots.inbox.tag.close")}
           >

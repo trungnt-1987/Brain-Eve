@@ -12,7 +12,10 @@ import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { usePhone } from '../tasks/phone';
+
 import { listBrains, type BrainInfo } from '../../brains/api';
+import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { useDialogKeys } from '../learning/dialog';
@@ -68,6 +71,7 @@ export function RecurringPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const phone = usePhone();
   const [editing, setEditing] = useState<LoopRow | 'new' | null>(null);
   const [confirmFull, setConfirmFull] = useState<{ row: LoopRow } | null>(null);
   const [moving, setMoving] = useState<LoopRow | null>(null);
@@ -140,9 +144,84 @@ export function RecurringPage() {
     setParams(p, { replace: true });
   }
 
+  const handlers = (row: LoopRow): LoopHandlers => ({
+    busy: busy === row.slug,
+    onToggle: (on) => toggle(row, on),
+    onRun: () => void act(row.slug, () => runLoop(row.brain, row.slug)),
+    onEdit: () => setEditing(row),
+    onDelete: () => void remove(row),
+    onMove: () => setMoving(row),
+  });
+
+  // v0.1.11 (doc 07 section 10): a computer or tablet shows the loops as the shared table; a
+  // phone keeps the cards, which have room for the task text.
+  const columns: Column<LoopRow>[] = [
+    {
+      id: 'name',
+      header: t('recurring.col.name'),
+      sort: (r) => r.name,
+      cell: (r) => {
+        const state = loopState(r);
+        return (
+          <div className="rc-cell">
+            <div className="rc-cell-title">
+              <b title={r.name}>{r.name}</b>
+              <span className={`sbadge ${STATE_TONE[state]}`}>{t(`recurring.state.${state}`)}</span>
+              {r.untrusted && <span className="sbadge warn plain">{t('recurring.untrusted')}</span>}
+              {all && <span className="muted">{r.brain_label}</span>}
+            </div>
+            <p className="rc-task" title={r.task}>
+              {r.task}
+            </p>
+            <LoopWarnings row={r} />
+          </div>
+        );
+      },
+    },
+    {
+      id: 'mode',
+      header: t('recurring.col.mode'),
+      width: '150px',
+      secondary: true,
+      sort: (r) => r.mode,
+      cell: (r) => t(`recurring.mode.${r.mode}`),
+    },
+    {
+      id: 'rhythm',
+      header: t('recurring.col.rhythm'),
+      width: '190px',
+      secondary: true,
+      sort: (r) => r.interval_minutes,
+      cell: (r) => (
+        <div className="rc-stack">
+          <span>{every(r.interval_minutes, t)}</span>
+          {r.quiet_hours && <span className="muted">{t('recurring.quiet', { hours: r.quiet_hours })}</span>}
+          {r.max_runs_per_day > 0 && <span className="muted">{t('recurring.cap', { done: r.runs_today, max: r.max_runs_per_day })}</span>}
+        </div>
+      ),
+    },
+    {
+      id: 'when',
+      header: t('recurring.col.when'),
+      width: '210px',
+      secondary: true,
+      sort: (r) => r.last_run_at ?? null,
+      cell: (r) => (
+        <div className="rc-stack muted">{r.last_run_at || r.next_at ? <LoopWhen row={r} /> : '–'}</div>
+      ),
+    },
+    {
+      id: 'actions',
+      header: t('recurring.col.actions'),
+      align: 'end',
+      width: '236px',
+      cell: (r) => <LoopActions row={r} h={handlers(r)} />,
+    },
+  ];
+
   return (
     <section className="page rc-page">
-      <div className="rc-tabs" role="tablist" aria-label={t('recurring.tabs')}>
+      <div className="tabs rc-tabs" role="tablist" aria-label={t('recurring.tabs')}>
         {(['loops', 'incidents', 'log'] as Tab[]).map((id) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
             {t(`recurring.tab.${id}`)}
@@ -208,22 +287,31 @@ export function RecurringPage() {
             </p>
           )}
           {data !== null && shown.length === 0 && <p className="muted">{t('recurring.empty')}</p>}
-          <ul className="sk-list">
-            {rows.map((row) => (
-              <LoopCard
-                key={`${row.brain}:${row.slug}`}
-                row={row}
-                all={all}
-                busy={busy === row.slug}
-                onToggle={(on) => toggle(row, on)}
-                onRun={() => void act(row.slug, () => runLoop(row.brain, row.slug))}
-                onEdit={() => setEditing(row)}
-                onDelete={() => void remove(row)}
-                onMove={() => setMoving(row)}
-              />
-            ))}
-          </ul>
-          {pages > 1 && (
+          {!phone && data !== null && shown.length > 0 && (
+            <DataTable<LoopRow>
+              id="loops"
+              label={t('recurring.tableLabel')}
+              columns={columns}
+              rows={shown}
+              rowKey={(r) => `${r.brain}:${r.slug}`}
+              rowClass={(r) => (r.enabled ? '' : 'rc-row-off')}
+              pageSize={25}
+              defaultSort={{ id: 'name', dir: 'asc' }}
+            />
+          )}
+          {phone && (
+            <ul className="sk-list">
+              {rows.map((row) => (
+                <LoopCard
+                  key={`${row.brain}:${row.slug}`}
+                  row={row}
+                  all={all}
+                  {...handlers(row)}
+                />
+              ))}
+            </ul>
+          )}
+          {phone && pages > 1 && (
             <nav className="rc-pager" aria-label={t('recurring.pages')}>
               <button type="button" className="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>
                 {t('recurring.prev')}
@@ -279,44 +367,119 @@ export function RecurringPage() {
   );
 }
 
-function LoopCard({
-  row,
-  all,
-  busy,
-  onToggle,
-  onRun,
-  onEdit,
-  onDelete,
-  onMove,
-}: {
-  row: LoopRow;
-  all: boolean;
+type LoopState = 'running' | 'broken' | 'paused' | 'on' | 'off';
+
+function loopState(row: LoopRow): LoopState {
+  return row.running ? 'running' : row.broken ? 'broken' : row.paused_at ? 'paused' : row.enabled ? 'on' : 'off';
+}
+
+/** Badge tone of each state (07 section 8): the words always say it too. */
+const STATE_TONE: Record<LoopState, string> = { running: 'info', broken: 'warn', paused: 'warn', on: 'ok', off: 'plain' };
+
+interface LoopHandlers {
   busy: boolean;
   onToggle: (on: boolean) => void;
   onRun: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onMove: () => void;
-}) {
+}
+
+/** The on/off switch and the four row buttons, shared by the table row and the phone card. */
+function LoopActions({ row, h }: { row: LoopRow; h: LoopHandlers }) {
   const { t } = useTranslation();
-  const state = row.running
-    ? 'running'
-    : row.broken
-      ? 'broken'
-      : row.paused_at
-        ? 'paused'
-        : row.enabled
-          ? 'on'
-          : 'off';
+  return (
+    <div className="ibtn-row rc-actions">
+      <label className="sk-switch">
+        <span className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={row.enabled}
+            disabled={h.busy}
+            aria-label={t('recurring.enabledFor', { name: row.name })}
+            onChange={(e) => h.onToggle(e.target.checked)}
+          />
+          <span aria-hidden="true" />
+        </span>
+      </label>
+      <button
+        type="button"
+        className="ibtn"
+        disabled={h.busy || row.running || !!row.broken || row.needs_confirm}
+        title={t('recurring.runNow')}
+        aria-label={t('recurring.runNamed', { name: row.name })}
+        onClick={h.onRun}
+      >
+        <CirclePlay aria-hidden="true" />
+      </button>
+      <button type="button" className="ibtn" title={t('recurring.edit')} aria-label={t('recurring.editNamed', { name: row.name })} onClick={h.onEdit}>
+        <Pencil aria-hidden="true" />
+      </button>
+      <button type="button" className="ibtn" title={t('recurring.move')} aria-label={t('recurring.moveNamed', { name: row.name })} onClick={h.onMove}>
+        <MoveRight aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="ibtn danger"
+        disabled={h.busy || row.running}
+        title={t('recurring.delete')}
+        aria-label={t('recurring.deleteNamed', { name: row.name })}
+        onClick={h.onDelete}
+      >
+        <Trash2 aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function LoopWhen({ row }: { row: LoopRow }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {row.last_run_at && (
+        <span>
+          {t('recurring.last', { when: formatDateTime(new Date(row.last_run_at)) })}
+          {row.last_verify === 'pass' && ` · ${t('recurring.verifyPass')}`}
+          {row.last_verify === 'fail' && ` · ${t('recurring.verifyFail')}`}
+          {row.last_status === 'error' && ` · ${t('recurring.lastError')}`}
+        </span>
+      )}
+      {row.next_at && <span>{t('recurring.nextRun', { when: formatDateTime(new Date(row.next_at)) })}</span>}
+    </>
+  );
+}
+
+function LoopWarnings({ row }: { row: LoopRow }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {row.paused_reason && <p className="rc-warn">⚠ {row.paused_reason}</p>}
+      {row.needs_confirm && <p className="rc-warn">{t('recurring.needsConfirm')}</p>}
+      {row.broken && <p className="rc-warn">{row.broken}</p>}
+    </>
+  );
+}
+
+function LoopCard({
+  row,
+  all,
+  ...h
+}: {
+  row: LoopRow;
+  all: boolean;
+} & LoopHandlers) {
+  const { t } = useTranslation();
+  const state = loopState(row);
   return (
     <li className={row.enabled ? 'sk-item' : 'sk-item off'}>
       <div className="sk-main">
         <div className="sk-title">
           <Repeat aria-hidden="true" />
           <b>{row.name}</b>
-          <span className={`sk-badge rc-state rc-${state}`}>{t(`recurring.state.${state}`)}</span>
-          <span className="sk-badge soft">{t(`recurring.mode.${row.mode}`)}</span>
-          {row.untrusted && <span className="sk-badge soft">{t('recurring.untrusted')}</span>}
+          <span className={`sbadge ${STATE_TONE[state]}`}>{t(`recurring.state.${state}`)}</span>
+          <span className="sbadge plain">{t(`recurring.mode.${row.mode}`)}</span>
+          {row.untrusted && <span className="sbadge warn plain">{t('recurring.untrusted')}</span>}
           {all && <span className="muted">{row.brain_label}</span>}
         </div>
         <p className="sk-desc">{row.task}</p>
@@ -326,61 +489,11 @@ function LoopCard({
           {row.max_runs_per_day > 0 && (
             <span>{t('recurring.cap', { done: row.runs_today, max: row.max_runs_per_day })}</span>
           )}
-          {row.last_run_at && (
-            <span>
-              {t('recurring.last', { when: formatDateTime(new Date(row.last_run_at)) })}
-              {row.last_verify === 'pass' && ` · ${t('recurring.verifyPass')}`}
-              {row.last_verify === 'fail' && ` · ${t('recurring.verifyFail')}`}
-              {row.last_status === 'error' && ` · ${t('recurring.lastError')}`}
-            </span>
-          )}
-          {row.next_at && <span>{t('recurring.nextRun', { when: formatDateTime(new Date(row.next_at)) })}</span>}
+          <LoopWhen row={row} />
         </p>
-        {row.paused_reason && <p className="rc-warn">⚠ {row.paused_reason}</p>}
-        {row.needs_confirm && <p className="rc-warn">{t('recurring.needsConfirm')}</p>}
-        {row.broken && <p className="rc-warn">{row.broken}</p>}
+        <LoopWarnings row={row} />
       </div>
-      <div className="sk-actions">
-        <label className="sk-switch">
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={row.enabled}
-              disabled={busy}
-              aria-label={t('recurring.enabledFor', { name: row.name })}
-              onChange={(e) => onToggle(e.target.checked)}
-            />
-            <span aria-hidden="true" />
-          </span>
-        </label>
-        <button
-          type="button"
-          className="icon"
-          disabled={busy || row.running || !!row.broken || row.needs_confirm}
-          title={t('recurring.runNow')}
-          aria-label={t('recurring.runNamed', { name: row.name })}
-          onClick={onRun}
-        >
-          <CirclePlay aria-hidden="true" />
-        </button>
-        <button type="button" className="icon" title={t('recurring.edit')} aria-label={t('recurring.editNamed', { name: row.name })} onClick={onEdit}>
-          <Pencil aria-hidden="true" />
-        </button>
-        <button type="button" className="icon" title={t('recurring.move')} aria-label={t('recurring.moveNamed', { name: row.name })} onClick={onMove}>
-          <MoveRight aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="icon"
-          disabled={busy || row.running}
-          title={t('recurring.delete')}
-          aria-label={t('recurring.deleteNamed', { name: row.name })}
-          onClick={onDelete}
-        >
-          <Trash2 aria-hidden="true" />
-        </button>
-      </div>
+      <LoopActions row={row} h={h} />
     </li>
   );
 }
@@ -407,7 +520,7 @@ function Dialog({
       <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
         <div className="key-dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label={t('recurring.close')}>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('recurring.close')}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -723,7 +836,7 @@ function IncidentsTab() {
         <p className="sk-meta">
           {t('recurring.last24')}{' '}
           {data.by_cause.map((c) => (
-            <span key={c.cause} className="sk-badge soft">
+            <span key={c.cause} className="sbadge plain">
               {t(`recurring.cause.${c.cause}`, { defaultValue: c.cause })}: {c.count}
             </span>
           ))}
@@ -737,8 +850,8 @@ function IncidentsTab() {
             <div className="sk-main">
               <div className="sk-title">
                 <b>{i.title}</b>
-                <span className="sk-badge soft">{t(`recurring.source.${i.source}`, { defaultValue: i.source })}</span>
-                <span className="sk-badge">{t(`recurring.decision.${i.decision}`)}</span>
+                <span className="sbadge plain">{t(`recurring.source.${i.source}`, { defaultValue: i.source })}</span>
+                <span className="sbadge brand plain">{t(`recurring.decision.${i.decision}`)}</span>
               </div>
               <p className="sk-desc">{i.note || i.error}</p>
               <p className="muted sk-meta">
@@ -764,7 +877,7 @@ function IncidentsTab() {
                 <div className="sk-main">
                   <div className="sk-title">
                     <b>{i.title}</b>
-                    <span className="sk-badge soft">{t(`recurring.decision.${i.decision}`)}</span>
+                    <span className="sbadge plain">{t(`recurring.decision.${i.decision}`)}</span>
                   </div>
                   <p className="muted sk-meta">
                     <span>{formatDateTime(new Date(i.created_at))}</span>
@@ -805,9 +918,9 @@ function LogTab() {
             <div className="sk-main">
               <div className="sk-title">
                 <b>{r.name}</b>
-                <span className={`sk-badge rc-run-${r.status}`}>{t(`recurring.run.${r.status}`, { defaultValue: r.status })}</span>
+                <span className={`sbadge brand plain rc-run-${r.status}`}>{t(`recurring.run.${r.status}`, { defaultValue: r.status })}</span>
                 {r.verify && (
-                  <span className="sk-badge soft">
+                  <span className="sbadge plain">
                     {r.verify === 'pass' ? t('recurring.verifyPass') : t('recurring.verifyFail')}
                   </span>
                 )}

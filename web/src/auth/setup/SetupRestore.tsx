@@ -237,7 +237,7 @@ export function SetupRestore({
                       ))}
                     </select>
                   </label>
-                  <button type="button" className="btn-soft" disabled={busy || !location} onClick={() => void show()}>
+                  <button type="button" className="secondary" disabled={busy || !location} onClick={() => void show()}>
                     {t('setup.restore.show')}
                   </button>
                 </>

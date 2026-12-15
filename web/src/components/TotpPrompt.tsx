@@ -100,10 +100,10 @@ export function TotpPrompt({
         </p>
       )}
       <div className="totp-actions">
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || !filled || !ready}>
+        <button type="submit" disabled={busy || !filled || !ready}>
           {confirmLabel}
         </button>
       </div>

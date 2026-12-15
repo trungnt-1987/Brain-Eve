@@ -105,7 +105,6 @@ export function UpdateNow({
   return (
     <button
       type="button"
-      className="btn-primary"
       disabled={busy || blocked !== null}
       aria-busy={busy}
       aria-describedby={blocked && !upToDate ? describedBy : undefined}
@@ -206,7 +205,7 @@ export function RunProgress({
       )}
       {fresh && (
         <div className="upd-actions">
-          <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
+          <button type="button" onClick={() => window.location.reload()}>
             {t('update.run.reload')}
           </button>
           <p className="muted">{t('update.run.reloadHint')}</p>
@@ -278,7 +277,7 @@ export function RollbackPanel({ apply, following, onAsked }: { apply: ApplyInfo;
         <div className="upd-actions">
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={blocked !== null}
             aria-describedby={blocked ? `${id}-why` : undefined}
             onClick={() => setOpen(true)}
@@ -316,7 +315,7 @@ export function UpdateHistory({ history }: { history: HistoryEntry[] }) {
         <ul className="upd-hist">
           {history.map((entry) => (
             <li key={entry.id} className={`upd-hist-row ${entry.result}`}>
-              <span className="upd-badge">{t(`update.history.result.${entry.result}`)}</span>
+              <span className="sbadge upd-badge">{t(`update.history.result.${entry.result}`)}</span>
               <span className="upd-hist-what">
                 <b>
                   {t(`update.history.action.${entry.action}`)} {v(entry.origin)} → {v(entry.target)}

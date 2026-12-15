@@ -6,6 +6,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CircleAlert } from 'lucide-react';
+
+import { type Column, DataTable } from '../../ui/DataTable';
 import { currentOptions, formatDayMonth } from '../../ui/datetime';
 import { GROUPS, type Group, getUsage, PERIODS, type Period, type UsageReport, type UsageRow } from './api';
 import './usageI18n';
@@ -52,6 +55,24 @@ export function UsagePage() {
     return t('usage.unknown');
   }
 
+  const columns: Column<UsageRow>[] = [
+    {
+      id: 'name',
+      header: t('usage.col.name'),
+      sort: (r) => name(r),
+      cell: (r) => (
+        <>
+          {name(r)}
+          {r.estimated && <small className="usage-est"> {t('usage.estimatedBadge')}</small>}
+        </>
+      ),
+    },
+    { id: 'input', header: t('usage.col.input'), align: 'end', width: '130px', firstDir: 'desc', sort: (r) => r.input, cell: (r) => number(r.input, locale) },
+    { id: 'output', header: t('usage.col.output'), align: 'end', width: '130px', firstDir: 'desc', sort: (r) => r.output, cell: (r) => number(r.output, locale) },
+    { id: 'total', header: t('usage.col.total'), align: 'end', width: '130px', firstDir: 'desc', sort: (r) => r.input + r.output, cell: (r) => number(r.input + r.output, locale) },
+    { id: 'turns', header: t('usage.col.turns'), align: 'end', width: '110px', firstDir: 'desc', sort: (r) => r.turns, cell: (r) => number(r.turns, locale) },
+  ];
+
   const totals = report?.totals;
   const sum = totals ? totals.input + totals.output : 0;
   const peak = Math.max(1, ...(report?.series ?? []).map((p) => p.input + p.output));
@@ -60,12 +81,11 @@ export function UsagePage() {
   return (
     <div className="usage-page">
       <div className="usage-tools">
-        <div role="group" aria-label={t('usage.period')} className="usage-chips">
+        <div role="group" aria-label={t('usage.period')} className="chips">
           {PERIODS.map((value) => (
             <button
               key={value}
               type="button"
-              className={value === period ? 'usage-chip on' : 'usage-chip'}
               aria-pressed={value === period}
               onClick={() => setPeriod(value)}
             >
@@ -86,9 +106,12 @@ export function UsagePage() {
       </div>
 
       {failed && (
-        <p role="alert" className="err">
-          {t('usage.loadFailed')}
-        </p>
+        <div role="alert" className="alert danger">
+          <CircleAlert aria-hidden="true" />
+          <div className="alert-body">
+            <p>{t('usage.loadFailed')}</p>
+          </div>
+        </div>
       )}
       {!report && !failed && <p className="muted">{t('usage.loading')}</p>}
 
@@ -152,33 +175,16 @@ export function UsagePage() {
 
           <section aria-label={t('usage.table')}>
             <h3>{t('usage.table')}</h3>
-            {report.rows.length === 0 ? (
-              <p className="muted">{t('usage.empty')}</p>
-            ) : (
-              <table className="usage-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('usage.col.name')}</th>
-                    <th scope="col">{t('usage.col.input')}</th>
-                    <th scope="col">{t('usage.col.output')}</th>
-                    <th scope="col">{t('usage.col.turns')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.rows.map((row) => (
-                    <tr key={row.key}>
-                      <th scope="row">
-                        {name(row)}
-                        {row.estimated && <small className="usage-est"> {t('usage.estimatedBadge')}</small>}
-                      </th>
-                      <td>{number(row.input, locale)}</td>
-                      <td>{number(row.output, locale)}</td>
-                      <td>{number(row.turns, locale)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <DataTable<UsageRow>
+              id="usage"
+              label={t('usage.table')}
+              columns={columns}
+              rows={report.rows}
+              rowKey={(r) => r.key}
+              pageSize={50}
+              defaultSort={{ id: 'total', dir: 'desc' }}
+              empty={{ title: t('usage.empty') }}
+            />
           </section>
 
           <div className="usage-notes muted">

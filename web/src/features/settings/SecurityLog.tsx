@@ -162,7 +162,7 @@ export function SecurityLog() {
           />
           {t('settings.log.important')}
         </label>
-        <button type="button" className="btn-soft log-csv" onClick={() => void csv()}>
+        <button type="button" className="secondary log-csv" onClick={() => void csv()}>
           <Download aria-hidden="true" />
           {t('settings.log.csv')}
         </button>
@@ -232,7 +232,7 @@ export function SecurityLog() {
         <div className="log-foot">
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen((value) => !value)}

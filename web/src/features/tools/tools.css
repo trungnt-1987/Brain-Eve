@@ -4,13 +4,13 @@
 .tools-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .tools-toolbar > .tabs { flex: 1 1 260px; }
 .seg-count {
-  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: 999px;
-  font-size: 0.75rem; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted);
+  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: var(--r-full);
+  font-size: var(--fs-xs); font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted);
 }
 .tabs > button.on .seg-count { background: var(--brand-soft); color: var(--brand-strong); }
 
 .tools-tab, .plugins-tab { display: grid; gap: 12px; }
-.tools-help, .tools-summary { margin: 0; font-size: 0.9rem; }
+.tools-help, .tools-summary { margin: 0; font-size: var(--fs-md); }
 .tools-summary { font-variant-numeric: tabular-nums; }
 
 .tools-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
@@ -18,20 +18,20 @@
 .tools-search svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); }
 .tools-search input { width: 100%; padding-left: 34px; box-sizing: border-box; }
 .tools-filter { display: grid; gap: 4px; }
-.tools-filter > span { font-size: 0.78rem; color: var(--muted); }
+.tools-filter > span { font-size: var(--fs-sm); color: var(--muted); }
 
-.tools-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-.tools-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 560px; }
+.tools-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.tools-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); min-width: 560px; }
 .tools-table th, .tools-table td { text-align: left; vertical-align: middle; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 /* The source chip, level and switch sit in the middle of a row whose name takes two or three lines (M12). */
 .tools-table td .switch { vertical-align: middle; }
 .tools-table tbody tr:last-child td { border-bottom: 0; }
-.tools-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+.tools-table th { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 /* A tool that is off: muted text (AA contrast), not faded (PR10b). */
 .tools-table tr.is-off .tool-name { color: var(--muted); }
-.tool-name { font-family: var(--f-mono); font-size: 0.85rem; }
-.tool-desc { display: block; margin-top: 2px; color: var(--muted); font-size: 0.82rem; max-width: 60ch; }
-.tool-src { display: inline-block; font-size: 0.78rem; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; color: var(--muted); }
+.tool-name { font-family: var(--f-mono); font-size: var(--fs-md); }
+.tool-desc { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); max-width: 60ch; }
+.tool-src { display: inline-block; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px 8px; white-space: nowrap; color: var(--muted); }
 .tool-src-mcp { border-color: var(--teal); color: var(--teal); }
 .tool-src-plugin { border-color: var(--brand); color: var(--brand-strong); }
 .tools-table select.level-full { border-color: var(--warn); }
@@ -39,20 +39,20 @@
 /* On/off switch built on a real checkbox so keyboard and screen readers work unchanged. */
 
 .plugins-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-.plugins-head p { margin: 0; flex: 1 1 320px; font-size: 0.9rem; }
+.plugins-head p { margin: 0; flex: 1 1 320px; font-size: var(--fs-md); }
 .plugin-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.plugin-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
+.plugin-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); min-width: 0; }
 .plugin-card p { margin: 0; }
 .plugin-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
-.plugin-status { margin-left: auto; font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.plugin-status { margin-left: auto; font-size: var(--fs-xs); border-radius: var(--r-full); padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
 .status-on { color: var(--ok); }
 .status-off { color: var(--muted); }
 .status-changed { color: var(--warn); }
 .status-invalid { color: var(--err); }
 .plugin-changed { border-color: var(--warn); }
-.plugin-meta, .plugin-hash { font-size: 0.8rem; overflow-wrap: anywhere; }
-.plugin-desc { font-size: 0.9rem; }
-.plugin-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.82rem; }
+.plugin-meta, .plugin-hash { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.plugin-desc { font-size: var(--fs-md); }
+.plugin-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--fs-sm); }
 .plugin-tools li { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px 8px; }
 .lvl { color: var(--muted); }
 .lvl-full { color: var(--warn); }

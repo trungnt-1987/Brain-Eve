@@ -186,12 +186,12 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
       )}
       {!session ? (
         <div className="md-row-actions">
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>
+          <button type="button" disabled={busy} onClick={() => void start()}>
             <LogIn aria-hidden="true" />
             {busy ? t('models.chatgpt.starting') : account ? t('models.chatgpt.again') : t('models.chatgpt.start')}
           </button>
           {onCancel && (
-            <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
+            <button type="button" className="secondary" disabled={busy} onClick={cancel}>
               {t('models.cancel')}
             </button>
           )}
@@ -202,7 +202,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
             <li>
               <div className="md-signin-step">
                 <span>{t('models.chatgpt.browserStep1')}</span>
-                <a className="btn-soft" href={link} target="_blank" rel="noopener noreferrer">
+                <a className="secondary" href={link} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden="true" />
                   {t('models.chatgpt.browserOpen')}
                 </a>
@@ -232,11 +232,11 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
             {t('models.chatgpt.browserWaiting')}
           </p>
           <div className="md-row-actions">
-            <button type="button" className="btn-primary" disabled={busy || !pasted.trim()} onClick={() => void finish()}>
+            <button type="button" disabled={busy || !pasted.trim()} onClick={() => void finish()}>
               <Check aria-hidden="true" />
               {busy ? t('models.chatgpt.finishing') : t('models.chatgpt.finish')}
             </button>
-            <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
+            <button type="button" className="secondary" disabled={busy} onClick={cancel}>
               {t('models.cancel')}
             </button>
           </div>
@@ -247,7 +247,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
             <li>
               <div className="md-signin-step">
                 <span>{t('models.chatgpt.step1')}</span>
-                <a className="btn-soft" href={VERIFY} target="_blank" rel="noopener noreferrer">
+                <a className="secondary" href={VERIFY} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden="true" />
                   {t('models.chatgpt.open')}
                 </a>
@@ -259,7 +259,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
                 <code className="md-user-code" aria-label={t('models.chatgpt.step2')}>
                   {code}
                 </code>
-                <button type="button" className="btn-soft" onClick={() => void copy()}>
+                <button type="button" className="secondary" onClick={() => void copy()}>
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                   {copied ? t('models.chatgpt.copied') : t('models.chatgpt.copy')}
                 </button>
@@ -270,7 +270,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
             {t('models.chatgpt.waiting')}
           </p>
           <div className="md-row-actions">
-            <button type="button" className="btn-soft" onClick={cancel}>
+            <button type="button" className="secondary" onClick={cancel}>
               {t('models.cancel')}
             </button>
           </div>

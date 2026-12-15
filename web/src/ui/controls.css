@@ -29,9 +29,22 @@
 .sbadge.info { background: var(--info-soft); color: var(--info); }
 .sbadge.brand { background: var(--brand-soft); color: var(--brand-strong); }
 
+/* Button with an icon (07 section 1): the icon is 16 px and 8 px from the words, centred on the
+   line. One rule here replaces the per-screen ones; a screen that needs another size says so with
+   a more specific rule (".x svg"). */
+button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { width: 16px; height: 16px; flex: none; }
+/* The outlined button on a link or a label (a button is styled in styles.css). */
+:is(a, label).secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--btn-pad); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: transparent; color: var(--ink); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+:is(a, label).secondary:hover { background: var(--surface-2); }
+
 /* Icon button (07 section 2): no tile, 32 px (44 px touch area on touch screens), grey icon that
    darkens on hover. Always carries aria-label and title. */
-button.ibtn {
+:is(button, a).ibtn {
   display: inline-grid;
   place-items: center;
   width: var(--ctl-sm);
@@ -43,12 +56,12 @@ button.ibtn {
   background: transparent;
   color: var(--muted);
 }
-button.ibtn svg { width: 16px; height: 16px; }
-button.ibtn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
-button.ibtn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
-button.ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+:is(button, a).ibtn svg { width: 16px; height: 16px; }
+:is(button, a).ibtn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+:is(button, a).ibtn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+:is(button, a).ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
 @media (pointer: coarse) {
-  button.ibtn { width: var(--ctl-md); height: var(--ctl-md); }
+  :is(button, a).ibtn { width: var(--ctl-md); height: var(--ctl-md); }
 }
 .ibtn-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
 
@@ -67,6 +80,8 @@ button.ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; 
 .alert > svg { width: 16px; height: 16px; margin-top: 3px; color: var(--info); }
 .alert.warn { background: var(--warn-soft); }
 .alert.warn > svg { color: var(--warn); }
+.alert.danger { background: var(--danger-soft); }
+.alert.danger > svg { color: var(--danger); }
 .alert.ok { background: var(--ok-soft); }
 .alert.ok > svg { color: var(--ok); }
 .alert-body { display: grid; gap: 4px; min-width: 0; }
@@ -94,3 +109,45 @@ button.ibtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; 
 .pill-seg > button:hover { background: transparent; color: var(--ink); }
 .pill-seg > button[aria-selected='true'], .pill-seg > button[aria-pressed='true'] { background: var(--surface); border-color: var(--line); color: var(--brand-strong); font-weight: 600; }
 .pill-seg > button:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+
+/* Chip (07 section 8): a pressable filter, 32 px, an outline that reaches 3:1, brand fill when on.
+   Not a badge: badges (.sbadge) only show a state. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.chips > button, button.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--ctl-sm);
+  min-height: 0;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.chips > button:hover:not(:disabled), button.chip:hover:not(:disabled) { background: var(--surface-2); }
+.chips > button[aria-pressed='true'], button.chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+.chips > button:focus-visible, button.chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+
+/* A line of state inside a card (note-ok, note-warn): used by the backup and connection screens. */
+.note-ok { color: var(--ok); }
+.note-warn { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--warn); background: var(--warn-soft); font-size: var(--fs-md); color: var(--ink); }
+
+/* A link that looks like the primary button (the only place the old "btn-primary" class is left),
+   and the plain text button used for small "go back" or "copy" actions. */
+a.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--btn-pad); border: 1px solid transparent; border-radius: var(--r-md);
+  background: var(--btn); color: var(--btn-ink); text-decoration: none; white-space: nowrap;
+}
+a.btn-primary > svg { width: 16px; height: 16px; flex: none; }
+button.btn-link {
+  display: inline-flex; align-items: center; gap: var(--sp-2); padding: 6px 4px;
+  background: none; border-color: transparent; color: var(--brand); font-size: var(--fs-md);
+}
+button.btn-link:hover:not(:disabled) { text-decoration: underline; }
+
+/* Small helper text. */
+.small { font-size: var(--fs-sm); }

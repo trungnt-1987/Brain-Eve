@@ -116,7 +116,7 @@ export function ZaloAccounts({
         <div className="za-add">
           <button
             type="button"
-            className="btn-primary ch-small"
+            className="ch-small"
             disabled={busy || accounts === null}
             onClick={() => setDialog({})}
           >
@@ -164,10 +164,10 @@ export function ZaloAccounts({
                         if (e.key === 'Escape') setEditing(null);
                       }}
                     />
-                    <button type="submit" className="btn-primary ch-small" disabled={busy}>
+                    <button type="submit" className="ch-small" disabled={busy}>
                       {t('channels.zalo.save')}
                     </button>
-                    <button type="button" className="btn-soft ch-small" onClick={() => setEditing(null)}>
+                    <button type="button" className="secondary ch-small" onClick={() => setEditing(null)}>
                       {t('channels.cancel')}
                     </button>
                   </form>
@@ -199,7 +199,7 @@ export function ZaloAccounts({
                   {a.state !== 'logged_in' && (
                     <button
                       type="button"
-                      className="btn-soft ch-small"
+                      className="secondary ch-small"
                       disabled={busy}
                       onClick={() => setDialog({ account: a })}
                     >
@@ -209,7 +209,7 @@ export function ZaloAccounts({
                   {!a.chat && a.state === 'logged_in' && (
                     <button
                       type="button"
-                      className="btn-soft ch-small"
+                      className="secondary ch-small"
                       disabled={busy}
                       onClick={() => void run(() => chatWithZaloAccount(a.id))}
                     >
@@ -244,7 +244,7 @@ export function ZaloAccounts({
                 <div className="conn-confirm za-confirm" role="group" aria-label={t('channels.zalo.remove')}>
                   <p>{t('channels.zalo.removeAsk', { name: title(a) })}</p>
                   <div className="conn-actions">
-                    <button type="button" className="btn-soft" onClick={() => setRemoving(null)}>
+                    <button type="button" className="secondary" onClick={() => setRemoving(null)}>
                       {t('channels.cancel')}
                     </button>
                     <button

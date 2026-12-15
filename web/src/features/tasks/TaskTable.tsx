@@ -192,7 +192,7 @@ export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, 
         <>
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             onClick={() => {
               for (const c of picked) if (c.column !== 'done') onTick(c, true);
               clear();

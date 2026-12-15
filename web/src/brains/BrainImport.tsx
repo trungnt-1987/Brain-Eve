@@ -181,10 +181,10 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
           </div>
         )}
         <div className="brains-box-actions">
-          <button type="button" className="btn-soft" onClick={reset}>
+          <button type="button" className="secondary" onClick={reset}>
             {t('brains.imp.another')}
           </button>
-          <button type="button" className="btn-primary" onClick={() => openBrain(newId, HOME_PATH)}>
+          <button type="button" onClick={() => openBrain(newId, HOME_PATH)}>
             {t('brains.imp.open', { name: job.label ?? '' })}
           </button>
         </div>
@@ -201,7 +201,7 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
           </p>
         )}
         <div className="brains-box-actions">
-          <button type="button" className="btn-soft" onClick={reset}>
+          <button type="button" className="secondary" onClick={reset}>
             {t('brains.imp.retry')}
           </button>
         </div>
@@ -224,12 +224,12 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
         {errorLine}
         <div className="brains-box-actions">
           {step === 'sending' && (
-            <button type="button" className="btn-soft" onClick={reset}>
+            <button type="button" className="secondary" onClick={reset}>
               {t('brains.cancel')}
             </button>
           )}
           {stalled && job && file && (
-            <button type="button" className="btn-primary" onClick={() => void send(job, file)}>
+            <button type="button" onClick={() => void send(job, file)}>
               {t('brains.imp.resume')}
             </button>
           )}
@@ -264,10 +264,10 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
         {job.tries_left < 5 && <p className="muted">{t('brains.imp.triesLeft', { count: job.tries_left })}</p>}
         {errorLine}
         <div className="brains-box-actions">
-          <button type="button" className="btn-soft" onClick={reset}>
+          <button type="button" className="secondary" onClick={reset}>
             {t('brains.cancel')}
           </button>
-          <button type="submit" className="btn-primary" disabled={password === ''}>
+          <button type="submit" disabled={password === ''}>
             {t('brains.imp.go')}
           </button>
         </div>
@@ -317,7 +317,7 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
       )}
       {errorLine}
       <div className="brains-box-actions">
-        <button type="submit" className="btn-primary" disabled={full || file === null}>
+        <button type="submit" disabled={full || file === null}>
           <Upload aria-hidden="true" />
           {t('brains.imp.go')}
         </button>

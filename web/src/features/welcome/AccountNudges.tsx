@@ -34,7 +34,7 @@ export function AccountNudges({ session, onSessionChange }: Props) {
       <div className="nudge-band" role="status">
         <p>{t('welcome.generated')}</p>
         <div className="nudge-actions">
-          <Link to="/settings/account" className="btn-soft">
+          <Link to="/settings/account" className="secondary">
             {t('welcome.changePassword')}
           </Link>
           <button
@@ -169,7 +169,7 @@ function WelcomeDialog({ session, onSessionChange }: Props) {
               <button type="submit" disabled={busy}>
                 {t('welcome.save')}
               </button>
-              <button type="button" className="btn-soft" disabled={busy} onClick={() => void done(true)}>
+              <button type="button" className="secondary" disabled={busy} onClick={() => void done(true)}>
                 {t('welcome.skip')}
               </button>
             </div>

@@ -190,7 +190,7 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
         <div className="conn-actions">
           <button
             type="button"
-            className={view === 'library' ? 'btn-primary' : 'btn-soft'}
+            className={view === 'library' ? undefined : 'secondary'}
             onClick={() => setForm(true)}
           >
             <Plus aria-hidden="true" /> {t(pages.length > 0 ? 'meta.more' : 'meta.connect')}
@@ -245,13 +245,12 @@ function PickPages({
       <div className="conn-actions">
         <button
           type="button"
-          className="btn-primary"
           disabled={busy || chosen.length === 0}
           onClick={() => onSave(chosen)}
         >
           <Check aria-hidden="true" /> {t('meta.save')}
         </button>
-        <button type="button" className="btn-soft" disabled={busy} onClick={onCancel}>
+        <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
           {t('totp.cancel')}
         </button>
       </div>
@@ -305,7 +304,7 @@ function PageRow({
         <div className="conn-actions">
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={disabled}
             onClick={() => void act(() => assignMetaPage(page.id, 'chatbot'))}
           >
@@ -313,7 +312,7 @@ function PageRow({
           </button>
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             disabled={disabled}
             onClick={() => void act(() => assignMetaPage(page.id, 'owner'))}
           >
@@ -472,7 +471,7 @@ function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => vo
       <div className="conn-form">
         <p className="conn-warn">{t('meta.needPublic')}</p>
         <div className="conn-actions">
-          <button type="button" className="btn-soft" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel}>
             {t('totp.cancel')}
           </button>
         </div>
@@ -550,10 +549,10 @@ function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => vo
         </p>
       )}
       <div className="conn-actions">
-        <button type="submit" className="btn-primary" disabled={!canStart}>
+        <button type="submit" disabled={!canStart}>
           <LogIn aria-hidden="true" /> {t('meta.signIn')}
         </button>
-        <button type="button" className="btn-soft" onClick={onCancel}>
+        <button type="button" className="secondary" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
       </div>

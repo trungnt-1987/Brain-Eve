@@ -3,22 +3,22 @@
 /* Hệ thống > Cập nhật (M9 PR11a). */
 .upd-page { display: grid; gap: 16px; max-width: 920px; }
 .upd-page .panel { display: grid; gap: 10px; }
-.upd-page h3 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.upd-page h3 { margin: 0; font-size: var(--fs-xl); display: flex; align-items: center; gap: 8px; }
 .upd-page h3 svg { width: 18px; height: 18px; color: var(--muted); }
-.upd-page h4, .upd-page h5 { margin: 0; font-size: 0.98rem; }
+.upd-page h4, .upd-page h5 { margin: 0; font-size: var(--fs-lg); }
 .upd-page p { margin: 0; }
 .upd-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 
-.upd-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.9rem; color: var(--ok); }
+.upd-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-md); color: var(--ok); }
 .upd-state.new { color: var(--brand-strong); }
 .upd-state svg { width: 18px; height: 18px; }
 
-.upd-facts { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.upd-facts { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .upd-facts > div { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 14px; }
 .upd-facts > div + div { border-top: 1px solid var(--line); }
 .upd-facts dt { color: var(--muted); }
 .upd-facts dd { margin: 0; overflow-wrap: anywhere; }
-.upd-facts code { font-family: var(--f-mono); font-size: 0.85rem; }
+.upd-facts code { font-family: var(--f-mono); font-size: var(--fs-md); }
 .upd-ok { color: var(--ok); }
 
 .upd-callout { grid-template-columns: auto minmax(0, 1fr); align-items: start; border-color: var(--brand); background: var(--brand-soft); }
@@ -27,26 +27,23 @@
 .upd-callout.bad { border-color: var(--warn); background: var(--warn-soft); }
 .upd-callout.bad > svg { color: var(--warn); }
 
-.upd-before { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2); }
+.upd-before { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r-md); padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2); }
 .upd-before ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .upd-before li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; }
 .upd-before li svg { width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
 
 .upd-changes { display: grid; gap: 12px; }
-.upd-group-title { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; margin: 0 0 4px; }
-.upd-kind { font-weight: 700; }
+.upd-group-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); margin: 0 0 4px; }
+.upd-kind { font-weight: 600; }
 .upd-features .upd-kind { color: var(--brand-strong); }
 .upd-fixes .upd-kind { color: var(--ok); }
 .upd-security .upd-kind { color: var(--warn); }
-.upd-count { margin-left: auto; font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-weight: 400; }
 .upd-items { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .upd-items b { font-weight: 600; }
-.upd-sum { display: block; color: var(--muted); font-size: 0.9rem; }
+.upd-sum { display: block; color: var(--muted); font-size: var(--fs-md); }
 
 
 .upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.upd-actions .btn-primary, .upd-actions .btn-soft { display: inline-flex; align-items: center; gap: 6px; }
-.upd-actions svg { width: 16px; height: 16px; }
 .upd-actions p { flex: 1 1 260px; }
 .upd-warn { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); }
 .upd-warn svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
@@ -75,10 +72,10 @@
 .upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; align-items: start; }
 .upd-hist-row + .upd-hist-row { border-top: 1px solid var(--line); }
 .upd-hist-what { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.upd-badge { font-size: 0.78rem; font-weight: 600; border-radius: 999px; padding: 2px 8px; justify-self: start; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
-.upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-.upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
+.upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); }
+.upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); }
+.upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--danger-soft); color: var(--danger); }
+.upd-badge { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
 
 /* M12: the running version and the last check side by side. Both cards are as tall as each other
@@ -88,11 +85,11 @@
 .upd-page .upd-pair > .panel { display: flex; flex-direction: column; }
 /* Narrow cards: the label above its value, so dates and versions are not broken over lines. */
 .upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
-.upd-running .upd-facts { flex: 1 0 auto; }
+.upd-running .upd-facts { align-content: start; }
 .upd-check .upd-buttons { margin-top: auto; }
 /* The empty live region takes no room under the buttons. */
 .upd-check > p[role='status']:empty { position: absolute; }
-.upd-tag { display: block; font-size: 0.9rem; }
+.upd-tag { display: block; font-size: var(--fs-md); }
 .upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
 .upd-about > summary::-webkit-details-marker { display: none; }
 .upd-about > summary::before { content: '▸'; color: var(--muted); transition: transform 0.15s ease; }
@@ -112,23 +109,9 @@
 /* "Kiểm tra lại" and "Cập nhật ngay": one row, the same size, lined up (owner 10/12/2026). The
    columns take the width of the wider button; on a narrow phone they share the row. */
 .upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; }
-.upd-buttons > .btn-soft, .upd-buttons > .btn-primary {
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font-size: 0.9rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.upd-buttons > .btn-primary { border-color: var(--accent); }
+.upd-buttons > button { justify-content: center; white-space: nowrap; }
 
-.upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.92rem; color: var(--muted); }
-.upd-pill { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
-.upd-pill.new { background: var(--brand-soft); color: var(--brand-strong); }
-.upd-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--muted); }
 .upd-tl { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
 .upd-tl-item { position: relative; display: grid; gap: 8px; padding: 0 0 22px 28px; }
 .upd-tl-item::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: -8px; width: 2px; background: var(--line); }
@@ -138,8 +121,8 @@
 .upd-tl-item.new::after { background: var(--brand); border-color: var(--brand); }
 .upd-tl-item.cur::after { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
 .upd-tl-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.upd-tl-ver { font-size: 1rem; }
-.upd-tl-applied { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--ok); }
+.upd-tl-ver { font-size: var(--fs-lg); }
+.upd-tl-applied { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--ok); }
 .upd-tl-applied svg { width: 16px; height: 16px; flex: none; }
 .upd-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .upd-pager button { display: inline-flex; align-items: center; gap: 4px; }
@@ -163,18 +146,18 @@
 .upd-tl-top { position: relative; }
 .upd-tl-toggle {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
 }
 /* The whole line answers the click, not only the number. */
 .upd-tl-toggle::after { content: ''; position: absolute; inset: -4px -6px; border-radius: var(--r-sm); }
 .upd-tl-top:hover { color: var(--brand-strong); }
-.upd-tl-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.upd-tl-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--r-sm); }
 .upd-tl-toggle svg { width: 16px; height: 16px; flex: none; transition: transform 0.15s ease; }
 .upd-tl-item.open .upd-tl-toggle svg { transform: rotate(90deg); }
 .upd-tl-item:not(.open) { padding-bottom: 14px; }
 .upd-tl-item:last-child { padding-bottom: 4px; }
 .upd-tl-detail {
   max-height: 340px; overflow-y: auto; overscroll-behavior: contain;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2);
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
 }
 @media (prefers-reduced-motion: reduce) { .upd-tl-toggle svg { transition: none; } }

@@ -19,74 +19,68 @@
 .ch-card { display: grid; gap: 14px; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .ch-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ch-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
-.ch-name h2 { margin: 0; font-size: 1.15rem; }
+.ch-name h2 { margin: 0; font-size: var(--fs-xl); }
 .ch-name .conn-status { margin-left: 0; }
-.ch-status { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.9rem; overflow-wrap: anywhere; }
+.ch-status { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .ch-status::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--line); vertical-align: 1px; }
 .ch-status-ok::before { background: var(--ok); }
 .ch-status-signin::before { background: var(--warn); }
 
 /* On/off switch: a real checkbox with role="switch", drawn as a track. */
-.ch-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; position: relative; }
+.ch-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-md); font-weight: 600; cursor: pointer; position: relative; }
 .ch-switch input { position: absolute; opacity: 0; width: 40px; height: 24px; margin: 0; cursor: pointer; }
-.ch-track { width: 40px; height: 24px; border-radius: 999px; background: var(--line-strong); position: relative; transition: background 0.15s; flex: none; }
-.ch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.15s; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); }
+.ch-track { width: 40px; height: 24px; border-radius: var(--r-full); background: var(--line-strong); position: relative; transition: background 0.15s; flex: none; }
+.ch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--white); transition: transform 0.15s; box-shadow: var(--shadow-thumb); }
 .ch-switch input:checked + .ch-track { background: var(--btn); }
 .ch-switch input:checked + .ch-track::after { transform: translateX(16px); }
 .ch-switch input:focus-visible + .ch-track { outline: 2px solid var(--brand); outline-offset: 0; }
 .ch-switch input:disabled + .ch-track { opacity: 0.5; }
 .ch-switch:has(input:disabled) { cursor: not-allowed; }
 
-.ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; cursor: pointer; }
+.ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-md); cursor: pointer; }
 .ch-check input { margin-top: 2px; }
 
 /* One section under the status line: tokens and the owner account in one grid. */
 .ch-body { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 /* The owner account cell is as tall as an input so the grid lines up. */
-.ch-owner { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ctl-md); padding: 1px 1px 1px 12px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); font-size: 0.9rem; box-sizing: border-box; }
+.ch-owner { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ctl-md); padding: 1px 1px 1px 12px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); font-size: var(--fs-md); box-sizing: border-box; }
 .ch-owner-ok { border-style: solid; background: var(--surface-2); }
 .ch-owner .conn-set { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .ch-owner .conn-set svg { width: 15px; height: 15px; flex: none; }
 .ch-field { display: grid; gap: 4px; }
-.ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.85rem; color: var(--muted); }
+.ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-md); color: var(--muted); }
 .ch-field-label label { color: var(--muted); }
-.ch-saved { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8rem; }
+.ch-saved { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-sm); }
 .ch-saved svg { width: 13px; height: 13px; }
 .ch-input-row { display: flex; gap: 8px; align-items: center; }
 .ch-input-row input { flex: 1; min-width: 0; }
-.ch-hint { font-size: 0.8rem; color: var(--muted); }
-.ch-small { padding: 5px 10px; font-size: 0.8rem; flex: none; }
+.ch-hint { font-size: var(--fs-sm); color: var(--muted); }
+.ch-small { padding: 5px 10px; font-size: var(--fs-sm); flex: none; }
 .ch-hook { display: grid; gap: 4px; }
 .ch-hook .conn-where { margin: 0; }
 .ch-body .conn-set { display: inline-flex; align-items: center; gap: 4px; }
 .ch-body .conn-set svg { width: 15px; height: 15px; }
 
-.ch-guide summary { cursor: pointer; font-size: 0.85rem; color: var(--brand-strong); }
+.ch-guide summary { cursor: pointer; font-size: var(--fs-md); color: var(--brand-strong); }
 .ch-guide .conn-steps { margin-top: 6px; }
 .ch-pair { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--brand); border-radius: var(--r-sm); }
-.ch-pair p { margin: 0; font-size: 0.85rem; }
-.ch-pair-code { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.04em; user-select: all; }
-.ch-notice { margin: 0; font-size: 0.85rem; color: var(--ok); overflow-wrap: anywhere; }
+.ch-pair p { margin: 0; font-size: var(--fs-md); }
+.ch-pair-code { font-size: var(--fs-xl); font-weight: 600; letter-spacing: 0.04em; user-select: all; }
+.ch-notice { margin: 0; font-size: var(--fs-md); color: var(--ok); overflow-wrap: anywhere; }
 .ch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px; }
-.ch-actions .btn-primary { padding: var(--btn-pad); }
-
-.zalo-session { display: grid; gap: 6px; font-size: 0.88rem; }
-.zalo-session p { margin: 0; }
-.zalo-session figure { margin: 0.5rem 0; }
-.zalo-session img { background: #fff; padding: 8px; border-radius: 4px; }
 
 @media (max-width: 560px) {
   .ch-card { padding: 14px; }
   .ch-actions { justify-content: stretch; }
   .ch-actions button { flex: 1 1 auto; }
 }
-.ch-body .conn-more { margin-top: 0; font-size: 0.82rem; align-items: center; }
+.ch-body .conn-more { margin-top: 0; font-size: var(--fs-sm); align-items: center; }
 .ch-hook .conn-where { align-items: center; }
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
 @media (max-width: 760px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
-.ch-warn-text { font-size: 0.85rem; color: var(--warn); font-weight: 600; }
+.ch-warn-text { font-size: var(--fs-md); color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: 8px; }
 
 /* ---- Zalo personal accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP") -------------------- */
@@ -94,17 +88,16 @@
 .za-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
 @media (max-width: 760px) { .za-top { grid-template-columns: minmax(0, 1fr); } }
 .za-add { display: grid; justify-items: start; gap: 8px; padding-top: 22px; }
-.za-add .btn-primary svg { width: 16px; height: 16px; vertical-align: -3px; }
 .za-list .ch-hint { margin: 0; }
-.za-empty { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.9rem; }
+.za-empty { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); }
 .za-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .za-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
-.za-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-weight: 700; }
+.za-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 .za-main { min-width: 0; display: grid; gap: 2px; }
 .za-name, .za-meta { margin: 0; overflow-wrap: anywhere; }
-.za-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.85rem; color: var(--muted); }
+.za-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: var(--fs-md); color: var(--muted); }
 .za-meta .ch-dot-off { background: var(--line); }
-.za-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.za-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-full); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
 .za-badge svg { width: 13px; height: 13px; }
 .za-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .za-actions svg { width: 15px; height: 15px; vertical-align: -3px; }
@@ -118,23 +111,23 @@
 
 /* The QR dialog over the dimmed, blurred page. */
 .za-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--scrim); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-.za-dialog { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(460px, 100%); max-height: min(720px, calc(100dvh - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-pop); }
+.za-dialog { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(460px, 100%); max-height: min(720px, calc(100dvh - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); }
 .za-dialog:focus { outline: none; }
 .za-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.za-dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.95rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.za-dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-lg); letter-spacing: 0.04em; text-transform: uppercase; }
 .za-dialog-head h2 svg { width: 20px; height: 20px; color: var(--brand); }
 .za-dialog-body { display: grid; gap: 12px; overflow: auto; padding: 14px 16px; }
 .za-dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
-.za-box { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); font-size: 0.88rem; }
+.za-box { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); font-size: var(--fs-md); }
 .za-box p { margin: 0; }
 .za-box p + p { margin-top: 4px; }
 .za-box-warn { display: flex; gap: 10px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); }
 .za-box-warn svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
-.za-field { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.za-field { display: grid; gap: 4px; font-size: var(--fs-md); font-weight: 600; }
 .za-who { margin: 0; }
 .za-qr { display: grid; justify-items: center; gap: 10px; margin: 0; }
-.za-qr img { width: 240px; height: 240px; max-width: 100%; padding: 8px; border-radius: var(--r-sm); background: #fff; image-rendering: pixelated; }
-.za-qr figcaption { text-align: center; font-size: 0.9rem; }
+.za-qr img { width: 240px; height: 240px; max-width: 100%; padding: 8px; border-radius: var(--r-sm); background: var(--white); image-rendering: pixelated; }
+.za-qr figcaption { text-align: center; font-size: var(--fs-md); }
 .za-wait, .za-done { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 24px 8px; text-align: center; }
 .za-wait svg, .za-done svg { flex: none; width: 22px; height: 22px; }
 .za-done svg { color: var(--ok); }
@@ -145,11 +138,11 @@
 
 /* ---- Quick connect of Zalo OA and Messenger (v0.1.0, like ma_nguon-mau) ----------------------- */
 .ch-oauth { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--brand-soft); }
-.ch-oauth h3 { margin: 0; font-size: 0.95rem; }
+.ch-oauth h3 { margin: 0; font-size: var(--fs-lg); }
 .ch-oauth .conn-sub { margin: 0; }
 .ch-oauth fieldset.ch-pair { margin: 0; gap: 6px; background: var(--surface, transparent); }
-.ch-oauth fieldset.ch-pair .btn-primary { justify-self: start; margin-top: 4px; }
-.ch-oauth .ch-pair .btn-primary { justify-self: start; }
+.ch-oauth fieldset.ch-pair button:not(.secondary) { justify-self: start; margin-top: 4px; }
+.ch-oauth .ch-pair button:not(.secondary) { justify-self: start; }
 .ch-manual { grid-column: 1 / -1; }
 .ch-manual[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
 .ch-manual > summary { grid-column: 1 / -1; }

@@ -92,7 +92,7 @@ export function BrainsProvider({ children }: { children: (brainId: string) => Re
     return (
       <div className="auth-loading" role="alert">
         <p>{t('brains.loadFailed')}</p>
-        <button type="button" className="btn-soft" onClick={() => window.location.reload()}>
+        <button type="button" className="secondary" onClick={() => window.location.reload()}>
           {t('brains.retry')}
         </button>
       </div>

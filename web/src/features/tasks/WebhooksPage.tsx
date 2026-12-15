@@ -187,7 +187,7 @@ export function WebhooksPage() {
   ];
 
   const createButton = (
-    <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+    <button type="button" onClick={() => setOpen(true)}>
       <Plus aria-hidden="true" />
       {hooks.length === 0 ? t('tasks.webhooks.createFirst') : t('tasks.webhooks.create')}
     </button>
@@ -291,10 +291,10 @@ export function WebhooksPage() {
             <p className="muted">{t(`tasks.webhooks.detailsText.${scheme}`)}</p>
           </details>
           <div className="wh-actions">
-            <button type="submit" className="btn-primary">
+            <button type="submit">
               {t('tasks.webhooks.create')}
             </button>
-            <button type="button" className="btn-soft" onClick={closeForm}>
+            <button type="button" className="secondary" onClick={closeForm}>
               {t('tasks.webhooks.cancel')}
             </button>
           </div>

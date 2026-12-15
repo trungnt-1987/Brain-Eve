@@ -80,7 +80,7 @@ function Changes({ release }: { release: Release }) {
               <Icon aria-hidden="true" />
               <span className="upd-kind">{t(`update.kind.${section.kind}`)}</span>
               {section.kind === 'other' && <span className="muted"> · {section.title}</span>}
-              <span className="upd-count">{section.items.length}</span>
+              <span className="sbadge plain">{section.items.length}</span>
             </h5>
             <ul className="upd-items">
               {section.items.map((item, i) => (
@@ -228,7 +228,7 @@ function Timeline({ info }: { info: UpdateInfo }) {
         <span className="upd-tl-head">
           <span>{t('update.timeline.using', { version: running.version })}</span>
           {releases.length > 0 && (
-            <span className={`upd-pill${info.available ? ' new' : ' ok'}`}>
+            <span className={`sbadge ${info.available ? 'brand' : 'ok'}`}>
               {info.available ? t('update.timeline.hasNew', { version: newer[0]?.version }) : t('update.timeline.upToDate')}
             </span>
           )}
@@ -262,8 +262,8 @@ function Timeline({ info }: { info: UpdateInfo }) {
                     </button>
                   </h4>
                   {release.date && <span className="muted">{releaseDate(release.date)}</span>}
-                  {isNew && <span className="upd-pill new">{t('update.timeline.new')}</span>}
-                  {current && <span className="upd-pill ok">{t('update.timeline.current')}</span>}
+                  {isNew && <span className="sbadge brand">{t('update.timeline.new')}</span>}
+                  {current && <span className="sbadge ok">{t('update.timeline.current')}</span>}
                 </div>
                 {applied && (
                   <p className="upd-tl-applied">
@@ -285,7 +285,7 @@ function Timeline({ info }: { info: UpdateInfo }) {
       )}
       {pages > 1 && (
         <nav className="upd-pager" aria-label={t('update.timeline.pages')}>
-          <button type="button" className="btn-soft" disabled={at === 0} onClick={() => setPage(at - 1)}>
+          <button type="button" className="secondary" disabled={at === 0} onClick={() => setPage(at - 1)}>
             <ChevronLeft aria-hidden="true" />
             {t('update.timeline.newer')}
           </button>
@@ -296,7 +296,7 @@ function Timeline({ info }: { info: UpdateInfo }) {
               total: releases.length,
             })}
           </span>
-          <button type="button" className="btn-soft" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
+          <button type="button" className="secondary" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
             {t('update.timeline.older')}
             <ChevronRight aria-hidden="true" />
           </button>
@@ -470,7 +470,7 @@ export function UpdatePage() {
               <p className="error" role="alert">
                 {t('update.loadError')}
               </p>
-              <button type="button" className="btn-soft" onClick={() => void load()}>
+              <button type="button" className="secondary" onClick={() => void load()}>
                 {t('update.retry')}
               </button>
             </>
@@ -593,7 +593,7 @@ export function UpdatePage() {
           <div className="upd-actions upd-buttons">
             <button
               type="button"
-              className="btn-soft"
+              className="secondary"
               onClick={() => void ask()}
               disabled={asking || waiting || !info.can_check}
               aria-busy={waiting}

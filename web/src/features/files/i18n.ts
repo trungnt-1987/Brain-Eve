@@ -5,6 +5,8 @@ import i18n from '../../i18n';
 
 const vi = {
   files: {
+    tableLabel: 'Danh sách tệp',
+    col: { name: 'Tên', size: 'Kích thước', modified: 'Sửa lần cuối', actions: 'Thao tác' },
     search: 'Tìm tệp trong toàn bộ não...',
     clearSearch: 'Xoá tìm kiếm',
     scopeLabel: 'Tìm theo',
@@ -96,6 +98,8 @@ const vi = {
 
 const en = {
   files: {
+    tableLabel: 'File list',
+    col: { name: 'Name', size: 'Size', modified: 'Last modified', actions: 'Actions' },
     search: 'Search files in the whole Brain...',
     clearSearch: 'Clear search',
     scopeLabel: 'Search by',

@@ -261,7 +261,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
         </label>
         <button
           type="button"
-          className="btn-soft nt-readall"
+          className="secondary nt-readall"
           disabled={!counts || counts.views.unread === 0}
           onClick={() => void act(readAll)}
         >
@@ -362,7 +362,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
       {more && !loading && (
         <ul className="nt-list">
           <li ref={sentinel} className="nt-more-row">
-            <button type="button" className="btn-soft" disabled={loadingMore} onClick={loadMore}>
+            <button type="button" className="secondary" disabled={loadingMore} onClick={loadMore}>
               {loadingMore ? t('notify.page.loading') : t('notify.page.loadMore')}
             </button>
           </li>

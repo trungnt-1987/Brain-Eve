@@ -164,7 +164,7 @@ export function DeviceList() {
         >
           {t('settings.devices.confirm')}
         </button>
-        <button type="button" className="btn-soft" disabled={busy} onClick={() => ask(null)}>
+        <button type="button" className="secondary" disabled={busy} onClick={() => ask(null)}>
           {t('settings.devices.cancel')}
         </button>
       </div>
@@ -217,7 +217,7 @@ export function DeviceList() {
                   {!device.current && !asking && (
                     <button
                       type="button"
-                      className="btn-soft"
+                      className="secondary"
                       disabled={busy}
                       aria-label={t('settings.devices.signOutNamed', { name })}
                       onClick={() => ask({ kind: 'one', device, name })}
@@ -236,7 +236,7 @@ export function DeviceList() {
       {devices && others === 0 && <p className="muted">{t('settings.devices.none')}</p>}
       {devices && others > 0 && pending?.kind !== 'others' && (
         <div className="acct-actions">
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => ask({ kind: 'others' })}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => ask({ kind: 'others' })}>
             {t('settings.devices.signOutOthers')}
           </button>
         </div>

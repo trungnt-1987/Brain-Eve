@@ -148,7 +148,7 @@ export function ProfileWho({ session, onSessionChange, onStatus, onEdit }: WhoPr
 export function ProfileButton({ onEdit }: { onEdit: () => void }) {
   const { t } = useTranslation();
   return (
-    <button type="button" className="btn-soft" onClick={onEdit}>
+    <button type="button" className="secondary" onClick={onEdit}>
       <UserPen aria-hidden="true" />
       {t('settings.profile.open')}
     </button>
@@ -235,12 +235,12 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
           <div className="prof-pic">
             <UserAvatar session={shown} className="acct-avatar prof-avatar" />
             <div className="acct-actions">
-              <button type="button" className="btn-soft" disabled={busy} onClick={() => picker.current?.click()}>
+              <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>
                 <ImageUp aria-hidden="true" />
                 {t('settings.profile.pick')}
               </button>
               {hasPicture && (
-                <button type="button" className="btn-soft" disabled={busy} onClick={() => choose(null)}>
+                <button type="button" className="secondary" disabled={busy} onClick={() => choose(null)}>
                   <Trash2 aria-hidden="true" />
                   {t('settings.profile.remove')}
                 </button>
@@ -287,7 +287,7 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
             <button type="submit" disabled={busy}>
               {busy ? t('settings.profile.saving') : t('settings.profile.save')}
             </button>
-            <button type="button" className="btn-soft" onClick={onClose} disabled={busy}>
+            <button type="button" className="secondary" onClick={onClose} disabled={busy}>
               {t('settings.profile.cancel')}
             </button>
           </div>

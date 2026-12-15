@@ -317,14 +317,14 @@ export function BrainPicker() {
           <div className="bp-head">
             <h2 id={`${panelId}-t`}>{t('brain.picker.title')}</h2>
             {reorder ? (
-              <button type="button" className="btn-soft bp-head-btn" disabled={busy} onClick={() => void finishReorder()}>
+              <button type="button" className="secondary bp-head-btn" disabled={busy} onClick={() => void finishReorder()}>
                 <Check aria-hidden="true" />
                 {t('brain.picker.done')}
               </button>
             ) : (
               <button
                 type="button"
-                className="btn-soft bp-head-btn"
+                className="secondary bp-head-btn"
                 disabled={brains.length < 2}
                 onClick={() => {
                   setRow(null);
@@ -457,7 +457,7 @@ export function BrainPicker() {
                         <button type="submit" disabled={busy || label.trim() === '' || label.trim() === b.label}>
                           {t('brains.save')}
                         </button>
-                        <button type="button" className="btn-soft" onClick={() => setRow(null)}>
+                        <button type="button" className="secondary" onClick={() => setRow(null)}>
                           {t('brains.cancel')}
                         </button>
                       </div>
@@ -517,7 +517,7 @@ export function BrainPicker() {
                     <button type="submit" disabled={busy || label.trim() === ''}>
                       {t('brain.picker.createSubmit')}
                     </button>
-                    <button type="button" className="btn-soft" onClick={() => setFoot(null)}>
+                    <button type="button" className="secondary" onClick={() => setFoot(null)}>
                       {t('brain.picker.cancel')}
                     </button>
                   </div>
@@ -546,7 +546,7 @@ export function BrainPicker() {
           )}
           {reorder && (
             <div className="bp-foot">
-              <button type="button" className="btn-soft" onClick={() => setReorder(null)}>
+              <button type="button" className="secondary" onClick={() => setReorder(null)}>
                 <X aria-hidden="true" />
                 {t('brain.picker.cancel')}
               </button>

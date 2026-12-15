@@ -10,7 +10,9 @@ import {
   ArrowUp,
   Download,
   FileArchive,
+  File as FileIcon,
   FilePlus2,
+  Folder,
   FolderPlus,
   Home,
   Pencil,
@@ -22,9 +24,10 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import {
   type Change,
@@ -122,11 +125,11 @@ function TextEditor({
           {open.state === 'failed' && t('files.editor.saveFailed', { message: open.error ?? '' })}
         </span>
         {open.state === 'conflict' ? (
-          <button type="button" className="cx-ghost pt-small" onClick={onReload}>
+          <button type="button" className="secondary btn-sm" onClick={onReload}>
             {t('files.editor.reloadFile')}
           </button>
         ) : (
-          <button type="button" className="cx-primary pt-small" disabled={open.state === 'saved' || open.state === 'saving'} onClick={onSave}>
+          <button type="button" className="btn-sm" disabled={open.state === 'saved' || open.state === 'saving'} onClick={onSave}>
             {t('files.save')}
           </button>
         )}
@@ -138,6 +141,7 @@ function TextEditor({
 export function FilesPage() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const folder = params.get('path') ?? '';
   const filePath = params.get('file');
   const [listing, setListing] = useState<Listing | null>(null);
@@ -377,6 +381,131 @@ export function FilesPage() {
   const back = history.list[history.at - 1];
   const forward = history.list[history.at + 1];
 
+  const tools = (
+    <>
+    <button type="button" className="secondary btn-sm" disabled={!folder} title={t('files.upHint')} onClick={() => go({ path: parentOf(folder) })}>
+      <ArrowUp aria-hidden="true" /> {t('files.up')}
+    </button>
+    <button type="button" className="secondary btn-sm" title={t('files.newFolderHint')} onClick={() => setCreating('dir')}>
+      <FolderPlus aria-hidden="true" /> {t('files.newFolder')}
+    </button>
+    <button type="button" className="secondary btn-sm" title={t('files.newFileHint')} onClick={() => setCreating('file')}>
+      <FilePlus2 aria-hidden="true" /> {t('files.newFile')}
+    </button>
+    <button type="button" className="secondary btn-sm" title={t('files.uploadHint')} onClick={() => upload.current?.click()}>
+      <Upload aria-hidden="true" /> {t('files.upload')}
+    </button>
+    <input ref={upload} type="file" multiple hidden onChange={(e) => void sendFiles(e.target.files)} />
+    <button type="button" className="secondary btn-sm" title={t('files.downloadFolderHint')} onClick={() => void zip(folder)}>
+      <FileArchive aria-hidden="true" /> {t('files.downloadFolder')}
+    </button>
+    <button type="button" className="ibtn" aria-label={t('files.reload')} title={t('files.reload')} onClick={() => void load()}>
+      <RefreshCw aria-hidden="true" />
+    </button>
+  </>
+  );
+
+  const columns: Column<FileEntry>[] = [
+    {
+      id: 'name',
+      header: t('files.col.name'),
+      sort: (e) => (results ? e.path : `${e.kind === 'dir' ? 0 : 1}${e.name.toLowerCase()}`),
+      cell: (e) =>
+        renaming?.path === e.path ? (
+          <form className="fl-inline" onSubmit={(ev) => void rename(ev)}>
+            <input
+              autoFocus
+              value={renaming.name}
+              maxLength={255}
+              aria-label={t('files.renameLabel', { name: e.name })}
+              onChange={(ev) => setRenaming({ path: e.path, name: ev.target.value })}
+            />
+            <button type="submit" className="btn-sm">
+              {t('files.save')}
+            </button>
+            <button type="button" className="secondary btn-sm" onClick={() => setRenaming(null)}>
+              {t('files.cancel')}
+            </button>
+          </form>
+        ) : (
+          <div className="fl-cell">
+            <button
+              type="button"
+              className="fl-name"
+              onClick={() => (e.kind === 'dir' ? go({ path: e.path, file: null }) : void openFile(e.path))}
+            >
+              {e.kind === 'dir' ? <Folder aria-hidden="true" className="fl-kind dir" /> : <FileIcon aria-hidden="true" className="fl-kind" />}
+              <span>{results ? e.path : e.name}</span>
+            </button>
+            {e.match && (
+              <small className="muted fl-match">
+                {e.match === 'name' ? t('files.matchName') : t('files.matchLine', { line: e.line ?? 0 })}
+                {e.snippet && `: ${e.snippet}`}
+              </small>
+            )}
+          </div>
+        ),
+    },
+    {
+      id: 'size',
+      header: t('files.col.size'),
+      align: 'end',
+      width: '110px',
+      secondary: true,
+      sort: (e) => (e.kind === 'file' ? e.size : null),
+      cell: (e) => (e.kind === 'file' ? formatSize(e.size, i18n.language) : '–'),
+    },
+    {
+      id: 'modified',
+      header: t('files.col.modified'),
+      width: '170px',
+      secondary: true,
+      sort: (e) => e.modified_at ?? null,
+      cell: (e) => (e.modified_at ? formatDateTime(e.modified_at) : '–'),
+    },
+    {
+      id: 'actions',
+      header: t('files.col.actions'),
+      align: 'end',
+      width: filePath ? '150px' : '260px',
+      cell: (e) => (
+        <span className="ibtn-row" role="group" aria-label={t('files.actions', { name: e.name })}>
+          {results && (
+            <button type="button" className="secondary btn-sm" title={t('files.whereHint')} onClick={() => go({ path: parentOf(e.path), file: null })}>
+              {t('files.where')}
+            </button>
+          )}
+          {e.kind === 'file' && openKind(e.name) === 'note' && (
+            <button type="button" className="secondary btn-sm" title={t('files.noteHint')} onClick={() => navigate(`/brain?note=${encodeURIComponent(e.path)}`)}>
+              {t('files.note')}
+            </button>
+          )}
+          {e.kind === 'file' ? (
+            <a className="ibtn" href={rawUrl(e.path, true)} aria-label={`${t('files.download')} ${e.name}`} title={t('files.download')}>
+              <Download aria-hidden="true" />
+            </a>
+          ) : (
+            <button type="button" className="ibtn" aria-label={`${t('files.zip')} ${e.name}`} title={t('files.zipHint')} onClick={() => void zip(e.path)}>
+              <FileArchive aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={`${t('files.rename')} ${e.name}`}
+            title={t('files.rename')}
+            onClick={() => setRenaming({ path: e.path, name: e.name })}
+          >
+            <Pencil aria-hidden="true" />
+          </button>
+          <button type="button" className="ibtn danger" aria-label={`${t('files.delete')} ${e.name}`} title={t('files.delete')} onClick={() => void remove(e)}>
+            <Trash2 aria-hidden="true" />
+          </button>
+        </span>
+      ),
+    },
+  ];
+
   return (
     <section className="page fl-page">
       <div className="fl-search">
@@ -389,11 +518,11 @@ export function FilesPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
         {query && (
-          <button type="button" className="cx-icon" aria-label={t('files.clearSearch')} onClick={() => setQuery('')}>
+          <button type="button" className="ibtn" aria-label={t('files.clearSearch')} onClick={() => setQuery('')}>
             <X aria-hidden="true" />
           </button>
         )}
-        <div className="fl-scope" role="group" aria-label={t('files.scopeLabel')}>
+        <div className="pill-seg fl-scope" role="group" aria-label={t('files.scopeLabel')}>
           {(['name', 'content'] as Scope[]).map((s) => (
             <button key={s} type="button" aria-pressed={scope === s} title={t(`files.scopeHint.${s}`)} onClick={() => setScope(s)}>
               {t(`files.scope.${s}`)}
@@ -413,7 +542,7 @@ export function FilesPage() {
 
       <div className="fl-bar">
         <nav aria-label={t('files.breadcrumb')} className="fl-crumbs">
-          <button type="button" className="cx-ghost pt-small" title={t('files.homeHint')} onClick={() => go({ path: '' })}>
+          <button type="button" className="secondary btn-sm" title={t('files.homeHint')} onClick={() => go({ path: '' })}>
             <Home aria-hidden="true" /> {t('files.home')}
           </button>
           {crumbs.map((c) => (
@@ -425,31 +554,10 @@ export function FilesPage() {
             </span>
           ))}
         </nav>
-        <div className="pt-inline">
-          <button type="button" className="cx-ghost pt-small" disabled={!folder} title={t('files.upHint')} onClick={() => go({ path: parentOf(folder) })}>
-            <ArrowUp aria-hidden="true" /> {t('files.up')}
-          </button>
-          <button type="button" className="cx-ghost pt-small" title={t('files.newFolderHint')} onClick={() => setCreating('dir')}>
-            <FolderPlus aria-hidden="true" /> {t('files.newFolder')}
-          </button>
-          <button type="button" className="cx-ghost pt-small" title={t('files.newFileHint')} onClick={() => setCreating('file')}>
-            <FilePlus2 aria-hidden="true" /> {t('files.newFile')}
-          </button>
-          <button type="button" className="cx-ghost pt-small" title={t('files.uploadHint')} onClick={() => upload.current?.click()}>
-            <Upload aria-hidden="true" /> {t('files.upload')}
-          </button>
-          <input ref={upload} type="file" multiple hidden onChange={(e) => void sendFiles(e.target.files)} />
-          <button type="button" className="cx-ghost pt-small" title={t('files.downloadFolderHint')} onClick={() => void zip(folder)}>
-            <FileArchive aria-hidden="true" /> {t('files.downloadFolder')}
-          </button>
-          <button type="button" className="cx-icon" aria-label={t('files.reload')} title={t('files.reload')} onClick={() => void load()}>
-            <RefreshCw aria-hidden="true" />
-          </button>
-        </div>
       </div>
 
       {creating && (
-        <form className="pt-inline fl-new" onSubmit={(e) => void create(e)}>
+        <form className="fl-inline fl-new" onSubmit={(e) => void create(e)}>
           <input
             autoFocus
             value={newName}
@@ -458,10 +566,10 @@ export function FilesPage() {
             aria-label={t(`files.namePlaceholder.${creating}`)}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <button type="submit" className="cx-primary pt-small" disabled={!newName.trim()}>
+          <button type="submit" className="btn-sm" disabled={!newName.trim()}>
             {t('files.create')}
           </button>
-          <button type="button" className="cx-ghost pt-small" onClick={() => setCreating(null)}>
+          <button type="button" className="secondary btn-sm" onClick={() => setCreating(null)}>
             {t('files.cancel')}
           </button>
         </form>
@@ -484,103 +592,38 @@ export function FilesPage() {
       )}
 
       <div className={filePath ? 'fl-split' : undefined}>
-        <ul className="fl-list" aria-busy={!listing}>
-          {!listing && !failed && <li className="muted">{t('files.loading')}</li>}
-          {listing && rows.length === 0 && (
-            <li className="muted">{results ? t('files.noResults', { query: query.trim() }) : t('files.empty')}</li>
-          )}
-          {rows.map((e) => (
-            <li key={`${e.path}-${e.line ?? ''}`} className={e.path === filePath ? 'fl-row fl-current' : 'fl-row'}>
-              {renaming?.path === e.path ? (
-                <form className="pt-inline" onSubmit={(ev) => void rename(ev)}>
-                  <input
-                    autoFocus
-                    value={renaming.name}
-                    maxLength={255}
-                    aria-label={t('files.renameLabel', { name: e.name })}
-                    onChange={(ev) => setRenaming({ path: e.path, name: ev.target.value })}
-                  />
-                  <button type="submit" className="cx-primary pt-small">
-                    {t('files.save')}
-                  </button>
-                  <button type="button" className="cx-ghost pt-small" onClick={() => setRenaming(null)}>
-                    {t('files.cancel')}
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="fl-name"
-                    onClick={() => (e.kind === 'dir' ? go({ path: e.path, file: null }) : void openFile(e.path))}
-                  >
-                    {e.kind === 'dir' ? '📁' : '📄'} {results ? e.path : e.name}
-                  </button>
-                  <small className="muted">
-                    {e.kind === 'file' && formatSize(e.size, i18n.language)}
-                    {e.modified_at && ` · ${formatDateTime(e.modified_at)}`}
-                  </small>
-                  {e.match && (
-                    <small className="muted fl-match">
-                      {e.match === 'name' ? t('files.matchName') : t('files.matchLine', { line: e.line ?? 0 })}
-                      {e.snippet && `: ${e.snippet}`}
-                    </small>
-                  )}
-                  <span className="pt-inline fl-actions" aria-label={t('files.actions', { name: e.name })}>
-                    {results && (
-                      <button type="button" className="cx-ghost pt-small" title={t('files.whereHint')} onClick={() => go({ path: parentOf(e.path), file: null })}>
-                        {t('files.where')}
-                      </button>
-                    )}
-                    {e.kind === 'file' && openKind(e.name) === 'note' && (
-                      <Link className="cx-ghost pt-small" title={t('files.noteHint')} to={`/brain?note=${encodeURIComponent(e.path)}`}>
-                        {t('files.note')}
-                      </Link>
-                    )}
-                    {e.kind === 'file' ? (
-                      <a className="cx-icon" href={rawUrl(e.path, true)} aria-label={`${t('files.download')} ${e.name}`} title={t('files.download')}>
-                        <Download aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <button type="button" className="cx-ghost pt-small" title={t('files.zipHint')} onClick={() => void zip(e.path)}>
-                        {t('files.zip')}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="cx-icon"
-                      aria-label={`${t('files.rename')} ${e.name}`}
-                      title={t('files.rename')}
-                      onClick={() => setRenaming({ path: e.path, name: e.name })}
-                    >
-                      <Pencil aria-hidden="true" />
-                    </button>
-                    <button type="button" className="cx-icon" aria-label={`${t('files.delete')} ${e.name}`} title={t('files.delete')} onClick={() => void remove(e)}>
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="fl-listwrap" aria-busy={!listing}>
+          <DataTable<FileEntry>
+            id="files"
+            label={t('files.tableLabel')}
+            columns={columns}
+            rows={rows}
+            rowKey={(e) => `${e.path}-${e.line ?? ''}`}
+            rowClass={(e) => (e.path === filePath ? 'dt-current' : '')}
+            state={failed ? 'error' : listing ? 'ready' : 'loading'}
+            onRetry={() => void load()}
+            pageSize={100}
+            toolbar={tools}
+            empty={{ title: results ? t('files.noResults', { query: query.trim() }) : t('files.empty') }}
+          />
+        </div>
 
         {filePath && (
           <article className="fl-view" aria-label={nameOf(filePath)}>
             <header className="fl-viewhead">
-              <button type="button" className="cx-icon" disabled={!back} aria-label={back ? t('files.editor.back', { name: nameOf(back) }) : t('files.editor.backNone')} onClick={() => step(-1)}>
+              <button type="button" className="ibtn" disabled={!back} aria-label={back ? t('files.editor.back', { name: nameOf(back) }) : t('files.editor.backNone')} onClick={() => step(-1)}>
                 <ArrowLeft aria-hidden="true" />
               </button>
-              <button type="button" className="cx-icon" disabled={!forward} aria-label={forward ? t('files.editor.forward', { name: nameOf(forward) }) : t('files.editor.forwardNone')} onClick={() => step(1)}>
+              <button type="button" className="ibtn" disabled={!forward} aria-label={forward ? t('files.editor.forward', { name: nameOf(forward) }) : t('files.editor.forwardNone')} onClick={() => step(1)}>
                 <ArrowRight aria-hidden="true" />
               </button>
               <b className="fl-title">{nameOf(filePath)}</b>
-              <a className="cx-ghost pt-small" href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
+              <a className="secondary btn-sm" href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
                 {t('files.editor.openTab')}
               </a>
               <button
                 type="button"
-                className="cx-icon"
+                className="ibtn"
                 aria-label={t('files.editor.close')}
                 title={t('files.editor.close')}
                 onClick={async () => {

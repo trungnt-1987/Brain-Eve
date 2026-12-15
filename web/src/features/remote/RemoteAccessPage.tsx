@@ -222,14 +222,13 @@ export function RemoteAccessPage() {
       )}
       <div className="ra-actions">
         {data.enabled && (
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => void turnOff()}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void turnOff()}>
             {t('remote.turnOff')}
           </button>
         )}
         {(!data.enabled || changed) && (
           <button
             type="button"
-            className="btn-primary"
             disabled={busy || asking || needsToken}
             onClick={() => {
               setError(null);

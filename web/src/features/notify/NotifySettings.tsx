@@ -304,14 +304,14 @@ function PushRow() {
         {push === 'unsupported' && <span className="set-hint">{t('tasks.push.unsupported')}</span>}
         {push === 'denied' && <span className="set-hint">{t('tasks.push.denied')}</span>}
         {(push === 'on' || push === 'off') && (
-          <button type="button" className="btn-soft" onClick={() => void toggle()}>
+          <button type="button" className="secondary" onClick={() => void toggle()}>
             {push === 'on' ? t('tasks.push.disable') : t('tasks.push.enable')}
           </button>
         )}
         {push === 'on' && (
           <button
             type="button"
-            className="btn-soft"
+            className="secondary"
             onClick={() =>
               void pushTest()
                 .then((r) => setNote({ ok: true, text: t('tasks.push.sent', { count: r.count }) }))
