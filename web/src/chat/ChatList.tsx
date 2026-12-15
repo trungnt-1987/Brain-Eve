@@ -291,7 +291,7 @@ export function ChatList({
                                 </span>
                               )}
                               {c.pinned && !archivedView && <Pin aria-hidden="true" className="cx-pin" />}
-                              {title}
+                              <span className="cx-item-text">{title}</span>
                             </span>
                             <small>
                               {when(c.updated_at)}

@@ -62,7 +62,7 @@
     "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
-    "title": "Trò chuyện cùng Eve",
+    "title": "Trò chuyện",
     "new": "Cuộc trò chuyện mới",
     "search": "Tìm trong lịch sử",
     "results": "Kết quả tìm kiếm",
@@ -72,7 +72,7 @@
     "provider": "Model",
     "notConfigured": "chưa cấu hình",
     "empty": "Hãy gửi câu hỏi đầu tiên cho Eve.",
-    "input": "Nhắn cho Eve (Enter để gửi, Shift+Enter xuống dòng)",
+    "input": "Nhắn cho Eve…",
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
@@ -691,7 +691,7 @@
   },
   "nav": {
     "overview": "Tổng quan",
-    "chat": "Trò chuyện cùng Eve",
+    "chat": "Trò chuyện",
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
@@ -712,7 +712,7 @@
     },
     "update": "Cập nhật",
     "short": {
-      "chat": "Làm việc"
+      "chat": "Trò chuyện"
     },
     "recurring": "Việc định kỳ",
     "files": "Tệp tin",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Phone bottom bar (round 12 P4; order and items changed by the owner 04/12/2026), left to right:
-// Thêm (opens the whole menu) · Dự án · Nhiệm vụ · Làm việc · Tổng quan. Notifications stay on
+// Thêm (opens the whole menu) · Dự án · Nhiệm vụ · Trò chuyện · Tổng quan. Notifications stay on
 // the bell of the top bar. Shown below 720 px only; the ☰ button in the top bar is gone there.
 // Every target is at least 48 px tall.
 import { FolderOpen, LayoutDashboard, Menu, MessageCircle, SquareKanban } from 'lucide-react';

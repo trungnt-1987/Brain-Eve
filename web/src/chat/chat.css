@@ -15,7 +15,7 @@
   display: grid;
   grid-template-columns: var(--cx-cols, 280px 6px minmax(0, 1fr) 6px 300px);
   border: 1px solid var(--line);
-  border-radius: var(--r-md, 10px);
+  border-radius: var(--r-xl);
   background: var(--surface);
   overflow: hidden;
   position: relative;
@@ -133,10 +133,8 @@
   margin: 0 0 4px;
   padding: 0 8px;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .cx-groups ul,
 .cx-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -156,6 +154,7 @@
   text-align: left;
 }
 .cx-item-title { display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cx-item-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cx-item-title .cx-pin { width: 13px; height: 13px; flex: none; color: var(--brand); }
 .cx-item small { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 0.75rem; }
 .cx-item-proj { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -311,6 +310,13 @@
 .cx-msg:hover .cx-actions,
 .cx-actions:focus-within { opacity: 1; }
 @media (hover: none) { .cx-actions { opacity: 1; } }
+/* v0.1.9: on touch screens the row under each message is icons only (each button keeps its
+   name for screen readers), so a long chat is not half buttons. */
+@media (hover: none) {
+  .cx-actions button { min-width: 36px; min-height: 36px; justify-content: center; padding: 0; }
+  .cx-actions button span { display: none; }
+  .cx-actions svg { width: 16px; height: 16px; }
+}
 .cx-actions button {
   display: inline-flex;
   align-items: center;
@@ -509,7 +515,7 @@
 .cx-erec { margin-left: auto; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
 .cx-eends { display: flex; justify-content: space-between; margin: 10px 0 6px; color: var(--muted); font-size: 0.82rem; }
 .cx-etrack { position: relative; height: 28px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.cx-efill { position: absolute; inset: 0 auto 0 0; width: calc(22px + (100% - 28px) * var(--r, 0) + 3px); border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, transparent), var(--brand)); transition: width 0.18s; }
+.cx-efill { position: absolute; inset: 0 auto 0 0; width: calc(22px + (100% - 28px) * var(--r, 0) + 3px); border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, transparent), var(--brand)); }
 .cx-eticks { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; pointer-events: none; }
 .cx-eticks i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: 0.55; }
 .cx-etrack input { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0 3px; background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; }
@@ -542,7 +548,7 @@
 /* ---- context panel ---- */
 .cx-side { min-width: 0; min-height: 0; overflow-y: auto; padding: 4px 0; background: var(--surface); }
 .cx-side section { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-.cx-side h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.cx-side h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
 .cx-side h3 svg { width: 15px; height: 15px; }
 .cx-side p { margin: 0; }
 .cx-side select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }

@@ -370,7 +370,7 @@ const vi = {
       mac: 'Trên máy Mac, dùng ⌘ thay cho Ctrl.',
       groups: {
         all: 'Mọi màn hình',
-        chat: 'Trò chuyện cùng Eve',
+        chat: 'Trò chuyện',
         brain: 'Second Brain',
         editor: 'Soạn ghi chú',
         tasks: 'Nhiệm vụ',
