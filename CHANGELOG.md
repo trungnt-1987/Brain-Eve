@@ -8,6 +8,7 @@
 ### Thay đổi giao diện
 
 - **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc trên phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Menu mở **sang bên phải**, đè lên khung chat như Zalo (không bị danh sách cắt; trên màn hình hẹp tự lùi vào trong). Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
+- **Chatbot > Hội thoại, nền danh sách:** ở giao diện sáng, danh sách hội thoại (menu trái) có nền xám như Zalo và như khung chat bên cạnh, các dòng vẫn là thẻ trắng; giao diện tối giữ nền riêng.
 - **Chatbot > Hội thoại, dòng tin nhắn cuối** ngắn gọn hơn: tin ảnh/video/tệp chỉ còn nhãn ("[photo]", "[video]") thay vì cả đường dẫn dài; đường dẫn dài trong câu rút về tên trang ("zdn.vn/…"); cả dòng cắt ở 45 ký tự bằng "…".
 - **Chatbot > Hội thoại, ngày giờ** của mỗi dòng nằm sát lề phải; nút "⋯" khi rê chuột hiện ở góc trên phải dòng, là ô chữ nhật nhỏ vừa dòng tên; lề phải của tên luôn chừa chỗ cho nút nên nút không đè lên tên.
 - **Chatbot > Hội thoại, số tin chưa đọc:** huy hiệu nền **đỏ, chữ trắng, số căn giữa**, luôn hiện đủ cỡ, nằm ở hàng dưới cùng hàng với tin nhắn cuối; tên nhóm hoặc tên người dài được cắt bằng "…" thay vì đẩy huy hiệu ra ngoài dòng (nguyên nhân: cột lưới của dòng giãn theo độ dài tên).

@@ -1583,3 +1583,14 @@ button.ib-pinned-more:hover {
     pointer-events: auto;
   }
 }
+
+/* Light theme: the conversation list (the left menu) is grey like the Zalo app and like the chat
+   beside it; the rows stay white cards on it. The dark theme keeps its own background (v0.1.6). */
+:root[data-theme="light"] .ib-list {
+  background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .ib-list {
+    background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  }
+}
