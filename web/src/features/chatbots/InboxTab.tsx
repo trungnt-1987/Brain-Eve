@@ -22,19 +22,14 @@ import {
   agentNotes,
   aiReply,
   askAgent,
-  blockChat,
   clearAgent,
   type Conversation,
   type ConversationDetail,
-  deleteConversation,
   draftAction,
-  eraseCustomer,
-  exportConversation,
   getConversation,
   type InboxFilter,
   type InboxMessage,
   type InboxPage,
-  leaveGroup,
   listConversations,
   listMessages,
   listTags,
@@ -48,12 +43,12 @@ import {
   saveRules,
   setAi,
   setChatTag,
-  setFlags,
   setMode,
   type Tag,
   type Who,
 } from "./api";
 import { Avatar } from "./Avatar";
+import { ChatMenu } from "./ChatMenu";
 import { ProfileEditor } from "./ProfileEditor";
 import {
   MoreMenu,
@@ -95,31 +90,25 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function download(name: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 // ------------------------------------------------------------------------------------ list
 function ConversationRow({
   c,
   active,
   onPick,
+  onChanged,
+  onGone,
+  onError,
 }: {
   c: Conversation;
   active: boolean;
   onPick: (id: number) => void;
+  onChanged: () => void;
+  onGone: (id: number) => void;
+  onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <li>
+    <li className="ib-rowwrap">
       <button
         type="button"
         className={`ib-row ib-who-${c.who}${active ? " active" : ""}`}
@@ -166,6 +155,10 @@ function ConversationRow({
           </span>
         </span>
       </button>
+      {/* Beside the row, not inside its button; shown when the pointer is over the row. */}
+      <div className="ib-row-more">
+        <ChatMenu chat={c} onChanged={onChanged} onGone={onGone} onError={onError} />
+      </div>
     </li>
   );
 }
@@ -528,12 +521,14 @@ function InfoPanel({
 function ChatPane({
   id,
   tags,
+  refreshKey,
   onBack,
   onListChanged,
   onManageTags,
 }: {
   id: number;
   tags: Tag[];
+  refreshKey: number;
   onBack: () => void;
   onListChanged: () => void;
   onManageTags: () => void;
@@ -594,7 +589,7 @@ function ChatPane({
     load();
     const timer = window.setInterval(() => load(true), REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [load, refreshKey]);
 
   // The newest message is shown: the thread opens at its end and follows a new message.
   const listEnd = useRef<HTMLOListElement>(null);
@@ -632,8 +627,6 @@ function ChatPane({
   }
   const all = [...older, ...messages];
   const lastIn = [...all].reverse().find((m) => m.direction === "in");
-  const zaloGroup =
-    detail.channel === "zalo_personal" && detail.chat_type === "group";
   return (
     <section
       className={`ib-chat${showInfo ? " ib-with-info" : ""}`}
@@ -722,132 +715,6 @@ function ChatPane({
                   {t("chatbots.inbox.aiHere")}
                 </label>
               )}
-              <MoreMenu>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(() => setFlags(id, { pinned: !detail.pinned }))
-                  }
-                >
-                  {detail.pinned
-                    ? t("chatbots.inbox.menu.unpin")
-                    : t("chatbots.inbox.menu.pin")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(() => setFlags(id, { hidden: !detail.hidden }))
-                  }
-                >
-                  {detail.hidden
-                    ? t("chatbots.inbox.menu.unhide")
-                    : t("chatbots.inbox.menu.hide")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(() => markRead(id, false)).then(onBack)
-                  }
-                >
-                  {t("chatbots.inbox.menu.unread")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      !detail.blocked &&
-                      !window.confirm(t("chatbots.inbox.menu.blockConfirm"))
-                    )
-                      return;
-                    void act(() => blockChat(id, !detail.blocked));
-                  }}
-                >
-                  {detail.blocked
-                    ? t("chatbots.inbox.menu.unblock")
-                    : t("chatbots.inbox.menu.block")}
-                </button>
-                {zaloGroup && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ib-pop-item"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        !window.confirm(t("chatbots.inbox.menu.leaveConfirm"))
-                      )
-                        return;
-                      void act(() => leaveGroup(id)).then(
-                        (ok) => ok && onBack(),
-                      );
-                    }}
-                  >
-                    {t("chatbots.inbox.menu.leave")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(async () =>
-                      download(
-                        `hoi-thoai-${id}.json`,
-                        await exportConversation(id),
-                      ),
-                    )
-                  }
-                >
-                  {t("chatbots.inbox.menu.export")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ib-pop-item danger"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!window.confirm(t("chatbots.inbox.menu.deleteConfirm")))
-                      return;
-                    void act(() => deleteConversation(id)).then(
-                      (ok) => ok && onBack(),
-                    );
-                  }}
-                >
-                  {t("chatbots.inbox.menu.delete")}
-                </button>
-                {detail.chat_type === "private" && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ib-pop-item danger"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        !window.confirm(t("chatbots.inbox.menu.eraseConfirm"))
-                      )
-                        return;
-                      void act(() => eraseCustomer(id)).then(
-                        (ok) => ok && onBack(),
-                      );
-                    }}
-                  >
-                    {t("chatbots.inbox.menu.erase")}
-                  </button>
-                )}
-              </MoreMenu>
             </div>
           </div>
         </header>
@@ -1108,6 +975,8 @@ export function InboxTab({
   const [tags, setTags] = useState<Tag[]>([]);
   const [managing, setManaging] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  // Counts changes made from the list's "⋯" menu: the open chat reads itself again.
+  const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [listW, setListW] = useState(savedListWidth);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -1303,6 +1172,12 @@ export function InboxTab({
               c={c}
               active={c.id === open}
               onPick={setOpen}
+              onChanged={() => {
+                reload();
+                setRefreshKey((n) => n + 1);
+              }}
+              onGone={(gone) => setOpen((now) => (now === gone ? null : now))}
+              onError={setError}
             />
           ))}
         </ul>
@@ -1326,6 +1201,7 @@ export function InboxTab({
           key={open}
           id={open}
           tags={tags}
+          refreshKey={refreshKey}
           onBack={() => setOpen(null)}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}

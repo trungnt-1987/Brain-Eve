@@ -49,3 +49,30 @@ describe('Brain in the page path', () => {
     expect(withoutBrain('/chat')).toBe('/chat');
   });
 });
+
+describe('request: too many requests (v0.1.6)', () => {
+  it('reads once more after the wait the server asked for; a write is never repeated', async () => {
+    const { vi } = await import('vitest');
+    vi.useFakeTimers();
+    const limited = () =>
+      new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'too many requests' } }), {
+        status: 429,
+        headers: { 'Retry-After': '2', 'Content-Type': 'application/json' },
+      });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(limited())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { request } = await import('./api');
+    const read = request<{ ok: number }>('GET', '/api/agents');
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await read).toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockReset().mockResolvedValue(limited());
+    await expect(request('POST', '/api/agents', {})).rejects.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});

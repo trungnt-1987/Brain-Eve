@@ -44,7 +44,7 @@ eve serve                           # http://127.0.0.1:8000, API docs at /api/do
 | `EVE_SESSION_MAX_PER_USER` | `5` | Devices signed in at once (locked ones count); one more sign-in ends the session signed in longest ago |
 | `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES` | `5`, `10` | Wrong PINs before the session ends / before the PIN is switched off |
 | `EVE_LOGIN_MAX_FAILURES`, `EVE_LOGIN_ACCOUNT_MAX_FAILURES`, `EVE_LOGIN_LOCKOUT_MINUTES` | `5`, `50`, `15` | Per-IP lock, then whole-account lock; doubles each time, up to ×32 |
-| `EVE_RATE_LIMIT_PER_MINUTE`, `EVE_LOGIN_RATE_LIMIT_PER_MINUTE` | `120`, `10` | Per client IP |
+| `EVE_RATE_LIMIT_PER_MINUTE`, `EVE_LOGIN_RATE_LIMIT_PER_MINUTE` | `600`, `10` | Per client IP |
 
 ## Code map (M1)
 

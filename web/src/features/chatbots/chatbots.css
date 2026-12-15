@@ -1486,3 +1486,44 @@ button.ib-pinned-more:hover {
 .ib-pinbar .ib-pincard-body {
   font-size: 0.92rem;
 }
+
+/* The "⋯" of a conversation sits in the list, at the row's lower right, and shows only while the
+   pointer is over the row (or the keyboard is in it, or its menu is open), like the Zalo app.
+   On a touch screen there is no hover, so it stays visible there. */
+.ib-rowwrap {
+  position: relative;
+}
+.ib-rowwrap:has([aria-expanded="true"]) {
+  z-index: 5;
+}
+.ib-row-more {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+.ib-rowwrap:hover .ib-row-more,
+.ib-rowwrap:focus-within .ib-row-more,
+.ib-row-more:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ib-row-more .ib-more {
+  margin-left: 0;
+}
+.ib-row-more .ib-morebtn {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ib-row-more .ib-morebtn:hover,
+.ib-row-more .ib-morebtn[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+@media (hover: none) {
+  .ib-row-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

@@ -5,8 +5,14 @@
 
 ## [Unreleased]
 
-### Sửa lỗi (Chatbot, Zalo cá nhân)
+### Thay đổi giao diện
 
+- **Chatbot > Hội thoại:** nút "⋯" của cuộc chat chuyển từ đầu khung chat giữa sang **danh sách bên trái**, nằm ở góc dưới phải mỗi dòng và chỉ hiện khi rê chuột vào dòng (hoặc khi dùng bàn phím, hoặc đang mở menu; trên màn hình cảm ứng luôn hiện), như Zalo. Các chức năng bên trong giữ nguyên (Ghim, Ẩn, Đánh dấu chưa đọc, Chặn, Rời nhóm, Xuất JSON, Xoá, Xoá dữ liệu khách).
+- **Cộng sự:** trợ lý đang chọn có nền tô màu rõ khác các trợ lý còn lại; viền ảnh đại diện không còn đè lên thanh màu bên trái.
+
+### Sửa lỗi (Cộng sự, Chatbot, Zalo cá nhân)
+
+- **"Không tải được danh sách: too many requests":** giới hạn mặc định tăng từ 120 lên 600 yêu cầu/phút cho mỗi địa chỉ máy khách (`EVE_RATE_LIMIT_PER_MINUTE`; giao diện có nhiều vùng tự làm mới, 120 là quá thấp; đăng nhập vẫn giữ giới hạn riêng 10/phút). Ngoài ra khi một lần đọc bị từ chối 429, giao diện chờ số giây máy chủ yêu cầu (tối đa 10 giây) rồi đọc lại một lần thay vì báo lỗi.
 - **Ảnh đại diện vẫn là màu nền:** khi sidecar Zalo chưa đăng nhập xong (ngay sau khi cập nhật hoặc khởi động lại), Eve coi nhầm là "cuộc chat này không có ảnh" và không hỏi lại trong 6 giờ. Nay lỗi tạm thời (chưa đăng nhập, không kết nối được sidecar) không còn bị ghi là "không có ảnh"; cuộc chat thật sự không có ảnh được hỏi lại sau 1 giờ (trước đây 6 giờ). Người dùng Zalo: sidecar lấy địa chỉ ảnh bằng hồ sơ người dùng (`getUserInfo`, cả người chưa kết bạn), `getAvatarUrlProfile` chỉ còn là đường dự phòng và đọc được cả hai dạng trả lời.
 - **Chat riêng chỉ hiện dãy số thay tên:** cuộc chat mà tài khoản là người nhắn trước (không tin nào mang tên người kia) nay được Eve hỏi tên từ danh sách bạn bè hoặc hồ sơ Zalo (cùng vòng 10 phút với tên nhóm). Tên chủ đã sửa trong Hồ sơ khách luôn đứng trước tên lấy từ Zalo.
 - Vòng đặt tên nhóm không còn bị kẹt: nhóm Zalo không trả tên được chờ 6 giờ rồi mới hỏi lại, nên không chiếm chỗ của các nhóm khác; nhóm mới nhất được hỏi trước.
