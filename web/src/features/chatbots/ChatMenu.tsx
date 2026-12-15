@@ -83,7 +83,7 @@ export function ChatMenu({
   );
 
   return (
-    <MoreMenu>
+    <MoreMenu side="right">
       {item(
         chat.pinned ? t("chatbots.inbox.menu.unpin") : t("chatbots.inbox.menu.pin"),
         () => void act(() => setFlags(id, { pinned: !chat.pinned })),

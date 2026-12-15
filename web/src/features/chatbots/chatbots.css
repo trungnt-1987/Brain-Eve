@@ -998,6 +998,12 @@ button.danger {
   left: auto;
   right: 0;
 }
+.ib-pop-fixed {
+  /* placed with the window's coordinates (left, top set by the menu): it opens beside the list */
+  position: fixed;
+  right: auto;
+  min-width: 240px;
+}
 .ib-pop-title {
   margin: 2px 6px 4px;
   font-size: 13px;
