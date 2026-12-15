@@ -33,7 +33,7 @@ describe('ConfirmHost', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Xoá cộng sự này?' });
     expect(dialog).toHaveAccessibleDescription('Không khôi phục được.');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByRole('button', { name: 'Huỷ' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Huỷ' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Xoá' }));
     await waitFor(() => expect(q.answer()).toBe(true));
     expect(screen.queryByRole('alertdialog')).toBeNull();
