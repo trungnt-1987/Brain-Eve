@@ -589,15 +589,27 @@ def test_apply_zalo_labels_pulls_tags_and_chats(brain: AppState) -> None:
     inbox = brain.chatbots.inbox
     mine = inbox.create_tag("Của em", "pink")  # a tag Zalo has no label for
     label = {"name": "Khách quen", "color": "#E53935", "threads": [{"thread_id": "555"}]}
-    assert inbox.apply_zalo_labels(account_id, [label]) == {"created": 1, "assigned": 1, "removed": 0}
+    assert inbox.apply_zalo_labels(account_id, [label]) == {
+        "created": 1,
+        "assigned": 1,
+        "removed": 0,
+    }
     tags = {t["name"]: t for t in inbox.tags()}
     assert tags["Khách quen"]["color"] == "red"
     assert tags["Khách quen"]["count"] == 1
     # The same label again changes nothing; a label that lost the chat takes the tag off it.
-    assert inbox.apply_zalo_labels(account_id, [label]) == {"created": 0, "assigned": 0, "removed": 0}
+    assert inbox.apply_zalo_labels(account_id, [label]) == {
+        "created": 0,
+        "assigned": 0,
+        "removed": 0,
+    }
     inbox.set_tag(row, mine["id"], True)
     gone = {"name": "khách quen", "color": "#E53935", "threads": []}
-    assert inbox.apply_zalo_labels(account_id, [gone]) == {"created": 0, "assigned": 0, "removed": 1}
+    assert inbox.apply_zalo_labels(account_id, [gone]) == {
+        "created": 0,
+        "assigned": 0,
+        "removed": 1,
+    }
     assert {t["name"]: t["count"] for t in inbox.tags()} == {"Của em": 1, "Khách quen": 0}
 
 
@@ -612,7 +624,8 @@ def test_sync_zalo_labels_pulls_then_pushes_what_zalo_lacks(brain: AppState) -> 
     result = run(brain.chatbots.sync_zalo_labels(actor="t"))
     assert result == {"created": 1, "assigned": 1, "removed": 0, "pushed": 1, "failed": []}
     ops = fake.edits[0]
-    assert ops[0]["op"] == "create" and ops[0]["label"] == "VIP"
+    assert ops[0]["op"] == "create"
+    assert ops[0]["label"] == "VIP"
     assert ops[1] == {
         "op": "assign", "label": "VIP", "thread_id": "555", "thread_type": "user", "on": True,
     }  # fmt: skip
@@ -634,13 +647,18 @@ def test_tag_changes_reach_zalo_and_a_failure_never_blocks(
     fake = LabelZalo([])
     _, _, row = zalo_chat(brain, fake)
     headers = {"X-CSRF-Token": login(client, owner_secret)}
-    tag = client.post("/api/chatbot-inbox/tags", json={"name": "VIP", "color": "red"}, headers=headers)
+    tag = client.post(
+        "/api/chatbot-inbox/tags", json={"name": "VIP", "color": "red"}, headers=headers
+    )
     assert tag.status_code == 201
     tag_id = tag.json()["id"]
     assert fake.edits[-1] == [{"op": "create", "label": "VIP", "color": "#E53935"}]
-    r = client.post(f"/api/chatbot-inbox/{row}/tags", json={"tag_id": tag_id, "on": True}, headers=headers)
+    r = client.post(
+        f"/api/chatbot-inbox/{row}/tags", json={"tag_id": tag_id, "on": True}, headers=headers
+    )
     assert r.status_code == 204
-    assert fake.edits[-1][-1]["op"] == "assign" and fake.edits[-1][-1]["thread_id"] == "555"
+    assert fake.edits[-1][-1]["op"] == "assign"
+    assert fake.edits[-1][-1]["thread_id"] == "555"
     r = client.patch(f"/api/chatbot-inbox/tags/{tag_id}", json={"name": "VIP 1"}, headers=headers)
     assert r.status_code == 204
     assert fake.edits[-1] == [{"op": "update", "label": "VIP", "name": "VIP 1"}]
