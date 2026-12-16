@@ -33,6 +33,8 @@ const MODES: { id: Mode; icon: typeof Search }[] = [
   { id: 'repo', icon: GitBranch },
 ];
 
+const FILES_MAX = 100;
+
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -74,7 +76,9 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
       await load();
       onChanged();
     } catch (err) {
-      setError(message(err));
+      setError(/too many files/i.test(message(err)) ? t('partners.docs.tooMany', { max: FILES_MAX, left: 0 }) : message(err));
+      await load();
+      onChanged();
     } finally {
       setBusy(null);
     }
@@ -135,7 +139,7 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
                   onPick={(f) => void act('file', () => addAgentFile(slug, f.path, f.name))}
                 />
               )}
-              {mode === 'upload' && <UploadBox slug={slug} busy={busy} act={act} />}
+              {mode === 'upload' && <UploadBox slug={slug} busy={busy} act={act} left={FILES_MAX - files.length} />}
               {mode === 'link' && (
                 <LinkForm
                   busy={busy}
@@ -289,14 +293,21 @@ function SearchBrain({ have, busy, onPick }: { have: Set<string>; busy: string |
   );
 }
 
-function UploadBox({ slug, busy, act }: { slug: string; busy: string | null; act: (label: string, work: () => Promise<unknown>) => Promise<void> }) {
+function UploadBox({ slug, busy, act, left }: { slug: string; busy: string | null; left: number; act: (label: string, work: () => Promise<unknown>) => Promise<void> }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState<string | null>(null);
+  const [tooMany, setTooMany] = useState<string | null>(null);
 
   async function send(list: FileList | File[] | null) {
     const files = list ? Array.from(list) : [];
     if (files.length === 0) return;
+    if (files.length > left) {
+      setTooMany(t('partners.docs.tooMany', { max: FILES_MAX, left: Math.max(0, left) }));
+      if (input.current) input.current.value = '';
+      return;
+    }
+    setTooMany(null);
     await act('upload', async () => {
       const folder = (await uploadAgentFolder(slug)).path;
       for (const file of files) {
@@ -329,6 +340,11 @@ function UploadBox({ slug, busy, act }: { slug: string; busy: string | null; act
         <UploadCloud aria-hidden="true" />
         {name ? t('partners.docs.uploading', { name }) : t('partners.docs.dropzone')}
       </button>
+      {tooMany && (
+        <p className="error" role="alert">
+          {tooMany}
+        </p>
+      )}
       <p className="muted">{t('partners.docs.uploadNote', { slug })}</p>
     </div>
   );

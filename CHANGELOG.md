@@ -20,6 +20,7 @@
 - **Cách xưng hô của Eve:** Hồ sơ người dùng (Cài đặt, Tài khoản) có hai ô "Eve tự xưng là" và "Eve gọi bạn là". Khi hồ sơ chưa nói gì về xưng hô, Eve hỏi một lần ở cuộc trò chuyện (và lưu nếu có công cụ eve_memory); chưa biết thì xưng "mình", gọi "bạn". Không có cách xưng hô nào được cố định trong mã.
 - **Trò chuyện:** khi Eve đang tìm kiếm hay suy nghĩ chỉ hiện ba chấm mờ; không hiện "Đang chạy N công cụ", "Theo hướng dẫn", kế hoạch hay biên nhận cho tới khi câu trả lời xong.
 - **Chuông thông báo:** số chưa đọc được hỏi lại máy chủ khi quay lại trang và mỗi phút, không đếm trùng tin đến hai lần, và cập nhật số của Bộ não khác sau khi đọc.
+- **Tài liệu của Cộng sự:** giới hạn tệp gắn cho mỗi trợ lý nâng từ 30 lên 100 (giới hạn nạp vào prompt 2.000 ký tự mỗi ghi chú, 6.000 ký tự tổng vẫn giữ). Chọn quá số còn trống thì báo trước bằng tiếng Việt, không gắn dở; danh sách "Đã gắn" luôn làm mới cả khi có lỗi.
 
 ## [0.1.12] - 2026-12-16
 
