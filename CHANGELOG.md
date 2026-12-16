@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-16
+
+### Sửa lỗi và bổ sung
+
+- **Chatbot, form "Sửa bot":** "Tên bot" và "Cộng sự" cùng một hàng; "Trả lời trên kênh" và "Ai được bot trả lời" cùng một hàng; hai ô số (nhường khi chủ tài khoản nhắn tay, chờ khách gõ xong) thẳng hàng cả nhãn lẫn ô nhập.
+- **Chatbot, hộp thư:** thanh lọc đổi thứ tự thành tài khoản, loại cuộc chat, ô tìm kiếm.
+- **Chatbot, Thêm kênh, Zalo cá nhân:** khi chưa có tài khoản Zalo nào đăng nhập, nút "Thêm" nhường chỗ cho nút "Đăng nhập Zalo cá nhân" đi tới Kênh nhắn tin (trước đây bấm không thấy phản hồi gì).
+- **Thẻ phân loại đồng bộ 2 chiều với Zalo:** nút "Đồng bộ với Zalo" trong Quản lý thẻ phân loại lấy nhãn Zalo thành thẻ và gắn đúng hội thoại, rồi tạo ở Zalo những thẻ Zalo chưa có. Thẻ thêm, đổi tên, đổi màu, xoá và gắn vào hội thoại ở Eve cũng được đẩy sang Zalo (nếu Zalo không với tới, thẻ vẫn lưu ở Eve và nút đồng bộ bù lại sau). Cần cập nhật container Zalo cá nhân.
+- **"Nhãn Zalo bot không tham gia":** chọn bằng hộp tích từ nhãn Zalo và thẻ phân loại thay vì tự gõ.
+- **Đăng xuất** chuyển vào cuối danh sách Cài đặt hệ thống, dưới "Tài khoản và bảo mật"; không còn ở thanh bên.
+- **Kết nối MCP:** các thẻ (kể cả Meta, Threads, Google Workspace, GitHub) cùng một lưới, cùng kích cỡ.
+- **Chuông thông báo:** số chưa đọc được hỏi lại máy chủ khi quay lại trang và mỗi phút, không đếm trùng tin đến hai lần, và cập nhật số của Bộ não khác sau khi đọc.
+
 ## [0.1.12] - 2026-12-16
 
 ### Thay đổi giao diện (hoàn thiện sau giai đoạn 4)
