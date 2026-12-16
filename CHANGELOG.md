@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-16
+
+### Thay đổi giao diện (hoàn thiện sau giai đoạn 4)
+
+- **Khoảng cách theo token:** mọi khoảng đệm, lề và gap viết bằng px nay lấy từ `--sp-*` (thêm các bước nửa `--sp-hair`, `--sp-1h`..`--sp-4h` cho điều khiển nhỏ). Đã so ảnh 16 màn ở máy tính và điện thoại: giống hệt từng điểm ảnh.
+- **Một chiều cao cho cùng loại:** tab 36 px, chip 32 px, nút chuẩn tối thiểu 36 px (nhãn dài vẫn xuống dòng), nhóm menu trái và ô chọn Bộ não 36 px.
+- **Điểm ngắt màn hình:** từ 16 giá trị còn 7 (480, 640, 720, 768, 900, 1100, 1199 px); mã JS dùng cùng các mốc. Cách bố trí đổi nhẹ ở các khoảng 560–640, 760–768 và 820–960 px.
+
 ## [0.1.11] - 2026-12-15
 
 ### Thay đổi giao diện (giai đoạn 4: màn hình còn lại và dọn CSS)

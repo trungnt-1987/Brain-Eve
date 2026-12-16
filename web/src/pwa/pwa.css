@@ -10,7 +10,7 @@
   left: 50%;
   transform: translateX(-50%);
   display: grid;
-  gap: 6px;
+  gap: var(--sp-1h);
   width: max-content;
   max-width: calc(100vw - 32px);
   pointer-events: none;
@@ -20,8 +20,8 @@
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 12px;
+  gap: var(--sp-2h);
+  padding: var(--sp-1h) var(--sp-2) var(--sp-1h) var(--sp-3);
   border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -37,7 +37,7 @@
 .pwa-btn {
   flex: none;
   min-height: 32px;
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   border-radius: var(--r-sm);
   border: 0;
   background: var(--btn);
@@ -67,10 +67,10 @@
 .pwa-install {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   width: 100%;
   min-height: 36px;
-  padding: 6px 10px;
+  padding: var(--sp-1h) var(--sp-2h);
   border: 1px dashed var(--line);
   border-radius: var(--r-sm);
   background: transparent;
@@ -96,17 +96,17 @@
   max-width: 420px;
   margin-inline: auto;
   display: flex;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: var(--sp-3);
+  padding: var(--sp-3h) var(--sp-4);
   border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }
-.pwa-ios-icon { width: 22px; height: 22px; flex: none; color: var(--brand); margin-top: 2px; }
-.pwa-ios h2 { margin: 0 0 4px; font-size: var(--fs-lg); }
-.pwa-ios p { margin: 0 0 6px; font-size: var(--fs-md); }
-.pwa-ios-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pwa-ios-icon { width: 22px; height: 22px; flex: none; color: var(--brand); margin-top: var(--sp-hair); }
+.pwa-ios h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); }
+.pwa-ios p { margin: 0 0 var(--sp-1h); font-size: var(--fs-md); }
+.pwa-ios-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .pwa-ios-actions button { min-height: 44px; }
 
 /* Shown instead of the sign-in page while the server cannot be reached. */
@@ -115,7 +115,7 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: var(--sp-5) var(--sp-4);
   text-align: center;
   color: var(--muted);
 }

@@ -6,18 +6,18 @@
   min-height: 100dvh;
   display: grid;
   grid-template-rows: 1fr auto;
-  padding: 24px 16px 12px;
+  padding: var(--sp-5) var(--sp-4) var(--sp-3);
 }
 .auth-main {
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 20px;
+  gap: var(--sp-4h);
   width: 100%;
   max-width: 400px;
   margin: 0 auto;
 }
-.auth-brand { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.auth-brand { display: grid; justify-items: center; gap: var(--sp-2h); text-align: center; }
 .auth-hello { margin: 0; font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); }
 .auth-card {
   width: 100%;
@@ -25,15 +25,15 @@
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow);
-  padding: 24px;
+  padding: var(--sp-5);
   display: grid;
-  gap: 14px;
+  gap: var(--sp-3h);
 }
 .auth-card h1 { margin: 0; font-size: var(--fs-2xl); }
 .auth-lead { margin: -6px 0 0; color: var(--muted); font-size: var(--fs-md); }
 .auth-notice {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--sp-2h) var(--sp-3);
   border-radius: var(--r-md);
   background: var(--warn-soft);
   color: var(--ink);
@@ -44,24 +44,24 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   color: var(--muted);
   font-size: var(--fs-md);
 }
-.auth-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 
 
-.pin-form { gap: 14px; justify-items: center; }
+.pin-form { gap: var(--sp-3h); justify-items: center; }
 .pin-label { width: 100%; justify-items: center; text-align: center; }
 .pin-input {
   width: 12ch;
   text-align: center;
   font-size: var(--fs-3xl);
   letter-spacing: 0.4em;
-  padding: 8px 0 8px 0.4em;
+  padding: var(--sp-2) 0 var(--sp-2) 0.4em;
   background: var(--surface-2);
 }
-.pin-dots { display: flex; gap: 10px; }
+.pin-dots { display: flex; gap: var(--sp-2h); }
 .pin-dots span {
   width: 12px;
   height: 12px;
@@ -72,7 +72,7 @@
 .pin-pad {
   display: grid;
   grid-template-columns: repeat(3, 64px);
-  gap: 10px;
+  gap: var(--sp-2h);
 }
 .pin-key {
   height: 52px;
@@ -92,8 +92,8 @@
 
 
 .auth-command {
-  margin: 4px 0 0;
-  padding: 8px 10px;
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-2) var(--sp-2h);
   border-radius: var(--r-md);
   background: var(--surface-3);
   font-size: var(--fs-xs);

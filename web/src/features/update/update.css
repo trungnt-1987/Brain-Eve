@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* Hệ thống > Cập nhật (M9 PR11a). */
-.upd-page { display: grid; gap: 16px; max-width: 920px; }
-.upd-page .panel { display: grid; gap: 10px; }
-.upd-page h3 { margin: 0; font-size: var(--fs-xl); display: flex; align-items: center; gap: 8px; }
+.upd-page { display: grid; gap: var(--sp-4); max-width: 920px; }
+.upd-page .panel { display: grid; gap: var(--sp-2h); }
+.upd-page h3 { margin: 0; font-size: var(--fs-xl); display: flex; align-items: center; gap: var(--sp-2); }
 .upd-page h3 svg { width: 18px; height: 18px; color: var(--muted); }
 .upd-page h4, .upd-page h5 { margin: 0; font-size: var(--fs-lg); }
 .upd-page p { margin: 0; }
-.upd-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.upd-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1h) var(--sp-4); }
 
-.upd-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-md); color: var(--ok); }
+.upd-state { display: inline-flex; align-items: center; gap: var(--sp-1h); font-weight: 600; font-size: var(--fs-md); color: var(--ok); }
 .upd-state.new { color: var(--brand-strong); }
 .upd-state svg { width: 18px; height: 18px; }
 
 .upd-facts { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.upd-facts > div { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 14px; }
+.upd-facts > div { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); padding: var(--sp-2h) var(--sp-3h); }
 .upd-facts > div + div { border-top: 1px solid var(--line); }
 .upd-facts dt { color: var(--muted); }
 .upd-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -22,31 +22,31 @@
 .upd-ok { color: var(--ok); }
 
 .upd-callout { grid-template-columns: auto minmax(0, 1fr); align-items: start; border-color: var(--brand); background: var(--brand-soft); }
-.upd-callout > svg { width: 22px; height: 22px; color: var(--brand-strong); margin-top: 2px; }
-.upd-callout > div { display: grid; gap: 6px; }
+.upd-callout > svg { width: 22px; height: 22px; color: var(--brand-strong); margin-top: var(--sp-hair); }
+.upd-callout > div { display: grid; gap: var(--sp-1h); }
 .upd-callout.bad { border-color: var(--warn); background: var(--warn-soft); }
 .upd-callout.bad > svg { color: var(--warn); }
 
-.upd-before { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r-md); padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2); }
-.upd-before ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.upd-before li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; }
-.upd-before li svg { width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
+.upd-before { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3h); display: grid; gap: var(--sp-2); background: var(--surface-2); }
+.upd-before ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1h); }
+.upd-before li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--sp-2); align-items: start; }
+.upd-before li svg { width: 18px; height: 18px; color: var(--muted); margin-top: var(--sp-hair); }
 
-.upd-changes { display: grid; gap: 12px; }
-.upd-group-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); margin: 0 0 4px; }
+.upd-changes { display: grid; gap: var(--sp-3); }
+.upd-group-title { display: flex; align-items: center; gap: var(--sp-1h); font-size: var(--fs-md); margin: 0 0 var(--sp-1); }
 .upd-kind { font-weight: 600; }
 .upd-features .upd-kind { color: var(--brand-strong); }
 .upd-fixes .upd-kind { color: var(--ok); }
 .upd-security .upd-kind { color: var(--warn); }
-.upd-items { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.upd-items { margin: 0; padding-left: var(--sp-4h); display: grid; gap: var(--sp-1h); }
 .upd-items b { font-weight: 600; }
 .upd-sum { display: block; color: var(--muted); font-size: var(--fs-md); }
 
 
-.upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3h); }
 .upd-actions p { flex: 1 1 260px; }
-.upd-warn { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); }
-.upd-warn svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.upd-warn { display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--warn); }
+.upd-warn svg { width: 18px; height: 18px; flex: none; margin-top: var(--sp-hair); }
 .upd-spin { animation: upd-spin 1s linear infinite; }
 @keyframes upd-spin { to { transform: rotate(360deg); } }
 
@@ -55,12 +55,12 @@
 .collapsed .nav-link .nav-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
 
 /* PR11b: update now, progress, rollback, history. */
-.upd-run { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
-.upd-run h4 { display: flex; align-items: center; gap: 8px; }
+.upd-run { display: grid; gap: var(--sp-2); border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.upd-run h4 { display: flex; align-items: center; gap: var(--sp-2); }
 .upd-run h4 svg { width: 18px; height: 18px; color: var(--brand-strong); }
 .upd-run.bad h4 svg { color: var(--warn); }
-.upd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.upd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: center; }
+.upd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1h); }
+.upd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--sp-2); align-items: center; }
 .upd-step svg { width: 18px; height: 18px; color: var(--muted); }
 .upd-step.done svg { color: var(--ok); }
 .upd-step.running svg { color: var(--brand-strong); }
@@ -69,9 +69,9 @@
 .upd-step.skipped span { color: var(--muted); }
 .upd-rollback h3 svg { color: var(--muted); }
 .upd-hist { margin: 0; padding: 0; list-style: none; display: grid; }
-.upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; align-items: start; }
+.upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding: var(--sp-2h) 0; align-items: start; }
 .upd-hist-row + .upd-hist-row { border-top: 1px solid var(--line); }
-.upd-hist-what { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.upd-hist-what { display: grid; gap: var(--sp-hair); overflow-wrap: anywhere; }
 .upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); }
 .upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); }
 .upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--danger-soft); color: var(--danger); }
@@ -81,21 +81,21 @@
 /* M12: the running version and the last check side by side. Both cards are as tall as each other
    and start and end on the same lines (owner 12/12/2026): the facts fill the running card, the
    buttons sit at the foot of the check card. */
-.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.upd-pair { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .upd-page .upd-pair > .panel { display: flex; flex-direction: column; }
 /* Narrow cards: the label above its value, so dates and versions are not broken over lines. */
-.upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
+.upd-pair .upd-facts > div { grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); align-content: start; }
 .upd-running .upd-facts { align-content: start; }
 .upd-check .upd-buttons { margin-top: auto; }
 /* The empty live region takes no room under the buttons. */
 .upd-check > p[role='status']:empty { position: absolute; }
 .upd-tag { display: block; font-size: var(--fs-md); }
-.upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--sp-2); }
 .upd-about > summary::-webkit-details-marker { display: none; }
 .upd-about > summary::before { content: '▸'; color: var(--muted); transition: transform 0.15s ease; }
 .upd-about[open] > summary::before { transform: rotate(90deg); }
-.upd-about[open] { gap: 12px; }
-.upd-about h4 { margin-top: 8px; }
+.upd-about[open] { gap: var(--sp-3); }
+.upd-about h4 { margin-top: var(--sp-2); }
 
 /* v0.0.3 Đợt 1 (A9, A10, K1-K3): the check card holds both buttons and the progress; "Có gì mới"
    is a card of its own; one timeline of every version, as in the sample. */
@@ -103,29 +103,29 @@
 .upd-features .upd-group-title svg { color: var(--brand-strong); }
 .upd-fixes .upd-group-title svg { color: var(--ok); }
 .upd-security .upd-group-title svg, .upd-notes .upd-group-title svg, .upd-notes .upd-kind { color: var(--warn); }
-.upd-news-rel { display: grid; gap: 4px; }
+.upd-news-rel { display: grid; gap: var(--sp-1); }
 .upd-news-ver { font-weight: 600; }
-.upd-news .upd-items { gap: 2px; }
+.upd-news .upd-items { gap: var(--sp-hair); }
 /* "Kiểm tra lại" and "Cập nhật ngay": one row, the same size, lined up (owner 10/12/2026). The
    columns take the width of the wider button; on a narrow phone they share the row. */
-.upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; }
+.upd-buttons { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); max-width: 100%; }
 .upd-buttons > button { justify-content: center; white-space: nowrap; }
 
-.upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--muted); }
-.upd-tl { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
-.upd-tl-item { position: relative; display: grid; gap: 8px; padding: 0 0 22px 28px; }
+.upd-tl-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
+.upd-tl { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: grid; }
+.upd-tl-item { position: relative; display: grid; gap: var(--sp-2); padding: 0 0 22px 28px; }
 .upd-tl-item::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: -8px; width: 2px; background: var(--line); }
-.upd-tl-item:last-child { padding-bottom: 4px; }
+.upd-tl-item:last-child { padding-bottom: var(--sp-1); }
 .upd-tl-item:last-child::before { display: none; }
 .upd-tl-item::after { content: ''; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); box-sizing: border-box; }
 .upd-tl-item.new::after { background: var(--brand); border-color: var(--brand); }
 .upd-tl-item.cur::after { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
-.upd-tl-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.upd-tl-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2h); }
 .upd-tl-ver { font-size: var(--fs-lg); }
-.upd-tl-applied { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--ok); }
+.upd-tl-applied { display: flex; align-items: center; gap: var(--sp-1h); font-size: var(--fs-md); color: var(--ok); }
 .upd-tl-applied svg { width: 16px; height: 16px; flex: none; }
-.upd-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.upd-pager button { display: inline-flex; align-items: center; gap: 4px; }
+.upd-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); border-top: 1px solid var(--line); padding-top: var(--sp-2h); }
+.upd-pager button { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .upd-pager svg { width: 16px; height: 16px; }
 .upd-history > summary svg { width: 18px; height: 18px; color: var(--muted); }
 .upd-history > summary { font-weight: 600; min-height: 44px; }
@@ -142,10 +142,10 @@
 
 /* "Lịch sử phiên bản" (owner 10/12/2026): one line per version; a click on the line opens what
    that version changed. The list and each opened version scroll when they are long. */
-.upd-tl { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-gutter: stable; }
+.upd-tl { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding-right: var(--sp-1h); scrollbar-gutter: stable; }
 .upd-tl-top { position: relative; }
 .upd-tl-toggle {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
   padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
 }
 /* The whole line answers the click, not only the number. */
@@ -154,10 +154,10 @@
 .upd-tl-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--r-sm); }
 .upd-tl-toggle svg { width: 16px; height: 16px; flex: none; transition: transform 0.15s ease; }
 .upd-tl-item.open .upd-tl-toggle svg { transform: rotate(90deg); }
-.upd-tl-item:not(.open) { padding-bottom: 14px; }
-.upd-tl-item:last-child { padding-bottom: 4px; }
+.upd-tl-item:not(.open) { padding-bottom: var(--sp-3h); }
+.upd-tl-item:last-child { padding-bottom: var(--sp-1); }
 .upd-tl-detail {
   max-height: 340px; overflow-y: auto; overscroll-behavior: contain;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
+  padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
 }
 @media (prefers-reduced-motion: reduce) { .upd-tl-toggle svg { transition: none; } }

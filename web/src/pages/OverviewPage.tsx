@@ -84,9 +84,9 @@ import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 const REFRESH_MS = 60_000;
 const SAVE_DELAY_MS = 600;
 /** Screens where the cards are fitted to the window; smaller ones scroll as usual. */
-const FIT_QUERY = '(min-width: 961px) and (min-height: 560px)';
+const FIT_QUERY = '(min-width: 901px) and (min-height: 560px)';
 /** Customising the layout is for computers; smaller screens stack the cards in one column. */
-const DESKTOP_QUERY = '(min-width: 961px)';
+const DESKTOP_QUERY = '(min-width: 901px)';
 
 function isDesktop(): boolean {
   return window.matchMedia?.(DESKTOP_QUERY).matches ?? true;

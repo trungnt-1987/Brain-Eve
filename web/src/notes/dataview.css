@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* Query blocks in a note (v0.0.3 C7): ```dataview and ```tasks. */
-.dv-block { display: grid; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
-.dv-block ul { margin: 0; padding-left: 4px; list-style: none; }
+.dv-block { display: grid; gap: var(--sp-2); margin: var(--sp-2h) 0; padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.dv-block ul { margin: 0; padding-left: var(--sp-1); list-style: none; }
 .dv-block pre { margin: 0; white-space: pre-wrap; }
 .dv-error { border-color: var(--warn); background: var(--warn-soft); }
-.dv-group h5 { margin: 4px 0; font-size: var(--fs-md); }
-.dv-task { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0; }
-.dv-task label { display: inline-flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.dv-group h5 { margin: var(--sp-1) 0; font-size: var(--fs-md); }
+.dv-task { display: flex; flex-wrap: wrap; gap: var(--sp-1h); align-items: center; padding: var(--sp-hair) 0; }
+.dv-task label { display: inline-flex; gap: var(--sp-1h); align-items: baseline; cursor: pointer; }
 .dv-done span { color: var(--muted); text-decoration: line-through; }
-.dv-badge { padding: 0 6px; border-radius: var(--r-full); background: var(--brand-soft); font-size: var(--fs-sm); }
+.dv-badge { padding: 0 var(--sp-1h); border-radius: var(--r-full); background: var(--brand-soft); font-size: var(--fs-sm); }
 .dv-late { background: var(--warn-soft); color: var(--warn); }
-.dv-addform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dv-addform { display: flex; flex-wrap: wrap; gap: var(--sp-1h); align-items: center; }
 .dv-addform input:not([type]) { flex: 1 1 200px; }
-.dv-small { padding: 3px 10px; font-size: var(--fs-md); }
+.dv-small { padding: 3px var(--sp-2h); font-size: var(--fs-md); }
 .dv-add { justify-self: start; }
 .dv-add svg { width: 14px; height: 14px; vertical-align: -2px; }

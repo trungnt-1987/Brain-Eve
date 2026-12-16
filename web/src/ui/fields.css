@@ -21,18 +21,18 @@ select:not([multiple]):not([size])[aria-invalid='true']:hover:not(:disabled):not
 .field-error {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
+  gap: var(--sp-1h);
+  margin: var(--sp-1) 0 0;
   font-size: var(--fs-xs);
   font-weight: 500;
   line-height: var(--lh-normal);
   color: var(--danger);
 }
-.field-error svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.field-error svg { width: 14px; height: 14px; flex: none; margin-top: var(--sp-hair); }
 .field-req { color: var(--danger); font-weight: 600; }
 .field-req::after { content: ' *'; }
 /* A label that only holds its text and the mark: keep the mark on the text's line (labels are grids). */
 label:has(> .field-req):not(:has(input, textarea, select)) { display: block; }
 /* A field and its error line, kept together inside grid forms. */
 .field-wrap { display: grid; gap: 0; min-width: 0; }
-.field-wrap > small { margin-top: 4px; }
+.field-wrap > small { margin-top: var(--sp-1); }

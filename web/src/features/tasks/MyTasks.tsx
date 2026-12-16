@@ -42,7 +42,7 @@ import { type Undo } from './UndoToasts';
 const EMPTY: Board = { backlog: [], todo: [], doing: [], done: [] };
 export type View = 'board' | 'list' | 'calendar';
 const VIEW_KEY = 'eve.tasks.view';
-const PHONE = '(max-width: 700px)';
+const PHONE = '(max-width: 720px)';
 
 /** The lists on the phone's first screen (04/12, like ma_nguon-mau): icon and colour of each. */
 const PHONE_LISTS: Record<Filter, [LucideIcon, string]> = {

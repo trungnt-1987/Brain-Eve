@@ -33,7 +33,7 @@
   box-sizing: border-box;
   max-height: min(320px, 50dvh);
   margin: 0;
-  padding: 6px;
+  padding: var(--sp-1h);
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--line);
@@ -42,13 +42,13 @@
   box-shadow: var(--shadow-menu);
   animation: dd-in var(--dur-fast) var(--ease-out);
 }
-.dd-group { display: block; padding: 8px 10px 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.dd-group { display: block; padding: var(--sp-2) var(--sp-2h) var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .dd-row {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-height: 36px;
-  padding: 6px 10px;
+  padding: var(--sp-1h) var(--sp-2h);
   border-radius: var(--r-md);
   color: var(--ink);
   font-size: var(--fs-md);
@@ -58,7 +58,7 @@
 .dd-row.chosen { color: var(--brand-strong); font-weight: 600; }
 .dd-row svg { color: var(--muted); }
 .dd-row.chosen svg, .dd-row.pointed svg { color: inherit; }
-.dd-action-wrap { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.dd-action-wrap { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 .dd-action { color: var(--brand-strong); font-weight: 600; }
 @media (pointer: coarse) { .dd-row { min-height: 44px; } .dd-face { min-height: 44px; } }
 @keyframes dd-in { from { opacity: 0; translate: 0 -4px; } }

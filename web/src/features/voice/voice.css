@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* Microphone of the chat box, "Đọc to" and Cài đặt > Giọng nói (v0.0.3 Đợt 5, 5E). */
-.voice-mic { display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 0; }
+.voice-mic { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; min-width: 0; }
 .cx-mic { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .cx-mic svg { width: 18px; height: 18px; }
 .cx-mic:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
@@ -14,12 +14,12 @@
 @keyframes voice-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .cx-read-error { font-size: var(--fs-md); color: var(--ink); }
-.voice-ears { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.voice-ears li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.voice-ears label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.voice-ears { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1h); }
+.voice-ears li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.voice-ears label { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
 .voice-ready, .voice-missing { font-size: var(--fs-sm); color: var(--muted); }
 .voice-ready { color: var(--ok, inherit); }
-.voice-none { margin: 6px 0 0; }
-.voice-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.voice-none { margin: var(--sp-1h) 0 0; }
+.voice-key { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .voice-key input { min-width: 16ch; flex: 1 1 16ch; }
-.voice-test { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.voice-test { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
