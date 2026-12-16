@@ -209,7 +209,7 @@ describe('the bell (T1, T7)', () => {
     // Only a count of the other Brain, never its text.
     expect(within(box).getByRole('button', { name: 'Brain test: 3 tin mới' })).toBeInTheDocument();
     await user.click(within(box).getByRole('button', { name: /^(?!Xoá).*Nhắc việc: Trả phí/ }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1'));
     expect(screen.queryByRole('dialog', { name: 'Thông báo' })).toBeNull();
     await waitFor(() => expect(calls('PATCH /api/inbox/3')).toEqual([{ url: '/api/inbox/3', body: { read: true } }]));
     expect(changed).toHaveBeenCalled();

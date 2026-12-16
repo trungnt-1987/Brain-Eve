@@ -105,15 +105,15 @@ class JudgeWatch(Base):
 
 
 class JudgeProfile(Base):
-    """The bot's role profile, drafted by a model from its Cộng sự."""
+    """The bot's role profile, drafted by a model from its Trợ lý."""
 
     __tablename__ = "chatbot_judge_profiles"
 
     bot_id: Mapped[str] = mapped_column(String(16), primary_key=True)
     text: Mapped[str] = mapped_column(Text, default="")
-    #: Hash of the Cộng sự's text and document titles the profile was written from.
+    #: Hash of the Trợ lý's text and document titles the profile was written from.
     agent_hash: Mapped[str] = mapped_column(String(16), default="")
-    #: True once the owner wrote it by hand (a changed Cộng sự then does not overwrite it).
+    #: True once the owner wrote it by hand (a changed Trợ lý then does not overwrite it).
     by_owner: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 

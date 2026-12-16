@@ -185,7 +185,7 @@ Breakpoint: chỉ dùng 3 mốc 480 / 820 / 1.200 px (hiện có 12 mốc). Màn
 |---|---|
 | Nhóm trên cùng (không tiêu đề) | Tổng quan · Trò chuyện · Second Brain · Tệp tin |
 | Công việc | Dự án · Nhiệm vụ · Việc định kỳ |
-| Trợ lý AI | Cộng sự · Team · Chatbot · Kỹ năng · Tự học |
+| Trợ lý AI | Trợ lý · Team · Chatbot · Kỹ năng · Tự học |
 | Kết nối | Kết nối MCP · Kênh nhắn tin · Webhook |
 | Chân thanh bên | Cài đặt · Tài khoản (menu: Hồ sơ, Khoá màn hình trên điện thoại, Đăng xuất) |
 

@@ -2337,7 +2337,7 @@ class TeamRunner:
                     job_id,
                     "no_tools",
                     f"Model của {agent.name} ({label or 'chưa có Model'}) không dùng được công "
-                    "cụ. Đổi Model cho trợ lý này trong Cộng sự rồi bấm Thử lại.",
+                    "cụ. Đổi Model cho trợ lý này trong Trợ lý rồi bấm Thử lại.",
                 )
                 return "blocked"
             inputs = await asyncio.to_thread(self._inputs, job_id, state["rev"], step.id)

@@ -121,7 +121,7 @@ interface Pending {
   help?: { file: string; title: string; headings: string[] }[];
 }
 
-/** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
+/** A workflow run as it goes, in a workflow chat of the Trợ lý page (v0.0.3 A8). */
 export interface WorkflowLive {
   number: number;
   steps: {
@@ -135,7 +135,7 @@ export interface WorkflowLive {
   finished: boolean;
 }
 
-/** What the Cộng sự page's own columns need from the chat in the middle. */
+/** What the Trợ lý page's own columns need from the chat in the middle. */
 export interface PersonaView {
   chats: Conversation[];
   activeId: string | null;
@@ -155,9 +155,9 @@ export function usePersonaView(): PersonaView | null {
 }
 
 interface ChatPageProps {
-  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chats of one Cộng sự only. */
+  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chats of one Trợ lý only. */
   persona?: string;
-  /** The left column in place of the chat list (the Cộng sự list); reads usePersonaView(). */
+  /** The left column in place of the chat list (the Trợ lý list); reads usePersonaView(). */
   list?: ReactNode;
   /** The right column in place of "what Eve is using" (settings, chats, runs). */
   side?: ReactNode;
@@ -165,7 +165,7 @@ interface ChatPageProps {
   sideRequest?: number;
   /** Shown in an empty chat instead of the usual welcome line. */
   welcome?: ReactNode;
-  /** Bubbles with a picture beside each and the assistant's name (Cộng sự chats, v0.1.4). */
+  /** Bubbles with a picture beside each and the assistant's name (Trợ lý chats, v0.1.4). */
   look?: MessageLook;
   /** An answer finished: the page around may refresh its list (last activity, unread). */
   onActivity?: () => void;
@@ -771,7 +771,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     };
   }, [handleEvent, refreshArchived, refreshChats]);
 
-  // Another Cộng sự picked on the same page: its chats, and a new chat with it.
+  // Another Trợ lý picked on the same page: its chats, and a new chat with it.
   useEffect(() => {
     if (personaRef.current === persona) return;
     personaRef.current = persona;
@@ -866,8 +866,8 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
-  // A chat of the Cộng sự page starts at "Toàn quyền" (the owner's choice, v0.1.4).
-  const toolMode: ToolMode = pickedMode ?? projectMode ?? (persona ? 'full' : 'safe');
+  // Every chat starts at "Toàn quyền" (the owner's choice: Trợ lý v0.1.4, all chats v0.1.13).
+  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'full';
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.
@@ -1068,7 +1068,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
-      // A Cộng sự chat belongs to no project; its first question names whose chat it is.
+      // A Trợ lý chat belongs to no project; its first question names whose chat it is.
       project_id: activeId || persona ? undefined : (scopeProject?.id ?? undefined),
       persona: !activeId && persona ? persona : undefined,
       provider: picked ?? undefined,
@@ -1438,7 +1438,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     }
   }
 
-  /** A row of the "/" menu: commands run at once, a skill goes in at the caret, a Cộng sự
+  /** A row of the "/" menu: commands run at once, a skill goes in at the caret, a Trợ lý
    * opens on its page. */
   function pickSlash(item: SlashItem) {
     const token = slashToken(draft, caret);

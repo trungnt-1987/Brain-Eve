@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/agents``, ``/api/workflows`` and ``/api/personas``: the Cộng sự page (v0.0.3 A1,
+"""``/api/agents``, ``/api/workflows`` and ``/api/personas``: the Trợ lý page (v0.0.3 A1,
 A8). Owner session required.
 
 Every change to an assistant or a workflow is one git commit of the Brain; the answer carries
@@ -969,6 +969,6 @@ async def import_package(request: Request, state: StateDep, info: SessionDep) ->
             files[f"skills/{slug}/{name}"] = render_note(frontmatter, body)
     if not files:
         return {"commit": None, **plan}
-    commit = state.brain.write_many(files, message=f"eve: import Cộng sự ({info.username})")
+    commit = state.brain.write_many(files, message=f"eve: import Trợ lý ({info.username})")
     _audit(state, request, info.username, "agent.import", ",".join(sorted(files))[:200])
     return {"commit": commit, **plan}

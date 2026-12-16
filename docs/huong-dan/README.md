@@ -15,7 +15,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | 7 | Kết nối MCP và Kênh nhắn tin | Thanh bên > Kết nối > **Kết nối MCP**, **Kênh nhắn tin** | [07-ket-noi.md](07-ket-noi.md) |
 | 8 | Cài đặt | Thanh bên > **Cài đặt hệ thống**; menu tài khoản > **Cài đặt chung** | [08-cai-dat.md](08-cai-dat.md) |
 | 9 | Kỹ năng | Thanh bên > Công việc & học tập > **Kỹ năng** | [09-ky-nang.md](09-ky-nang.md) |
-| 10 | Cộng sự (trợ lý, quy trình, Eve Core) và menu "/" | Thanh bên > Công việc & học tập > **Cộng sự** | [10-cong-su.md](10-cong-su.md) |
+| 10 | Trợ lý (trợ lý, quy trình, Eve Core) và menu "/" | Thanh bên > Công việc & học tập > **Trợ lý** | [10-cong-su.md](10-cong-su.md) |
 | 11 | Việc định kỳ (việc lặp, sự cố, nhật ký) | Thanh bên > Công việc & học tập > **Việc định kỳ** | [11-viec-dinh-ky.md](11-viec-dinh-ky.md) |
 | 12 | Tệp tin (mọi tệp trong bộ não) | Thanh bên > **Tệp tin** | [12-tep-tin.md](12-tep-tin.md) |
 | 13 | Sao lưu, khôi phục, đồng bộ GitHub | Cài đặt hệ thống > **Sao lưu** | [13-sao-luu.md](13-sao-luu.md) |

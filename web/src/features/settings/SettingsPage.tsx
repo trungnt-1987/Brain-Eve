@@ -23,6 +23,7 @@ import {
   type LucideIcon,
   Mic,
   Palette,
+  LogOut,
   ShieldCheck,
   Toolbox,
 } from 'lucide-react';
@@ -163,10 +164,12 @@ function SectionNav({
   current,
   system,
   updateDot,
+  onSignOut,
 }: {
   current: SectionId | null;
   system: readonly Section[];
   updateDot: boolean;
+  onSignOut: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -193,6 +196,13 @@ function SectionNav({
         {LAST.map((section) => (
           <SectionLink key={section.id} section={section} current={current} />
         ))}
+        {/* v0.1.13 (owner, 16/12): "Đăng xuất" is the last row of the list, no longer in the sidebar. */}
+        <li>
+          <button type="button" className="set-signout" onClick={onSignOut}>
+            <LogOut aria-hidden="true" />
+            <span className="set-nav-name">{t('home.logout')}</span>
+          </button>
+        </li>
       </ul>
     </nav>
   );
@@ -243,7 +253,12 @@ export function SettingsPage(props: Props) {
 
   return (
     <div className={known ? 'page set-frame open' : 'page set-frame'}>
-      <SectionNav current={known} system={system} updateDot={props.updateDot ?? false} />
+      <SectionNav
+        current={known}
+        system={system}
+        updateDot={props.updateDot ?? false}
+        onSignOut={props.onSignOut}
+      />
       {known && (
         <div className="set-body">
           {!wide && (

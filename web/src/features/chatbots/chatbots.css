@@ -292,6 +292,35 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+/* v0.1.13: two fields (or two boxes) share one row; they stack below the container width. */
+.cb-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--sp-2h);
+  align-items: start;
+}
+.cb-pair > * {
+  min-width: 0;
+}
+.cb-pair > div > label:not(.cb-check) {
+  display: grid;
+  gap: var(--sp-1);
+}
+.cb-pair > fieldset {
+  align-self: stretch;
+}
+/* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
+.cb-pair-aligned {
+  row-gap: 0;
+  column-gap: var(--sp-2h);
+}
+.cb-pair-aligned > label {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--sp-1);
+  align-content: start;
+}
 .cb-check {
   display: flex;
   gap: var(--sp-1h);
@@ -436,7 +465,6 @@ button.danger {
   width: 100%;
   padding: var(--sp-2) var(--sp-2h);
   border: 1px solid var(--line);
-  border-left-width: 3px;
   border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--ink);
@@ -447,15 +475,6 @@ button.danger {
 .ib-row.active {
   border-color: var(--brand);
   background: var(--brand-soft);
-}
-.ib-row.ib-who-you {
-  border-left-color: var(--err);
-}
-.ib-row.ib-who-ai {
-  border-left-color: var(--teal);
-}
-.ib-row.ib-who-owner {
-  border-left-color: var(--brand);
 }
 .ib-row-head {
   display: flex;
@@ -650,11 +669,6 @@ button.danger {
 .ib-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.ib-skip {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-style: italic;
 }
 .ib-msg-actions {
   display: flex;
@@ -1890,7 +1904,7 @@ button.ib-pinned-more:hover {
 /* ------------------------------------------------ UI/UX phase 3 (v0.1.10): UI-020, UI-035, tables
    UI-020: the list and the conversation use the shared --surface-2 grey (above) instead of a
    darker grey of their own; the rows and bubbles stay white cards on it. The inbox sits in the
-   same frame as Trò chuyện, Cộng sự and Team. */
+   same frame as Trò chuyện, Trợ lý and Team. */
 .ib-page {
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
@@ -1942,4 +1956,11 @@ button.ib-pinned-more:hover {
   .ib-rowwrap .ib-row { padding-right: var(--sp-7); }
   .ib-row-more { top: 4px; right: 2px; }
   .ib-row-more .ib-morebtn { border: 0; background: transparent; color: var(--muted); }
+}
+
+/* v0.1.13: "Đồng bộ với Zalo" under the tag list. */
+.ib-manage-sync {
+  display: grid;
+  gap: var(--sp-1h);
+  justify-items: start;
 }

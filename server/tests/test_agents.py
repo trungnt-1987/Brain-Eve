@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Cộng sự (v0.0.3 A1), Eve Core, Quy trình (A8) and "/" skill commands (S3)."""
+"""Trợ lý (v0.0.3 A1), Eve Core, Quy trình (A8) and "/" skill commands (S3)."""
 
 from __future__ import annotations
 

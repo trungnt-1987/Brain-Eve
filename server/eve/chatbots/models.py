@@ -2,8 +2,8 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Tables of the Chatbot page (v0.0.3 Đợt 3, 3A), in the Brain's own database.
 
-A bot belongs to the Brain it was made in and points to one Cộng sự (its slug); it never copies
-the Cộng sự's text, so editing the Cộng sự changes the bot at once (as in ma_nguon-mau). Its
+A bot belongs to the Brain it was made in and points to one Trợ lý (its slug); it never copies
+the Trợ lý's text, so editing the Trợ lý changes the bot at once (as in ma_nguon-mau). Its
 channel accounts (a Telegram bot token, a Zalo personal account) are separate rows: a bot may
 serve several accounts, an account serves one bot. Tokens live in the secret store.
 
@@ -33,7 +33,7 @@ class Chatbot(Base):
     slug: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(60))
     icon: Mapped[str] = mapped_column(String(40), default="headset")
-    #: The Cộng sự this bot speaks as.
+    #: The Trợ lý this bot speaks as.
     agent_slug: Mapped[str] = mapped_column(String(64))
     #: A new bot is always OFF: switching it on is a conscious click (as in ma_nguon-mau).
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -277,8 +277,8 @@ class ChatbotChatTag(Base):
 
 
 class ChatbotAgentNote(Base):
-    """One line of "Bàn với Cộng sự" about a customer: what the owner asked and what the
-    Cộng sự answered, encrypted (only the owner sees it)."""
+    """One line of "Bàn với Trợ lý" about a customer: what the owner asked and what the
+    Trợ lý answered, encrypted (only the owner sees it)."""
 
     __tablename__ = "chatbot_agent_notes"
     __table_args__ = (Index("ix_chatbot_agent_notes_chat", "chat_row_id", "id"),)

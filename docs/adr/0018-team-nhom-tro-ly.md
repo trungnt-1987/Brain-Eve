@@ -9,13 +9,13 @@
 
 Mã nguồn mẫu (0.692.0) có Team: nhóm chat của các trợ lý trong một bộ não, việc chạy qua các bước
 lập kế hoạch, làm, hỗ trợ, tổng hợp; quyền của trưởng nhóm theo 3 mức; cổng duyệt giữ hành động ra
-ngoài. Eve đã có Cộng sự (Đợt 2) nhưng chưa có nhóm.
+ngoài. Eve đã có Trợ lý (Đợt 2) nhưng chưa có nhóm.
 
 ## Quyết định
 
 1. Mỗi bộ não có bảng riêng: `teams`, `team_members`, `team_messages`, `team_turns` (sổ lượt),
    `team_jobs`, `team_steps`, `team_approvals`, `team_decisions` (migration `0023_teams`). Trợ lý
-   vẫn là ghi chú của Cộng sự; team chỉ trỏ tới mã trợ lý, và trợ lý trong team không xoá được.
+   vẫn là ghi chú của Trợ lý; team chỉ trỏ tới mã trợ lý, và trợ lý trong team không xoá được.
 2. Tên vai theo chủ dự án (R1): người dùng là **Trưởng nhóm**, trợ lý dẫn dắt là **Điều phối**.
 3. **Cài đặt Team** trong mỗi team (R2-R4, V1): 4 chế độ duyệt (chỉ hành động ra ngoài là mặc
    định; thêm kế hoạch; mọi bước; tự làm không hỏi, bật phải xác nhận), 3 mức tự chủ của Điều phối
@@ -34,7 +34,7 @@ ngoài. Eve đã có Cộng sự (Đợt 2) nhưng chưa có nhóm.
 7. Khởi động lại (V4): lượt chưa gọi Model thì trả lại và chạy lại; phần đã gọi Model thì tự chạy
    tiếp tối đa 2 lần, lần sau nữa dừng việc chờ **Thử lại**; lời gọi ra ngoài đã chạy được ghi lại
    theo dấu vân tay và không chạy lần hai.
-8. Model không dùng được công cụ (V3): phần cần công cụ dừng, báo đổi Model trong Cộng sự.
+8. Model không dùng được công cụ (V3): phần cần công cụ dừng, báo đổi Model trong Trợ lý.
 9. Chạy song song (V2): mỗi team một chuỗi trả lời và một việc tại một lúc; nhiều team chạy cùng
    lúc; mỗi Model tối đa 3 lượt cùng lúc với gói thuê bao, 6 với khoá API; một trợ lý một lượt mỗi
    team. Từ team thứ 5 trang tạo team báo nguy cơ quá tải.

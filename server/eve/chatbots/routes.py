@@ -500,6 +500,13 @@ async def zalo_choices(state: StateDep, info: SessionDep) -> list[dict[str, Any]
     return await state.chatbots.zalo_accounts()
 
 
+@router.get("/api/chatbots-accounts/zalo-labels")
+async def zalo_label_names(state: StateDep, info: SessionDep) -> list[str]:
+    """Label names to tick in "Nhãn Zalo bot không tham gia": Zalo's own plus the tags."""
+    _owner(info)
+    return await state.chatbots.zalo_label_names()
+
+
 @router.get("/api/chatbots-accounts/messenger/webhook")
 async def messenger_webhook_info(state: StateDep, info: SessionDep) -> dict[str, Any]:
     """What the owner pastes into the Meta app: the address and the verify token."""
@@ -754,7 +761,7 @@ def judge_revert(
 def judge_profile(
     bot_id: BotPath, body: ProfileTextIn, state: StateDep, info: SessionDep
 ) -> dict[str, Any]:
-    """The owner writes the role profile (kept when the Cộng sự changes; undoable)."""
+    """The owner writes the role profile (kept when the Trợ lý changes; undoable)."""
     _owner(info)
     state.chatbots.store.bot(bot_id)
     try:

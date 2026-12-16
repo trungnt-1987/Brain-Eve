@@ -81,6 +81,7 @@ def test_mode_off_offers_no_tools(state: AppState, owner_id: int) -> None:
 
 
 def test_full_tool_is_hidden_in_safe_mode(state: AppState, owner_id: int) -> None:
+    state.settings.tools_default_mode = "safe"  # the default is now "full" (v0.1.13)
     register(state, "danger", Level.FULL, [])
     provider = FakeProvider()
     state.chat.registry.override("fake", lambda: provider)

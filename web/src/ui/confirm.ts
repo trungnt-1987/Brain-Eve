@@ -7,7 +7,7 @@
 // app, mounted in the shell); with no host mounted (a screen under test) the answer is "no".
 
 export interface ConfirmOptions {
-  /** The question, short ("Xoá cộng sự này?"). Defaults to a plain "Xác nhận". */
+  /** The question, short ("Xoá trợ lý này?"). Defaults to a plain "Xác nhận". */
   title?: string;
   /** What will happen, and whether it can be undone. */
   body: string;

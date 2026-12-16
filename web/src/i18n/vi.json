@@ -130,8 +130,8 @@
     "toolModes": {
       "off": "Tắt công cụ",
       "readonly": "Chỉ đọc",
-      "safe": "An toàn (mặc định)",
-      "full": "Toàn quyền"
+      "safe": "An toàn",
+      "full": "Toàn quyền (mặc định)"
     },
     "toolUsed": "Công cụ \"{{name}}\"",
     "toolStatus": {
@@ -481,7 +481,7 @@
       "title": "Lệnh và kỹ năng",
       "group": {
         "commands": "Lệnh",
-        "agents": "Cộng sự",
+        "agents": "Trợ lý",
         "workflows": "Quy trình",
         "skills": "Kỹ năng"
       },
@@ -702,7 +702,7 @@
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
-    "partners": "Cộng sự",
+    "partners": "Trợ lý",
     "chatbots": "Chatbot",
     "skills": "Kỹ năng",
     "settings": "Cài đặt",
@@ -999,7 +999,7 @@
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
     "partners": "Trợ lý và quy trình làm việc riêng, Eve Core điều phối",
-    "chatbots": "Bot trả lời khách trên Telegram và Zalo bằng giọng một Cộng sự",
+    "chatbots": "Bot trả lời khách trên Telegram và Zalo bằng giọng một Trợ lý",
     "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
@@ -1049,6 +1049,10 @@
     "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần.",
     "aboutTitle": "Hồ sơ người dùng",
     "aboutLead": "Cách bạn muốn được xưng hô, ngôn ngữ, cách trình bày và mức chi tiết. Mọi Brain đọc phần này trước ghi nhớ riêng; ghi nhớ của Brain được ưu tiên khi hai bên khác nhau. Có thể sửa bằng cách nói trong chat.",
+    "addressSelf": "Eve tự xưng là",
+    "addressOwner": "Eve gọi bạn là",
+    "addressSelfHint": "Ví dụ: em",
+    "addressOwnerHint": "Ví dụ: anh",
     "aboutPlaceholder": "Ví dụ: Trả lời bằng tiếng Việt, ngắn gọn, dùng bảng khi so sánh.",
     "aboutCount": "{{count}}/{{max}} ký tự",
     "aboutSave": "Lưu hồ sơ"
@@ -1657,7 +1661,7 @@
       "catTitle": "{{name}}: {{count}} ghi chú, {{pct}}% bộ não. Bấm để rọi sáng cụm này",
       "root": "(gốc)",
       "caps": "Năng lực của bộ não",
-      "agents": "Cộng sự",
+      "agents": "Trợ lý",
       "skills": "Kỹ năng",
       "workflows": "Quy trình",
       "overlayHide": "Ẩn nhãn thư mục và dải năng lực",

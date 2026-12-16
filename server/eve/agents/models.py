@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Tables of the Cộng sự page (v0.0.3 A1): lessons, list state and workflow runs.
+"""Tables of the Trợ lý page (v0.0.3 A1): lessons, list state and workflow runs.
 
 The assistants and workflows themselves are notes in the Brain (``agents/<slug>.md``,
 ``workflows/<slug>.md``); only what changes on every turn lives here, so chatting makes no
@@ -90,7 +90,7 @@ class WorkflowRun(Base):
     slug: Mapped[str] = mapped_column(String(80), index=True)
     name: Mapped[str] = mapped_column(String(200), default="")
     conversation_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
-    #: chat (the Cộng sự page), task or schedule.
+    #: chat (the Trợ lý page), task or schedule.
     source: Mapped[str] = mapped_column(String(16), default="chat")
     input: Mapped[str] = mapped_column(Text, default="")
     #: running, done, error or stopped.

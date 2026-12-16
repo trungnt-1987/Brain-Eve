@@ -12,7 +12,6 @@ import {
   Pencil,
   Undo2,
   User,
-  Wrench,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -69,7 +68,7 @@ interface Props {
   resonance?: MessageResonanceProps;
   /** "Theo đuổi tin này" under the owner's message in an assistant's chat (bảng 2C B5). */
   pursue?: PursueMessageProps;
-  /** Cộng sự chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
+  /** Trợ lý chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
   look?: MessageLook;
 }
 
@@ -179,26 +178,17 @@ function Pictures({
 }
 
 /**
- * While Eve answers, one short line says tools are running. Notes and tools used are listed in
- * the right panel (About this chat), so a finished answer carries no such lines (feedback 26/11).
+ * While Eve searches or thinks (a tool is open), only three soft dots show: what Eve is doing is
+ * not written out (v0.1.13). Notes and tools used are listed in the right panel (About this chat).
  */
 function RunningTools({ tools }: { tools: LiveTool[] }) {
   const { t } = useTranslation();
-  const open = tools.filter((tool) => tool.status === null);
-  const running = open.length;
-  if (running === 0) return null;
-  if (open.every((tool) => tool.name === 'eve_help')) {
-    return (
-      <p className="cx-used" role="status">
-        <Wrench aria-hidden="true" />
-        {t('chat.helpRunning')}
-      </p>
-    );
-  }
+  if (!tools.some((tool) => tool.status === null)) return null;
   return (
-    <p className="cx-used" role="status">
-      <Wrench aria-hidden="true" />
-      {t('chat.toolsRunning', { count: running })}
+    <p className="cx-typing" role="status" aria-label={t('chat.writing')}>
+      <span />
+      <span />
+      <span />
     </p>
   );
 }
@@ -346,18 +336,18 @@ export function MessageView({
           label={t('chat.pictures.drawn')}
         />
       )}
-      {!mine && guideOn && (live ? (live.help ?? []) : (message.meta?.help ?? [])).length > 0 && (
+      {!mine && !live && guideOn && (message.meta?.help ?? []).length > 0 && (
         <p className="cx-guide-source muted">
           {t('chat.guideSource', {
-            titles: (live ? (live.help ?? []) : (message.meta?.help ?? [])).map((g) => g.title).join(', '),
+            titles: (message.meta?.help ?? []).map((g) => g.title).join(', '),
           })}
         </p>
       )}
-      {!mine && <PlanCard items={live ? (live.plan ?? []) : (message.meta?.plan ?? [])} />}
-      {!mine && (
+      {!mine && !live && <PlanCard items={message.meta?.plan ?? []} />}
+      {!mine && !live && (
         <Receipts
-          items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}
-          onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
+          items={message.meta?.receipts ?? []}
+          onUndo={onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
         />
       )}
       {!mine && !live && message.meta?.memory_claim && (

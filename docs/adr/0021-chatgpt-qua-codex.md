@@ -13,7 +13,7 @@ ghi nhớ dự án được. Mã nguồn mẫu cho chat của chủ chạy qua c
 (app-server, nói thêm khi đang trả lời, giữ sẵn tiến trình), còn bot gọi công cụ kiểu hàm của
 Responses API. Chủ dự án chọn làm như mẫu (G1), với hai điều kiện riêng: Codex chỉ là "bộ não",
 mọi công cụ đi qua MCP Hub của Eve (X1); chương trình Codex chính thức, ghim phiên bản và SHA-256,
-luôn có trong image máy chủ (X2). Owner, Cộng sự, Team, Việc lặp, Quy trình đi qua Codex; bot dùng
+luôn có trong image máy chủ (X2). Owner, Trợ lý, Team, Việc lặp, Quy trình đi qua Codex; bot dùng
 công cụ kiểu hàm; Codex không chạy được thì trả lời chỉ bằng chữ (X3).
 
 ## Quyết định
@@ -57,7 +57,7 @@ công cụ kiểu hàm; Codex không chạy được thì trả lời chỉ bằ
 
 ## Hệ quả
 
-- Thẻ ChatGPT dùng được công cụ, ghi nhớ dự án, Cộng sự, Team, Việc lặp như Model khác.
+- Thẻ ChatGPT dùng được công cụ, ghi nhớ dự án, Trợ lý, Team, Việc lặp như Model khác.
 - Image máy chủ nặng thêm khoảng 290 MB; mỗi tiến trình Codex rảnh chiếm khoảng 80 MB RAM.
 - Codex là chương trình bên thứ ba chạy cùng container với quyền người dùng `eve`. Hàng rào chính
   là cấu hình khoá chặt, thư mục làm việc rỗng, môi trường tối thiểu và việc công cụ chỉ đến từ

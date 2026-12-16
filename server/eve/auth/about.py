@@ -13,6 +13,7 @@ keep/remove table, F1), set in Cài đặt > Tài khoản or by asking in a chat
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import unicodedata
 from pathlib import Path
@@ -75,3 +76,25 @@ def about_block(text: str) -> str:
         "Cách người dùng muốn được xưng hô, ngôn ngữ, cách trình bày và mức chi tiết. Ghi nhớ "
         "riêng của Brain ở dưới được ưu tiên khi hai bên khác nhau.\n" + body
     )
+
+
+#: The profile already says how to address the person ("xưng hô", "gọi tôi là", "call me").
+_ADDRESSED = re.compile(
+    r"xưng|gọi (tôi|mình|em|anh|chị)|call me|address me|refer to me", re.IGNORECASE
+)
+
+ADDRESS_ASK = (
+    "\n\n## Cách xưng hô\n"
+    "Người dùng chưa cho biết muốn được xưng hô thế nào. Trả lời câu hỏi của họ trước; nếu "
+    "trong cuộc trò chuyện này bạn chưa hỏi, thêm một câu hỏi ngắn: họ muốn được gọi là gì và "
+    'muốn Eve tự xưng thế nào (ví dụ gọi "anh", xưng "em"). Khi họ trả lời, dùng đúng cách '
+    "đó suốt cuộc trò chuyện; có công cụ eve_memory thì lưu bằng op=profile, không có thì nhắc "
+    'họ lưu ở Cài đặt, Tài khoản, Hồ sơ người dùng. Chưa biết thì xưng "mình" và gọi "bạn", '
+    "không đoán giới tính hay tuổi. Chỉ hỏi một lần, và viết cùng ngôn ngữ người dùng đang dùng."
+)
+
+
+def address_block(profile: str) -> str:
+    """Ask once how to be addressed while the profile does not say (v0.1.13). Eve is for many
+    people, each with their own install: no form of address is built in."""
+    return "" if _ADDRESSED.search(profile or "") else ADDRESS_ASK

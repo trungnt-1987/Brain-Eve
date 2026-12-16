@@ -29,8 +29,8 @@ describe('ConfirmHost', () => {
   it('draws an alert dialog with the question, starts on Huỷ and agrees with the main button', async () => {
     const user = userEvent.setup();
     render(<ConfirmHost />);
-    const q = ask({ title: 'Xoá cộng sự này?', body: 'Không khôi phục được.', confirmLabel: 'Xoá', tone: 'danger' });
-    const dialog = await screen.findByRole('alertdialog', { name: 'Xoá cộng sự này?' });
+    const q = ask({ title: 'Xoá trợ lý này?', body: 'Không khôi phục được.', confirmLabel: 'Xoá', tone: 'danger' });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Xoá trợ lý này?' });
     expect(dialog).toHaveAccessibleDescription('Không khôi phục được.');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Huỷ' })).toHaveFocus());

@@ -480,7 +480,7 @@ export interface Conversation {
   /** The local card the chat left after it failed: the way back is offered once it answers
    * again (table (a) B2). */
   left_local?: string | null;
-  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chat is on the Cộng sự page. */
+  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chat is on the Trợ lý page. */
   persona?: string | null;
   created_at: string;
   updated_at: string;
@@ -570,7 +570,7 @@ export function listProviders(): Promise<ProviderList> {
  * The chat screen picks one in its project menu (feedback 26/11).
  */
 /** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
-/** ``persona``: the chats of one assistant, workflow or Eve Core (Cộng sự page); without it
+/** ``persona``: the chats of one assistant, workflow or Eve Core (Trợ lý page); without it
  * only the main chats, which belong to none of them. */
 export function listConversations(scope = 'none', archived = false, persona?: string): Promise<Conversation[]> {
   if (persona) {

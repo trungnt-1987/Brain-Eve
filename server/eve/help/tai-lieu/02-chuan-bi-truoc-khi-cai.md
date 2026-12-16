@@ -1,6 +1,6 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.12. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.13. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 
@@ -49,8 +49,8 @@ Từ khoá: Docker, Docker Compose, cài Docker, buildx, gói phụ thuộc.
 Không cần cài trước. Bộ cài tự cài Docker Engine (kèm buildx và compose) từ kho chính thức của Docker, và các gói còn thiếu từ kho Ubuntu. Nếu kho Docker chưa có gói cho phiên bản Ubuntu mới, bộ cài dùng gói docker.io của Ubuntu.
 
 ### Cần chuẩn bị gì để Chatbot trả lời khách trên Telegram hoặc Zalo?
-Từ khoá: chuẩn bị chatbot, bot Telegram, Zalo phụ, tài liệu bot, Cộng sự.
-Cần: (1) một Cộng sự trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta, và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
+Từ khoá: chuẩn bị chatbot, bot Telegram, Zalo phụ, tài liệu bot, Trợ lý.
+Cần: (1) một Trợ lý trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta, và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
 
 ## Danh sách kiểm tra
 

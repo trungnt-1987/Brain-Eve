@@ -1,16 +1,16 @@
-# Cộng sự: trợ lý, quy trình và Eve Core
+# Trợ lý: trợ lý, quy trình và Eve Core
 
-Cộng sự là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên"), và
+Trợ lý là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên"), và
 những quy trình nối nhiều trợ lý thành dây chuyền (vd nghiên cứu rồi viết rồi soát lỗi). **Eve
 Core** là trợ lý điều phối: biết mọi trợ lý và quy trình, tạo hay sửa chúng bằng lời. Mở ở: thanh
-bên > Công việc & học tập > **Cộng sự**.
+bên > Công việc & học tập > **Trợ lý**.
 
 ## Trên màn hình có gì
 
 | Phần | Nội dung |
 |---|---|
 | Cột trái | Hai tab **Trợ lý** và **Quy trình**; mỗi trợ lý có hình đại diện; ô tìm (gõ không dấu cũng được); bộ lọc tag (tab Quy trình: lọc nhóm); **Eve Core** luôn ở đầu; mỗi dòng có tên, vai trò, số tin chưa đọc, dấu ghim, dấu tắt thông báo; nút **⋮** mở thao tác. Cuối cột: **Tạo trợ lý** / **Tạo quy trình**, **Nhập (.zip)** |
-| Giữa | Khung chat với cộng sự đang chọn. Chat ở đây không lẫn vào danh sách chat chính |
+| Giữa | Khung chat với trợ lý đang chọn. Chat ở đây không lẫn vào danh sách chat chính |
 | Cột phải, trợ lý | Ba tab. **Lịch sử** (mở sẵn khi chọn một trợ lý): hội thoại đã có và nút tạo hội thoại mới, kèm quyền dùng công cụ. **Công việc**: danh sách việc của trợ lý (lọc theo Nguồn và Trạng thái), Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động (Auto), Bộ nhớ riêng. **Cài đặt**: hình đại diện, Tên, Vai trò, **Tài liệu của trợ lý**, System prompt, Skills, Model, **Mức suy luận** (thanh lưu báo "Có thay đổi chưa lưu"; `Ctrl`+`S` để lưu) |
 | Cột phải, quy trình | **Tiến độ** lần chạy đang xem, **Các bước**, **Sửa**, **Xuất**, **Hội thoại**, **Lịch sử chạy** (bấm một lần chạy để xem đầu vào, kết quả từng bước và công cụ đã gọi) |
 | Cột phải, Eve Core | **Model của Eve Core** (chọn Model trong ô chat của Core cũng đổi mục này), hội thoại |
@@ -27,7 +27,7 @@ bên > Công việc & học tập > **Cộng sự**.
 | Chạy quy trình | Chọn quy trình, gửi một tin: tin đó là `{{input}}`. Tiến độ từng bước hiện ở cột phải; kết quả cuối là câu trả lời. Tin tiếp theo trong cùng hội thoại chạy lại kèm "Kết quả lần trước" |
 | Dạy trợ lý một luật | Cột phải > **Đã học** > ô **Thêm luật** (áp dụng mọi nơi). Hoặc nói thẳng trong chat, vd "từ nay nhắn Zalo thì không dùng markdown": trợ lý ghi vào mục `## Luật chủ dặn` trong bộ nhớ riêng, có **Hoàn tác** |
 | Thu hồi bài học | **Đã học** > **Thu hồi** (có **Hoàn tác** trong 8 giây). Bài học bị thu hồi không được nạp nữa và trợ lý không tự học lại đúng câu đó |
-| Tắt thông báo một cộng sự | **⋮** > Tắt thông báo: Trong 1 giờ, Trong 4 giờ, Đến 8:00 sáng, Đến khi mở lại |
+| Tắt thông báo một trợ lý | **⋮** > Tắt thông báo: Trong 1 giờ, Trong 4 giờ, Đến 8:00 sáng, Đến khi mở lại |
 | Chia sẻ | **⋮** > **Xuất (.zip)**: trợ lý kèm skill của nó, hoặc quy trình kèm các trợ lý và skill nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team: không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: **Nhập (.zip)** > xem danh sách > **Thêm vào Brain**. Thứ bộ não đã có thì giữ bản của bộ não, không ghi đè |
 | Xoá | **⋮** > **Xoá**, xác nhận. Bộ nhớ riêng (`memory/agents/<mã>/`) vẫn còn. Trợ lý đang được chatbot dùng thì chưa xoá được |
 
@@ -40,7 +40,7 @@ Gõ `/` ở đầu ô chat hoặc sau một dấu cách: một menu hiện phía
 |---|---|
 | Lệnh phiên (chỉ ở đầu ô) | `/new`, `/reset` mở hội thoại mới; `/stop` dừng câu trả lời |
 | Lệnh hệ thống (chỉ ở đầu ô) | `/help` danh sách lệnh; `/status` Model, bộ não, số tin; `/model` xem hoặc đổi Model (`/model tên-model`); `/brain` xem hoặc chuyển bộ não (`/brain tên`); `/retry` gửi lại câu hỏi gần nhất; `/usage` token đã dùng hôm nay và từ trước tới nay (theo Model; Eve chưa có bảng giá nên không tính tiền); `/tasks` mở Nhiệm vụ; `/compact` nén hội thoại ngay (giữ nguyên 2 tin gần nhất, các tin cũ thành một bản tóm tắt); `/memory` mở Tự học; `/export` tải hội thoại |
-| Cộng sự, Quy trình (chat chính) | Mở cộng sự đó trên trang Cộng sự |
+| Trợ lý, Quy trình (chat chính) | Mở trợ lý đó trên trang Trợ lý |
 | Kỹ năng | Chèn `/mã-kỹ-năng ` đúng chỗ con trỏ; gửi đi thì Eve dùng kỹ năng đó cho yêu cầu. Gọi được cả giữa câu, vd "viết `/viet-email` cho khách" |
 
 Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, không gửi cho Model và không lưu vào hội thoại.
@@ -94,17 +94,17 @@ ghi chú cho tới khi bạn bấm **Cho phép ghi**.
 
 ## Quy trình đã duyệt
 
-Trong khung bên phải của một Cộng sự, mục **Quy trình đã duyệt**:
+Trong khung bên phải của một Trợ lý, mục **Quy trình đã duyệt**:
 
 1. Gõ **Nội dung quy trình** (10 đến 2.000 ký tự) > **Lưu bản nháp**. Câu bảo bỏ qua luật của bạn,
    dòng đổi Model hay quyền, dấu điều khiển của Eve bị từ chối.
 2. Ở bản nháp, chọn nơi dùng: **Trò chuyện riêng**, **Team**, **Quy trình nhiều bước** > đánh dấu
-   **Đã đọc và đối chiếu với luật của Cộng sự** > **Áp dụng**. Tệp Cộng sự không đổi; trò chuyện bắt
+   **Đã đọc và đối chiếu với luật của Trợ lý** > **Áp dụng**. Tệp Trợ lý không đổi; trò chuyện bắt
    đầu trước lúc áp dụng giữ lời dặn cũ.
-3. **Hoàn tác** bất cứ lúc nào. Sửa lời dặn hay **Luật chủ dặn** của Cộng sự thì quy trình tạm dừng.
-4. Khi Cộng sự có quy trình đang dùng, điều Tự học đề xuất thêm cho nó thành bản nháp ở đây (nguồn
+3. **Hoàn tác** bất cứ lúc nào. Sửa lời dặn hay **Luật chủ dặn** của Trợ lý thì quy trình tạm dừng.
+4. Khi Trợ lý có quy trình đang dùng, điều Tự học đề xuất thêm cho nó thành bản nháp ở đây (nguồn
    "Tự học đề xuất") để bạn đọc.
-5. **Đề xuất cho Cộng sự khác**: chép quy trình sang Cộng sự khác thành bản nháp "chưa thử".
+5. **Đề xuất cho Trợ lý khác**: chép quy trình sang Trợ lý khác thành bản nháp "chưa thử".
 
 ## Lưu ý an toàn
 

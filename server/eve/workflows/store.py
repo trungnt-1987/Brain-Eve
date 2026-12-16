@@ -5,7 +5,7 @@
 Layout, as in ma_nguon-mau: one note per workflow, ``workflows/<slug>.md``. The frontmatter
 holds ``name``, ``description``, ``group`` (the column on the left, "Chung" when missing),
 ``status`` (``active`` or ``'off'``: an off workflow never runs in the background, but "Chạy" on
-the Cộng sự page still runs it so it can be tried) and ``steps``. Each step names an
+the Trợ lý page still runs it so it can be tried) and ``steps``. Each step names an
 ``agent``, a ``task`` that may use ``{{input}}`` (what the owner sent) and ``{{prev}}`` (the
 result of the step before), and optionally a ``verify_agent`` that checks the result, with
 ``max_retries`` (0 to 5, 1 by default) rounds of fixes.

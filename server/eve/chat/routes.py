@@ -13,7 +13,7 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
   (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
-  chat of the Cộng sự page (v0.0.3 A1); ``"plan"?: true`` makes the turn read-only and asks for a
+  chat of the Trợ lý page (v0.0.3 A1); ``"plan"?: true`` makes the turn read-only and asks for a
   plan (``/plan``); ``"goal"?: {"text", "round"}`` is one round of ``/goal`` and the ``done``
   event then carries ``goal`` (state, note, next, reason) (v0.1.0, B4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
@@ -131,7 +131,7 @@ class ConversationOut(BaseModel):
     unread: bool = False
     #: The local card (Ollama) this chat left after it failed there; offered back (B2).
     left_local: str | None = None
-    #: The assistant, workflow or Eve Core this chat belongs to (Cộng sự page).
+    #: The assistant, workflow or Eve Core this chat belongs to (Trợ lý page).
     persona: str | None = None
 
     @classmethod

@@ -55,7 +55,7 @@ describe('guide line and tool label', () => {
     expect(screen.getByText('Theo hướng dẫn: Cài đặt Eve')).toBeInTheDocument();
   });
 
-  it('says it is looking up the guide while only that tool runs', () => {
+  it('shows only soft dots, no words, while the guide tool runs (v0.1.13)', () => {
     render(
       <MessageView
         message={{ ...ANSWER, id: 0, content: '' }}
@@ -68,6 +68,7 @@ describe('guide line and tool label', () => {
         }}
       />,
     );
-    expect(screen.getByText('Eve đang tra tài liệu hướng dẫn…')).toBeInTheDocument();
+    expect(screen.queryByText('Eve đang tra tài liệu hướng dẫn…')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveClass('cx-typing');
   });
 });

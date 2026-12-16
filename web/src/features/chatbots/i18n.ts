@@ -112,6 +112,12 @@ const vi = {
         pick: "Gắn thẻ phân loại",
         none: "Chưa có thẻ phân loại.",
         manage: "Quản lý thẻ phân loại",
+        sync: "Đồng bộ với Zalo",
+        syncHint:
+          "Nhãn trong Zalo thành thẻ và gắn đúng hội thoại; thẻ Zalo chưa có sẽ được tạo ở Zalo. Thẻ thêm, sửa hay xoá ở đây cũng cập nhật sang Zalo.",
+        synced:
+          "Đã đồng bộ: {{created}} thẻ mới, {{assigned}} hội thoại được gắn, {{removed}} được gỡ, {{pushed}} nhãn tạo ở Zalo.",
+        syncFailed: "Chưa đồng bộ được với Zalo: {{names}}. Thử lại sau.",
         name: "Tên thẻ",
         newName: "Thẻ mới",
         add: "Thêm thẻ",
@@ -163,10 +169,10 @@ const vi = {
         saved: "Đã lưu.",
       },
       agent: {
-        title: "Bàn với Cộng sự",
+        title: "Bàn với Trợ lý",
         intro:
-          "Hỏi riêng Cộng sự của bot về khách này. Không gì ở đây được gửi cho khách.",
-        ask: "Hỏi Cộng sự",
+          "Hỏi riêng Trợ lý của bot về khách này. Không gì ở đây được gửi cho khách.",
+        ask: "Hỏi Trợ lý",
         placeholder: "Ví dụ: khách này nên được trả lời thế nào?",
         clear: "Xoá cuộc bàn",
         useMessage: "Đưa vào ô soạn",
@@ -204,7 +210,7 @@ const vi = {
     loadFailed: "Không tải được Chatbot.",
     failed: "Chưa làm được: {{message}}",
     intro:
-      "Mỗi bot trả lời khách bằng giọng của một Cộng sự và chỉ đọc tài liệu của Cộng sự đó cùng thư mục riêng của bot. Bot mới luôn ở trạng thái tắt.",
+      "Mỗi bot trả lời khách bằng giọng của một Trợ lý và chỉ đọc tài liệu của Trợ lý đó cùng thư mục riêng của bot. Bot mới luôn ở trạng thái tắt.",
     empty: "Chưa có bot nào.",
     newBot: "Tạo bot",
     edit: "Sửa",
@@ -215,8 +221,8 @@ const vi = {
     off: "Đang tắt",
     turnOn: "Bật bot",
     turnOff: "Tắt bot",
-    agent: "Cộng sự",
-    noAgents: "Tạo một Cộng sự trước ở trang Cộng sự.",
+    agent: "Trợ lý",
+    noAgents: "Tạo một Trợ lý trước ở trang Trợ lý.",
     folder: "Tài liệu riêng: {{folder}}",
     accountsOf: "Kênh: {{list}}",
     noAccount: "Chưa gắn kênh nào",
@@ -271,12 +277,13 @@ const vi = {
       useGuideHint:
         "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
-      skipLabelsHint: "Cách nhau bằng dấu phẩy, ví dụ: Gia đình, Bạn bè",
+      skipLabelsNone:
+        "Chưa có nhãn nào. Nhãn lấy từ Zalo của các tài khoản đã thêm và từ thẻ phân loại (Hội thoại, Phân loại, Quản lý thẻ phân loại, Đồng bộ với Zalo).",
       judgeNote:
         "Bộ phán xử không cần chỉnh gì: bot học từ phản ứng trong nhóm và nút Đúng/Sai. Mỗi tin giữ tối đa 400 ký tự trong 14 ngày, ca đã học 180 ngày (ca của chủ giữ mãi); Quên hết xoá sạch. Chat riêng không qua bộ phán xử.",
       judgeAliases: "Tên khác khách hay gọi bot",
       judgeAliasesHint:
-        "Cách nhau bằng dấu phẩy, tối đa 10. Tên Cộng sự không tự tính là tên gọi bot.",
+        "Cách nhau bằng dấu phẩy, tối đa 10. Tên Trợ lý không tự tính là tên gọi bot.",
       save: "Lưu",
       create: "Tạo bot",
       cancel: "Huỷ",
@@ -310,7 +317,7 @@ const vi = {
       cases: "Ca đã học",
       noCases: "Chưa có ca nào.",
       deleteCase: "Xoá ca này",
-      profile: "Hồ sơ vai (soạn từ Cộng sự)",
+      profile: "Hồ sơ vai (soạn từ Trợ lý)",
       profileByOwner: "Hồ sơ vai (bạn đã sửa)",
       editProfile: "Sửa hồ sơ vai",
       saveProfile: "Lưu hồ sơ vai",
@@ -344,7 +351,7 @@ const vi = {
         rate_limited: "Nhóm quá dồn dập, tạm im",
         judge_silent: "Bộ phán xử thấy không cần bot",
         below_threshold: "Chưa đủ chắc",
-        agent_silent: "Cộng sự chọn im",
+        agent_silent: "Trợ lý chọn im",
         pace_changed: "Có người khác nói trước",
         draft: "Thành bản nháp chờ duyệt",
         taken_over: "Chủ đã tiếp quản",
@@ -410,7 +417,9 @@ const vi = {
       zaloField: "tài khoản Zalo",
       pageField: "Fanpage",
       zaloNone:
-        "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ (Kênh nhắn tin, Zalo cá nhân).",
+        "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ.",
+      zaloAllAdded: "Mọi tài khoản Zalo cá nhân đã đăng nhập đều đã được thêm.",
+      zaloSignIn: "Đăng nhập Zalo cá nhân",
       zaloOwner: "(đang dùng để nói chuyện với Eve)",
       zaloNote:
         "Người đã ghép đôi với Eve trên Zalo vẫn nói chuyện với Eve; người khác do bot trả lời.",
@@ -540,6 +549,12 @@ const en = {
         pick: "Set labels",
         none: "No labels yet.",
         manage: "Manage labels",
+        sync: "Sync with Zalo",
+        syncHint:
+          "Zalo labels become labels here and are set on the right conversations; labels Zalo lacks are created there. Adding, renaming or deleting a label here updates Zalo too.",
+        synced:
+          "Synced: {{created}} new labels, {{assigned}} conversations labelled, {{removed}} cleared, {{pushed}} labels created in Zalo.",
+        syncFailed: "Could not sync with Zalo: {{names}}. Try again later.",
         name: "Label name",
         newName: "New label",
         add: "Add label",
@@ -634,7 +649,7 @@ const en = {
     loadFailed: "Could not load the chatbots.",
     failed: "Could not do it: {{message}}",
     intro:
-      "Each bot answers customers in the voice of one assistant (Cộng sự) and reads only that assistant’s documents and the bot’s own folder. A new bot is always off.",
+      "Each bot answers customers in the voice of one assistant (Trợ lý) and reads only that assistant’s documents and the bot’s own folder. A new bot is always off.",
     empty: "No bot yet.",
     newBot: "New bot",
     edit: "Edit",
@@ -646,7 +661,7 @@ const en = {
     turnOn: "Turn on",
     turnOff: "Turn off",
     agent: "Assistant",
-    noAgents: "Create an assistant first on the Cộng sự page.",
+    noAgents: "Create an assistant first on the Trợ lý page.",
     folder: "Own documents: {{folder}}",
     accountsOf: "Channels: {{list}}",
     noAccount: "No channel yet",
@@ -700,12 +715,13 @@ const en = {
       useGuideHint:
         "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
-      skipLabelsHint: "Comma separated, for example: Family, Friends",
+      skipLabelsNone:
+        "No labels yet. They come from the Zalo accounts added here and from the tags (Conversations, Labels, Manage labels, Sync with Zalo).",
       judgeNote:
         "The reply judge needs no settings: the bot learns from reactions in the group and the Right/Wrong buttons. Each message keeps at most 400 characters for 14 days, learned cases 180 days (the owner's are kept); Forget all wipes it. Private chats are not judged.",
       judgeAliases: "Other names customers call the bot",
       judgeAliasesHint:
-        "Comma separated, at most 10. The Cộng sự name does not count as a name of the bot.",
+        "Comma separated, at most 10. The Trợ lý name does not count as a name of the bot.",
       save: "Save",
       create: "Create bot",
       cancel: "Cancel",
@@ -739,7 +755,7 @@ const en = {
       cases: "Learned cases",
       noCases: "No cases yet.",
       deleteCase: "Delete this case",
-      profile: "Role profile (drafted from the Cộng sự)",
+      profile: "Role profile (drafted from the Trợ lý)",
       profileByOwner: "Role profile (edited by you)",
       editProfile: "Edit role profile",
       saveProfile: "Save role profile",
@@ -773,7 +789,7 @@ const en = {
         rate_limited: "Too busy, paused for a moment",
         judge_silent: "The judge saw no need",
         below_threshold: "Not sure enough",
-        agent_silent: "The Cộng sự chose silence",
+        agent_silent: "The Trợ lý chose silence",
         pace_changed: "Someone else spoke first",
         draft: "Became a draft for review",
         taken_over: "Owner took over",
@@ -838,8 +854,9 @@ const en = {
       addZalo: "Add a personal Zalo account",
       zaloField: "a Zalo account",
       pageField: "a Page",
-      zaloNone:
-        "No personal Zalo account is signed in on the server (Messaging channels, Zalo cá nhân).",
+      zaloNone: "No personal Zalo account is signed in on the server.",
+      zaloAllAdded: "Every signed-in personal Zalo account has already been added.",
+      zaloSignIn: "Sign in to personal Zalo",
       zaloOwner: "(used to talk to Eve)",
       zaloNote:
         "Whoever is paired with Eve on Zalo keeps talking to Eve; everyone else is answered by the bot.",

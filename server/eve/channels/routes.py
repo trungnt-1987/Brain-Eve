@@ -87,7 +87,7 @@ class EnabledIn(BaseModel):
 
 
 class AgentIn(BaseModel):
-    """The Cộng sự that answers the owner on a channel; null: Eve herself."""
+    """The Trợ lý that answers the owner on a channel; null: Eve herself."""
 
     agent: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
 

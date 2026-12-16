@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Integer, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from eve.auth.about import about_block
+from eve.auth.about import about_block, address_block
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore
 from eve.chat.attachments import (
@@ -197,7 +197,7 @@ class ConversationView:
     unread: bool = False
     #: The local card this chat left after it failed there (B2), until it goes back.
     left_local: str | None = None
-    #: ``agent:<slug>``, ``workflow:<slug>`` or ``core`` on the Cộng sự page (v0.0.3 A1).
+    #: ``agent:<slug>``, ``workflow:<slug>`` or ``core`` on the Trợ lý page (v0.0.3 A1).
     persona: str | None = None
 
 
@@ -332,9 +332,9 @@ class ChatService:
         self.work: WorkService | None = None
         #: The GitHub connection and the repository snapshots of chats (v0.1.0).
         self.github: GitHubService | None = None
-        #: Assistants, Eve Core and workflows of the Cộng sự page (v0.0.3 A1).
+        #: Assistants, Eve Core and workflows of the Trợ lý page (v0.0.3 A1).
         self.persona: PersonaService | None = None
-        #: Searches this Brain's wiki for a Cộng sự whose Model cannot call tools (v0.1.2).
+        #: Searches this Brain's wiki for a Trợ lý whose Model cannot call tools (v0.1.2).
         self.wiki_recall: WikiRecall | None = None
         self.workflows: WorkflowRunner | None = None
         #: Skill commands typed with "/" (v0.0.3 S3): slug -> rendered skill, None if unknown.
@@ -447,7 +447,7 @@ class ChatService:
         if not persona:
             return None
         if self.persona is None:
-            raise InvalidChatError("Cộng sự is not available")
+            raise InvalidChatError("Trợ lý is not available")
         self.persona.check(persona)
         return persona
 
@@ -473,7 +473,7 @@ class ChatService:
                     Conversation.user_id == user_id,
                     Project.deleted_at.is_(None),
                     Conversation.archived == archived,
-                    # The main list never shows chats of the Cộng sự page, and the other way.
+                    # The main list never shows chats of the Trợ lý page, and the other way.
                     Conversation.persona == persona if persona else Conversation.persona.is_(None),
                 )
             )
@@ -1495,7 +1495,7 @@ class ChatService:
         )
 
     def persona_of(self, user_id: int, conversation_id: str) -> str | None:
-        """The Cộng sự (or workflow) a chat of this owner belongs to; None for a main chat."""
+        """The Trợ lý (or workflow) a chat of this owner belongs to; None for a main chat."""
         return self._persona_of(user_id, conversation_id)
 
     def _persona_of(self, user_id: int, conversation_id: str) -> str | None:
@@ -1652,7 +1652,7 @@ class ChatService:
         message of the owner's and shown (``steered``); what no card took comes back at the
         end (``steer_left``) for the page to send as the next message.
 
-        ``persona`` starts a chat of the Cộng sự page (v0.0.3 A1): ``agent:<slug>`` answers as
+        ``persona`` starts a chat of the Trợ lý page (v0.0.3 A1): ``agent:<slug>`` answers as
         that assistant (its instructions, documents, memory, lessons and Model), ``core`` as Eve
         Core, ``workflow:<slug>`` runs the workflow with the message as its input.
 
@@ -1852,7 +1852,8 @@ class ChatService:
             used: list[dict[str, Any]] = []
             if self.about_of is not None and (project is None or project.include_brain_memory):
                 # H16: the user profile comes before the Brain's memory, which wins on conflict
-                system += about_block(await asyncio.to_thread(self.about_of, user_id))
+                profile = await asyncio.to_thread(self.about_of, user_id)
+                system += about_block(profile) + address_block(profile)
             if self.memory_note is not None:
                 system += await asyncio.to_thread(self.memory_note)
             # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself (eve_use_skill);
@@ -2039,7 +2040,7 @@ class ChatService:
                         )
                     prompt = system
                     if not can_call and turn is not None and turn.agent:
-                        # A Cộng sự on a Model without tools cannot search the wiki itself.
+                        # A Trợ lý on a Model without tools cannot search the wiki itself.
                         if wiki_note is None:
                             wiki_note = await self._wiki_note(conv.id, content)
                         prompt += wiki_note

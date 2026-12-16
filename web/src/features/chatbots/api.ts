@@ -545,6 +545,19 @@ export const eraseCustomer = (id: number) =>
   request<Record<string, number>>("POST", `${inbox}/${id}/erase`);
 export const exportConversation = (id: number) =>
   request<Record<string, unknown>>("POST", `${inbox}/${id}/export`);
+/** Zalo labels brought in as tags and tags sent out as labels ("Đồng bộ với Zalo"). */
+export interface ZaloSyncResult {
+  created: number;
+  assigned: number;
+  removed: number;
+  pushed: number;
+  failed: string[];
+}
+export const syncZaloLabels = () =>
+  request<ZaloSyncResult>("POST", `${inbox}/tags/sync-zalo`);
+/** Label names to tick for "Nhãn Zalo bot không tham gia": Zalo's own plus the tags. */
+export const zaloLabelNames = () =>
+  request<string[]>("GET", `${accounts}/zalo-labels`);
 export const listTags = () => request<Tag[]>("GET", `${inbox}/tags`);
 export const createTag = (name: string, color: string) =>
   request<Tag>("POST", `${inbox}/tags`, { name, color });

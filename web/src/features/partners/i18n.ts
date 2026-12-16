@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Strings of the Cộng sự page (v0.0.3 A1, A8), kept beside the feature like Kỹ năng's.
+// Strings of the Trợ lý page (v0.0.3 A1, A8), kept beside the feature like Kỹ năng's.
 import i18n from '../../i18n';
 
 const vi = {
   partners: {
-    title: 'Cộng sự',
+    title: 'Trợ lý',
     side: {
       label: 'Chi tiết',
       history: 'Lịch sử',
@@ -57,6 +57,7 @@ const vi = {
       attached: 'Đã gắn',
       dropzone: 'Bấm để chọn file từ máy, hoặc kéo file thả vào đây',
       uploading: 'Đang tải {{name}}…',
+      tooMany: 'Mỗi trợ lý gắn tối đa {{max}} tệp, còn trống {{left}}. Hãy chọn ít tệp hơn hoặc gỡ bớt tệp đã gắn.',
       uploadNote: 'File được lưu vào Brain, trong thư mục agent-files/{{slug}}, rồi gắn cho trợ lý.',
       linkNote: 'Chỉ nhận địa chỉ bắt đầu bằng http:// hoặc https://. Eve không tự mở link; trợ lý đọc khi cần.',
       repoNotConnected: 'Chưa kết nối GitHub. Kết nối xong quay lại đây để chọn repository.',
@@ -251,7 +252,7 @@ const vi = {
 
 const en: typeof vi = {
   partners: {
-    title: 'Cộng sự',
+    title: 'Trợ lý',
     side: {
       label: 'Details',
       history: 'History',
@@ -303,6 +304,7 @@ const en: typeof vi = {
       attached: 'Attached',
       dropzone: 'Click to pick a file, or drop files here',
       uploading: 'Uploading {{name}}…',
+      tooMany: 'Each assistant takes up to {{max}} files, {{left}} left. Pick fewer files or remove some.',
       uploadNote: 'The file is kept in the Brain, in agent-files/{{slug}}, and attached to the assistant.',
       linkNote: 'Addresses starting with http:// or https:// only. Eve does not open links by itself; the assistant reads one when needed.',
       repoNotConnected: 'GitHub is not connected. Connect it, then come back to pick a repository.',

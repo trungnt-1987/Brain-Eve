@@ -1,12 +1,12 @@
 # 13. Team: nhóm trợ lý cùng làm việc
 
-Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Cộng sự, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.12 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
+Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.13 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
 
 ## Khái niệm và cách làm
 
-### Team là gì, khác Cộng sự và Quy trình ở đâu?
-Từ khoá: Team là gì, nhóm trợ lý, Điều phối, Trưởng nhóm, khác Quy trình, khác Cộng sự.
-Team là một nhóm chat giữa bạn (Trưởng nhóm) và các Cộng sự. Một Cộng sự làm Điều phối: trả lời khi không ai được gọi, lập kế hoạch, chia phần và tổng hợp kết quả. Nhắn để trò chuyện; bật Giao việc để cả team làm một việc thật qua nhiều bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp). Khác Quy trình: Quy trình là dây chuyền cố định, Team linh hoạt hơn, có chat nhóm, phê duyệt và nghiệm thu. Mở ở thanh bên > Công việc & học tập > Team.
+### Team là gì, khác Trợ lý và Quy trình ở đâu?
+Từ khoá: Team là gì, nhóm trợ lý, Điều phối, Trưởng nhóm, khác Quy trình, khác Trợ lý.
+Team là một nhóm chat giữa bạn (Trưởng nhóm) và các Trợ lý. Một Trợ lý làm Điều phối: trả lời khi không ai được gọi, lập kế hoạch, chia phần và tổng hợp kết quả. Nhắn để trò chuyện; bật Giao việc để cả team làm một việc thật qua nhiều bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp). Khác Quy trình: Quy trình là dây chuyền cố định, Team linh hoạt hơn, có chat nhóm, phê duyệt và nghiệm thu. Mở ở thanh bên > Công việc & học tập > Team.
 
 ### Tạo team và trò chuyện với team thế nào?
 Từ khoá: Tạo team, thành viên tối đa 12, @Tên, @all, trợ lý lên tiếng, máy chủ quá tải.

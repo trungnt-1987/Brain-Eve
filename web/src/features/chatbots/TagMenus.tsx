@@ -15,7 +15,14 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { createTag, deleteTag, TAG_COLORS, type Tag, updateTag } from "./api";
+import {
+  createTag,
+  deleteTag,
+  syncZaloLabels,
+  TAG_COLORS,
+  type Tag,
+  updateTag,
+} from "./api";
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -392,6 +399,7 @@ export function TagManager({
   const [color, setColor] = useState<string>(
     TAG_COLORS[tags.length % TAG_COLORS.length] ?? "blue",
   );
+  const [synced, setSynced] = useState("");
 
   useEffect(() => {
     box.current?.focus();
@@ -480,6 +488,35 @@ export function TagManager({
               {t("chatbots.inbox.tag.add")}
             </button>
           </form>
+          <div className="ib-manage-sync">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setSynced("");
+                run(async () => {
+                  const r = await syncZaloLabels();
+                  setSynced(
+                    r.failed.length > 0
+                      ? t("chatbots.inbox.tag.syncFailed", {
+                          names: r.failed.join(", "),
+                        })
+                      : t("chatbots.inbox.tag.synced", {
+                          created: r.created,
+                          assigned: r.assigned,
+                          removed: r.removed,
+                          pushed: r.pushed,
+                        }),
+                  );
+                });
+              }}
+            >
+              {t("chatbots.inbox.tag.sync")}
+            </button>
+            <span className="cb-muted">{t("chatbots.inbox.tag.syncHint")}</span>
+          </div>
+          {synced && <p role="status" className="cb-muted">{synced}</p>}
           {error && <p className="cb-error">{error}</p>}
         </div>
       </div>

@@ -45,7 +45,7 @@ học từ chat dự án, kết quả việc nền (H2, H3).
    trong tệp `.md`. Lệnh `report` tạo link GitHub Issue điền sẵn (kho `EVE_REPORT_REPO`), chủ tự
    bấm gửi.
 6. **Vòng tự học** như mẫu: chế độ **Tự ghi**, **Đề xuất** (mọi điều học được vào Chờ duyệt),
-   **Chạy thử** (chỉ ghi nhật ký); công tắc theo loại (Ghi nhớ, Wiki; Kỹ năng, Cộng sự, Quy
+   **Chạy thử** (chỉ ghi nhật ký); công tắc theo loại (Ghi nhớ, Wiki; Kỹ năng, Trợ lý, Quy
    trình, Việc có ở phần sau); bỏ lời chào và "ok"; ngưỡng số tin tự chỉnh 1-4 theo kết quả 4 lần
    gần nhất; mẻ 48.000 ký tự, mỗi tin cắt 3.000 ký tự và che bí mật trước khi gửi Model; hai mẻ tự
    động cách nhau ít nhất 90 giây; chờ khi mọi tài khoản của Model học đang nghỉ; nút **Dừng** và

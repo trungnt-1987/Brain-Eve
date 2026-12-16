@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Hội thoại tab of the Chatbot page (v0.0.3 Đợt 3, 3B): every conversation of the channel
 // accounts, who is handling it (worked out by the server, never here), the chat, the A.I.'s
-// draft, the Thông tin panel and "Bàn với Cộng sự". The list refreshes every 5 seconds.
+// draft, the Thông tin panel and "Bàn với Trợ lý". The list refreshes every 5 seconds.
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -262,7 +262,7 @@ function InfoPanel({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  // Two tabs: "Ghi chú" (note, pins, rules, Bàn với Cộng sự; the one shown first) and "Thông tin"
+  // Two tabs: "Ghi chú" (note, pins, rules, Bàn với Trợ lý; the one shown first) and "Thông tin"
   // (contact, profile).
   const [tab, setTab] = useState<"info" | "notes">("notes");
   const isPrivate = detail.chat_type === "private";
@@ -798,11 +798,6 @@ function ChatPane({
                       {t("chatbots.inbox.failed", { error: m.error })}
                     </span>
                   )}
-                  {m.skip_label && (
-                    <span className="ib-skip">
-                      {t("chatbots.inbox.silent", { reason: m.skip_label })}
-                    </span>
-                  )}
                   <span className="ib-msg-actions">
                     <button
                       type="button"
@@ -1135,30 +1130,6 @@ export function InboxTab({
           />
         </div>
         <div className="ib-filters">
-          <input
-            type="search"
-            value={filter.q ?? ""}
-            maxLength={100}
-            placeholder={t("chatbots.inbox.search")}
-            aria-label={t("chatbots.inbox.search")}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-          />
-          <select
-            value={filter.status ?? ""}
-            aria-label={t("chatbots.inbox.status.")}
-            onChange={(e) =>
-              setFilter({
-                ...filter,
-                status: e.target.value as InboxFilter["status"],
-              })
-            }
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {t(`chatbots.inbox.status.${s}`)}
-              </option>
-            ))}
-          </select>
           {accounts.length > 1 && (
             <select
               value={filter.accounts?.[0] ?? ""}
@@ -1181,6 +1152,30 @@ export function InboxTab({
               ))}
             </select>
           )}
+          <select
+            value={filter.status ?? ""}
+            aria-label={t("chatbots.inbox.status.")}
+            onChange={(e) =>
+              setFilter({
+                ...filter,
+                status: e.target.value as InboxFilter["status"],
+              })
+            }
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {t(`chatbots.inbox.status.${s}`)}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            value={filter.q ?? ""}
+            maxLength={100}
+            placeholder={t("chatbots.inbox.search")}
+            aria-label={t("chatbots.inbox.search")}
+            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+          />
         </div>
         {error && <p className="cb-error">{error}</p>}
         {page && page.items.length === 0 && (

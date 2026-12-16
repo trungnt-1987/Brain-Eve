@@ -91,7 +91,7 @@ class DirectWiki:
     ) -> None:
         self.learning = learning
         self.seen = seen
-        #: Files some Cộng sự uses as a document: web text is never added to those.
+        #: Files some Trợ lý uses as a document: web text is never added to those.
         self.assigned = assigned
 
     def enabled(self) -> bool:

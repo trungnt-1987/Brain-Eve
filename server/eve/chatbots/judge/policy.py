@@ -10,7 +10,7 @@ Two things are kept apart on purpose (as in ma_nguon-mau ``chatbot_reply_policy`
 2. *Should the bot chime in* is the judge model's call, and only that part learns.
 
 Wrong on the side of silence: an error, a timeout, broken JSON or a vague signal means silent.
-The judge never writes the answer; the bot's Cộng sự does.
+The judge never writes the answer; the bot's Trợ lý does.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def threshold(eagerness: str, offset: float) -> float:
 # ---------------------------------------------------------------------------------- tier G
 def usable_aliases(declared: list[str], automatic: list[str]) -> list[str]:
     """Names the bot answers to: the owner's (any length) and automatic ones (account label,
-    display name) of at least 4 letters. The Cộng sự's or bot's own name is never one: "@Lan"
+    display name) of at least 4 letters. The Trợ lý's or bot's own name is never one: "@Lan"
     is usually a person in the group."""
     out: list[str] = []
     for name in declared[:MAX_ALIASES]:

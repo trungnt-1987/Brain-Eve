@@ -24,7 +24,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('vi');
 });
 
-describe('bubbles in a Cộng sự chat', () => {
+describe('bubbles in a Trợ lý chat', () => {
   it('names the assistant instead of Eve and shows both pictures', () => {
     render(
       <MemoryRouter>

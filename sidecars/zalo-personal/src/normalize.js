@@ -324,3 +324,69 @@ export function fold(value) {
     .replace(/đ/gi, 'd')
     .toLowerCase();
 }
+
+const LABEL_OPS_MAX = 200;
+const LABELS_MAX = 100;
+
+/**
+ * Applies label changes to Zalo's raw label list and returns the new list (v0.1.13, two-way sync).
+ * Zalo takes the whole list back in one call, so every label and conversation the ops do not name
+ * stays exactly as it was read. Ops: create {name, color, emoji}, update {id, name?, color?, emoji?},
+ * delete {id}, assign {id, thread_id, thread_type, on}; an op may give the label's name as `label` instead of `id`. A create whose name exists already is a no-op.
+ */
+export function applyLabelOps(raw, ops, now = Date.now()) {
+  const list = (Array.isArray(raw) ? raw : []).map((l) => ({
+    ...l,
+    conversations: Array.isArray(l?.conversations) ? [...l.conversations] : [],
+  }));
+  let changed = false;
+  for (const op of (Array.isArray(ops) ? ops : []).slice(0, LABEL_OPS_MAX)) {
+    if (!op || typeof op !== 'object') continue;
+    if (op.op === 'create') {
+      const name = str(op.name, NAME_MAX).trim();
+      if (!name || list.length >= LABELS_MAX) continue;
+      if (list.some((l) => String(l.text ?? '').trim().toLowerCase() === name.toLowerCase())) continue;
+      const topId = list.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0);
+      const topOffset = list.reduce((m, l) => Math.max(m, Number(l.offset) || 0), 0);
+      list.push({
+        id: topId + 1,
+        text: name,
+        textKey: '',
+        conversations: [],
+        color: str(op.color, 20),
+        offset: topOffset + 1,
+        emoji: str(op.emoji, 10),
+        createTime: now,
+      });
+      changed = true;
+      continue;
+    }
+    const byName = op.id === undefined || op.id === null ? str(op.label, NAME_MAX).trim().toLowerCase() : '';
+    const at = list.findIndex((l) =>
+      byName ? String(l.text ?? '').trim().toLowerCase() === byName : Number(l.id) === Number(op.id),
+    );
+    if (at < 0) continue;
+    const label = list[at];
+    if (op.op === 'delete') {
+      list.splice(at, 1);
+      changed = true;
+    } else if (op.op === 'update') {
+      const name = op.name === undefined ? null : str(op.name, NAME_MAX).trim();
+      if (name) label.text = name;
+      if (op.color !== undefined) label.color = str(op.color, 20);
+      if (op.emoji !== undefined) label.emoji = str(op.emoji, 10);
+      changed = true;
+    } else if (op.op === 'assign') {
+      const thread = id(op.thread_id);
+      if (!thread) continue;
+      const key = op.thread_type === 'group' ? `g${thread}` : thread;
+      const has = label.conversations.includes(key);
+      if (op.on && !has) label.conversations.push(key);
+      else if (!op.on && has) label.conversations = label.conversations.filter((c) => c !== key);
+      else continue;
+      changed = true;
+    }
+  }
+  return { labelData: list, changed };
+}
+

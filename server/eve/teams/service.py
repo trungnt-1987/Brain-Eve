@@ -437,7 +437,7 @@ class TeamService:
         self._void_lock = threading.Lock()
         #: One job per owner message even when two assistants answer it at once (F7).
         self._chat_job_lock = threading.RLock()
-        # An assistant in a team cannot be deleted from Cộng sự (its turns would break).
+        # An assistant in a team cannot be deleted from Trợ lý (its turns would break).
         agents.blockers.append(self.teams_of)
         #: Who speaks up by themselves, and the assistants' emoji (4D).
         self.judge = TeamJudge(db, clock=clock)

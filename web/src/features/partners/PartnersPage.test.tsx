@@ -122,7 +122,7 @@ describe('PartnersPage', () => {
   it('lists Eve Core and the assistants, and a new chat goes to the one picked', async () => {
     const ws = page();
     const user = userEvent.setup();
-    const list = await screen.findByRole('navigation', { name: 'Cộng sự' });
+    const list = await screen.findByRole('navigation', { name: 'Trợ lý' });
     expect(within(list).getByText('Eve Core')).toBeInTheDocument();
     expect(await within(list).findByText('Người viết')).toBeInTheDocument();
     expect(within(list).getByLabelText('2 tin chưa đọc')).toBeInTheDocument();

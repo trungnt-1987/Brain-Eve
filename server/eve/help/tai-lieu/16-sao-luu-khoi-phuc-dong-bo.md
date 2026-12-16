@@ -1,6 +1,6 @@
 # 16. Sao lưu, khôi phục và đồng bộ GitHub
 
-Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.1.12. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
+Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.1.13. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
 
 ## Khái niệm
 

@@ -46,10 +46,10 @@ thể cho kết quả "Tốt hơn" nữa: thêm ví dụ mới (họ `family` m�
 ## Cải tiến có kiểm chứng
 
 Nút **Cải tiến có kiểm chứng** (huy hiệu có dấu tích) có trên kỹ năng của bộ não. Khác **Cải tiến**
-ở trên: bạn tự viết ca kiểm tra, tự chọn bản, và bản sửa chỉ dùng cho **một Cộng sự** (tệp kỹ năng
+ở trên: bạn tự viết ca kiểm tra, tự chọn bản, và bản sửa chỉ dùng cho **một Trợ lý** (tệp kỹ năng
 không đổi). Eve chỉ gọi Model khi bạn bấm **Eve viết giúp**. Máy chủ không chạy thử tự động: áp
 dụng một bản sửa là **áp dụng thử thủ công** (chưa chứng minh tốt hơn), bạn dùng thử trong trò
-chuyện riêng của Cộng sự rồi tự đánh giá.
+chuyện riêng của Trợ lý rồi tự đánh giá.
 
 1. **Bắt đầu theo dõi**: Eve lưu một bản gốc bất biến của tệp. Mỗi lần lưu kỹ năng là một tệp mới:
    bấm **Lưu bản mới** thì Eve theo dõi tệp mới từ đầu (bộ ca và thử nghiệm của tệp cũ không
@@ -63,7 +63,7 @@ chuyện riêng của Cộng sự rồi tự đánh giá.
 3. Tab **Thử nghiệm** > **Thử nghiệm mới** > mở thử nghiệm > **Thêm bản sửa** (sửa thân kỹ năng,
    không đổi phần đầu) hoặc **Eve viết giúp** (tối đa 2 bản, chỉ đọc ca luyện). Có thể **Đặt vùng
    sửa** (vị trí byte UTF-8 trong thân kỹ năng) để chỉ cho sửa một đoạn.
-4. **Duyệt đúng thay đổi này** > ở **Áp dụng cho một Cộng sự** chọn Cộng sự, tuỳ chọn **Tỉ lệ cuộc
+4. **Duyệt đúng thay đổi này** > ở **Áp dụng cho một Trợ lý** chọn Trợ lý, tuỳ chọn **Tỉ lệ cuộc
    trò chuyện dùng bản mới** (để trống là tất cả) hoặc **Kèm quy trình** (gói) > **Áp dụng**.
 5. Tab **Đang dùng**: **Hoàn tác** bất cứ lúc nào. Với bản theo tỉ lệ: **Các lần dùng** > chấm
    **Đạt** / **Không đạt**; 2 cuộc trò chuyện không đạt là tạm dừng; đủ 7 ngày và 10 lần chấm thì

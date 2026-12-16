@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The "/" menu of the chat box (v0.0.3 A8, as in ma_nguon-mau): typing "/" at the start of the
 // box or after a space opens a list above the box: session commands, system commands, the
-// Cộng sự (assistants and workflows) and the skills of the open Brain. Session and system
+// Trợ lý (assistants and workflows) and the skills of the open Brain. Session and system
 // commands are offered, and run, only at the very start of the box, so a half-written sentence
 // never resets the chat by mistake; a skill can be called in the middle of a sentence.
 import { useCallback, useEffect, useRef, useState } from 'react';

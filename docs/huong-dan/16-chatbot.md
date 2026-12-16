@@ -1,7 +1,7 @@
 # Chatbot (bot trả lời khách)
 
 Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) trên **Telegram**,
-**Zalo cá nhân** và **Messenger** (Page Facebook), bằng giọng của một **Cộng sự**. Bot chỉ đọc tài liệu của Cộng sự đó cùng thư mục
+**Zalo cá nhân** và **Messenger** (Page Facebook), bằng giọng của một **Trợ lý**. Bot chỉ đọc tài liệu của Trợ lý đó cùng thư mục
 riêng của bot, không đọc ghi chú khác trong bộ não. Mở ở: thanh bên > Công việc & học tập >
 **Chatbot**. Chỉ chủ (người quản trị chính) mở được trang này.
 
@@ -12,7 +12,7 @@ Hội thoại là số cuộc chat đang cần bạn.
 
 | Bước | Cách làm |
 |---|---|
-| 1. Cộng sự | Tạo (hoặc chọn) một Cộng sự ở trang **Cộng sự**: vai trò, cách nói chuyện. Thêm tài liệu khách cần biết (bảng giá, chính sách) vào mục Tài liệu của Cộng sự |
+| 1. Trợ lý | Tạo (hoặc chọn) một Trợ lý ở trang **Trợ lý**: vai trò, cách nói chuyện. Thêm tài liệu khách cần biết (bảng giá, chính sách) vào mục Tài liệu của Trợ lý |
 | 2. Kênh Telegram | Tạo một bot **mới** ở @BotFather (khác bot dùng để nói chuyện với Eve). Muốn bot đọc tin trong nhóm: Bot Settings > Group Privacy > **Turn off** |
 | 3. Thêm kênh | Thẻ **Kênh** > **Thêm bot Telegram**: dán token, bấm **Thêm**. Eve kiểm tra token với Telegram rồi cất vào kho bí mật; token không hiện lại |
 | 4. Kênh Zalo | Đăng nhập tài khoản Zalo ở **Kênh nhắn tin** > Zalo cá nhân trước. Rồi thẻ **Kênh** > **Thêm tài khoản Zalo cá nhân**, chọn tài khoản, bấm **Thêm** |
@@ -30,7 +30,7 @@ Thẻ **Bot** > **Tạo bot**:
 | Mục | Ý nghĩa |
 |---|---|
 | Tên bot | Tên khách thấy và gọi (ví dụ "Nhi ơi") |
-| Cộng sự | Bot nói bằng vai trò và cách nói của Cộng sự này; sửa Cộng sự là bot đổi theo |
+| Trợ lý | Bot nói bằng vai trò và cách nói của Trợ lý này; sửa Trợ lý là bot đổi theo |
 | Trả lời trên kênh | Các tài khoản bot dùng |
 | Ai được bot trả lời | **Mọi chat riêng, và các nhóm được cho phép** (mặc định); **Chỉ người và nhóm được cho phép**; **Mọi cuộc chat, kể cả mọi nhóm** (cần xác nhận rủi ro) |
 | Trong nhóm, bot nói khi | **Được gọi tên, tag hoặc trả lời tin của bot** (mặc định); **Mọi tin trong nhóm**; **Tự đánh giá** (Bộ phán xử quyết khi nào nên lên tiếng, xem dưới) |
@@ -68,7 +68,7 @@ thì bot báo lại khách lịch sự. Việc chờ quá 3 ngày tự hết h�
 
 | Tài liệu | Ai thấy |
 |---|---|
-| Tài liệu của Cộng sự | Mọi khách của bot |
+| Tài liệu của Trợ lý | Mọi khách của bot |
 | `chatbot/<tên-bot>/` (Eve tạo sẵn, có `README.md`) | Mọi khách của bot |
 | `chatbot/<tên-bot>/rieng-theo-nhom/<mã chat>/` | Chỉ cuộc chat có mã đó (ví dụ bảng giá sỉ cho nhóm đại lý). Tên thư mục phải viết đúng `rieng-theo-nhom` |
 | `chatbot/<tên-bot>/ghi-chep/` | Ghi chép bot lưu cho chủ; bot không dùng làm tài liệu để trả lời |
@@ -108,7 +108,7 @@ Trong một cuộc chat:
 | Nhờ A.I. | **Nhờ A.I. trả lời tin này** dưới tin cuối của khách; hoặc gõ ý rồi bấm **A.I. soạn nội dung** |
 | Bot học câu bạn duyệt | Khi gửi câu A.I. soạn, để dấu **Bot học câu này**: câu hỏi và câu đã gửi được lưu vào `chatbot/<tên-bot>/da-xac-nhan.md` (giữ 300 câu mới nhất) và bot dùng làm tài liệu |
 | Thông tin | **Tên** (lấy từ Zalo, không sửa), **Xưng hô**, số điện thoại, email và **Hồ sơ** (bot tự nhận và tự viết; rê chuột vào vùng này, bấm biểu tượng **bút** để mở bảng sửa rồi bấm **Lưu**; bot đọc đúng nội dung bạn sửa; Xưng hô do bạn đặt thì bot không ghi đè; chỉ với chat riêng), **Ghi chú của bạn** (chỉ bạn thấy), **Thẻ**, **Tin đã ghim**, **Chỉ dặn cho khách này** (tối đa 10 câu, bot luôn làm theo với khách này) |
-| Bàn với Cộng sự | Hỏi riêng Cộng sự của bot về khách này (ví dụ "nên trả lời thế nào?"). Không gì ở đây gửi cho khách. Câu gợi ý có thể **Đưa vào ô soạn**; bài học có thể **Lưu cho mọi khách** (bài học "khách hàng" của Cộng sự) hoặc **Chỉ cho khách này** |
+| Bàn với Trợ lý | Hỏi riêng Trợ lý của bot về khách này (ví dụ "nên trả lời thế nào?"). Không gì ở đây gửi cho khách. Câu gợi ý có thể **Đưa vào ô soạn**; bài học có thể **Lưu cho mọi khách** (bài học "khách hàng" của Trợ lý) hoặc **Chỉ cho khách này** |
 | Khác | Ghim, Ẩn, Đánh dấu chưa đọc, **Chặn** (bot im; chat riêng Zalo bị chặn luôn trên Zalo), **Rời nhóm** (Zalo), **Xoá khỏi Eve**, **Xuất JSON**, **Xoá mọi dữ liệu của khách** |
 
 ## Kênh
@@ -125,12 +125,12 @@ kèm số của kỳ trước. Bên dưới chia theo bot và theo kênh.
 ## Bộ phán xử nhóm
 
 Khi bot ở chế độ **Tự đánh giá**, mỗi tin trong nhóm đi qua **Bộ phán xử**. Bộ phán xử chỉ quyết
-bot **nên nói hay im**; câu trả lời vẫn do Cộng sự viết. Không có gì phải chỉnh: bot học dần từ
+bot **nên nói hay im**; câu trả lời vẫn do Trợ lý viết. Không có gì phải chỉnh: bot học dần từ
 phản ứng trong nhóm và nút **Đúng/Sai** của bạn.
 
 | Bước | Làm gì |
 |---|---|
-| Có gọi bot không | Tag, trả lời tin của bot, gọi tên ("Bé Na ơi", "@Shop") là **chắc chắn gọi**: bot luôn trả lời, không cần hỏi Model. Tên của Cộng sự không tính (thường là tên một người trong nhóm) |
+| Có gọi bot không | Tag, trả lời tin của bot, gọi tên ("Bé Na ơi", "@Shop") là **chắc chắn gọi**: bot luôn trả lời, không cần hỏi Model. Tên của Trợ lý không tính (thường là tên một người trong nhóm) |
 | Lọc thô | Tin quá ngắn, chuyện riêng không có dấu hỏi, tin gắn tên người khác: bot im, không tốn lượt Model |
 | Hỏi Model nền | Với tin đáng cân nhắc: Model nền đọc vai của bot, bài học, ca tương tự, 8 tin gần nhất và đoạn tài liệu khớp, cho điểm 0-1. Bot nói khi điểm đạt **ngưỡng** của nhóm đó (mặc định 0,60) |
 | Chờ 20 giây | Lên tiếng khi không ai gọi: bot chờ 20 giây; nếu bạn hoặc ai khác nói trước thì bot thôi |
@@ -164,7 +164,7 @@ Không giới hạn số lần hỏi Model (như mẫu); mỗi lúc tối đa 3 
 
 **Bảng Bộ phán xử** (thẻ Bot > nút **Bộ phán xử**): số lần cân nhắc, im, đã chấm; danh sách từng
 lần với lý do và điểm/ngưỡng; nút **Đúng/Sai** (mạnh nhất); chủ bot; bài học; ca đã học (xoá
-được); hồ sơ vai soạn từ Cộng sự (sửa được); thay đổi gần đây với **Hoàn lại**; **Quên hết**.
+được); hồ sơ vai soạn từ Trợ lý (sửa được); thay đổi gần đây với **Hoàn lại**; **Quên hết**.
 Trong Hội thoại, dưới tin khách bot im có dòng "Bot im: lý do".
 
 Hỏi Eve trong chat ("bộ phán xử của Nhi dạo này thế nào", "đặt mức hăng hái của Nhi thấp xuống")

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* Auto and Cộng hưởng (v0.0.3 Q4): Cộng sự sections and the bar under an assistant's answer. */
+/* Auto and Cộng hưởng (v0.0.3 Q4): Trợ lý sections and the bar under an assistant's answer. */
 .rs-switch { display: flex; gap: var(--sp-2); align-items: center; font-weight: 600; }
 .rs-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-hair) var(--sp-2h); margin: var(--sp-1h) 0; font-size: var(--fs-md); }
 .rs-facts dt { color: var(--muted); }

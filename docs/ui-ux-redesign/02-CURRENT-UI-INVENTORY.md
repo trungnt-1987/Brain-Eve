@@ -22,7 +22,7 @@ Quy mô: **174 file `.tsx`** (không tính test), **41 file `.css`** với **8.4
 | 11 | Team | `/teams` | `features/teams/TeamsPage.tsx` | Công việc & Học tập | `team_*` |
 | 12 | Việc định kỳ | `/recurring` | `features/recurring/RecurringPage.tsx` | Công việc & Học tập | `viec-dinh-ky_*` |
 | 13 | Tự học | `/learning` | `features/learning/*`, `features/improvement/*`, `features/resonance/*` | Công việc & Học tập | `tu-hoc_*` |
-| 14 | Cộng sự | `/partners` | `features/partners/*` | Công việc & Học tập | `cong-su_*` |
+| 14 | Trợ lý | `/partners` | `features/partners/*` | Công việc & Học tập | `cong-su_*` |
 | 15 | Chatbot | `/chatbots` | `features/chatbots/*` | Công việc & Học tập | `chatbot_*` |
 | 16 | Kỹ năng | `/skills` | `features/skills/*` | Công việc & Học tập | `ky-nang_*` |
 | 17 | Kết nối MCP | `/connections` | `features/mcp/*`, `features/connect/*` | Kết nối | `ket-noi-mcp_*` |
@@ -57,7 +57,7 @@ Quy mô: **174 file `.tsx`** (không tính test), **41 file `.css`** với **8.4
 | Menu tài khoản | `shell/AccountMenu.tsx` | Cài đặt chung, Sáng/Tối, Ẩn nội dung, Ngôn ngữ, tài khoản, Đăng xuất |
 | Page header | `.page-head` (`shell.css:429`) | Icon + `h1` + mô tả; giới hạn 1280 px, căn trái |
 | Settings layout | `features/settings/SettingsPage.tsx` | Menu phụ trái (13 mục, 2 nhóm) + nội dung phải |
-| 3 cột hội thoại | `chat/*` (dùng cho Trò chuyện, Cộng sự, Dự án) | Danh sách / hội thoại / ngữ cảnh; kéo đổi cỡ, thu gọn |
+| 3 cột hội thoại | `chat/*` (dùng cho Trò chuyện, Trợ lý, Dự án) | Danh sách / hội thoại / ngữ cảnh; kéo đổi cỡ, thu gọn |
 | Auth layout | `auth/auth.css` | Logo + lời chào + thẻ 400 px giữa màn |
 | Dashboard grid | `overview/overview.css` | Lưới 24 cột, thẻ kéo thả "Tuỳ chỉnh bố cục" |
 

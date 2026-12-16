@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // What sits over the graph (v0.0.3 2D, as ma_nguon-mau's doc 03, rewritten): labels of the
 // largest folders with their share of the brain (click one to light up its cluster), and the
-// strip Cộng sự · Kỹ năng · Quy trình with how many there are (click to open their page).
+// strip Trợ lý · Kỹ năng · Quy trình with how many there are (click to open their page).
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 

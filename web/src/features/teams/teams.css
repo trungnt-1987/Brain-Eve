@@ -182,7 +182,7 @@
 .tm-list-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 .tm-list-btns > button, .tm-list-btns > label { width: 100%; min-height: var(--ctl-md); justify-content: center; white-space: nowrap; }
 .tm-main > .empty-state { margin: auto; max-width: 440px; }
-/* Same frame as Trò chuyện and Cộng sự: fills the screen under the title, no page scroll. */
+/* Same frame as Trò chuyện and Trợ lý: fills the screen under the title, no page scroll. */
 .content:has(> .tm-page) { display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--sp-3); }
 .content:has(> .tm-page) > .page-head { margin-bottom: var(--sp-2h); }
 .tm-page { flex: 1; height: auto; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }

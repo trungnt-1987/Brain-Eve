@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Chatbot page (v0.0.3 Đợt 3, 3A; Q10; since Cổng 3 in "Trợ lý AI"). Tabs Bot and Kênh now;
-// Hội thoại and Thống kê come with 3B. A bot is made from a Cộng sự, starts off, and a raised
+// Hội thoại and Thống kê come with 3B. A bot is made from a Trợ lý, starts off, and a raised
 // level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,6 +51,7 @@ import {
   updateBot,
   type ZaloChoice,
   zaloChoices,
+  zaloLabelNames,
 } from "./api";
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
@@ -106,7 +107,13 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [profile, setProfile] = useState(bot?.customer_profile ?? true);
   const [friends, setFriends] = useState(bot?.accept_friends ?? false);
   const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
-  const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
+  const [labels, setLabels] = useState<string[]>(bot?.skip_labels ?? []);
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => {
+    zaloLabelNames()
+      .then(setKnown)
+      .catch(() => setKnown([]));
+  }, []);
   const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,10 +159,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       customer_profile: profile,
       accept_friends: friends,
       use_guide: useGuide,
-      skip_labels: labels
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean),
+      skip_labels: labels,
       judge_aliases: aliases
         .split(",")
         .map((x) => x.trim())
@@ -193,6 +197,8 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           ? t("chatbots.form.titleEdit", { name: bot.name })
           : t("chatbots.form.titleNew")}
       </h2>
+      <div className="cb-pair">
+      <div>
       <label>
         <span>
           {t("chatbots.form.name")}
@@ -211,6 +217,8 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         />
       </label>
       <FieldError id="cb-name-error" text={nameError} />
+      </div>
+      <div>
       <label>
         <span>
           {t("chatbots.agent")}
@@ -233,6 +241,9 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         </select>
       </label>
       <FieldError id="cb-agent-error" text={agentError} />
+      </div>
+      </div>
+      <div className="cb-pair">
       <fieldset>
         <legend>{t("chatbots.form.accounts")}</legend>
         {accounts.length === 0 && (
@@ -276,6 +287,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </label>
         ))}
       </fieldset>
+      </div>
       <fieldset>
         <legend>{t("chatbots.form.replyWhen")}</legend>
         {REPLY.map((v) => (
@@ -377,7 +389,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </div>
         )}
       </fieldset>
-      <div className="cb-row">
+      <div className="cb-pair cb-pair-aligned">
         <label>
           {t("chatbots.form.yield")}
           <input
@@ -444,15 +456,36 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         {t("chatbots.form.useGuide")}{" "}
         <span className="cb-muted">{t("chatbots.form.useGuideHint")}</span>
       </label>
-      <label>
-        {t("chatbots.form.skipLabels")}
-        <input
-          value={labels}
-          maxLength={500}
-          placeholder={t("chatbots.form.skipLabelsHint")}
-          onChange={(e) => setLabels(e.target.value)}
-        />
-      </label>
+      <fieldset>
+        <legend>{t("chatbots.form.skipLabels")}</legend>
+        {(() => {
+          // What was saved stays visible even when its label is gone from Zalo and the tags.
+          const names = [
+            ...known,
+            ...labels.filter(
+              (x) => !known.some((k) => k.toLowerCase() === x.toLowerCase()),
+            ),
+          ];
+          if (names.length === 0)
+            return <p className="cb-muted">{t("chatbots.form.skipLabelsNone")}</p>;
+          return names.map((name) => (
+            <label key={name} className="cb-check">
+              <input
+                type="checkbox"
+                checked={labels.some((x) => x.toLowerCase() === name.toLowerCase())}
+                onChange={(e) =>
+                  setLabels(
+                    e.target.checked
+                      ? [...labels, name]
+                      : labels.filter((x) => x.toLowerCase() !== name.toLowerCase()),
+                  )
+                }
+              />
+              {name}
+            </label>
+          ));
+        })()}
+      </fieldset>
       {error && <p className="cb-error">{error}</p>}
       <div className="cb-actions">
         <button
@@ -1260,7 +1293,11 @@ function ChannelsTab({
           }}
         >
           {free.length === 0 ? (
-            <p className="cb-muted">{t("chatbots.channels.zaloNone")}</p>
+            <p className="cb-muted">
+              {zalo.length > 0
+                ? t("chatbots.channels.zaloAllAdded")
+                : t("chatbots.channels.zaloNone")}
+            </p>
           ) : (
             <select
               value={zaloPick}
@@ -1279,13 +1316,16 @@ function ChannelsTab({
           {free.length > 0 && missLine("zalo")}
           <p className="cb-muted">{t("chatbots.channels.zaloNote")}</p>
           <div className="cb-actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy}
-            >
-              {t("chatbots.channels.add")}
-            </button>
+            {free.length === 0 ? (
+              // Nothing to pick: send the owner to the place where a Zalo account signs in.
+              <Link className="btn-primary" to="/channels">
+                {t("chatbots.channels.zaloSignIn")}
+              </Link>
+            ) : (
+              <button type="submit" className="primary" disabled={busy}>
+                {t("chatbots.channels.add")}
+              </button>
+            )}
           </div>
         </form>
       )}

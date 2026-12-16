@@ -111,7 +111,7 @@ describe('ChatPage', () => {
     expect(ws.sent[1]).toEqual({
       type: 'send',
       text: 'Xin chào',
-      tool_mode: 'safe',
+      tool_mode: 'full',
     });
     expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
 
@@ -259,7 +259,9 @@ describe('ChatPage', () => {
       });
       ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
     });
-    expect(screen.getByText('Đang chạy 1 công cụ…')).toBeInTheDocument();
+    // v0.1.13: a running tool shows only soft dots, never its name or count.
+    expect(screen.queryByText('Đang chạy 1 công cụ…')).not.toBeInTheDocument();
+    expect(document.querySelector('.cx-typing')).not.toBeNull();
     act(() => {
       ws.emit({
         type: 'tool_confirm',
@@ -321,7 +323,7 @@ describe('ChatPage', () => {
       text: 'Chào Eve',
       conversation_id: 'c1',
       provider: 'anthropic',
-      tool_mode: 'safe',
+      tool_mode: 'full',
       replace_from: 1,
     });
     expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument();
@@ -605,7 +607,7 @@ describe('ChatPage', () => {
     const rows = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
     expect(rows).toHaveLength(11);
     expect(rows[0]).toHaveFocus();
-    // Files, "Tạo ảnh" (5D), the working folder (v0.1.0), the note picker, the "/" menu, "Kết nối" and the Cộng sự work today
+    // Files, "Tạo ảnh" (5D), the working folder (v0.1.0), the note picker, the "/" menu, "Kết nối" and the Trợ lý work today
     // (v0.0.3), and the two switches "Gợi ý câu tiếp theo" and "Kế hoạch việc dài" (v0.1.0); the
     // rest say "Sắp có".
     expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
@@ -839,14 +841,15 @@ describe('ChatPage', () => {
     await waitFor(() => expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument());
   });
 
-  it('does not carry full access over to another chat', async () => {
+  it('does not carry a picked level over to another chat (every chat starts at full)', async () => {
     await connected();
     const user = userEvent.setup();
     const level = await screen.findByLabelText('Quyền công cụ');
-    await user.selectOptions(level, 'full');
     expect(level).toHaveValue('full');
+    await user.selectOptions(level, 'readonly');
+    expect(level).toHaveValue('readonly');
     await user.keyboard('{Alt>}n{/Alt}');
-    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('safe'));
+    await waitFor(() => expect(screen.getByLabelText('Quyền công cụ')).toHaveValue('full'));
   });
 
   it('shows the tool level of the project a new chat joins', async () => {
@@ -1138,7 +1141,7 @@ describe('ChatPage: a local Model that does not answer (table (a) B2)', () => {
       conversation_id: 'c1',
       provider: 'deepseek',
       model: 'deepseek-v4-pro',
-      tool_mode: 'safe',
+      tool_mode: 'full',
       replace_from: 1,
     });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

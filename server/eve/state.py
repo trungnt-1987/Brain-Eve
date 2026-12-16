@@ -632,7 +632,7 @@ class AppState:
         )
         self.painter.sweeper = self.chat.pictures
         self.chat.eyes = BorrowedEyes(self.chat.registry)
-        # Cộng sự, Eve Core and Quy trình (v0.0.3 A1, A8).
+        # Trợ lý, Eve Core and Quy trình (v0.0.3 A1, A8).
         self.chat.persona = self.persona
         self.chat.workflows = self.workflow_runner
         self.chat.skill_command = self._skill_command
@@ -1095,7 +1095,7 @@ class AppState:
         brain_tools.direct_wiki = direct.enabled
         for tool in brain_tools.tools():
             tooling.hub.register(tool)
-        # Cộng sự and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
+        # Trợ lý and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
         agents = AgentStore(brain)
         workflows = WorkflowStore(brain)
         lessons = LessonStore(db)
@@ -1243,7 +1243,7 @@ class AppState:
             group="question",
             priority="important",
         )
-        # Chatbot (v0.0.3 Đợt 3, 3A): bots that answer customers as one Cộng sự.
+        # Chatbot (v0.0.3 Đợt 3, 3A): bots that answer customers as one Trợ lý.
         chatbot_store = ChatbotStore(db, vault, audit, brain, agents)
         chatbot_docs = BotDocs(brain)
         chatbot_runtime = ChatbotRuntime(

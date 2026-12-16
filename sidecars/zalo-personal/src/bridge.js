@@ -23,7 +23,7 @@ import { UserProfiles } from './profiles.js';
 import { GroupNames } from './group-names.js';
 import { log } from './log.js';
 import { fetchMedia } from './media.js';
-import { fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
+import { applyLabelOps, fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
 
 export const ThreadType = { User: 0, Group: 1 };
 export const QrEvent = {
@@ -651,6 +651,30 @@ export class Bridge {
     if (!threadId) return { labels };
     const id = String(threadId);
     return { labels: labels.filter((l) => l.threads.some((t) => t.thread_id === id)).map(({ threads: _t, ...rest }) => rest) };
+  }
+
+  /**
+   * Changes the labels in the Zalo account (v0.1.13): reads the list fresh, applies the ops, sends
+   * the whole list back with the version Zalo gave. One change at a time per account.
+   */
+  async editLabels(ops) {
+    const api = this.requireLogin();
+    const run = async () => {
+      const raw = await api.getLabels();
+      const { labelData, changed } = applyLabelOps(raw?.labelData, ops, this.now());
+      if (!changed) {
+        const value = labelsFrom({ labelData });
+        if (this.api === api) this.labelCache = { at: this.now(), value };
+        return { labels: value, changed: false };
+      }
+      const done = await api.updateLabels({ labelData, version: Number(raw?.version) || 0 });
+      const value = labelsFrom({ labelData: Array.isArray(done?.labelData) ? done.labelData : labelData });
+      if (this.api === api) this.labelCache = { at: this.now(), value };
+      return { labels: value, changed: true };
+    };
+    const next = (this.labelChain ?? Promise.resolve()).then(run, run);
+    this.labelChain = next.catch(() => {});
+    return next;
   }
 
   /** People waiting to join a group that needs approval (the account must be an admin). */

@@ -137,7 +137,7 @@ PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
 TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Bạn thử hỏi ngắn hơn nhé."
 NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
-AGENT_GONE_TEXT = "Cộng sự trả lời kênh này không còn nữa, từ giờ Eve trả lời."
+AGENT_GONE_TEXT = "Trợ lý trả lời kênh này không còn nữa, từ giờ Eve trả lời."
 
 
 def _hash_code(code: str) -> str:
@@ -191,7 +191,7 @@ class ChannelView:
     last_received_at: datetime | None
     #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
     poll_failures: int = 0
-    #: The Cộng sự that answers the owner here (v0.1.2); None: Eve herself.
+    #: The Trợ lý that answers the owner here (v0.1.2); None: Eve herself.
     agent_slug: str | None = None
 
 
@@ -1139,10 +1139,10 @@ class ChannelService:
         answer = await self.ask(channel_id, message.text, conversation_id)
         await self.deliver(adapter, message.chat_id, answer)
 
-    # -- the Cộng sự that answers (v0.1.2) --------------------------------------------------------
+    # -- the Trợ lý that answers (v0.1.2) --------------------------------------------------------
 
     def set_agent(self, channel_id: str, slug: str | None, *, actor: str | None) -> ChannelView:
-        """Which Cộng sự answers the owner on this channel; None: Eve herself. The next
+        """Which Trợ lý answers the owner on this channel; None: Eve herself. The next
         message starts a new chat, so the choice takes effect at once."""
         if slug:
             self._check_agent(slug)
@@ -1162,13 +1162,13 @@ class ChannelService:
         return view
 
     def _check_agent(self, slug: str) -> None:
-        """:class:`NotFoundError` when this Brain has no such Cộng sự."""
+        """:class:`NotFoundError` when this Brain has no such Trợ lý."""
         if self._chat.persona is None:
             raise NotFoundError("assistant not found", slug=slug)
         self._chat.persona.check(f"agent:{slug}")
 
     def _persona_for(self, channel_id: str) -> tuple[str | None, str | None]:
-        """``(persona, notice)`` for the next message. A Cộng sự that was deleted hands the
+        """``(persona, notice)`` for the next message. A Trợ lý that was deleted hands the
         channel back to Eve, and the owner is told once."""
         with self._db.session() as session:
             slug = self._row(session, channel_id).agent_slug
@@ -1231,7 +1231,7 @@ class ChannelService:
                     started = str(event["conversation_id"])
                     await asyncio.to_thread(self._set_conversation, channel_id, started)
                     if persona:
-                        # The Cộng sự's history says which channel the chat came from.
+                        # The Trợ lý's history says which channel the chat came from.
                         label = self.adapter(channel_id).label
                         with contextlib.suppress(EveError):
                             await asyncio.to_thread(

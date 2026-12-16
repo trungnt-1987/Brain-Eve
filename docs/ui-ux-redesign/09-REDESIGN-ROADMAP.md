@@ -45,7 +45,7 @@ Tổng quan (thẻ KPI kiểu Bento), Trò chuyện, Nhiệm vụ (bảng dùng 
 
 ## Giai đoạn 3: v0.1.10, nhóm Trợ lý AI và Kết nối
 
-Cộng sự, Team, Chatbot (bỏ nền riêng UI-020, bảng thống kê), Kỹ năng, Tự học, Kết nối MCP, Kênh nhắn tin, Webhook. Kiểm tra với dữ liệu thật trên VM (B1 đang hoãn).
+Trợ lý, Team, Chatbot (bỏ nền riêng UI-020, bảng thống kê), Kỹ năng, Tự học, Kết nối MCP, Kênh nhắn tin, Webhook. Kiểm tra với dữ liệu thật trên VM (B1 đang hoãn).
 
 ## Giai đoạn 4: v0.1.11, các màn còn lại và dọn dẹp
 

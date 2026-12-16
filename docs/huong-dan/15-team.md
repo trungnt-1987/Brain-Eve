@@ -1,6 +1,6 @@
 # Team: nhóm trợ lý trò chuyện và cùng làm việc
 
-Team là một nhóm chat giữa bạn (**Trưởng nhóm**) và các trợ lý trong Cộng sự. Một trợ lý làm
+Team là một nhóm chat giữa bạn (**Trưởng nhóm**) và các trợ lý trong Trợ lý. Một trợ lý làm
 **Điều phối**: trả lời khi không ai được gọi, lập kế hoạch, chia phần và tổng hợp kết quả. Nhắn để
 trò chuyện; bật **Giao việc** để cả team làm một việc thật qua nhiều bước. Mở ở: thanh bên > Công
 việc & học tập > **Team**.
@@ -46,20 +46,20 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Dừng trả lời | Khi còn người chờ lượt trả lời: **Dừng trả lời** bỏ các lượt chưa bắt đầu |
 | Để trợ lý tự lên tiếng | Mặc định bật: khi bạn nhắn mà không gọi `@` ai, ngoài người trả lời chính Eve xét các trợ lý còn lại (dùng Model nền ở **Cài đặt > Models**). Tối đa 1 trợ lý tự lên tiếng mỗi tin (tin của họ có nhãn **tự lên tiếng**) và tối đa 2 emoji. Trợ lý có thể "chờ thêm" (chờ bạn nhắn tiếp, người đang nói xong hay việc đổi trạng thái, tối đa 30 phút rồi hỏi lại cho rõ hoặc thôi). Xét thêm cả tin trợ lý trả lời nhau (sâu tối đa 2 tầng). Đặt cả hai số về 0 (**Cài đặt Team** > **Giới hạn**) thì không ai tự lên tiếng hay thả emoji, nhưng Eve vẫn xét như mẫu (vẫn có quyết định để xem, vẫn tốn lượt Model nền; giảm **Lượt xét** mỗi ngày để bớt) |
 | Chỉnh độ hăng hái | Tab **Lên tiếng** > chọn **Ít nói** (ngưỡng 0,75), **Vừa** (0,60) hay **Hăng hái** (0,45) cho từng trợ lý |
-| Dạy trợ lý lên tiếng đúng lúc | Tab **Lên tiếng** > một quyết định > **Lẽ ra nên nói** hoặc **Lẽ ra nên im** (bấm lại để bỏ). Đánh giá chỉ đổi ngưỡng khi **Auto** của trợ lý đó đang bật (trang Cộng sự), mỗi lần ±0,05–0,08, tối đa ±0,25, nhạt dần sau 14 ngày; Auto tắt thì chỉ lưu làm ví dụ. Hỏi "sao @Tên không trả lời?" trong chat: tin có link **Xem vì sao … im lặng** mở đúng quyết định |
+| Dạy trợ lý lên tiếng đúng lúc | Tab **Lên tiếng** > một quyết định > **Lẽ ra nên nói** hoặc **Lẽ ra nên im** (bấm lại để bỏ). Đánh giá chỉ đổi ngưỡng khi **Auto** của trợ lý đó đang bật (trang Trợ lý), mỗi lần ±0,05–0,08, tối đa ±0,25, nhạt dần sau 14 ngày; Auto tắt thì chỉ lưu làm ví dụ. Hỏi "sao @Tên không trả lời?" trong chat: tin có link **Xem vì sao … im lặng** mở đúng quyết định |
 | Emoji của trợ lý | Trợ lý thả emoji (👍 ❤️ 😂 😮 😢 😡) khi thấy hợp, cả khi đang làm việc; không thả lên tin của chính mình, không thả hai lần cùng tin. Bạn thả một trong 6 emoji lên tin của trợ lý; chọn lại để bỏ. Với tin của trợ lý (cả chat riêng): 👍 ❤️ 😮 là lời khen, 😢 😡 là lời chê, 😂 không tạo bài học; Eve ghi một bài học ngắn kèm tên "Emoji của chủ" để trợ lý lần sau làm theo (tin có nội dung từ bên ngoài thì không học). Bỏ hoặc đổi emoji thì bài học đổi theo |
 | Bài học và góp ý trong team | Khi Tự học đang bật, trợ lý rút được bài học khi làm việc trong team thì bài học đó chỉ dùng trong đúng team này (không vào bộ nhớ riêng, không sang team khác); kết quả bị huỷ thì không ghi. Trợ lý cũng có thể góp ý cho tin của đồng đội (tối đa 3 góp ý mỗi lượt); người nhận đọc góp ý một lần ở lượt sau, như lời tham khảo, không phải yêu cầu của Trưởng nhóm. Xem và **Thu hồi** bài học ở Tự học > **Bài học** (lọc **Team**). Xoá team xoá các góp ý |
 | Giao mục tiêu phòng ban | Tab **Mục tiêu** > ghi **Mục tiêu**, **Nguồn được giao** (mỗi dòng một nguồn: `folder:đường/dẫn` trong Brain, `kanban`, `mcp:<mã kết nối>`, `test:<lệnh>` chạy trong hộp cát) > chọn với từng loại cơ hội (tệp trong thư mục thay đổi, việc trên bảng bị lỗi, lệnh kiểm tra thất bại, kết nối không hoạt động): **Tự mở việc**, **Mở việc chờ duyệt**, **Chỉ đề xuất** hay **Chỉ theo dõi** > **Lưu mục tiêu** > **Bật**. Team xem nguồn theo chu kỳ (mặc định 60 phút, tối đa 48 lần mỗi ngày), mỗi nguồn nghỉ 60 phút giữa hai cơ hội; tối đa 3 việc tự mở mỗi ngày (quá thì chỉ đề xuất); thẻ đề xuất trong chat hết hạn sau 48 giờ. Mỗi lần lưu là một phiên bản mới; **Thu hồi** huỷ việc do mục tiêu mở mà chưa bắt đầu và bỏ các đề xuất đang mở |
 
 ## Phép thử
 
-Tab **Phép thử** so sánh Team trước và sau **một** thay đổi (quy trình của một Cộng sự hoặc một kỹ
+Tab **Phép thử** so sánh Team trước và sau **một** thay đổi (quy trình của một Trợ lý hoặc một kỹ
 năng):
 
 1. **Chụp cấu hình hiện tại** (tuỳ chọn ghi **Mã việc** để kèm tiêu chí nghiệm thu).
-2. Làm thay đổi (vd áp dụng quy trình nơi **Team** cho một Cộng sự), giao việc như thường, rồi chụp
+2. Làm thay đổi (vd áp dụng quy trình nơi **Team** cho một Trợ lý), giao việc như thường, rồi chụp
    lần nữa.
-3. **Ghi kết quả so sánh**: chọn **Trước**, **Sau**, loại thay đổi, mã Cộng sự hoặc kỹ năng, kết quả
+3. **Ghi kết quả so sánh**: chọn **Trước**, **Sau**, loại thay đổi, mã Trợ lý hoặc kỹ năng, kết quả
    **Tốt hơn** / **Như nhau** / **Kém hơn** / **Chưa rõ**. Nếu hai bản chụp khác nhau ở điều khác
    (đổi thành viên, Model, lời dặn) thì Eve không ghi và nói lý do. Kết quả chỉ tính cho Team này.
 
@@ -70,7 +70,7 @@ năng):
 | **Team cần duyệt gì?** | **Chỉ hành động ra ngoài** (mặc định): đọc, tìm, ghi ghi chú, tạo thẻ việc làm tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu thì chờ duyệt. **Thêm duyệt kế hoạch**: thêm, mỗi việc chờ duyệt kế hoạch. **Duyệt mọi bước**: thêm, kết quả mỗi phần chờ duyệt. **Team tự làm, không hỏi**: mọi hành động chạy ngay, bật phải xác nhận |
 | **Điều phối tự quyết đến đâu?** | **Hỏi tôi trước** (team mới): chỉ đề xuất việc. **Tự làm, báo tôi**: tự mở việc (mỗi việc tự mở tối đa 24 lượt, 12 bước), xếp ưu tiên, thêm thành viên. **Tự quản cả team**: thêm cả bớt thành viên, dừng việc đang chạy, đặt mọi giới hạn; bật phải xác nhận |
 | **Giới hạn** | Mặc định **Không giới hạn**: lượt Model mỗi việc, bước mỗi việc, độ sâu nhờ nhau. **Số trợ lý trả lời mỗi tin** mặc định 3. **Việc trợ lý tự mở mỗi ngày** mặc định 5 (0 = tắt). **Lượt xét "ai nên lên tiếng" mỗi ngày** mặc định 40 (hết lượt thì không ai tự lên tiếng tới 0 giờ). **Số trợ lý tự lên tiếng mỗi tin** mặc định 1, **Số emoji trợ lý thả mỗi tin** mặc định 2 (0 = không thả; khi đó trợ lý cũng không thả emoji lên tin của Trưởng nhóm). **Khi Auto của trợ lý tắt**: **Vẫn xét bằng Model** (mặc định) hoặc **Chỉ xét bằng mã** (trợ lý tắt Auto không bao giờ tự lên tiếng, không tốn lượt Model) |
-| Thành viên | Thêm, bớt (xác nhận). Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự |
+| Thành viên | Thêm, bớt (xác nhận). Trợ lý đang ở trong team thì chưa xoá được ở Trợ lý |
 | Lưu trữ, Xoá | **Lưu trữ team**: huỷ việc đang chờ, chat chỉ còn xem lại. **Xoá team**: xoá luôn tin nhắn và việc, không hoàn tác |
 
 ## Lưu ý an toàn
@@ -106,7 +106,7 @@ năng):
 - Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.
 - Model của một thành viên không dùng được công cụ (vd thẻ ChatGPT khi máy chủ tắt Codex): việc dừng ở phần của
-  thành viên đó, báo đổi Model trong Cộng sự rồi **Thử lại**.
+  thành viên đó, báo đổi Model trong Trợ lý rồi **Thử lại**.
 - Không giới hạn nghĩa là một việc có thể dùng nhiều lượt Model: đặt giới hạn trong Cài đặt Team
   nếu cần giữ chi phí.
 - Mỗi tin bạn nhắn không gọi ai tốn thêm một lượt Model nền để xét ai nên lên tiếng (tối đa 40

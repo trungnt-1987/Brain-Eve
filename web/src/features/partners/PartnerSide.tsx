@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The right column of the Cộng sự page: Eve Core's Model and chats; an assistant's settings,
+// The right column of the Trợ lý page: Eve Core's Model and chats; an assistant's settings,
 // documents, chats and what it learned; a workflow's progress, steps and run history, or the
 // form that creates or edits one (as in ma_nguon-mau doc 07).
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, HelpCircle, MessageSquare, Paperclip, Plus, X } from 'lucide-react';

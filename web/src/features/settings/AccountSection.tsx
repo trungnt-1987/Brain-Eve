@@ -306,6 +306,25 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
   );
 }
 
+/** The line of the profile that says how Eve addresses the person (v0.1.13). Written and read here
+ * so two small fields can set it; the rest of the profile is the person's own text. */
+const ADDRESS_LINE = /^Xưng hô: Eve tự xưng "([^"]*)", gọi người dùng là "([^"]*)"\.?$/m;
+
+export function readAddress(text: string): { self: string; owner: string } {
+  const m = ADDRESS_LINE.exec(text);
+  return { self: m?.[1] ?? '', owner: m?.[2] ?? '' };
+}
+
+export function withAddress(text: string, self: string, owner: string): string {
+  const clean = (v: string) => v.replace(/["\n]/g, '').trim().slice(0, 30);
+  const s = clean(self);
+  const o = clean(owner);
+  const rest = text.replace(ADDRESS_LINE, '').replace(/^\n+/, '');
+  if (!s && !o) return rest;
+  const line = `Xưng hô: Eve tự xưng "${s || 'mình'}", gọi người dùng là "${o || 'bạn'}".`;
+  return rest ? `${line}\n${rest}` : line;
+}
+
 /** "Hồ sơ người dùng" (v0.0.3 Đợt 5, H16): what every Brain reads before its own memory. */
 function AboutSection() {
   const { t } = useTranslation();
@@ -316,6 +335,8 @@ function AboutSection() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // The two address fields keep what is typed, even empty, while the profile line follows them.
+  const [addr, setAddr] = useState({ self: '', owner: '' });
 
   useEffect(() => {
     let live = true;
@@ -324,6 +345,7 @@ function AboutSection() {
         if (!live) return;
         setText(a.about);
         setSaved(a.about);
+        setAddr(readAddress(a.about));
         setMax(a.max);
         setLoaded(true);
       })
@@ -340,6 +362,7 @@ function AboutSection() {
       const next = await saveAbout(text);
       setText(next.about);
       setSaved(next.about);
+      setAddr(readAddress(next.about));
       setStatus({ ok: true, text: t('account.saved') });
     } catch {
       setStatus({ ok: false, text: t('account.error.generic') });
@@ -354,6 +377,34 @@ function AboutSection() {
       <p className="muted" id={`${id}-h`}>
         {t('account.aboutLead')}
       </p>
+      <div className="acct-address">
+        <label>
+          {t('account.addressSelf')}
+          <input
+            value={addr.self}
+            maxLength={30}
+            placeholder={t('account.addressSelfHint')}
+            disabled={!loaded || busy}
+            onChange={(e) => {
+              setAddr({ ...addr, self: e.target.value });
+              setText(withAddress(text, e.target.value, addr.owner));
+            }}
+          />
+        </label>
+        <label>
+          {t('account.addressOwner')}
+          <input
+            value={addr.owner}
+            maxLength={30}
+            placeholder={t('account.addressOwnerHint')}
+            disabled={!loaded || busy}
+            onChange={(e) => {
+              setAddr({ ...addr, owner: e.target.value });
+              setText(withAddress(text, addr.self, e.target.value));
+            }}
+          />
+        </label>
+      </div>
       <textarea
         className="acct-about"
         aria-labelledby={`${id}-t`}

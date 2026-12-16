@@ -51,7 +51,8 @@ test('sign out ends the session on the server, not only in the browser', async (
   await openEnglish(page);
   const cookies = await page.context().cookies();
   await goToSettings(page, 'Account and security');
-  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click();
+  // v0.1.13: "Sign out" is the last row of the Settings list.
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
   // Replaying the old cookie must not work any more.

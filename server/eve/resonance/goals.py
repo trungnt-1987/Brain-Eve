@@ -641,7 +641,7 @@ class GoalService:
                 raise InvalidInputError("a goal can only come from the owner's own message")
             agent = agent_of(conv.persona)
             if agent is None:
-                raise InvalidInputError("only in an assistant's own chat (Cộng sự)")
+                raise InvalidInputError("only in an assistant's own chat (Trợ lý)")
             old = session.scalar(select(Goal).where(Goal.source_message_id == message_id))
             existing = self._view(session, old) if old is not None else None
             if existing is not None and existing.agent != agent:
@@ -1918,7 +1918,7 @@ class GoalService:
                         row,
                         "outside_edit",
                         f"{path} {why} nên Eve không ghi đè. Bản mới của trợ lý được giữ làm "
-                        "nháp; góp ý, hoặc bấm Ghi bản nháp ở trang Cộng sự để ghi đè.",
+                        "nháp; góp ý, hoặc bấm Ghi bản nháp ở trang Trợ lý để ghi đè.",
                     )
                 row.draft = text
                 return False
