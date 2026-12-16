@@ -198,10 +198,10 @@ describe('AppShell', () => {
     const tools = within(row.querySelector('.foot-tools') as HTMLElement);
     expect(tools.getByRole('button', { name: 'Khoá màn hình' })).not.toHaveTextContent('Khoá màn hình');
     expect(tools.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toHaveTextContent('VI');
-    // The version line shows the version only, then "Đăng xuất".
+    // The version line shows the version only; "Đăng xuất" moved into Cài đặt hệ thống (v0.1.13).
     const meta = foot?.querySelector('.side-meta') as HTMLElement;
     expect(meta).not.toHaveTextContent('Eve');
-    expect(within(meta).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
+    expect(within(meta).queryByRole('button', { name: 'Đăng xuất' })).toBeNull();
     await user.click(link);
     expect(await screen.findByRole('heading', { level: 1, name: 'Cài đặt' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('aria-current', 'page');

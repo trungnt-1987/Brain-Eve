@@ -88,8 +88,9 @@ describe('App', () => {
       totp: '',
     });
 
-    // Sign out from the version line at the foot of the sidebar (M12).
-    await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
+    // Sign out from the last row of Cài đặt hệ thống (v0.1.13).
+    await user.click(screen.getByRole('link', { name: 'Cài đặt hệ thống' }));
+    await user.click(await screen.findByRole('button', { name: 'Đăng xuất' }, { timeout: 8000 }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');

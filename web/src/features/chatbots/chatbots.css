@@ -292,6 +292,35 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+/* v0.1.13: two fields (or two boxes) share one row; they stack below the container width. */
+.cb-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--sp-2h);
+  align-items: start;
+}
+.cb-pair > * {
+  min-width: 0;
+}
+.cb-pair > div > label:not(.cb-check) {
+  display: grid;
+  gap: var(--sp-1);
+}
+.cb-pair > fieldset {
+  align-self: stretch;
+}
+/* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
+.cb-pair-aligned {
+  row-gap: 0;
+  column-gap: var(--sp-2h);
+}
+.cb-pair-aligned > label {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--sp-1);
+  align-content: start;
+}
 .cb-check {
   display: flex;
   gap: var(--sp-1h);

@@ -183,24 +183,6 @@
 .foot-tools .foot-lock { display: none; }
 @media (max-width: 480px) { .foot-tools .foot-lock { display: inline-grid; } }
 .foot-lang span { font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.04em; }
-.foot-signout {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1h);
-  margin-left: auto;
-  min-height: 32px;
-  padding: var(--sp-1) var(--sp-2h);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-.foot-signout svg { width: 15px; height: 15px; flex: none; }
-.foot-signout:hover { color: var(--err); border-color: currentColor; }
-.foot-signout:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 @media (min-width: 721px) {
   .collapsed .eve-wordmark,
@@ -223,7 +205,6 @@
   .collapsed .foot-row { flex-direction: column; }
   .collapsed .am-me { flex: none; padding: 0; justify-content: center; }
   .collapsed .foot-tools { flex-direction: column; padding: 0; margin-left: 0; }
-  .collapsed .foot-signout { margin-left: 0; padding: var(--sp-1h); border-color: transparent; }
 }
 
 /* ---- account page ---- */

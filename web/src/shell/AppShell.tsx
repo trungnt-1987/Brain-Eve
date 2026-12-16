@@ -58,7 +58,7 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
+import { FootTools, SignedInAs, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
@@ -384,7 +384,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <span className="side-ver" title={versionTitle}>
               v{running?.version ?? version}
             </span>
-            <SignOutButton onSignOut={onSignOut} compact={collapsed} />
           </div>
         </div>
       </aside>

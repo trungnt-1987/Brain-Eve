@@ -85,7 +85,12 @@ p.conn-error { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .conn-github-form label { display: grid; gap: var(--sp-1); }
 
 /* Google Workspace (v0.1.3) */
-.gg-card { max-width: 720px; }
+.gg-card { max-width: none; }
+/* v0.1.13: every connection card, social ones included, sits in the same grid so all are one size;
+   a card that is being filled in opens across the whole row. */
+.conn-grid:empty { display: none; }
+.conn-grid > .gg-card.is-open { grid-column: 1 / -1; border-color: var(--brand); }
+.conn-grid > .conn-github { margin-bottom: 0; min-width: 0; align-content: start; padding: var(--sp-4); border-radius: var(--r-lg); }
 .gg-ready { border-color: var(--ok); background: var(--surface-2); }
 .gg-account { display: grid; gap: var(--sp-1h); padding-top: var(--sp-2h); border-top: 1px solid var(--line); min-width: 0; }
 .gg-account strong { overflow-wrap: anywhere; }

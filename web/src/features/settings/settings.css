@@ -182,6 +182,13 @@
   color: var(--ink);
   text-decoration: none;
 }
+.set-nav .set-signout {
+  display: flex; align-items: center; gap: var(--sp-2h); width: 100%;
+  padding: var(--sp-2) var(--sp-2h); border: 0; border-radius: var(--r-sm);
+  min-height: 44px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.set-nav .set-signout:hover { background: var(--surface-2); color: var(--err); }
+.set-nav .set-signout:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .set-nav a:hover { background: var(--surface-2); }
 .set-nav a[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 .set-nav a:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }

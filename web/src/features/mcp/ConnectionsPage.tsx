@@ -174,10 +174,14 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
         />
       )}
 
-      {view === 'mine' && <GitHubCard />}
-      {view === 'mine' && <MetaCard view="mine" />}
-      {view === 'mine' && <ThreadsCard view="mine" />}
-      {view === 'mine' && <GoogleCard view="mine" />}
+      {view === 'mine' && (
+        <div className="conn-grid">
+          <GitHubCard />
+          <MetaCard view="mine" />
+          <ThreadsCard view="mine" />
+          <GoogleCard view="mine" />
+        </div>
+      )}
       {view === 'mine' && (
       <section aria-label={t('connections.mine')}>
         {servers && servers.length === 0 && (
@@ -213,9 +217,11 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       {view === 'library' && (
       <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
-        <MetaCard view="library" />
-        <ThreadsCard view="library" />
-        <GoogleCard view="library" />
+        <div className="conn-grid">
+          <MetaCard view="library" />
+          <ThreadsCard view="library" />
+          <GoogleCard view="library" />
+        </div>
         <ul className="conn-grid">
           {catalog.map((entry) => (
             <CatalogCard

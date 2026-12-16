@@ -5,7 +5,7 @@
 // "Đăng xuất" sits on the version line. M12 (owner, 03/12): "Cài đặt hệ thống" opens Settings
 // straight away (no menu), and who is signed in (avatar + name) shares a row with the icon
 // buttons, right above the version line. M12 D2-31: the uploaded picture and display name.
-import { Lock, LogOut, Settings } from 'lucide-react';
+import { Lock, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -92,17 +92,5 @@ export function FootTools({ onLock }: FootProps) {
         <span className="visually-hidden">{langLabel}</span>
       </button>
     </div>
-  );
-}
-
-/** "Đăng xuất" at the end of the version line (M12). */
-export function SignOutButton({ onSignOut, compact }: { onSignOut: () => void; compact: boolean }) {
-  const { t } = useTranslation();
-  const label = t('home.logout');
-  return (
-    <button type="button" className="foot-signout" title={label} aria-label={compact ? label : undefined} onClick={onSignOut}>
-      <LogOut aria-hidden="true" />
-      {!compact && <span>{label}</span>}
-    </button>
   );
 }

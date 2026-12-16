@@ -1135,30 +1135,6 @@ export function InboxTab({
           />
         </div>
         <div className="ib-filters">
-          <input
-            type="search"
-            value={filter.q ?? ""}
-            maxLength={100}
-            placeholder={t("chatbots.inbox.search")}
-            aria-label={t("chatbots.inbox.search")}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-          />
-          <select
-            value={filter.status ?? ""}
-            aria-label={t("chatbots.inbox.status.")}
-            onChange={(e) =>
-              setFilter({
-                ...filter,
-                status: e.target.value as InboxFilter["status"],
-              })
-            }
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {t(`chatbots.inbox.status.${s}`)}
-              </option>
-            ))}
-          </select>
           {accounts.length > 1 && (
             <select
               value={filter.accounts?.[0] ?? ""}
@@ -1181,6 +1157,30 @@ export function InboxTab({
               ))}
             </select>
           )}
+          <select
+            value={filter.status ?? ""}
+            aria-label={t("chatbots.inbox.status.")}
+            onChange={(e) =>
+              setFilter({
+                ...filter,
+                status: e.target.value as InboxFilter["status"],
+              })
+            }
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {t(`chatbots.inbox.status.${s}`)}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            value={filter.q ?? ""}
+            maxLength={100}
+            placeholder={t("chatbots.inbox.search")}
+            aria-label={t("chatbots.inbox.search")}
+            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+          />
         </div>
         {error && <p className="cb-error">{error}</p>}
         {page && page.items.length === 0 && (
