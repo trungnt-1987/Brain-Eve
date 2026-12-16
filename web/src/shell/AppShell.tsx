@@ -161,11 +161,33 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     }
   }, [narrow, drawer]);
 
+  // Ids of notices counted from the live stream since the server last gave the number: one
+  // that arrives twice (a reconnect, another tab) is counted once (v0.1.13).
+  const counted = useRef<Set<number>>(new Set());
   const refresh = useCallback(() => {
     unreadCount()
-      .then((r) => setUnread(r.count))
+      .then((r) => {
+        counted.current.clear();
+        setUnread(r.count);
+      })
       .catch(() => undefined);
   }, []);
+
+  // The number on the bell is only a copy: reading on a phone or in another tab leaves it stale
+  // here. Ask the server again when this page is seen again and once a minute while it is.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    const timer = window.setInterval(again, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('focus', again);
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
 
   const toasts = useNoticeToasts();
   const { current: brain } = useBrains();
@@ -189,10 +211,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     (item) => {
       setLiveVersion((n) => n + 1);
       // A kind whose bell is off arrives already read: it is kept but not counted (T4).
-      if (!item.read && !item.archived) setUnread((n) => n + 1);
+      if (!item.read && !item.archived && !counted.current.has(item.id)) {
+        counted.current.add(item.id);
+        setUnread((n) => n + 1);
+      }
       toasts.offer(item);
     },
-    (count) => setUnread(count),
+    (count) => {
+      counted.current.clear();
+      setUnread(count);
+    },
   );
 
   /** A toast opens what its notice is about and marks it read (T2, T6). */

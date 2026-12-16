@@ -612,7 +612,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
             row: dict[str, Any] = {
                 "name": _text(label.get("name"), 100),
                 "emoji": _text(label.get("emoji"), 10),
+                "color": _text(label.get("color"), 20),
             }
+            if isinstance(label.get("id"), int):
+                row["id"] = label["id"]
             threads = label.get("threads")
             if isinstance(threads, list):
                 row["threads"] = [
@@ -625,6 +628,37 @@ class ZaloPersonalAdapter(ChannelAdapter):
                 ]
             out.append(row)
         return out[:100]
+
+    async def account_labels_edit(
+        self, account_id: str, ops: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Change the labels inside the Zalo account (v0.1.13, two-way sync). Ops: create, update,
+        delete, assign; a label is named by ``label`` (its name). Returns the labels after."""
+        clean: list[dict[str, Any]] = []
+        for op in ops[:200]:
+            kind = op.get("op")
+            label = _text(op.get("label"), 100)
+            if kind not in ("create", "update", "delete", "assign") or not label:
+                continue
+            row: dict[str, Any] = {"op": kind, "label": label}
+            if kind == "create":
+                row["name"] = label
+            if kind == "update" and op.get("name"):
+                row["name"] = _text(op.get("name"), 100)
+            for key in ("color", "emoji"):
+                if key in op:
+                    row[key] = _text(op.get(key), 20)
+            if kind == "assign":
+                row["thread_id"] = self._thread(str(op.get("thread_id", "")))
+                row["thread_type"] = "group" if op.get("thread_type") == "group" else "user"
+                row["on"] = op.get("on") is True
+            clean.append(row)
+        if not clean:
+            return []
+        data = await self._command(
+            "/accounts/labels/edit", {"id": self._account_id(account_id), "ops": clean}
+        )
+        return [x for x in data.get("labels") or [] if isinstance(x, dict)]
 
     async def account_join_requests(self, account_id: str, group_id: str) -> list[dict[str, Any]]:
         payload = {"id": self._account_id(account_id), "thread_id": self._thread(group_id)}

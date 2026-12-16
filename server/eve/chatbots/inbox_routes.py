@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Response
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
+from eve.chatbots.inbox import zalo_hex
 from eve.chatbots.runtime import SKIP_REASONS
 from eve.core.errors import NotFoundError, PermissionDeniedError
 
@@ -89,24 +91,52 @@ def list_tags(state: StateDep, info: SessionDep) -> list[dict[str, Any]]:
     return state.chatbots.inbox.tags()
 
 
+# A tag change also goes to the Zalo accounts added to the Chatbot (v0.1.13, two-way labels), best
+# effort: the tag is saved here first and "Đồng bộ với Zalo" catches up when Zalo was unreachable.
 @router.post("/api/chatbot-inbox/tags", status_code=201)
-def create_tag(body: TagIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+async def create_tag(body: TagIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     _owner(info)
-    return state.chatbots.inbox.create_tag(body.name, body.color)
+    tag = await asyncio.to_thread(state.chatbots.inbox.create_tag, body.name, body.color)
+    await state.chatbots.push_label_ops(
+        lambda _a: [{"op": "create", "label": tag["name"], "color": zalo_hex(tag["color"])}]
+    )
+    return tag
 
 
 @router.patch("/api/chatbot-inbox/tags/{tag_id}", status_code=204)
-def update_tag(tag_id: TagPath, body: TagPatch, state: StateDep, info: SessionDep) -> Response:
+async def update_tag(
+    tag_id: TagPath, body: TagPatch, state: StateDep, info: SessionDep
+) -> Response:
     _owner(info)
-    state.chatbots.inbox.update_tag(tag_id, name=body.name, color=body.color)
+    inbox = state.chatbots.inbox
+    before = await asyncio.to_thread(inbox.tag_info, tag_id)
+    await asyncio.to_thread(
+        functools.partial(inbox.update_tag, tag_id, name=body.name, color=body.color)
+    )
+    after = await asyncio.to_thread(inbox.tag_info, tag_id)
+    if before and after:
+        op: dict[str, Any] = {"op": "update", "label": before[0], "name": after[0]}
+        if after[1] != before[1]:
+            op["color"] = zalo_hex(after[1])
+        await state.chatbots.push_label_ops(lambda _a: [op])
     return Response(status_code=204)
 
 
 @router.delete("/api/chatbot-inbox/tags/{tag_id}", status_code=204)
-def delete_tag(tag_id: TagPath, state: StateDep, info: SessionDep) -> Response:
+async def delete_tag(tag_id: TagPath, state: StateDep, info: SessionDep) -> Response:
     _owner(info)
-    state.chatbots.inbox.delete_tag(tag_id)
+    before = await asyncio.to_thread(state.chatbots.inbox.tag_info, tag_id)
+    await asyncio.to_thread(state.chatbots.inbox.delete_tag, tag_id)
+    if before:
+        await state.chatbots.push_label_ops(lambda _a: [{"op": "delete", "label": before[0]}])
     return Response(status_code=204)
+
+
+@router.post("/api/chatbot-inbox/tags/sync-zalo")
+async def sync_zalo_labels(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Đồng bộ với Zalo": labels in, then the tags Zalo lacks out."""
+    _owner(info)
+    return await state.chatbots.sync_zalo_labels(actor=info.username)
 
 
 # ----------------------------------------------------------------------------------- Kênh, Thống kê
@@ -353,9 +383,31 @@ class ChatTagIn(BaseModel):
 
 
 @router.post("/api/chatbot-inbox/{chat_id}/tags", status_code=204)
-def chat_tag(chat_id: ChatRow, body: ChatTagIn, state: StateDep, info: SessionDep) -> Response:
+async def chat_tag(
+    chat_id: ChatRow, body: ChatTagIn, state: StateDep, info: SessionDep
+) -> Response:
     _owner(info)
-    state.chatbots.inbox.set_tag(chat_id, body.tag_id, body.on)
+    inbox = state.chatbots.inbox
+    await asyncio.to_thread(inbox.set_tag, chat_id, body.tag_id, body.on)
+    found = await asyncio.to_thread(inbox.tag_chat_info, chat_id, body.tag_id)
+    if found:
+        account_id, thread, kind, name = found
+
+        def ops(account: Any) -> list[dict[str, Any]]:
+            if account.id != account_id:
+                return []
+            return [
+                {"op": "create", "label": name},
+                {
+                    "op": "assign",
+                    "label": name,
+                    "thread_id": thread,
+                    "thread_type": "group" if kind == "group" else "user",
+                    "on": body.on,
+                },
+            ]
+
+        await state.chatbots.push_label_ops(ops)
     return Response(status_code=204)
 
 

@@ -22,6 +22,7 @@ import {
   fromUndo,
   kindOf,
   labelsFrom,
+  applyLabelOps,
   reactionCode,
   reviewOutcome,
 } from '../src/normalize.js';
@@ -528,4 +529,62 @@ test('3B: block, leave a group, friend requests and accepting one', async () => 
   // Accepted: the chatbot may now answer this person (they reached out).
   await bridge.sendTo('61', 'Dạ chào chị', 'user', { purpose: 'bot' });
   await assert.rejects(bridge.block('abc', true), { code: 'invalid_text' });
+});
+
+test('normalize: applyLabelOps changes only what it names (v0.1.13)', () => {
+  const raw = [
+    { id: 1, text: 'Khách', textKey: 'k', conversations: ['42', 'g900'], color: '#fff', offset: 1, emoji: '', createTime: 5 },
+    { id: 2, text: 'Nhà', textKey: '', conversations: [], color: '#000', offset: 2, emoji: '🏠', createTime: 6 },
+  ];
+  const out = applyLabelOps(
+    raw,
+    [
+      { op: 'create', name: ' VIP ', color: '#abc', emoji: '⭐' },
+      { op: 'create', name: 'khách' },
+      { op: 'assign', id: 2, thread_id: '77', thread_type: 'user', on: true },
+      { op: 'assign', id: 1, thread_id: '900', thread_type: 'group', on: false },
+      { op: 'update', id: 2, name: 'Gia đình', color: '#111' },
+      { op: 'assign', id: 99, thread_id: '1', thread_type: 'user', on: true },
+      { op: 'assign', id: 2, thread_id: 'x', thread_type: 'user', on: true },
+    ],
+    1000,
+  );
+  assert.equal(out.changed, true);
+  assert.deepEqual(out.labelData.map((l) => [l.id, l.text]), [[1, 'Khách'], [2, 'Gia đình'], [3, 'VIP']]);
+  assert.deepEqual(out.labelData[0].conversations, ['42']);
+  assert.deepEqual(out.labelData[1].conversations, ['77']);
+  assert.equal(out.labelData[1].emoji, '🏠');
+  assert.equal(out.labelData[0].textKey, 'k');
+  assert.equal(out.labelData[2].createTime, 1000);
+  assert.equal(raw[0].conversations.length, 2, 'the input is not changed');
+  assert.equal(applyLabelOps(raw, [{ op: 'assign', id: 1, thread_id: '42', thread_type: 'user', on: true }]).changed, false);
+  assert.deepEqual(applyLabelOps(raw, [{ op: 'delete', id: 1 }]).labelData.map((l) => l.id), [2]);
+  const byName = applyLabelOps(raw, [{ op: 'assign', label: 'NHÀ', thread_id: '5', thread_type: 'group', on: true }, { op: 'delete', label: 'khách' }]);
+  assert.deepEqual(byName.labelData.map((l) => [l.id, l.conversations]), [[2, ['g5']]]);
+});
+
+test('bridge: editLabels reads fresh, sends the whole list with the version, one at a time', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  let stored = { version: 7, labelData: [{ id: 1, text: 'Khách', textKey: '', conversations: [], color: '#fff', offset: 1, emoji: '', createTime: 1 }] };
+  const sent = [];
+  api.getLabels = async () => structuredClone(stored);
+  api.updateLabels = async (payload) => {
+    sent.push(payload);
+    stored = { version: payload.version + 1, labelData: payload.labelData };
+    return { labelData: payload.labelData, version: stored.version, lastUpdateTime: 1 };
+  };
+  bridge.attach(api);
+  const [a, b] = await Promise.all([
+    bridge.editLabels([{ op: 'create', name: 'VIP', color: '#abc' }]),
+    bridge.editLabels([{ op: 'assign', id: 1, thread_id: '42', thread_type: 'user', on: true }]),
+  ]);
+  assert.equal(a.changed, true);
+  assert.deepEqual(b.labels.map((l) => l.name), ['Khách', 'VIP']);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].version, 7);
+  assert.equal(sent[1].version, 8, 'the second change was read after the first');
+  const none = await bridge.editLabels([{ op: 'create', name: 'vip' }]);
+  assert.equal(none.changed, false);
+  assert.equal(sent.length, 2, 'nothing sent when nothing changes');
 });

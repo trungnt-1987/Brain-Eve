@@ -117,6 +117,7 @@ function accountRoutes(accounts) {
       }),
     '/accounts/labels': (input) =>
       accounts.entry(input.id).bridge.labels({ threadId: input.thread_id ?? null, refresh: input.refresh === true }),
+    '/accounts/labels/edit': (input) => accounts.entry(input.id).bridge.editLabels(input.ops),
     '/accounts/join_requests': (input) => accounts.entry(input.id).bridge.joinRequests(input.thread_id),
     '/accounts/review_join': (input) =>
       accounts.entry(input.id).bridge.reviewJoin(input.thread_id, input.user_ids, input.action),

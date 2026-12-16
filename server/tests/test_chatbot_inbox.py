@@ -544,3 +544,115 @@ def test_bot_echo_is_not_the_owner(brain: AppState) -> None:
     store.add_message(bot_id, account_id, "-100", "out", "Dạ", msg_id="z1")
     rows = store.history(bot_id, account_id, "-100")
     assert [m.direction for m in rows] == ["out"]
+
+
+# ------------------------------------------------------------------ Zalo labels <-> tags (v0.1.13)
+class LabelZalo(FakeZalo):
+    """A Zalo sidecar that keeps labels: what the account holds and every edit it was sent."""
+
+    def __init__(self, labels: list[dict[str, Any]]) -> None:
+        super().__init__([])
+        self.labels = labels
+        self.edits: list[list[dict[str, Any]]] = []
+
+    async def account_labels(self, *_: Any) -> list[dict[str, Any]]:
+        return self.labels
+
+    async def account_labels_edit(self, account_id: str, ops: list[dict[str, Any]]) -> list[Any]:
+        self.edits.append(ops)
+        return []
+
+
+def zalo_chat(brain: AppState, fake: LabelZalo) -> tuple[str, str, int]:
+    """A bot with a personal Zalo account and one private conversation (555) on it."""
+    brain.chat.registry.override("fake", lambda: Script(["ok"]))
+    bot_id, _, _ = make_bot(brain)
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    store.seen(bot_id, account.id, "555", "private", "Lan")
+    brain.chatbots.zalo = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    return bot_id, account.id, row_of(brain)
+
+
+def test_zalo_colours_map_to_tag_hues() -> None:
+    from eve.chatbots.inbox import hue_of_zalo, zalo_hex
+
+    assert hue_of_zalo("#E53935") == "red"
+    assert hue_of_zalo("43a047") == "green"
+    assert hue_of_zalo("") == "gray"
+    assert hue_of_zalo("not a colour") == "gray"
+    assert all(hue_of_zalo(zalo_hex(h)) == h for h in ("gray", "red", "orange", "yellow", "green"))
+
+
+def test_apply_zalo_labels_pulls_tags_and_chats(brain: AppState) -> None:
+    _, account_id, row = zalo_chat(brain, LabelZalo([]))
+    inbox = brain.chatbots.inbox
+    mine = inbox.create_tag("Của em", "pink")  # a tag Zalo has no label for
+    label = {"name": "Khách quen", "color": "#E53935", "threads": [{"thread_id": "555"}]}
+    assert inbox.apply_zalo_labels(account_id, [label]) == {"created": 1, "assigned": 1, "removed": 0}
+    tags = {t["name"]: t for t in inbox.tags()}
+    assert tags["Khách quen"]["color"] == "red"
+    assert tags["Khách quen"]["count"] == 1
+    # The same label again changes nothing; a label that lost the chat takes the tag off it.
+    assert inbox.apply_zalo_labels(account_id, [label]) == {"created": 0, "assigned": 0, "removed": 0}
+    inbox.set_tag(row, mine["id"], True)
+    gone = {"name": "khách quen", "color": "#E53935", "threads": []}
+    assert inbox.apply_zalo_labels(account_id, [gone]) == {"created": 0, "assigned": 0, "removed": 1}
+    assert {t["name"]: t["count"] for t in inbox.tags()} == {"Của em": 1, "Khách quen": 0}
+
+
+def test_sync_zalo_labels_pulls_then_pushes_what_zalo_lacks(brain: AppState) -> None:
+    fake = LabelZalo(
+        [{"name": "Khách quen", "color": "#E53935", "threads": [{"thread_id": "555"}]}]
+    )
+    _, _, row = zalo_chat(brain, fake)
+    inbox = brain.chatbots.inbox
+    vip = inbox.create_tag("VIP", "blue")
+    inbox.set_tag(row, vip["id"], True)
+    result = run(brain.chatbots.sync_zalo_labels(actor="t"))
+    assert result == {"created": 1, "assigned": 1, "removed": 0, "pushed": 1, "failed": []}
+    ops = fake.edits[0]
+    assert ops[0]["op"] == "create" and ops[0]["label"] == "VIP"
+    assert ops[1] == {
+        "op": "assign", "label": "VIP", "thread_id": "555", "thread_type": "user", "on": True,
+    }  # fmt: skip
+    # Nothing is left to push the second time.
+    fake.labels.append({"name": "VIP", "color": "#1E88E5", "threads": [{"thread_id": "555"}]})
+    assert run(brain.chatbots.sync_zalo_labels(actor="t"))["pushed"] == 0
+    assert len(fake.edits) == 1
+
+
+def test_sync_zalo_labels_needs_a_zalo_account(brain: AppState) -> None:
+    make_bot(brain)
+    with pytest.raises(Exception, match="no personal Zalo account"):
+        run(brain.chatbots.sync_zalo_labels(actor="t"))
+
+
+def test_tag_changes_reach_zalo_and_a_failure_never_blocks(
+    brain: AppState, client: TestClient, owner_secret: str
+) -> None:
+    fake = LabelZalo([])
+    _, _, row = zalo_chat(brain, fake)
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    tag = client.post("/api/chatbot-inbox/tags", json={"name": "VIP", "color": "red"}, headers=headers)
+    assert tag.status_code == 201
+    tag_id = tag.json()["id"]
+    assert fake.edits[-1] == [{"op": "create", "label": "VIP", "color": "#E53935"}]
+    r = client.post(f"/api/chatbot-inbox/{row}/tags", json={"tag_id": tag_id, "on": True}, headers=headers)
+    assert r.status_code == 204
+    assert fake.edits[-1][-1]["op"] == "assign" and fake.edits[-1][-1]["thread_id"] == "555"
+    r = client.patch(f"/api/chatbot-inbox/tags/{tag_id}", json={"name": "VIP 1"}, headers=headers)
+    assert r.status_code == 204
+    assert fake.edits[-1] == [{"op": "update", "label": "VIP", "name": "VIP 1"}]
+
+    async def boom(*_: Any) -> list[Any]:
+        from eve.core.errors import EveError
+
+        raise EveError("zalo down")
+
+    fake.account_labels_edit = boom  # type: ignore[method-assign]
+    r = client.delete(f"/api/chatbot-inbox/tags/{tag_id}", headers=headers)
+    assert r.status_code == 204, "the tag is gone here even when Zalo could not be told"
+    assert client.get("/api/chatbot-inbox/tags").json() == []
+    names = client.get("/api/chatbots-accounts/zalo-labels").json()
+    assert names == []

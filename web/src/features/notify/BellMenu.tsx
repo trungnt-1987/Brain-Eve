@@ -154,6 +154,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
         await patchInbox(item.id, { read: true });
       } finally {
         onChanged();
+        countOthers();
       }
     }
   }
@@ -185,6 +186,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
       load();
     } finally {
       onChanged();
+      countOthers();
     }
   }
 

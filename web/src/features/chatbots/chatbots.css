@@ -1972,3 +1972,10 @@ button.ib-pinned-more:hover {
   .ib-row-more { top: 4px; right: 2px; }
   .ib-row-more .ib-morebtn { border: 0; background: transparent; color: var(--muted); }
 }
+
+/* v0.1.13: "Đồng bộ với Zalo" under the tag list. */
+.ib-manage-sync {
+  display: grid;
+  gap: var(--sp-1h);
+  justify-items: start;
+}

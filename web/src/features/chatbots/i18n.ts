@@ -112,6 +112,12 @@ const vi = {
         pick: "Gắn thẻ phân loại",
         none: "Chưa có thẻ phân loại.",
         manage: "Quản lý thẻ phân loại",
+        sync: "Đồng bộ với Zalo",
+        syncHint:
+          "Nhãn trong Zalo thành thẻ và gắn đúng hội thoại; thẻ Zalo chưa có sẽ được tạo ở Zalo. Thẻ thêm, sửa hay xoá ở đây cũng cập nhật sang Zalo.",
+        synced:
+          "Đã đồng bộ: {{created}} thẻ mới, {{assigned}} hội thoại được gắn, {{removed}} được gỡ, {{pushed}} nhãn tạo ở Zalo.",
+        syncFailed: "Chưa đồng bộ được với Zalo: {{names}}. Thử lại sau.",
         name: "Tên thẻ",
         newName: "Thẻ mới",
         add: "Thêm thẻ",
@@ -271,7 +277,8 @@ const vi = {
       useGuideHint:
         "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
-      skipLabelsHint: "Cách nhau bằng dấu phẩy, ví dụ: Gia đình, Bạn bè",
+      skipLabelsNone:
+        "Chưa có nhãn nào. Nhãn lấy từ Zalo của các tài khoản đã thêm và từ thẻ phân loại (Hội thoại, Phân loại, Quản lý thẻ phân loại, Đồng bộ với Zalo).",
       judgeNote:
         "Bộ phán xử không cần chỉnh gì: bot học từ phản ứng trong nhóm và nút Đúng/Sai. Mỗi tin giữ tối đa 400 ký tự trong 14 ngày, ca đã học 180 ngày (ca của chủ giữ mãi); Quên hết xoá sạch. Chat riêng không qua bộ phán xử.",
       judgeAliases: "Tên khác khách hay gọi bot",
@@ -410,7 +417,9 @@ const vi = {
       zaloField: "tài khoản Zalo",
       pageField: "Fanpage",
       zaloNone:
-        "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ (Kênh nhắn tin, Zalo cá nhân).",
+        "Chưa có tài khoản Zalo cá nhân nào đăng nhập trên máy chủ.",
+      zaloAllAdded: "Mọi tài khoản Zalo cá nhân đã đăng nhập đều đã được thêm.",
+      zaloSignIn: "Đăng nhập Zalo cá nhân",
       zaloOwner: "(đang dùng để nói chuyện với Eve)",
       zaloNote:
         "Người đã ghép đôi với Eve trên Zalo vẫn nói chuyện với Eve; người khác do bot trả lời.",
@@ -540,6 +549,12 @@ const en = {
         pick: "Set labels",
         none: "No labels yet.",
         manage: "Manage labels",
+        sync: "Sync with Zalo",
+        syncHint:
+          "Zalo labels become labels here and are set on the right conversations; labels Zalo lacks are created there. Adding, renaming or deleting a label here updates Zalo too.",
+        synced:
+          "Synced: {{created}} new labels, {{assigned}} conversations labelled, {{removed}} cleared, {{pushed}} labels created in Zalo.",
+        syncFailed: "Could not sync with Zalo: {{names}}. Try again later.",
         name: "Label name",
         newName: "New label",
         add: "Add label",
@@ -700,7 +715,8 @@ const en = {
       useGuideHint:
         "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
-      skipLabelsHint: "Comma separated, for example: Family, Friends",
+      skipLabelsNone:
+        "No labels yet. They come from the Zalo accounts added here and from the tags (Conversations, Labels, Manage labels, Sync with Zalo).",
       judgeNote:
         "The reply judge needs no settings: the bot learns from reactions in the group and the Right/Wrong buttons. Each message keeps at most 400 characters for 14 days, learned cases 180 days (the owner's are kept); Forget all wipes it. Private chats are not judged.",
       judgeAliases: "Other names customers call the bot",
@@ -838,8 +854,9 @@ const en = {
       addZalo: "Add a personal Zalo account",
       zaloField: "a Zalo account",
       pageField: "a Page",
-      zaloNone:
-        "No personal Zalo account is signed in on the server (Messaging channels, Zalo cá nhân).",
+      zaloNone: "No personal Zalo account is signed in on the server.",
+      zaloAllAdded: "Every signed-in personal Zalo account has already been added.",
+      zaloSignIn: "Sign in to personal Zalo",
       zaloOwner: "(used to talk to Eve)",
       zaloNote:
         "Whoever is paired with Eve on Zalo keeps talking to Eve; everyone else is answered by the bot.",

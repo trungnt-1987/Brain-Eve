@@ -54,6 +54,36 @@ WHO = ("you", "ai", "owner", "log")
 STATUSES = ("unread", "hidden", "pinned", "waiting")
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink")
 MAX_TAGS = 50
+
+#: Tag hue <-> the colour Zalo draws a label in (v0.1.13). The tags use nine names; Zalo uses
+#: RGB strings, so a Zalo colour becomes the nearest hue.
+_HUES = {
+    "gray": (0x8E, 0x8E, 0x93),
+    "red": (0xE5, 0x39, 0x35),
+    "orange": (0xF5, 0x7C, 0x00),
+    "yellow": (0xFB, 0xC0, 0x2D),
+    "green": (0x43, 0xA0, 0x47),
+    "teal": (0x00, 0x97, 0xA7),
+    "blue": (0x1E, 0x88, 0xE5),
+    "violet": (0x7E, 0x57, 0xC2),
+    "pink": (0xEC, 0x40, 0x7A),
+}
+
+
+def zalo_hex(hue: str) -> str:
+    r, g, b = _HUES.get(hue, _HUES["gray"])
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def hue_of_zalo(color: str) -> str:
+    """The nearest tag hue to a Zalo colour ("#RRGGBB"); gray when it cannot be read."""
+    text = color.strip().lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", text):
+        return "gray"
+    rgb = (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
+    return min(_HUES, key=lambda h: sum((a - b) ** 2 for a, b in zip(_HUES[h], rgb, strict=True)))
+
+
 TAG_NAME_MAX = 40
 NOTE_MAX = 4000
 PAGE_MAX = 200
@@ -601,6 +631,117 @@ class Inbox:
                 session.add(ChatbotChatTag(chat_row_id=chat_row_id, tag_id=tag_id))
             elif not on and row is not None:
                 session.delete(row)
+
+    # ------------------------------------------------------------------ Zalo labels (v0.1.13)
+    def apply_zalo_labels(self, account_id: str, labels: list[dict[str, Any]]) -> dict[str, int]:
+        """Pull: the labels of one Zalo account become tags, and the chats they hold get the tag.
+
+        A label with no tag of the same name makes a tag (colour from Zalo). For a tag that has
+        a label of the same name, Zalo is the truth for this account's chats: chats the label
+        holds get the tag, chats it no longer holds lose it. Tags with no label are left alone."""
+        counts = {"created": 0, "assigned": 0, "removed": 0}
+        with self._db.session() as session:
+            tags = list(
+                session.scalars(select(ChatbotTag).order_by(ChatbotTag.position, ChatbotTag.id))
+            )
+            by_name = {t.name.casefold(): t for t in tags}
+            rows = session.execute(
+                select(ChatbotChat.id, ChatbotChat.chat_id).where(
+                    ChatbotChat.account_id == account_id
+                )
+            ).all()
+            chats_of: dict[str, list[int]] = {}
+            for row_id, chat_id in rows:
+                chats_of.setdefault(chat_id, []).append(row_id)
+            mine = {row_id for row_id, _ in rows}
+            for label in labels:
+                name = re.sub(r"\s+", " ", str(label.get("name") or "")).strip()[:TAG_NAME_MAX]
+                if not name:
+                    continue
+                tag = by_name.get(name.casefold())
+                if tag is None:
+                    if len(tags) >= MAX_TAGS:
+                        continue
+                    tag = ChatbotTag(
+                        name=name,
+                        color=hue_of_zalo(str(label.get("color") or "")),
+                        position=len(tags),
+                    )
+                    session.add(tag)
+                    session.flush()
+                    tags.append(tag)
+                    by_name[name.casefold()] = tag
+                    counts["created"] += 1
+                want: set[int] = set()
+                for thread in label.get("threads") or []:
+                    want.update(chats_of.get(str(thread.get("thread_id")), []))
+                have = set(
+                    session.scalars(
+                        select(ChatbotChatTag.chat_row_id).where(
+                            ChatbotChatTag.tag_id == tag.id, ChatbotChatTag.chat_row_id.in_(mine)
+                        )
+                    )
+                )
+                for row_id in want - have:
+                    session.add(ChatbotChatTag(chat_row_id=row_id, tag_id=tag.id))
+                    counts["assigned"] += 1
+                for row_id in have - want:
+                    session.execute(
+                        delete(ChatbotChatTag).where(
+                            ChatbotChatTag.chat_row_id == row_id, ChatbotChatTag.tag_id == tag.id
+                        )
+                    )
+                    counts["removed"] += 1
+        return counts
+
+    def zalo_push_plan(self, account_id: str, zalo_names: set[str]) -> list[dict[str, Any]]:
+        """Push: what this Zalo account lacks of the Eve tags (labels by name, then the chats)."""
+        ops: list[dict[str, Any]] = []
+        with self._db.session() as session:
+            have = {n.casefold() for n in zalo_names}
+            chats = {
+                row_id: (chat_id, chat_type)
+                for row_id, chat_id, chat_type in session.execute(
+                    select(ChatbotChat.id, ChatbotChat.chat_id, ChatbotChat.chat_type).where(
+                        ChatbotChat.account_id == account_id
+                    )
+                )
+            }
+            for tag in session.scalars(
+                select(ChatbotTag).order_by(ChatbotTag.position, ChatbotTag.id)
+            ):
+                if tag.name.casefold() in have:
+                    continue
+                ops.append({"op": "create", "label": tag.name, "color": zalo_hex(tag.color)})
+                for row_id in session.scalars(
+                    select(ChatbotChatTag.chat_row_id).where(ChatbotChatTag.tag_id == tag.id)
+                ):
+                    if row_id in chats:
+                        chat_id, chat_type = chats[row_id]
+                        ops.append(
+                            {
+                                "op": "assign",
+                                "label": tag.name,
+                                "thread_id": chat_id,
+                                "thread_type": "group" if chat_type == "group" else "user",
+                                "on": True,
+                            }
+                        )
+        return ops
+
+    def tag_chat_info(self, chat_row_id: int, tag_id: int) -> tuple[str, str, str, str] | None:
+        """(account_id, chat_id, chat_type, tag name) for a push of one assignment."""
+        with self._db.session() as session:
+            chat = session.get(ChatbotChat, chat_row_id)
+            tag = session.get(ChatbotTag, tag_id)
+            if chat is None or tag is None:
+                return None
+            return chat.account_id, chat.chat_id, chat.chat_type, tag.name
+
+    def tag_info(self, tag_id: int) -> tuple[str, str] | None:
+        with self._db.session() as session:
+            tag = session.get(ChatbotTag, tag_id)
+            return (tag.name, tag.color) if tag is not None else None
 
     # ------------------------------------------------------------------ Bàn với Cộng sự
     def agent_notes(self, chat_row_id: int, *, limit: int = 50) -> list[dict[str, Any]]:
