@@ -202,7 +202,7 @@
 .set-nav-head { margin: var(--sp-2h) var(--sp-2h) var(--sp-hair); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .set-back { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
 .set-back svg { width: 18px; height: 18px; }
-@media (max-width: 759px) {
+@media (max-width: 768px) {
   .set-frame { grid-template-columns: minmax(0, 1fr); }
   .set-frame.open .set-nav { display: none; }
   .set-nav { position: static; }
@@ -273,7 +273,7 @@
 .log-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3h); }
 .log-foot .secondary svg { width: 16px; height: 16px; }
 .log-foot p { margin: 0; }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .log-main { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "what what" "time meta"; }
   .log-cat { display: none; }
   .log-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -328,10 +328,10 @@
 /* The six palettes in even rows of three (two on a phone), none left alone on a line. */
 .set-control:has(> .pal-list) { flex: 1 1 100%; justify-content: stretch; }
 .pal-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-@media (max-width: 599px) { .pal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .pal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* A phone: a choice of several options fills the width in even cells instead of leaving the last
    one alone on a second line (Sáng, Tối, Hệ thống / Theo giờ). */
-@media (max-width: 599px) {
+@media (max-width: 640px) {
   .set-control:has(> .seg) { flex: 1 1 100%; justify-content: stretch; }
   .set-control > .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; width: 100%; background: var(--line); }
   .set-control > .seg:has(> .seg-item:nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }

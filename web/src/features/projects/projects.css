@@ -220,7 +220,7 @@
   .proj-side { position: static; max-height: none; overflow: visible; }
   .proj-tabpanel { overflow: visible; }
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .proj-chat { padding: var(--sp-3); }
   .proj-chat-title { order: 3; flex-basis: 100%; white-space: normal; }
   .proj-tabs button { font-size: var(--fs-xs); }

@@ -474,7 +474,7 @@
 /* Row under the chat box, like ma_nguon-mau's composer: model button, Effort button, context ring. */
 .cx-tools-row { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0; padding: 0 var(--sp-1); }
 .cx-chip-wrap { display: contents; }
-.cx-chip { display: inline-flex; align-items: center; gap: var(--sp-1h); min-width: 0; max-width: 60%; height: 34px; padding: 0 var(--sp-2h); border: 1px solid transparent; border-radius: var(--r-lg); background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.cx-chip { display: inline-flex; align-items: center; gap: var(--sp-1h); min-width: 0; max-width: 60%; height: var(--ctl-sm); padding: 0 var(--sp-2h); border: 1px solid transparent; border-radius: var(--r-lg); background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .cx-chip:hover:not(:disabled), .cx-chip[aria-expanded='true'] { background: var(--surface-2); }
 .cx-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .cx-chip:disabled { color: var(--muted); cursor: default; }

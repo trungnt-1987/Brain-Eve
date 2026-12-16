@@ -47,7 +47,7 @@
 .sk-preview dt { color: var(--muted); }
 .sk-preview dd { margin: 0; overflow-wrap: anywhere; }
 .sk-body-preview { max-height: 260px; overflow: auto; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); white-space: pre-wrap; font-size: var(--fs-md); }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .sk-layout { grid-template-columns: 1fr; }
   .sk-groups { position: static; display: flex; flex-wrap: wrap; }
 }

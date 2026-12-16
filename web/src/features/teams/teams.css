@@ -85,7 +85,7 @@
 .tm-danger-zone { justify-content: space-between; margin-top: var(--sp-2h); padding-top: var(--sp-2h); border-top: 1px solid var(--line); }
 .tm-notice { margin-right: auto; }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .tm-help { display: block; }
   .tm-page { grid-template-columns: minmax(0, 1fr); }
   .tm-list { border-right: 0; }
@@ -187,7 +187,7 @@
 .content:has(> .tm-page) > .page-head { margin-bottom: var(--sp-2h); }
 .tm-page { flex: 1; height: auto; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }
 .tm-scope > button { min-width: 0; }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .tm-page { grid-template-columns: minmax(0, 1fr); border-radius: var(--r-lg); }
 }
 /* "Xuất team" is a download link: drawn as the same 36 px outlined button as "Cài đặt Team". */
@@ -196,7 +196,7 @@
 .tm-head > a.sk-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
 .tm-composer textarea { border-color: var(--line-strong); border-radius: var(--r-md); }
 .tm-route { flex: 1; min-width: 0; font-size: var(--fs-xs); }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   /* Phone: name and members on their own rows, the two buttons as icons; the hint under the bar. */
   .tm-head { flex-wrap: wrap; padding: var(--sp-2) var(--sp-2h); gap: var(--sp-1h) var(--sp-2); }
   .tm-head-text { flex: 1 1 0; }

@@ -29,7 +29,8 @@
   border-bottom: 1px solid var(--line);
 }
 .cb-tabs button {
-  padding: var(--sp-2) var(--sp-3h);
+  height: var(--ctl-md);
+  padding: 0 var(--sp-3h);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -390,7 +391,8 @@ button.danger {
   gap: 3px;
 }
 .ib-who button {
-  padding: var(--sp-1) 7px;
+  height: var(--ctl-sm);
+  padding: 0 var(--sp-2);
   white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: var(--r-full);
@@ -1207,7 +1209,8 @@ button.danger {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-hair);
-  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  height: var(--ctl-sm);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
   border: 1px solid var(--line);
   border-radius: var(--r-full);
   background: var(--surface);
@@ -1547,7 +1550,7 @@ button.danger {
 
 /* Slimmer tab row under the one-line title. */
 .cb-tabs button {
-  padding: var(--sp-1h) var(--sp-3h);
+  padding: 0 var(--sp-3h);
 }
 
 /* Avatars, the way the Zalo app shows them: round, on the list rows, in the chat's title and
@@ -1876,7 +1879,7 @@ button.ib-pinned-more:hover {
 }
 /* A phone: the pills scroll sideways on one line beside "Phân loại"; the search box has its own
    full line and the two lists share the next (UI-040). */
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .ib-whorow .ib-who { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .ib-whorow .ib-who::-webkit-scrollbar { display: none; }
   .ib-whorow .ib-who button { flex: none; }

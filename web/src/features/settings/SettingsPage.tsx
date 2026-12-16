@@ -87,7 +87,7 @@ export const SYSTEM: readonly Section[] = [
   { id: 'update', icon: CircleArrowUp, ownerOnly: true },
 ];
 
-const WIDE = '(min-width: 760px)';
+const WIDE = '(min-width: 769px)';
 
 function useWide(): boolean {
   const query = () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches;

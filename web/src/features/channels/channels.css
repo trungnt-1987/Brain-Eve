@@ -69,7 +69,7 @@
 .ch-notice { margin: 0; font-size: var(--fs-md); color: var(--ok); overflow-wrap: anywhere; }
 .ch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); padding-top: var(--sp-1); }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .ch-card { padding: var(--sp-3h); }
   .ch-actions { justify-content: stretch; }
   .ch-actions button { flex: 1 1 auto; }
@@ -78,7 +78,7 @@
 .ch-hook .conn-where { align-items: center; }
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
-@media (max-width: 760px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
 .ch-warn-text { font-size: var(--fs-md); color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: var(--sp-2); }
@@ -86,7 +86,7 @@
 /* ---- Zalo personal accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP") -------------------- */
 .za-list { display: grid; gap: var(--sp-2h); padding: var(--sp-3h) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .za-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3) var(--sp-4h); align-items: start; }
-@media (max-width: 760px) { .za-top { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .za-top { grid-template-columns: minmax(0, 1fr); } }
 .za-add { display: grid; justify-items: start; gap: var(--sp-2); padding-top: 22px; }
 .za-list .ch-hint { margin: 0; }
 .za-empty { margin: 0; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); }
@@ -104,7 +104,7 @@
 .za-confirm, .za-rename { grid-column: 1 / -1; }
 .za-main .za-rename { grid-column: auto; display: flex; flex-wrap: wrap; gap: var(--sp-1h); }
 .za-rename input { flex: 1 1 160px; min-width: 0; }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .za-item { grid-template-columns: auto minmax(0, 1fr); }
   .za-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
@@ -146,7 +146,7 @@
 .ch-manual { grid-column: 1 / -1; }
 .ch-manual[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
 .ch-manual > summary { grid-column: 1 / -1; }
-@media (max-width: 760px) { .ch-manual[open] { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .ch-manual[open] { grid-template-columns: minmax(0, 1fr); } }
 
 /* "Who answers this channel" (v0.1.1). */
 .ch-agent select { max-width: 360px; }

@@ -189,7 +189,7 @@
   .lrn-memories.lrn-with-drawer { grid-template-columns: minmax(0, 1fr); }
   .lrn-sides { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .lrn-facts div { grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); }
   .lrn-cards { grid-template-columns: minmax(0, 1fr); }
 }

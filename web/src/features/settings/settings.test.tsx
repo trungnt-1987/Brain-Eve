@@ -28,7 +28,7 @@ let api: ReturnType<typeof routedFetch>;
 /** Pretend the window is a computer (wide) or a phone. */
 function screenIs(wide: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide && query === '(min-width: 760px)',
+    matches: wide && query === '(min-width: 769px)',
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),

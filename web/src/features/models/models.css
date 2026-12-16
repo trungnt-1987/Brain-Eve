@@ -37,7 +37,7 @@
 /* Model and Effort chips. */
 .md-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .md-chip-wrap { position: relative; min-width: 0; max-width: 100%; }
-.md-chip { display: inline-flex; align-items: center; gap: var(--sp-1h); max-width: 100%; padding: var(--sp-1h) var(--sp-2h); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); color: var(--ink); font-size: var(--fs-md); }
+.md-chip { display: inline-flex; align-items: center; gap: var(--sp-1h); max-width: 100%; height: var(--ctl-md); padding: 0 var(--sp-2h); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); color: var(--ink); font-size: var(--fs-md); }
 .md-chip svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
 .md-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-chip:hover:not(:disabled) { border-color: var(--brand); }
@@ -101,7 +101,7 @@
 .md-notice p { margin: 0 0 var(--sp-2); }
 
 /* "+ Kết nối thêm nhà cung cấp (N)". */
-.md-fold { display: inline-flex; align-items: center; gap: var(--sp-2); justify-self: start; padding: var(--sp-1) 0; background: none; color: var(--brand-strong); font-weight: 600; }
+.md-fold { display: inline-flex; align-items: center; gap: var(--sp-2); justify-self: start; min-height: var(--ctl-md); padding: 0; background: none; color: var(--brand-strong); font-weight: 600; }
 .md-fold svg { width: 18px; height: 18px; }
 .md-connect-body { display: grid; gap: var(--sp-2h); }
 /* M12 D2-10: the providers as tiles (logo + name), all in one row; scrolls sideways when narrow. */
@@ -139,7 +139,7 @@
 .md-list li.is-current { border-color: var(--brand); }
 .md-list-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--f-mono); font-size: var(--fs-md); }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .md-section { padding: var(--sp-3); }
   .md-card { padding: var(--sp-2h); }
   .md-form-actions { justify-content: stretch; }

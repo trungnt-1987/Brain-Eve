@@ -37,7 +37,7 @@
 .bk-target-dev { border-style: dashed; }
 .bk-target-dev > svg { color: var(--muted); }
 
-@media (max-width: 560px) { .bk-dl-text { display: none; } }
+@media (max-width: 640px) { .bk-dl-text { display: none; } }
 
 /* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
 .bk-tile.bk-warn { border-color: var(--warn); }

@@ -11,7 +11,7 @@
 .audit-list li > svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .audit-main { display: grid; gap: var(--sp-hair); min-width: 0; flex: 1; }
 .audit-main b { overflow-wrap: anywhere; }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .audit-list li { flex-wrap: wrap; }
   .audit-main { flex-basis: calc(100% - 30px); }
 }

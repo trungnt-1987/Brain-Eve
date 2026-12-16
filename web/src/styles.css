@@ -156,8 +156,8 @@ h1, h2, h3, h4, h5, h6, strong, b, th { font-weight: 600; } /* one bold weight (
    border is always there (transparent on the filled button) so filled and outlined buttons match. */
 button {
   font: inherit;
-  padding: 5px var(--btn-px);
-  padding: var(--btn-pad);
+  padding: var(--sp-hair) var(--btn-px);
+  min-height: var(--btn-h); /* one-line buttons are exactly this tall; a wrapped label grows */
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--btn);
@@ -201,7 +201,7 @@ textarea:hover:not(:disabled):not(:focus-visible) { border-color: var(--muted); 
 .tabs { display: flex; gap: var(--sp-hair); min-width: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
 .tabs > button {
   display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; white-space: nowrap;
-  background: transparent; color: var(--muted); padding: var(--sp-2) var(--sp-3h);
+  background: transparent; color: var(--muted); height: var(--ctl-md); padding: 0 var(--sp-3h);
   border: 0; border-bottom: 2px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0;
   font: inherit; font-size: var(--fs-md); cursor: pointer;
 }
@@ -209,7 +209,7 @@ textarea:hover:not(:disabled):not(:focus-visible) { border-color: var(--muted); 
 .tabs > button[aria-selected='true'], .tabs > button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
 .tabs > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 @media (max-width: 720px) {
-  .tabs > button { padding: var(--sp-2) var(--sp-2h); }
+  .tabs > button { padding: 0 var(--sp-2h); }
   /* UI-038 (v0.1.10): a row of tabs wider than the phone fades out at the right edge, so a cut
      word reads as "scroll for more"; the end padding lets the last tab leave the fade. */
   .tabs { padding-right: 28px; -webkit-mask-image: linear-gradient(90deg, black calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, black calc(100% - 28px), transparent); }
