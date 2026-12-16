@@ -1,6 +1,6 @@
 # 14. Chatbot trả lời khách (Telegram, Zalo cá nhân, Messenger, Instagram và Threads)
 
-Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.11. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
+Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Cộng sự, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.12. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
 
 QUAN TRỌNG: Chatbot (bot trả lời khách) hỗ trợ Telegram, Zalo cá nhân và Messenger (từ v0.1.0); từ v0.1.3 thêm bình luận dưới bài viết Facebook, tin nhắn và bình luận Instagram, bình luận Threads (tệp 24). Zalo OA, Zalo Bot và WhatsApp trong Eve chỉ là kênh để chủ sở hữu trò chuyện với Eve (tệp 15), chưa là kênh chatbot cho khách. Kênh Messenger cho khách mới có từ v0.1.0 và chưa được thử với một Page thật: khi người dùng hỏi, nói rõ điều này.
 
