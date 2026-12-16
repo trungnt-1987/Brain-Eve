@@ -143,3 +143,27 @@ def test_the_api_accepts_and_returns_use_guide(
     )
     assert made_on.status_code == 201, made_on.text
     assert made_on.json()["use_guide"] is True
+
+
+def test_guide_answers_what_is_eve_and_the_old_name() -> None:
+    """v0.1.13: "Eve là gì?" and "Giới thiệu về Eve One" find the introduction; an everyday
+    request finds nothing."""
+    from eve.help.docs import HelpDocs
+
+    docs = HelpDocs()
+    for question in ("Eve là gì", "Giới thiệu cho anh về Eve One", "giới thiệu EveBrain"):
+        found = docs.search(question, k=3, budget=4000, strict=True)
+        assert found
+        assert found[0].id.startswith("01-gioi-thieu")
+    assert docs.search("viết email xin nghỉ phép", strict=True) == []
+    assert docs.search("tóm tắt giúp tôi", strict=True) == []
+
+
+def test_address_block_asks_only_while_the_profile_is_silent() -> None:
+    from eve.auth.about import address_block
+
+    assert "chưa cho biết" in address_block("")
+    assert "chưa cho biết" in address_block("Trả lời ngắn gọn.")
+    assert address_block("Gọi tôi là anh, xưng em.") == ""
+    assert address_block("Hãy xưng hô thân mật") == ""
+    assert address_block("Call me Sam.") == ""

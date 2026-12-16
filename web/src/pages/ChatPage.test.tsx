@@ -259,7 +259,9 @@ describe('ChatPage', () => {
       });
       ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
     });
-    expect(screen.getByText('Đang chạy 1 công cụ…')).toBeInTheDocument();
+    // v0.1.13: a running tool shows only soft dots, never its name or count.
+    expect(screen.queryByText('Đang chạy 1 công cụ…')).not.toBeInTheDocument();
+    expect(document.querySelector('.cx-typing')).not.toBeNull();
     act(() => {
       ws.emit({
         type: 'tool_confirm',

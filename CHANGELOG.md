@@ -16,6 +16,9 @@
 - **"Nhãn Zalo bot không tham gia":** chọn bằng hộp tích từ nhãn Zalo và thẻ phân loại thay vì tự gõ.
 - **Đăng xuất** chuyển vào cuối danh sách Cài đặt hệ thống, dưới "Tài khoản và bảo mật"; không còn ở thanh bên.
 - **Kết nối MCP:** các thẻ (kể cả Meta, Threads, Google Workspace, GitHub) cùng một lưới, cùng kích cỡ.
+- **Chatbot đọc tài liệu hướng dẫn Eve:** câu "Eve là gì?", "Giới thiệu về Eve One" hay "EveBrain" nay tìm ra phần giới thiệu (trước đây không khớp từ khoá nào); "Eve One" được ghi là tên cũ của Eve Brain. Bot chỉ đọc bộ tài liệu này khi bật ô "Dùng tài liệu hướng dẫn Eve để trả lời" trong form Sửa bot.
+- **Cách xưng hô của Eve:** Hồ sơ người dùng (Cài đặt, Tài khoản) có hai ô "Eve tự xưng là" và "Eve gọi bạn là". Khi hồ sơ chưa nói gì về xưng hô, Eve hỏi một lần ở cuộc trò chuyện (và lưu nếu có công cụ eve_memory); chưa biết thì xưng "mình", gọi "bạn". Không có cách xưng hô nào được cố định trong mã.
+- **Trò chuyện:** khi Eve đang tìm kiếm hay suy nghĩ chỉ hiện ba chấm mờ; không hiện "Đang chạy N công cụ", "Theo hướng dẫn", kế hoạch hay biên nhận cho tới khi câu trả lời xong.
 - **Chuông thông báo:** số chưa đọc được hỏi lại máy chủ khi quay lại trang và mỗi phút, không đếm trùng tin đến hai lần, và cập nhật số của Bộ não khác sau khi đọc.
 
 ## [0.1.12] - 2026-12-16

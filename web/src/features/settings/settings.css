@@ -349,3 +349,7 @@
 /* Two short account cards on one row (PIN, backup recovery key). */
 .acct-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--sp-4); align-items: stretch; }
 .acct-pair > .panel { margin: 0; }
+
+/* v0.1.13: how Eve addresses the person, two fields on one row above the profile text. */
+.acct-address { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--sp-2h); margin-bottom: var(--sp-2); }
+.acct-address label { display: grid; gap: var(--sp-1); }

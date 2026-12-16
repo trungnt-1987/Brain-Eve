@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Integer, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from eve.auth.about import about_block
+from eve.auth.about import about_block, address_block
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore
 from eve.chat.attachments import (
@@ -1852,7 +1852,8 @@ class ChatService:
             used: list[dict[str, Any]] = []
             if self.about_of is not None and (project is None or project.include_brain_memory):
                 # H16: the user profile comes before the Brain's memory, which wins on conflict
-                system += about_block(await asyncio.to_thread(self.about_of, user_id))
+                profile = await asyncio.to_thread(self.about_of, user_id)
+                system += about_block(profile) + address_block(profile)
             if self.memory_note is not None:
                 system += await asyncio.to_thread(self.memory_note)
             # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself (eve_use_skill);

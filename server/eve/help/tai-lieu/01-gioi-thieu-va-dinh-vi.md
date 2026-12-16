@@ -5,8 +5,8 @@ Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy 
 ## Eve là gì
 
 ### Eve là gì và dùng để làm gì?
-Từ khoá: Eve là gì, Eve Brain, giới thiệu, tác dụng, để làm gì.
-Eve là phần mềm trợ lý AI do người dùng tự cài và tự vận hành trên máy hoặc máy chủ của mình. Eve làm bốn việc chính: (1) trò chuyện với các AI (Claude, ChatGPT, Gemini, OpenAI, Ollama chạy tại máy... ), (2) lưu kiến thức thành ghi chú Markdown tương thích Obsidian trong "Second Brain" và dùng chúng làm ngữ cảnh khi trả lời, (3) làm việc có hệ thống: nhiệm vụ, nhắc hẹn, việc lặp, trợ lý riêng (Cộng sự), nhóm trợ lý (Team), (4) nhận lệnh và trả lời khách qua Telegram, Zalo, Messenger.
+Từ khoá: Eve là gì, Eve Brain, EveBrain, Eve One, giới thiệu, tác dụng, để làm gì.
+Eve (tên hiển thị "Eve Brain", viết liền là EveBrain; "Eve One" là tên gọi cũ của cùng sản phẩm) là phần mềm trợ lý AI do người dùng tự cài và tự vận hành trên máy hoặc máy chủ của mình. Eve làm bốn việc chính: (1) trò chuyện với các AI (Claude, ChatGPT, Gemini, OpenAI, Ollama chạy tại máy... ), (2) lưu kiến thức thành ghi chú Markdown tương thích Obsidian trong "Second Brain" và dùng chúng làm ngữ cảnh khi trả lời, (3) làm việc có hệ thống: nhiệm vụ, nhắc hẹn, việc lặp, trợ lý riêng (Cộng sự), nhóm trợ lý (Team), (4) nhận lệnh và trả lời khách qua Telegram, Zalo, Messenger.
 
 ### Eve khác gì ChatGPT hay Claude dùng trên web?
 Từ khoá: so sánh ChatGPT, Claude web, khác biệt, ưu điểm, dữ liệu riêng.

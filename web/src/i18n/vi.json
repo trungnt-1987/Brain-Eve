@@ -1049,6 +1049,10 @@
     "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần.",
     "aboutTitle": "Hồ sơ người dùng",
     "aboutLead": "Cách bạn muốn được xưng hô, ngôn ngữ, cách trình bày và mức chi tiết. Mọi Brain đọc phần này trước ghi nhớ riêng; ghi nhớ của Brain được ưu tiên khi hai bên khác nhau. Có thể sửa bằng cách nói trong chat.",
+    "addressSelf": "Eve tự xưng là",
+    "addressOwner": "Eve gọi bạn là",
+    "addressSelfHint": "Ví dụ: em",
+    "addressOwnerHint": "Ví dụ: anh",
     "aboutPlaceholder": "Ví dụ: Trả lời bằng tiếng Việt, ngắn gọn, dùng bảng khi so sánh.",
     "aboutCount": "{{count}}/{{max}} ký tự",
     "aboutSave": "Lưu hồ sơ"

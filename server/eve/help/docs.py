@@ -234,6 +234,20 @@ class HelpDocs:
         floor: float = MIN_SCORE,
         strict: bool = False,
     ) -> list[Passage]:
+        """The best passages for ``question`` (see :meth:`_search`); "Eve là gì?" and "giới thiệu
+        về Eve One" get the introduction when nothing else matched."""
+        found = self._search(question, k=k, budget=budget, floor=floor, strict=strict)
+        return found or _intro_search(self, question)
+
+    def _search(
+        self,
+        question: str,
+        *,
+        k: int = TOP_K,
+        budget: int = BUDGET,
+        floor: float = MIN_SCORE,
+        strict: bool = False,
+    ) -> list[Passage]:
         """The best passages for ``question``; none when nothing matches well enough.
 
         ``strict`` is for the guide put into a turn without being asked for (the Model's own
@@ -291,6 +305,22 @@ class HelpDocs:
             out.append(p)
             used += len(p.text)
         return out
+
+
+#: "Giới thiệu về Eve One", "Eve là gì?": the question names the product and asks what it is,
+#: with no other word that the passages' keywords could match (v0.1.13).
+_PRODUCT = re.compile(r"\b(eve|evebrain|eve brain|eve one|eveone)\b")
+_INTRO = re.compile(r"giới thiệu|là gì|là ai|tìm hiểu|introduce|what is|tell me about")
+
+
+def _intro_search(docs: HelpDocs, question: str) -> list[Passage]:
+    lowered = question.lower()
+    if not (_PRODUCT.search(lowered) and _INTRO.search(lowered)):
+        return []
+    for p in docs._load()[0]:
+        if p.heading.lower().startswith("eve là gì"):
+            return [p]
+    return []
 
 
 def passage_text(p: Passage) -> str:
