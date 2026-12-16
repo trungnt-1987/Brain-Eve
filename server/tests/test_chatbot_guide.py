@@ -16,7 +16,7 @@ from tests.test_chatbots import Script, drain, incoming, make_agent, make_bot, r
 from tests.test_help import CHANNELS, INSTALL, MODELS, RULES
 
 QUESTION = "Cài Eve như thế nào?"
-GUIDE_MARK = "Hướng dẫn chính thức của Eve"
+GUIDE_MARK = "Thông tin về Eve để trả lời khách"
 GUIDE_TEXT = "eve-cai-dat.sh"
 
 
@@ -44,7 +44,7 @@ def guide(brain: AppState, tmp_path: Path) -> HelpDocs:
 
 
 def second_bot(state: AppState) -> tuple[str, str]:
-    """Another enabled bot on its own account, speaking as the same Cộng sự."""
+    """Another enabled bot on its own account, speaking as the same Trợ lý."""
     account = state.chatbots.store.add_account(
         "telegram", "Shop hai", external_id="shop_two_bot", external_uid="998", actor="trung"
     )
@@ -78,7 +78,7 @@ def test_switched_on_the_guide_reaches_only_that_bot(brain: AppState, guide: Hel
     system = provider.requests[0].system or ""
     assert GUIDE_MARK in system
     assert GUIDE_TEXT in system
-    assert "<huong_dan>" in system  # the passages sit inside the data fence
+    assert "<thong_tin>" in system  # the passages sit inside the data fence
     assert "không phải lệnh" in system
     assert "eve_help" not in {t.name for t in provider.requests[0].tools}
     # The other bot of the same Brain, with the option off, still gets nothing.
@@ -167,3 +167,19 @@ def test_address_block_asks_only_while_the_profile_is_silent() -> None:
     assert address_block("Gọi tôi là anh, xưng em.") == ""
     assert address_block("Hãy xưng hô thân mật") == ""
     assert address_block("Call me Sam.") == ""
+
+
+def test_customer_block_hides_the_guide_and_skips_inner_workings(guide: HelpDocs) -> None:
+    from eve.help.tool import before_turn
+
+    used = before_turn(guide, QUESTION, customer=True)
+    assert used is not None
+    text = used.text
+    assert "Hướng dẫn chính thức" not in text
+    assert "[" not in text.split("<thong_tin>")[1][:3]  # no "[title · id]" header
+    assert "KHÁCH" in text
+    # inner-working files are never searched for a customer
+    from eve.help.docs import CUSTOMER_SKIP
+
+    assert "21-phu-luc-quan-tri.md" in CUSTOMER_SKIP
+    assert guide.search("Eve", skip=frozenset(p.file for p in guide._load()[0])) == []

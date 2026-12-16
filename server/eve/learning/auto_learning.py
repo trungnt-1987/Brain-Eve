@@ -83,7 +83,7 @@ GRADER_SYSTEM = (
     'sentence naming what is missing"}'
 )
 SOLVE_SKILL = "Bạn là Eve. Làm theo kỹ năng dưới đây.\n\n<skill>\n{text}\n</skill>"
-SOLVE_STEP = "Bạn là một Cộng sự của Eve, làm một bước của quy trình."
+SOLVE_STEP = "Bạn là một Trợ lý của Eve, làm một bước của quy trình."
 
 
 class _EngineError(Exception):
@@ -440,7 +440,7 @@ class AutoLearner:
                 return None
             name = str(note.frontmatter.get("name") or slug)
             role = str(note.frontmatter.get("role") or "")
-            head = f"Bạn là trợ lý **{name}**, một Cộng sự của chủ trong Eve.\n" + (
+            head = f"Bạn là trợ lý **{name}**, một Trợ lý của chủ trong Eve.\n" + (
                 f"Vai trò: {role}\n" if role else ""
             )
             return Target(
@@ -844,7 +844,7 @@ class AutoLearner:
             steps[target.step] = {**steps[target.step], "task": text.strip()}
         else:
             body = text.strip() + "\n"
-        label = {"skill": "kỹ năng", "agent": "Cộng sự", "workflow": "quy trình"}[target.kind]
+        label = {"skill": "kỹ năng", "agent": "Trợ lý", "workflow": "quy trình"}[target.kind]
         o = report.get("outcomes") or {}
         rationale = (
             f"Học từ lỗi: {len(mistakes)} lần làm chưa đúng. Kiểm thử kín: "

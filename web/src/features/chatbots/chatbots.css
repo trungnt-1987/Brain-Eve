@@ -465,7 +465,6 @@ button.danger {
   width: 100%;
   padding: var(--sp-2) var(--sp-2h);
   border: 1px solid var(--line);
-  border-left-width: 3px;
   border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--ink);
@@ -476,15 +475,6 @@ button.danger {
 .ib-row.active {
   border-color: var(--brand);
   background: var(--brand-soft);
-}
-.ib-row.ib-who-you {
-  border-left-color: var(--err);
-}
-.ib-row.ib-who-ai {
-  border-left-color: var(--teal);
-}
-.ib-row.ib-who-owner {
-  border-left-color: var(--brand);
 }
 .ib-row-head {
   display: flex;
@@ -679,11 +669,6 @@ button.danger {
 .ib-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.ib-skip {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-style: italic;
 }
 .ib-msg-actions {
   display: flex;
@@ -1919,7 +1904,7 @@ button.ib-pinned-more:hover {
 /* ------------------------------------------------ UI/UX phase 3 (v0.1.10): UI-020, UI-035, tables
    UI-020: the list and the conversation use the shared --surface-2 grey (above) instead of a
    darker grey of their own; the rows and bubbles stay white cards on it. The inbox sits in the
-   same frame as Trò chuyện, Cộng sự and Team. */
+   same frame as Trò chuyện, Trợ lý and Team. */
 .ib-page {
   border: 1px solid var(--line);
   border-radius: var(--r-xl);

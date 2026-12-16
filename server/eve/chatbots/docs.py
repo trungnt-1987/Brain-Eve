@@ -5,7 +5,7 @@
 
 A bot reads ONLY (Q1 of the Đợt 3 questions):
 
-* the files listed under "Tài liệu" of its Cộng sự, and
+* the files listed under "Tài liệu" of its Trợ lý, and
 * the files in its own folder ``chatbot/<slug>/``,
 
 never the rest of the Brain (private notes, memory, other assistants). Inside the folder,
@@ -517,7 +517,7 @@ def write_learned(
     source: str = "",
 ) -> str:
     """Add one confirmed reply at the top of ``<folder>/da-xac-nhan.md`` (the bot's folder is in
-    its Cộng sự's documents, so the bot finds it next time). The same order said again
+    its Trợ lý's documents, so the bot finds it next time). The same order said again
     replaces its older entry; the newest 300 are kept."""
     from eve.core.db import utcnow
 

@@ -38,7 +38,7 @@ class Conversation(Base):
         ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
     )
     # The assistant (``agent:<slug>``), workflow (``workflow:<slug>``) or Eve Core (``core``)
-    # this chat belongs to, on the Cộng sự page (v0.0.3 A1); None for the main chat list.
+    # this chat belongs to, on the Trợ lý page (v0.0.3 A1); None for the main chat list.
     persona: Mapped[str | None] = mapped_column(String(80), default=None, index=True)
     # Pinned chats stay at the top of the list (M9 PR4).
     pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

@@ -76,7 +76,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'files', path: '/files', icon: FolderTree },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'partners', path: '/partners', icon: UsersRound },
-  // Chatbot (v0.0.3 Đợt 3, 3A; Q10): customer bots made from a Cộng sự.
+  // Chatbot (v0.0.3 Đợt 3, 3A; Q10): customer bots made from a Trợ lý.
   { id: 'chatbots', path: '/chatbots', icon: Headset },
   { id: 'skills', path: '/skills', icon: Wand2 },
   { id: 'connections', path: '/connections', icon: Plug },
@@ -102,7 +102,7 @@ export interface NavGroup {
 export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain, BY_ID.files];
 
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
- * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
+ * group. Kỹ năng and Trợ lý sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
   // Cổng 3 (owner 15/12, A2): four parts. The top rows above stay without a title; then Công việc,
   // Trợ lý AI and Kết nối (the id 'learn' stays so a folded group is remembered). Nothing is dropped:

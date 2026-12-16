@@ -23,8 +23,8 @@ v0.1.3 thêm hai kết nối ở Kết nối MCP > Thư viện MCP. (1) Google W
 ## Bản v0.1.2 so với v0.1.1
 
 ### Bản v0.1.2 có gì mới so với v0.1.1?
-Từ khoá: v0.1.2 có gì mới, khác v0.1.1, kênh chọn Cộng sự, cập nhật dự án EveOne, ghi thẳng vào wiki, Toàn quyền.
-v0.1.2 có đổi cơ sở dữ liệu, vẫn cập nhật bằng nút Cập nhật ngay (trình cập nhật tự sao lưu trước, lỗi thì tự quay lại). Thay đổi: mỗi kênh nhắn tin chọn được Cộng sự trả lời; Cộng sự dùng Model không gọi được công cụ vẫn đọc được wiki; công tắc "Cập nhật dự án EveOne" (tắt sẵn) chép mô tả dự án từ eveone.vn vào wiki mỗi ngày; công tắc "Ghi thẳng vào wiki, không cần duyệt" (tắt sẵn) cho lệnh "học về X"; mức "Toàn quyền" chạy công cụ mà không hỏi, chỉ chọn được trong từng cuộc trò chuyện, không đặt được cho Dự án.
+Từ khoá: v0.1.2 có gì mới, khác v0.1.1, kênh chọn Trợ lý, cập nhật dự án EveOne, ghi thẳng vào wiki, Toàn quyền.
+v0.1.2 có đổi cơ sở dữ liệu, vẫn cập nhật bằng nút Cập nhật ngay (trình cập nhật tự sao lưu trước, lỗi thì tự quay lại). Thay đổi: mỗi kênh nhắn tin chọn được Trợ lý trả lời; Trợ lý dùng Model không gọi được công cụ vẫn đọc được wiki; công tắc "Cập nhật dự án EveOne" (tắt sẵn) chép mô tả dự án từ eveone.vn vào wiki mỗi ngày; công tắc "Ghi thẳng vào wiki, không cần duyệt" (tắt sẵn) cho lệnh "học về X"; mức "Toàn quyền" chạy công cụ mà không hỏi, chỉ chọn được trong từng cuộc trò chuyện, không đặt được cho Dự án.
 
 ## Bản v0.1.1 so với v0.1.0
 

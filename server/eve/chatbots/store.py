@@ -9,10 +9,10 @@ Rules taken from ma_nguon-mau (``chatbot_store.py``), rewritten:
   risks; the server refuses without it (not only the form);
 * a bad stored value reads as the NARROWEST choice (silence), never the widest;
 * an account serves one bot; a bot may serve several accounts;
-* the bot points to its Cộng sự; the Cộng sự cannot be deleted while a bot uses it.
+* the bot points to its Trợ lý; the Trợ lý cannot be deleted while a bot uses it.
 
 Eve's own additions (keep/remove table 3A): the folder ``chatbot/<slug>/`` made with the bot
-and added to the Cộng sự's documents (Q1), message text and customer data encrypted (Q5).
+and added to the Trợ lý's documents (Q1), message text and customer data encrypted (Q5).
 """
 
 from __future__ import annotations
@@ -97,14 +97,14 @@ _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 #: Who answers a conversation (3B): the bot, the bot writes and the owner approves, the owner.
 MODES = ("ai", "draft", "human")
 PREVIEW_MAX = 160
-#: "Bài học chỉ cho khách này" kept in the customer's profile (3B Bàn với Cộng sự).
+#: "Bài học chỉ cho khách này" kept in the customer's profile (3B Bàn với Trợ lý).
 MAX_CUSTOMER_RULES = 10
 DOCS_ROOT = "chatbot"
 README = "README.md"
 README_BODY = (
     "# Tài liệu của bot {name}\n\n"
     "Bot chỉ đọc các tài liệu trong thư mục này và các tài liệu gắn ở mục Tài liệu của "
-    "Cộng sự {agent}. Mọi người nhắn cho bot đều có thể nhận được nội dung ở đây, nên chỉ "
+    "Trợ lý {agent}. Mọi người nhắn cho bot đều có thể nhận được nội dung ở đây, nên chỉ "
     "để những gì được phép nói ra ngoài.\n\n"
     "Hồ sơ riêng của từng nhóm hoặc từng người đặt trong `rieng-theo-nhom/<id cuộc chat>/`.\n"
 )
@@ -424,7 +424,7 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 def _delete_chat_rows(session: Any, ids: list[int]) -> None:
-    """Delete conversations by row id with their tags and "Bàn với Cộng sự" notes."""
+    """Delete conversations by row id with their tags and "Bàn với Trợ lý" notes."""
     if not ids:
         return
     session.execute(delete(ChatbotChatTag).where(ChatbotChatTag.chat_row_id.in_(ids)))
@@ -543,9 +543,9 @@ class ChatbotStore:
         out["name"] = name
         agent = str(data.get("agent_slug", current.agent_slug if current else "")).strip()
         if not _AGENT_SLUG.fullmatch(agent) or ".." in agent:
-            raise InvalidChatbotError("choose a Cộng sự")
+            raise InvalidChatbotError("choose a Trợ lý")
         if not self.agents.exists(agent):
-            raise InvalidChatbotError("the Cộng sự does not exist", agent=agent)
+            raise InvalidChatbotError("the Trợ lý does not exist", agent=agent)
         out["agent_slug"] = agent
         icon = str(data.get("icon") or (current.icon if current else "headset"))
         out["icon"] = icon if _ICON.fullmatch(icon) else "headset"
@@ -629,7 +629,7 @@ class ChatbotStore:
             row.bot_id = bot_id
 
     def create(self, data: dict[str, Any], *, actor: str) -> BotView:
-        """A new bot, OFF, with its folder ``chatbot/<slug>/`` added to the Cộng sự (Q1)."""
+        """A new bot, OFF, with its folder ``chatbot/<slug>/`` added to the Trợ lý (Q1)."""
         values = self._check(data, None)
         with self._db.session() as session:
             taken = set(session.scalars(select(Chatbot.slug)).all())
@@ -646,7 +646,7 @@ class ChatbotStore:
             actor=actor,
             message=f"eve: chatbot folder {DOCS_ROOT}/{slug} ({actor})",
         )
-        # The bot still reads its folder if this fails; the Cộng sự page shows what it holds.
+        # The bot still reads its folder if this fails; the Trợ lý page shows what it holds.
         with contextlib.suppress(EveError):
             self.agents.add_file(values["agent_slug"], readme, actor=actor, name=values["name"])
         with self._db.session() as session:

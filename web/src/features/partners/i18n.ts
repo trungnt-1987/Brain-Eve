@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Strings of the Cộng sự page (v0.0.3 A1, A8), kept beside the feature like Kỹ năng's.
+// Strings of the Trợ lý page (v0.0.3 A1, A8), kept beside the feature like Kỹ năng's.
 import i18n from '../../i18n';
 
 const vi = {
   partners: {
-    title: 'Cộng sự',
+    title: 'Trợ lý',
     side: {
       label: 'Chi tiết',
       history: 'Lịch sử',
@@ -252,7 +252,7 @@ const vi = {
 
 const en: typeof vi = {
   partners: {
-    title: 'Cộng sự',
+    title: 'Trợ lý',
     side: {
       label: 'Details',
       history: 'History',

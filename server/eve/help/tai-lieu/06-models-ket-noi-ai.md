@@ -42,7 +42,7 @@ Eve gọi công cụ của Eve cho Claude Code qua một MCP nội bộ, theo m�
 
 ### Kết nối ChatGPT thế nào, có lưu ý gì?
 Từ khoá: ChatGPT, đăng nhập ChatGPT, Codex, mã thiết bị, gói Free, tạo ảnh, ChatGPT Plus.
-Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc trình duyệt). Từ v0.0.3, câu trả lời của thẻ này chạy qua chương trình Codex của OpenAI có sẵn trong Eve, nên Eve dùng được công cụ, ghi nhớ dự án, Cộng sự và Team. Codex chỉ đóng vai bộ não: không tự chạy lệnh hay sửa tệp trên máy chủ. Đây là cách đăng nhập không chính thức, tuỳ chính sách của OpenAI có thể thay đổi. Tài khoản gói Free có thể bị từ chối khi tạo ảnh; tạo ảnh và Nói thành chữ dùng tài khoản ChatGPT này.
+Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc trình duyệt). Từ v0.0.3, câu trả lời của thẻ này chạy qua chương trình Codex của OpenAI có sẵn trong Eve, nên Eve dùng được công cụ, ghi nhớ dự án, Trợ lý và Team. Codex chỉ đóng vai bộ não: không tự chạy lệnh hay sửa tệp trên máy chủ. Đây là cách đăng nhập không chính thức, tuỳ chính sách của OpenAI có thể thay đổi. Tài khoản gói Free có thể bị từ chối khi tạo ảnh; tạo ảnh và Nói thành chữ dùng tài khoản ChatGPT này.
 
 ### Dùng khoá API (Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter) thì làm thế nào?
 Từ khoá: khoá API, API key, dán khoá, Lưu khoá, trả theo lượng dùng, nhà cung cấp lấy khoá.
@@ -76,7 +76,7 @@ Compatible: linh hoạt với hạ tầng riêng; người dùng tự chịu tr�
 
 ### Chatbot cho khách (Telegram, Zalo) nên dùng Model nào?
 Từ khoá: Model cho chatbot, chatbot khách hàng, chi phí chatbot, nhiều người dùng chung.
-Chatbot có thể dùng Model riêng được chọn trong cấu hình Cộng sự của chatbot. Vì nhiều khách dùng cùng lúc, thường hợp lý khi dùng khoá API (tính theo lượng dùng, tách bạch) thay vì gói thuê bao cá nhân; có thể chọn Model nhẹ, rẻ cho câu hỏi đơn giản. Đây chỉ là gợi ý; người dùng quyết định theo ngân sách và điều khoản của nhà cung cấp.
+Chatbot có thể dùng Model riêng được chọn trong cấu hình Trợ lý của chatbot. Vì nhiều khách dùng cùng lúc, thường hợp lý khi dùng khoá API (tính theo lượng dùng, tách bạch) thay vì gói thuê bao cá nhân; có thể chọn Model nhẹ, rẻ cho câu hỏi đơn giản. Đây chỉ là gợi ý; người dùng quyết định theo ngân sách và điều khoản của nhà cung cấp.
 
 ## Xử lý sự cố Model
 

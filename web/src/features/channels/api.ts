@@ -31,7 +31,7 @@ export interface ChannelInfo {
   last_received_at: string | null;
   /** Long polls that failed in a row; 0 when polling works or is not used. */
   poll_failures?: number;
-  /** The Cộng sự that answers the owner here (v0.1.2); null: Eve herself. */
+  /** The Trợ lý that answers the owner here (v0.1.2); null: Eve herself. */
   agent_slug?: string | null;
 }
 
@@ -67,7 +67,7 @@ export function sendTest(id: string): Promise<null> {
   return request<null>('POST', `${base(id)}/test`);
 }
 
-/** Which Cộng sự answers the owner on this channel; null: Eve herself. */
+/** Which Trợ lý answers the owner on this channel; null: Eve herself. */
 export function setChannelAgent(id: string, agent: string | null): Promise<ChannelInfo> {
   return request<ChannelInfo>('PUT', `${base(id)}/agent`, { agent });
 }

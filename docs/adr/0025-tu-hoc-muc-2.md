@@ -1,7 +1,7 @@
 # ADR 0025: Tự học mức 2: Wiki, Curator, học thành đề xuất, bài học Team, Cải tiến kỹ năng và học từ lỗi
 
 - Trạng thái: Chấp nhận (07/12/2026)
-- Sửa đổi: ADR 0008 (tự học Mức 1) và ADR 0023 (vòng tự học): thêm loại học Kỹ năng, Cộng sự,
+- Sửa đổi: ADR 0008 (tự học Mức 1) và ADR 0023 (vòng tự học): thêm loại học Kỹ năng, Trợ lý,
   Quy trình, Việc; Wiki học như mẫu; Curator; vòng cải tiến có ca kiểm thử niêm phong
 - Căn cứ: v0.0.3 Đợt 5, bảng câu hỏi 1 (H5-H9, H12, H13, H20 (h)(i)), bảng 2 (K5), bảng giữ/bỏ
   5F (F5 như mẫu) và bảng giữ/bỏ 5G (G1-G7, cả bảy như mẫu), chủ dự án trả lời 05-07/12/2026; mã nguồn mẫu 0.692.0 (`learn.py`: wiki,
@@ -16,9 +16,9 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
 - Wiki học như mẫu (F5, H12): gộp vào trang có sẵn, ghi nguồn, mục mâu thuẫn, câu hỏi mở, mục lục
   và nhật ký wiki.
 - Curator (H13): dọn dẹp định kỳ, mặc định tắt.
-- Kỹ năng, Cộng sự, Quy trình, Việc học từ chat (H5, H20 (h)(i)): mặc định TẮT; bật thì chỉ
+- Kỹ năng, Trợ lý, Quy trình, Việc học từ chat (H5, H20 (h)(i)): mặc định TẮT; bật thì chỉ
   **đề xuất**, không tự ghi.
-- Bài học của Cộng sự trong Team và góp ý của đồng đội (H6).
+- Bài học của Trợ lý trong Team và góp ý của đồng đội (H6).
 - "Cải tiến" một kỹ năng bằng ví dụ có đáp án, chấm trên ca niêm phong (H7).
 - Học từ lỗi (H8, lựa chọn 1): "Có, chỉ đề xuất (kết quả vào Chờ duyệt), mặc định TẮT".
 - Ô hướng dẫn cho Eve khi học (H9) và bảng **Bài học** (K5).
@@ -48,10 +48,10 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
      còn mở, khoảng trống). Không tự sửa gì: gợi ý vào tab Hoạt động và chuông.
    - Chỉ đọc phần wiki đã đổi; đọc lại toàn bộ khi lần đầu, có trang bị xoá/đổi tên, hoặc mỗi
      30 ngày. Bộ não 14 ngày không ai trò chuyện thì bỏ qua lịch.
-4. **Kỹ năng, Cộng sự, Quy trình, Việc học thành đề xuất** (`capabilities.py`,
+4. **Kỹ năng, Trợ lý, Quy trình, Việc học thành đề xuất** (`capabilities.py`,
    `capability_writer.py`, H5, H20 (h)(i)).
    - Mỗi loại có công tắc riêng, mặc định tắt.
-   - Kỹ năng, Cộng sự, Quy trình thành đề xuất trong sandbox, chạy thử ngay rồi chờ duyệt.
+   - Kỹ năng, Trợ lý, Quy trình thành đề xuất trong sandbox, chạy thử ngay rồi chờ duyệt.
    - Việc thành thẻ cột **Chưa làm** (nhãn "tự học") và một mục trong nút **Phê duyệt** cạnh
      chuông (G2): Duyệt là thẻ được giao cho Eve và Eve làm ngay; Từ chối là thẻ bị xoá; hết hạn
      (72 giờ) thì thẻ ở lại cho chủ. Tối đa 3 việc một mẻ; việc cần đăng nhập, OTP, gửi hay đăng ra
@@ -61,8 +61,8 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
      - không đụng kỹ năng hệ thống, kỹ năng chủ đã tắt, tệp có `learn_lock: true`;
      - từ chối tên gần trùng (`-v2`, `-moi`, `-ban-sua`);
      - mô tả kỹ năng theo chuẩn kỹ năng;
-     - Cộng sự chỉ được **thêm** luật (`## Bổ sung tự học`);
-     - quy trình mới tạo ở trạng thái tắt, chỉ gọi Cộng sự có thật;
+     - Trợ lý chỉ được **thêm** luật (`## Bổ sung tự học`);
+     - quy trình mới tạo ở trạng thái tắt, chỉ gọi Trợ lý có thật;
      - mỗi tệp giữ `## Lịch sử (tự học)` (10 lý do mới nhất).
    - Lượt Model thứ hai, độc lập, coi mọi mục là sai và chỉ giữ mục bảo vệ được. Không trả lời
      thì không giữ gì.
@@ -71,7 +71,7 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
    - Như mẫu (G6): không giới hạn số đề xuất mỗi mẻ theo "Tối đa mỗi lần", không chặn đề xuất thứ
      hai cho cùng tệp; `wiki/log.md`, `wiki/_open-questions.md` và mục Mâu thuẫn không bị cắt.
 5. **Bài học trong Team và góp ý của đồng đội** (`eve/teams/peers.py`, H6).
-   - Dòng `EVE_LESSON` (và `EVE_RULE`, vì trong Team không có chủ nói trực tiếp với Cộng sự)
+   - Dòng `EVE_LESSON` (và `EVE_RULE`, vì trong Team không có chủ nói trực tiếp với Trợ lý)
      trong lượt Team vào kho bài học với phạm vi `team:<mã>`. Không vào bộ nhớ riêng của Cộng
      sự, không sang team khác. Chỉ ghi khi kết quả của lượt còn hợp lệ và Tự học đang bật; lượt
      đã đọc nguồn ngoài cũng được ghi như mẫu (G3).
@@ -80,7 +80,7 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
      cầu của chủ". Eve tự gắn người viết và vai trò. Như mẫu (G4): không đóng khung, không che bí
      mật riêng, không mang dấu "đã đọc nguồn ngoài" sang lượt của người nhận.
    - Góp ý cho việc đã huỷ hoặc đã sửa yêu cầu chỉ giữ làm bằng chứng. Xoá team xoá góp ý.
-6. **Bảng Bài học** (K5): tab **Bài học** ở trang Tự học liệt kê bài học đang dùng của mọi Cộng sự
+6. **Bảng Bài học** (K5): tab **Bài học** ở trang Tự học liệt kê bài học đang dùng của mọi Trợ lý
    (chat riêng, Team, với khách) kèm nguồn; **Thu hồi** để bỏ.
 7. **Cải tiến một kỹ năng** (`eve/learning/loop.py`, `skill_runs.py`, H7).
    - Ví dụ có đáp án ở `skills/<slug>/examples.json` (13-40).
@@ -94,8 +94,8 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
    - **Áp dụng** chỉ có khi "Tốt hơn" và tệp kỹ năng còn đúng SHA-256 lúc bắt đầu. Áp dụng là một
      commit, Hoàn tác được. Kỹ năng hệ thống bị từ chối.
 8. **Học từ lỗi** (`eve/learning/auto_learning.py`, H8 lựa chọn 1), mặc định tắt.
-   - Cần bật **Học từ lỗi** và loại tương ứng (Kỹ năng, Cộng sự, Quy trình).
-   - Lượt chat có nạp kỹ năng, lượt chat với Cộng sự, hay quy trình chạy từ chat được ghi lại
+   - Cần bật **Học từ lỗi** và loại tương ứng (Kỹ năng, Trợ lý, Quy trình).
+   - Lượt chat có nạp kỹ năng, lượt chat với Trợ lý, hay quy trình chạy từ chat được ghi lại
      cùng tin kế tiếp của chủ.
    - Model nền chấm "đúng / sai / chưa chắc" (tối đa 40 lần mỗi ngày); dữ liệu đóng khung.
    - Như mẫu (G5): mọi chat, kể cả chat chạy Model cục bộ, được chấm và học trên Model nền;
@@ -122,7 +122,7 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
   chủ chấp nhận các phần như mẫu ở bảng 5G.
 - Nhật ký hội thoại giữ nội dung trò chuyện dạng chữ trong bộ não (ngoài git, trong bản sao lưu)
   tới khi chủ xoá (R175). Chat chạy Model cục bộ có thể được Học từ lỗi gửi lên Model nền.
-  Kỹ năng, Cộng sự, Quy trình, Việc luôn qua tay chủ; ghi nhớ và wiki vẫn ghi thẳng ở chế độ Tự
+  Kỹ năng, Trợ lý, Quy trình, Việc luôn qua tay chủ; ghi nhớ và wiki vẫn ghi thẳng ở chế độ Tự
   ghi như 5F.
 - Bài học Team chỉ dùng trong đúng team đó; bảng Bài học là nơi chủ xem và thu hồi.
 - Kỹ năng được cải tiến chỉ khi chủ bấm Áp dụng hoặc Duyệt; git giữ mọi bản cũ.

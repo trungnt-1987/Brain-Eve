@@ -56,7 +56,7 @@ class AgentTools:
                 )
                 return Receipt(
                     f"Updated assistant {slug}.",
-                    label=f"Đã sửa Cộng sự «{name or current.name}»",
+                    label=f"Đã sửa Trợ lý «{name or current.name}»",
                     undo={"kind": "commit", "sha": sha} if sha else None,
                 )
             if not name:
@@ -79,7 +79,7 @@ class AgentTools:
             raise ToolError(exc.message) from exc
         return Receipt(
             f"Created assistant {slug}.",
-            label=f"Đã tạo Cộng sự «{name}»",
+            label=f"Đã tạo Trợ lý «{name}»",
             undo={"kind": "commit", "sha": sha} if sha else None,
         )
 
@@ -145,7 +145,7 @@ class AgentTools:
             Tool(
                 name="eve_agent_save",
                 description=(
-                    "Create an assistant (Cộng sự) of this Brain, or change one (pass slug). "
+                    "Create an assistant (Trợ lý) of this Brain, or change one (pass slug). "
                     "name, role (one line), instructions (how it works, Markdown), skills (skill "
                     "slugs that exist), tags. Undoable."
                 ),

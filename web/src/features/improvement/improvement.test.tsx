@@ -88,7 +88,7 @@ describe('Cải tiến có kiểm chứng', () => {
     render(<AgentProcedures slug="ban-hang" others={[]} />);
     const apply = await screen.findByRole('button', { name: 'Áp dụng' });
     expect(apply).toBeDisabled();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Đã đọc và đối chiếu với luật của Cộng sự' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Đã đọc và đối chiếu với luật của Trợ lý' }));
     expect(apply).toBeEnabled();
     await userEvent.click(apply);
     await waitFor(() =>

@@ -460,7 +460,7 @@ def export(chat_id: ChatRow, state: StateDep, info: SessionDep) -> dict[str, Any
     return state.chatbots.inbox.export_rows(chat_id)
 
 
-# ------------------------------------------------------------------------- Bàn với Cộng sự
+# ------------------------------------------------------------------------- Bàn với Trợ lý
 class AskIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 

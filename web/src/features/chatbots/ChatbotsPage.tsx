@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Chatbot page (v0.0.3 Đợt 3, 3A; Q10; since Cổng 3 in "Trợ lý AI"). Tabs Bot and Kênh now;
-// Hội thoại and Thống kê come with 3B. A bot is made from a Cộng sự, starts off, and a raised
+// Hội thoại and Thống kê come with 3B. A bot is made from a Trợ lý, starts off, and a raised
 // level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -6,7 +6,7 @@ Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp d�
 
 ### Bộ tài liệu này gồm những file nào?
 Từ khoá: mục lục, danh sách file, tài liệu Eve, tìm thông tin.
-Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Cộng sự, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads).
+Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Trợ lý, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads).
 
 ### Mỗi mục trong tài liệu được viết theo dạng nào?
 Từ khoá: câu hỏi mẫu, trả lời mẫu, cấu trúc.
@@ -20,7 +20,7 @@ Tài liệu viết cho Eve v0.1.3 (bản sau v0.1.2 của dòng v0.1). Người 
 
 ### Tên các mục ở thanh bên bằng tiếng Việt và tiếng Anh là gì?
 Từ khoá: sidebar, menu, thanh bên, English, tên menu, Overview, Chat with Eve, Tasks, Notifications.
-Giao diện Eve có tiếng Việt và English (nút VI/EN ở chân thanh bên). Đối chiếu (Việt = English): Tổng quan = Overview; Trò chuyện cùng Eve = Chat with Eve; Second Brain = Second Brain; Nhiệm vụ = Tasks; Thông báo = Notifications; Dự án = Projects; Tệp tin = Files; Tự học = Self-learning; Cộng sự = Assistants (ở bản tiếng Anh thanh bên vẫn ghi "Cộng sự"); Chatbot = Chatbot; Kỹ năng = Skills; Team = Teams; Việc định kỳ = Recurring work; Phê duyệt = Approvals.
+Giao diện Eve có tiếng Việt và English (nút VI/EN ở chân thanh bên). Đối chiếu (Việt = English): Tổng quan = Overview; Trò chuyện cùng Eve = Chat with Eve; Second Brain = Second Brain; Nhiệm vụ = Tasks; Thông báo = Notifications; Dự án = Projects; Tệp tin = Files; Tự học = Self-learning; Trợ lý = Assistants (ở bản tiếng Anh thanh bên vẫn ghi "Trợ lý"); Chatbot = Chatbot; Kỹ năng = Skills; Team = Teams; Việc định kỳ = Recurring work; Phê duyệt = Approvals.
 Nhóm "Công việc & học tập" = Work & learning. Nhóm "Kết nối" = Connections gồm Kết nối MCP = MCP connections, Kênh nhắn tin = Messaging channels, Webhook = Webhooks.
 
 ### Tên các mục trong Cài đặt bằng tiếng Việt và tiếng Anh là gì?
@@ -33,7 +33,7 @@ Cập nhật ngay = Update now; Kiểm tra lại = Check again; Quay lại bản
 
 ### Tên các khái niệm riêng của Eve bằng tiếng Anh là gì?
 Từ khoá: Brain, bộ não, assistant, workflow, goal, sandbox, two-factor, Eve Core.
-Bộ não = Brain (mỗi bộ não là một không gian riêng); Cộng sự hoặc Trợ lý = Assistant; Quy trình = Workflow; Mục tiêu = Goal; Nghiệm thu = Acceptance; Hộp cát = Sandbox; Xác thực 2 lớp = Two-factor sign-in; Nhật ký bảo mật = Security log; Thiết bị đang đăng nhập = Signed-in devices; Chữ ký Eve = Eve signature; Đổi khoá = Rotate key; Chỉ đọc = Read only; Toàn quyền = Full access; Đề xuất (chỉ đọc) = Suggest (read only); Tự làm (ghi nháp) = Do it (drafts). Eve Core giữ nguyên tên.
+Bộ não = Brain (mỗi bộ não là một không gian riêng); Trợ lý hoặc Trợ lý = Assistant; Quy trình = Workflow; Mục tiêu = Goal; Nghiệm thu = Acceptance; Hộp cát = Sandbox; Xác thực 2 lớp = Two-factor sign-in; Nhật ký bảo mật = Security log; Thiết bị đang đăng nhập = Signed-in devices; Chữ ký Eve = Eve signature; Đổi khoá = Rotate key; Chỉ đọc = Read only; Toàn quyền = Full access; Đề xuất (chỉ đọc) = Suggest (read only); Tự làm (ghi nháp) = Do it (drafts). Eve Core giữ nguyên tên.
 
 ## Quy ước dùng trong tài liệu
 

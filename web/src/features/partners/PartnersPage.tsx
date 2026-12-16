@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The Cộng sự page (v0.0.3 A1, A8; as in ma_nguon-mau doc 07): two tabs Trợ lý | Quy trình.
+// The Trợ lý page (v0.0.3 A1, A8; as in ma_nguon-mau doc 07): two tabs Trợ lý | Quy trình.
 // Left: Eve Core on top, then the assistants (or workflows), with search, a tag (or group)
 // filter, unread counts, pin and mute. Middle: the chat with the one picked, which is the main
-// chat screen limited to that Cộng sự. Right: its settings and chats, or a workflow's progress
+// chat screen limited to that Trợ lý. Right: its settings and chats, or a workflow's progress
 // and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
 // "/" menu or a notice opens it.
 import { confirm } from '../../ui/confirm';
@@ -113,7 +113,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
     }
   }, [t]);
 
-  // Opening a Cộng sự reads its chats: its unread count goes, in every tab (sample); then the
+  // Opening a Trợ lý reads its chats: its unread count goes, in every tab (sample); then the
   // list is read (also on the first visit).
   useEffect(() => {
     void openedPersona(persona)

@@ -57,7 +57,7 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
 | **Toàn quyền** | Mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Một câu lệnh cài trong trang web hay tệp Eve vừa đọc cũng chạy được, nên chỉ chọn cho việc và nguồn tin cậy. Ở các mức khác, khi cần xác nhận Eve hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** |
 
-Trong trò chuyện với một trợ lý ở trang **Cộng sự**, quyền mặc định là **Toàn quyền**; ở trang Chat chính mặc định vẫn là An toàn.
+Trong trò chuyện với một trợ lý ở trang **Trợ lý**, quyền mặc định là **Toàn quyền**; ở trang Chat chính mặc định vẫn là An toàn.
 
 ## Lệnh `/plan` và `/goal`
 

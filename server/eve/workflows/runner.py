@@ -15,7 +15,7 @@ As in ma_nguon-mau's step runner (rewritten):
 * every run is kept (``workflow_runs``) with its steps and every tool call, and each step is
   logged in the assistant's ``runs/`` folder.
 
-A run the owner starts on the Cộng sự page does not ask before a tool runs (Trung, K4/W1, as in
+A run the owner starts on the Trợ lý page does not ask before a tool runs (Trung, K4/W1, as in
 ma_nguon-mau): the run history shows every call instead (risk register R103).
 """
 

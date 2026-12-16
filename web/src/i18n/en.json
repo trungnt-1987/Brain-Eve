@@ -130,8 +130,8 @@
     "toolModes": {
       "off": "Tools off",
       "readonly": "Read only",
-      "safe": "Safe (default)",
-      "full": "Full (never asks)"
+      "safe": "Safe",
+      "full": "Full (default, never asks)"
     },
     "toolUsed": "Tool \"{{name}}\"",
     "toolStatus": {
@@ -481,7 +481,7 @@
       "title": "Commands and skills",
       "group": {
         "commands": "Commands",
-        "agents": "Cộng sự",
+        "agents": "Trợ lý",
         "workflows": "Workflows",
         "skills": "Skills"
       },
@@ -702,7 +702,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "partners": "Cộng sự",
+    "partners": "Trợ lý",
     "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",

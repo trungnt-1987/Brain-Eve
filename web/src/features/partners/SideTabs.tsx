@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The tabs of the Cộng sự page's right column (v0.1.4): Lịch sử, Công việc, Cài đặt. The first
+// The tabs of the Trợ lý page's right column (v0.1.4): Lịch sử, Công việc, Cài đặt. The first
 // tab is the one that shows whenever an assistant, Eve Core or a workflow is picked.
 import { History, ListChecks, Settings } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';

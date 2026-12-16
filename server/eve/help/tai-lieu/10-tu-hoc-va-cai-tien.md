@@ -10,11 +10,11 @@ Eve có thể tự rút ra điều đáng nhớ từ các cuộc trò chuyện (
 
 ### Màn Tự học có những thẻ nào?
 Từ khoá: Chờ duyệt, Eve đã nhớ, Bài học, Hoạt động, Thu hồi, nhóm ký ức.
-Chờ duyệt: đề xuất ghi hoặc sửa ghi chú, kèm lý do và kết quả kiểm tra tự động. Eve đã nhớ: ký ức đã lưu theo nhóm Sở thích, Hồ sơ, Dự án, Dữ kiện, Chỉ dẫn; sửa hoặc bỏ từng ký ức. Bài học: bài học các Cộng sự đang dùng (tự rút ra, chủ dặn, đồng đội góp ý, emoji khen hoặc chê của chủ), lọc theo Cộng sự và nơi dùng, Thu hồi từng bài học. Hoạt động: các lần Eve đọc hội thoại và học, kèm kết quả.
+Chờ duyệt: đề xuất ghi hoặc sửa ghi chú, kèm lý do và kết quả kiểm tra tự động. Eve đã nhớ: ký ức đã lưu theo nhóm Sở thích, Hồ sơ, Dự án, Dữ kiện, Chỉ dẫn; sửa hoặc bỏ từng ký ức. Bài học: bài học các Trợ lý đang dùng (tự rút ra, chủ dặn, đồng đội góp ý, emoji khen hoặc chê của chủ), lọc theo Trợ lý và nơi dùng, Thu hồi từng bài học. Hoạt động: các lần Eve đọc hội thoại và học, kèm kết quả.
 
 ### Vòng tự học có những chế độ nào?
-Từ khoá: Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Ghi nhớ, Wiki, Kỹ năng, Cộng sự, Quy trình, Việc, Hoàn tác lần học gần nhất.
-Ở tab Hoạt động, thẻ Vòng tự học chọn: Tự ghi (ghi ngay, hoàn tác được), Đề xuất (mọi điều học được chờ duyệt) hoặc Chạy thử (chỉ ghi nhật ký). Có công tắc theo loại: Ghi nhớ và Wiki mặc định bật; Kỹ năng, Cộng sự, Quy trình mặc định tắt và chỉ đề xuất (không ghi đè, không đụng kỹ năng hệ thống); Việc mặc định tắt. Có nút Dừng và Hoàn tác lần học gần nhất. Gợi ý cho người mới: để Đề xuất để tự xem trước những gì Eve muốn nhớ.
+Từ khoá: Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Ghi nhớ, Wiki, Kỹ năng, Trợ lý, Quy trình, Việc, Hoàn tác lần học gần nhất.
+Ở tab Hoạt động, thẻ Vòng tự học chọn: Tự ghi (ghi ngay, hoàn tác được), Đề xuất (mọi điều học được chờ duyệt) hoặc Chạy thử (chỉ ghi nhật ký). Có công tắc theo loại: Ghi nhớ và Wiki mặc định bật; Kỹ năng, Trợ lý, Quy trình mặc định tắt và chỉ đề xuất (không ghi đè, không đụng kỹ năng hệ thống); Việc mặc định tắt. Có nút Dừng và Hoàn tác lần học gần nhất. Gợi ý cho người mới: để Đề xuất để tự xem trước những gì Eve muốn nhớ.
 
 ### Làm sao dặn Eve nhớ hoặc quên điều gì ngay trong chat?
 Từ khoá: nhớ giúp, hãy nhớ, quên điều đó, sửa lại ký ức, Eve học sai rồi, Hồ sơ người dùng.
@@ -26,7 +26,7 @@ Thẻ Chờ duyệt > mở đề xuất > xem các dòng kiểm tra (Ghi chú g�
 
 ### Hướng dẫn cho Eve khi học, Curator và Học từ lỗi là gì?
 Từ khoá: Hướng dẫn cho Eve khi học, Curator, dọn dẹp định kỳ, Học từ lỗi, learn_lock, nhật ký hội thoại.
-Hướng dẫn cho Eve khi học: tối đa 12 dòng cho biết điều nên học hoặc bỏ qua. Curator (mặc định tắt): mỗi 24 giờ sắp lại mục lục bộ nhớ và soát wiki (trang trùng, liên kết hỏng, mâu thuẫn), chỉ gợi ý, không tự sửa. Học từ lỗi (mặc định tắt): Model nền chấm đúng/sai sau mỗi lượt dùng kỹ năng, Cộng sự hoặc quy trình; sai đủ 3 lần thì chạy thử bản sửa và đưa vào Chờ duyệt, không tự áp dụng. Muốn Eve không sửa một kỹ năng, Cộng sự hay quy trình, thêm learn_lock: true vào frontmatter của tệp. Hội thoại được ghi nhật ký che bí mật ở memory/conversations/<ngày>.md, không lên GitHub, có trong sao lưu.
+Hướng dẫn cho Eve khi học: tối đa 12 dòng cho biết điều nên học hoặc bỏ qua. Curator (mặc định tắt): mỗi 24 giờ sắp lại mục lục bộ nhớ và soát wiki (trang trùng, liên kết hỏng, mâu thuẫn), chỉ gợi ý, không tự sửa. Học từ lỗi (mặc định tắt): Model nền chấm đúng/sai sau mỗi lượt dùng kỹ năng, Trợ lý hoặc quy trình; sai đủ 3 lần thì chạy thử bản sửa và đưa vào Chờ duyệt, không tự áp dụng. Muốn Eve không sửa một kỹ năng, Trợ lý hay quy trình, thêm learn_lock: true vào frontmatter của tệp. Hội thoại được ghi nhật ký che bí mật ở memory/conversations/<ngày>.md, không lên GitHub, có trong sao lưu.
 
 ### Cập nhật dự án EveOne từ eveone.vn là gì, bật thế nào?
 Từ khoá: Cập nhật dự án EveOne, eveone.vn, lấy thông tin tự động, wiki/eveone, không duyệt.
@@ -34,7 +34,7 @@ Tự học > tab Hoạt động > khung "Cập nhật dự án EveOne", mặc đ
 
 ### Bảo Eve "học về X" rồi ghi thẳng vào wiki thì làm sao?
 Từ khoá: học về, tìm hiểu rồi ghi vào wiki, Ghi thẳng vào wiki, không cần duyệt, học từ web.
-Bật Tự học > tab Hoạt động > "Ghi thẳng vào wiki, không cần duyệt" (mặc định tắt). Sau đó trong chat (với Eve hoặc Cộng sự) bảo "học về X" hay "tìm hiểu X rồi ghi vào wiki": Eve tìm trên web, đọc trang, ghi ngay trang wiki kèm địa chỉ nguồn, có nút Hoàn tác. Điều không có nguồn đã đọc thì không ghi, chỉ thêm câu hỏi mở; trang Eve đã viết từ web thì bổ sung hoặc ghi vào mục "Mâu thuẫn", không ghi đè; trang khác (bạn tự viết, trang đang là tài liệu của Cộng sự) được giữ nguyên, Eve ghi sang trang mới với tên khác; nội dung chứa khoá bí mật hoặc giống câu lệnh bị từ chối. Rủi ro: trang web nguồn sai thì wiki sai theo. Chỉ dẫn và bài học vẫn qua duyệt. Cần công cụ chat từ mức An toàn trở lên và Model hỗ trợ công cụ. Ở mức An toàn, sau khi tìm hay đọc web Eve có thể hỏi trước khi đọc trang tiếp theo, bấm Cho phép lần này là được. Qua Telegram hay Zalo không có chỗ hỏi nên Eve không đọc được trang web: muốn học từ web thì dùng ứng dụng web. Tạm dừng Tự học thì cũng tạm dừng ghi thẳng. Trang ghi theo cách này được đánh dấu là nội dung từ web, nên cuộc trò chuyện đọc nó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt quyền Toàn quyền).
+Bật Tự học > tab Hoạt động > "Ghi thẳng vào wiki, không cần duyệt" (mặc định tắt). Sau đó trong chat (với Eve hoặc Trợ lý) bảo "học về X" hay "tìm hiểu X rồi ghi vào wiki": Eve tìm trên web, đọc trang, ghi ngay trang wiki kèm địa chỉ nguồn, có nút Hoàn tác. Điều không có nguồn đã đọc thì không ghi, chỉ thêm câu hỏi mở; trang Eve đã viết từ web thì bổ sung hoặc ghi vào mục "Mâu thuẫn", không ghi đè; trang khác (bạn tự viết, trang đang là tài liệu của Trợ lý) được giữ nguyên, Eve ghi sang trang mới với tên khác; nội dung chứa khoá bí mật hoặc giống câu lệnh bị từ chối. Rủi ro: trang web nguồn sai thì wiki sai theo. Chỉ dẫn và bài học vẫn qua duyệt. Cần công cụ chat từ mức An toàn trở lên và Model hỗ trợ công cụ. Ở mức An toàn, sau khi tìm hay đọc web Eve có thể hỏi trước khi đọc trang tiếp theo, bấm Cho phép lần này là được. Qua Telegram hay Zalo không có chỗ hỏi nên Eve không đọc được trang web: muốn học từ web thì dùng ứng dụng web. Tạm dừng Tự học thì cũng tạm dừng ghi thẳng. Trang ghi theo cách này được đánh dấu là nội dung từ web, nên cuộc trò chuyện đọc nó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt quyền Toàn quyền).
 
 ## Cải tiến
 

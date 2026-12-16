@@ -147,7 +147,7 @@ class CapabilityWriter:
             ("Sửa " if item.op == "update" else "Thêm ")
             + {
                 "skill": "kỹ năng",
-                "agent": "Cộng sự",
+                "agent": "Trợ lý",
                 "workflow": "quy trình",
             }[item.kind]
             + f": {item.name}"
@@ -199,7 +199,7 @@ class CapabilityWriter:
                     mem_body = merge_bullets(mem_body, OWNER_RULES_HEADER, list(item.owner_rules))
                     out.append(
                         self._propose(
-                            title=f"Luật chủ dặn cho Cộng sự: {item.name}",
+                            title=f"Luật chủ dặn cho Trợ lý: {item.name}",
                             rationale=why,
                             path=mem,
                             front=dict(mem_front),

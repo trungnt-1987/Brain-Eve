@@ -195,7 +195,7 @@ export function BrainPage() {
     };
   }, []);
 
-  // How many Cộng sự, Kỹ năng and Quy trình the brain has (the strip over the graph).
+  // How many Trợ lý, Kỹ năng and Quy trình the brain has (the strip over the graph).
   useEffect(() => {
     if (view !== 'graph') return;
     let live = true;

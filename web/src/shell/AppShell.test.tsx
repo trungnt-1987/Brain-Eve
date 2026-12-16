@@ -242,7 +242,7 @@ describe('AppShell', () => {
       'Dự án',
       'Nhiệm vụ',
       'Việc định kỳ',
-      'Cộng sự',
+      'Trợ lý',
       'Team',
       'Chatbot',
       'Kỹ năng',

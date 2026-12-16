@@ -5,7 +5,7 @@ worth asking the judge, the judge model's verdict against the chat's threshold; 
 from what people did next.
 
 Per bot, always: every table is keyed by the bot, cases and the role profile come from the bot's
-own Cộng sự, nothing one bot learned reaches another. Only "chủ bot" ids may teach in a group;
+own Trợ lý, nothing one bot learned reaches another. Only "chủ bot" ids may teach in a group;
 everyone else gives weak signals, at most 3 an hour each and 50 new cases a day per bot (counted
 in memory, like ma_nguon-mau, bảng 3C C3). Judge Model calls have no limit, like ma_nguon-mau
 (bảng 3C, C2); at most 3 run at once, the rest wait.
@@ -483,7 +483,7 @@ class JudgeService:
         )  # fmt: skip
 
     def retract(self, decision_id: int | None, code: str) -> None:
-        """The reply was not sent after all (taken over, the Cộng sự chose silence): a follow-up
+        """The reply was not sent after all (taken over, the Trợ lý chose silence): a follow-up
         must not label a message that never went out as "correct"."""
         if decision_id is not None:
             self.store.retract(decision_id, code)
@@ -673,7 +673,7 @@ class JudgeService:
         return True
 
     async def ensure_profile(self, bot: JudgeBot, agent_text: str, doc_titles: list[str]) -> bool:
-        """Write the role profile and about 12 seed cases from the bot's Cộng sự when it changed
+        """Write the role profile and about 12 seed cases from the bot's Trợ lý when it changed
         (the owner's own profile is kept)."""
         digest = hashlib.sha256(
             (agent_text + "\n" + "\n".join(doc_titles)).encode(), usedforsecurity=False

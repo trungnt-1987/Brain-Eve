@@ -1152,7 +1152,7 @@ class JudgeStore:
             session.execute(delete(JudgeDecision).where(JudgeDecision.at < long))
             session.execute(
                 # Learned cases go after 180 days; the owner's cases never age out (like
-                # ma_nguon-mau, bảng 3C C1). The starting cases come from the Cộng sự and stay.
+                # ma_nguon-mau, bảng 3C C1). The starting cases come from the Trợ lý and stay.
                 delete(JudgeCase).where(
                     JudgeCase.source.not_in(("owner", "bootstrap")), JudgeCase.at < long
                 )

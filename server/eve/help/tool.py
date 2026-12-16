@@ -11,10 +11,12 @@ from typing import Any
 from eve.chatbots.docs import words
 from eve.help.docs import (
     BUDGET,
+    CUSTOMER_SKIP,
     TOOL_LINE,
     TOP_K,
     HelpDocs,
     Passage,
+    customer_block,
     guide_block,
     passage_text,
 )
@@ -49,16 +51,25 @@ def items_of(passages: list[Passage]) -> list[dict[str, Any]]:
 
 
 def before_turn(
-    docs: HelpDocs, question: str, recent: tuple[str, ...] = (), *, tools: bool = False
+    docs: HelpDocs,
+    question: str,
+    recent: tuple[str, ...] = (),
+    *,
+    tools: bool = False,
+    customer: bool = False,
 ) -> HelpUsed | None:
     """The guide block for a question about Eve, or None when nothing matches (the turn then
     goes on as before). A very short question is read with the one before it."""
     asked = question
     if len(words(question)) < SHORT and recent:
         asked = f"{recent[0]} {question}"
-    found = docs.search(asked, k=TOP_K, budget=BUDGET, strict=True)
+    found = docs.search(
+        asked, k=TOP_K, budget=BUDGET, strict=True, skip=CUSTOMER_SKIP if customer else frozenset()
+    )
     if not found:
         return None
+    if customer:
+        return HelpUsed(customer_block(found), items_of(found))
     text = guide_block(found, docs.rules()) + (TOOL_LINE if tools else "")
     return HelpUsed(text, items_of(found))
 

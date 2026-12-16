@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A Cộng sự answers the owner on a channel (v0.1.1): the same persona turn as the web chat,
+"""A Trợ lý answers the owner on a channel (v0.1.1): the same persona turn as the web chat,
 Eve by default, and Eve again when that assistant is deleted."""
 
 from __future__ import annotations
@@ -83,10 +83,10 @@ def test_a_deleted_assistant_hands_the_channel_back_to_eve(
     brain.agents.delete(slug, actor="t")
 
     say(client, telegram, 3, "hai")
-    assert recorder.sent_texts()[-1].startswith("Cộng sự trả lời kênh này không còn nữa")
+    assert recorder.sent_texts()[-1].startswith("Trợ lý trả lời kênh này không còn nữa")
     assert brain.channels.get("telegram").agent_slug is None
     say(client, telegram, 4, "ba")
-    assert not recorder.sent_texts()[-1].startswith("Cộng sự")  # told once
+    assert not recorder.sent_texts()[-1].startswith("Trợ lý")  # told once
 
 
 def test_owner_api_sets_only_an_assistant_of_this_brain(
@@ -127,4 +127,4 @@ def test_a_model_without_tools_gets_the_wiki_in_the_prompt(
 
     brain.channels.set_agent("telegram", None, actor="t")
     say(client, telegram, 4, "máy in kẹt giấy")
-    assert "<wiki>" not in last_system(fake)  # only for a Cộng sự
+    assert "<wiki>" not in last_system(fake)  # only for a Trợ lý

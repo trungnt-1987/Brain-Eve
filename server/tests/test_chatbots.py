@@ -169,7 +169,7 @@ def test_create_makes_folder_and_links_it_to_the_cong_su(brain: AppState) -> Non
     assert brain.brain.exists("chatbot/nhi/README.md")
     agent = brain.agents.get(bot.agent_slug)
     assert "chatbot/nhi/README.md" in [f.path for f in agent.files]
-    # A Cộng sự used by a bot cannot be deleted.
+    # A Trợ lý used by a bot cannot be deleted.
     assert brain.chatbots.store.bots_using_agent(bot.agent_slug) == ["Nhi"]
 
 
@@ -238,7 +238,7 @@ def test_private_message_is_answered_and_stored_encrypted(brain: AppState) -> No
     assert sender.typing_calls == 1
     system = provider.requests[0].system or ""
     assert "Áo thun giá 100k" in system  # the bot's own document reached the prompt
-    assert "Lịch sự, ngắn gọn." in system  # the Cộng sự speaks
+    assert "Lịch sự, ngắn gọn." in system  # the Trợ lý speaks
     with brain.db.session() as session:
         rows = session.query(ChatbotMessage).all()
         assert len(rows) == 2

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The Cộng sự page's calls (v0.0.3 A1, A8): assistants, what they learned, workflows, runs, and
+// The Trợ lý page's calls (v0.0.3 A1, A8): assistants, what they learned, workflows, runs, and
 // the list state of each one (pin, mute, unread). Every change of a note answers with its git
 // commit, so "Hoàn tác" can take it back through /api/brain/revert.
 import { brainPath, request, requestBytes } from '../../api';

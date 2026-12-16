@@ -417,7 +417,7 @@ describe('BrainPage over the graph (v0.0.3 2D)', () => {
     await user.click(labels[1] as HTMLElement);
     expect(labels[1]).toHaveAttribute('aria-pressed', 'true');
     const caps = await screen.findByRole('navigation', { name: 'Năng lực của bộ não' });
-    expect(within(caps).getByRole('button', { name: '2 Cộng sự' })).toBeInTheDocument();
+    expect(within(caps).getByRole('button', { name: '2 Trợ lý' })).toBeInTheDocument();
     expect(within(caps).getByRole('button', { name: '1 Kỹ năng' })).toBeInTheDocument();
     expect(within(caps).getByRole('button', { name: '0 Quy trình' })).toBeInTheDocument();
   });

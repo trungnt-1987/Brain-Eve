@@ -142,7 +142,7 @@ export interface SendFrame {
   note?: string;
   /** Files staged with "+" > Đính kèm tệp, read as data with this question (v0.0.3). */
   attachments?: string[];
-  /** A new chat of this assistant, workflow or Eve Core (Cộng sự page). */
+  /** A new chat of this assistant, workflow or Eve Core (Trợ lý page). */
   persona?: string;
   /** "/plan": this turn only reads and answers with a plan (v0.1.0). */
   plan?: boolean;

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Where assistants live and how they are read and written (v0.0.3 A1, Cộng sự).
+"""Where assistants live and how they are read and written (v0.0.3 A1, Trợ lý).
 
 Layout, as in ma_nguon-mau: one note per assistant, ``agents/<slug>.md``. The frontmatter holds
 ``name``, ``role``, ``tags`` (a list), ``skills`` (slugs it may use), the Model (``provider`` and

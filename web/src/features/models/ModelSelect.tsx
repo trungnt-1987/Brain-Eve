@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // A Model menu: "follow the order of use" or one connected provider, its default model or one of
-// its models. Used by Cộng sự (each assistant, Eve Core) and the security-audit panel (2F).
+// its models. Used by Trợ lý (each assistant, Eve Core) and the security-audit panel (2F).
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 

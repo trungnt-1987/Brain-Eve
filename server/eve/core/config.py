@@ -311,13 +311,13 @@ class Settings(BaseSettings):
         description=(
             "Let the model call tools during a chat (MCP, plugins, web, files, Second Brain). "
             "On by default again since v0.0.3 (B1, owner's call 05/12/2026); false switches "
-            "every chat, Cộng sự and background job to no tools."
+            "every chat, Trợ lý and background job to no tools."
         ),
     )
     tools_default_mode: str = Field(
-        default="safe",
+        default="full",
         pattern="^(off|readonly|safe|full)$",
-        description="Tool permission mode for a new chat turn (MCP-03: safe).",
+        description="Tool permission mode for a new chat turn (owner's call 16/12/2026: full).",
     )
     tool_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
     tool_confirm_timeout_seconds: float = Field(default=120.0, ge=10, le=900)

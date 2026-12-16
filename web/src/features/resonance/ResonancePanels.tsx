@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The Auto and Cộng hưởng sections of an assistant on the Cộng sự page (v0.0.3 Q4): its own
+// The Auto and Cộng hưởng sections of an assistant on the Trợ lý page (v0.0.3 Q4): its own
 // rhythm with the check-backs it set, the goals it works on in the background, and the lessons
 // on how it presents. Every switch here is the owner's: no chat line reaches them.
 import { confirm } from '../../ui/confirm';

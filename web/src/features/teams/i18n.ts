@@ -395,7 +395,7 @@ const vi = {
       name: 'Tên team',
       purpose: 'Mục tiêu (tuỳ chọn)',
       members: 'Thành viên',
-      noAgents: 'Chưa có trợ lý nào. Tạo trợ lý ở trang Cộng sự trước.',
+      noAgents: 'Chưa có trợ lý nào. Tạo trợ lý ở trang Trợ lý trước.',
       leader: 'Điều phối',
       create: 'Tạo team',
       cancel: 'Huỷ',

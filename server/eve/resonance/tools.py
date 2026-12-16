@@ -45,7 +45,7 @@ class ResonanceTools:
             )
         agent = agent_of(persona)
         if agent is None:
-            raise ToolError("only in an assistant's own chat (Cộng sự)")
+            raise ToolError("only in an assistant's own chat (Trợ lý)")
         return agent
 
     def _owner_words(self, ctx: ToolContext) -> str:

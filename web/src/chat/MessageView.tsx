@@ -68,7 +68,7 @@ interface Props {
   resonance?: MessageResonanceProps;
   /** "Theo đuổi tin này" under the owner's message in an assistant's chat (bảng 2C B5). */
   pursue?: PursueMessageProps;
-  /** Cộng sự chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
+  /** Trợ lý chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
   look?: MessageLook;
 }
 

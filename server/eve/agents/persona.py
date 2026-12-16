@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""A chat with an assistant or with Eve Core (v0.0.3 A1), and the list of the Cộng sự page.
+"""A chat with an assistant or with Eve Core (v0.0.3 A1), and the list of the Trợ lý page.
 
-A chat on the Cộng sự page carries a ``persona``: ``agent:<slug>``, ``workflow:<slug>`` or
+A chat on the Trợ lý page carries a ``persona``: ``agent:<slug>``, ``workflow:<slug>`` or
 ``core``. The chat service asks this module what to add to the prompt of a turn
 (:meth:`PersonaService.turn`) and, after the answer, what the assistant learned
 (:meth:`PersonaService.learn`). A workflow chat runs the workflow instead of a model turn.
 
 Eve Core is not a separate assistant: it is Eve's own chat with a role block saying it
-coordinates the Cộng sự and workflows of this Brain, and a Model of its own for all its chats
+coordinates the Trợ lý and workflows of this Brain, and a Model of its own for all its chats
 (ma_nguon-mau 0.402.0: pick a Model in any Core chat and every Core chat uses it).
 """
 
@@ -112,7 +112,7 @@ def kind_of(persona: str | None) -> tuple[str, str] | None:
 
 
 class PersonaService:
-    """Prompts, learning and list state of the Cộng sự page of one Brain."""
+    """Prompts, learning and list state of the Trợ lý page of one Brain."""
 
     def __init__(
         self,
@@ -160,7 +160,7 @@ class PersonaService:
         skills = ", ".join(agent.skills) or "(chưa gán kỹ năng)"
         text = (
             "\n\n# Vai trò của bạn trong cuộc trò chuyện này\n"
-            f"Bạn là trợ lý **{agent.name}**, một Cộng sự của chủ trong Eve.\n"
+            f"Bạn là trợ lý **{agent.name}**, một Trợ lý của chủ trong Eve.\n"
             + (f"Vai trò: {agent.role}\n" if agent.role else "")
             + (f"\n## Cách làm việc\n{agent.prompt}\n" if agent.prompt else "")
             + f"\n## Kỹ năng được giao\n{skills}."
@@ -187,12 +187,12 @@ class PersonaService:
         lines = [
             "\n\n# Vai trò của bạn: Eve Core",
             "Bạn là Eve Core, trợ lý điều phối của bộ não này: trả lời như Eve, và biết "
-            "các Cộng sự và Quy trình đang có để gợi ý chủ dùng đúng người, đúng quy trình.",
-            "Muốn tạo hay sửa một Cộng sự hoặc Quy trình theo lời chủ: dùng công cụ eve_agent_save "
+            "các Trợ lý và Quy trình đang có để gợi ý chủ dùng đúng người, đúng quy trình.",
+            "Muốn tạo hay sửa một Trợ lý hoặc Quy trình theo lời chủ: dùng công cụ eve_agent_save "
             "hoặc eve_workflow_save (nếu có), rồi báo ngắn đã tạo hay sửa gì.",
         ]
         if agents:
-            lines.append("\n## Cộng sự")
+            lines.append("\n## Trợ lý")
             lines += [
                 f"- {a.name} (`{a.slug}`)" + (f": {a.role}" if a.role else "") for a in agents[:60]
             ]

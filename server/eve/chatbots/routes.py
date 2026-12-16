@@ -761,7 +761,7 @@ def judge_revert(
 def judge_profile(
     bot_id: BotPath, body: ProfileTextIn, state: StateDep, info: SessionDep
 ) -> dict[str, Any]:
-    """The owner writes the role profile (kept when the Cộng sự changes; undoable)."""
+    """The owner writes the role profile (kept when the Trợ lý changes; undoable)."""
     _owner(info)
     state.chatbots.store.bot(bot_id)
     try:

@@ -743,7 +743,7 @@ class Inbox:
             tag = session.get(ChatbotTag, tag_id)
             return (tag.name, tag.color) if tag is not None else None
 
-    # ------------------------------------------------------------------ Bàn với Cộng sự
+    # ------------------------------------------------------------------ Bàn với Trợ lý
     def agent_notes(self, chat_row_id: int, *, limit: int = 50) -> list[dict[str, Any]]:
         with self._db.session() as session:
             self._chat_row(session, chat_row_id)

@@ -8,7 +8,7 @@ bot learned. The database stays the source of truth; this writes, per bot (by it
 
   memory/learned/bots/<slug>.json          no customer words: role profile, knobs, lessons,
                                            per-chat thresholds, the starting cases (written by
-                                           the Model from the Cộng sự). Committed with the Brain.
+                                           the Model from the Trợ lý). Committed with the Brain.
   memory/learned/bots/<slug>.private.json  cases learned from customers' chats. Kept out of the
                                            Brain's git history and its GitHub copy (.gitignore
                                            and github_sync.kept_out), so only a folder copy

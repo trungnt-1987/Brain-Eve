@@ -21,6 +21,10 @@
 - **Trò chuyện:** khi Eve đang tìm kiếm hay suy nghĩ chỉ hiện ba chấm mờ; không hiện "Đang chạy N công cụ", "Theo hướng dẫn", kế hoạch hay biên nhận cho tới khi câu trả lời xong.
 - **Chuông thông báo:** số chưa đọc được hỏi lại máy chủ khi quay lại trang và mỗi phút, không đếm trùng tin đến hai lần, và cập nhật số của Bộ não khác sau khi đọc.
 - **Tài liệu của Cộng sự:** giới hạn tệp gắn cho mỗi trợ lý nâng từ 30 lên 100 (giới hạn nạp vào prompt 2.000 ký tự mỗi ghi chú, 6.000 ký tự tổng vẫn giữ). Chọn quá số còn trống thì báo trước bằng tiếng Việt, không gắn dở; danh sách "Đã gắn" luôn làm mới cả khi có lỗi.
+- **Đổi tên "Cộng sự" thành "Trợ lý"** ở mọi chỗ hiển thị (menu, nhãn, tài liệu hướng dẫn, thông báo).
+- **Quyền công cụ mặc định là "Toàn quyền"** cho mọi cuộc trò chuyện mới (trước là "An toàn"); `EVE_TOOLS_DEFAULT_MODE` mặc định `full`. Kênh nhắn tin của khách vẫn giữ `readonly`.
+- **Chatbot trả lời khách gọn hơn:** phần thông tin về Eve đưa cho bot không còn tên tài liệu, đường dẫn hay link, và bỏ các mục về cách Eve hoạt động bên trong (Tự học, quản trị, giới hạn).
+- **Hộp thư Chatbot:** bỏ dòng "Bot im: lý do" dưới tin nhắn và các vạch màu bên trái từng hội thoại.
 
 ## [0.1.12] - 2026-12-16
 

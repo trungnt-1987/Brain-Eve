@@ -41,7 +41,7 @@ Ký hiệu trạng thái dùng trong mọi tài liệu:
 **Vấn đề nghiêm trọng nhất (P1):**
 1. Viền ô nhập, Select, Textarea gần như không thấy (1,3:1) → khó nhận ra đâu là ô cần nhập.
 2. Thang cỡ chữ không tồn tại: 26 cỡ hiển thị, nhiều cỡ lẻ (13,6 / 14,08 / 14,72 px), có chữ 10,4 px.
-3. Nút không đồng bộ: 17 chiều cao, nút cạnh nhau khác cỡ chữ và chiều cao (Kênh nhắn tin, Sao lưu, Cộng sự).
+3. Nút không đồng bộ: 17 chiều cao, nút cạnh nhau khác cỡ chữ và chiều cao (Kênh nhắn tin, Sao lưu, Trợ lý).
 4. Màu "nguy hiểm" ở 7 module dùng 4 mã đỏ dự phòng khác nhau, không có biến thể Tối → chữ lỗi chỉ đạt **2,75:1** trên nền tối.
 5. 34 chỗ dùng hộp `window.confirm()` của trình duyệt, khác hẳn 30 hộp thoại tự thiết kế.
 
@@ -74,7 +74,7 @@ Ký hiệu trạng thái dùng trong mọi tài liệu:
 | Nội dung | Kết luận | Trạng thái |
 |---|---|---|
 | Loại hình | Ứng dụng web tự cài (self-hosted) dạng **AI assistant + Second Brain + quản lý công việc**, có PWA | Đã xác nhận (README, `pyproject.toml`, `manifest.webmanifest`) |
-| Mục đích | Trò chuyện với AI, ghi nhớ tri thức (ghi chú, đồ thị), dự án, nhiệm vụ, nhóm trợ lý (Team, Cộng sự), Chatbot trả lời khách qua Zalo/Telegram, tự học | Đã xác nhận (route và màn hình) |
+| Mục đích | Trò chuyện với AI, ghi nhớ tri thức (ghi chú, đồ thị), dự án, nhiệm vụ, nhóm trợ lý (Team, Trợ lý), Chatbot trả lời khách qua Zalo/Telegram, tự học | Đã xác nhận (route và màn hình) |
 | Người dùng | Một chủ sở hữu cho mỗi bản cài (không đa người thuê), cài trên máy chủ riêng; dùng Tiếng Việt mặc định, có English | Đã xác nhận (tài liệu dự án, `i18n`) |
 | Trình độ người dùng | Người dùng văn phòng và IT nhỏ, không nhất thiết là lập trình viên | **Giả định** |
 | Thiết bị chính | Máy tính để bàn/laptop cho quản trị; điện thoại qua PWA cho xem nhanh và trò chuyện | **Giả định** (có thanh dưới cho điện thoại và sàn 44 px nên điện thoại là thiết bị được hỗ trợ chính thức) |
@@ -167,7 +167,7 @@ Thương hiệu: logo ECore và wordmark "Eve Brain" trong `web/src/assets/brand
 | Loại | Có trong dự án | Ghi chú |
 |---|---|---|
 | Text / Password / Number / Search Input | Có | Chuẩn `min-height: var(--btn-h)` (34 px) từ v0.1.6 |
-| Textarea | Có | Ô soạn tin (Trò chuyện, Cộng sự), Hồ sơ người dùng, Học tập |
+| Textarea | Có | Ô soạn tin (Trò chuyện, Trợ lý), Hồ sơ người dùng, Học tập |
 | Select native | Có (72 select hiển thị) | 34 px; cỡ chữ trong select khác ô input bên cạnh (Chatbot) |
 | Select tuỳ biến (ListSelect) | Có (Định dạng ngày) | 2 dòng, cao 50 px, khác hẳn select khác |
 | Checkbox / Radio | Có | 18×18 px |
@@ -178,7 +178,7 @@ Thương hiệu: logo ECore và wordmark "Eve Brain" trong `web/src/assets/brand
 | Multi-select | N/A | Không thấy |
 | Rich Text Editor | N/A (soạn Markdown dạng văn bản) | |
 
-**Đo chiều cao thực (30 màn hình):** `select` 34 px (72), `input` 34 px (16), 40 px, 44 px, 45 px, 36 px; `textarea` 62 / 142 px. Phần lớn đã thống nhất 34 px; các ngoại lệ nằm ở ô "Thêm việc" (40), ô Hỏi nhanh ở Tổng quan (40), ô tìm Cộng sự (44), ô tìm Second Brain (52 do khung bao).
+**Đo chiều cao thực (30 màn hình):** `select` 34 px (72), `input` 34 px (16), 40 px, 44 px, 45 px, 36 px; `textarea` 62 / 142 px. Phần lớn đã thống nhất 34 px; các ngoại lệ nằm ở ô "Thêm việc" (40), ô Hỏi nhanh ở Tổng quan (40), ô tìm Trợ lý (44), ô tìm Second Brain (52 do khung bao).
 
 **Trạng thái:** Focus của ô nhập chỉ đổi màu viền 1 px sang `--brand-strong`, không có vòng focus (thiết kế có chủ đích từ v0.1.6). Đủ cho 2.4.7 nhưng mỏng, khó thấy khi nhìn nhanh. Validation: lỗi hiển thị bằng đoạn `.error` dưới form; chưa có mẫu lỗi đặt ngay dưới từng trường (Nghi ngờ, chưa thử nhập sai ở mọi form để tránh thao tác ghi). Trang Đăng nhập vô hiệu nút "Đăng nhập" cho tới khi nhập đủ (`LoginPage.tsx:143`), trái với khuyến nghị "Submit Button Not Pre-Disabled" của skill.
 
@@ -198,7 +198,7 @@ Tổng cộng **33 selector nút** trong CSS. Chiều cao đo được: 34 px (3
 Ví dụ thấy rõ trên ảnh:
 - Kênh nhắn tin: "Gửi tin thử" (chữ nhỏ) đứng cạnh "Lưu và bật kênh" (chữ to hơn, cao hơn).
 - Sao lưu: "Sao lưu ngay" 40 px cạnh "Kiểm tra khôi phục" 36 px.
-- Cộng sự: "Tạo trợ lý" và "Nhập (.zip)" 40 px, các nút khác của màn 32–34 px.
+- Trợ lý: "Tạo trợ lý" và "Nhập (.zip)" 40 px, các nút khác của màn 32–34 px.
 - Tổng quan: nút "Mở" xám đặc, "Hiển thị" và "Tuỳ chỉnh bố cục" viền, "Hỏi" xanh nhạt khi vô hiệu, liên kết "Xem tất cả" gạch chân: 4 kiểu hành động trong 1 khung nhìn.
 
 Xác nhận hành động nguy hiểm: 34 lần gọi `window.confirm()` (19 file) song song 30 hộp thoại tự thiết kế. Hộp của trình duyệt không theo theme, không theo ngôn ngữ nút, không mô tả hậu quả.
@@ -241,7 +241,7 @@ Vấn đề: tên nhóm "CÔNG VIỆC & HỌC T…" **bị cắt** ở mọi kí
 - Khoảng cách: không có thang; trộn `px` và `rem` (0,25 / 0,5 / 0,75 rem, 2/4/6/8/10/12/14/16/18/20 px).
 - Thẻ: bo góc 6, 8, 10, 12, 14, 16 px; thẻ Tổng quan cao không đều; thẻ Dự án rộng cố định, tên dự án bị cắt "Hạ tầng mạng văn ph…" dù bên phải còn trống.
 - Kênh nhắn tin: khung cấu hình rộng ~860 px, phần còn lại trống.
-- 3 cột (Trò chuyện, Cộng sự) chiếm trọn chiều ngang và kéo đổi cỡ được: tốt.
+- 3 cột (Trò chuyện, Trợ lý) chiếm trọn chiều ngang và kéo đổi cỡ được: tốt.
 
 ### 4.8 Các UI Component khác (V.9)
 
@@ -250,14 +250,14 @@ Vấn đề: tên nhóm "CÔNG VIỆC & HỌC T…" **bị cắt** ở mọi kí
 | Card | Có | Mỗi module một kiểu viền/bo/bóng |
 | Modal/Dialog | Có (30 file) | Hành vi phím đã chuẩn hoá bằng `useDialogKeys` ở 18 file; 12 file còn lại tự xử lý (Nghi ngờ) |
 | Confirmation Dialog | Có, nhưng phần lớn là `window.confirm()` (34) | Xem 4.4 |
-| Drawer | Có (ngăn chi tiết việc, tài liệu Cộng sự, Sidebar mobile) | |
+| Drawer | Có (ngăn chi tiết việc, tài liệu Trợ lý, Sidebar mobile) | |
 | Popover / Dropdown Menu | Có (menu tài khoản, menu "…" của hội thoại, chuông) | |
 | Toast | Có (`NoticeToasts`, toast riêng ở Nhiệm vụ `tk-toast`) | 2 cách làm |
 | Badge / Tag / Chip | Có | ≥ 6 kiểu (`.badge`, `.learn-card .badge`, `tk-chip`, `pt-chip`, nhãn "Mọi thiết bị", nhãn "MAIN") |
 | Avatar | Có | |
 | Accordion (`details/summary`) | Có ("Tìm hiểu thêm", "Hướng dẫn thiết lập") | Tam giác mặc định của trình duyệt |
 | Progress / Spinner | Có (`upd-spin`, `setup-spin`, `za-spin`, `spin`) | 4 bản spinner |
-| Empty State | Có, dùng chung `EmptyState` | Tốt; nhưng Cộng sự ghi "Chưa có trợ lý nào" ngay dưới thẻ Eve Core |
+| Empty State | Có, dùng chung `EmptyState` | Tốt; nhưng Trợ lý ghi "Chưa có trợ lý nào" ngay dưới thẻ Eve Core |
 | Chart | Có (Mức dùng, Thống kê) | Chưa đủ dữ liệu |
 | Calendar | Có (Lịch tháng Nhiệm vụ) | |
 | Timeline | Có (lịch sử cập nhật, dòng thời gian Tổng quan) | |
@@ -329,7 +329,7 @@ Nguyên nhân chính: toàn bộ 30 màn hình đóng vào **1 file JS 2,45 MB**
 | # | Màn hình / luồng | Lý do chọn |
 |---|---|---|
 | 1 | **Khung ứng dụng** (Sidebar, thanh trên, thanh dưới mobile, Cài đặt hệ thống) | Xuất hiện trên mọi màn; sửa một lần có lợi cho tất cả |
-| 2 | **Trò chuyện cùng Eve** (kèm Cộng sự vì dùng chung khung chat) | Chức năng lõi, dùng nhiều nhất cả trên máy tính và điện thoại |
+| 2 | **Trò chuyện cùng Eve** (kèm Trợ lý vì dùng chung khung chat) | Chức năng lõi, dùng nhiều nhất cả trên máy tính và điện thoại |
 | 3 | **Tổng quan** | Trang đầu tiên sau đăng nhập, quyết định ấn tượng chuyên nghiệp |
 | 4 | **Nhiệm vụ** (Bảng / Danh sách / Lịch) | Nhiều form, nút, chip, bảng nhất; là chỗ thấy rõ nhất các vấn đề kích thước |
 | 5 | **Cài đặt** (đặc biệt Models AI, Hiển thị, Công cụ) | Nơi người dùng mới cấu hình lần đầu; có bảng dữ liệu dài nhất |

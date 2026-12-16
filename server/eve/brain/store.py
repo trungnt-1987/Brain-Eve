@@ -152,7 +152,7 @@ class BrainStore:
                     created.append(name)
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()
-            # Vaults made before projects (or Cộng sự) existed get the newer lines.
+            # Vaults made before projects (or Trợ lý) existed get the newer lines.
             missing = [
                 x
                 for x in (

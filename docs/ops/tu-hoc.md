@@ -212,7 +212,7 @@ Tự học > **Hoạt động** có thẻ **Vòng tự học**:
 | **Tự ghi** (mặc định) | Eve ghi ngay vào bộ nhớ; mỗi ghi nhớ hoàn tác được |
 | **Đề xuất** | Mọi điều học được vào **Chờ duyệt**, duyệt rồi mới ghi; điều về dự án thành đề xuất loại **Ghi nhớ dự án** |
 | **Chạy thử** | Eve chỉ ghi vào nhật ký điều sẽ học, không ghi gì vào bộ nhớ |
-| Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; **Kỹ năng**, **Cộng sự**, **Quy trình**, **Việc** tắt mặc định, bật thì chỉ đề xuất (mục 9) |
+| Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; **Kỹ năng**, **Trợ lý**, **Quy trình**, **Việc** tắt mặc định, bật thì chỉ đề xuất (mục 9) |
 | **Dừng** | Dừng mẻ đang chạy; các tin đã đọc dở sẽ được đọc lại ở lần sau |
 | **Hoàn tác lần học gần nhất** | Bỏ mọi ghi nhớ và trang Wiki của mẻ gần nhất còn giữ; điều người dùng đã sửa sau đó được giữ lại |
 
@@ -268,7 +268,7 @@ có trong bản sao lưu là `core/user_profile.md`.
 | Wiki học như mẫu | Bật (loại **Wiki**) | Gộp vào trang có tên trùng hoặc gần trùng; cả mẻ một commit | `wiki/*.md`, `wiki/index.md`, `wiki/log.md`, `wiki/_open-questions.md` |
 | Hướng dẫn khi học | Trống | 12 dòng, 1.500 ký tự | `learning_settings.guidance` |
 | Curator | Tắt | Mỗi 24 giờ; tối đa 8 gợi ý; đọc toàn bộ wiki lần đầu và mỗi 30 ngày; bỏ qua bộ não 14 ngày không ai trò chuyện | `learning_runs` (mã hội thoại `curator`), `learning_settings.curator_at` |
-| Kỹ năng, Cộng sự, Quy trình | Tắt | Chỉ đề xuất, chạy thử rồi Chờ duyệt | Đề xuất cải tiến (mục 4) |
+| Kỹ năng, Trợ lý, Quy trình | Tắt | Chỉ đề xuất, chạy thử rồi Chờ duyệt | Đề xuất cải tiến (mục 4) |
 | Việc | Tắt | Tối đa 3 thẻ mỗi mẻ, cột **Chưa làm**, chờ ở **Phê duyệt** (nguồn "Tự học"): Duyệt = giao cho Eve ngay, Từ chối = xoá thẻ | Bảng Việc (nhãn "tự học"), CSDL Brain `approvals` |
 | Bài học Team, góp ý đồng đội | Bài học: khi Tự học bật; góp ý: luôn có | 3 góp ý mỗi lượt, 600 ký tự; đọc 5 góp ý không quá 30 ngày | `agent_lessons` (phạm vi `team:<mã>`), `team_peer_feedback` |
 | Cải tiến kỹ năng | Chủ bấm | 13-40 ví dụ; một lần chạy mỗi bộ não | `skills/<slug>/examples.json`, `<thư mục Brain>/skill-runs/ilr_*.json` |
@@ -285,7 +285,7 @@ Kiểm tra nhanh:
 
 Học từ lỗi giữ bản chép lượt chat (yêu cầu, câu trả lời, tin kế tiếp) trong `auto_episodes`,
 chấm trên Model nền cho mọi chat (như mẫu, bảng 5G G5); bản chép tự hết hạn, không bị xoá theo
-cuộc trò chuyện. Như mẫu (G6), số đề xuất Kỹ năng/Cộng sự/Quy trình mỗi mẻ và các tệp
+cuộc trò chuyện. Như mẫu (G6), số đề xuất Kỹ năng/Trợ lý/Quy trình mỗi mẻ và các tệp
 `wiki/log.md`, `wiki/_open-questions.md` không bị giới hạn.
 
 **Nhật ký hội thoại** (G1): `memory/conversations/<YYYY-MM-DD>.md` theo múi giờ của Brain, mỗi

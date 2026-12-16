@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """The job list of one assistant, gathered from where its work lives (v0.1.4).
 
-The "Công việc" tab of the Cộng sự page shows, for one assistant, the jobs of every place that
+The "Công việc" tab of the Trợ lý page shows, for one assistant, the jobs of every place that
 gives it work: a Team job it has a step in, one of its goals (Mục tiêu, the Auto pulse) and a
 run of a Quy trình it takes part in. Nothing is stored here; each source keeps its own rows and
 this only reads them. A job is in one of four buckets, the ones ma_nguon-mau's list uses:

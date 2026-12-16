@@ -139,7 +139,7 @@ def test_create_settings_and_confirmations(brain: AppState) -> None:
     with pytest.raises(ConflictError):
         brain.teams.update(tid, team.rev, actor="t", name="Cũ")
     assert brain.teams.count() == 1
-    # A member of a team cannot be deleted from Cộng sự.
+    # A member of a team cannot be deleted from Trợ lý.
     with pytest.raises(ConflictError):
         brain.agents.delete(slugs[1], actor="t")
     brain.teams.remove_member(tid, slugs[0], actor="t")
