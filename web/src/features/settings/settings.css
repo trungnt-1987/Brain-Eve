@@ -3,9 +3,9 @@
 /* Settings › Display (M9.2): one setting per row, name and hint on the left, control on the
  * right; on a phone the control drops under the name. Colours come from the tokens only, so
  * every palette and both modes work. */
-.set-display { display: grid; gap: 4px; }
+.set-display { display: grid; gap: var(--sp-1); }
 .set-group {
-  margin: 14px 0 6px;
+  margin: var(--sp-3h) 0 var(--sp-1h);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink);
@@ -16,19 +16,19 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 24px;
-  padding: 14px 16px;
+  gap: var(--sp-2h) var(--sp-5);
+  padding: var(--sp-3h) var(--sp-4);
   background: var(--surface);
   min-width: 0;
 }
 .set-row + .set-row { border-top: 1px solid var(--line); }
-.set-label { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; }
+.set-label { display: grid; gap: var(--sp-hair); flex: 1 1 240px; min-width: 0; }
 .set-name { font-weight: 600; color: var(--ink); }
 .set-hint { font-size: var(--fs-md); color: var(--muted); }
 .set-where {
   display: inline-block;
-  margin-left: 8px;
-  padding: 0 8px;
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-2);
   border: 1px solid var(--line);
   border-radius: var(--r-full);
   font-size: var(--fs-xs);
@@ -37,13 +37,13 @@
   vertical-align: 1px;
   white-space: nowrap;
 }
-.set-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; min-width: 0; max-width: 100%; }
+.set-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-3); min-width: 0; max-width: 100%; }
 .set-status { min-width: 4.5em; font-size: var(--fs-sm); color: var(--ok); }
 .set-status.bad { color: var(--err); }
 .set-control select { max-width: 100%; }
 .set-zone { width: min(380px, 100%); }
-.set-sub { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 16px; }
-.set-sub label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--muted); }
+.set-sub { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2) var(--sp-4); }
+.set-sub label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
 .set-sub input { width: auto; }
 
 /* Drop-down with two-line choices (ListSelect). */
@@ -51,11 +51,11 @@
 .ls-btn {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   min-width: 220px;
   max-width: 100%;
   min-height: 44px;
-  padding: 6px 10px 6px 12px;
+  padding: var(--sp-1h) var(--sp-2h) var(--sp-1h) var(--sp-3);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg);
@@ -77,7 +77,7 @@
   max-height: 320px;
   overflow-y: auto;
   margin: 0;
-  padding: 4px;
+  padding: var(--sp-1);
   list-style: none;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -85,7 +85,7 @@
   box-shadow: var(--shadow-drop);
 }
 .ls-list[hidden] { display: none; }
-.ls-opt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: var(--r-sm); cursor: pointer; }
+.ls-opt { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-1h) var(--sp-2h); border-radius: var(--r-sm); cursor: pointer; }
 .ls-opt.active { background: var(--surface-2); outline: 2px solid var(--btn); outline-offset: -2px; }
 .ls-opt[aria-selected='true'] .ls-label { color: var(--btn); }
 .ls-check { width: 16px; height: 16px; flex: none; color: var(--btn); }
@@ -96,9 +96,9 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-1h);
   min-height: 36px;
-  padding: 6px 12px;
+  padding: var(--sp-1h) var(--sp-3);
   font-size: var(--fs-md);
   color: var(--ink);
   background: var(--surface);
@@ -117,14 +117,14 @@
 .seg.off .seg-item:hover { background: transparent; }
 
 /* Palette cards: three swatches (main colour in light mode, in dark mode, second accent). */
-.pal-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.pal-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 .pal-card {
   position: relative;
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--sp-1h);
   min-width: 84px;
-  padding: 8px 10px;
+  padding: var(--sp-2) var(--sp-2h);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
@@ -153,31 +153,31 @@
   .set-control, .pal-list, .set-sub { justify-content: flex-start; }
   .set-control { flex: 1 1 100%; }
   .set-control select, .ls, .ls-btn { width: 100%; }
-  .set-row { padding: 12px; }
+  .set-row { padding: var(--sp-3); }
 }
 
 /* ---- Settings frame (M9 PR9, round 12 S1): sections on the left, the chosen one on the
  * right. Below 760 px the list and a section take turns (the frame class "open" says which). */
 .set-frame { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
-.set-body { display: grid; gap: 16px; min-width: 0; }
+.set-body { display: grid; gap: var(--sp-4); min-width: 0; }
 .set-nav {
   position: sticky;
   top: 8px;
   display: grid;
-  gap: 4px;
-  padding: 8px;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: var(--shadow);
 }
-.set-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.set-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-hair); }
 .set-nav a {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-2h);
   min-height: 44px;
-  padding: 8px 10px;
+  padding: var(--sp-2) var(--sp-2h);
   border-radius: var(--r-sm);
   color: var(--ink);
   text-decoration: none;
@@ -192,76 +192,76 @@
 /* Not built yet (G5): greyed, still opens a short note on what is coming. */
 .set-nav a.set-soon { color: var(--muted); }
 .set-nav a.set-soon svg { opacity: 0.7; }
-.set-embed { gap: 12px; }
-.set-embed-head { display: grid; gap: 2px; }
+.set-embed { gap: var(--sp-3); }
+.set-embed-head { display: grid; gap: var(--sp-hair); }
 .set-embed-head .muted { margin: 0; }
 .set-embed > .page { max-width: none; }
-.set-planned { display: grid; gap: 8px; justify-items: start; }
+.set-planned { display: grid; gap: var(--sp-2); justify-items: start; }
 .set-planned p { margin: 0; }
-.set-nav-end { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.set-nav-head { margin: 10px 10px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.set-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
+.set-nav-end { margin-top: var(--sp-1h); padding-top: var(--sp-1h); border-top: 1px solid var(--line); }
+.set-nav-head { margin: var(--sp-2h) var(--sp-2h) var(--sp-hair); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.set-back { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
 .set-back svg { width: 18px; height: 18px; }
 @media (max-width: 759px) {
   .set-frame { grid-template-columns: minmax(0, 1fr); }
   .set-frame.open .set-nav { display: none; }
   .set-nav { position: static; }
 }
-.set-section { display: grid; gap: 8px; }
+.set-section { display: grid; gap: var(--sp-2); }
 .set-section h2, .set-section h3 { margin: 0; font-size: var(--fs-xl); }
 .set-section h2.page-title { font-size: var(--fs-2xl); }
 .set-section > .muted, .set-note { margin: 0; }
-.set-link { background: transparent; color: var(--brand); padding: 2px 0; font-size: inherit; text-decoration: underline; }
-.set-danger { display: inline-flex; align-items: center; gap: 8px; background: var(--err); color: var(--surface); }
+.set-link { background: transparent; color: var(--brand); padding: var(--sp-hair) 0; font-size: inherit; text-decoration: underline; }
+.set-danger { display: inline-flex; align-items: center; gap: var(--sp-2); background: var(--err); color: var(--surface); }
 .set-danger:hover:not(:disabled) { filter: brightness(0.92); }
 
 /* ---- Password (S3) */
 .pw-form { max-width: 460px; }
-.pw-meter { display: flex; align-items: center; gap: 10px; min-height: 20px; font-size: var(--fs-md); color: var(--muted); }
-.pw-bars { display: inline-grid; grid-template-columns: repeat(4, 28px); gap: 4px; }
+.pw-meter { display: flex; align-items: center; gap: var(--sp-2h); min-height: 20px; font-size: var(--fs-md); color: var(--muted); }
+.pw-bars { display: inline-grid; grid-template-columns: repeat(4, 28px); gap: var(--sp-1); }
 .pw-bars i { height: 6px; border-radius: var(--r-sm); background: var(--line); }
 .pw-bars i.on.s0, .pw-bars i.on.s1 { background: var(--err); }
 .pw-bars i.on.s2 { background: var(--warn); }
 .pw-bars i.on.s3 { background: var(--ok); }
 .pw-rules { font-size: var(--fs-md); }
-.pw-show { flex-direction: row !important; align-items: center; gap: 8px; }
+.pw-show { flex-direction: row !important; align-items: center; gap: var(--sp-2); }
 .pw-show input { width: auto; min-height: 0; }
 
 /* ---- Devices (S4) */
 .dev-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.dev-row { display: grid; gap: 10px; padding: 12px 14px; background: var(--surface); }
-.dev-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dev-row { display: grid; gap: var(--sp-2h); padding: var(--sp-3) var(--sp-3h); background: var(--surface); }
+.dev-line { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .dev-row + .dev-row { border-top: 1px solid var(--line); }
 .dev-row.here { background: var(--brand-soft); }
 .dev-icon { width: 22px; height: 22px; flex: none; color: var(--brand); }
-.dev-main { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; }
-.dev-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.dev-main { display: grid; gap: var(--sp-hair); flex: 1 1 240px; min-width: 0; }
+.dev-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .dev-kind { font-size: var(--fs-sm); color: var(--muted); }
-.dev-tag { padding: 0 8px; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 600; background: var(--brand); color: var(--brand-ink); }
+.dev-tag { padding: 0 var(--sp-2); border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 600; background: var(--brand); color: var(--brand-ink); }
 .dev-tag.muted-tag { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
-.dev-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-sm); color: var(--muted); }
-.dev-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--err); border-radius: var(--r-md); background: var(--err-soft); }
+.dev-meta { display: flex; flex-wrap: wrap; gap: var(--sp-hair) var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+.dev-confirm { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3h); border: 1px solid var(--err); border-radius: var(--r-md); background: var(--err-soft); }
 .dev-confirm p { margin: 0; }
-.dev-confirm label { display: grid; gap: 4px; max-width: 220px; font-size: var(--fs-md); }
+.dev-confirm label { display: grid; gap: var(--sp-1); max-width: 220px; font-size: var(--fs-md); }
 .dev-confirm input { letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
 
 /* ---- Security log (S5) */
 .log-sec { max-width: none; }
-.log-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; }
-.log-filters label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+.log-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-3h); }
+.log-filters label { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
 .log-csv { margin-left: auto; }
 .log-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.log-row { display: flex; gap: 10px; padding: 8px 14px; background: var(--surface); }
+.log-row { display: flex; gap: var(--sp-2h); padding: var(--sp-2) var(--sp-3h); background: var(--surface); }
 .log-row + .log-row { border-top: 1px solid var(--line); }
-.log-icon { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--ok); }
+.log-icon { width: 18px; height: 18px; flex: none; margin-top: var(--sp-hair); color: var(--ok); }
 .log-row.bad .log-icon { color: var(--err); }
 .log-row.warn .log-icon, .log-row.warn .log-what b { color: var(--warn); }
-.log-filters label.log-only { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--ink); font-size: var(--fs-md); }
+.log-filters label.log-only { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; color: var(--ink); font-size: var(--fs-md); }
 .log-only input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
 /* Two lines: what happened and when, then who, where and the details. On a phone the time
    moves to the start of the second line so the action name keeps its room. */
-.log-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what time" "meta meta"; gap: 1px 12px; min-width: 0; flex: 1; }
-.log-what { grid-area: what; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.log-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what time" "meta meta"; gap: 1px var(--sp-3); min-width: 0; flex: 1; }
+.log-what { grid-area: what; display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .log-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .log-outcome { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--ok); }
 .log-row.bad .log-outcome { color: var(--err); }
@@ -270,7 +270,7 @@
 /* The second line wraps rather than cutting the address or details off: on a phone there is no
    hover title to read the rest (review of PR9 delta, note 8). */
 .log-meta { grid-area: meta; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
-.log-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.log-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3h); }
 .log-foot .secondary svg { width: 16px; height: 16px; }
 .log-foot p { margin: 0; }
 @media (max-width: 560px) {
@@ -280,15 +280,15 @@
 }
 
 /* ---- Shortcuts (S6) */
-.key-groups { display: grid; gap: 4px; }
+.key-groups { display: grid; gap: var(--sp-1); }
 .key-list { margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 14px; background: var(--surface); }
+.key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1h) var(--sp-4); padding: var(--sp-2h) var(--sp-3h); background: var(--surface); }
 .key-row + .key-row { border-top: 1px solid var(--line); }
 .key-row dt { flex: 1 1 220px; }
 .key-row dd { margin: 0; }
-.key-alts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.key-combo { display: inline-flex; align-items: center; gap: 4px; }
-.key-plus, .key-or { color: var(--muted); font-size: var(--fs-sm); padding: 0 2px; }
+.key-alts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.key-combo { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.key-plus, .key-or { color: var(--muted); font-size: var(--fs-sm); padding: 0 var(--sp-hair); }
 /* kbd and the .key-scrim/.key-dialog shell moved to ui/dialog.css (loaded with the app). */
 
 /* Touch targets (PR10, P5): segment choices, palette cards and the log filter are labels around a
@@ -305,9 +305,9 @@
 
 /* Hồ sơ người dùng (v0.0.3 Đợt 5, H16). */
 .acct-about { width: 100%; min-height: 110px; resize: vertical; font: inherit; }
-.acct-about-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.acct-about-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-1h); }
 /* Cài đặt > Tạo ảnh (5D): a short number box. */
-.set-number { width: 7em; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; font: inherit; }
+.set-number { width: 7em; padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; font: inherit; }
 
 /* UI/UX phase 2 (v0.1.9, UI-019): every section opens the same way: its name, one line on what it
    is for, then its groups. No outer card around a section (the admin sections never had one), so
@@ -317,12 +317,12 @@
   border: 0;
   background: none;
   box-shadow: none;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 .set-body > .panel > h2.page-title + :is(.muted, .set-hint),
-.set-embed-head .muted { margin: 0 0 4px; font-size: var(--fs-md); color: var(--muted); }
+.set-embed-head .muted { margin: 0 0 var(--sp-1); font-size: var(--fs-md); color: var(--muted); }
 .set-body h2.page-title { font-size: var(--fs-2xl); line-height: var(--lh-tight); }
-.set-embed { gap: 16px; }
+.set-embed { gap: var(--sp-4); }
 .set-nav { border-radius: var(--r-xl); box-shadow: none; }
 .set-rows { border-radius: var(--r-xl); }
 /* The six palettes in even rows of three (two on a phone), none left alone on a line. */
@@ -340,5 +340,5 @@
   .set-control > .seg .seg-item + .seg-item { border-left: 0; }
 }
 /* Two short account cards on one row (PIN, backup recovery key). */
-.acct-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: stretch; }
+.acct-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--sp-4); align-items: stretch; }
 .acct-pair > .panel { margin: 0; }

@@ -3,29 +3,29 @@
 /* Việc định kỳ page (v0.0.3 C8); rows reuse the Kỹ năng list styles. */
 /* The tabs are the shared .tabs (styles.css). */
 .rc-tabs { margin-bottom: var(--sp-3); }
-.rc-scope { display: inline-flex; align-items: center; gap: 6px; }
-.rc-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0; }
-.rc-warn { margin: 4px 0 0; color: var(--warn); }
-.rc-modes { display: grid; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.rc-modes label { display: flex; align-items: flex-start; gap: 8px; }
-.rc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.rc-row label, .sk-form > label { display: grid; gap: 4px; }
-.rc-confirm { padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); }
-.rc-confirm p { margin: 0 0 8px; }
-.rc-summary { margin: 4px 0 0; white-space: pre-wrap; max-height: 160px; overflow: auto; }
-.rc-recent { margin-top: 16px; }
+.rc-scope { display: inline-flex; align-items: center; gap: var(--sp-1h); }
+.rc-pager { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.rc-warn { margin: var(--sp-1) 0 0; color: var(--warn); }
+.rc-modes { display: grid; gap: var(--sp-1h); margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+.rc-modes label { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.rc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-3); }
+.rc-row label, .sk-form > label { display: grid; gap: var(--sp-1); }
+.rc-confirm { padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); }
+.rc-confirm p { margin: 0 0 var(--sp-2); }
+.rc-summary { margin: var(--sp-1) 0 0; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.rc-recent { margin-top: var(--sp-4); }
 .rc-recent summary { cursor: pointer; }
-.rc-incidents h2 { margin: 12px 0 8px; font-size: var(--fs-lg); }
+.rc-incidents h2 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-lg); }
 /* A rhythm error under its field must not stretch the other fields of the row (UI-046). */
 .rc-row { align-items: start; }
 .rc-row label { align-content: start; }
 
 /* Table cells (v0.1.11). */
-.rc-cell { display: grid; gap: 2px; min-width: 0; }
+.rc-cell { display: grid; gap: var(--sp-hair); min-width: 0; }
 .rc-cell-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .rc-cell-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-task { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
-.rc-stack { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.rc-stack { display: grid; gap: var(--sp-hair); font-size: var(--fs-sm); line-height: var(--lh-tight); }
 .rc-actions { gap: var(--sp-1); }
 .dt tr.rc-row-off td { color: var(--muted); }
 .rc-warn { font-size: var(--fs-sm); }

@@ -19,14 +19,14 @@
 }
 
 /* ---- Markdown answers ---- */
-.md { display: grid; gap: 8px; min-width: 0; line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
+.md { display: grid; gap: var(--sp-2); min-width: 0; line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
 .md > * { margin: 0; }
-.md h1, .md h2, .md h3, .md h4 { margin: 6px 0 0; line-height: var(--lh-tight); }
+.md h1, .md h2, .md h3, .md h4 { margin: var(--sp-1h) 0 0; line-height: var(--lh-tight); }
 .md h1 { font-size: var(--fs-2xl); }
 .md h2 { font-size: var(--fs-xl); }
 .md h3, .md h4 { font-size: var(--fs-lg); }
 .md ul, .md ol { padding-left: 1.4em; display: grid; gap: 3px; }
-.md blockquote { padding: 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.md blockquote { padding: var(--sp-hair) var(--sp-3); border-left: 3px solid var(--line); color: var(--muted); }
 .md a { color: var(--brand); }
 .md-host { color: var(--muted); font-size: 0.85em; }
 /* [[Wiki links]] in Second Brain notes: buttons that open the note inside Eve. */
@@ -38,17 +38,17 @@
 .md :not(pre) > code { padding: 1px 5px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); font: 0.86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .md-table { max-width: 100%; overflow-x: auto; }
 .md table { border-collapse: collapse; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-.md th, .md td { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md th, .md td { padding: var(--sp-1h) var(--sp-2h); border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .md th { background: var(--surface-2); font-weight: 600; }
-.md-noimg { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: 0.85em; }
+.md-noimg { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 1px var(--sp-1h); border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: 0.85em; }
 .md-noimg svg { width: 14px; height: 14px; }
 
 .md-code { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--code-bg); color: var(--code-ink); }
-.md-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; background: var(--code-bar); color: var(--code-muted); font-size: var(--fs-xs); }
-.md-code-bar button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--code-muted); font-size: var(--fs-xs); }
+.md-code-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1h) var(--sp-1) var(--sp-3); background: var(--code-bar); color: var(--code-muted); font-size: var(--fs-xs); }
+.md-code-bar button { display: inline-flex; align-items: center; gap: 5px; padding: 3px var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--code-muted); font-size: var(--fs-xs); }
 .md-code-bar button:hover { color: var(--code-ink); background: var(--code-hover); }
 .md-code-bar svg { width: 14px; height: 14px; }
-.md-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; scrollbar-color: var(--code-scroll) transparent; font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+.md-code pre { margin: 0; padding: var(--sp-3) var(--sp-3h); overflow-x: auto; scrollbar-color: var(--code-scroll) transparent; font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
 .md-code code { font: inherit; background: none; border: 0; padding: 0; }
 .md-code .hljs-keyword,
 .md-code .hljs-built_in,

@@ -9,9 +9,9 @@
 .sbadge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-1h);
   height: 22px;
-  padding: 0 8px;
+  padding: 0 var(--sp-2);
   border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--muted);
@@ -63,7 +63,7 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { wi
 @media (pointer: coarse) {
   :is(button, a).ibtn { width: var(--ctl-md); height: var(--ctl-md); }
 }
-.ibtn-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.ibtn-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-hair); }
 
 /* Alert (07 section 13): a message that stays in the page. Soft fill by state, 16 px icon, a
    bold title and a line of text. */
@@ -84,7 +84,7 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { wi
 .alert.danger > svg { color: var(--danger); }
 .alert.ok { background: var(--ok-soft); }
 .alert.ok > svg { color: var(--ok); }
-.alert-body { display: grid; gap: 4px; min-width: 0; }
+.alert-body { display: grid; gap: var(--sp-1); min-width: 0; }
 .alert-body > p { margin: 0; }
 .alert-title { font-weight: 600; }
 .alert code { overflow-wrap: anywhere; font-family: var(--f-mono); font-size: var(--fs-sm); }
@@ -93,11 +93,11 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { wi
 
 /* Segmented switch (07 section 7, like the table density switch): a grey track, the chosen part
    white with brand text. For two or three views of one list, e.g. Đang dùng / Đã lưu trữ. */
-.pill-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.pill-seg { display: flex; gap: var(--sp-hair); padding: 3px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
 .pill-seg > button {
   flex: 1;
   min-height: calc(var(--ctl-md) - 8px);
-  padding: 0 12px;
+  padding: 0 var(--sp-3);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
@@ -144,7 +144,7 @@ a.btn-primary {
 }
 a.btn-primary > svg { width: 16px; height: 16px; flex: none; }
 button.btn-link {
-  display: inline-flex; align-items: center; gap: var(--sp-2); padding: 6px 4px;
+  display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1h) var(--sp-1);
   background: none; border-color: transparent; color: var(--brand); font-size: var(--fs-md);
 }
 button.btn-link:hover:not(:disabled) { text-decoration: underline; }

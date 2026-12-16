@@ -9,7 +9,7 @@
 .fl-scope > button { flex: none; white-space: nowrap; }
 .fl-meta { margin: 0; font-size: var(--fs-sm); }
 .fl-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; }
-.fl-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+.fl-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-hair); min-width: 0; }
 .fl-crumbs svg, .fl-bar svg { width: 16px; height: 16px; vertical-align: -3px; }
 .fl-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
 button.fl-link { padding: 0; border: 0; background: transparent; color: var(--brand-strong); font: inherit; cursor: pointer; text-decoration: underline; min-height: 0; height: auto; }
@@ -17,7 +17,7 @@ button.fl-link { padding: 0; border: 0; background: transparent; color: var(--br
 .fl-split { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: var(--sp-3); align-items: start; }
 @media (max-width: 1199px) { .fl-split { grid-template-columns: 1fr; } }
 .fl-listwrap { min-width: 0; }
-.fl-cell { display: grid; gap: 2px; min-width: 0; }
+.fl-cell { display: grid; gap: var(--sp-hair); min-width: 0; }
 button.fl-name {
   display: inline-flex;
   align-items: center;

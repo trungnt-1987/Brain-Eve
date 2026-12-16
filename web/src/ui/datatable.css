@@ -10,7 +10,7 @@
 .dt-tools-left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 
 /* Segmented control (doc 07 section 7): surface-2 frame, 3 px inset, the chosen part on surface. */
-.dt-density { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.dt-density { display: inline-flex; gap: var(--sp-hair); padding: 3px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
 .dt-density button {
   height: calc(var(--ctl-md) - 8px);
   padding: 0 var(--sp-3);
@@ -62,7 +62,7 @@
 .dt-sort {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   padding: 0;
   border: 0;
   background: transparent;
@@ -106,7 +106,7 @@
 
 .dt-pages { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .dt-pages span { margin-right: auto; }
-.dt-pages button { display: inline-flex; align-items: center; gap: 4px; }
+.dt-pages button { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .dt-pages svg { width: 16px; height: 16px; }
 
 /* Phones and narrow windows: the secondary columns step aside. */

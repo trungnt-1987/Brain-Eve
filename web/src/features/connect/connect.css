@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* "Kết nối": three tabs, underlined like the tabs of Nhiệm vụ (M9.2 UI review G2, F1). */
-.cn-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
+.cn-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-hair); border-bottom: 1px solid var(--line); }
 .cn-tabs a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   min-height: 44px;
-  padding: 8px 14px;
+  padding: var(--sp-2) var(--sp-3h);
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
@@ -22,5 +22,5 @@
 /* The tab screens are pages of their own; inside the frame they need no second page gap. */
 .cn-page > .page { max-width: none; }
 @media (max-width: 720px) {
-  .cn-tabs a { padding: 8px 10px; }
+  .cn-tabs a { padding: var(--sp-2) var(--sp-2h); }
 }

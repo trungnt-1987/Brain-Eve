@@ -1,28 +1,28 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* ---- Tools screen (M11, EVE-103): tab bar, filters, tool table, plugin cards ------------- */
-.tools-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tools-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .tools-toolbar > .tabs { flex: 1 1 260px; }
 .seg-count {
-  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: var(--r-full);
+  display: inline-block; min-width: 1.4em; margin-left: var(--sp-1h); padding: 0 var(--sp-1h); border-radius: var(--r-full);
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted);
 }
 .tabs > button.on .seg-count { background: var(--brand-soft); color: var(--brand-strong); }
 
-.tools-tab, .plugins-tab { display: grid; gap: 12px; }
+.tools-tab, .plugins-tab { display: grid; gap: var(--sp-3); }
 .tools-help, .tools-summary { margin: 0; font-size: var(--fs-md); }
 .tools-summary { font-variant-numeric: tabular-nums; }
 
-.tools-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.tools-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2h) var(--sp-3h); align-items: end; }
 .tools-search { position: relative; flex: 1 1 240px; min-width: 0; }
 .tools-search svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); }
 .tools-search input { width: 100%; padding-left: 34px; box-sizing: border-box; }
-.tools-filter { display: grid; gap: 4px; }
+.tools-filter { display: grid; gap: var(--sp-1); }
 .tools-filter > span { font-size: var(--fs-sm); color: var(--muted); }
 
 .tools-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .tools-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); min-width: 560px; }
-.tools-table th, .tools-table td { text-align: left; vertical-align: middle; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.tools-table th, .tools-table td { text-align: left; vertical-align: middle; padding: var(--sp-2h) var(--sp-3); border-bottom: 1px solid var(--line); }
 /* The source chip, level and switch sit in the middle of a row whose name takes two or three lines (M12). */
 .tools-table td .switch { vertical-align: middle; }
 .tools-table tbody tr:last-child td { border-bottom: 0; }
@@ -30,21 +30,21 @@
 /* A tool that is off: muted text (AA contrast), not faded (PR10b). */
 .tools-table tr.is-off .tool-name { color: var(--muted); }
 .tool-name { font-family: var(--f-mono); font-size: var(--fs-md); }
-.tool-desc { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); max-width: 60ch; }
-.tool-src { display: inline-block; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px 8px; white-space: nowrap; color: var(--muted); }
+.tool-desc { display: block; margin-top: var(--sp-hair); color: var(--muted); font-size: var(--fs-sm); max-width: 60ch; }
+.tool-src { display: inline-block; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px var(--sp-2); white-space: nowrap; color: var(--muted); }
 .tool-src-mcp { border-color: var(--teal); color: var(--teal); }
 .tool-src-plugin { border-color: var(--brand); color: var(--brand-strong); }
 .tools-table select.level-full { border-color: var(--warn); }
 
 /* On/off switch built on a real checkbox so keyboard and screen readers work unchanged. */
 
-.plugins-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.plugins-head { display: flex; flex-wrap: wrap; gap: var(--sp-2h); align-items: center; justify-content: space-between; }
 .plugins-head p { margin: 0; flex: 1 1 320px; font-size: var(--fs-md); }
-.plugin-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.plugin-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); min-width: 0; }
+.plugin-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.plugin-card { display: grid; gap: var(--sp-2); align-content: start; padding: var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); min-width: 0; }
 .plugin-card p { margin: 0; }
-.plugin-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
-.plugin-status { margin-left: auto; font-size: var(--fs-xs); border-radius: var(--r-full); padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.plugin-top { display: flex; flex-wrap: wrap; gap: var(--sp-1h) var(--sp-2h); align-items: baseline; }
+.plugin-status { margin-left: auto; font-size: var(--fs-xs); border-radius: var(--r-full); padding: 1px var(--sp-2); border: 1px solid currentColor; white-space: nowrap; }
 .status-on { color: var(--ok); }
 .status-off { color: var(--muted); }
 .status-changed { color: var(--warn); }
@@ -52,8 +52,8 @@
 .plugin-changed { border-color: var(--warn); }
 .plugin-meta, .plugin-hash { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .plugin-desc { font-size: var(--fs-md); }
-.plugin-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--fs-sm); }
-.plugin-tools li { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px 8px; }
+.plugin-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1h); font-size: var(--fs-sm); }
+.plugin-tools li { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--sp-hair) var(--sp-2); }
 .lvl { color: var(--muted); }
 .lvl-full { color: var(--warn); }
-.plugin-actions { display: flex; gap: 8px; }
+.plugin-actions { display: flex; gap: var(--sp-2); }

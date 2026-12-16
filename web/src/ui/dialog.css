@@ -6,7 +6,7 @@
 kbd {
   display: inline-block;
   min-width: 26px;
-  padding: 2px 7px;
+  padding: var(--sp-hair) 7px;
   font-family: var(--f-mono);
   font-size: var(--fs-sm);
   text-align: center;
@@ -16,7 +16,7 @@ kbd {
   border-bottom-width: 2px;
   border-radius: var(--r-sm);
 }
-.key-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--scrim); }
+.key-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: var(--sp-4); background: var(--scrim); }
 .key-dialog {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -28,9 +28,9 @@ kbd {
   box-shadow: var(--shadow-pop);
 }
 .key-dialog:focus { outline: none; }
-.key-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.key-dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-xl); }
+.key-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
+.key-dialog-head h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-xl); }
 .key-dialog-head h2 svg { width: 20px; height: 20px; color: var(--brand); }
-.key-dialog-body { overflow: auto; padding: 4px 16px 12px; }
-.key-dialog-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.key-dialog-body { overflow: auto; padding: var(--sp-1) var(--sp-4) var(--sp-3); }
+.key-dialog-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2h) var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-md); }
 .key-dialog-foot a { color: var(--brand); }

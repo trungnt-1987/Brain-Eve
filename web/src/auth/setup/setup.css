@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* "Thiết lập lần đầu" (v0.0.3 Đợt 1, D2). */
-.setup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.setup-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
 .setup-step { color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-.setup-hint { display: block; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; margin-top: 2px; }
+.setup-hint { display: block; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; margin-top: var(--sp-hair); }
 .setup-qr {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 14px;
+  gap: var(--sp-2);
+  padding: var(--sp-3h);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface-2);
@@ -16,8 +16,8 @@
 }
 .setup-qr h2 { margin: 0; font-size: var(--fs-lg); }
 /* The QR code stays black on white in the dark theme too, so every app can read it. */
-.setup-qr img { width: 200px; height: 200px; background: var(--white); border-radius: var(--r-sm); padding: 4px; }
-.setup-secret { display: grid; justify-items: center; gap: 2px; width: 100%; }
+.setup-qr img { width: 200px; height: 200px; background: var(--white); border-radius: var(--r-sm); padding: var(--sp-1); }
+.setup-secret { display: grid; justify-items: center; gap: var(--sp-hair); width: 100%; }
 .setup-secret code {
   font-family: var(--f-mono);
   font-size: var(--fs-lg);
@@ -27,7 +27,7 @@
 }
 .setup-cmd {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--sp-2h) var(--sp-3);
   border-radius: var(--r-md);
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -37,11 +37,11 @@
 }
 .setup-cmd code { font-family: var(--f-mono); user-select: all; }
 /* "Khôi phục từ bản sao lưu" (v0.0.3 Đợt 2, 2E). */
-.setup-restore-link { display: grid; gap: 2px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); justify-items: start; }
-.setup-restore { display: grid; gap: 12px; }
-.setup-sources { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.setup-sources legend { padding: 0 4px; font-weight: 600; font-size: var(--fs-md); }
-.setup-radio { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+.setup-restore-link { display: grid; gap: var(--sp-hair); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); justify-items: start; }
+.setup-restore { display: grid; gap: var(--sp-3); }
+.setup-sources { display: grid; gap: var(--sp-1h); margin: 0; padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+.setup-sources legend { padding: 0 var(--sp-1); font-weight: 600; font-size: var(--fs-md); }
+.setup-radio { display: flex; align-items: flex-start; gap: var(--sp-2); font-weight: 400; }
 .setup-radio input { margin-top: 3px; width: auto; }
 .setup-qr a { overflow-wrap: anywhere; font-size: var(--fs-md); }
 .setup-spin { width: 16px; height: 16px; vertical-align: -3px; animation: setup-spin 1.2s linear infinite; }
