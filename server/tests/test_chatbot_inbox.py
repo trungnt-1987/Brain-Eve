@@ -668,7 +668,7 @@ def test_tag_changes_reach_zalo_and_a_failure_never_blocks(
 
         raise EveError("zalo down")
 
-    fake.account_labels_edit = boom  # type: ignore[method-assign]
+    fake.account_labels_edit = boom  # type: ignore[method-assign, assignment]
     r = client.delete(f"/api/chatbot-inbox/tags/{tag_id}", headers=headers)
     assert r.status_code == 204, "the tag is gone here even when Zalo could not be told"
     assert client.get("/api/chatbot-inbox/tags").json() == []
