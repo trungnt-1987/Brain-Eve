@@ -441,7 +441,7 @@ def test_chat_tool_saves_the_loop_off(brain: AppState) -> None:
             {"name": "Đọc tin", "task": "Đọc tin công nghệ", "interval_minutes": 30}, ctx
         )
     )
-    assert "Đọc tin" in out.label
+    assert "Đọc tin" in out.label  # type: ignore[union-attr]
     [loop] = brain.loops.store.all()
     assert not loop.enabled
     assert loop.interval_minutes == 30
