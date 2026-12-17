@@ -176,6 +176,8 @@
 .am-who small { color: var(--muted); font-size: var(--fs-xs); }
 .side-meta { display: flex; align-items: center; gap: var(--sp-2); }
 .side-ver { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Phone: no collapse button before the version, so it lines up with the avatar's left edge (v0.1.15, owner). */
+@media (max-width: 720px) { .side-meta { padding-left: var(--sp-2); } }
 /* Lock, language and light/dark in one row (M12). */
 .foot-tools { display: flex; align-items: center; gap: var(--sp-hair); padding: var(--sp-hair) 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
