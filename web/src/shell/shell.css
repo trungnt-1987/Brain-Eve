@@ -485,8 +485,8 @@
 @media (max-width: 720px) {
   /* On :root, so the page's own scrolling (html) sees it too: the focus and scrollIntoView stop
      above the bar instead of behind it (security review PR10b, L1). */
-  /* 5 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much). */
-  :root { --bottom-bar-lift: 5px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
+  /* 8 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much; 17/12: 5 -> 8 px). */
+  :root { --bottom-bar-lift: 8px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
