@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- **Chatbot, Messenger Facebook:** hội thoại của khách hiện tên và ảnh đại diện thay vì dãy số. Nguyên nhân: tham số `fields=` viết trong đường dẫn bị thư viện HTTP bỏ mất khi gọi Graph API, nên Meta chỉ trả về id và Eve không bao giờ lấy được tên hay ảnh. Nay Eve hỏi đúng `name`, `profile_pic` (rồi `first_name`, `last_name` nếu Page không được đọc `name`), tải ảnh từ máy chủ ảnh của Meta (chỉ https, chỉ các miền của Meta, không gửi token Page, tối đa 2 MB), thu nhỏ thành JPEG 192 px và lưu mã hoá như ảnh Zalo. Mỗi phút Eve tự bổ sung tên và ảnh cho các cuộc chat cũ còn thiếu; lần Meta từ chối chỉ nhớ 15 phút (trước đây nhớ cho đến khi khởi động lại).
+
 ## [0.1.13] - 2026-12-16
 
 ### Sửa lỗi và bổ sung

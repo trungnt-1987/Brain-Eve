@@ -568,6 +568,9 @@ class Chatbots:
             asyncio.create_task(self.runtime.review_loop(), name=f"eve-chatbot-review-{name}"),
             asyncio.create_task(self.runtime.mirror_loop(), name=f"eve-chatbot-mirror-{name}"),
         ]
+        self._tasks.append(
+            asyncio.create_task(self.messenger.supervise(), name=f"eve-chatbot-messenger-{name}")
+        )
         if self.zalo is not None:
             self._tasks.append(
                 asyncio.create_task(self.zalo.supervise(), name=f"eve-chatbot-zalo-{name}")
