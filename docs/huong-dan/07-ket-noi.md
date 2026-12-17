@@ -24,7 +24,7 @@ Eve tải repository dưới dạng một bản zip chỉ-đọc (tối đa kho�
 
 ## Kênh nhắn tin
 
-Trò chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh
+Trò chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot và WhatsApp. Mỗi kênh
 một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 
 | Phần trong thẻ kênh | Dùng để |
@@ -34,7 +34,7 @@ một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 | **Hướng dẫn thiết lập** | Các bước lấy token trên nền tảng |
 | Ô token (Mã bot, App Secret...) | Chỉ ghi, không đọc lại được; chỉ hiện 4 ký tự cuối. Lưu hoặc xoá cần mật khẩu hoặc PIN |
 | **Tài khoản chủ** | **Lấy mã ghép**, rồi gửi `/pair <mã>` từ tài khoản chủ tới bot trong 10 phút. Eve chỉ trả lời tài khoản đã ghép |
-| **Webhook (nâng cao)** | Kênh cần địa chỉ công khai (Messenger, Zalo OA, WhatsApp): địa chỉ webhook, **Đổi đường dẫn** |
+| **Webhook (nâng cao)** | Kênh cần địa chỉ công khai (Zalo OA, WhatsApp): địa chỉ webhook, **Đổi đường dẫn** |
 | **Kiểm tra token**, **Gửi tin thử** | Xem bot thuộc tài khoản nào; gửi một tin tới tài khoản chủ |
 
 ### Zalo cá nhân

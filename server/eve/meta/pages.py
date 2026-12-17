@@ -3,8 +3,9 @@
 """The Facebook Pages of one Brain, connected once for everything (v0.1.3).
 
 The owner makes a Meta app of their own, signs in with Facebook from the Meta card and ticks the
-Pages to connect. The same connection then serves the customer Chatbots, the owner's Messenger
-channel and the Page tools of the chat. One app has one webhook address at Meta, so every Page
+Pages to connect. The same connection then serves the customer Chatbots and the Page tools of
+the chat (the owner's own Messenger channel is gone since v0.1.14). One app has one webhook
+address at Meta, so every Page
 of the app arrives at one address of Eve (:mod:`eve.meta.hub` hands the events out by Page).
 
 Safety:
@@ -242,7 +243,7 @@ class MetaPages:
         self, page_id: str, name: str, token: str, app_secret: str, *, app_id: str = "",
         renew: bool = False, actor: str | None = None,
     ) -> None:  # fmt: skip
-        """Take in a Page connected another way (a typed token, the Messenger channel's button,
+        """Take in a Page connected another way (a typed token, the old Messenger channel's button,
         a Page from before v0.1.3). ``renew``: its token is newer than the one kept here."""
         if not _DIGITS.fullmatch(page_id) or not token or not app_secret:
             return

@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-17
+
+### Gỡ bỏ
+
+- **Kênh Messenger của chủ (Facebook) đã gỡ.** Fanpage chỉ còn dùng cho Chatbot trả lời khách và cho công cụ Fanpage trong Trò chuyện cùng Eve. Mất: thẻ Messenger ở Kênh nhắn tin, nút "Dùng làm kênh của chủ" ở thẻ Kết nối Meta, nút đăng nhập Facebook của kênh và lệnh `/pair` trên Page. Lỗi cũ "Trang này đang là kênh Messenger của chủ" (hiện cả khi kênh đã tắt) không còn. Địa chỉ webhook Messenger cũ vẫn nhận tin của Page và chuyển cho Chatbot. Page đã gán làm kênh của chủ được giữ lại ở trạng thái "chưa dùng", chọn "Dùng cho Chatbot" nếu muốn. Các thông báo lỗi Meta còn bằng tiếng Anh nay có bản tiếng Việt.
+
+### Sửa lỗi và bổ sung
+
+- **Chatbot, Messenger Facebook:** hội thoại của khách hiện tên và ảnh đại diện thay vì dãy số. Nguyên nhân: tham số `fields=` viết trong đường dẫn bị thư viện HTTP bỏ mất khi gọi Graph API, nên Meta chỉ trả về id và Eve không bao giờ lấy được tên hay ảnh. Nay Eve hỏi đúng `name`, `profile_pic` (rồi `first_name`, `last_name` nếu Page không được đọc `name`), tải ảnh từ máy chủ ảnh của Meta (chỉ https, chỉ các miền của Meta, không gửi token Page, tối đa 2 MB), thu nhỏ thành JPEG 192 px và lưu mã hoá như ảnh Zalo. Mỗi phút Eve tự bổ sung tên và ảnh cho các cuộc chat cũ còn thiếu; lần Meta từ chối chỉ nhớ 15 phút (trước đây nhớ cho đến khi khởi động lại).
+- **Chatbot, form "Sửa bot":** "Trong nhóm, bot nói khi" và "Nhãn Zalo bot không tham gia" cùng một hàng hai cột; nhãn chọn trong menu thả xuống kiểu "Phân loại" của Zalo (hộp tích kèm biểu tượng thẻ màu, nút ghi "N thẻ" và dấu x để bỏ hết, cuối menu có "Quản lý thẻ phân loại" mở ngay bảng quản lý thẻ).
+- **Thẻ phân loại:** nút "Đồng bộ với Zalo" nay lấy cả màu nhãn Zalo cho thẻ đã có (báo số thẻ được đổi màu). Màu hiện đồng nhất ở bộ lọc hộp thư, hội thoại và form bot.
+- **Thông báo:** chữ "Loại", ô chọn, ô tìm kiếm và nút "Đánh dấu đã đọc hết" cùng chiều cao, cùng một hàng.
+- **Kết nối MCP:** mọi thẻ cùng kích cỡ trong lưới rõ hàng rõ cột (thẻ đang mở rộng thì hàng đó giãn ra); thêm ô lọc theo loại (Mạng xã hội, Văn phòng, Tài liệu, Lập trình, Hạ tầng, Quảng cáo, Kho ứng dụng...) cạnh nút "Tự thêm máy chủ".
+- **Cài đặt:** nút "Đăng xuất" căn trái cùng hàng với các mục menu.
+- **Menu chính:** thanh bên rộng 248 px trên máy tính (trước đây 272 px); điện thoại 280 px (trước đây 300 px).
+- **Kết nối với Meta, Threads, Google, Zalo OA trong ứng dụng đã cài (PWA):** trang đăng nhập mở ở cửa sổ riêng; khi nền tảng báo lỗi hoặc bấm "Trở về trang chủ" thì chỉ cửa sổ đó đổi, cửa sổ Eve không bị đưa ra facebook.com. Cửa sổ kết quả tự báo cho Eve và đóng. Trình duyệt chặn cửa sổ phụ thì quay lại cách cũ (chuyển trang).
+- **Trợ lý, "Đổi hình đại diện":** hình linh vật to hơn (lưới 4 cột, ô vuông có viền, chọn thì tô màu thương hiệu), bảng màu thu nhỏ một hàng 10 màu.
+
 ## [0.1.13] - 2026-12-16
 
 ### Sửa lỗi và bổ sung

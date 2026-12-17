@@ -35,13 +35,16 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import io
 import json
 import logging
 import re
 import secrets
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import httpx
 
@@ -104,6 +107,20 @@ EXPLAIN = {
 }
 RETRY_CODES = frozenset({613, 1200})
 RETRY_WAIT = (2.0, 4.0)
+#: Profile pictures (v0.1.14): only Meta's own picture hosts, a few hops, a small download.
+PICTURE_HOSTS = ("fbcdn.net", "fbsbx.com", "facebook.com", "cdninstagram.com")
+PICTURE_HOPS = 4
+PICTURE_MAX_DOWNLOAD = 2 * 1024 * 1024
+PICTURE_MAX_PIXELS = 25_000_000
+PICTURE_SIDE = 192
+#: How long a customer's profile is kept (a picture address expires, so a short time), and how
+#: long a refused one is left alone.
+PROFILE_KEEP_S = 3600.0
+PROFILE_FRESH_S = 300.0
+PROFILE_RETRY_S = 900.0
+#: The background round that names the customers and fetches their pictures.
+PROFILE_POLL_S = 60.0
+PROFILE_MAX_PER_ROUND = 8
 
 
 class MessengerError(EveError):
@@ -183,8 +200,12 @@ class MessengerApi:
     async def call(
         self, method: str, path: str, body: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        # A query written into the path ("me?fields=...") would be dropped by httpx once params are
+        # given: it travels as params, so Meta really gets the fields (before v0.1.14 it did not,
+        # and a customer's name and picture never came back).
+        path, _, query = path.partition("?")
         url = f"{GRAPH}/{self._version}/{path.lstrip('/')}"
-        params = {"appsecret_proof": self._proof()}
+        params = {**dict(parse_qsl(query)), "appsecret_proof": self._proof()}
         for attempt in range(len(RETRY_WAIT) + 1):
             try:
                 async with httpx.AsyncClient(
@@ -286,9 +307,103 @@ class MessengerApi:
     async def action(self, psid: str, name: str) -> None:
         await self.call("POST", "me/messages", {"recipient": {"id": psid}, "sender_action": name})
 
+    async def profile(self, chat_id: str) -> tuple[str, str]:
+        """``(name, picture address)`` of a customer ("" for what Meta does not give). The first
+        field list is the full one; a Page that may not read ``name`` still gets the others."""
+        lists = (
+            ("name,username,profile_pic", "username,profile_pic")
+            if chat_id.startswith(INSTAGRAM)
+            else ("name,profile_pic", "first_name,last_name,profile_pic")
+        )
+        failure: MessengerError | None = None
+        for fields in lists:
+            try:
+                out = await self.call("GET", f"{raw_id(chat_id)}?fields={fields}")
+            except MessengerError as exc:
+                failure = exc
+                continue
+            name = str(out.get("name") or "").strip()
+            if not name:
+                name = " ".join(
+                    str(out.get(k) or "").strip() for k in ("first_name", "last_name")
+                ).strip()
+            name = name or str(out.get("username") or "").strip()
+            picture = out.get("profile_pic")
+            return " ".join(name.split())[:100], picture if isinstance(picture, str) else ""
+        raise failure or MessengerError("Messenger: the profile was not read")
+
     async def name_of(self, chat_id: str) -> str:
-        out = await self.call("GET", f"{raw_id(chat_id)}?fields=name")
-        return str(out.get("name") or "")[:100]
+        return (await self.profile(chat_id))[0]
+
+    async def picture(self, url: str) -> bytes:
+        """The bytes of a profile picture. The Page token never leaves for the picture host, only
+        Meta's own hosts over https are followed, and the download stops at a small size."""
+        for _ in range(PICTURE_HOPS):
+            if not picture_url_ok(url):
+                raise MessengerError("Messenger: the picture address is not Meta's")
+            try:
+                async with (
+                    httpx.AsyncClient(
+                        timeout=HTTP_TIMEOUT,
+                        headers={"User-Agent": USER_AGENT},
+                        transport=self._transport,
+                        follow_redirects=False,
+                    ) as client,
+                    client.stream("GET", url) as response,
+                ):
+                    if response.status_code in (301, 302, 303, 307, 308):
+                        url = urljoin(url, response.headers.get("location", ""))
+                        continue
+                    if response.status_code != 200:
+                        raise MessengerError("Messenger: the picture is not available")
+                    data = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        data += chunk
+                        if len(data) > PICTURE_MAX_DOWNLOAD:
+                            raise MessengerError("Messenger: the picture is too big")
+                    return bytes(data)
+            except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+                raise MessengerError(
+                    f"Messenger: cannot fetch the picture ({type(exc).__name__})"
+                ) from None
+        raise MessengerError("Messenger: the picture moved too many times")
+
+
+def picture_url_ok(url: str) -> bool:
+    """Whether a picture address is https on one of Meta's picture hosts (no port, no login)."""
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and port in (None, 443)
+        and "@" not in parts.netloc
+        and any(host == h or host.endswith("." + h) for h in PICTURE_HOSTS)
+    )
+
+
+def small_picture(data: bytes) -> tuple[str, bytes] | None:
+    """A customer's picture as a small JPEG ``(mime, bytes)``; None when it is not an image Eve
+    can read. Decoded here, never passed on as it came."""
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(data)) as probe:
+            if probe.format not in ("JPEG", "PNG", "WEBP", "GIF"):
+                return None
+            if probe.width * probe.height > PICTURE_MAX_PIXELS:
+                return None
+            probe.seek(0)
+            image = ImageOps.exif_transpose(probe).convert("RGB")
+        image.thumbnail((PICTURE_SIDE, PICTURE_SIDE), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        image.save(out, format="JPEG", quality=82, optimize=True)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+    return "image/jpeg", out.getvalue()
 
 
 @dataclass(frozen=True)
@@ -481,7 +596,8 @@ class MessengerChatbots:
         #: Whether the Brain is paused (the webhook answers 503 then: Meta tries again later).
         self.paused: Callable[[], bool] = lambda: False
         self._seen = SeenCache()
-        self._names: dict[str, str] = {}
+        #: (account id, chat id) -> (when, name, picture address, whether Meta answered).
+        self._profiles: dict[tuple[str, str], tuple[float, str, str, bool]] = {}
         self._posts: dict[str, str] = {}
         runtime.senders["messenger"] = self
 
@@ -669,18 +785,102 @@ class MessengerChatbots:
             )
         )
 
+    async def _profile(
+        self, account: AccountView, chat_id: str, *, max_age: float = PROFILE_KEEP_S
+    ) -> tuple[str, str, bool]:
+        """``(name, picture address, answered)`` of a customer. A refusal is remembered for a
+        while only: a Page that could not read the profile yesterday (its app was not live) may
+        read it today."""
+        key = (account.id, chat_id)
+        now = time.monotonic()
+        found = self._profiles.get(key)
+        if found is not None:
+            at, name, picture, ok = found
+            if now - at < (max_age if ok else PROFILE_RETRY_S):
+                return name, picture, ok
+        name = picture = ""
+        ok = True
+        try:
+            name, picture = await asyncio.wait_for(self.api(account).profile(chat_id), 8.0)
+        except (EveError, TimeoutError) as exc:
+            ok = False
+            logger.info("messenger profile not read: %s", getattr(exc, "message", "timeout"))
+        if len(self._profiles) > 2000:
+            self._profiles.clear()
+        self._profiles[key] = (now, name, picture, ok)
+        return name, picture, ok
+
     async def _name(self, account: AccountView, chat_id: str) -> str:
-        """The customer's name, once (best effort: a Page may not be allowed to read it)."""
-        key = f"{account.id}:{chat_id}"
-        if key in self._names:
-            return self._names[key]
-        name = ""
-        with contextlib.suppress(EveError, TimeoutError):
-            name = await asyncio.wait_for(self.api(account).name_of(chat_id), 5.0)
-        if len(self._names) > 2000:
-            self._names.clear()
-        self._names[key] = name
-        return name
+        """The customer's name (best effort: a Page may not be allowed to read it)."""
+        return (await self._profile(account, chat_id))[0]
+
+    # -- names and pictures of the customers (v0.1.14) ------------------------------------------
+    async def profile_round(self, account: AccountView) -> int:
+        """Name a few customers that show only an id and fetch the picture of a few that have
+        none or an old one; returns how many pictures were kept. Messages bring the name along
+        when Meta gives it; this round also covers the chats written before, or while the app was
+        not allowed to read profiles."""
+        try:
+            unnamed = await asyncio.to_thread(
+                self.store.unnamed_privates, account.id, PROFILE_MAX_PER_ROUND
+            )
+            wanted = await asyncio.to_thread(self.store.avatar_candidates, account.id, 40)
+        except EveError:
+            return 0
+        pictures: dict[str, int] = {}
+        for row_id, chat_id, chat_type in wanted:
+            if chat_type != "private" or is_comment(chat_id):
+                await asyncio.to_thread(self.store.fail_avatar, row_id)
+            elif len(pictures) < PROFILE_MAX_PER_ROUND:
+                pictures[chat_id] = row_id
+        names: dict[str, str] = {}
+        kept = 0
+        for chat_id in [*unnamed, *(c for c in pictures if c not in unnamed)]:
+            name, address, ok = await self._profile(account, chat_id, max_age=PROFILE_FRESH_S)
+            if name and chat_id in unnamed:
+                names[chat_id] = name
+            wanted_row = pictures.get(chat_id)
+            if wanted_row is None:
+                continue
+            row_id = wanted_row
+            saved = False
+            if ok and address:
+                try:
+                    shrunk = small_picture(await self.api(account).picture(address))
+                except EveError as exc:
+                    logger.info("messenger picture not read: %s", exc.message)
+                    shrunk = None
+                if shrunk is not None:
+                    saved = await asyncio.to_thread(self.store.save_avatar, row_id, *shrunk)
+            if saved:
+                kept += 1
+            else:
+                await asyncio.to_thread(self.store.fail_avatar, row_id)
+        if names:
+            await asyncio.to_thread(self.store.fill_titles, account.id, names, "private")
+        if unnamed or pictures:
+            logger.info(
+                "messenger profiles: named %d of %d, pictures kept %d of %d",
+                len(names),
+                len(unnamed),
+                kept,
+                len(pictures),
+            )
+        return kept
+
+    async def supervise(self) -> None:
+        """Once a minute, for every Messenger account of the Brain: ``profile_round``."""
+        await asyncio.sleep(30)
+        while True:
+            if not self.paused():
+                try:
+                    for account in await asyncio.to_thread(self.accounts):
+                        await self.profile_round(account)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.warning("messenger profile round failed", exc_info=True)
+            await asyncio.sleep(PROFILE_POLL_S)
 
     # -- Sender --------------------------------------------------------------------------------
     async def send(

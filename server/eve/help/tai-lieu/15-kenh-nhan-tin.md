@@ -1,15 +1,15 @@
-# 15. Kênh nhắn tin: Telegram, Zalo, Messenger, WhatsApp
+# 15. Kênh nhắn tin: Telegram, Zalo, WhatsApp
 
-Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.13. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
+Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.14. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
 
 ## Nguyên tắc chung
 
 ### Kênh nhắn tin của Eve là gì, ai nhắn được?
 Từ khoá: Kênh nhắn tin, nhắn Eve qua Telegram, tài khoản chủ, mã ghép, người lạ nhắn bot, kênh nào hỗ trợ.
-Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh có một thẻ (chấm màu là trạng thái). Eve chỉ trả lời chủ tài khoản đã ghép đôi: bấm Lấy mã ghép, rồi gửi /pair <mã> cho bot trong 10 phút; gửi sai mã thì bot im lặng, người lạ nhắn bot không được trả lời. Token dán vào ô chỉ-ghi, lưu mã hoá, chỉ hiện 4 ký tự cuối, cần mật khẩu hoặc PIN. Qua kênh, Eve chỉ dùng công cụ mức Chỉ đọc (kênh không có hộp xác nhận). Muốn bot trả lời khách (Telegram, Zalo cá nhân, Messenger) thì xem Chatbot (tệp 14).
+Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot và WhatsApp. Mỗi kênh có một thẻ (chấm màu là trạng thái). Eve chỉ trả lời chủ tài khoản đã ghép đôi: bấm Lấy mã ghép, rồi gửi /pair <mã> cho bot trong 10 phút; gửi sai mã thì bot im lặng, người lạ nhắn bot không được trả lời. Token dán vào ô chỉ-ghi, lưu mã hoá, chỉ hiện 4 ký tự cuối, cần mật khẩu hoặc PIN. Qua kênh, Eve chỉ dùng công cụ mức Chỉ đọc (kênh không có hộp xác nhận). Muốn bot trả lời khách (Telegram, Zalo cá nhân, Messenger) thì xem Chatbot (tệp 14).
 
 ### Kênh nào cần địa chỉ công khai, kênh nào không?
-Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Messenger cần HTTPS.
+Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Zalo OA cần HTTPS.
 Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve tự hỏi nền tảng xem có tin mới (polling, chỉ gọi ra ngoài). Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
 
 ## Từng kênh
@@ -26,9 +26,9 @@ Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện 
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.
 Cần OA đã xác thực và ứng dụng trên Zalo for Developers liên kết với OA, cùng địa chỉ HTTPS công khai. Từ v0.1.0 dùng nút đăng nhập: Kênh nhắn tin > Zalo OA > Kết nối nhanh: chép Địa chỉ quay lại dán vào ứng dụng Zalo (Official Account Callback URL); dán Địa chỉ webhook vào mục Webhook của ứng dụng Zalo, bật sự kiện user_send_text và chép OA Secret Key; nhập App ID, App secret key, OA secret key, bấm Kết nối với Zalo, nhập mật khẩu hoặc PIN, cho phép trên trang Zalo, rồi Lưu kết nối. Eve tự làm mới token. Cuối cùng Lấy mã ghép và nhắn /pair <mã> vào OA. Chưa kiểm chứng với tài khoản OA thật trong quá trình thử nghiệm.
 
-### Cách kết nối Messenger (Facebook Page)?
-Từ khoá: Messenger, Facebook Page, Meta App, Đăng nhập Facebook, Kết nối Page, Valid OAuth Redirect URIs, chế độ Development.
-Cần Facebook Page, Meta App (loại Business) có sản phẩm Messenger và Facebook Login, và địa chỉ HTTPS công khai. Từ v0.1.0: Kênh nhắn tin > Messenger > Kết nối nhanh: chép Địa chỉ quay lại dán vào Meta App > Facebook Login > Settings > Valid OAuth Redirect URIs; nhập App ID và App secret, bấm Đăng nhập Facebook, nhập mật khẩu hoặc PIN, cho phép Page; trang quay về Eve thì chọn Page và bấm Kết nối Page (Eve tự tạo verify token và đăng ký webhook). Lấy mã ghép rồi gửi /pair <mã> cho Page. Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App mới nhắn được, đủ cho nhu cầu của chủ sở hữu. Kết nối ở đây là kênh để chủ sở hữu nhắn với Eve. Từ v0.1.0 Messenger còn là kênh chatbot trả lời khách, cài riêng với một Page khác (tệp 14). Từ v0.1.3 có thể kết nối nhiều Page một lần ở Kết nối MCP > Thư viện MCP > Kết nối Meta rồi bấm Dùng làm kênh của chủ ở Page muốn dùng (tệp 24); chưa kiểm chứng với tài khoản thật đầy đủ.
+### Messenger có còn là kênh của chủ không?
+Từ khoá: Messenger kênh của chủ, Dùng làm kênh của chủ, gỡ kênh Messenger, Fanpage chỉ cho Chatbot.
+Không. Từ v0.1.14 Eve không còn kênh Messenger riêng để chủ nhắn với Eve; Fanpage Facebook chỉ dùng cho Chatbot trả lời khách (kết nối ở Kết nối MCP > Thư viện MCP > Kết nối Meta, tệp 24) và cho công cụ Fanpage trong Trò chuyện cùng Eve. Muốn nhắn với Eve ngoài trình duyệt, dùng Telegram, Zalo cá nhân, Zalo OA, Zalo Bot hoặc WhatsApp.
 
 ### Cách kết nối WhatsApp và Zalo Bot?
 Từ khoá: WhatsApp Business Cloud, Phone number ID, verify token, Zalo Bot Platform, Bot Token, 24 giờ, chưa thử.

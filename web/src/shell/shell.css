@@ -452,7 +452,7 @@
   .side-nav { overflow: hidden auto; }
   .nav-groups { flex: none; overflow: visible; }
   .app,
-  .app.collapsed { grid-template-columns: minmax(0, 1fr); --side: 300px; }
+  .app.collapsed { grid-template-columns: minmax(0, 1fr); --side: 280px; }
   /* Group names wrap instead of being cut on a phone with a larger text size (owner 04/12). */
   .nav-grp-btn { white-space: normal; }
   .side {

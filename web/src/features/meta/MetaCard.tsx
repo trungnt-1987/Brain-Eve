@@ -2,8 +2,8 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Facebook Pages (v0.1.3): a card in "Thư viện MCP" to connect, and the connected Pages in "Đang
 // kết nối". The owner makes a Meta app, pastes its id and secret here once, signs in on Facebook's
-// own page and ticks the Pages. The same connection serves the chat, the Chatbots and the
-// owner's Messenger channel; the tokens stay on the server.
+// own page and ticks the Pages. The same connection serves the chat and the Chatbots (the owner's
+// own Messenger channel is gone since v0.1.14); the tokens stay on the server.
 import {
   BookOpen,
   Check,
@@ -39,6 +39,7 @@ import {
 } from './api';
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
+import { openConnectWindow } from '../../ui/connectWindow';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 const DOCS_URL = 'https://developers.facebook.com/docs/messenger-platform/get-started';
@@ -295,7 +296,6 @@ function PageRow({
         {page.has_instagram && <span className="muted"> · Instagram {page.instagram_name}</span>}
       </p>
       <p className="conn-meta">
-        {page.use === 'owner' && t('meta.use.owner')}
         {page.use === 'chatbot' &&
           (page.bot ? t('meta.use.bot', { name: page.bot }) : t('meta.use.noBot'))}
         {page.use === '' && t('meta.use.none')}
@@ -309,14 +309,6 @@ function PageRow({
             onClick={() => void act(() => assignMetaPage(page.id, 'chatbot'))}
           >
             {t('meta.use.forBot')}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={disabled}
-            onClick={() => void act(() => assignMetaPage(page.id, 'owner'))}
-          >
-            {t('meta.use.forOwner')}
           </button>
         </div>
       )}
@@ -453,7 +445,7 @@ function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => vo
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
-      window.location.assign(authorization_url);
+      openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));
       setBusy(false);

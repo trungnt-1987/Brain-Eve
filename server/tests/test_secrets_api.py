@@ -53,7 +53,7 @@ def test_registry_rules() -> None:
 def test_list_shows_registered_names_only_and_no_values(api: TestClient, state: AppState) -> None:
     state.secrets.set("channel.telegram.webhook_secret", "generated-by-eve-xyz")
     state.secrets.set("internal.key", "do-not-list-me")
-    state.secrets.set("channel.messenger.verify_token", "short")
+    state.secrets.set("channel.zalo_oa.oa_secret_key", "short")
     listing = rows(api)
     assert "channel.telegram.webhook_secret" not in listing
     assert "internal.key" not in listing
@@ -65,7 +65,7 @@ def test_list_shows_registered_names_only_and_no_values(api: TestClient, state: 
         "hint": None,
         "updated_at": None,
     }
-    short = listing["channel.messenger.verify_token"]
+    short = listing["channel.zalo_oa.oa_secret_key"]
     assert short["set"] is True
     assert short["hint"] is None
     assert "short" not in api.get("/api/secrets").text
@@ -198,8 +198,8 @@ def test_channel_view_lists_its_secrets(api: TestClient) -> None:
     assert views["telegram"]["secrets"] == ["channel.telegram.bot_token"]
     assert views["telegram"]["can_check"] is True
     assert views["telegram"]["webhook_set"] is False
-    assert views["messenger"]["can_check"] is False
-    assert views["messenger"]["webhook_set"] is None
+    assert views["zalo_oa"]["can_check"] is False
+    assert views["zalo_oa"]["webhook_set"] is None
     assert views["zalo_personal"]["needs_risk_ack"] is True
     assert views["telegram"]["needs_risk_ack"] is False
 
@@ -228,7 +228,7 @@ def test_check_asks_the_platform_for_the_bot(api: TestClient, state: AppState) -
     assert refused.status_code >= 400
     assert "bad-token" not in refused.text
     assert TOKEN not in refused.text
-    assert api.post("/api/channels/messenger/check").status_code == 400
+    assert api.post("/api/channels/zalo_oa/check").status_code == 400
 
 
 @pytest.fixture
@@ -303,7 +303,7 @@ def test_webhook_secret_is_not_stored_if_the_token_changed_meanwhile(state: AppS
 def test_batch_sets_several_with_one_code(
     api: TestClient, state: AppState, owner_secret: str
 ) -> None:
-    names = ("channel.messenger.page_token", "channel.messenger.app_secret")
+    names = ("channel.zalo_oa.access_token", "channel.zalo_oa.app_secret")
     missing = api.put("/api/secrets", json={"values": dict.fromkeys(names, "v-1234567890abcdef")})
     assert err(missing) == "secret_required"
     done = api.put(
@@ -322,12 +322,12 @@ def test_batch_with_one_bad_entry_writes_nothing(
     api: TestClient, state: AppState, owner_secret: str
 ) -> None:
     for values in (
-        {"channel.messenger.page_token": "good-value", "internal.key": "x"},
-        {"channel.messenger.page_token": "good-value", "channel.messenger.app_secret": "a b"},
+        {"channel.zalo_oa.access_token": "good-value", "internal.key": "x"},
+        {"channel.zalo_oa.access_token": "good-value", "channel.zalo_oa.app_secret": "a b"},
     ):
         bad = api.put("/api/secrets", json={"values": values, "code": code(owner_secret)})
         assert bad.status_code in {400, 404}
-        assert "channel.messenger.page_token" not in state.secrets.names()
+        assert "channel.zalo_oa.access_token" not in state.secrets.names()
     assert api.put("/api/secrets", json={"values": {}}).status_code == 422
 
 

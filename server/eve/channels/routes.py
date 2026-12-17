@@ -25,8 +25,14 @@ from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.channels.base import ascii_int
 from eve.channels.oauth import OAUTH_CHANNELS
-from eve.channels.service import ChannelView
-from eve.core.errors import EveError, NotFoundError, RateLimitedError
+from eve.channels.service import GENERIC_ERROR, ChannelView
+from eve.core.errors import (
+    AuthenticationError,
+    BrainPausedError,
+    EveError,
+    NotFoundError,
+    RateLimitedError,
+)
 from eve.security.web import client_ip
 from eve.state import CoreState, get_core
 
@@ -297,15 +303,21 @@ async def channel_webhook(
     ip = _limit(request, state, channel_id)
     body = await _read_limited(request, state.settings.channel_max_body_bytes)
     headers = {k.lower(): v for k, v in request.headers.items()}
+    if channel_id == "messenger":
+        # The address the owner's Messenger channel used (gone in v0.1.14): a Meta app still
+        # pointed here keeps its customer Pages answered. Only a body signed by an app of this
+        # Brain is read.
+        if state.paused:
+            raise BrainPausedError("Brain is paused; try again later", retry_after=300)
+        if not await state.meta.deliver(body, headers):
+            raise AuthenticationError(GENERIC_ERROR)
+        return {"status": "ok"}
     messages = await asyncio.to_thread(
         state.channels.receive, channel_id[:32], token, body, headers, ip=ip, hold=state.paused
     )
     for message in messages:
         if state.channels.reserve(channel_id):
             background.add_task(state.channels.handle, channel_id, message)
-    if channel_id == "messenger":
-        # Customer Pages of the same Meta app arrive here too (v0.1.3).
-        await state.meta.deliver(body, headers, owner=False)
     return {"status": "ok"}
 
 
@@ -313,13 +325,13 @@ async def channel_webhook(
 def channel_handshake(
     channel_id: str, token: str, request: Request, state: StateDep
 ) -> PlainTextResponse:
-    """Messenger subscription check: echo ``hub.challenge`` if the verify token matches."""
+    """Platform subscription check (WhatsApp): echo ``hub.challenge`` if the token matches."""
     ip = _limit(request, state, channel_id)
     answer = state.channels.handshake(channel_id[:32], token, dict(request.query_params), ip=ip)
     return PlainTextResponse(answer)
 
 
-# -- sign-in button (Zalo OA, Messenger; v0.1.0) ---------------------------------------------
+# -- sign-in button (Zalo OA; v0.1.0) ---------------------------------------------
 
 
 class OAuthStartIn(BaseModel):

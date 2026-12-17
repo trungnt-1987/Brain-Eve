@@ -15,7 +15,6 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.channels.base import Inbound
 from eve.chatbots.messenger import app_secret_name, parse, signature, split_for, token_secret
 from eve.chatbots.runtime import Incoming, take_private
 from eve.core.errors import ConflictError, NotFoundError
@@ -384,7 +383,8 @@ def test_older_pages_are_copied_and_their_old_secrets_stay(state: AppState, meta
     # A new sign-in also renews the copies the version before would read.
     sign_in(state)
     assert state.secrets.get(token_secret(view.id)) == TOKENS[PAGE]
-    assert state.secrets.get("channel.messenger.page_token") == TOKENS[PAGE_TWO]
+    # What the old owner channel kept is only read now, never rewritten (v0.1.14).
+    assert state.secrets.get("channel.messenger.page_token") == "own-token"
 
 
 def test_an_older_channel_learns_its_page(state: AppState, meta: Meta) -> None:
@@ -401,19 +401,19 @@ def test_an_older_channel_learns_its_page(state: AppState, meta: Meta) -> None:
 # -- who a Page works for ------------------------------------------------------------
 
 
-def test_a_page_serves_the_owner_or_a_chatbot_never_both(state: AppState, meta: Meta) -> None:
+def test_a_page_serves_one_chatbot_and_nothing_else(state: AppState, meta: Meta) -> None:
     sign_in(state)
     use_for_chatbot(state)
     with pytest.raises(ConflictError):
-        asyncio.run(state.meta.use_for_owner(PAGE, actor="t"))
-    with pytest.raises(ConflictError):
-        use_for_chatbot(state)
-    asyncio.run(state.meta.use_for_owner(PAGE_TWO, actor="t"))
-    assert state.channels.get("messenger").enabled
-    with pytest.raises(ConflictError):
-        use_for_chatbot(state, PAGE_TWO)
+        use_for_chatbot(state)  # one Chatbot account per Page
+    # The old channel's stored Page does not block a Page for customers (v0.1.14).
+    for key, value in {"page_id": PAGE_TWO, "page_token": "own-token", "app_secret": APP_SECRET,
+                       "app_id": APP_ID, "verify_token": "v" * 20}.items():  # fmt: skip
+        state.secrets.set(f"channel.messenger.{key}", value, actor="t")
+    use_for_chatbot(state, PAGE_TWO)
     uses = {p["id"]: p["use"] for p in state.meta.view()["pages"]}
-    assert uses == {PAGE: "chatbot", PAGE_TWO: "owner"}
+    assert uses == {PAGE: "chatbot", PAGE_TWO: "chatbot"}
+    assert not hasattr(state.meta, "use_for_owner")
     for page in (PAGE, PAGE_TWO):
         with pytest.raises(ConflictError, match="in use"):
             asyncio.run(state.meta.disconnect(page, actor="t"))
@@ -421,8 +421,9 @@ def test_a_page_serves_the_owner_or_a_chatbot_never_both(state: AppState, meta: 
 
 def test_a_free_page_is_forgotten_everywhere(state: AppState, meta: Meta) -> None:
     sign_in(state, pick=[PAGE])
-    asyncio.run(state.meta.use_for_owner(PAGE, actor="t"))
-    state.channels.set_enabled("messenger", False, actor="t")
+    for key, value in {"page_id": PAGE, "page_token": "own-token", "app_secret": APP_SECRET,
+                       "app_id": APP_ID, "verify_token": "v" * 20}.items():  # fmt: skip
+        state.secrets.set(f"channel.messenger.{key}", value, actor="t")
     asyncio.run(state.meta.disconnect(PAGE, actor="t"))
     assert meta.sent(f"/{PAGE}/subscribed_apps", "DELETE")
     assert state.meta.pages.pages() == ()
@@ -435,17 +436,12 @@ def test_a_free_page_is_forgotten_everywhere(state: AppState, meta: Meta) -> Non
 # -- the shared webhook ------------------------------------------------------------
 
 
-def test_events_go_to_whoever_the_page_works_for(
-    state: AppState, meta: Meta, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_events_go_to_the_chatbot_the_page_works_for(state: AppState, meta: Meta) -> None:
     sign_in(state)
     account = use_for_chatbot(state, PAGE)
-    asyncio.run(state.meta.use_for_owner(PAGE_TWO, actor="t"))
-    owner: list[Inbound] = []
-    monkeypatch.setattr(state.channels, "spawn", lambda _, found: owner.extend(found))
+    # A Page nobody added as a Chatbot account is dropped: there is no owner channel (v0.1.14).
     body = hook_body(message(PAGE, "khách hỏi", "m.a"), message(PAGE_TWO, "chủ hỏi", "m.b"))
     assert deliver(state, body)
-    assert [m.text for m in owner] == ["chủ hỏi"]
     chats = state.chatbots.store.history("", account, PERSON, limit=10)
     assert [m.text for m in chats] == ["khách hỏi"]
 

@@ -1003,7 +1003,7 @@
     "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
-    "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger, WhatsApp",
+    "channels": "Trò chuyện với Eve qua Telegram, Zalo, WhatsApp",
     "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve",
@@ -1149,7 +1149,7 @@
   "meta": {
     "title": "Kết nối Meta",
     "category": "Mạng xã hội",
-    "desc": "Kết nối Fanpage Facebook một lần, dùng cho cả ba việc: trò chuyện với Eve để xem số liệu, đăng và hẹn giờ bài; Chatbot trả lời tin nhắn và bình luận của khách; kênh Messenger riêng của chủ. Eve hỏi trước khi đăng, sửa, xoá hay trả lời công khai, trừ cuộc trò chuyện chọn Toàn quyền.",
+    "desc": "Kết nối Fanpage Facebook một lần, dùng cho hai việc: trò chuyện với Eve để xem số liệu, đăng và hẹn giờ bài; Chatbot trả lời tin nhắn và bình luận của khách. Eve hỏi trước khi đăng, sửa, xoá hay trả lời công khai, trừ cuộc trò chuyện chọn Toàn quyền.",
     "connect": "Kết nối",
     "more": "Đăng nhập lại hoặc thêm Trang",
     "count": "{{n}} Trang",
@@ -1181,18 +1181,15 @@
     "expiredSignin": "Lượt đăng nhập đã hết hạn. Bạn bấm Đăng nhập Facebook để làm lại.",
     "failed": "Không thực hiện được. Vui lòng thử lại.",
     "refused": "Meta chưa chấp nhận: {{reason}}",
-    "inUse": "Trang này đang được dùng. Gỡ Trang khỏi Chatbot hoặc tắt kênh Messenger trước khi ngắt kết nối.",
-    "usedByBot": "Chatbot đang trả lời khách trên Trang này. Bạn chọn Trang khác cho kênh của chủ.",
+    "inUse": "Trang này đang được dùng. Gỡ Trang khỏi Chatbot trước khi ngắt kết nối.",
+    "usedByBot": "Chatbot đang trả lời khách trên Trang này. Muốn đổi, bạn gỡ Trang khỏi Chatbot đó trước.",
     "otherBrain": "Một Bộ não khác đang dùng Trang hoặc tài khoản này. Gỡ ở Bộ não đó trước.",
-    "usedByOwner": "Trang này đang là kênh Messenger của chủ. Bạn chọn Trang khác cho khách hàng.",
     "signInAgain": "Trang này được thêm bằng cách nhập tay. Bạn đăng nhập Facebook lại để Eve quản lý được webhook.",
     "use": {
-      "owner": "Đang là kênh Messenger của chủ.",
       "bot": "Chatbot {{name}} đang trả lời khách.",
       "noBot": "Đã thêm vào Chatbot, chưa gán bot. Tin nhắn chỉ được ghi lại.",
       "none": "Chỉ dùng trong trò chuyện với Eve.",
-      "forBot": "Dùng cho Chatbot",
-      "forOwner": "Dùng làm kênh của chủ"
+      "forBot": "Dùng cho Chatbot"
     },
     "comments": {
       "label": "Bình luận dưới bài viết",
@@ -1322,6 +1319,8 @@
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
+    "kind": "Loại",
+    "kindAll": "Tất cả loại",
     "mine": "Đang kết nối",
     "none": "Chưa có máy chủ MCP nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
     "openLibrary": "Mở Thư viện MCP",
@@ -1364,6 +1363,7 @@
       "oauth": "Đăng nhập OAuth"
     },
     "categories": {
+      "social": "Mạng xã hội",
       "docs": "Tài liệu",
       "dev": "Lập trình",
       "infra": "Hạ tầng",

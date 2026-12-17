@@ -122,3 +122,15 @@ p.conn-error { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .conn-github { padding: var(--sp-4); } }
 .conn-cell { display: grid; gap: var(--sp-1); min-width: 0; }
 .conn-row { align-items: start; }
+
+/* v0.1.14: every card of the screen in one grid, the same size, in clear rows and columns. */
+.conn-head-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; margin-left: auto; }
+.conn-kind-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
+.conn-kind-filter select { width: auto; min-width: 150px; height: var(--btn-h, 34px); box-sizing: border-box; }
+.conn-uniform { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: stretch; }
+/* One row height for all (the tallest card), unless a card is open across the row. */
+.conn-uniform:not(:has(.is-open)) { grid-auto-rows: 1fr; }
+.conn-uniform > .conn-card,
+.conn-uniform > .conn-github { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); min-width: 0; margin: 0; }
+.conn-uniform > .conn-card > .conn-actions,
+.conn-uniform > .conn-github > .conn-github-actions { margin-top: auto; }

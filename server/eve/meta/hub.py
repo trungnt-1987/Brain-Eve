@@ -2,11 +2,14 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Who a connected Page works for, and the one webhook all Pages of an app share (v0.1.3).
 
-Meta keeps one callback address per app, while one app serves the owner's Messenger channel and
-the customer Chatbots, maybe in several Brains. Every event therefore arrives at one address and
-is handed out here by the id of the Page or Instagram account it names. The two addresses from
-before v0.1.3 (the channel's and the Chatbots') still work and hand events out the same way, so
-nothing has to change at Meta for a Page that already answers.
+Meta keeps one callback address per app, while one app serves the customer Chatbots, maybe in
+several Brains. Every event therefore arrives at one address and is handed out here by the id of
+the Page or Instagram account it names. The two addresses from before v0.1.3 (the channel's and
+the Chatbots') still work and hand events out the same way, so nothing has to change at Meta for a
+Page that already answers.
+
+Since v0.1.14 a Page works only for the customer Chatbots: the owner's own Messenger channel is
+gone. A Page the old channel had stored is still taken in as a Page (see :meth:`import_existing`).
 
 Trust: a body is read only after its ``X-Hub-Signature-256`` matches an app secret Eve knows, and
 that signature speaks only for the Pages connected with the same app secret.
@@ -33,8 +36,9 @@ from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.meta")
 
-OWNER_CHANNEL = "messenger"
-OWNER_KEYS = ("page_id", "page_token", "app_id", "app_secret", "verify_token")
+#: Secrets the owner's Messenger channel kept before v0.1.14 (only read, to take its Page in).
+LEGACY = "channel.messenger."
+LEGACY_KEYS = ("page_id", "page_token", "app_id", "app_secret", "verify_token")
 _CHALLENGE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 
 
@@ -58,10 +62,10 @@ class MetaHub:
         self._secrets = secrets_store
         pages.on_renewed = self._renewed
 
-    # -- secrets of the owner's channel --------------------------------------------------------
+    # -- what the owner's channel left behind (v0.1.14: only read) -----------------------------
 
     def _channel(self, key: str) -> str:
-        return self.channels.adapter(OWNER_CHANNEL).secret(key) or ""
+        return self._secret(LEGACY + key)
 
     def _secret(self, name: str) -> str:
         try:
@@ -103,8 +107,7 @@ class MetaHub:
             page_id = str(me.get("id") or "")
             if not page_id.isascii() or not page_id.isdigit():
                 return
-            name = self.channels.adapter(OWNER_CHANNEL).secret_name("page_id")
-            await asyncio.to_thread(self._secrets.set, name, page_id)
+            await asyncio.to_thread(self._secrets.set, LEGACY + "page_id", page_id)
             await asyncio.to_thread(self.import_existing)
         except EveError as exc:
             logger.warning("meta: older Pages not taken in: %s", exc.message)
@@ -116,29 +119,11 @@ class MetaHub:
             self._secrets.replace_many(
                 {token_secret(account.id): page.token, app_secret_name(account.id): page.app_secret}
             )
-        if self._channel("page_id") == page.id:
-            self._store_owner(page, actor=None)
-
-    def _store_owner(self, page: MetaPage, *, actor: str | None) -> None:
-        adapter = self.channels.adapter(OWNER_CHANNEL)
-        values = {
-            "page_id": page.id,
-            "page_token": page.token,
-            "app_secret": page.app_secret,
-            "verify_token": self._channel("verify_token") or self.pages.verify_token(),
-        }
-        if page.app_id:
-            values["app_id"] = page.app_id
-        self._secrets.replace_many(
-            {adapter.secret_name(k): v for k, v in values.items()}, actor=actor
-        )
 
     # -- who uses a Page -----------------------------------------------------------------------
 
     def use_of(self, page_id: str) -> dict[str, Any]:
-        """What a Page is used for: the owner's own chat, a Chatbot account, or nothing yet."""
-        if self._channel("page_id") == page_id and self.channels.get(OWNER_CHANNEL).enabled:
-            return {"use": "owner", "bot": "", "account_id": ""}
+        """What a Page is used for: a Chatbot account, or nothing yet."""
         account = self.chatbots.store.find_account("messenger", page_id)
         if account is None:
             return {"use": "", "bot": "", "account_id": ""}
@@ -173,42 +158,9 @@ class MetaHub:
             ],
         }
 
-    def check_free(self, page_id: str) -> None:
-        """Refuse the owner's channel on a Page whose messages a Chatbot answers."""
-        if self.chatbots.store.find_account("messenger", page_id) is not None:
-            raise ConflictError("a customer Chatbot answers on this Page: use another Page")
-        self.pages.check_taken(page_id)
-
-    async def link_channel(
-        self, page_id: str, name: str, token: str, app_id: str, app_secret: str
-    ) -> None:
-        """The channel's own sign-in picked a Page: keep it here, register it like the others."""
-        await asyncio.to_thread(
-            functools.partial(
-                self.pages.adopt, page_id, name, token, app_secret, app_id=app_id, renew=True
-            )
-        )
-        await self.pages.register_webhook(app_id, app_secret)
-        await self.pages.subscribe_page(self.pages.page(page_id))
-
-    async def use_for_owner(self, page_id: str, *, actor: str | None) -> None:
-        """Make a connected Page the one the owner chats with Eve on."""
-        page = self.pages.page(page_id)
-        await asyncio.to_thread(self.check_free, page_id)
-        # First what Meta may refuse: a channel that works is not touched by a Page that does not.
-        await self.pages.subscribe_page(page)
-        await asyncio.to_thread(functools.partial(self._store_owner, page, actor=actor))
-        await asyncio.to_thread(
-            functools.partial(self.channels.set_enabled, OWNER_CHANNEL, True, actor=actor)
-        )
-
     async def use_for_chatbot(self, page_id: str, label: str, *, actor: str) -> Any:
         """Add a connected Page as a channel of the Chatbots."""
         page = self.pages.page(page_id)
-        if self._channel("page_id") == page_id:
-            raise ConflictError(
-                "this is the owner's Eve Page (Settings > Kênh): use another Page for customers"
-            )
         await asyncio.to_thread(self.pages.check_taken, page_id)
         store = self.chatbots.store
         account = await asyncio.to_thread(
@@ -242,7 +194,7 @@ class MetaHub:
         """Forget a Page nobody uses, and tell Meta to stop sending its events (best effort)."""
         page = self.pages.page(page_id)
         if await asyncio.to_thread(self.in_use, page_id):
-            raise ConflictError("this Page is in use; take it off the Chatbot or the channel first")
+            raise ConflictError("this Page is in use; take it off the Chatbot first")
         await asyncio.to_thread(self._forget, page_id, actor)
         with contextlib.suppress(EveError):
             await self.pages.unsubscribe_page(page)
@@ -251,11 +203,10 @@ class MetaHub:
         self.pages.remove(page_id, actor=actor)
         if self._channel("page_id") != page_id:
             return
-        # The channel is off and its copy would bring the Page back at the next start.
-        adapter = self.channels.adapter(OWNER_CHANNEL)
-        for key in OWNER_KEYS:
+        # The old channel's copy would bring the Page back at the next start.
+        for key in LEGACY_KEYS:
             with contextlib.suppress(EveError):
-                self._secrets.delete(adapter.secret_name(key), actor=actor)
+                self._secrets.delete(LEGACY + key, actor=actor)
 
     # -- the webhook ---------------------------------------------------------------------------
 
@@ -276,9 +227,6 @@ class MetaHub:
     def signed_for(self, body: bytes, headers: Mapping[str, str]) -> frozenset[str] | None:
         """The Page and Instagram ids the signature speaks for; None when no app signed it."""
         known = self.pages.app_secrets()
-        owner = self._channel("app_secret")
-        if owner:
-            known.setdefault(owner, frozenset())
         given = headers.get(HEADER, "")
         found: frozenset[str] | None = None
         for secret, ids in known.items():  # no early exit: every app costs the same time
@@ -294,30 +242,18 @@ class MetaHub:
             named = {str(e.get("id")) for e in data.get("entry") or [] if isinstance(e, dict)}
         except (ValueError, AttributeError, TypeError):
             return False
-        for name in named & (ids | {self._channel("page_id")} - {""}):
+        for name in named & ids:
             page = self.pages.by_instagram(name)
             if self.in_use(page.id if page is not None else name):
                 return True
         return False
 
-    async def deliver(
-        self,
-        body: bytes,
-        headers: Mapping[str, str],
-        *,
-        owner: bool = True,
-        bots: bool = True,
-    ) -> bool:
-        """Hand a signed body to whoever its Pages work for. False: not signed by an app of this
-        Brain, nothing was read."""
+    async def deliver(self, body: bytes, headers: Mapping[str, str]) -> bool:
+        """Hand a signed body to the Chatbots its Pages work for. False: not signed by an app of
+        this Brain, nothing was read."""
         ids = await asyncio.to_thread(self.signed_for, body, headers)
         if ids is None:
             return False
-        if owner:
-            messages = await asyncio.to_thread(
-                self.channels.receive_shared, OWNER_CHANNEL, body, headers
-            )
-            self.channels.spawn(OWNER_CHANNEL, messages)
-        if bots and ids:
+        if ids:
             await self.chatbots.messenger.handle(body, only=ids.__contains__)
         return True

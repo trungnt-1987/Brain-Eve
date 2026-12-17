@@ -15,8 +15,8 @@ export interface MetaPage {
   comments: CommentMode;
   private_reply: boolean;
   instagram: boolean;
-  /** Who answers on this Page: the owner's own chat, a Chatbot, or nobody yet. */
-  use: '' | 'owner' | 'chatbot';
+  /** Who answers on this Page: a Chatbot, or nobody yet. */
+  use: '' | 'chatbot';
   bot: string;
   account_id: string;
 }
@@ -64,7 +64,7 @@ export const finishMeta = (page_ids: string[]) =>
 export const cancelMeta = () => request<null>('DELETE', '/api/meta/signin');
 export const setMetaOptions = (page_id: string, options: MetaOptions) =>
   request<MetaStatus>('POST', '/api/meta/pages/options', { page_id, ...options });
-export const assignMetaPage = (page_id: string, use: 'owner' | 'chatbot', label = '') =>
+export const assignMetaPage = (page_id: string, use: 'chatbot', label = '') =>
   request<MetaStatus>('POST', '/api/meta/pages/use', { page_id, use, label });
 export const checkMeta = (page_id: string) =>
   request<MetaCheck[]>('POST', '/api/meta/pages/check', { page_id });

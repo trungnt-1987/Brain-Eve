@@ -101,7 +101,7 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
                 aria-pressed={!imageUrl && spec.shape === i && Boolean(parseMascot(avatar))}
                 onClick={() => update({ shape: i })}
               >
-                <Mascot spec={{ ...spec, shape: i }} size={44} />
+                <Mascot spec={{ ...spec, shape: i }} size={56} />
               </button>
             ))}
           </div>

@@ -77,7 +77,7 @@
   --btn-pad: calc((var(--btn-h) - 1lh - 2px) / 2) var(--btn-px);
   --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --side: 272px; /* 256 -> 272 (M12 03/12) so the bold group names fit on one line */
+  --side: 248px; /* 256 -> 272 (M12 03/12) -> 248 (v0.1.14, owner: 240-250 px is enough on a desktop) */
   --side-rail: 64px;
 
   /* The scales of the new design system (Cổng 3, v0.1.8, document 06): one value for one job. New

@@ -130,7 +130,7 @@ describe('needsServerTotp', () => {
 describe('ConnectionsPage', () => {
   it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
     const { unmount } = renderPage();
-    const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
+    const card = (await screen.findByText('n8n nội bộ')).closest('.conn-card') as HTMLElement;
     expect(within(card).getByText('Sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
     expect(within(card).getByText('n8n')).toHaveClass('conn-id');
@@ -146,6 +146,21 @@ describe('ConnectionsPage', () => {
     expect(screen.queryByText('n8n nội bộ')).toBeNull();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
     expect(screen.getByText('cần mật khẩu hoặc PIN')).toBeInTheDocument();
+  });
+
+  it('filters the library by kind from the chooser next to the add button (v0.1.14)', async () => {
+    const user = userEvent.setup();
+    renderPage('library');
+    await screen.findByText('Microsoft Learn');
+    const filter = screen.getByRole('combobox', { name: /Loại/ });
+    const names = Array.from(filter.querySelectorAll('option')).map((o) => o.textContent);
+    expect(names).toContain('Mạng xã hội');
+    expect(names).toContain('Văn phòng');
+    await user.selectOptions(filter, 'dev');
+    expect(screen.getByText('GitHub')).toBeInTheDocument();
+    expect(screen.queryByText('Microsoft Learn')).toBeNull();
+    await user.selectOptions(filter, '');
+    expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
   });
 
   it('adds a read-only catalog server without a code', async () => {
@@ -241,7 +256,7 @@ describe('ConnectionsPage', () => {
     api.queue('GET /api/mcp/servers', jsonResponse(200, [SERVER]));
     api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false }]));
     renderPage();
-    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Ngắt kết nối' }));
     expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(0);
     const ask = within(card).getByRole('group', { name: 'Xác nhận ngắt kết nối n8n nội bộ' });
@@ -258,7 +273,7 @@ describe('ConnectionsPage', () => {
     const user = userEvent.setup();
     api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false, default_level: 'full' }]));
     renderPage();
-    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Kết nối lại' }));
     expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(0);
     const totp = within(card).getByRole('form', TOTP_FORM);
@@ -271,7 +286,7 @@ describe('ConnectionsPage', () => {
   it('signs in again with a new token, keeping blank fields', async () => {
     const user = userEvent.setup();
     renderPage();
-    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
     const input = await within(form).findByLabelText('Authorization');
@@ -302,7 +317,7 @@ describe('ConnectionsPage', () => {
       jsonResponse(200, { authorization_url: 'https://auth.example/authorize' }),
     );
     renderPage();
-    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     expect(within(card).queryByRole('button', { name: 'Đăng nhập' })).toBeNull();
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://auth.example/authorize', '_blank', 'noopener,noreferrer'));
@@ -314,7 +329,7 @@ describe('ConnectionsPage', () => {
     api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
     api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
     renderPage();
-    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
     await user.type(await within(form).findByLabelText('API_KEY'), 'k-new');

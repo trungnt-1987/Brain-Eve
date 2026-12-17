@@ -24,7 +24,6 @@ from eve.channels.base import (
     split_text,
     text_units,
 )
-from eve.channels.messenger import MessengerAdapter, messenger_signature
 from eve.channels.service import (
     HELP_TEXT,
     MAX_PENDING,
@@ -38,6 +37,7 @@ from eve.channels.whatsapp import WhatsAppAdapter, whatsapp_signature
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter, zalo_oa_signature
 from eve.core.config import Settings, get_settings
+from eve.core.errors import NotFoundError
 from eve.core.log import configure_logging
 from eve.mcp.types import Mode
 from eve.security.models import AuditEvent
@@ -362,40 +362,14 @@ def test_zalo_oa_send_refreshes_token(state: AppState, recorder: Recorder) -> No
         asyncio.run(adapter.refresh_tokens())
 
 
-# -- Messenger -------------------------------------------------------------------------------
+# -- Messenger is not an owner channel (v0.1.14) -----------------------------------------------
 
 
-def fb_event(*events: dict[str, Any]) -> bytes:
-    return json.dumps({"object": "page", "entry": [{"messaging": list(events)}]}).encode()
-
-
-def test_messenger_adapter(state: AppState, recorder: Recorder) -> None:
-    adapter = state.channels.adapter("messenger")
-    assert isinstance(adapter, MessengerAdapter)
-    body = fb_event(
-        {"sender": {"id": "p1"}, "message": {"mid": "m1", "text": "hi"}},
-        {"sender": {"id": "page"}, "message": {"mid": "m2", "text": "echo", "is_echo": True}},
-        {"sender": {"id": "p1"}, "message": {"mid": "m3", "attachments": []}},
-        {"sender": {"id": "p1"}, "postback": {}},
-    )
-    first, second = adapter.parse(body)
-    assert (first.sender_id, first.text, second.text) == ("p1", "hi", None)
-    assert adapter.parse(json.dumps({"object": "user"}).encode()) == []
-    assert adapter.parse(json.dumps({"object": "page", "entry": [1]}).encode()) == []
-    assert not adapter.verify(body, {}, 0)
-    set_secrets(state, "messenger", app_secret="fb-secret", page_token="pt", verify_token="vt")
-    assert adapter.verify(body, {"x-hub-signature-256": messenger_signature("fb-secret", body)}, 0)
-    assert not adapter.verify(body, {"x-hub-signature-256": messenger_signature("x", body)}, 0)
-    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "12345"}
-    assert adapter.handshake(ok) == "12345"
-    assert adapter.handshake({**ok, "hub.verify_token": "no"}) is None
-    assert adapter.handshake({**ok, "hub.challenge": "<script>"}) is None
-    asyncio.run(adapter.send("p1", "hi"))
-    request = recorder.requests[0]
-    assert request.url.path == "/v23.0/me/messages"
-    assert request.headers["authorization"] == "Bearer pt"
-    assert "access_token" not in str(request.url)
-    assert json.loads(request.content)["messaging_type"] == "RESPONSE"
+def test_messenger_is_not_an_owner_channel_any_more(state: AppState) -> None:
+    assert "messenger" not in state.channels.adapters
+    assert "messenger" not in [v.id for v in state.channels.all()]
+    with pytest.raises(NotFoundError):
+        state.channels.get("messenger")
 
 
 # -- WhatsApp (M12 D2-19) --------------------------------------------------------------------
@@ -548,7 +522,6 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
         "zalo_personal",
         "zalo_oa",
         "zalo_bot",
-        "messenger",
         "whatsapp",
     ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
@@ -595,7 +568,7 @@ def test_register_webhook_needs_public_url(state: AppState, recorder: Recorder) 
     )
     assert json.loads(recorder.requests[0].content)["url"] == view.webhook_url
     with pytest.raises(ChannelError, match="console"):
-        asyncio.run(state.channels.register_webhook("messenger", actor="t"))
+        asyncio.run(state.channels.register_webhook("whatsapp", actor="t"))
     recorder.handler = lambda _: httpx.Response(500, json={})
     with pytest.raises(ChannelSendError):
         asyncio.run(state.channels.register_webhook("telegram", actor="t"))
@@ -740,15 +713,13 @@ def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakePr
     assert "Eve" in asyncio.run(state.channels.ask("telegram", "hi", None))
 
 
-def test_messenger_handshake_route(state: AppState, client: TestClient) -> None:
-    set_secrets(state, "messenger", app_secret="a", page_token="p", verify_token="vt")
-    path = state.channels.set_enabled("messenger", True, actor="t").webhook_path
-    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "987"}
-    response = client.get(path, params=ok)
-    assert response.status_code == 200
-    assert response.text == "987"
-    assert client.get(path, params={**ok, "hub.verify_token": "x"}).status_code == 401
-    assert client.get(path + "x", params=ok).status_code == 401
+def test_the_old_messenger_address_reads_only_what_a_known_app_signed(
+    state: AppState, client: TestClient
+) -> None:
+    body = json.dumps({"object": "page", "entry": [{"id": "1", "messaging": []}]}).encode()
+    assert client.post("/webhooks/ch/messenger/whatever", content=body).status_code == 401
+    bad = {"x-hub-signature-256": "sha256=" + "0" * 64}
+    assert client.post("/webhooks/ch/messenger/x", content=body, headers=bad).status_code == 401
 
 
 def test_webhook_rate_limit(state: AppState, client: TestClient, telegram: str) -> None:

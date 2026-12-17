@@ -593,6 +593,7 @@ def test_apply_zalo_labels_pulls_tags_and_chats(brain: AppState) -> None:
         "created": 1,
         "assigned": 1,
         "removed": 0,
+        "recoloured": 0,
     }
     tags = {t["name"]: t for t in inbox.tags()}
     assert tags["Khách quen"]["color"] == "red"
@@ -602,6 +603,7 @@ def test_apply_zalo_labels_pulls_tags_and_chats(brain: AppState) -> None:
         "created": 0,
         "assigned": 0,
         "removed": 0,
+        "recoloured": 0,
     }
     inbox.set_tag(row, mine["id"], True)
     gone = {"name": "khách quen", "color": "#E53935", "threads": []}
@@ -609,8 +611,14 @@ def test_apply_zalo_labels_pulls_tags_and_chats(brain: AppState) -> None:
         "created": 0,
         "assigned": 0,
         "removed": 1,
+        "recoloured": 0,
     }
     assert {t["name"]: t["count"] for t in inbox.tags()} == {"Của em": 1, "Khách quen": 0}
+    # Zalo draws the label: when its colour changes there, the tag follows it (v0.1.14).
+    blue = {"name": "Khách quen", "color": "#1E88E5", "threads": []}
+    assert inbox.apply_zalo_labels(account_id, [blue])["recoloured"] == 1
+    assert {t["name"]: t["color"] for t in inbox.tags()}["Khách quen"] == "blue"
+    assert inbox.apply_zalo_labels(account_id, [blue])["recoloured"] == 0
 
 
 def test_sync_zalo_labels_pulls_then_pushes_what_zalo_lacks(brain: AppState) -> None:
@@ -622,7 +630,14 @@ def test_sync_zalo_labels_pulls_then_pushes_what_zalo_lacks(brain: AppState) -> 
     vip = inbox.create_tag("VIP", "blue")
     inbox.set_tag(row, vip["id"], True)
     result = run(brain.chatbots.sync_zalo_labels(actor="t"))
-    assert result == {"created": 1, "assigned": 1, "removed": 0, "pushed": 1, "failed": []}
+    assert result == {
+        "created": 1,
+        "assigned": 1,
+        "removed": 0,
+        "recoloured": 0,
+        "pushed": 1,
+        "failed": [],
+    }
     ops = fake.edits[0]
     assert ops[0]["op"] == "create"
     assert ops[0]["label"] == "VIP"

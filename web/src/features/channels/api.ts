@@ -138,18 +138,16 @@ export function removeZaloAccount(id: string): Promise<null> {
   return request<null>('DELETE', one(id));
 }
 
-// -- sign-in button (Zalo OA, Messenger; v0.1.0) --------------------------------------------
+// -- sign-in button (Zalo OA; v0.1.0) --------------------------------------------
 
 /** Channels that connect with a sign-in button instead of pasted tokens. */
-export const OAUTH_CHANNELS = new Set(['zalo_oa', 'messenger']);
+export const OAUTH_CHANNELS = new Set(['zalo_oa']);
 
 export interface OAuthStatus {
   /** none, waiting (on the platform's page), ready (back with a grant) or failed. */
   status: 'none' | 'waiting' | 'ready' | 'failed';
   /** Zalo: the OA's name. */
   name: string;
-  /** Messenger: the Pages the owner shared. */
-  pages: { id: string; name: string }[];
   error: string;
   /** Address to paste in the platform app (null without a public HTTPS address). */
   redirect_url: string | null;
@@ -170,8 +168,8 @@ export function getOAuth(id: string): Promise<OAuthStatus> {
   return request<OAuthStatus>('GET', `${base(id)}/oauth`);
 }
 
-export function finishOAuth(id: string, pageId?: string): Promise<ChannelInfo> {
-  return request<ChannelInfo>('POST', `${base(id)}/oauth/finish`, pageId ? { page_id: pageId } : {});
+export function finishOAuth(id: string): Promise<ChannelInfo> {
+  return request<ChannelInfo>('POST', `${base(id)}/oauth/finish`, {});
 }
 
 export function cancelOAuth(id: string): Promise<null> {

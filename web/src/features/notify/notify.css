@@ -109,7 +109,11 @@
 .nt-page { display: grid; gap: var(--sp-2h); }
 .nt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .nt-bar .tk-filters { display: flex; flex-wrap: wrap; gap: var(--sp-1h); margin-right: auto; }
-.nt-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
+/* The category chooser of the page: label and field on one line (it was .nt-filter, which the
+   filter settings below also use, so its grid made the label sit above the field, v0.1.14). */
+.nt-cat { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
+.nt-cat select, .nt-bar .nt-search input, .nt-bar .nt-readall { height: var(--btn-h, 34px); box-sizing: border-box; }
+.nt-cat select { width: auto; }
 .nt-search { position: relative; display: inline-flex; align-items: center; flex: 1 1 220px; max-width: 360px; }
 .nt-search svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
 .nt-search input { width: 100%; padding-left: var(--sp-6); }

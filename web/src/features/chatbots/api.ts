@@ -550,6 +550,7 @@ export interface ZaloSyncResult {
   created: number;
   assigned: number;
   removed: number;
+  recoloured: number;
   pushed: number;
   failed: string[];
 }

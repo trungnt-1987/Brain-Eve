@@ -1289,7 +1289,6 @@ class AppState:
             inbox=Inbox(chatbot_store),
         )
         meta = MetaHub(meta_pages, channels, chatbots, secrets)
-        channels.oauth.page_link = meta
         threads = ThreadsAccounts(secrets, audit, meta_pages, chatbots)
         tooling.hub.add_provider(PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz))
         if isinstance(zalo, ZaloPersonalAdapter):

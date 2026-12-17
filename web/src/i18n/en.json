@@ -1003,7 +1003,7 @@
     "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
-    "channels": "Talk with Eve on Telegram, Zalo, Messenger, WhatsApp",
+    "channels": "Talk with Eve on Telegram, Zalo, WhatsApp",
     "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
@@ -1149,7 +1149,7 @@
   "meta": {
     "title": "Meta connection",
     "category": "Social",
-    "desc": "Connect Facebook Pages once for three jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments; the owner's own Messenger channel. Eve asks before it posts, edits, deletes or answers in public, except in a chat set to Full access.",
+    "desc": "Connect Facebook Pages once for two jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments. Eve asks before it posts, edits, deletes or answers in public, except in a chat set to Full access.",
     "connect": "Connect",
     "more": "Sign in again or add Pages",
     "count": "{{n}} Pages",
@@ -1181,18 +1181,15 @@
     "expiredSignin": "The sign-in has expired. Click Sign in with Facebook to start again.",
     "failed": "That did not work. Please try again.",
     "refused": "Meta did not accept it: {{reason}}",
-    "inUse": "This Page is in use. Take it off the Chatbot or switch the Messenger channel off before disconnecting.",
-    "usedByBot": "A Chatbot answers customers on this Page. Pick another Page for the owner's channel.",
+    "inUse": "This Page is in use. Take it off the Chatbot before disconnecting.",
+    "usedByBot": "A Chatbot answers customers on this Page. To change it, take the Page off that Chatbot first.",
     "otherBrain": "Another Brain uses this Page or account. Take it off that Brain first.",
-    "usedByOwner": "This Page is the owner's Messenger channel. Pick another Page for customers.",
     "signInAgain": "This Page was added by hand. Sign in with Facebook again so that Eve can manage the webhook.",
     "use": {
-      "owner": "The owner's Messenger channel.",
       "bot": "Chatbot {{name}} answers customers.",
       "noBot": "Added to the Chatbots, with no bot yet. Messages are only recorded.",
       "none": "Only used when chatting with Eve.",
-      "forBot": "Use for Chatbots",
-      "forOwner": "Use as the owner's channel"
+      "forBot": "Use for Chatbots"
     },
     "comments": {
       "label": "Comments under posts",
@@ -1322,6 +1319,8 @@
   "connections": {
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
+    "kind": "Kind",
+    "kindAll": "All kinds",
     "mine": "Connected",
     "none": "No MCP server yet. Pick a server in the MCP library tab.",
     "openLibrary": "Open the MCP library",
@@ -1364,6 +1363,7 @@
       "oauth": "OAuth sign-in"
     },
     "categories": {
+      "social": "Social",
       "docs": "Documentation",
       "dev": "Development",
       "infra": "Infrastructure",

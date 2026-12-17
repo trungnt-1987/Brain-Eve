@@ -660,13 +660,13 @@ def test_quality_policy_gives_every_job_a_bound_contract(brain: AppState) -> Non
     assert view["editable"]  # amending the contract while it waits is allowed with the policy
     bare = svc.decide(tid, job_id, "accept", revision=1, round_=1, decision_key="q-0001", actor="t")
     assert bare == {"ok": False, "error": "snapshot_required"}
-    full = {
+    full: dict[str, Any] = {
         "revision": 1,
         "round_": 1,
         "contract_version": 1,
         "manifest_hash": view["manifest_hash"],
     }
-    stale_full = dict(full, contract_version=0)
+    stale_full: dict[str, Any] = dict(full, contract_version=0)
     old = svc.decide(tid, job_id, "accept", **stale_full, decision_key="q-0002", actor="t")
     assert old == {"ok": False, "error": "stale_card"}
     got = svc.decide(tid, job_id, "accept", **full, decision_key="q-0003", actor="trung")

@@ -1,6 +1,6 @@
 # 05. Truy cập từ xa, HTTPS, điện thoại và ứng dụng PWA
 
-Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng, và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.13. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
+Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng, và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.14. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
 
 ## Chọn cách truy cập
 
@@ -15,7 +15,7 @@ Bốn cách, chọn theo nhu cầu và hạ tầng sẵn có (người dùng t�
 2) Mạng nội bộ (LAN, mặc định của bộ cài): tiện trong nhà hoặc văn phòng; không có HTTPS nên micro, thông báo đẩy, PWA bị hạn chế; không tự ra ngoài internet.
 3) Truy cập từ xa kiểu Nhanh (trycloudflare): bật một nút, có HTTPS ngay, không cần tài khoản hay tên miền; địa chỉ ngẫu nhiên và đổi mỗi lần đường hầm khởi động lại.
 4) Truy cập từ xa kiểu Tên miền riêng (token Cloudflare): địa chỉ cố định dạng https://eve.<tên miền của bạn>, cần tài khoản Cloudflare và một tên miền; phù hợp khi dùng lâu dài, cần webhook ổn định cho Messenger, Zalo OA, WhatsApp.
-Câu hỏi nên hỏi ngược người dùng: Bạn chỉ dùng ở nhà hay cần cả khi ra ngoài? Có dùng điện thoại, micro, thông báo đẩy không? Có tên miền chưa? Có kết nối kênh Messenger/Zalo OA cần địa chỉ cố định không?
+Câu hỏi nên hỏi ngược người dùng: Bạn chỉ dùng ở nhà hay cần cả khi ra ngoài? Có dùng điện thoại, micro, thông báo đẩy không? Có tên miền chưa? Có kết nối Fanpage Meta hoặc Zalo OA cần địa chỉ cố định không?
 
 ## Truy cập từ xa (từ v0.1.0)
 
@@ -33,7 +33,7 @@ Cần tài khoản Cloudflare và tên miền đã trỏ nameserver về Cloudfl
 
 ### Sau khi bật Truy cập từ xa, có cần sửa .env nữa không?
 Từ khoá: EVE_PUBLIC_URL, EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS, invalid_host, cấu hình sau khi bật tunnel.
-Không. Eve tự chấp nhận địa chỉ đó (Host và Origin) và dùng nó cho webhook của các kênh, nút đăng nhập Zalo OA và Messenger, máy chủ MCP có OAuth. Không cần đặt EVE_PUBLIC_URL, EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS. Ngoại lệ: nếu người quản trị đã tự đặt EVE_PUBLIC_URL từ trước (cách cũ), Eve dùng địa chỉ đó và màn hình báo như vậy.
+Không. Eve tự chấp nhận địa chỉ đó (Host và Origin) và dùng nó cho webhook của các kênh, nút đăng nhập Zalo OA và Meta, máy chủ MCP có OAuth. Không cần đặt EVE_PUBLIC_URL, EVE_ALLOWED_HOSTS, EVE_ALLOWED_ORIGINS. Ngoại lệ: nếu người quản trị đã tự đặt EVE_PUBLIC_URL từ trước (cách cũ), Eve dùng địa chỉ đó và màn hình báo như vậy.
 
 ### Làm sao tắt Truy cập từ xa?
 Từ khoá: tắt truy cập từ xa, ngắt tunnel, ngừng chia sẻ, đóng đường hầm.

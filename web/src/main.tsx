@@ -16,6 +16,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { watchInstall } from './pwa/install';
 import { registerServiceWorker } from './pwa/register';
+import { handOverConnectReturn } from './ui/connectWindow';
 import { applyFontSize, applyTheme, storedFontSize, storedTheme } from './ui/theme';
 
 // Apply the saved colour mode and font size before the first paint. The palette waits for
@@ -30,8 +31,16 @@ registerServiceWorker();
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The window a service sent back to Eve after a sign-in gives its result to the Eve window that
+// waits for it and closes (v0.1.14); any other window is a normal page.
+void handOverConnectReturn().then((gone) => {
+  if (gone) {
+    root.textContent = document.documentElement.lang === 'en' ? 'Done. This window can be closed.' : 'Xong. Có thể đóng cửa sổ này.';
+    return;
+  }
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

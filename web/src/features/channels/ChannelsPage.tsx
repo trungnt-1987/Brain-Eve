@@ -477,7 +477,7 @@ function ChannelPanel({
     </div>
   );
   const where = ch.webhook_url;
-  // Zalo OA and Messenger connect with a sign-in button (v0.1.0); typing the tokens stays
+  // Zalo OA connects with a sign-in button (v0.1.0); typing the tokens stays
   // possible, folded away.
   const oauth = OAUTH_CHANNELS.has(ch.id);
   const wrapManual = (fields: ReactNode) =>
