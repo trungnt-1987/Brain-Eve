@@ -210,7 +210,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
             />
           )}
           {/* One grid for every card, all the same size (v0.1.14). */}
-          <div className="conn-grid conn-uniform" role="list">
+          <div className="conn-grid conn-uniform">
             <GitHubCard />
             <MetaCard view="mine" />
             <ThreadsCard view="mine" />
@@ -236,7 +236,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
         {/* One grid for every card, all the same size, filtered by kind (v0.1.14). */}
-        <div className="conn-grid conn-uniform" role="list">
+        <div className="conn-grid conn-uniform">
           {shows('social') && <MetaCard view="library" />}
           {shows('social') && <ThreadsCard view="library" />}
           {shows('office') && <GoogleCard view="library" />}
@@ -451,7 +451,7 @@ function ServerCard({
   }
 
   return (
-    <div role="listitem" className="conn-card" aria-label={server.name}>
+    <div role="article" className="conn-card" aria-label={server.name}>
       {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
           on the right. */}
       <div className="conn-top conn-server-top">
@@ -675,7 +675,7 @@ function CatalogCard({
   const ready = entry.fields.every((f) => (values[f.key] ?? '').trim()) && ID_RE.test(id) && id.length <= 24;
 
   return (
-    <div role="listitem" className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
+    <div className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
       <div className="conn-top">
         <strong>{entry.name}</strong>
         <span className="conn-chip">{t(`connections.categories.${entry.category}`)}</span>

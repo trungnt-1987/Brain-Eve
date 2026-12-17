@@ -77,7 +77,7 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await expect(page.getByRole('region', { name: 'MCP library' })).toBeVisible();
   // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
   // until "Connect" is pressed.
-  const learn = page.getByRole('listitem').filter({ hasText: 'Microsoft Learn' }).last();
+  const learn = page.locator('.conn-card').filter({ hasText: 'Microsoft Learn' }).last();
   await learn.getByRole('button', { name: 'Add' }).click();
   await page.getByRole('form', { name: 'Add Microsoft Learn' }).getByRole('button', { name: 'Add' }).click();
   await expect(learn.getByText('added', { exact: true })).toBeVisible();
@@ -103,8 +103,8 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await expect(confirm.getByLabel('Password or PIN')).toBeVisible();
   await expectAccessibleBasics(page);
   await telegram.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('tab', { name: 'Messenger' }).click();
-  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Messenger' })).toBeVisible();
+  // Messenger is no owner channel any more (v0.1.14): Pages connect in the Meta card.
+  await expect(page.getByRole('tab', { name: 'Messenger' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Zalo cá nhân' }).click();
   // Zalo personal is always deployed since v0.1.0 (the sidecar is always there, as in ma_nguon-mau):
   // the tab shows the owner field instead of "not deployed".
