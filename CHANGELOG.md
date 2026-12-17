@@ -10,6 +10,7 @@
 ### Sửa lỗi
 
 - **Menu bên trái:** thu hẹp từ 248 px xuống 215 px trên máy tính và máy tính bảng (chữ "Cài đặt hệ thống" vẫn hiện đủ, không bị cắt). Điện thoại giữ nguyên 280 px.
+- **Menu trên điện thoại:** dòng số phiên bản (v0.1.15) căn thẳng với mép trái ảnh đại diện (trước đây lệch 8 px).
 - **Chatbot, Messenger Facebook:** khi hồ sơ của khách trả về rỗng (ứng dụng Meta chưa có Advanced Access "Business Asset User Profile Access", nên khách ngoài nhóm của ứng dụng không đọc được tên và ảnh), Eve lấy tên khách từ cuộc trò chuyện của Page với khách (chỉ cần quyền cho Page trả lời) thay vì để hiện dãy số. Ảnh đại diện vẫn cần quyền đọc hồ sơ của Meta; chưa có quyền thì khách hiện chữ cái đầu. Eve nay ghi lý do vào nhật ký ở mức cảnh báo ("messenger customer profiles not read for a Page", tối đa 15 phút một lần cho mỗi Page) và thông báo lỗi của Meta kèm mã lỗi (trước đây ghi ở mức thông tin nên không thấy).
 
 ## [0.1.14] - 2026-12-17
