@@ -130,7 +130,7 @@ describe('needsServerTotp', () => {
 describe('ConnectionsPage', () => {
   it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
     const { unmount } = renderPage();
-    const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
+    const card = (await screen.findByText('n8n nội bộ')).closest('[role="listitem"]') as HTMLElement;
     expect(within(card).getByText('Sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
     expect(within(card).getByText('n8n')).toHaveClass('conn-id');
@@ -146,6 +146,21 @@ describe('ConnectionsPage', () => {
     expect(screen.queryByText('n8n nội bộ')).toBeNull();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
     expect(screen.getByText('cần mật khẩu hoặc PIN')).toBeInTheDocument();
+  });
+
+  it('filters the library by kind from the chooser next to the add button (v0.1.14)', async () => {
+    const user = userEvent.setup();
+    renderPage('library');
+    await screen.findByText('Microsoft Learn');
+    const filter = screen.getByRole('combobox', { name: /Loại/ });
+    const names = Array.from(filter.querySelectorAll('option')).map((o) => o.textContent);
+    expect(names).toContain('Mạng xã hội');
+    expect(names).toContain('Văn phòng');
+    await user.selectOptions(filter, 'dev');
+    expect(screen.getByText('GitHub')).toBeInTheDocument();
+    expect(screen.queryByText('Microsoft Learn')).toBeNull();
+    await user.selectOptions(filter, '');
+    expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
   });
 
   it('adds a read-only catalog server without a code', async () => {

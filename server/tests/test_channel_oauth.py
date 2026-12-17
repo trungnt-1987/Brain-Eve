@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Zalo OA and Messenger connect with a sign-in button (v0.1.0, as in ma_nguon-mau)."""
+"""Zalo OA connects with a sign-in button (v0.1.0, as in ma_nguon-mau)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from eve.channels.oauth import GRANT_TTL, OAuthError, pkce_pair
 from eve.core.errors import NotFoundError
-from eve.meta.graph import Graph, MetaError
+from eve.meta.graph import Graph
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 
@@ -147,71 +147,14 @@ def test_zalo_oa_sign_in_stores_the_tokens(state: AppState, platform: Platform) 
     assert parse_qs(urlsplit(again).query)["app_id"] == [APP_ID]
 
 
-def test_messenger_sign_in_subscribes_the_page(state: AppState, platform: Platform) -> None:
-    oauth = state.channels.oauth
-    seen: dict[str, str] = {}
-
-    def on_subscribe(request: httpx.Request) -> None:
-        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
-        seen.update(form)
-        # Meta checks the webhook while it subscribes: the shared address answers already.
-        path = urlsplit(form["callback_url"]).path.split("/")
-        answer = state.meta.handshake(
-            path[-1],
-            {
-                "hub.mode": "subscribe",
-                "hub.verify_token": form["verify_token"],
-                "hub.challenge": "abc123",
-            },
+def test_messenger_has_no_sign_in_button_any_more(state: AppState) -> None:
+    """Pages are connected on the Meta card for the Chatbots only (v0.1.14)."""
+    with pytest.raises(NotFoundError):
+        run(
+            state.channels.oauth.start(
+                "messenger", SESSION, app_id=APP_ID, app_secret=APP_SECRET, actor="trung"
+            )
         )
-        seen["answer"] = answer or ""
-
-    platform.on_subscribe = on_subscribe
-    url = run(
-        oauth.start("messenger", SESSION, app_id=APP_ID, app_secret=APP_SECRET, actor="trung")
-    )
-    assert url.startswith("https://www.facebook.com/")
-    query = parse_qs(urlsplit(url).query)
-    assert "pages_messaging" in query["scope"][0]
-    run(oauth.callback("messenger", query["state"][0], "fb-code"))
-    shown = oauth.status("messenger", SESSION)
-    assert shown["status"] == "ready"
-    assert shown["pages"] == [{"id": "555", "name": "Trang Eve"}]
-    assert PAGE_TOKEN not in str(shown)
-    with pytest.raises(OAuthError, match="Pages listed"):
-        run(oauth.finish("messenger", SESSION, page_id="999", actor="trung"))
-    view = run(oauth.finish("messenger", SESSION, page_id="555", actor="trung"))
-    assert view.enabled
-    assert seen["answer"] == "abc123"
-    # One app has one webhook: the channel shares it with the Chatbots (v0.1.3).
-    assert seen["callback_url"] == state.meta.pages.webhook_url()
-    assert seen["verify_token"] == state.meta.pages.verify_token()
-    assert state.meta.pages.page("555").token == PAGE_TOKEN
-    assert state.secrets.get("channel.messenger.page_token") == PAGE_TOKEN
-    assert state.secrets.get("channel.messenger.page_id") == "555"
-    assert state.secrets.get("channel.messenger.app_id") == APP_ID
-    subscribed = [r for r in platform.requests if r.url.path.endswith("/555/subscribed_apps")]
-    assert subscribed
-    assert subscribed[0].headers["authorization"] == f"Bearer {PAGE_TOKEN}"
-    # The app token never travels in an address.
-    assert all(
-        APP_SECRET not in str(r.url) or "oauth/access_token" in str(r.url)
-        for r in platform.requests
-    )
-
-
-def test_a_refused_subscription_switches_messenger_off_again(
-    state: AppState, platform: Platform
-) -> None:
-    platform.fail_subscribe = True
-    oauth = state.channels.oauth
-    url = run(
-        oauth.start("messenger", SESSION, app_id=APP_ID, app_secret=APP_SECRET, actor="trung")
-    )
-    run(oauth.callback("messenger", parse_qs(urlsplit(url).query)["state"][0], "fb-code"))
-    with pytest.raises(MetaError, match="Callback verification failed"):
-        run(oauth.finish("messenger", SESSION, page_id="555", actor="trung"))
-    assert not state.channels.get("messenger").enabled
 
 
 def test_the_rules_of_a_sign_in(state: AppState, platform: Platform) -> None:
@@ -231,7 +174,7 @@ def test_the_rules_of_a_sign_in(state: AppState, platform: Platform) -> None:
     with pytest.raises(OAuthError, match="expired"):
         run(oauth.callback("zalo_oa", "made-up", "code"))
     with pytest.raises(OAuthError, match="expired"):
-        run(oauth.callback("messenger", state_param, "code"))  # wrong channel
+        run(oauth.callback("telegram", state_param, "code"))  # wrong channel
     with pytest.raises(OAuthError, match="not finished"):
         run(oauth.finish("zalo_oa", SESSION, page_id=None, actor="t"))
     # Cancelled on the platform.

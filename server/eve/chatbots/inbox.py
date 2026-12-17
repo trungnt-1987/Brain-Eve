@@ -637,9 +637,10 @@ class Inbox:
         """Pull: the labels of one Zalo account become tags, and the chats they hold get the tag.
 
         A label with no tag of the same name makes a tag (colour from Zalo). For a tag that has
-        a label of the same name, Zalo is the truth for this account's chats: chats the label
-        holds get the tag, chats it no longer holds lose it. Tags with no label are left alone."""
-        counts = {"created": 0, "assigned": 0, "removed": 0}
+        a label of the same name, Zalo is the truth for its colour and for this account's chats:
+        chats the label holds get the tag, chats it no longer holds lose it. Tags with no label
+        are left alone."""
+        counts = {"created": 0, "assigned": 0, "removed": 0, "recoloured": 0}
         with self._db.session() as session:
             tags = list(
                 session.scalars(select(ChatbotTag).order_by(ChatbotTag.position, ChatbotTag.id))
@@ -672,6 +673,12 @@ class Inbox:
                     tags.append(tag)
                     by_name[name.casefold()] = tag
                     counts["created"] += 1
+                else:
+                    # Zalo draws the label, so its colour wins (v0.1.14): the tag follows it.
+                    hue = hue_of_zalo(str(label.get("color") or ""))
+                    if label.get("color") and tag.color != hue:
+                        tag.color = hue
+                        counts["recoloured"] += 1
                 want: set[int] = set()
                 for thread in label.get("threads") or []:
                     want.update(chats_of.get(str(thread.get("thread_id")), []))

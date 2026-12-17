@@ -300,6 +300,94 @@ export function TagFilter({
   );
 }
 
+/** One label the bot can stay out of: its name and, when Eve knows it as a tag, its colour. */
+export interface LabelOption {
+  name: string;
+  color?: string;
+}
+
+/** "Nhãn Zalo bot không tham gia" as a drop-down like the Zalo app's "Phân loại": one button that
+ *  says how many are ticked (with a clear button), a menu of ticked rows with the coloured tag,
+ *  and "Quản lý thẻ phân loại" at the foot. Names are matched without case. */
+export function LabelMenu({
+  options,
+  selected,
+  onChange,
+  onManage,
+}: {
+  options: LabelOption[];
+  selected: string[];
+  onChange: (names: string[]) => void;
+  onManage: () => void;
+}) {
+  const { t } = useTranslation();
+  const { open, setOpen, ref } = usePopover();
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const ticked = (name: string) => selected.some((x) => same(x, name));
+  return (
+    <div className="ib-pop-wrap ib-labelmenu" ref={ref}>
+      <div className={`ib-pill-menu ib-labelbtn${selected.length ? " on" : ""}`}>
+        <button
+          type="button"
+          className="ib-labelbtn-main"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {selected.length > 0
+            ? t("chatbots.form.skipCount", { count: selected.length })
+            : t("chatbots.form.skipPick")}
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        {selected.length > 0 && (
+          <button
+            type="button"
+            className="ib-labelbtn-clear"
+            aria-label={t("chatbots.form.skipClear")}
+            title={t("chatbots.form.skipClear")}
+            onClick={() => onChange([])}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="ib-pop" role="menu">
+          <p className="ib-pop-title">{t("chatbots.inbox.tag.filterTitle")}</p>
+          {options.length === 0 && (
+            <p className="cb-muted ib-pop-empty">
+              {t("chatbots.form.skipLabelsNone")}
+            </p>
+          )}
+          {options.map((o) => (
+            <label key={o.name} className="ib-pop-item ib-pop-check">
+              <input
+                type="checkbox"
+                checked={ticked(o.name)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? [...selected, o.name]
+                      : selected.filter((x) => !same(x, o.name)),
+                  )
+                }
+              />
+              <TagIcon color={o.color} size={18} />
+              <span className="ib-pop-name">{o.name}</span>
+            </label>
+          ))}
+          <ManageItem
+            onClick={() => {
+              setOpen(false);
+              onManage();
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Swatches({
   value,
   onPick,
@@ -506,6 +594,7 @@ export function TagManager({
                           created: r.created,
                           assigned: r.assigned,
                           removed: r.removed,
+                          recoloured: r.recoloured,
                           pushed: r.pushed,
                         }),
                   );

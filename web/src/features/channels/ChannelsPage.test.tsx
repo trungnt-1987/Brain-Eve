@@ -50,15 +50,15 @@ const ZALO: ChannelInfo = {
   webhook_url: null,
 };
 
-const MESSENGER: ChannelInfo = {
+const WHATSAPP: ChannelInfo = {
   ...BASE,
-  id: 'messenger',
-  label: 'Messenger',
+  id: 'whatsapp',
+  label: 'WhatsApp',
   auto_webhook: false,
   polling: false,
   can_check: false,
-  secrets: ['channel.messenger.verify_token'],
-  missing_secrets: ['channel.messenger.verify_token'],
+  secrets: ['channel.whatsapp.verify_token'],
+  missing_secrets: ['channel.whatsapp.verify_token'],
   webhook_set: null,
 };
 
@@ -81,9 +81,9 @@ const SIDECAR: SecretInfo = {
 };
 
 const VERIFY: SecretInfo = {
-  name: 'channel.messenger.verify_token',
+  name: 'channel.whatsapp.verify_token',
   label: 'Verify token',
-  group: 'channel_messenger',
+  group: 'channel_whatsapp',
   set: false,
   hint: null,
   updated_at: null,
@@ -105,7 +105,7 @@ let api: ReturnType<typeof routedFetch>;
 beforeEach(async () => {
   window.localStorage.clear();
   api = routedFetch({
-    'GET /api/channels': () => jsonResponse(200, [BASE, MESSENGER, ZALO]),
+    'GET /api/channels': () => jsonResponse(200, [BASE, WHATSAPP, ZALO]),
     'GET /api/secrets': () => jsonResponse(200, [TOKEN, VERIFY, SIDECAR]),
     'PUT /api/secrets': () => jsonResponse(200, [TOKEN]),
     'DELETE /api/secrets/channel.telegram.bot_token': () => jsonResponse(200, { ...TOKEN, set: false, hint: null }),
@@ -114,7 +114,7 @@ beforeEach(async () => {
     'PUT /api/channels/zalo_personal/enabled': () => jsonResponse(200, { ...ZALO, enabled: true }),
     'POST /api/channels/telegram/pairing': () =>
       jsonResponse(201, { channel: 'telegram', code: 'K7M2QX9A', expires_at: '2026-11-26T06:10:00Z' }),
-    'POST /api/channels/messenger/rotate-path': () => jsonResponse(200, MESSENGER),
+    'POST /api/channels/whatsapp/rotate-path': () => jsonResponse(200, WHATSAPP),
     'POST /api/channels/telegram/webhook': () => jsonResponse(200, { ...BASE, webhook_set: true }),
     'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
     'GET /api/channels/zalo_personal/accounts': () => jsonResponse(200, []),
@@ -159,7 +159,7 @@ describe('ChannelsPage', () => {
     const user = userEvent.setup();
     renderPage();
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Telegram', 'Messenger', 'Zalo cá nhân']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Telegram', 'WhatsApp', 'Zalo cá nhân']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByRole('heading', { name: 'Telegram' })).toBeInTheDocument();
@@ -177,11 +177,11 @@ describe('ChannelsPage', () => {
     // Arrow keys move between tabs and the choice is remembered.
     tabs[0]?.focus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Messenger' })).toHaveAttribute('aria-selected', 'true');
-    expect(window.localStorage.getItem('eve.channelTab')).toBe('messenger');
-    const messenger = screen.getByRole('tabpanel');
-    expect(within(messenger).getByText('Chưa cấu hình')).toBeInTheDocument();
-    expect(within(messenger).getByRole('switch')).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'WhatsApp' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.localStorage.getItem('eve.channelTab')).toBe('whatsapp');
+    const whatsapp = screen.getByRole('tabpanel');
+    expect(within(whatsapp).getByText('Chưa cấu hình')).toBeInTheDocument();
+    expect(within(whatsapp).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');
     // Eve makes the sidecar's secret and webhook path itself (v0.1.0): neither is shown
@@ -231,7 +231,7 @@ describe('ChannelsPage', () => {
 
   it('saves a token while Telegram polls without any webhook notice', async () => {
     const polling = { ...BASE, polling: true, webhook_url: null };
-    api.queue('GET /api/channels', jsonResponse(200, [polling, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [polling, WHATSAPP, ZALO]));
     const { user, panel } = await openTab('Telegram');
     await user.type(within(panel).getByLabelText('Mã bot (token)'), '123:new-token');
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
@@ -282,8 +282,8 @@ describe('ChannelsPage', () => {
     expect(body('DELETE /api/secrets/channel.telegram.bot_token')).toEqual({ code: '000000' });
   });
 
-  it('offers a random verify token for Messenger and names what is still missing', async () => {
-    const { user, panel } = await openTab('Messenger');
+  it('offers a random verify token for WhatsApp and names what is still missing', async () => {
+    const { user, panel } = await openTab('WhatsApp');
     await user.click(within(panel).getByRole('button', { name: 'Tạo chuỗi ngẫu nhiên' }));
     const input = within(panel).getByLabelText('Verify token');
     expect(input).toHaveAttribute('type', 'text');
@@ -297,9 +297,9 @@ describe('ChannelsPage', () => {
   it('checks the token, pairs with a code and sends a test', async () => {
     const on = { ...BASE, enabled: true };
     const paired = { ...on, owner_bound: true, owner_label: '@trung' };
-    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
-    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
-    api.queue('GET /api/channels', jsonResponse(200, [paired, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [on, WHATSAPP, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [on, WHATSAPP, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [paired, WHATSAPP, ZALO]));
     const { user, panel } = await openTab('Telegram');
     expect(within(panel).getByText(/chưa ghép tài khoản chủ/)).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Kiểm tra token' }));
@@ -320,25 +320,25 @@ describe('ChannelsPage', () => {
 
   it('says nothing about webhooks while Telegram polls, and warns on a channel that needs an address', async () => {
     const polling = { ...BASE, enabled: true, polling: true, webhook_url: null, webhook_set: false };
-    const messenger = { ...MESSENGER, webhook_url: null };
-    api.queue('GET /api/channels', jsonResponse(200, [polling, messenger, ZALO]));
+    const whatsapp = { ...WHATSAPP, webhook_url: null };
+    api.queue('GET /api/channels', jsonResponse(200, [polling, whatsapp, ZALO]));
     const { user, panel } = await openTab('Telegram');
     expect(within(panel).queryByText('chưa đăng ký webhook')).toBeNull();
     expect(within(panel).queryByText(/Truy cập từ xa/)).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'Messenger' }));
+    await user.click(screen.getByRole('tab', { name: 'WhatsApp' }));
     expect(within(screen.getByRole('tabpanel')).getByText(/Truy cập từ xa/)).toBeInTheDocument();
   });
 
-  it('keeps the Messenger webhook address and path change folded away', async () => {
-    const { user, panel } = await openTab('Messenger');
+  it('keeps the WhatsApp webhook address and path change folded away', async () => {
+    const { user, panel } = await openTab('WhatsApp');
     const adv = within(panel).getByText('Webhook (nâng cao)', { exact: true });
     expect(adv.closest('details')).not.toHaveAttribute('open');
     await user.click(adv);
     await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
-    expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(0);
+    expect(calls('POST /api/channels/whatsapp/rotate-path')).toHaveLength(0);
     const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });
     await user.click(within(ask).getByRole('button', { name: 'Xác nhận' }));
-    await waitFor(() => expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(1));
+    await waitFor(() => expect(calls('POST /api/channels/whatsapp/rotate-path')).toHaveLength(1));
   });
 
   it('turns Zalo personal on at once and goes to the QR code, with no risk panel', async () => {

@@ -15,7 +15,6 @@ export function message(err: unknown, t: TFunction): string {
   if (/App secret does not look right/.test(err.message)) return t('meta.badSecret');
   if (/in use; take it off/.test(err.message)) return t('meta.inUse');
   if (/customer Chatbot answers/.test(err.message)) return t('meta.usedByBot');
-  if (/owner's Eve Page/.test(err.message)) return t('meta.usedByOwner');
   if (/sign in with Facebook again/.test(err.message)) return t('meta.signInAgain');
   if (/another Brain answers/.test(err.message)) return t('meta.otherBrain');
   if (err.message.startsWith('Meta')) return t('meta.refused', { reason: err.message });

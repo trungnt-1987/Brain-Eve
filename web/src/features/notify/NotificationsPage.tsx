@@ -235,7 +235,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
         </Link>
       </div>
       <div className="nt-bar">
-        <label className="nt-filter">
+        <label className="nt-cat">
           <span>{t('notify.page.category')}</span>
           <select value={category} onChange={(e) => setCategory(e.target.value as Category | '')}>
             <option value="">{t('notify.page.allCategories')}</option>

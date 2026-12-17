@@ -114,9 +114,9 @@ const vi = {
         manage: "Quản lý thẻ phân loại",
         sync: "Đồng bộ với Zalo",
         syncHint:
-          "Nhãn trong Zalo thành thẻ và gắn đúng hội thoại; thẻ Zalo chưa có sẽ được tạo ở Zalo. Thẻ thêm, sửa hay xoá ở đây cũng cập nhật sang Zalo.",
+          "Nhãn trong Zalo thành thẻ, lấy màu của Zalo và gắn đúng hội thoại; thẻ Zalo chưa có sẽ được tạo ở Zalo. Thẻ thêm, sửa hay xoá ở đây cũng cập nhật sang Zalo.",
         synced:
-          "Đã đồng bộ: {{created}} thẻ mới, {{assigned}} hội thoại được gắn, {{removed}} được gỡ, {{pushed}} nhãn tạo ở Zalo.",
+          "Đã đồng bộ: {{created}} thẻ mới, {{assigned}} hội thoại được gắn, {{removed}} được gỡ, {{recoloured}} đổi màu theo Zalo, {{pushed}} nhãn tạo ở Zalo.",
         syncFailed: "Chưa đồng bộ được với Zalo: {{names}}. Thử lại sau.",
         name: "Tên thẻ",
         newName: "Thẻ mới",
@@ -277,6 +277,10 @@ const vi = {
       useGuideHint:
         "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
+      skipPick: "Chọn nhãn",
+      skipCount: "{{count}} nhãn",
+      skipClear: "Bỏ chọn tất cả nhãn",
+      skipHint: "Bot không trả lời các cuộc chat có nhãn đã chọn.",
       skipLabelsNone:
         "Chưa có nhãn nào. Nhãn lấy từ Zalo của các tài khoản đã thêm và từ thẻ phân loại (Hội thoại, Phân loại, Quản lý thẻ phân loại, Đồng bộ với Zalo).",
       judgeNote:
@@ -551,9 +555,9 @@ const en = {
         manage: "Manage labels",
         sync: "Sync with Zalo",
         syncHint:
-          "Zalo labels become labels here and are set on the right conversations; labels Zalo lacks are created there. Adding, renaming or deleting a label here updates Zalo too.",
+          "Zalo labels become labels here with Zalo's colours and are set on the right conversations; labels Zalo lacks are created there. Adding, renaming or deleting a label here updates Zalo too.",
         synced:
-          "Synced: {{created}} new labels, {{assigned}} conversations labelled, {{removed}} cleared, {{pushed}} labels created in Zalo.",
+          "Synced: {{created}} new labels, {{assigned}} conversations labelled, {{removed}} cleared, {{recoloured}} recoloured to match Zalo, {{pushed}} labels created in Zalo.",
         syncFailed: "Could not sync with Zalo: {{names}}. Try again later.",
         name: "Label name",
         newName: "New label",
@@ -715,6 +719,10 @@ const en = {
       useGuideHint:
         "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
+      skipPick: "Choose labels",
+      skipCount: "{{count}} labels",
+      skipClear: "Clear all labels",
+      skipHint: "The bot does not answer chats that have a chosen label.",
       skipLabelsNone:
         "No labels yet. They come from the Zalo accounts added here and from the tags (Conversations, Labels, Manage labels, Sync with Zalo).",
       judgeNote:

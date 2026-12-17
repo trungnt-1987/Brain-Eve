@@ -31,7 +31,7 @@ const vi = {
     waysLong: {
       bell: 'Chuông trên web',
       push: 'Thông báo trên điện thoại và trình duyệt',
-      channel: 'Telegram, Zalo, Messenger, WhatsApp đã ghép đôi',
+      channel: 'Telegram, Zalo, WhatsApp đã ghép đôi',
     },
     groups: {
       reminder: 'Nhắc lịch',
@@ -217,7 +217,7 @@ const en: typeof vi = {
     waysLong: {
       bell: 'The bell on the web',
       push: 'Notifications on phones and browsers',
-      channel: 'Paired Telegram, Zalo, Messenger, WhatsApp',
+      channel: 'Paired Telegram, Zalo, WhatsApp',
     },
     groups: {
       reminder: 'Reminders',

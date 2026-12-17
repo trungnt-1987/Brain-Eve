@@ -73,7 +73,7 @@ class OptionsIn(PageIn):
 
 
 class UseIn(PageIn):
-    use: Literal["owner", "chatbot"]
+    use: Literal["chatbot"]
     label: str = Field(default="", max_length=80)
 
 
@@ -175,11 +175,9 @@ async def meta_options(body: OptionsIn, state: StateDep, info: SessionDep) -> di
 
 @router.post("/api/meta/pages/use")
 async def meta_use(body: UseIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
-    """Give a connected Page its work: the owner's own chat, or a channel of the Chatbots."""
-    if body.use == "owner":
-        await state.meta.use_for_owner(body.page_id, actor=info.username)
-    else:
-        await state.meta.use_for_chatbot(body.page_id, body.label, actor=info.username)
+    """Give a connected Page its work: a channel of the Chatbots (the owner's own Messenger
+    channel is gone since v0.1.14)."""
+    await state.meta.use_for_chatbot(body.page_id, body.label, actor=info.username)
     return await _view(state)
 
 

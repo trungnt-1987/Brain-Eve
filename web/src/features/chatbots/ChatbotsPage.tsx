@@ -39,6 +39,7 @@ import {
   listChannels,
   listChats,
   listChatbots,
+  listTags,
   RAISED,
   removeAccount,
   resolveEvent,
@@ -46,6 +47,7 @@ import {
   setBotEnabled,
   setNoBot,
   stuckEvents,
+  type Tag,
   type TryResult,
   tryBot,
   updateBot,
@@ -56,6 +58,7 @@ import {
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
+import { type LabelOption, LabelMenu, TagManager } from "./TagMenus";
 import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
@@ -109,11 +112,17 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
   const [labels, setLabels] = useState<string[]>(bot?.skip_labels ?? []);
   const [known, setKnown] = useState<string[]>([]);
-  useEffect(() => {
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [managing, setManaging] = useState(false);
+  const loadLabels = useCallback(() => {
     zaloLabelNames()
       .then(setKnown)
       .catch(() => setKnown([]));
+    listTags()
+      .then(setTags)
+      .catch(() => setTags([]));
   }, []);
+  useEffect(loadLabels, [loadLabels]);
   const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -123,6 +132,21 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const needsRisk =
     (RAISED.includes(level) && bot?.level !== level) ||
     (audience === "all" && bot?.audience !== "all");
+  // What was saved stays visible even when its label is gone from Zalo and the tags.
+  const labelOptions: LabelOption[] = (() => {
+    const seen = new Set<string>();
+    const out: LabelOption[] = [];
+    const add = (name: string, color?: string) => {
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ name, color });
+    };
+    tags.forEach((x) => add(x.name, x.color));
+    known.forEach((x) => add(x));
+    labels.forEach((x) => add(x));
+    return out;
+  })();
   const dayNames = t("chatbots.form.days", { returnObjects: true }) as string[];
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -182,6 +206,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   }
 
   return (
+    <>
     <form
       className="cb-form"
       noValidate
@@ -288,6 +313,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         ))}
       </fieldset>
       </div>
+      <div className="cb-pair">
       <fieldset>
         <legend>{t("chatbots.form.replyWhen")}</legend>
         {REPLY.map((v) => (
@@ -318,6 +344,17 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </>
         )}
       </fieldset>
+      <fieldset>
+        <legend>{t("chatbots.form.skipLabels")}</legend>
+        <LabelMenu
+          options={labelOptions}
+          selected={labels}
+          onChange={setLabels}
+          onManage={() => setManaging(true)}
+        />
+        <p className="cb-muted">{t("chatbots.form.skipHint")}</p>
+      </fieldset>
+      </div>
       <fieldset>
         <legend>{t("chatbots.form.level")}</legend>
         {LEVELS.map((v) => (
@@ -456,36 +493,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         {t("chatbots.form.useGuide")}{" "}
         <span className="cb-muted">{t("chatbots.form.useGuideHint")}</span>
       </label>
-      <fieldset>
-        <legend>{t("chatbots.form.skipLabels")}</legend>
-        {(() => {
-          // What was saved stays visible even when its label is gone from Zalo and the tags.
-          const names = [
-            ...known,
-            ...labels.filter(
-              (x) => !known.some((k) => k.toLowerCase() === x.toLowerCase()),
-            ),
-          ];
-          if (names.length === 0)
-            return <p className="cb-muted">{t("chatbots.form.skipLabelsNone")}</p>;
-          return names.map((name) => (
-            <label key={name} className="cb-check">
-              <input
-                type="checkbox"
-                checked={labels.some((x) => x.toLowerCase() === name.toLowerCase())}
-                onChange={(e) =>
-                  setLabels(
-                    e.target.checked
-                      ? [...labels, name]
-                      : labels.filter((x) => x.toLowerCase() !== name.toLowerCase()),
-                  )
-                }
-              />
-              {name}
-            </label>
-          ));
-        })()}
-      </fieldset>
       {error && <p className="cb-error">{error}</p>}
       <div className="cb-actions">
         <button
@@ -505,6 +512,14 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         </button>
       </div>
     </form>
+    {managing && (
+      <TagManager
+        tags={tags}
+        onClose={() => setManaging(false)}
+        onChanged={loadLabels}
+      />
+    )}
+    </>
   );
 }
 

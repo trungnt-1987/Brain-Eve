@@ -25,6 +25,7 @@ import {
 } from './api';
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
+import { openConnectWindow } from '../../ui/connectWindow';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 /** The only address the browser is sent to, whatever the server said. */
@@ -349,7 +350,7 @@ function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: ()
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
-      window.location.assign(authorization_url);
+      openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));
       setBusy(false);

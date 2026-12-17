@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Connect Zalo OA and Messenger with a sign-in button (v0.1.0, as in ma_nguon-mau).
+"""Connect Zalo OA with a sign-in button (v0.1.0, as in ma_nguon-mau).
 
-Before v0.1.0 the owner copied an access token and a refresh token from Zalo's API Explorer, or
-made a Messenger verify token with openssl, pasted a Page token and registered the webhook by
-hand. Now the owner types only the app's id and secret (and, for Zalo, the OA secret key), clicks
-the button, allows Eve on the platform's own page, and Eve does the rest:
+Before v0.1.0 the owner copied an access token and a refresh token from Zalo's API Explorer.
+Now the owner types only the app's id and secret and the OA secret key, clicks the button, allows
+Eve on the platform's own page, and Eve does the rest:
 
 * **Zalo OA** (OAuth v4 with PKCE): the code is exchanged for the access and refresh tokens and
   Eve reads the OA's name. The webhook address and the OA secret key are still set in the Zalo
   app (Zalo has no API for them).
-* **Messenger** (Facebook Login): the code becomes a long-lived user token, which lists the Pages
-  the owner manages; a Page token read with it does not expire. For the Page the owner picks, Eve
-  makes the verify token itself, subscribes the app to the Page and registers the webhook.
+
+Facebook Pages are connected on the Meta card (:mod:`eve.meta`) and only the customer Chatbots use
+them: since v0.1.14 there is no owner channel on Messenger.
 
 Safety:
 
@@ -27,7 +26,6 @@ Safety:
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
 import hmac
@@ -35,15 +33,14 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 import httpx
 
 from eve.channels.base import ChannelError
-from eve.channels.messenger import GRAPH
 from eve.channels.zalo_oa import TOKEN_URL as ZALO_TOKEN_URL
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import NotFoundError
 
 if TYPE_CHECKING:
     from eve.channels.service import ChannelService, ChannelView
@@ -51,7 +48,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 #: Channels that connect with a sign-in button.
-OAUTH_CHANNELS = ("zalo_oa", "messenger")
+OAUTH_CHANNELS = ("zalo_oa",)
 #: Path the platform sends the browser back to; the same for every Brain (found by ``state``).
 CALLBACK_PATH = "/api/channels/oauth-callback/{channel}"
 GRANT_TTL = 600.0
@@ -60,17 +57,6 @@ HTTP_TIMEOUT = 20.0
 
 ZALO_PERMISSION_URL = "https://oauth.zaloapp.com/v4/oa/permission"
 ZALO_OA_INFO_URL = "https://openapi.zalo.me/v2.0/oa/getoa"
-FACEBOOK_DIALOG = "https://www.facebook.com"
-#: Only what Eve needs to answer the owner on one Page: list the Pages, send and receive
-#: messages, subscribe the app to the Page. business_management lists Pages that belong to a
-#: business portfolio.
-MESSENGER_SCOPES = (
-    "pages_show_list",
-    "pages_messaging",
-    "pages_manage_metadata",
-    "business_management",
-)
-MESSENGER_FIELDS = "messages,messaging_postbacks"
 
 
 class OAuthError(ChannelError):
@@ -125,17 +111,6 @@ def _platform_message(payload: Any) -> str:
     return ""
 
 
-class PageLink(Protocol):
-    """Who registers a Page at Meta (:class:`eve.meta.hub.MetaHub`): the Pages of an app share
-    one webhook, so the channel must not point it at itself."""
-
-    def check_free(self, page_id: str) -> None: ...
-
-    async def link_channel(
-        self, page_id: str, name: str, token: str, app_id: str, app_secret: str
-    ) -> None: ...
-
-
 class ChannelOAuth:
     """Sign-ins of one Brain's channels."""
 
@@ -145,8 +120,6 @@ class ChannelOAuth:
         self._service = service
         self._transport = transport
         self._grants: dict[str, Grant] = {}
-        #: Set by :class:`eve.state.AppState` (v0.1.3).
-        self.page_link: PageLink | None = None
 
     # -- helpers -----------------------------------------------------------------------------
 
@@ -250,34 +223,14 @@ class ChannelOAuth:
             app_secret=app_secret,
             oa_secret_key=_clean(oa_secret_key) or (adapter.secret("oa_secret_key") or ""),
         )
-        if channel == "zalo_oa":
-            grant.verifier, challenge = pkce_pair()
-            query = {
-                "app_id": app_id,
-                "redirect_uri": redirect,
-                "code_challenge": challenge,
-                "state": state,
-            }
-            url = f"{ZALO_PERMISSION_URL}?{urlencode(query)}"
-        else:
-            version = self._service.settings.messenger_graph_version
-            # The app id and secret must belong together before Facebook is opened.
-            await self._call(
-                "GET",
-                f"{GRAPH}/{version}/{app_id}",
-                params={"fields": "id,name"},
-                headers={"Authorization": f"Bearer {app_id}|{app_secret}"},
-                what="Facebook app",
-            )
-            query = {
-                "client_id": app_id,
-                "redirect_uri": redirect,
-                "state": state,
-                "response_type": "code",
-                "scope": ",".join(MESSENGER_SCOPES),
-                "auth_type": "rerequest",
-            }
-            url = f"{FACEBOOK_DIALOG}/{version}/dialog/oauth?{urlencode(query)}"
+        grant.verifier, challenge = pkce_pair()
+        query = {
+            "app_id": app_id,
+            "redirect_uri": redirect,
+            "code_challenge": challenge,
+            "state": state,
+        }
+        url = f"{ZALO_PERMISSION_URL}?{urlencode(query)}"
         self._grants[state] = grant
         self._service.audit.record("channel.oauth.start", "success", actor=actor, target=channel)
         return url
@@ -295,10 +248,7 @@ class ChannelOAuth:
             self._service.audit.record("channel.oauth.callback", "failure", target=channel)
             return
         try:
-            if channel == "zalo_oa":
-                await self._zalo_exchange(grant, code)
-            else:
-                await self._facebook_exchange(grant, code)
+            await self._zalo_exchange(grant, code)
         except OAuthError as exc:
             grant.status, grant.error = "failed", exc.message
             self._service.audit.record("channel.oauth.callback", "failure", target=channel)
@@ -332,62 +282,6 @@ class ChannelOAuth:
         except OAuthError:
             grant.name = ""  # the tokens work; the name is only shown
 
-    async def _facebook_exchange(self, grant: Grant, code: str) -> None:
-        version = self._service.settings.messenger_graph_version
-        redirect = self.redirect_url(grant.channel) or ""
-        short = await self._call(
-            "GET",
-            f"{GRAPH}/{version}/oauth/access_token",
-            params={
-                "client_id": grant.app_id,
-                "client_secret": grant.app_secret,
-                "redirect_uri": redirect,
-                "code": code,
-            },
-            what="Facebook",
-        )
-        short_token = short.get("access_token")
-        if not isinstance(short_token, str) or not short_token:
-            raise OAuthError("Facebook: no token in the answer")
-        # A long-lived user token gives Page tokens that do not expire; never go on without it.
-        long = await self._call(
-            "GET",
-            f"{GRAPH}/{version}/oauth/access_token",
-            params={
-                "grant_type": "fb_exchange_token",
-                "client_id": grant.app_id,
-                "client_secret": grant.app_secret,
-                "fb_exchange_token": short_token,
-            },
-            what="Facebook",
-        )
-        user_token = long.get("access_token")
-        if not isinstance(user_token, str) or not user_token:
-            raise OAuthError("Facebook: no long-lived token in the answer")
-        proof = hmac.new(grant.app_secret.encode(), user_token.encode(), hashlib.sha256)
-        accounts = await self._call(
-            "GET",
-            f"{GRAPH}/{version}/me/accounts",
-            params={
-                "fields": "id,name,access_token",
-                "limit": "100",
-                "appsecret_proof": proof.hexdigest(),
-            },
-            headers={"Authorization": f"Bearer {user_token}"},
-            what="Facebook Pages",
-        )
-        pages = []
-        for item in accounts.get("data") or []:
-            if not isinstance(item, dict):
-                continue
-            page_id, token = str(item.get("id") or ""), item.get("access_token")
-            if page_id.isdigit() and isinstance(token, str) and token:
-                pages.append({"id": page_id, "name": str(item.get("name") or "")[:120]})
-                grant.tokens[page_id] = token
-        if not pages:
-            raise OAuthError("Facebook: no Page was shared with Eve; allow at least one Page")
-        grant.pages = pages
-
     # -- status, finish, cancel --------------------------------------------------------------
 
     def status(self, channel: str, session_id: str) -> dict[str, Any]:
@@ -420,93 +314,23 @@ class ChannelOAuth:
             raise OAuthError("the sign-in is not finished on the platform yet")
         adapter = self._service.adapter(channel)
         self._service.check_secret(adapter.secret_name("app_id"), grant.app_id)
-        if channel == "zalo_oa":
-            values = {
-                "app_id": grant.app_id,
-                "app_secret": grant.app_secret,
-                "access_token": grant.tokens["access_token"],
-                "refresh_token": grant.tokens["refresh_token"],
-            }
-            if grant.oa_secret_key:
-                values["oa_secret_key"] = grant.oa_secret_key
-            self._store(adapter, values, actor)
-            self._grants.pop(state, None)
-            view = self._service.get(channel)
-            if not view.enabled and not view.missing_secrets:
-                view = self._service.set_enabled(channel, True, actor=actor)
-        else:
-            view = await self._finish_messenger(grant, page_id, actor)
-            self._grants.pop(state, None)
+        values = {
+            "app_id": grant.app_id,
+            "app_secret": grant.app_secret,
+            "access_token": grant.tokens["access_token"],
+            "refresh_token": grant.tokens["refresh_token"],
+        }
+        if grant.oa_secret_key:
+            values["oa_secret_key"] = grant.oa_secret_key
+        self._store(adapter, values, actor)
+        self._grants.pop(state, None)
+        view = self._service.get(channel)
+        if not view.enabled and not view.missing_secrets:
+            view = self._service.set_enabled(channel, True, actor=actor)
         self._service.audit.record("channel.oauth.finish", "success", actor=actor, target=channel)
         return view
 
     def _store(self, adapter: Any, values: dict[str, str], actor: str | None) -> None:
         self._service.secrets.replace_many(
             {adapter.secret_name(k): v for k, v in values.items()}, actor=actor
-        )
-
-    async def _finish_messenger(
-        self, grant: Grant, page_id: str | None, actor: str | None
-    ) -> ChannelView:
-        page = next((p for p in grant.pages if p["id"] == (page_id or "")), None)
-        if page is None:
-            raise OAuthError("pick one of the Pages listed")
-        if self.page_link is not None:
-            await asyncio.to_thread(self.page_link.check_free, page["id"])
-        page_token = grant.tokens[page["id"]]
-        adapter = self._service.adapter("messenger")
-        self._service.check_secret(adapter.secret_name("app_secret"), grant.app_secret)
-        verify_token = secrets.token_hex(24)
-        self._store(
-            adapter,
-            {
-                "app_id": grant.app_id,
-                "app_secret": grant.app_secret,
-                "page_id": page["id"],
-                "page_token": page_token,
-                "verify_token": verify_token,
-            },
-            actor,
-        )
-        was_on = self._service.get("messenger").enabled
-        # On first: Meta checks the webhook (GET handshake) while the subscription is made.
-        view = self._service.set_enabled("messenger", True, actor=actor)
-        try:
-            if self.page_link is not None:
-                await self.page_link.link_channel(
-                    page["id"], page["name"], page_token, grant.app_id, grant.app_secret
-                )
-            else:
-                await self._subscribe(grant, page["id"], page_token, verify_token, view)
-        except EveError:
-            if not was_on:
-                self._service.set_enabled("messenger", False, actor=actor)
-            raise
-        return self._service.get("messenger")
-
-    async def _subscribe(
-        self, grant: Grant, page_id: str, page_token: str, verify_token: str, view: ChannelView
-    ) -> None:
-        if not view.webhook_url:
-            raise OAuthError("Eve needs a public HTTPS address before connecting")
-        version = self._service.settings.messenger_graph_version
-        await self._call(
-            "POST",
-            f"{GRAPH}/{version}/{grant.app_id}/subscriptions",
-            data={
-                "object": "page",
-                "callback_url": view.webhook_url,
-                "fields": MESSENGER_FIELDS,
-                "include_values": "true",
-                "verify_token": verify_token,
-                "access_token": f"{grant.app_id}|{grant.app_secret}",
-            },
-            what="Facebook webhook",
-        )
-        await self._call(
-            "POST",
-            f"{GRAPH}/{version}/{page_id}/subscribed_apps",
-            data={"subscribed_fields": MESSENGER_FIELDS},
-            headers={"Authorization": f"Bearer {page_token}"},
-            what="Facebook Page",
         )

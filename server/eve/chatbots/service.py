@@ -181,14 +181,6 @@ class Chatbots:
         me = await MessengerApi(
             page_token, app_secret, self.messenger.version, self.messenger.transport
         ).whoami()
-        try:
-            owner_page = await asyncio.to_thread(self.secrets.get, "channel.messenger.page_id")
-        except NotFoundError:
-            owner_page = ""
-        if owner_page and owner_page == me["id"]:
-            raise ConflictError(
-                "this is the owner's Eve Page (Settings > Kênh): use another Page for customers"
-            )
         if self.messenger.pages is not None:
             await asyncio.to_thread(self.messenger.pages.check_taken, me["id"])
         account = await asyncio.to_thread(
@@ -296,7 +288,7 @@ class Chatbots:
         zalo = self.zalo
         if zalo is None:
             raise InvalidChatbotError("Zalo cá nhân is off on this server")
-        total = {"created": 0, "assigned": 0, "removed": 0, "pushed": 0}
+        total = {"created": 0, "assigned": 0, "removed": 0, "recoloured": 0, "pushed": 0}
         failed: list[str] = []
         for account in accounts:
             try:

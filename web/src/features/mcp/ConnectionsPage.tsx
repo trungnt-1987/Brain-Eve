@@ -42,6 +42,8 @@ import {
 } from './api';
 import './connections.css';
 
+/** The order of the kinds in the filter (v0.1.14); a kind the library has no card for is left out. */
+const KIND_ORDER = ['social', 'office', 'docs', 'dev', 'infra', 'marketing', 'apps'];
 const LEVELS: ToolLevel[] = ['readonly', 'safe', 'full'];
 // Same as the server: words joined by single "_", so one id is never the prefix of another's tools.
 const ID_PATTERN = '[a-z][a-z0-9]*(_[a-z0-9]+)*';
@@ -99,6 +101,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<{ mode: 'add' } | { mode: 'edit'; server: ServerInfo } | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [kind, setKind] = useState<string>('');
 
   const load = useCallback(async () => {
     setServers(await listServers());
@@ -141,20 +144,38 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   }
 
   const added = new Set((servers ?? []).map((s) => s.url).filter(Boolean));
+  // The kinds present in the library: the three cards of this screen plus the catalog's own.
+  const kinds = KIND_ORDER.filter((k) => k === 'social' || k === 'office' || catalog.some((e) => e.category === k));
+  const shows = (category: string) => !kind || kind === category;
 
   return (
     <section className="page connections-page">
       <div className="conn-head">
         {/* The line under the title already says what MCP is (v0.1.10): the intro gives the next step. */}
         <PageIntro text={t('connections.helpMore')} />
-        <button
-          type="button"
-          className="secondary conn-add"
-          disabled={form?.mode === 'add'}
-          onClick={() => setForm({ mode: 'add' })}
-        >
-          <Plus aria-hidden="true" /> {t('connections.addCustom')}
-        </button>
+        <div className="conn-head-tools">
+          {view === 'library' && (
+            <label className="conn-kind-filter">
+              <span>{t('connections.kind')}</span>
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="">{t('connections.kindAll')}</option>
+                {kinds.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`connections.categories.${k}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            className="secondary conn-add"
+            disabled={form?.mode === 'add'}
+            onClick={() => setForm({ mode: 'add' })}
+          >
+            <Plus aria-hidden="true" /> {t('connections.addCustom')}
+          </button>
+        </div>
       </div>
       {error && (
         <p className="error" role="alert">
@@ -175,69 +196,67 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
       )}
 
       {view === 'mine' && (
-        <div className="conn-grid">
-          <GitHubCard />
-          <MetaCard view="mine" />
-          <ThreadsCard view="mine" />
-          <GoogleCard view="mine" />
-        </div>
-      )}
-      {view === 'mine' && (
-      <section aria-label={t('connections.mine')}>
-        {servers && servers.length === 0 && (
-          <EmptyState
-            icon={Plug}
-            title={t('connections.none')}
-            action={
-              <Link className="btn-primary" to="/connections/library">
-                <Library aria-hidden="true" />
-                {t('connections.openLibrary')}
-              </Link>
-            }
-          />
-        )}
-        <ul className="conn-grid">
-          {(servers ?? []).map((server) => (
-            <ServerCard
-              key={server.id}
-              server={server}
-              busy={busy}
-              onRefresh={() => void run(() => refreshServer(server.id))}
-              onSignIn={() => void signIn(server)}
-              onEdit={() => setForm({ mode: 'edit', server })}
-              onDelete={() => void run(() => deleteServer(server.id))}
-              onDisconnect={() => void run(() => disconnectServer(server.id))}
-              onChanged={load}
+        <section aria-label={t('connections.mine')}>
+          {servers && servers.length === 0 && (
+            <EmptyState
+              icon={Plug}
+              title={t('connections.none')}
+              action={
+                <Link className="btn-primary" to="/connections/library">
+                  <Library aria-hidden="true" />
+                  {t('connections.openLibrary')}
+                </Link>
+              }
             />
-          ))}
-        </ul>
-      </section>
+          )}
+          {/* One grid for every card, all the same size (v0.1.14). */}
+          <div className="conn-grid conn-uniform" role="list">
+            <GitHubCard />
+            <MetaCard view="mine" />
+            <ThreadsCard view="mine" />
+            <GoogleCard view="mine" />
+            {(servers ?? []).map((server) => (
+              <ServerCard
+                key={server.id}
+                server={server}
+                busy={busy}
+                onRefresh={() => void run(() => refreshServer(server.id))}
+                onSignIn={() => void signIn(server)}
+                onEdit={() => setForm({ mode: 'edit', server })}
+                onDelete={() => void run(() => deleteServer(server.id))}
+                onDisconnect={() => void run(() => disconnectServer(server.id))}
+                onChanged={load}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {view === 'library' && (
       <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
-        <div className="conn-grid">
-          <MetaCard view="library" />
-          <ThreadsCard view="library" />
-          <GoogleCard view="library" />
+        {/* One grid for every card, all the same size, filtered by kind (v0.1.14). */}
+        <div className="conn-grid conn-uniform" role="list">
+          {shows('social') && <MetaCard view="library" />}
+          {shows('social') && <ThreadsCard view="library" />}
+          {shows('office') && <GoogleCard view="library" />}
+          {catalog
+            .filter((entry) => shows(entry.category))
+            .map((entry) => (
+              <CatalogCard
+                key={entry.id}
+                entry={entry}
+                added={added.has(entry.url)}
+                open={adding === entry.id}
+                onOpen={() => setAdding(entry.id)}
+                onClose={() => setAdding(null)}
+                onAdded={async () => {
+                  setAdding(null);
+                  await load();
+                }}
+              />
+            ))}
         </div>
-        <ul className="conn-grid">
-          {catalog.map((entry) => (
-            <CatalogCard
-              key={entry.id}
-              entry={entry}
-              added={added.has(entry.url)}
-              open={adding === entry.id}
-              onOpen={() => setAdding(entry.id)}
-              onClose={() => setAdding(null)}
-              onAdded={async () => {
-                setAdding(null);
-                await load();
-              }}
-            />
-          ))}
-        </ul>
       </section>
       )}
     </section>
@@ -432,7 +451,7 @@ function ServerCard({
   }
 
   return (
-    <li className="conn-card" aria-label={server.name}>
+    <div role="listitem" className="conn-card" aria-label={server.name}>
       {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
           on the right. */}
       <div className="conn-top conn-server-top">
@@ -477,7 +496,7 @@ function ServerCard({
         </p>
       )}
       {body}
-    </li>
+    </div>
   );
 }
 
@@ -656,7 +675,7 @@ function CatalogCard({
   const ready = entry.fields.every((f) => (values[f.key] ?? '').trim()) && ID_RE.test(id) && id.length <= 24;
 
   return (
-    <li className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
+    <div role="listitem" className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
       <div className="conn-top">
         <strong>{entry.name}</strong>
         <span className="conn-chip">{t(`connections.categories.${entry.category}`)}</span>
@@ -740,7 +759,7 @@ function CatalogCard({
           </div>
         </form>
       )}
-    </li>
+    </div>
   );
 }
 

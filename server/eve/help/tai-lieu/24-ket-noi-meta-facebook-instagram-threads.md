@@ -8,7 +8,7 @@ Lưu ý khi hướng dẫn: đi từng bước một, chờ người dùng báo 
 
 ### Kết nối Meta là gì, dùng để làm gì?
 Từ khoá: Kết nối Meta là gì, Fanpage, quản lý Trang Facebook, hẹn giờ bài, số liệu Fanpage, công cụ Fanpage.
-Có từ v0.1.3. Fanpage được kết nối một lần ở thẻ Kết nối Meta và dùng cho ba việc: (1) trong Trò chuyện cùng Eve: xem danh sách bài, bình luận, số liệu, bài đã hẹn giờ, bài Instagram; đăng bài chữ, ảnh, nhiều ảnh, video hoặc Reel; hẹn giờ; sửa, xoá bài; trả lời bình luận; (2) Chatbot trả lời tin nhắn Messenger, tin nhắn Instagram và bình luận của khách; (3) kênh Messenger riêng để chủ nhắn với Eve. Kết nối được nhiều Trang. Một Trang chỉ làm một trong hai việc (2) hoặc (3). Eve chưa đăng bài lên Instagram hay Threads.
+Có từ v0.1.3. Fanpage được kết nối một lần ở thẻ Kết nối Meta và dùng cho hai việc: (1) trong Trò chuyện cùng Eve: xem danh sách bài, bình luận, số liệu, bài đã hẹn giờ, bài Instagram; đăng bài chữ, ảnh, nhiều ảnh, video hoặc Reel; hẹn giờ; sửa, xoá bài; trả lời bình luận; (2) Chatbot trả lời tin nhắn Messenger, tin nhắn Instagram và bình luận của khách. Từ v0.1.14 không còn kênh Messenger riêng của chủ. Kết nối được nhiều Trang; một Trang chỉ gán cho một Chatbot. Eve chưa đăng bài lên Instagram hay Threads.
 
 ### Cần chuẩn bị gì để kết nối Fanpage?
 Từ khoá: chuẩn bị Meta App, tài khoản nhà phát triển, Development, Live, App Review, Business Verification, xác minh doanh nghiệp.
@@ -27,8 +27,8 @@ Bước 6: trang tự quay về Eve. Chọn Trang rồi bấm Lưu kết nối. 
 Xong thì Trang hiện ở tab Đang kết nối. Bấm Kiểm tra để xem còn thiếu gì.
 
 ### Sau khi kết nối thì chọn việc cho Trang thế nào?
-Từ khoá: Dùng cho Chatbot, Dùng làm kênh của chủ, Trang chưa dùng, Thêm Fanpage đã kết nối, chọn việc cho Fanpage.
-Ở Kết nối MCP > Đang kết nối > Kết nối Meta, mỗi Trang có hai nút: Dùng cho Chatbot (Trang trở thành một kênh trong Chatbot > Kênh, sau đó gán bot cho kênh) và Dùng làm kênh của chủ (chủ nhắn với Eve qua Messenger, cần ghép đôi như tệp 15). Không bấm nút nào thì Trang chỉ dùng trong trò chuyện với Eve. Trang cho Chatbot cũng thêm được tại Chatbot > Kênh > Thêm Fanpage đã kết nối. Trang đã kết nối từ bản trước v0.1.3 tự xuất hiện trong thẻ này và tiếp tục chạy; nên đăng nhập Facebook lại một lần để Eve tự quản lý webhook.
+Từ khoá: Dùng cho Chatbot, Trang chưa dùng, Thêm Fanpage đã kết nối, chọn việc cho Fanpage.
+Ở Kết nối MCP > Đang kết nối > Kết nối Meta, mỗi Trang có nút Dùng cho Chatbot (Trang trở thành một kênh trong Chatbot > Kênh, sau đó gán bot cho kênh). Không bấm nút thì Trang chỉ dùng trong trò chuyện với Eve. Trang cho Chatbot cũng thêm được tại Chatbot > Kênh > Thêm Fanpage đã kết nối. Trang đã kết nối từ bản trước v0.1.3 tự xuất hiện trong thẻ này và tiếp tục chạy; nên đăng nhập Facebook lại một lần để Eve tự quản lý webhook.
 
 ## Bình luận, Instagram, đăng bài
 
@@ -75,4 +75,4 @@ Kiểm tra lần lượt: (1) thẻ Kết nối Meta, bấm Kiểm tra, sửa c�
 
 ### Ngắt kết nối Fanpage hoặc Threads thế nào?
 Từ khoá: ngắt kết nối Fanpage, gỡ Trang Facebook, gỡ Threads, xoá kết nối Meta, đổi ứng dụng Meta.
-Fanpage: trước hết gỡ Trang khỏi Chatbot > Kênh hoặc tắt kênh Messenger, rồi ở thẻ Kết nối Meta bấm Ngắt kết nối và nhập mật khẩu hoặc mã PIN. Eve xoá mã truy cập và báo Meta ngừng gửi tin. Threads: bấm Ngắt kết nối ở thẻ Threads; kênh Threads và các bình luận đã lưu của kênh cũng bị xoá. Muốn gỡ hẳn phía Facebook: Cài đặt tài khoản Facebook > Tiện ích tích hợp cho doanh nghiệp, gỡ ứng dụng.
+Fanpage: trước hết gỡ Trang khỏi Chatbot > Kênh, rồi ở thẻ Kết nối Meta bấm Ngắt kết nối và nhập mật khẩu hoặc mã PIN. Eve xoá mã truy cập và báo Meta ngừng gửi tin. Threads: bấm Ngắt kết nối ở thẻ Threads; kênh Threads và các bình luận đã lưu của kênh cũng bị xoá. Muốn gỡ hẳn phía Facebook: Cài đặt tài khoản Facebook > Tiện ích tích hợp cho doanh nghiệp, gỡ ứng dụng.

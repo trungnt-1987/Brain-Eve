@@ -49,7 +49,6 @@ from eve.channels.base import (
     SeenCache,
     split_text,
 )
-from eve.channels.messenger import MessengerAdapter
 from eve.channels.models import ChannelState
 from eve.channels.oauth import ChannelOAuth
 from eve.channels.telegram import TelegramAdapter
@@ -76,14 +75,13 @@ from eve.security.web import RateLimiter
 
 logger = logging.getLogger("eve.channels")
 
-# Tab order on Kênh nhắn tin (Trung 03/12): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot,
-# Messenger, WhatsApp.
+# Tab order on Kênh nhắn tin (Trung 03/12): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, WhatsApp.
+# Messenger is not here since v0.1.14: its Pages work for the customer Chatbots only.
 CHANNELS: tuple[type[ChannelAdapter], ...] = (
     TelegramAdapter,
     ZaloPersonalAdapter,
     ZaloOaAdapter,
     ZaloBotAdapter,
-    MessengerAdapter,
     WhatsAppAdapter,
 )
 
@@ -825,7 +823,7 @@ class ChannelService:
     def handshake(
         self, channel_id: str, token: str, query: Mapping[str, str], *, ip: str | None = None
     ) -> str:
-        """Platform GET verification (Messenger). Raises 401 when anything is wrong."""
+        """Platform GET verification (WhatsApp). Raises 401 when anything is wrong."""
         adapter, ok = self._check_path(channel_id, token)
         answer = adapter.handshake(query) if adapter is not None and ok else None
         if answer is None:
@@ -873,28 +871,6 @@ class ChannelService:
         except ValueError:
             messages = []
         return self._accept(channel_id, messages)
-
-    def receive_shared(
-        self, channel_id: str, body: bytes, headers: Mapping[str, str]
-    ) -> list[Inbound]:
-        """New messages of a body that came to an address shared with the Chatbots (v0.1.3).
-
-        The caller checked that address; here the channel must be on, know its own Page (others
-        share the body) and have signed the body with its own app secret."""
-        adapter = self.adapter(channel_id)
-        if not adapter.available or adapter.missing_secrets() or not adapter.secret("page_id"):
-            return []
-        with self._db.session() as session:
-            row = session.get(ChannelState, channel_id)
-            if row is None or not row.enabled:
-                return []
-        try:
-            if not adapter.verify(body, headers, time.time()):
-                return []
-            messages = adapter.parse(body)
-        except Exception:  # malformed input is dropped, never an error page
-            return []
-        return self._accept(channel_id, messages) if messages else []
 
     def spawn(self, channel_id: str, messages: list[Inbound]) -> None:
         """Answer messages in the background (from inside the event loop)."""

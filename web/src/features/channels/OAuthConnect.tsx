@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Kết nối nhanh" of Zalo OA and Messenger (v0.1.0, as in ma_nguon-mau): the owner types the
-// app's id and secret, confirms with the password or PIN, allows Eve on the platform's own page
-// and comes back here. Eve then has the tokens (Zalo) or the list of Pages (Messenger); one more
-// click stores them, and for Messenger Eve also registers the webhook itself. No token is ever
-// shown or sent to the browser.
+// "Kết nối nhanh" of Zalo OA (v0.1.0, as in ma_nguon-mau): the owner types the app's id and
+// secret, confirms with the password or PIN, allows Eve on Zalo's own page and comes back here.
+// Eve then has the tokens; one more click stores them. No token is ever shown or sent to the
+// browser. (Messenger is no owner channel any more: Pages connect in "Kết nối Meta".)
 import { Check, Copy } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { ApiError } from '../../api';
 import { type ChannelInfo, cancelOAuth, finishOAuth, getOAuth, type OAuthStatus, startOAuth } from './api';
+import { openConnectWindow } from '../../ui/connectWindow';
 
 /** What the server said when the platform sent the browser back here (done or expired). */
 function readReturn(id: string): string | null {
@@ -40,12 +40,10 @@ export function OAuthConnect({
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const zalo = ch.id === 'zalo_oa';
   const [status, setStatus] = useState<OAuthStatus | null>(null);
   const [appId, setAppId] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [oaKey, setOaKey] = useState('');
-  const [page, setPage] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() =>
@@ -57,10 +55,7 @@ export function OAuthConnect({
   const load = useCallback(
     () =>
       getOAuth(ch.id).then(
-        (found) => {
-          setStatus(found);
-          setPage((p) => p || (found.pages[0]?.id ?? ''));
-        },
+        (found) => setStatus(found),
         () => setStatus(null),
       ),
     [ch.id],
@@ -73,7 +68,6 @@ export function OAuthConnect({
       (found) => {
         if (!alive) return;
         setStatus(found);
-        setPage((p) => p || (found.pages[0]?.id ?? ''));
       },
       () => {
         if (alive) setStatus(null);
@@ -99,10 +93,10 @@ export function OAuthConnect({
       const { authorization_url } = await startOAuth(ch.id, {
         app_id: appId.trim() || undefined,
         app_secret: appSecret.trim() || undefined,
-        oa_secret_key: zalo ? oaKey.trim() || undefined : undefined,
+        oa_secret_key: oaKey.trim() || undefined,
         code,
       });
-      window.location.assign(authorization_url);
+      openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err));
       setBusy(false);
@@ -113,13 +107,9 @@ export function OAuthConnect({
     setBusy(true);
     setError(null);
     try {
-      const view = await finishOAuth(ch.id, zalo ? undefined : page);
-      const name = zalo ? status?.name ?? '' : status?.pages.find((p) => p.id === page)?.name ?? '';
-      setNotice(
-        zalo
-          ? t(view.missing_secrets.length > 0 ? 'channels.oauth.zaloDoneKey' : 'channels.oauth.zaloDone', { name })
-          : t('channels.oauth.messengerDone', { name }),
-      );
+      const view = await finishOAuth(ch.id);
+      const name = status?.name ?? '';
+      setNotice(t(view.missing_secrets.length > 0 ? 'channels.oauth.zaloDoneKey' : 'channels.oauth.zaloDone', { name }));
       setStatus(null);
       await onChanged();
       await load();
@@ -148,11 +138,11 @@ export function OAuthConnect({
   return (
     <section className="ch-oauth" aria-label={t('channels.oauth.title')}>
       <h3>{t('channels.oauth.title')}</h3>
-      <p className="muted conn-sub">{t(zalo ? 'channels.oauth.zaloHelp' : 'channels.oauth.messengerHelp')}</p>
+      <p className="muted conn-sub">{t('channels.oauth.zaloHelp')}</p>
       {!redirect && status !== null && <p className="conn-warn">{t('channels.oauth.needPublic')}</p>}
       {redirect && (
         <div className="ch-field">
-          <span className="ch-field-label">{t(zalo ? 'channels.oauth.redirectZalo' : 'channels.oauth.redirectFacebook')}</span>
+          <span className="ch-field-label">{t('channels.oauth.redirectZalo')}</span>
           <p className="conn-where">
             <code>{redirect}</code>
             <button
@@ -168,27 +158,13 @@ export function OAuthConnect({
         </div>
       )}
 
-      {ready && zalo && (
+      {ready && (
         <div className="ch-pair" role="status">
           <p>{t('channels.oauth.zaloReady', { name: status?.name || 'OA' })}</p>
           <button type="button" disabled={busy} onClick={() => void finish()}>
             {t('channels.oauth.save')}
           </button>
         </div>
-      )}
-      {ready && !zalo && (
-        <fieldset className="ch-pair">
-          <legend>{t('channels.oauth.pickPage')}</legend>
-          {status?.pages.map((p) => (
-            <label key={p.id} className="ch-check">
-              <input type="radio" name={`page-${ch.id}`} checked={page === p.id} onChange={() => setPage(p.id)} />
-              <span>{p.name || p.id}</span>
-            </label>
-          ))}
-          <button type="button" disabled={busy || !page} onClick={() => void finish()}>
-            {t('channels.oauth.connectPage')}
-          </button>
-        </fieldset>
       )}
       {failed && (
         <p className="error" role="alert">
@@ -212,7 +188,7 @@ export function OAuthConnect({
             />
           </div>
           <div className="ch-field">
-            <label htmlFor={`oa-${ch.id}-secret`}>{zalo ? 'App secret key' : 'App secret'}</label>
+            <label htmlFor={`oa-${ch.id}-secret`}>App secret key</label>
             <input
               id={`oa-${ch.id}-secret`}
               type="password"
@@ -224,21 +200,19 @@ export function OAuthConnect({
               onChange={(e) => setAppSecret(e.target.value)}
             />
           </div>
-          {zalo && (
-            <div className="ch-field">
-              <label htmlFor={`oa-${ch.id}-key`}>OA secret key</label>
-              <input
-                id={`oa-${ch.id}-key`}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={128}
-                value={oaKey}
-                onChange={(e) => setOaKey(e.target.value)}
-              />
-              <small className="ch-hint">{t('channels.oauth.oaKeyHint')}</small>
-            </div>
-          )}
+          <div className="ch-field">
+            <label htmlFor={`oa-${ch.id}-key`}>OA secret key</label>
+            <input
+              id={`oa-${ch.id}-key`}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={128}
+              value={oaKey}
+              onChange={(e) => setOaKey(e.target.value)}
+            />
+            <small className="ch-hint">{t('channels.oauth.oaKeyHint')}</small>
+          </div>
         </div>
       )}
 
@@ -247,7 +221,7 @@ export function OAuthConnect({
           mode="secret"
           title={t('channels.oauth.confirm', { channel: ch.label })}
           help={t('channels.totpHelp')}
-          confirmLabel={t(zalo ? 'channels.oauth.zaloButton' : 'channels.oauth.facebookButton')}
+          confirmLabel={t('channels.oauth.zaloButton')}
           busy={busy}
           error={error}
           onConfirm={(code) => void start(code)}
@@ -287,7 +261,7 @@ export function OAuthConnect({
               setAsking(true);
             }}
           >
-            {t(zalo ? 'channels.oauth.zaloButton' : 'channels.oauth.facebookButton')}
+            {t('channels.oauth.zaloButton')}
           </button>
         )}
       </div>

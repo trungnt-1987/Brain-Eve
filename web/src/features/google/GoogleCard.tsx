@@ -21,6 +21,7 @@ import {
   type GoogleStatus,
   startGoogle,
 } from './api';
+import { openConnectWindow } from '../../ui/connectWindow';
 
 /** Google's page that makes the OAuth client and switches the APIs on in one go. */
 const SETUP_URL =
@@ -311,7 +312,7 @@ function GoogleForm({
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
-      window.location.assign(authorization_url);
+      openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));
       setBusy(false);

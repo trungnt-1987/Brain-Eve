@@ -245,14 +245,6 @@ def test_a_wrong_token_or_secret_is_refused_before_anything_is_kept(brain: AppSt
         asyncio.run(brain.chatbots.add_messenger("has space", APP_SECRET, "", actor="trung"))
 
 
-def test_the_owners_own_page_cannot_be_a_customer_page(brain: AppState) -> None:
-    brain.secrets.set("channel.messenger.page_id", PAGE, actor="t")
-    brain.chatbots.messenger.transport = httpx.MockTransport(Meta())
-    with pytest.raises(ConflictError):
-        asyncio.run(brain.chatbots.add_messenger(TOKEN, APP_SECRET, "", actor="trung"))
-    assert brain.chatbots.store.accounts() == []
-
-
 def test_removing_a_page_unsubscribes_it_and_forgets_its_secrets(brain: AppState) -> None:
     account_id, meta = add_page(brain)
     asyncio.run(brain.chatbots.remove_account(account_id, actor="trung"))
