@@ -162,14 +162,14 @@
 .am-avatar {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 40px; /* 30 -> 40 px (v0.1.15, owner) */
+  height: 40px;
   flex: none;
   border-radius: var(--r-full);
   background: var(--brand-soft);
   color: var(--brand-strong);
   font-weight: 600;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
 }
 .am-who { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .am-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -212,8 +212,9 @@
 /* ---- account page ---- */
 .acct-card { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .acct-avatar {
-  width: 40px;
-  height: 40px;
+  width: 60px; /* 40 -> 60 px: radius +10 px (v0.1.15, owner) */
+  height: 60px;
+  font-size: var(--fs-2xl);
   flex: none;
   display: grid;
   place-items: center;
