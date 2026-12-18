@@ -24,6 +24,7 @@ from eve.channels.service import ChannelService
 from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
+from eve.chatbots.names import profile_out
 from eve.chatbots.runtime import ChatbotRuntime, InboxActionError
 from eve.chatbots.store import AccountView, ChatbotStore, InvalidChatbotError
 from eve.chatbots.telegram import TelegramApi, TelegramChatbots, token_secret
@@ -435,6 +436,50 @@ class Chatbots:
             "success", actor=actor, target=str(chat_row_id), details={"remote": remote},
         )  # fmt: skip
         return {"remote": remote}
+
+    # -- the customer's name (v0.1.16, item 7) -------------------------------------------------
+    async def save_contact(
+        self, chat_row_id: int, *, actor: str, name: str | None = None, **fields: str | None
+    ) -> dict[str, Any]:
+        """The owner edits a customer's contact (Thông tin). A name is kept in Eve first; for a
+        personal Zalo 1:1 chat it then becomes the friend's alias there (eve.chatbots.names)."""
+        profile = await asyncio.to_thread(
+            functools.partial(self.inbox.set_contact, chat_row_id, name=name, **fields)
+        )
+        if name is None:
+            return profile
+        chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+        account = await asyncio.to_thread(self.store.account, chat.account_id)
+        owner = str(profile.get("name_owner") or "")
+        sync, reason = await self._push_name(account, chat.chat_id, owner)
+        changes: dict[str, Any] = {"name_sync": sync, "name_sync_reason": reason}
+        if sync == "zalo":
+            changes["name_alias_seen"] = owner
+        if sync == "pending":
+            changes["name_sync_tries"] = 1
+        saved = await asyncio.to_thread(
+            self.store.save_profile, chat.bot_id, chat.account_id, chat.chat_id, changes
+        )
+        self.store._audit.record(
+            "chatbot.contact.name", "success", actor=actor, target=str(chat_row_id),
+            details={"sync": sync, "reason": reason, "cleared": not owner},
+        )  # fmt: skip
+        return profile_out(saved, chat.title)
+
+    async def _push_name(self, account: AccountView, chat_id: str, name: str) -> tuple[str, str]:
+        if account.channel != "zalo_personal":
+            return "local", "channel"
+        if self.zalo is None:
+            return "pending", "unavailable"
+        return await self.zalo.push_alias(account, chat_id, name)
+
+    async def contact_name(self, chat_row_id: int, *, refresh: bool = False) -> dict[str, Any]:
+        """The name of a conversation and its sync state. ``refresh`` (the page opened the
+        conversation): for a personal Zalo 1:1 chat, read the person's alias now. Debounced per
+        conversation, and the sidecar pulls from Zalo at most once a minute."""
+        if refresh and self.zalo is not None:
+            await self.zalo.refresh_alias(chat_row_id)
+        return await asyncio.to_thread(self.inbox.name_state, chat_row_id)
 
     async def leave(self, chat_row_id: int, *, actor: str) -> None:
         """ "Rời nhóm" (a Zalo group): leave on Zalo, then delete the chat from Eve. When Zalo

@@ -350,6 +350,9 @@ def note(chat_id: ChatRow, body: NoteIn, state: StateDep, info: SessionDep) -> R
 
 
 class ContactIn(BaseModel):
+    #: The owner's name for the customer (v0.1.16): "" clears it (the channel's name comes
+    #: back). Control characters are dropped; at most 60 characters remain.
+    name: str | None = Field(default=None, max_length=200)
     phone: str | None = Field(default=None, max_length=40)
     email: str | None = Field(default=None, max_length=200)
     xung_ho: str | None = Field(default=None, max_length=40)
@@ -357,13 +360,39 @@ class ContactIn(BaseModel):
 
 
 @router.post("/api/chatbot-inbox/{chat_id}/contact")
-def contact(chat_id: ChatRow, body: ContactIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+async def contact(
+    chat_id: ChatRow, body: ContactIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Thông tin: the profile back, with ``name`` (the one shown), ``name_owner``,
+    ``name_platform``, ``name_sync`` (zalo | local | pending | failed), ``name_sync_reason``
+    and ``name_saved_at``."""
     _owner(info)
-    profile = state.chatbots.inbox.set_contact(
-        chat_id, phone=body.phone, email=body.email, xung_ho=body.xung_ho, notes=body.notes
+    return await state.chatbots.save_contact(
+        chat_id,
+        actor=info.username,
+        name=body.name,
+        phone=body.phone,
+        email=body.email,
+        xung_ho=body.xung_ho,
+        notes=body.notes,
     )
-    profile.pop("_avatar_checked", None)
-    return profile
+
+
+@router.get("/api/chatbot-inbox/{chat_id}/name")
+async def contact_name(chat_id: ChatRow, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """The conversation's name and where it stands with Zalo (no Zalo call)."""
+    _owner(info)
+    return await state.chatbots.contact_name(chat_id)
+
+
+@router.post("/api/chatbot-inbox/{chat_id}/name/refresh")
+async def refresh_contact_name(
+    chat_id: ChatRow, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """The page opened a conversation: for a personal Zalo 1:1 chat the person's alias is read
+    now (at most once a minute per conversation), then the name as ``GET .../name`` gives it."""
+    _owner(info)
+    return await state.chatbots.contact_name(chat_id, refresh=True)
 
 
 class RulesIn(BaseModel):

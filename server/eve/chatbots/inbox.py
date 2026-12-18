@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
@@ -34,6 +35,7 @@ from eve.chatbots.models import (
     ChatbotMessage,
     ChatbotTag,
 )
+from eve.chatbots.names import NAME_MAX, clean_name, name_view, profile_out
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     AccountView,
@@ -189,9 +191,8 @@ class Inbox:
     def _profile(self, chat: ChatView) -> dict[str, Any]:
         if chat.chat_type != "private":
             return {}
-        data = self.store.profile(chat.account_id, chat.chat_id)
-        data.pop("_avatar_checked", None)
-        return data
+        # ``name`` is the name to show: the owner's (v0.1.16), else the channel's.
+        return profile_out(self.store.profile(chat.account_id, chat.chat_id), chat.title)
 
     def _row(
         self,
@@ -298,6 +299,7 @@ class Inbox:
                     # here in memory; nothing is stored in clear for searching).
                     hay = " ".join(
                         [view.title, view.chat_id, str(profile.get("name") or ""),
+                         str(profile.get("name_platform") or ""),
                          str(profile.get("phone") or ""), str(profile.get("email") or ""),
                          self.store._dec(raw.last_preview_enc)]
                     ).casefold()  # fmt: skip
@@ -504,14 +506,29 @@ class Inbox:
         email: str | None = None,
         xung_ho: str | None = None,
         notes: str | None = None,
+        name: str | None = None,
     ) -> dict[str, Any]:
-        """The owner edits the customer's phone, email, form of address or profile text ("" clears
-        it; a wrong phone or email is refused). A form of address the owner sets is never
-        overwritten by the model; clearing it hands the choice back to the model."""
+        """The owner edits the customer's name, phone, email, form of address or profile text
+        ("" clears it; a wrong phone or email is refused). A form of address the owner sets is
+        never overwritten by the model; clearing it hands the choice back to the model. A name
+        the owner sets wins over the channel's; clearing it brings the channel's name back
+        (v0.1.16). It is kept here as "local"; for a personal Zalo chat the caller then sets
+        the friend's alias and the sync state (ChatbotService.save_contact_name)."""
         chat = self.store.chat_by_row(chat_row_id)
         if chat.chat_type != "private":
             raise InvalidChatbotError("contacts belong to private chats")
         changes: dict[str, Any] = {}
+        if name is not None:
+            clean = clean_name(name)
+            if len(clean) > NAME_MAX:
+                raise InvalidChatbotError(f"a name has at most {NAME_MAX} characters")
+            changes.update(
+                name_owner=clean,
+                name_owner_at=int(time.time() * 1000),
+                name_sync="local",
+                name_sync_reason="",
+                name_sync_tries=0,
+            )
         if phone is not None:
             value = find_phone(phone) if phone.strip() else ""
             if phone.strip() and not value:
@@ -527,7 +544,15 @@ class Inbox:
             changes["xung_ho_from"] = "owner" if xung_ho.strip() else ""
         if notes is not None:
             changes["notes"] = notes
-        return self.store.save_profile(chat.bot_id, chat.account_id, chat.chat_id, changes)
+        saved = self.store.save_profile(chat.bot_id, chat.account_id, chat.chat_id, changes)
+        return profile_out(saved, chat.title)
+
+    def name_state(self, chat_row_id: int) -> dict[str, Any]:
+        """The name of a conversation and where it stands with Zalo (see eve.chatbots.names)."""
+        chat = self.store.chat_by_row(chat_row_id)
+        if chat.chat_type != "private":
+            return name_view({}, chat.title or chat.chat_id)
+        return name_view(self.store.profile(chat.account_id, chat.chat_id), chat.title)
 
     def set_customer_rules(self, chat_row_id: int, rules: list[str]) -> list[str]:
         """ "Bài học chỉ cho khách này": kept in the customer's profile, read by the bot."""
