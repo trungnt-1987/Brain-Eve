@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import time
 from collections.abc import Callable
@@ -76,6 +77,27 @@ ALIAS_OPEN_GAP_S = 60.0
 ALIAS_PUSH_PER_ROUND = 5
 FRIEND_NO_INTRO = "(Vừa kết bạn, không có lời giới thiệu.)"
 _KIND_NAMES = {"photo": "image", "gif": "image"}
+
+
+def _after_push(
+    name: str, changes: dict[str, Any], now_ms: int, profile: dict[str, Any]
+) -> dict[str, Any] | None:
+    """What a push of ``name`` to Zalo saves, decided on the profile as it is now (QA S6): if
+    the owner saved another name meanwhile, that save keeps its own state (nothing here). A
+    name that fails again is stamped, so it is tried once more later, a bounded number of
+    times (QA S2)."""
+    if str(profile.get("name_owner") or "") != name:
+        return None
+    out = dict(changes)
+    if out.get("name_sync") == "failed":
+        revived = profile.get("name_sync_revived")
+        revived = revived if isinstance(revived, int) else 0
+        out["name_sync_failed_at"] = now_ms
+        out["name_sync_revived"] = revived + 1 if profile.get("name_sync") == "failed" else revived
+    elif out.get("name_sync") != "pending":
+        out["name_sync_failed_at"] = 0
+        out["name_sync_revived"] = 0
+    return out
 
 
 class ZaloChatbots:
@@ -476,12 +498,15 @@ class ZaloChatbots:
         changed = 0
         if data.get("fetched_at") is not None:  # None: the sidecar has not read Zalo's list yet
             changed = await asyncio.to_thread(
-                self.store.apply_zalo_aliases,
-                account.id,
-                data["aliases"],
-                data.get("update_time"),
-                int(time.time() * 1000),
-                user_id,
+                functools.partial(
+                    self.store.apply_zalo_aliases,
+                    account.id,
+                    data["aliases"],
+                    data.get("update_time"),
+                    int(time.time() * 1000),
+                    user_id,
+                    complete=data.get("complete") is not False,
+                )
             )
             if changed:
                 logger.info("zalo aliases: %d names changed", changed)
@@ -490,8 +515,9 @@ class ZaloChatbots:
         return changed
 
     async def _push_pending(self, account: AccountView) -> None:
+        now_ms = int(time.time() * 1000)
         waiting = await asyncio.to_thread(
-            self.store.pending_names, account.id, ALIAS_PUSH_PER_ROUND
+            self.store.pending_names, account.id, ALIAS_PUSH_PER_ROUND, now_ms
         )
         for chat_id, bot_id, name, tries in waiting:
             sync, reason = await self.push_alias(account, chat_id, name)
@@ -503,7 +529,13 @@ class ZaloChatbots:
                 changes["name_sync_tries"] = tries + 1
                 if tries + 1 >= MAX_TRIES:
                     changes["name_sync"] = "failed"
-            await asyncio.to_thread(self.store.save_profile, bot_id, account.id, chat_id, changes)
+            await asyncio.to_thread(
+                self.store.change_profile,
+                bot_id,
+                account.id,
+                chat_id,
+                functools.partial(_after_push, name, changes, now_ms),
+            )
             if sync == "pending" and reason in {"unavailable", "unreachable", "not_logged_in"}:
                 break  # the account is not reachable now: the others wait for the next round
 

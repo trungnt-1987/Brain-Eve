@@ -539,7 +539,7 @@ class ProjectService:
         with self._db.session() as session:
             row = self._owned(session, user_id, project_id)
             if detach_persona:
-                detached = session.execute(
+                result = session.execute(
                     update(Conversation)
                     .where(
                         Conversation.project_id == project_id,
@@ -548,7 +548,8 @@ class ProjectService:
                     )
                     .values(project_id=None)
                     .execution_options(synchronize_session=False)
-                ).rowcount
+                )
+                detached = int(getattr(result, "rowcount", 0) or 0)
             row.deleted_at = self._clock()
             row.pinned = False
             session.flush()

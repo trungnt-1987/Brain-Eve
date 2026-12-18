@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.chat.service import AGENT_IN_PROJECT_NOTE, InvalidChatError
 from eve.auth.models import User
 from eve.chat.models import Conversation
+from eve.chat.service import AGENT_IN_PROJECT_NOTE, InvalidChatError
 from eve.core.errors import NotFoundError
 from eve.mcp.types import Mode
 from eve.state import AppState
