@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.chat.service import AGENT_IN_PROJECT_NOTE, InvalidChatError
 from eve.core.errors import NotFoundError
 from eve.state import AppState
 from tests.conftest import login
@@ -139,6 +140,58 @@ def test_agent_chat_in_a_project_gets_the_project_and_keeps_its_role(
     brain.chat.update(owner_id, conv, project_id=None)
     reply(brain, owner_id, "tiếp", conversation_id=conv)
     assert "Luôn trả lời bằng bảng." not in (provider.requests[-1].system or "")
+
+
+def test_agent_keeps_its_role_over_project_instructions(brain: AppState, owner_id: int) -> None:
+    """QA S1: an assistant's chat in a project says the project never replaces its role; a main
+    chat in the same project does not get that line."""
+    provider = FakeProvider(["Đây.", "Đây."])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, provider="fake")
+    p = brain.projects.create(owner_id, name="Website", actor="t")
+    brain.projects.save_instructions(owner_id, p.id, "Bạn là luật sư.", "", actor="t")
+    reply(brain, owner_id, "Viết email", persona=f"agent:{slug}", project_id=p.id)
+    system = provider.requests[-1].system or ""
+    assert AGENT_IN_PROJECT_NOTE.strip() in system
+    assert system.index("Bạn là luật sư.") < system.index("giữ nguyên tên và vai trò")
+    reply(brain, owner_id, "Viết email", provider="fake", project_id=p.id)
+    main = provider.requests[-1].system or ""
+    assert "Bạn là luật sư." in main
+    assert "giữ nguyên tên và vai trò" not in main
+
+
+def test_workflow_or_core_chat_cannot_be_moved_into_a_project(
+    brain: AppState, owner_id: int
+) -> None:
+    """QA S9: PATCH project_id follows the same rule as create: only main and agent chats."""
+    p = brain.projects.create(owner_id, name="Website", actor="t")
+    core = brain.chat.create(owner_id, persona="core").id
+    with pytest.raises(InvalidChatError):
+        brain.chat.update(owner_id, core, project_id=p.id)
+    assert brain.chat.get(owner_id, core).project_id is None
+    # Moving out (a no-op here) is never refused.
+    assert brain.chat.update(owner_id, core, project_id=None).project_id is None
+
+
+def test_title_search_ignores_case_and_vietnamese_marks(brain: AppState, owner_id: int) -> None:
+    """QA S8: "kế hoạch", "KẾ HOẠCH" and "ke hoach" all find the same titles."""
+    slug = make_agent(brain)
+    persona = f"agent:{slug}"
+    lower = brain.chat.create(owner_id, persona=persona, title="kế hoạch quý một").id
+    upper = brain.chat.create(owner_id, persona=persona, title="KẾ HOẠCH RA MẮT").id
+    plain = brain.chat.create(owner_id, persona=persona, title="Ke hoach du phong").id
+    brain.chat.create(owner_id, persona=persona, title="Bảng lương")
+    every = {lower, upper, plain}
+    for query in ("kế hoạch", "KẾ HOẠCH", "ke hoach", "Kế Hoạch"):
+        hits = brain.chat.search(owner_id, query, persona=persona)
+        assert {h.conversation_id for h in hits} == every, query
+        assert all(h.role == "title" for h in hits)
+    marked = next(
+        h for h in brain.chat.search(owner_id, "ke", persona=persona) if h.conversation_id == upper
+    )
+    assert ("KẾ", True) in marked.snippet
+    # A chat with no message yet is a title hit with no message to jump to.
+    assert all(h.message_id == 0 for h in brain.chat.search(owner_id, "hoach", persona=persona))
 
 
 # -- API -------------------------------------------------------------------------------------
