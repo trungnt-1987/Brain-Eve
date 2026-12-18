@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-17
+
+### Sửa lỗi
+
+- **Team, bước của bot không sửa được prompt:** `eve_improve` từ chối mọi lượt của Team ngay từ đầu, nên dù Trưởng nhóm đã duyệt, bot vẫn gặp lỗi "a team step or a chatbot cannot change Eve" và không tạo được đề xuất nào. Nay một bước Team có thể đọc `status` và `save`, nhưng `save` chỉ tạo **đề xuất chờ duyệt** trong Tự học > Chờ duyệt (chủ duyệt mới áp dụng), không bao giờ ghi thẳng; `undo`, `report`, `history`, `update` vẫn bị từ chối. Chatbot trả lời khách vẫn bị từ chối hoàn toàn. Chỉ áp dụng cho tệp của Trợ lý, kỹ năng, quy trình và ghi nhớ trong Brain (không phải prompt của Chatbot).
+- **Trợ lý, cột phải (tab Lịch sử):** nút "Hội thoại mới" và các dòng hội thoại không còn tràn ra ngoài khung khi tiêu đề dài (cột lưới tự giãn theo chữ dài; nay giới hạn bằng khung). Ngày giờ không bị cắt.
+- **Trợ lý, xoá hội thoại:** mỗi dòng hội thoại có nút thùng rác (hiện khi rê chuột, luôn hiện trên màn hình cảm ứng), bấm thì hỏi "Xoá hẳn …? Không khôi phục được." rồi mới xoá.
+- **Team, tab "Lên tiếng" và "Mục tiêu":** nội dung dài làm cả cột cuộn và đẩy tiêu đề cùng hàng tab ra khỏi màn hình, hàng tab bị cắt chân chữ. Nay chỉ phần nội dung của tab cuộn, tiêu đề và hàng tab đứng yên (cũng áp dụng cho tab "Phép thử", vốn sát lề trái).
+- **Menu bên trái:** thu hẹp từ 248 px xuống 215 px trên máy tính và máy tính bảng (chữ "Cài đặt hệ thống" vẫn hiện đủ, không bị cắt). Điện thoại giữ nguyên 280 px.
+- **Menu trên điện thoại:** dòng số phiên bản (v0.1.15) căn thẳng với mép trái ảnh đại diện (trước đây lệch 8 px). Hàng nút dưới cùng (Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan) nâng lên 3 px (cách mép dưới 8 px thay vì 5 px). Ảnh đại diện ở góc dưới menu lớn hơn 10 px (40 px thay vì 30 px); ảnh đại diện trong Cài đặt > Tài khoản và bảo mật cũng có bán kính tăng 10 px (đường kính 60 px thay vì 40 px).
+- **Chatbot, Messenger Facebook:** khi hồ sơ của khách trả về rỗng (ứng dụng Meta chưa có Advanced Access "Business Asset User Profile Access", nên khách ngoài nhóm của ứng dụng không đọc được tên và ảnh), Eve lấy tên khách từ cuộc trò chuyện của Page với khách (chỉ cần quyền cho Page trả lời) thay vì để hiện dãy số. Ảnh đại diện vẫn cần quyền đọc hồ sơ của Meta; chưa có quyền thì khách hiện chữ cái đầu. Eve nay ghi lý do vào nhật ký ở mức cảnh báo ("messenger customer profiles not read for a Page", tối đa 15 phút một lần cho mỗi Page) và thông báo lỗi của Meta kèm mã lỗi (trước đây ghi ở mức thông tin nên không thấy).
+
 ## [0.1.14] - 2026-12-17
 
 ### Gỡ bỏ

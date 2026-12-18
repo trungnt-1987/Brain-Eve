@@ -170,3 +170,43 @@ def test_the_round_names_the_chat_and_keeps_the_picture(brain: AppState) -> None
     assert "name,profile_pic" in meta.profile_fields
 
     assert asyncio.run(messenger.profile_round(account)) == 0  # nothing left to do
+
+
+def test_an_empty_profile_is_filled_in_from_the_pages_conversation() -> None:
+    """An app without Advanced Access to the user profile gets ``{}`` for customers outside its
+    team; the conversation the Page has with them still names the customer."""
+    asked: list[str] = []
+
+    def meta(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path.rsplit("/", 1)[-1])
+        if request.url.path.endswith("/conversations"):
+            assert request.url.params.get("user_id") == PSID
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "participants": {
+                                "data": [
+                                    {"id": "1111", "name": "Trang"},
+                                    {"id": PSID, "name": "Lan  Nguyễn"},
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(200, json={"id": PSID})
+
+    api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(meta))
+    assert asyncio.run(api.profile(PSID)) == ("Lan Nguyễn", "")
+    assert asked == [PSID, "conversations"]
+
+
+def test_a_refusal_names_the_meta_code() -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"code": 2018218, "message": "x"}})
+
+    api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(refused))
+    with pytest.raises(MessengerError, match="Meta code 2018218"):
+        asyncio.run(api.profile(PSID))

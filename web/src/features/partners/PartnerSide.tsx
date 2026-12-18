@@ -3,7 +3,7 @@
 // The right column of the Trợ lý page: Eve Core's Model and chats; an assistant's settings,
 // documents, chats and what it learned; a workflow's progress, steps and run history, or the
 // form that creates or edits one (as in ma_nguon-mau doc 07).
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, HelpCircle, MessageSquare, Paperclip, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, HelpCircle, MessageSquare, Paperclip, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -90,6 +90,8 @@ export function PartnerSide({ persona, creating, agents, workflows, core, onCrea
 
 function ChatsSection({ view }: { view: PersonaView | null }) {
   const { t } = useTranslation();
+  // The chat whose "Xoá hẳn?" question is open: a delete is for good, so it asks first.
+  const [asking, setAsking] = useState<string | null>(null);
   if (!view) return null;
   return (
     <section aria-labelledby="pt-chats">
@@ -105,20 +107,57 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
         <p className="muted">{t('partners.agent.noChats')}</p>
       ) : (
         <ul className="pt-chat-list">
-          {view.chats.slice(0, 30).map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                aria-current={c.id === view.activeId ? 'true' : undefined}
-                disabled={view.busy}
-                onClick={() => view.open(c)}
-              >
-                <span>{c.title || t('chat.untitled')}</span>
-                <small>{formatDateTime(c.updated_at)}</small>
-                {c.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
-              </button>
-            </li>
-          ))}
+          {view.chats.slice(0, 30).map((c) => {
+            const title = c.title || t('chat.untitled');
+            return (
+              <li key={c.id} className={asking === c.id ? 'pt-chat-asking' : undefined}>
+                {asking === c.id ? (
+                  <div className="pt-chat-ask" role="group" aria-label={t('partners.agent.deleteChatAsk', { title })}>
+                    <p>{t('partners.agent.deleteChatAsk', { title })}</p>
+                    <div className="pt-chat-ask-actions">
+                      <button type="button" className="cx-ghost pt-small" onClick={() => setAsking(null)}>
+                        {t('common.cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        className="cx-ghost pt-small pt-danger"
+                        onClick={() => {
+                          setAsking(null);
+                          view.remove(c);
+                        }}
+                      >
+                        {t('chat.menu.deleteForever')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="pt-chat-open"
+                      aria-current={c.id === view.activeId ? 'true' : undefined}
+                      disabled={view.busy}
+                      onClick={() => view.open(c)}
+                    >
+                      <span>{title}</span>
+                      <small>{formatDateTime(c.updated_at)}</small>
+                      {c.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn pt-chat-del"
+                      aria-label={t('partners.agent.deleteChat', { title })}
+                      title={t('chat.menu.deleteForever')}
+                      disabled={view.busy}
+                      onClick={() => setAsking(c.id)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

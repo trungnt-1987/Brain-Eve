@@ -537,7 +537,7 @@
 
 /* ---- context panel ---- */
 .cx-side { min-width: 0; min-height: 0; overflow-y: auto; padding: var(--sp-1) 0; background: var(--surface); }
-.cx-side section { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3h); border-bottom: 1px solid var(--line); }
+.cx-side section { display: grid; grid-template-columns: minmax(0, 1fr); /* long titles must not widen the column */ gap: var(--sp-2); padding: var(--sp-3) var(--sp-3h); border-bottom: 1px solid var(--line); }
 .cx-side h3 { display: flex; align-items: center; gap: var(--sp-1h); margin: 0; color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
 .cx-side h3 svg { width: 15px; height: 15px; }
 .cx-side p { margin: 0; }

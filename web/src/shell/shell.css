@@ -162,20 +162,22 @@
 .am-avatar {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 40px; /* 30 -> 40 px (v0.1.15, owner) */
+  height: 40px;
   flex: none;
   border-radius: var(--r-full);
   background: var(--brand-soft);
   color: var(--brand-strong);
   font-weight: 600;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
 }
 .am-who { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .am-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-who small { color: var(--muted); font-size: var(--fs-xs); }
 .side-meta { display: flex; align-items: center; gap: var(--sp-2); }
 .side-ver { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Phone: no collapse button before the version, so it lines up with the avatar's left edge (v0.1.15, owner). */
+@media (max-width: 720px) { .side-meta { padding-left: var(--sp-2); } }
 /* Lock, language and light/dark in one row (M12). */
 .foot-tools { display: flex; align-items: center; gap: var(--sp-hair); padding: var(--sp-hair) 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
@@ -210,8 +212,9 @@
 /* ---- account page ---- */
 .acct-card { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .acct-avatar {
-  width: 40px;
-  height: 40px;
+  width: 60px; /* 40 -> 60 px: radius +10 px (v0.1.15, owner) */
+  height: 60px;
+  font-size: var(--fs-2xl);
   flex: none;
   display: grid;
   place-items: center;
@@ -483,8 +486,8 @@
 @media (max-width: 720px) {
   /* On :root, so the page's own scrolling (html) sees it too: the focus and scrollIntoView stop
      above the bar instead of behind it (security review PR10b, L1). */
-  /* 5 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much). */
-  :root { --bottom-bar-lift: 5px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
+  /* 8 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much; 17/12: 5 -> 8 px). */
+  :root { --bottom-bar-lift: 8px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
