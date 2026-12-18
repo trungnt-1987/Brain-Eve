@@ -508,3 +508,25 @@ def test_refresh_of_one_person_reads_only_that_profile(brain: AppState) -> None:
     finally:
         store._dec = real  # type: ignore[method-assign]
     assert count["n"] <= 2
+
+
+@pytest.mark.parametrize("bad", ["1766044800000000", "1766044800000000000", "inf", 10**30])
+def test_a_time_in_an_unknown_unit_never_breaks_the_list(brain: AppState, bad: object) -> None:
+    """v0.1.17: datetime refused such a time, and GET /api/chatbot-inbox answered 500."""
+    assert stamp_ms(bad) is None
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    store = brain.chatbots.store
+    number = 0 if bad == "inf" else int(str(bad))
+    store.apply_zalo_aliases(account_id, {"555": "Chị Lan"}, number or None, T)
+    listed = brain.chatbots.inbox.conversations()
+    assert [item["title"] for item in listed["items"]] == ["Chị Lan"]
+    assert brain.chatbots.inbox.detail(row)["profile"]["name"] == "Chị Lan"
+
+
+def test_the_customer_profile_keeps_its_lines(brain: AppState) -> None:
+    """v0.1.17: the box saves itself while the owner types, so line breaks must come back."""
+    fake = AliasZalo()
+    _, _, row = zalo_chat(brain, fake)
+    saved = brain.chatbots.inbox.set_contact(row, notes="  Khách  sỉ \r\n\r\n\r\n\r\n- size L  ")
+    assert saved["notes"] == "Khách sỉ\n\n- size L"

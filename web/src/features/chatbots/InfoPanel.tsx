@@ -176,47 +176,55 @@ export function FactRow({
 }
 
 /** "Hồ sơ khách hàng": saves itself a second after the last key, and when the box is left. */
-function ProfileCard({ detail }: { detail: ConversationDetail }) {
+function ProfileCard({ detail, onChanged }: { detail: ConversationDetail; onChanged: () => void }) {
   const { t } = useTranslation();
-  const [text, setText] = useState(detail.profile.notes ?? "");
+  const incoming = detail.profile.notes ?? "";
+  const [text, setText] = useState(incoming);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [error, setError] = useState("");
-  const saved = useRef(detail.profile.notes ?? "");
   const timer = useRef<number | null>(null);
-  const typing = useRef(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // What was last sent, how the server keeps it (it tidies spaces and line ends), and a newer
+  // text of the server that arrived while the owner was in the box.
+  const saved = useRef(incoming);
+  const kept = useRef(incoming);
+  const missed = useRef<string | null>(null);
+  const adopt = useCallback((value: string) => {
+    saved.current = value;
+    kept.current = value;
+    missed.current = null;
+    setText(value);
+  }, []);
 
-  // The bot updates the profile after a conversation: the box follows unless the owner is in it.
-  const incoming = detail.profile.notes ?? "";
+  // The bot updates the profile after a conversation: the box follows, never while the owner is
+  // in it or has keys still waiting to be saved.
   useEffect(() => {
-    if (typing.current || incoming === saved.current) return;
-    saved.current = incoming;
-    setText(incoming);
-  }, [incoming]);
+    if (incoming === kept.current) missed.current = null;
+    else if (timer.current !== null || document.activeElement === box.current) missed.current = incoming;
+    else adopt(incoming);
+  }, [incoming, adopt]);
 
   const flush = useCallback(
     (value: string) => {
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = null;
-      if (value === saved.current) {
-        typing.current = false;
-        return;
-      }
+      if (value === saved.current) return;
+      missed.current = null;
       setState("saving");
       saveContact(detail.id, { notes: value })
-        .then(() => {
+        .then((profile) => {
           saved.current = value;
+          kept.current = profile.notes ?? "";
           setState("saved");
           setError("");
+          onChanged();
         })
         .catch((err: unknown) => {
           setState("failed");
           setError(errorText(err));
-        })
-        .finally(() => {
-          typing.current = false;
         });
     },
-    [detail.id],
+    [detail.id, onChanged],
   );
 
   // The panel can go without a blur (the chat left the list, another page): what was typed in
@@ -257,6 +265,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
         </span>
       </div>
       <textarea
+        ref={box}
         className="ib-profile-text"
         value={text}
         rows={6}
@@ -265,13 +274,15 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
         placeholder={t("chatbots.inbox.info.profilePlaceholder")}
         onChange={(e) => {
           const value = e.target.value;
-          typing.current = true;
           setText(value);
           setState("idle");
           if (timer.current !== null) window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => flush(value), AUTOSAVE_MS);
         }}
-        onBlur={() => flush(text)}
+        onBlur={() => {
+          if (text === saved.current && missed.current !== null) adopt(missed.current);
+          else flush(text);
+        }}
       />
       {state === "failed" && (
         <p className="cb-error" role="alert">
@@ -372,7 +383,7 @@ function InfoTab({
           </dl>
         </section>
       )}
-      {isPrivate && <ProfileCard detail={detail} />}
+      {isPrivate && <ProfileCard detail={detail} onChanged={onChanged} />}
       <section className="ib-card" aria-labelledby="ib-note-title">
         <div className="ib-card-head">
           <h4 id="ib-note-title">{t("chatbots.inbox.info.noteTitle")}</h4>
@@ -614,6 +625,10 @@ export function InfoPanel({
   // "Bàn với Trợ lý" needs a bot on the chat.
   const tabs: readonly ("info" | "advisor")[] = detail.bot_id ? ["info", "advisor"] : ["info"];
   const shown = detail.bot_id ? tab : "info";
+  // Both tabs stay once shown (only hidden), so a half-typed question, a suggested message or a
+  // note not saved yet is still there on the way back.
+  const [advisorSeen, setAdvisorSeen] = useState(false);
+  if (shown === "advisor" && !advisorSeen) setAdvisorSeen(true);
   return (
     <aside
       className={`ib-info${shown === "advisor" ? " ib-info-advisor" : ""}`}
@@ -655,10 +670,13 @@ export function InfoPanel({
         aria-labelledby={`${base}-${shown}`}
         className="ib-info-panel"
       >
-        {shown === "info" ? (
+        <div className="ib-tabpage" hidden={shown !== "info"}>
           <InfoTab detail={detail} onChanged={onChanged} />
-        ) : (
-          <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
+        </div>
+        {(advisorSeen || shown === "advisor") && (
+          <div className="ib-tabpage ib-tabpage-advisor" hidden={shown !== "advisor"}>
+            <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
+          </div>
         )}
       </div>
     </aside>

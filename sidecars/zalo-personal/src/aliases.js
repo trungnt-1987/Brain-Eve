@@ -126,7 +126,9 @@ export class Aliases {
         if (page > 1 && this.pageGapMs > 0) await this.sleep(this.pageGapMs); // paced, not a burst
         const reply = await api.getAliasList(PAGE, page);
         if (page === 1) updateTime = stampOf(reply?.updateTime);
-        const items = Array.isArray(reply?.items) ? reply.items : [];
+        // A reply without a list is a failure, never "nobody has an alias": keep the last copy.
+        if (!Array.isArray(reply?.items)) throw Object.assign(new Error('bad alias reply'), { code: 'bad_reply' });
+        const items = reply.items;
         for (const item of items) {
           const id = String(item?.userId ?? '');
           const alias = cleanAlias(item?.alias);

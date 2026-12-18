@@ -45,6 +45,9 @@ MAX_TRIES = 3
 #: logged out for hours gets its names out when it is back), at most ``FAILED_REVIVALS`` times.
 FAILED_RETRY_MS = 6 * 3600_000
 FAILED_REVIVALS = 2
+#: 1/1/2100 in ms. A later "time" is not one (v0.1.17): datetime refuses the far ones, and one
+#: such value from Zalo broke the whole list of Hội thoại.
+_LATEST_MS = 4_102_444_800_000
 
 
 def clean_name(value: object) -> str:
@@ -58,7 +61,7 @@ def stamp_ms(value: object) -> int | None:
         number = float(str(value).strip())
     except (TypeError, ValueError):
         return None
-    if number != number or number <= 0:  # NaN or nothing
+    if not 0 < number <= _LATEST_MS:  # NaN, infinity, nothing or a unit that is not ours
         return None
     return int(number * 1000) if number < 1e11 else int(number)
 

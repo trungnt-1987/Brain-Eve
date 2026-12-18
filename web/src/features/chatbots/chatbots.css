@@ -308,14 +308,13 @@
 }
 .cb-pair > fieldset {
   align-self: stretch;
+  align-content: start;
 }
-/* v0.1.16: two fieldsets stacked in one column of a pair. */
+/* v0.1.16: fieldsets stacked in one column of a pair. */
 .cb-stack {
   display: grid;
+  align-content: start;
   gap: var(--sp-2h);
-}
-.cb-pair-spacer {
-  min-height: 0;
 }
 /* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
 .cb-pair-aligned {
@@ -2162,4 +2161,25 @@ button.ib-advisor-send {
 .ib-advisor-clear {
   justify-self: start;
   font-size: var(--fs-xs);
+}
+
+/* v0.1.17: both tabs of the panel stay mounted; only the shown one takes space. */
+.ib-info-advisor .ib-tabpage-advisor:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Under the conversation on a narrow window the panel is short: the talk may shrink and the
+   panel scrolls, so the box and its buttons can always be reached. */
+@media (max-width: 1100px) {
+  .ib-info.ib-info-advisor {
+    overflow-y: auto;
+  }
+  .ib-info-advisor .ib-advisor-log {
+    min-height: 3rem;
+  }
+  .ib-info-advisor .ib-advisor-foot {
+    flex: none;
+  }
 }

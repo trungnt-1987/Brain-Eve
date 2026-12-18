@@ -67,6 +67,8 @@ interface Props {
   projects: Project[];
   /** Eve is answering: a chat cannot change project now. */
   busy: boolean;
+  /** False: this chat can never be in a project (Eve Core, a workflow), so no "move". */
+  canMove?: boolean;
   onAction: (action: RowAction) => void;
   /** ``restoreFocus``: put the focus back on the "..." button. */
   onClose: (restoreFocus: boolean) => void;
@@ -75,7 +77,7 @@ interface Props {
 const ITEMS = '[role^="menuitem"]:not(:disabled)';
 const GAP = 8;
 
-export function RowMenu({ chat, at, projects, busy, onAction, onClose }: Props) {
+export function RowMenu({ chat, at, projects, busy, canMove = true, onAction, onClose }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>('main');
   const [name, setName] = useState('');
@@ -267,7 +269,8 @@ export function RowMenu({ chat, at, projects, busy, onAction, onClose }: Props) 
         {chat.pinned
           ? item('pin', <PinOff aria-hidden="true" />, t('chat.menu.unpin'), () => onAction({ type: 'pin' }))
           : item('pin', <Pin aria-hidden="true" />, t('chat.menu.pin'), () => onAction({ type: 'pin' }))}
-        {item('move', <FolderInput aria-hidden="true" />, t('chat.menu.move'), () => setView('move'), {
+        {canMove &&
+          item('move', <FolderInput aria-hidden="true" />, t('chat.menu.move'), () => setView('move'), {
           sub: true,
           disabled: busy,
         })}
