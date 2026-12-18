@@ -164,6 +164,10 @@ export function ProjectChat({
             activeRef.current = event.conversation_id;
             // keep the question just sent on screen while the new chat opens
             setLoaded((l) => (l.id === null ? { id: event.conversation_id, rows: l.rows } : l));
+            // A Model or Effort picked before the first question goes with the new chat.
+            const id = event.conversation_id;
+            setPicked((p) => (p && p.chat === null ? { ...p, chat: id } : p));
+            setEffortPick((e) => (e && e.chat === null ? { ...e, chat: id } : e));
             onOpenRef.current(event.conversation_id);
           }
           setPending({ ...EMPTY_PENDING });

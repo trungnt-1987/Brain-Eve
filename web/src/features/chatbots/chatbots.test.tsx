@@ -678,6 +678,31 @@ describe("ChatbotsPage", () => {
     window.localStorage.removeItem("eve.chatbots.info");
   });
 
+  it("keeps the last keys of the profile when the panel goes, tabs follow the arrow keys, (i) opens on a press (v0.1.16 QA)", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", { name: "Thông tin" });
+    // The (i) of the profile is a button that shows its text, also on a phone.
+    await user.click(within(panel).getByRole("button", { name: "Hồ sơ khách hàng là gì?" }));
+    expect(within(panel).getByText(/Bot đọc hồ sơ này/)).toHaveClass("toggletip-bubble");
+    await user.keyboard("{Escape}");
+    // Typed, then the tab changes at once (no blur from a click elsewhere): the text is still saved.
+    await user.type(within(panel).getByRole("textbox", { name: "Hồ sơ khách hàng" }), "Khách sỉ");
+    const infoTab = within(panel).getByRole("tab", { name: "Thông tin" });
+    infoTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(within(panel).getByRole("tab", { name: "Bàn với Trợ lý" })).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("tab", { name: "Bàn với Trợ lý" })).toHaveFocus();
+    expect(within(panel).getByRole("tabpanel")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "contact")?.body).toEqual({ notes: "Khách sỉ" }),
+    );
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
   it("talks it over with the assistant in its own tab: starters fill the box, never send (v0.1.16 #4 #5)", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("eve.chatbots.info", "1");

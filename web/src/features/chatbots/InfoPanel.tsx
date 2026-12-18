@@ -6,7 +6,7 @@
 // customer. "Bàn với Trợ lý" is a private talk with the bot's assistant: the talk on top, four
 // starters and the box at the bottom.
 import { Check, FileUser, Info, Pencil, Send, X } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -23,6 +23,7 @@ import {
   saveNote,
   saveRules,
 } from "./api";
+import { Toggletip } from "../../ui/Toggletip";
 
 /** How long the profile waits after the last key before it saves itself. */
 export const AUTOSAVE_MS = 1000;
@@ -75,19 +76,25 @@ export function FactRow({
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const pen = useRef<HTMLButtonElement>(null);
+  // After an edit the focus goes back to the pencil, not to the page.
+  const close = () => {
+    setDraft(null);
+    window.setTimeout(() => pen.current?.focus(), 0);
+  };
 
   function save(event?: FormEvent) {
     event?.preventDefault();
     if (draft === null) return;
     const next = draft.trim();
     if (next === value) {
-      setDraft(null);
+      close();
       return;
     }
     setBusy(true);
     setError("");
     onSave(next)
-      .then(() => setDraft(null))
+      .then(close)
       .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   }
@@ -102,6 +109,7 @@ export function FactRow({
               {value || t("chatbots.inbox.info.empty")}
             </span>
             <button
+              ref={pen}
               type="button"
               className="ib-pen"
               aria-label={t("chatbots.inbox.info.editField", { field: label })}
@@ -127,8 +135,8 @@ export function FactRow({
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();
-                  setDraft(null);
                   setError("");
+                  close();
                 }
               }}
             />
@@ -148,8 +156,8 @@ export function FactRow({
               aria-label={t("chatbots.inbox.info.cancel")}
               title={t("chatbots.inbox.info.cancel")}
               onClick={() => {
-                setDraft(null);
                 setError("");
+                close();
               }}
             >
               <X size={14} aria-hidden="true" />
@@ -211,11 +219,22 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
     [detail.id],
   );
 
+  // The panel can go without a blur (the chat left the list, another page): what was typed in
+  // the last second is still saved.
+  const latest = useRef(text);
+  useEffect(() => {
+    latest.current = text;
+  }, [text]);
+  const chatId = detail.id;
   useEffect(
     () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
+      if (timer.current === null) return;
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      if (latest.current !== saved.current)
+        void saveContact(chatId, { notes: latest.current }).catch(() => undefined);
     },
-    [],
+    [chatId],
   );
 
   return (
@@ -223,15 +242,12 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
       <div className="ib-card-head">
         <FileUser size={16} aria-hidden="true" />
         <h4 id="ib-profile-title">{t("chatbots.inbox.info.profile")}</h4>
-        <span
-          className="ib-hint"
-          tabIndex={0}
-          role="img"
-          aria-label={t("chatbots.inbox.info.profileHint")}
-          title={t("chatbots.inbox.info.profileHint")}
+        <Toggletip
+          label={t("chatbots.inbox.info.profileHintLabel")}
+          text={t("chatbots.inbox.info.profileHint")}
         >
           <Info size={14} aria-hidden="true" />
-        </span>
+        </Toggletip>
         <span className="ib-autosave" role="status">
           {state === "saving"
             ? t("chatbots.inbox.info.autosaving")
@@ -594,32 +610,57 @@ export function InfoPanel({
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"info" | "advisor">("info");
+  const base = useId();
   // "Bàn với Trợ lý" needs a bot on the chat.
-  const tabs = detail.bot_id ? (["info", "advisor"] as const) : (["info"] as const);
+  const tabs: readonly ("info" | "advisor")[] = detail.bot_id ? ["info", "advisor"] : ["info"];
   const shown = detail.bot_id ? tab : "info";
   return (
     <aside
       className={`ib-info${shown === "advisor" ? " ib-info-advisor" : ""}`}
       aria-label={t("chatbots.inbox.info.title")}
     >
-      <div className="ib-info-tabs" role="tablist" aria-label={t("chatbots.inbox.info.title")}>
+      <div
+        className="ib-info-tabs"
+        role="tablist"
+        aria-label={t("chatbots.inbox.info.title")}
+        onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+          const at = tabs.indexOf(shown);
+          const next =
+            e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
+          if (next === null) return;
+          e.preventDefault();
+          const id = tabs[(next + tabs.length) % tabs.length] ?? "info";
+          setTab(id);
+          document.getElementById(`${base}-${id}`)?.focus();
+        }}
+      >
         {tabs.map((id) => (
           <button
             key={id}
+            id={`${base}-${id}`}
             type="button"
             role="tab"
             aria-selected={shown === id}
+            aria-controls={`${base}-panel`}
+            tabIndex={shown === id ? 0 : -1}
             onClick={() => setTab(id)}
           >
             {t(`chatbots.inbox.info.tab.${id}`)}
           </button>
         ))}
       </div>
-      {shown === "info" ? (
-        <InfoTab detail={detail} onChanged={onChanged} />
-      ) : (
-        <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
-      )}
+      <div
+        role="tabpanel"
+        id={`${base}-panel`}
+        aria-labelledby={`${base}-${shown}`}
+        className="ib-info-panel"
+      >
+        {shown === "info" ? (
+          <InfoTab detail={detail} onChanged={onChanged} />
+        ) : (
+          <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
+        )}
+      </div>
     </aside>
   );
 }

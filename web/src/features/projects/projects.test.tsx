@@ -234,6 +234,24 @@ describe('ProjectPage', () => {
     expect(ws.sent[1]).toEqual({ type: 'send', text: 'tiếp', conversation_id: CID });
   });
 
+  it('keeps a Model picked before the first question for the rest of the new chat (v0.1.16 QA)', async () => {
+    const user = userEvent.setup();
+    const ws = await openProject();
+    const NEW = 'b'.repeat(32);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Chọn model' })).getByRole('button', { name: 'sonnet-5-5' }));
+    await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'một{Enter}');
+    expect(ws.sent[1]).toMatchObject({ project_id: PID, provider: 'anthropic', model: 'claude-sonnet-5-5' });
+    act(() => {
+      ws.emit({ type: 'start', conversation_id: NEW, title: 'một', user_message_id: 1, provider: 'anthropic', model: 'claude-sonnet-5-5' });
+      ws.emit({ type: 'done', conversation_id: NEW, message_id: 2, status: 'complete', stop_reason: 'end', model: 'claude-sonnet-5-5' } as never);
+    });
+    await waitFor(() => expect(screen.getByLabelText('Hỏi Eve trong dự án này…')).toBeEnabled());
+    await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'hai{Enter}');
+    await waitFor(() => expect(ws.sent.length).toBeGreaterThan(2));
+    expect(ws.sent.at(-1)).toMatchObject({ text: 'hai', conversation_id: NEW, provider: 'anthropic', model: 'claude-sonnet-5-5' });
+  });
+
   it('picks a Model and Effort for the open chat only, with the context ring (v0.1.16 #13)', async () => {
     const user = userEvent.setup();
     const ws = await openProject(`/projects/${PID}?c=${CID}`);

@@ -1928,6 +1928,11 @@ button.ib-pinned-more:hover {
   padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
 }
+@media (pointer: coarse) {
+  .ib-labellist-row {
+    min-height: 44px;
+  }
+}
 .ib-labellist-row + .ib-labellist-row {
   border-top: 1px solid var(--line);
 }
@@ -2049,9 +2054,11 @@ button.ib-pen-ok {
 .ib-profile .ib-profile-text {
   min-height: 140px;
   padding: var(--sp-2);
-  border: 1px solid color-mix(in srgb, #e0b25c 45%, var(--line));
+  /* a tint of amber over the surface: light paper in light themes, dark amber in dark ones,
+     so the text colour of the theme keeps its contrast */
+  border: 1px solid color-mix(in srgb, #d9a23f 40%, var(--line));
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, #fff4dc 70%, var(--surface));
+  background: color-mix(in srgb, #e3a63c 13%, var(--surface));
   color: var(--ink);
   line-height: 1.5;
   resize: vertical;
@@ -2065,6 +2072,12 @@ button.ib-pen-ok {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.ib-info-advisor .ib-info-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 .ib-advisor {
   display: flex;

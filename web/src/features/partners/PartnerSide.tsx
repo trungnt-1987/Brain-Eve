@@ -27,6 +27,7 @@ import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { Toggletip } from '../../ui/Toggletip';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
@@ -128,6 +129,11 @@ function ChatRow({
 }) {
   const { t } = useTranslation();
   const title = chat.title || t('chat.untitled');
+  // Leaving the rename puts the focus back on the row's "..." button, not on the page.
+  const done = () => {
+    onRename(null);
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-chat-more="${chat.id}"]`)?.focus(), 0);
+  };
   if (renaming !== null)
     return (
       <li>
@@ -136,7 +142,7 @@ function ChatRow({
           onSubmit={(e) => {
             e.preventDefault();
             const next = renaming.trim();
-            onRename(null);
+            done();
             if (next && next !== chat.title) view.rename(chat, next);
           }}
         >
@@ -147,10 +153,10 @@ function ChatRow({
             autoFocus
             onChange={(e) => onRename(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onRename(null);
+              if (e.key === 'Escape') done();
             }}
           />
-          <button type="button" className="cx-ghost pt-small" onClick={() => onRename(null)}>
+          <button type="button" className="cx-ghost pt-small" onClick={done}>
             {t('common.cancel')}
           </button>
           <button type="submit" className="cx-primary pt-small">
@@ -182,6 +188,7 @@ function ChatRow({
       <button
         type="button"
         className="icon-btn pt-chat-more"
+        data-chat-more={chat.id}
         aria-label={t('partners.agent.chatMenu', { title })}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
@@ -391,6 +398,8 @@ function AgentForm({
 }) {
   const { t } = useTranslation();
   const providers = useProviders();
+  // Chat tools turned off on the server: no tool level to choose (as the old in-chat picker).
+  const toolsShown = usePersonaView()?.toolsEnabled !== false;
   const [skills, setSkills] = useState<SkillSummary[] | null>(null);
   // A new assistant starts with a mascot of its own, saved with it (never re-picked from its name).
   const [firstMascot] = useState(() => mascotString(defaultMascot(`new-${Math.random()}`)));
@@ -540,9 +549,9 @@ function AgentForm({
       <div className="pt-row pt-docfield">
         <span className="pt-label">
           {t('partners.agent.docs')}
-          <span className="pt-info" tabIndex={0} role="img" aria-label={t('partners.docs.info')} title={t('partners.docs.info')}>
+          <Toggletip label={t('partners.docs.infoLabel')} text={t('partners.docs.info')}>
             <HelpCircle aria-hidden="true" />
-          </span>
+          </Toggletip>
         </span>
         <div className="pt-ctl">
           <button type="button" className="pt-docbtn" disabled={!agent || !onOpenDocs} onClick={onOpenDocs}>
@@ -555,23 +564,25 @@ function AgentForm({
       </div>
       <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
       <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
-      <div className="pt-group">
-        <label htmlFor="pt-agent-tool">{t('partners.agent.toolDefault')}</label>
-        <select
-          id="pt-agent-tool"
-          value={form.tool_mode || 'full'}
-          onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
-        >
-          {TOOL_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`chat.toolModes.${mode}`)}
-            </option>
-          ))}
-        </select>
-        <small className="muted">
-          {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
-        </small>
-      </div>
+      {toolsShown && (
+        <div className="pt-group">
+          <label htmlFor="pt-agent-tool">{t('partners.agent.toolDefault')}</label>
+          <select
+            id="pt-agent-tool"
+            value={form.tool_mode || 'full'}
+            onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
+          >
+            {TOOL_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`chat.toolModes.${mode}`)}
+              </option>
+            ))}
+          </select>
+          <small className="muted">
+            {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
+          </small>
+        </div>
+      )}
       <fieldset className="pt-group pt-skills">
         <legend>{t('partners.agent.skills')}</legend>
         {skills !== null && skills.length === 0 && <p className="muted">{t('partners.agent.noVaultSkills')}</p>}
