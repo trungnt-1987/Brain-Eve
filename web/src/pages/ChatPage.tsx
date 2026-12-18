@@ -159,6 +159,8 @@ export function usePersonaView(): PersonaView | null {
 interface ChatPageProps {
   /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chats of one Trợ lý only. */
   persona?: string;
+  /** An assistant's own tool use: a chat with it starts from this (v0.1.16 #14). */
+  personaToolMode?: ToolMode;
   /** The left column in place of the chat list (the Trợ lý list); reads usePersonaView(). */
   list?: ReactNode;
   /** The right column in place of "what Eve is using" (settings, chats, runs). */
@@ -235,7 +237,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -869,7 +871,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
   // Every chat starts at "Toàn quyền" (the owner's choice: Trợ lý v0.1.4, all chats v0.1.13).
-  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'full';
+  const toolMode: ToolMode = pickedMode ?? (persona ? personaToolMode : projectMode) ?? 'full';
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.

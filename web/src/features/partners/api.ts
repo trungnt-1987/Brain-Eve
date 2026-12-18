@@ -28,6 +28,8 @@ export interface AgentSummary extends PersonaListState {
   avatar_url?: string | null;
   /** Thinking level: off, low, medium, high, xhigh or ultra; "" follows the Model. */
   reasoning?: string;
+  /** Tool use of a new chat with it: off, readonly, safe or full; "" = full (v0.1.16). */
+  tool_mode?: string;
   files: number;
   links: number;
   /** Imported or written from a chat with third-party text: trusted once the owner saves it. */
@@ -88,6 +90,7 @@ export interface AgentInput {
   /** Left out: keep what is saved. "" clears. */
   avatar?: string;
   reasoning?: string;
+  tool_mode?: string;
 }
 
 export interface Changed {

@@ -9,7 +9,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
-import { PartnersPage, sortRows } from './PartnersPage';
+import { agentToolMode, PartnersPage, sortRows } from './PartnersPage';
 
 const CORE = { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false };
 const AGENT = {
@@ -163,11 +163,13 @@ describe('PartnersPage', () => {
     expect(await screen.findByText('Chưa nhập tên trợ lý.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Tên')).toHaveAttribute('aria-invalid', 'true'));
     await user.type(screen.getByLabelText('Tên'), 'Kiểm chứng');
-    await user.type(screen.getByLabelText('Vai trò (mô tả ngắn)'), 'Soi lỗi');
+    await user.type(screen.getByLabelText('Vai trò'), 'Soi lỗi');
+    expect(screen.getByLabelText('Vai trò')).toHaveAttribute('placeholder', 'Mô tả ngắn');
+    await user.selectOptions(screen.getByLabelText('Quyền dùng công cụ'), 'readonly');
     await user.click(screen.getAllByRole('button', { name: 'Tạo trợ lý' }).at(-1) as HTMLElement);
     await waitFor(() => expect(calls('POST', '/api/agents')).toHaveLength(1));
     const body = JSON.parse(String(calls('POST', '/api/agents')[0]?.[1]?.body)) as { name: string; role: string };
-    expect(body).toMatchObject({ name: 'Kiểm chứng', role: 'Soi lỗi' });
+    expect(body).toMatchObject({ name: 'Kiểm chứng', role: 'Soi lỗi', tool_mode: 'readonly' });
   });
 
   it('revokes a lesson with Hoàn tác', async () => {
@@ -273,5 +275,16 @@ describe('PartnersPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Thêm tài liệu' }));
     await user.click(within(panel).getByRole('tab', { name: 'Repository GitHub' }));
     expect(await within(panel).findByText(/Chưa kết nối GitHub/)).toBeInTheDocument();
+  });
+});
+
+describe('agentToolMode', () => {
+  const row = (slug: string, tool_mode: string) =>
+    ({ slug, name: slug, role: '', skills: [], tags: [], provider: '', model: '', files: 0, links: 0, tool_mode }) as never;
+  it('gives a chat with an assistant its saved tool use', () => {
+    expect(agentToolMode('agent:a', [row('a', 'readonly')])).toBe('readonly');
+    expect(agentToolMode('agent:a', [row('a', '')])).toBeUndefined();
+    expect(agentToolMode('agent:a', [row('a', 'root')])).toBeUndefined();
+    expect(agentToolMode('core', [row('a', 'off')])).toBeUndefined();
   });
 });

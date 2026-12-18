@@ -260,6 +260,7 @@ function AgentForm({
       tags: agent?.tags ?? [],
       avatar: agent ? (agent.avatar ?? '') : firstMascot,
       reasoning: agent?.reasoning ?? '',
+      tool_mode: agent?.tool_mode ?? '',
     }),
     [agent, firstMascot],
   );
@@ -361,41 +362,72 @@ function AgentForm({
           setState('idle');
         }}
       />
-      <label htmlFor="pt-name">
-        {t('partners.agent.name')}
-        <RequiredMark />
-      </label>
-      <input
-        id="pt-name"
-        value={form.name}
-        maxLength={80}
-        aria-required="true"
-        {...invalidProps('pt-name-error', nameError)}
-        onChange={(e) => {
-          set({ name: e.target.value });
-          if (nameError) setNameError(null);
-        }}
-      />
-      <FieldError id="pt-name-error" text={nameError} />
-      <label htmlFor="pt-role">{t('partners.agent.role')}</label>
-      <input id="pt-role" value={form.role} maxLength={300} onChange={(e) => set({ role: e.target.value })} />
-      <div className="pt-docfield">
+      <div className="pt-row">
+        <label htmlFor="pt-name">
+          {t('partners.agent.name')}
+          <RequiredMark />
+        </label>
+        <div className="pt-ctl">
+          <input
+            id="pt-name"
+            value={form.name}
+            maxLength={80}
+            aria-required="true"
+            {...invalidProps('pt-name-error', nameError)}
+            onChange={(e) => {
+              set({ name: e.target.value });
+              if (nameError) setNameError(null);
+            }}
+          />
+          <FieldError id="pt-name-error" text={nameError} />
+        </div>
+      </div>
+      <div className="pt-row">
+        <label htmlFor="pt-role">{t('partners.agent.role')}</label>
+        <input
+          id="pt-role"
+          value={form.role}
+          maxLength={300}
+          placeholder={t('partners.agent.rolePlaceholder')}
+          onChange={(e) => set({ role: e.target.value })}
+        />
+      </div>
+      <div className="pt-row pt-docfield">
         <span className="pt-label">
           {t('partners.agent.docs')}
           <span className="pt-info" tabIndex={0} role="img" aria-label={t('partners.docs.info')} title={t('partners.docs.info')}>
             <HelpCircle aria-hidden="true" />
           </span>
         </span>
-        <button type="button" className="pt-docbtn" disabled={!agent || !onOpenDocs} onClick={onOpenDocs}>
-          <Paperclip aria-hidden="true" />
-          <span>{t('partners.docs.open')}</span>
-          {docCount > 0 && <span className="pt-count">{docCount}</span>}
-        </button>
-        <small className="muted">{agent ? t('partners.docs.info') : t('partners.agent.docsNeedSave')}</small>
+        <div className="pt-ctl">
+          <button type="button" className="pt-docbtn" disabled={!agent || !onOpenDocs} onClick={onOpenDocs}>
+            <Paperclip aria-hidden="true" />
+            <span>{t('partners.docs.open')}</span>
+            {docCount > 0 && <span className="pt-count">{docCount}</span>}
+          </button>
+          {!agent && <small className="muted">{t('partners.agent.docsNeedSave')}</small>}
+        </div>
       </div>
       <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
       <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
-      <fieldset className="pt-skills">
+      <div className="pt-group">
+        <label htmlFor="pt-agent-tool">{t('partners.agent.toolDefault')}</label>
+        <select
+          id="pt-agent-tool"
+          value={form.tool_mode || 'full'}
+          onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
+        >
+          {TOOL_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`chat.toolModes.${mode}`)}
+            </option>
+          ))}
+        </select>
+        <small className="muted">
+          {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
+        </small>
+      </div>
+      <fieldset className="pt-group pt-skills">
         <legend>{t('partners.agent.skills')}</legend>
         {skills !== null && skills.length === 0 && <p className="muted">{t('partners.agent.noVaultSkills')}</p>}
         {(skills ?? []).map((s) => (
@@ -411,25 +443,33 @@ function AgentForm({
           </label>
         ))}
       </fieldset>
-      <label htmlFor="pt-model">{t('partners.agent.model')}</label>
-      <ModelSelect
-        id="pt-model"
-        providers={providers}
-        provider={form.provider}
-        model={form.model}
-        emptyLabel={t('partners.agent.modelDefault')}
-        onChange={(provider, model) => set({ provider, model })}
-      />
-      <label htmlFor="pt-reasoning">{t('partners.reasoning.label')}</label>
-      <select id="pt-reasoning" value={form.reasoning ?? ''} onChange={(e) => set({ reasoning: e.target.value })}>
-        <option value="">{t('partners.reasoning.follow')}</option>
-        {LEVELS.map((level) => (
-          <option key={level} value={level}>
-            {t(`chat.effort.levels.${level}`)}
-          </option>
-        ))}
-      </select>
-      <small className="muted">{t('partners.reasoning.help')}</small>
+      <div className="pt-group">
+        <div className="pt-row">
+          <label htmlFor="pt-model">{t('partners.agent.model')}</label>
+          <ModelSelect
+            id="pt-model"
+            providers={providers}
+            provider={form.provider}
+            model={form.model}
+            emptyLabel={t('partners.agent.modelDefault')}
+            onChange={(provider, model) => set({ provider, model })}
+          />
+        </div>
+        <div className="pt-row">
+          <label htmlFor="pt-reasoning">{t('partners.reasoning.label')}</label>
+          <div className="pt-ctl">
+            <select id="pt-reasoning" value={form.reasoning ?? ''} onChange={(e) => set({ reasoning: e.target.value })}>
+              <option value="">{t('partners.reasoning.follow')}</option>
+              {LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {t(`chat.effort.levels.${level}`)}
+                </option>
+              ))}
+            </select>
+            <small className="muted">{t('partners.reasoning.help')}</small>
+          </div>
+        </div>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -549,10 +589,7 @@ function AgentPanel({
         {(tab) => {
           if (tab === 'history')
             return (
-              <>
-                <ToolsSection view={view} />
-                <ChatsSection view={view} />
-              </>
+              <ChatsSection view={view} />
             );
           if (tab === 'work')
             return (
