@@ -114,7 +114,10 @@ export const createProject = (input: { name: string; description?: string; icon?
   request<Project>('POST', '/api/projects', input);
 export const getProject = (id: string) => request<Project>('GET', base(id));
 export const patchProject = (id: string, patch: ProjectPatch) => request<Project>('PATCH', base(id), patch);
-export const trashProject = (id: string, code: string) => request<Project>('POST', `${base(id)}/trash`, { code });
+/** ``detachPersona`` (``agent:<slug>``): that assistant's chats leave the project in the same
+ * step, on the server, only once the code is right (QA W1). */
+export const trashProject = (id: string, code: string, detachPersona?: string) =>
+  request<Project>('POST', `${base(id)}/trash`, detachPersona ? { code, detach_persona: detachPersona } : { code });
 export const restoreProject = (id: string) => request<Project>('POST', `${base(id)}/restore`);
 
 export const getInstructions = (id: string) => request<Instructions>('GET', `${base(id)}/instructions`);

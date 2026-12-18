@@ -67,6 +67,21 @@ function cleanMention(mention) {
   return { uid, name };
 }
 
+/** Whether a failed alias change is Zalo refusing it for good (QA S2). zca-js throws its
+ * ZaloApiError (name "ZcaApiError") with ``code`` set to Zalo's own ``error_code`` when Zalo
+ * answered with an error, and without a code when the request failed on the way (HTTP status,
+ * a reply it could not read); the network fails with other errors. Zalo's codes are not
+ * documented, so only an answer that says what it is — no permission, not a friend, blocked —
+ * counts as a refusal; anything else (a timeout, the network, a rate limit, an expired
+ * session) can be tried again. */
+export function aliasRefused(error) {
+  if (error?.name !== 'ZcaApiError' || error.code === null || error.code === undefined) return false;
+  const text = String(error.message ?? '');
+  if (/time ?out|timed out|too many|rate|limit|busy|try again|thử lại|session|expired|đăng nhập|login|network|socket/i.test(text))
+    return false;
+  return /permission|not ?allowed|forbidden|denied|quyền|not.{0,4}friend|không phải bạn|chưa (là|kết) bạn|block|chặn/i.test(text);
+}
+
 export class SidecarError extends Error {
   constructor(code, message) {
     super(message);
@@ -1007,7 +1022,11 @@ export class Bridge {
       await this.limiter.schedule(() => (clean ? api.changeFriendAlias(clean, id) : api.removeFriendAlias(id)), { capped: false });
     } catch (error) {
       log('info', 'alias not changed', { error: error?.code ?? error?.name });
-      throw new SidecarError('not_allowed', 'Zalo refused to change the alias');
+      // Only Zalo saying no for good is "not_allowed" (Eve keeps the name in Eve only); a
+      // timeout, the network, a rate limit or an expired session is "retry_later", which Eve
+      // tries again on its next rounds (a few times at most).
+      if (aliasRefused(error)) throw new SidecarError('not_allowed', 'Zalo refused to change the alias');
+      throw new SidecarError('retry_later', 'the alias could not be changed now');
     }
     this.aliases.note(id, clean);
     return { status: 'done' };

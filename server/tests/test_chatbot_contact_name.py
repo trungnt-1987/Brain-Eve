@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from eve.channels.base import ChannelSendError
 from eve.channels.zalo_personal import ZaloAccountError, clean_alias
 from eve.chatbots.names import (
+    FAILED_RETRY_MS,
     OWN_EDIT_WINS_MS,
     clean_name,
     effective_name,
@@ -51,6 +52,7 @@ class AliasZalo(LabelZalo):
         self.read_calls: list[tuple[str | None, bool]] = []
         self.fail: Exception | None = None
         self.not_friend: set[str] = set()
+        self.complete = True
 
     async def account_set_alias(self, account_id: str, user_id: str, alias: str) -> str:
         if self.fail is not None:
@@ -69,7 +71,12 @@ class AliasZalo(LabelZalo):
     ) -> dict[str, Any]:
         self.read_calls.append((user_id, refresh))
         found = {k: v for k, v in self.aliases.items() if user_id is None or k == user_id}
-        return {"aliases": found, "update_time": self.update_time, "fetched_at": self.fetched_at}
+        return {
+            "aliases": found,
+            "update_time": self.update_time,
+            "fetched_at": self.fetched_at,
+            "complete": self.complete,
+        }
 
 
 # ------------------------------------------------------------------ rules
@@ -303,3 +310,185 @@ def test_opening_a_conversation_reads_its_alias_at_most_once_a_minute(
         403,
     )
     assert client.get(f"/api/chatbot-inbox/{row}/name").json()["name"] == "Lan"
+
+
+# ------------------------------------------------------------------ QA round (S2, S4-S7)
+def test_emoji_names_are_cut_by_code_point_like_the_sidecar() -> None:
+    """QA S4: 60 code points on both sides, so an emoji name is never cut differently."""
+    assert clean_alias("😀" * 70) == "😀" * 60
+    assert clean_alias("a" + "😀" * 60) == "a" + "😀" * 59
+    assert len(clean_alias("x" * 59 + "😀😀")) == 60
+    # A name Eve pushed comes back from the sidecar the same: no change, no Zalo win.
+    name = "Chị Lan 🌸" + "😀" * 51
+    assert len(name) == 60
+    seen = {"name_owner": name, "name_owner_at": T, "name_alias_seen": name, "name_sync": "zalo"}
+    assert zalo_alias_change(seen, clean_alias(name), T + 10, T + 20) is None
+
+
+def test_a_pending_eve_edit_wins_over_the_list_wide_update_time() -> None:
+    """QA S5: Zalo's updateTime is the newest change of the whole list; while Eve's edit has not
+    reached Zalo, a different alias of this person does not replace it."""
+    pending = {
+        "name_owner": "Chị Lan mới",
+        "name_owner_at": T,
+        "name_alias_seen": "Lan cũ",
+        "name_sync": "pending",
+    }
+    kept = zalo_alias_change(pending, "Lan khác", T + 60_000, T + 120_000)
+    assert kept is not None
+    assert "name_owner" not in kept
+    assert kept["name_sync"] == "pending"
+    # A cleared name on its way to Zalo is kept too.
+    cleared = {"name_owner_at": T, "name_alias_seen": "Lan cũ", "name_sync": "pending"}
+    assert "name_owner" not in (zalo_alias_change(cleared, "Lan khác", T + 1, T + 2) or {})
+    # Once synced, a later rename on Zalo still wins.
+    synced = {**pending, "name_sync": "zalo"}
+    won = zalo_alias_change(synced, "Lan khác", T + 60_000, T + 120_000)
+    assert won is not None
+    assert won["name_owner"] == "Lan khác"
+
+
+def test_a_retryable_failure_stays_pending_and_a_failed_name_is_tried_again_later(
+    brain: AppState,
+) -> None:
+    """QA S2: only "not_allowed" is a refusal; "retry_later" stays pending, fails after three
+    rounds, and a failed name is tried once more six hours later, a bounded number of times."""
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    chatbots, store = brain.chatbots, brain.chatbots.store
+    zalo = chatbots.zalo
+    assert zalo is not None
+    account = store.account(account_id)
+    fake.fail = ZaloAccountError("retry_later", 409)
+    out = run(chatbots.save_contact(row, actor="t", name="Chị Lan"))
+    assert (out["name_sync"], out["name_sync_reason"]) == ("pending", "retry_later")
+    run(zalo.alias_round(account))
+    run(zalo.alias_round(account))
+    assert chatbots.inbox.name_state(row)["name_sync"] == "failed"
+    profile = store.profile(account_id, "555")
+    failed_at = profile["name_sync_failed_at"]
+    assert "name_sync_failed_at" not in chatbots.inbox.name_state(row)
+    # Not before six hours.
+    assert store.pending_names(account_id, 5, failed_at + FAILED_RETRY_MS - 1) == []
+    assert store.pending_names(account_id, 5, None) == []
+    due = failed_at + FAILED_RETRY_MS
+    bot_id = store.private_profiles(account_id)["555"][0]
+    assert store.pending_names(account_id, 5, due) == [("555", bot_id, "Chị Lan", 2)]
+    # Tried once more, still failing: failed again, revived once.
+    store.save_profile(bot_id, account_id, "555", {"name_sync_failed_at": 1})  # long ago
+    run(zalo.alias_round(account))
+    profile = store.profile(account_id, "555")
+    assert profile["name_sync"] == "failed"
+    assert profile["name_sync_revived"] == 1
+    # The second revival works: the name reaches Zalo and the counters are gone.
+    store.save_profile(bot_id, account_id, "555", {"name_sync_failed_at": 1})
+    fake.fail = None
+    run(zalo.alias_round(account))
+    profile = store.profile(account_id, "555")
+    assert profile["name_sync"] == "zalo"
+    assert "name_sync_failed_at" not in profile
+    assert "name_sync_revived" not in profile
+    assert fake.aliases["555"] == "Chị Lan"
+
+
+def test_failed_names_stop_being_revived(brain: AppState) -> None:
+    fake = AliasZalo()
+    _, account_id, _row = zalo_chat(brain, fake)
+    store = brain.chatbots.store
+    bot_id = store.private_profiles(account_id)["555"][0]
+    store.save_profile(
+        bot_id, account_id, "555",
+        {"name_owner": "Lan", "name_owner_at": T, "name_sync": "failed",
+         "name_sync_failed_at": 1, "name_sync_revived": 2},
+    )  # fmt: skip
+    assert store.pending_names(account_id, 5, T * 2) == []
+
+
+def test_refused_alias_is_local_but_a_refusal_never_comes_from_a_timeout(brain: AppState) -> None:
+    fake = AliasZalo()
+    _, _, row = zalo_chat(brain, fake)
+    zalo = brain.chatbots.zalo
+    assert zalo is not None
+    account = brain.chatbots.store.account(brain.chatbots.store.chat_by_row(row).account_id)
+    fake.fail = ZaloAccountError("not_allowed", 403)
+    assert run(zalo.push_alias(account, "555", "Lan")) == ("local", "zalo_refused")
+    fake.fail = ZaloAccountError("retry_later", 409)
+    assert run(zalo.push_alias(account, "555", "Lan")) == ("pending", "retry_later")
+
+
+def test_alias_round_rereads_the_profile_before_saving(brain: AppState) -> None:
+    """QA S6: the owner's save that lands between the read and the write of an alias round is
+    not overwritten: the round decides again on the fresh profile."""
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    store = brain.chatbots.store
+    bot_id = store.private_profiles(account_id)["555"][0]
+    store.save_profile(
+        bot_id, account_id, "555",
+        {"name_owner": "Lan cũ", "name_owner_at": T, "name_alias_seen": "Lan cũ",
+         "name_sync": "zalo"},
+    )  # fmt: skip
+    real = store._profile_of
+    calls = {"n": 0}
+
+    def racing(blob: str | None) -> dict[str, Any]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # The owner saves a new name right after the round read the profile.
+            brain.chatbots.inbox.set_contact(row, name="Chị Lan của em")
+        return real(blob)
+
+    store._profile_of = racing  # type: ignore[method-assign]
+    try:
+        # Zalo's list (cut-off time long ago would lose; a time after the old edit wins).
+        changed = store.apply_zalo_aliases(account_id, {"555": "Lan Zalo"}, T + 1000, T + 2000)
+    finally:
+        store._profile_of = real  # type: ignore[method-assign]
+    assert calls["n"] >= 2, "read again after the save under it"
+    assert changed == 0
+    profile = store.profile(account_id, "555")
+    assert profile["name_owner"] == "Chị Lan của em"
+
+
+def test_a_cut_alias_list_never_clears_names(brain: AppState) -> None:
+    """QA S7: a friend missing from a list the sidecar had to cut keeps the name."""
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    zalo = brain.chatbots.zalo
+    assert zalo is not None
+    store = brain.chatbots.store
+    account = store.account(account_id)
+    fake.aliases = {"555": "Lan Zalo"}
+    run(zalo.alias_round(account))
+    assert brain.chatbots.inbox.name_state(row)["name"] == "Lan Zalo"
+    fake.aliases = {}
+    fake.complete = False
+    fake.update_time = int(time.time() * 1000) + 60_000
+    assert run(zalo.alias_round(account)) == 0
+    assert brain.chatbots.inbox.name_state(row)["name"] == "Lan Zalo"
+    fake.complete = True
+    assert run(zalo.alias_round(account)) == 1
+    assert brain.chatbots.inbox.name_state(row)["name"] == "Lan"
+
+
+def test_refresh_of_one_person_reads_only_that_profile(brain: AppState) -> None:
+    """QA S7: refresh_alias -> apply_zalo_aliases(only=...) decrypts that person alone."""
+    fake = AliasZalo()
+    _, account_id, _ = zalo_chat(brain, fake)
+    store = brain.chatbots.store
+    bot_id = store.private_profiles(account_id)["555"][0]
+    for n in range(20):
+        store.seen(bot_id, account_id, str(1000 + n), "private", f"K{n}")
+    real = store._dec
+    count = {"n": 0}
+
+    def counting(blob: str) -> str:
+        count["n"] += 1
+        return real(blob)
+
+    store._dec = counting  # type: ignore[method-assign,assignment]
+    try:
+        store.apply_zalo_aliases(account_id, {"555": "Lan"}, None, T, only="555")
+    finally:
+        store._dec = real  # type: ignore[method-assign]
+    assert count["n"] <= 2

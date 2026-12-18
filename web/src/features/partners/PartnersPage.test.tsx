@@ -464,10 +464,9 @@ describe("an assistant's history by project (#15)", () => {
     expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c3')[0]?.[1]?.body))).toEqual({ project_id: PB });
   });
 
-  it("pins, renames and deletes a project; deleting first takes this assistant's chats out", async () => {
+  it("pins, renames and deletes a project; the server takes this assistant's chats out with it", async () => {
     fetchApi.queue(`PATCH /api/projects/${PB}`, jsonResponse(200, { ...projects[0], pinned: true }));
     fetchApi.queue(`PATCH /api/projects/${PA}`, jsonResponse(200, { ...projects[1], name: 'Web mới' }));
-    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...chats[0], project_id: null }));
     fetchApi.queue('PATCH /api/chat/conversations/c2', jsonResponse(200, { ...chats[1], project_id: null }));
     fetchApi.queue(`POST /api/projects/${PA}/trash`, jsonResponse(200, { ...projects[1], deleted_at: '2026-12-18T00:00:00Z' }));
     page('/partners?p=agent:viet-bai');
@@ -498,17 +497,139 @@ describe("an assistant's history by project (#15)", () => {
     chats = chats.map((c) => ({ ...c, project_id: c.project_id === PA ? null : c.project_id }));
     await user.click(screen.getByRole('button', { name: 'Xoá' }));
     await waitFor(() => expect(calls('POST', `/api/projects/${PA}/trash`)).toHaveLength(1));
-    expect(JSON.parse(String(calls('POST', `/api/projects/${PA}/trash`)[0]?.[1]?.body))).toEqual({ code: '123456' });
-    const order = fetchApi.fn.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`);
-    const trashAt = order.findIndex((c) => c.endsWith(`/api/projects/${PA}/trash`));
-    for (const id of ['c1', 'c2']) {
-      const at = order.findIndex((c) => c.startsWith('PATCH') && c.endsWith(`/api/chat/conversations/${id}`));
-      expect(at).toBeGreaterThan(-1);
-      expect(at).toBeLessThan(trashAt);
-      const body = fetchApi.fn.mock.calls[at]?.[1]?.body;
-      expect(JSON.parse(String(body))).toEqual({ project_id: null });
-    }
+    // One request: the server checks the code, then detaches every chat of this assistant (QA W1).
+    expect(JSON.parse(String(calls('POST', `/api/projects/${PA}/trash`)[0]?.[1]?.body))).toEqual({
+      code: '123456',
+      detach_persona: 'agent:viet-bai',
+    });
+    expect(calls('PATCH', '/api/chat/conversations/c1')).toHaveLength(0);
     expect(calls('DELETE', '/api/chat/conversations/c1')).toHaveLength(0);
+  });
+
+  it('a wrong code moves no chat out of the project and keeps the question open', async () => {
+    fetchApi.queue(`POST /api/projects/${PA}/trash`, jsonResponse(400, { error: { code: 'wrong_code', message: 'wrong' } }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await filterButton());
+    await user.click(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Website"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    await user.type(screen.getByLabelText('Mã 6 số để xác nhận'), '000000');
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(calls('POST', `/api/projects/${PA}/trash`)).toHaveLength(1));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(fetchApi.fn.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('counts each project over every chat from the server and lists a filter from the server', async () => {
+    fetchApi.queue(
+      'GET /api/chat/persona-projects',
+      jsonResponse(200, [
+        { project_id: PA, count: 140, unread: 0, archived: 3 },
+        { project_id: PB, count: 2, unread: 1, archived: 0 },
+        { project_id: null, count: 7, unread: 0, archived: 0 },
+      ]),
+    );
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    await waitFor(() => expect(calls('GET', '/api/chat/persona-projects?persona=agent%3Aviet-bai').length).toBeGreaterThan(0));
+    await user.click(await filterButton());
+    const items = within(screen.getByRole('menu', { name: 'Lọc hội thoại theo dự án' })).getAllByRole('menuitemradio');
+    expect(within(items[0] as HTMLElement).getByLabelText('149 hội thoại')).toBeInTheDocument();
+    expect(within(items[0] as HTMLElement).getByLabelText('Có tin chưa đọc')).toBeInTheDocument();
+    expect(within(items[1] as HTMLElement).getByLabelText('7 hội thoại')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByLabelText('140 hội thoại')).toBeInTheDocument();
+    // The local list says c1 (in Website) is unread; the server's count, over all chats, wins.
+    expect(within(items[2] as HTMLElement).queryByLabelText('Có tin chưa đọc')).toBeNull();
+    expect(within(items[3] as HTMLElement).getByLabelText('Có tin chưa đọc')).toBeInTheDocument();
+    await user.click(items[3] as HTMLElement);
+    // Picking a project lists that project's chats from the server, archived ones too.
+    await waitFor(() =>
+      expect(calls('GET', `/api/chat/conversations?limit=100&persona=agent%3Aviet-bai&project_id=${PB}`).length).toBeGreaterThan(0),
+    );
+    await waitFor(() =>
+      expect(
+        calls('GET', `/api/chat/conversations?limit=100&persona=agent%3Aviet-bai&archived=true&project_id=${PB}`).length,
+      ).toBeGreaterThan(0),
+    );
+    await user.click(await filterButton());
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Chưa xếp nhóm/ }));
+    await waitFor(() =>
+      expect(calls('GET', '/api/chat/conversations?limit=100&persona=agent%3Aviet-bai&outside_projects=true').length).toBeGreaterThan(0),
+    );
+  });
+
+  it("an old chat keeps the tool mode it was started with; a new chat takes the assistant's default", async () => {
+    fetchApi.queue('GET /api/agents', jsonResponse(200, { agents: [{ ...AGENT, tool_mode: 'safe' }], tags: [], core: CORE }));
+    chats = [{ ...chats[0], tool_mode: 'readonly' } as ReturnType<typeof chat>, chats[1] as ReturnType<typeof chat>, chats[2] as ReturnType<typeof chat>];
+    const ws = page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Trang chủ'));
+    await waitFor(() => expect(calls('GET', '/api/chat/conversations/c1/messages').length).toBeGreaterThan(0));
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp{Enter}');
+    const sends = () => ws.sent.filter((f) => (f as { type: string }).type === 'send') as { tool_mode?: string; conversation_id?: string }[];
+    await waitFor(() => expect(sends()).toHaveLength(1));
+    expect(sends()[0]).toMatchObject({ conversation_id: 'c1', tool_mode: 'readonly' });
+  });
+
+  it("a new chat with the assistant takes its default tool mode", async () => {
+    fetchApi.queue('GET /api/agents', jsonResponse(200, { agents: [{ ...AGENT, tool_mode: 'safe' }], tags: [], core: CORE }));
+    const ws = page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
+    const sent = ws.sent.find((f) => (f as { type: string }).type === 'send') as { tool_mode?: string; conversation_id?: string };
+    expect(sent.conversation_id).toBeUndefined();
+    expect(sent.tool_mode).toBe('safe');
+  });
+
+  it('a title hit opens the chat and jumps to no message', async () => {
+    const hit = {
+      message_id: 0,
+      conversation_id: 'c1',
+      conversation_title: 'Trang chủ',
+      role: 'title',
+      snippet: [{ text: 'Trang chủ', match: true }],
+      created_at: '2026-12-05T09:00:00Z',
+      project_id: PA,
+    };
+    fetchApi.queue('GET /api/chat/search', jsonResponse(200, [hit]));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm trong hội thoại của trợ lý này…' }), 'TRANG CHU');
+    const results = await screen.findByRole('list', { name: 'Kết quả tìm' });
+    await user.click(within(results).getByRole('button', { name: /Trang chủ/ }));
+    await waitFor(() => expect(calls('GET', '/api/chat/conversations/c1/messages').length).toBeGreaterThan(0));
+    expect(document.getElementById('msg-0')).toBeNull();
+    expect(fetchApi.fn.mock.calls.some(([url]) => /[?&]m=0\b|before_id=0/.test(String(url)))).toBe(false);
+  });
+
+  it('moves through the filter menu with the arrow keys, Home and End, and closes it on Tab', async () => {
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    await user.click(await filterButton());
+    const menu = screen.getByRole('menu', { name: 'Lọc hội thoại theo dự án' });
+    const radios = within(menu).getAllByRole('menuitemradio');
+    // It opens on the chosen filter.
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(radios[1]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(radios[2]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Website"' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(radios[2]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Sách"' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(radios[0]).toHaveFocus(); // it wraps
+    await user.keyboard('{End}{Home}');
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard('{Tab}');
+    expect(screen.queryByRole('menu', { name: 'Lọc hội thoại theo dự án' })).toBeNull();
   });
 
   it('searches this assistant\'s chats on the server after a pause, and opens a hit', async () => {

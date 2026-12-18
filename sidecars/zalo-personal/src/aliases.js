@@ -5,6 +5,8 @@
 // from Zalo every 15 minutes per logged-in account and kept here; Eve reads the copy (cheap).
 // An explicit refresh (a conversation opened in Eve) pulls again at most once a minute; a
 // failure backs off for 5 minutes, so a broken call never turns into a Zalo call per request.
+// Pages are read a moment apart; a list cut at 50 pages (5000 friends) is reported as
+// incomplete, so Eve never takes a friend missing from it for an alias removed on Zalo.
 import { log } from './log.js';
 
 export const ALIAS_MAX = 60;
@@ -13,17 +15,21 @@ const MAX_PAGES = 50;
 const EVERY_MS = 15 * 60_000;
 const MIN_MS = 60_000;
 const RETRY_MS = 5 * 60_000;
+const PAGE_GAP_MS = 400;
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** An alias as Eve and Zalo get it: no control or format characters (the joiners emoji and some
- * scripts need are kept), one line, at most 60 characters. */
+ * scripts need are kept), one line, at most 60 characters, counted as Eve counts them: by code
+ * point, so an emoji is never cut in half. */
 export function cleanAlias(value) {
-  return String(value ?? '')
+  const text = String(value ?? '')
     .normalize('NFC')
     .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
     .replace(/(?![\u200c\u200d])[\p{Cf}\p{Co}\p{Cs}]/gu, '') // bidi overrides, zero-width tricks
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, ALIAS_MAX);
+    .trim();
+  return Array.from(text).slice(0, ALIAS_MAX).join('');
 }
 
 /** Zalo's updateTime (a string) as epoch ms, or null. Seconds are turned into ms. */
@@ -34,8 +40,17 @@ export function stampOf(value) {
 }
 
 export class Aliases {
-  constructor({ now = Date.now, everyMs = EVERY_MS, minMs = MIN_MS, retryMs = RETRY_MS } = {}) {
+  constructor({
+    now = Date.now,
+    everyMs = EVERY_MS,
+    minMs = MIN_MS,
+    retryMs = RETRY_MS,
+    pageGapMs = PAGE_GAP_MS,
+    sleep = pause,
+  } = {}) {
     this.now = now;
+    this.pageGapMs = pageGapMs;
+    this.sleep = sleep;
     this.everyMs = everyMs;
     this.minMs = minMs;
     this.retryMs = retryMs;
@@ -43,6 +58,7 @@ export class Aliases {
     this.updateTime = null;
     this.fetchedAt = null;
     this.failedAt = null;
+    this.complete = true; // false: the last list stopped at MAX_PAGES
     this.inflight = null;
     this.timer = null;
   }
@@ -53,6 +69,7 @@ export class Aliases {
     this.updateTime = null;
     this.fetchedAt = null;
     this.failedAt = null;
+    this.complete = true;
   }
 
   /** Pull every 15 minutes while the account is logged in (``getApi`` gives null otherwise). */
@@ -60,8 +77,10 @@ export class Aliases {
     this.stop();
     void this.refresh(getApi());
     this.timer = setInterval(() => {
+      // The tick is the schedule: it pulls even when the last pull ended a little less than
+      // 15 minutes ago (fetchedAt is set when a pull ends).
       const api = getApi();
-      if (api) void this.refresh(api);
+      if (api) void this.refresh(api, { scheduled: true });
     }, this.everyMs);
     this.timer.unref?.();
   }
@@ -78,16 +97,19 @@ export class Aliases {
       aliases: rows.map(([user_id, alias]) => ({ user_id, alias })),
       update_time: this.updateTime,
       fetched_at: this.fetchedAt,
+      complete: this.complete,
     };
   }
 
-  /** Pull the list from Zalo when it is older than 15 minutes (``force``: older than a minute).
-   * Resolves true when a new list came; never rejects. */
-  async refresh(api, { force = false } = {}) {
+  /** Pull the list from Zalo when it is older than 15 minutes (``force``: older than a minute;
+   * ``scheduled``: the 15-minute tick, which always pulls). Resolves true when a new list came;
+   * never rejects. A failure backs off every kind of pull for 5 minutes. */
+  async refresh(api, { force = false, scheduled = false } = {}) {
     if (typeof api?.getAliasList !== 'function') return false;
     if (this.inflight) return this.inflight;
     const now = this.now();
-    if (this.fetchedAt !== null && now - this.fetchedAt < (force ? this.minMs : this.everyMs)) return false;
+    const fresh = this.fetchedAt !== null && now - this.fetchedAt < (force ? this.minMs : this.everyMs);
+    if (fresh && !scheduled) return false;
     if (this.failedAt !== null && now - this.failedAt < this.retryMs) return false;
     this.inflight = this.pull(api).finally(() => {
       this.inflight = null;
@@ -99,7 +121,9 @@ export class Aliases {
     try {
       const found = new Map();
       let updateTime = null;
+      let complete = false;
       for (let page = 1; page <= MAX_PAGES; page += 1) {
+        if (page > 1 && this.pageGapMs > 0) await this.sleep(this.pageGapMs); // paced, not a burst
         const reply = await api.getAliasList(PAGE, page);
         if (page === 1) updateTime = stampOf(reply?.updateTime);
         const items = Array.isArray(reply?.items) ? reply.items : [];
@@ -108,9 +132,14 @@ export class Aliases {
           const alias = cleanAlias(item?.alias);
           if (/^[0-9]{1,40}$/.test(id) && alias) found.set(id, alias);
         }
-        if (items.length < PAGE) break;
+        if (items.length < PAGE) {
+          complete = true;
+          break;
+        }
       }
+      if (!complete) log('warning', 'alias list cut', { pages: MAX_PAGES });
       this.known = found;
+      this.complete = complete;
       this.updateTime = updateTime;
       this.fetchedAt = this.now();
       this.failedAt = null;

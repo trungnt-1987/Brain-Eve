@@ -54,6 +54,7 @@ function readBody(req, max = MAX_BODY) {
 const STATUS = {
   not_logged_in: 409,
   not_allowed: 403,
+  retry_later: 409,
   invalid_text: 400,
   busy: 409,
   logged_in: 409,

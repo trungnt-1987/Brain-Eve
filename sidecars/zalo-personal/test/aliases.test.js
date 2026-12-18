@@ -41,6 +41,12 @@ test('cleanAlias: no control, bidi or zero-width tricks, one line, 60 characters
   assert.equal(cleanAlias('A\u202eB\u200bC'), 'ABC');
   assert.equal(cleanAlias('👨\u200d👩\u200d👧 nhà'), '👨\u200d👩\u200d👧 nhà', 'emoji joiners stay');
   assert.equal(cleanAlias('x'.repeat(80)).length, 60);
+  // Cut by code point as Eve counts (QA S4): an emoji is never split into a lone surrogate.
+  const emoji = '😀'.repeat(70);
+  assert.equal(Array.from(cleanAlias(emoji)).length, 60);
+  assert.equal(cleanAlias(emoji), '😀'.repeat(60));
+  assert.equal(cleanAlias('a' + '😀'.repeat(60)), 'a' + '😀'.repeat(59));
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cleanAlias('x'.repeat(59) + '😀😀')), 'no lone surrogate');
   assert.equal(cleanAlias(null), '');
   assert.equal(stampOf('1766044800'), 1766044800000, 'seconds become ms');
   assert.equal(stampOf('1766044800000'), 1766044800000);
@@ -52,13 +58,13 @@ test('Aliases: pages, once per 15 minutes, a forced pull at most once a minute, 
   let now = T0;
   const full = Array.from({ length: 100 }, (_, i) => ({ userId: String(1000 + i), alias: `A${i}` }));
   const api = aliasApi([full, [{ userId: '42', alias: 'Hà' }, { userId: 'bad', alias: 'x' }, { userId: '7', alias: '  ' }]]);
-  const aliases = new Aliases({ now: () => now });
+  const aliases = new Aliases({ now: () => now, sleep: async () => {} });
   const [a, b] = await Promise.all([aliases.refresh(api), aliases.refresh(api)]);
   assert.equal(a, true);
   assert.equal(b, true, 'one pull for both callers');
   assert.deepEqual(api.calls, [['list', 100, 1], ['list', 100, 2]]);
   assert.equal(aliases.snapshot().aliases.length, 101);
-  assert.deepEqual(aliases.snapshot('42'), { aliases: [{ user_id: '42', alias: 'Hà' }], update_time: 1766044800000, fetched_at: T0 });
+  assert.deepEqual(aliases.snapshot('42'), { aliases: [{ user_id: '42', alias: 'Hà' }], update_time: 1766044800000, fetched_at: T0, complete: true });
   assert.deepEqual(aliases.snapshot('9').aliases, []);
   now += 30_000;
   assert.equal(await aliases.refresh(api, { force: true }), false, 'debounced');
@@ -78,6 +84,58 @@ test('Aliases: pages, once per 15 minutes, a forced pull at most once a minute, 
   assert.equal(await aliases.refresh(api), true);
   assert.equal(aliases.snapshot().update_time, null);
   assert.equal(await aliases.refresh({}), false, 'an older zca-js without the call');
+});
+
+test('Aliases: the 15-minute tick pulls even when the last pull ended just under 15 minutes ago', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = T0;
+  const api = aliasApi();
+  const pulls = [];
+  const list = api.getAliasList;
+  api.getAliasList = async (count, page) => {
+    pulls.push(now);
+    now += 2_000; // the pull takes two seconds: fetchedAt is set when it ends
+    return list(count, page);
+  };
+  const aliases = new Aliases({ now: () => now });
+  aliases.start(() => api);
+  await aliases.inflight;
+  assert.equal(pulls.length, 1);
+  assert.equal(aliases.fetchedAt, T0 + 2_000);
+  now = T0 + 15 * 60_000; // the tick: 14 min 58 s after the last pull ended
+  t.mock.timers.tick(15 * 60_000);
+  await aliases.inflight;
+  assert.equal(pulls.length, 2, 'the scheduled pull is not skipped');
+  now = T0 + 30 * 60_000;
+  t.mock.timers.tick(15 * 60_000);
+  await aliases.inflight;
+  assert.equal(pulls.length, 3);
+  // A failure still backs off the tick.
+  api.getAliasList = async () => {
+    throw new Error('boom');
+  };
+  now = T0 + 45 * 60_000;
+  t.mock.timers.tick(15 * 60_000);
+  await aliases.inflight;
+  assert.equal(aliases.failedAt, now);
+  aliases.stop();
+});
+
+test('Aliases: pages are read a moment apart; a list cut at 50 pages is not complete', async () => {
+  const full = (n) => Array.from({ length: 100 }, (_, i) => ({ userId: String(n * 1000 + i), alias: `A${i}` }));
+  const gaps = [];
+  const api = aliasApi(Array.from({ length: 60 }, (_, i) => full(i + 1)));
+  const aliases = new Aliases({ now: () => T0, sleep: async (ms) => gaps.push(ms) });
+  assert.equal(await aliases.refresh(api), true);
+  assert.equal(api.calls.length, 50, 'at most 50 pages');
+  assert.equal(gaps.length, 49, 'a pause before each page after the first');
+  assert.ok(gaps.every((ms) => ms >= 300));
+  assert.equal(aliases.snapshot().complete, false);
+  const short = aliasApi([full(1), [{ userId: '42', alias: 'Hà' }]]);
+  const whole = new Aliases({ now: () => T0, sleep: async () => {} });
+  await whole.refresh(short);
+  assert.equal(whole.snapshot().complete, true);
+  assert.equal(whole.snapshot('42').complete, true);
 });
 
 async function bridge(api) {
@@ -110,10 +168,23 @@ test('bridge: setAlias changes or removes through the limiter, not for non-frien
   assert.deepEqual(api.calls, [['list', 100, 1], ['change', 'Chị Hà', '42'], ['remove', '42']]);
   assert.equal(paced, 2);
   assert.deepEqual((await b.aliasList('42')).aliases, [], 'a removed alias is gone from the copy');
+  const zaloError = (message, code) => Object.assign(new Error(message), { name: 'ZcaApiError', code: code ?? null });
   api.changeFriendAlias = async () => {
-    throw Object.assign(new Error('refused'), { code: 114 });
+    throw zaloError('Bạn không có quyền đổi tên gợi nhớ', 114);
   };
-  await assert.rejects(b.setAlias('43', 'Nam'), { code: 'not_allowed' });
+  await assert.rejects(b.setAlias('43', 'Nam'), { code: 'not_allowed' }, 'Zalo said no: refused');
+  for (const failure of [
+    Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }), // the network
+    zaloError('Request failed with status code 502'), // no code from Zalo
+    zaloError('Too many requests, try again later', 221), // a rate limit
+    zaloError('Session expired', -1), // an expired session
+    zaloError('Unknown error', 500), // not saying why: tried again, never "refused" for good
+  ]) {
+    api.changeFriendAlias = async () => {
+      throw failure;
+    };
+    await assert.rejects(b.setAlias('43', 'Nam'), { code: 'retry_later' }, failure.message);
+  }
   await assert.rejects(b.setAlias('abc', 'x'), { code: 'invalid_text' });
   b.api = null;
   await assert.rejects(b.setAlias('42', 'x'), { code: 'not_logged_in' });

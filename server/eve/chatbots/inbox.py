@@ -528,6 +528,8 @@ class Inbox:
                 name_sync="local",
                 name_sync_reason="",
                 name_sync_tries=0,
+                name_sync_failed_at=0,  # a new name starts a new count (QA S2)
+                name_sync_revived=0,
             )
         if phone is not None:
             value = find_phone(phone) if phone.strip() else ""

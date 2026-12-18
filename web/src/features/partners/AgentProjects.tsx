@@ -2,8 +2,9 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // An assistant's history by project (#15): the filter menu over its chats, each project's own
 // "⋮" menu (pin, open, icon, rename, delete), and the search box of its chats. The projects are
-// the Brain's own, shared with the Projects page; deleting one here first takes this
-// assistant's chats out of it, so they are never deleted with it.
+// the Brain's own, shared with the Projects page; deleting one here takes this assistant's chats
+// out of it on the server, in the same step and only once the code is right (QA W1), so they
+// are never deleted with it.
 import {
   ChevronDown,
   Folder,
@@ -17,15 +18,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
-import { type Conversation, getConversation, type SearchHit, searchMessages } from '../../api';
+import { type Conversation, getConversation, type PersonaProjectCount, type SearchHit, searchMessages } from '../../api';
 import { useTwoFactorOn } from '../../auth/twoFactor';
 import { StepUpField, stepUpReady } from '../../components/StepUpField';
 import type { PersonaView } from '../../pages/ChatPage';
-import { createProject, moveChat, patchProject, type Project, trashProject } from '../projects/api';
+import { createProject, patchProject, type Project, trashProject } from '../projects/api';
 import { PROJECT_ICONS, projectError } from '../projects/common';
 import '../projects/i18n';
 
@@ -43,6 +44,36 @@ export function inScope(chats: Conversation[], scope: string | null): Conversati
   if (scope === null) return chats;
   if (scope === 'none') return chats.filter((c) => !c.project_id);
   return chats.filter((c) => c.project_id === scope);
+}
+
+type Count = { count: number; unread: boolean };
+
+/** The menu's numbers for ``scope`` (null: every chat; 'none': outside projects): from the
+ * server's counts over all of the assistant's chats when it has them (QA W4), else from the
+ * chats the page has. ``archived`` adds the archived chats (the "delete" question). */
+export function countOf(
+  counts: PersonaProjectCount[] | null,
+  chats: Conversation[],
+  scope: string | null,
+  archived: Conversation[] = [],
+  withArchived = false,
+): Count {
+  if (counts) {
+    const rows = scope === null ? counts : counts.filter((r) => r.project_id === (scope === 'none' ? null : scope));
+    return {
+      count: rows.reduce((n, r) => n + r.count + (withArchived ? r.archived : 0), 0),
+      unread: rows.some((r) => r.unread > 0),
+    };
+  }
+  const rows = inScope(withArchived ? [...chats, ...archived] : chats, scope);
+  return { count: rows.length, unread: rows.some((c) => c.unread && !c.archived) };
+}
+
+/** The items of a menu that arrow keys move between (W12). */
+function menuItems(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')].filter(
+    (el) => !(el as HTMLButtonElement).disabled,
+  );
 }
 
 function ProjectIcon({ icon }: { icon: string }) {
@@ -65,6 +96,7 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
 
   const scope = view.scopeProject;
   const current = scope && scope !== 'none' ? view.projects.find((p) => p.id === scope) : undefined;
@@ -95,7 +127,47 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
+  // Opened, the menu takes the focus on the chosen filter, so the arrow keys work at once.
+  useEffect(() => {
+    if (!open || !list.current) return;
+    const items = menuItems(list.current);
+    (items.find((el) => el.getAttribute('aria-checked') === 'true') ?? items[0])?.focus();
+  }, [open]);
+
+  /** Arrow Up/Down, Home and End move between the menu's items (W12). */
+  function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
+    const menu = event.currentTarget;
+    const target = event.target as HTMLElement;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (target.closest('input, textarea, form')) return; // typing in a name or a code
+    const items = menuItems(menu);
+    if (items.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const at = items.indexOf(target);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : event.key === 'ArrowDown'
+            ? (at + 1) % items.length
+            : (at - 1 + items.length) % items.length;
+    items[next]?.focus();
+  }
+
+  /** The focus leaving the menu (Tab past it, a click elsewhere) closes it (W12). */
+  function onBlur(event: FocusEvent<HTMLDivElement>) {
+    const to = event.relatedTarget as Node | null;
+    if (open && to && box.current && !box.current.contains(to)) close(false);
+  }
+
   function onKey(event: KeyboardEvent) {
+    if (event.key === 'Tab' && open && !editing && creating === null) {
+      // Tab leaves the menu: it closes, and the focus goes on to the next thing on the page.
+      close(false);
+      return;
+    }
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
@@ -149,10 +221,9 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
 
   async function remove(project: Project, code: string) {
     const ok = await run(async () => {
-      // This assistant's chats leave the project first: they are kept, outside any project.
-      for (const chat of [...view.chats, ...view.archived].filter((c) => c.project_id === project.id))
-        await moveChat(chat.id, null);
-      await trashProject(project.id, code.trim());
+      // The server checks the code first, then takes ALL of this assistant's chats out of the
+      // project (kept, outside any project) and trashes it, in one step (QA W1).
+      await trashProject(project.id, code.trim(), view.persona);
       if (view.scopeProject === project.id) view.setScopeProject(null);
     });
     await view.reload();
@@ -169,11 +240,11 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
     void navigate(`/projects/${project.id}${tab ? `?tab=${tab}` : ''}`);
   }
 
-  const counted = (rows: Conversation[]) => ({ count: rows.length, unread: rows.some((c) => c.unread) });
-  const all = counted(view.chats);
-  const outside = counted(inScope(view.chats, 'none'));
+  const counted = (key: string | null) => countOf(view.counts, view.chats, key);
+  const all = counted(null);
+  const outside = counted('none');
 
-  const row = (key: string | null, text: string, info: { count: number; unread: boolean }, icon?: ReactNode, pinned = false) => (
+  const row = (key: string | null, text: string, info: Count, icon?: ReactNode, pinned = false) => (
     <button
       type="button"
       role="menuitemradio"
@@ -235,7 +306,7 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
           ))}
         </div>
       );
-    const mine = [...view.chats, ...view.archived].filter((c) => c.project_id === project.id).length;
+    const mine = countOf(view.counts, view.chats, project.id, view.archived, true).count;
     return (
       <form
         className="pt-chat-ask pt-pf-form"
@@ -300,7 +371,7 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
   );
 
   return (
-    <div className="pt-pf" ref={box} onKeyDown={onKey}>
+    <div className="pt-pf" ref={box} onKeyDown={onKey} onBlur={onBlur}>
       <div className="pt-pf-bar">
         <button
           ref={button}
@@ -323,13 +394,13 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
       </div>
       {open && (
         <div className="pt-pf-pop">
-          <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list">
+          <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
             {row(null, t('partners.projects.all'), all)}
             {row('none', t('partners.projects.none'), outside)}
             {sortedProjects(view.projects).map((p) => (
               <div key={p.id} role="none" className="pt-pf-row">
                 <div role="none" className="pt-pf-line">
-                  {row(p.id, p.name, counted(inScope(view.chats, p.id)), <ProjectIcon icon={p.icon} />, p.pinned)}
+                  {row(p.id, p.name, counted(p.id), <ProjectIcon icon={p.icon} />, p.pinned)}
                   <button
                     type="button"
                     role="menuitem"

@@ -46,6 +46,9 @@ class Conversation(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Set when an answer finishes, cleared when the owner has the chat on screen (M9 PR4).
     unread: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Facts the chat keeps about itself (0042): ``tool_mode``, the tool mode an assistant's chat
+    # was started with, so an old chat keeps it when the assistant's default changes (#14).
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 

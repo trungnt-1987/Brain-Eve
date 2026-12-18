@@ -22,7 +22,11 @@ after Eve's own save. Without a usable time, an edit made in Eve in the last 15 
   the account's friend, or Zalo refused); ``name_sync_reason`` says which;
 * ``pending``: not on Zalo yet (the account was not logged in, the sidecar was busy); the next
   round tries again, at most ``MAX_TRIES`` times;
-* ``failed``: those tries ran out.
+* ``failed``: those tries ran out. It is tried once more after six hours, at most twice.
+
+While a name is ``pending`` (Eve's edit has not reached Zalo yet), an alias read from Zalo
+never replaces it: Zalo's ``updateTime`` is the newest change of the whole list, so it may be
+newer than Eve's edit even when this person's alias is older (QA S5).
 """
 
 from __future__ import annotations
@@ -37,6 +41,10 @@ SYNC_STATES = ("zalo", "local", "pending", "failed")
 #: Without Zalo's change time, an edit made in Eve this recently is kept over Zalo's alias.
 OWN_EDIT_WINS_MS = 15 * 60_000
 MAX_TRIES = 3
+#: A ``failed`` name is tried once more this long after it failed (QA S2: an account that was
+#: logged out for hours gets its names out when it is back), at most ``FAILED_REVIVALS`` times.
+FAILED_RETRY_MS = 6 * 3600_000
+FAILED_REVIVALS = 2
 
 
 def clean_name(value: object) -> str:
@@ -88,7 +96,15 @@ def profile_out(profile: dict[str, Any], title: str = "") -> dict[str, Any]:
     return out
 
 
-_HIDDEN = frozenset({"name_owner_at", "name_alias_seen", "name_sync_tries"})
+_HIDDEN = frozenset(
+    {
+        "name_owner_at",
+        "name_alias_seen",
+        "name_sync_tries",
+        "name_sync_failed_at",
+        "name_sync_revived",
+    }
+)
 
 
 def zalo_alias_change(
@@ -109,6 +125,8 @@ def zalo_alias_change(
     owner_at = stamp_ms(profile.get("name_owner_at"))
     if owner_at is None:
         zalo_wins = True
+    elif profile.get("name_sync") == "pending":
+        zalo_wins = False  # Eve's edit is still on its way to Zalo: it wins (QA S5)
     elif update_ms is not None:
         zalo_wins = update_ms > owner_at
     else:

@@ -752,7 +752,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
 
         The sidecar pulls Zalo's list every 15 minutes; ``refresh`` asks it to pull now, which it
         does at most once a minute. Returns ``aliases`` (user id -> alias), ``update_time``
-        (epoch ms of Zalo's newest change, or None) and ``fetched_at`` (or None: never read)."""
+        (epoch ms of Zalo's newest change, or None), ``fetched_at`` (or None: never read) and
+        ``complete`` (False: the list was cut, see the sidecar)."""
         payload: dict[str, Any] = {"id": self._account_id(account_id), "refresh": refresh}
         if user_id:
             payload["user_id"] = self._thread(user_id)
@@ -774,6 +775,9 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "aliases": aliases,
             "update_time": ms(data.get("update_time")),
             "fetched_at": ms(data.get("fetched_at")),
+            # False: the sidecar cut Zalo's list (50 pages); a friend missing from it may still
+            # have an alias, so Eve does not clear that name (QA S7).
+            "complete": data.get("complete") is not False,
         }
 
     async def account_set_alias(self, account_id: str, user_id: str, alias: str) -> str:
