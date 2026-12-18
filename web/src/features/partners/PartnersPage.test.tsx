@@ -313,6 +313,238 @@ describe('PartnersPage', () => {
   });
 });
 
+describe("an assistant's history by project (#15)", () => {
+  const PA = 'a'.repeat(32);
+  const PB = 'b'.repeat(32);
+  const project = (id: string, name: string, pinned: boolean, icon = 'folder') => ({
+    id,
+    name,
+    description: '',
+    icon,
+    color: 'blue',
+    folder: name,
+    pinned,
+    archived: false,
+    deleted_at: null,
+    purge_at: null,
+    provider: null,
+    model: null,
+    tool_mode: null,
+    memory_only: false,
+    source_kind: 'server',
+    source_access: 'read',
+    source_remote: null,
+    chats: 0,
+    documents: 0,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  });
+  const chat = (id: string, title: string, projectId: string | null, unread = false) => ({
+    id,
+    title,
+    provider: null,
+    model: null,
+    has_summary: false,
+    persona: 'agent:viet-bai',
+    project_id: projectId,
+    unread,
+    created_at: '2026-12-05T09:00:00Z',
+    updated_at: '2026-12-05T09:00:00Z',
+  });
+  let projects: ReturnType<typeof project>[];
+  let chats: ReturnType<typeof chat>[];
+
+  beforeEach(() => {
+    localStorage.clear();
+    projects = [project(PB, 'Sách', false), project(PA, 'Website', true, 'code')];
+    chats = [chat('c1', 'Trang chủ', PA, true), chat('c2', 'Bảng giá', PA), chat('c3', 'Linh tinh', null)];
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/agents': () => jsonResponse(200, { agents: [AGENT], tags: [], core: CORE }),
+      'GET /api/workflows': () => jsonResponse(200, []),
+      'GET /api/agents/viet-bai': () => jsonResponse(200, DETAIL),
+      'GET /api/agents/viet-bai/lessons': () => jsonResponse(200, []),
+      'GET /api/agents/viet-bai/jobs': () => jsonResponse(200, { jobs: [] }),
+      'GET /api/skills': () => jsonResponse(200, []),
+      'POST /api/personas/agent:viet-bai/opened': () => new Response(null, { status: 204 }),
+      'GET /api/chat/conversations?persona=agent:viet-bai': () => jsonResponse(200, chats),
+      'GET /api/projects': () => jsonResponse(200, projects),
+      'GET /api/chat/conversations/c1/messages': () => jsonResponse(200, []),
+      'GET /api/chat/conversations/c1/work-folder': () => jsonResponse(200, { folder: null }),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+  });
+
+  const filterButton = () => screen.findByRole('button', { name: /^Lọc theo dự án:/ });
+  const listed = () => [...document.querySelectorAll('.pt-chat-list .pt-chat-open > span:first-of-type')].map((e) => e.textContent);
+
+  it('filters by project with counts, unread dots, pinned first, and remembers it per assistant', async () => {
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    // Every chat is listed, each with the project it is in.
+    expect(document.querySelectorAll('.pt-chat-tag')).toHaveLength(2);
+    await user.click(await filterButton());
+    const menu = screen.getByRole('menu', { name: 'Lọc hội thoại theo dự án' });
+    const items = within(menu).getAllByRole('menuitemradio');
+    expect(items.map((i) => i.querySelector('.pt-pf-name')?.textContent)).toEqual(['Tất cả hội thoại', 'Chưa xếp nhóm', 'Website', 'Sách']);
+    expect(within(items[2] as HTMLElement).getByLabelText('2 hội thoại')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByLabelText('Có tin chưa đọc')).toBeInTheDocument();
+    expect(within(items[2] as HTMLElement).getByLabelText('Đã ghim')).toBeInTheDocument();
+    expect(within(items[3] as HTMLElement).getByLabelText('0 hội thoại')).toBeInTheDocument();
+    expect(within(items[3] as HTMLElement).queryByLabelText('Có tin chưa đọc')).toBeNull();
+    await user.click(items[2] as HTMLElement);
+    expect(screen.queryByRole('menu', { name: 'Lọc hội thoại theo dự án' })).toBeNull();
+    expect(await filterButton()).toHaveAccessibleName('Lọc theo dự án: Website');
+    expect(screen.queryByText('Linh tinh')).toBeNull();
+    expect(screen.getByText('Trang chủ')).toBeInTheDocument();
+    expect(document.querySelectorAll('.pt-chat-tag')).toHaveLength(0);
+    expect(localStorage.getItem('eve.partners.projectFilter.viet-bai')).toBe(PA);
+
+    await user.click(await filterButton());
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Chưa xếp nhóm/ }));
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    expect(screen.queryByText('Trang chủ')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Bỏ lọc, xem tất cả hội thoại' }));
+    expect(await screen.findByText('Trang chủ')).toBeInTheDocument();
+    expect(localStorage.getItem('eve.partners.projectFilter.viet-bai')).toBeNull();
+  });
+
+  it('closes the menu with Esc and falls back to every chat for a project that is gone', async () => {
+    localStorage.setItem('eve.partners.projectFilter.viet-bai', 'c'.repeat(32));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    expect(await filterButton()).toHaveAccessibleName('Lọc theo dự án: Tất cả hội thoại');
+    await user.click(await filterButton());
+    expect(screen.getByRole('menu', { name: 'Lọc hội thoại theo dự án' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', { name: 'Lọc hội thoại theo dự án' })).toBeNull();
+    expect(await filterButton()).toHaveFocus();
+  });
+
+  it('creates a project from the menu and selects it; a new chat then joins it', async () => {
+    const made = project('d'.repeat(32), 'Hội thảo', false);
+    fetchApi.queue('POST /api/projects', jsonResponse(201, made));
+    const ws = page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await filterButton());
+    await user.click(screen.getByRole('button', { name: 'Tạo dự án mới' }));
+    projects = [...projects, made];
+    await user.type(screen.getByRole('textbox', { name: 'Tên dự án mới' }), 'Hội thảo{Enter}');
+    await waitFor(() => expect(calls('POST', '/api/projects')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/api/projects')[0]?.[1]?.body))).toEqual({ name: 'Hội thảo' });
+    await waitFor(async () => expect(await filterButton()).toHaveAccessibleName('Lọc theo dự án: Hội thảo'));
+    expect(screen.getByText('Chưa có hội thoại nào ở đây.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Lên kế hoạch{Enter}');
+    expect(ws.sent.find((f) => (f as { type: string }).type === 'send')).toMatchObject({
+      persona: 'agent:viet-bai',
+      project_id: made.id,
+    });
+  });
+
+  it('starts a chat outside projects when every chat is listed', async () => {
+    const ws = page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
+    const sent = ws.sent.find((f) => (f as { type: string }).type === 'send') as { project_id?: string };
+    expect(sent.project_id).toBeUndefined();
+  });
+
+  it('moves a chat into a project from its "..." menu', async () => {
+    fetchApi.queue('PATCH /api/chat/conversations/c3', jsonResponse(200, { ...chats[2], project_id: PB }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với "Linh tinh"' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Chuyển vào dự án/ }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: /Sách/ }));
+    await waitFor(() => expect(calls('PATCH', '/api/chat/conversations/c3')).toHaveLength(1));
+    expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c3')[0]?.[1]?.body))).toEqual({ project_id: PB });
+  });
+
+  it("pins, renames and deletes a project; deleting first takes this assistant's chats out", async () => {
+    fetchApi.queue(`PATCH /api/projects/${PB}`, jsonResponse(200, { ...projects[0], pinned: true }));
+    fetchApi.queue(`PATCH /api/projects/${PA}`, jsonResponse(200, { ...projects[1], name: 'Web mới' }));
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...chats[0], project_id: null }));
+    fetchApi.queue('PATCH /api/chat/conversations/c2', jsonResponse(200, { ...chats[1], project_id: null }));
+    fetchApi.queue(`POST /api/projects/${PA}/trash`, jsonResponse(200, { ...projects[1], deleted_at: '2026-12-18T00:00:00Z' }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await filterButton());
+    await user.click(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Sách"' }));
+    const sub = screen.getByRole('menu', { name: 'Thao tác với dự án "Sách"' });
+    for (const item of ['Ghim', 'Mở Hướng dẫn', 'Mở File', 'Mở Link', 'Đổi icon', 'Đổi tên', 'Xoá'])
+      expect(within(sub).getByRole('menuitem', { name: item })).toBeInTheDocument();
+    await user.click(within(sub).getByRole('menuitem', { name: 'Ghim' }));
+    await waitFor(() => expect(calls('PATCH', `/api/projects/${PB}`)).toHaveLength(1));
+    expect(JSON.parse(String(calls('PATCH', `/api/projects/${PB}`)[0]?.[1]?.body))).toEqual({ pinned: true });
+
+    await user.click(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Website"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    const name = screen.getByRole('textbox', { name: 'Tên mới của dự án "Website"' });
+    expect(name).toHaveAttribute('maxLength', '120');
+    await user.clear(name);
+    await user.type(name, 'Web mới{Enter}');
+    await waitFor(() => expect(calls('PATCH', `/api/projects/${PA}`)).toHaveLength(1));
+    expect(JSON.parse(String(calls('PATCH', `/api/projects/${PA}`)[0]?.[1]?.body))).toEqual({ name: 'Web mới' });
+
+    await user.click(screen.getByRole('menuitem', { name: 'Thao tác với dự án "Website"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    expect(screen.getByText(/2 hội thoại của trợ lý này sẽ được đưa ra ngoài dự án/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Mã 6 số để xác nhận'), '123456');
+    projects = [projects[0] as ReturnType<typeof project>];
+    chats = chats.map((c) => ({ ...c, project_id: c.project_id === PA ? null : c.project_id }));
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(calls('POST', `/api/projects/${PA}/trash`)).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', `/api/projects/${PA}/trash`)[0]?.[1]?.body))).toEqual({ code: '123456' });
+    const order = fetchApi.fn.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`);
+    const trashAt = order.findIndex((c) => c.endsWith(`/api/projects/${PA}/trash`));
+    for (const id of ['c1', 'c2']) {
+      const at = order.findIndex((c) => c.startsWith('PATCH') && c.endsWith(`/api/chat/conversations/${id}`));
+      expect(at).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(trashAt);
+      const body = fetchApi.fn.mock.calls[at]?.[1]?.body;
+      expect(JSON.parse(String(body))).toEqual({ project_id: null });
+    }
+    expect(calls('DELETE', '/api/chat/conversations/c1')).toHaveLength(0);
+  });
+
+  it('searches this assistant\'s chats on the server after a pause, and opens a hit', async () => {
+    const hit = {
+      message_id: 5,
+      conversation_id: 'c1',
+      conversation_title: 'Trang chủ',
+      role: 'user',
+      snippet: [
+        { text: 'nói về ', match: false },
+        { text: 'phượng', match: true },
+      ],
+      created_at: '2026-12-05T09:00:00Z',
+      project_id: PA,
+    };
+    fetchApi.queue('GET /api/chat/search', jsonResponse(200, [hit]));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: 'Tìm trong hội thoại của trợ lý này…' });
+    await user.type(box, 'phượng');
+    expect(calls('GET', '/api/chat/search?q=ph%C6%B0%E1%BB%A3ng&persona=agent%3Aviet-bai')).toHaveLength(0);
+    const results = await screen.findByRole('list', { name: 'Kết quả tìm' });
+    const searches = fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/api/chat/search'));
+    expect(searches).toHaveLength(1);
+    expect(String(searches[0]?.[0])).toContain('q=ph%C6%B0%E1%BB%A3ng&persona=agent%3Aviet-bai');
+    expect(within(results).getByText('phượng').tagName).toBe('MARK');
+    expect(screen.queryByText('Linh tinh')).toBeNull();
+    await user.click(within(results).getByRole('button', { name: /Trang chủ/ }));
+    await waitFor(() => expect(calls('GET', '/api/chat/conversations/c1/messages').length).toBeGreaterThan(0));
+    await user.click(screen.getByRole('button', { name: 'Xoá ô tìm' }));
+    expect(await screen.findByText('Linh tinh')).toBeInTheDocument();
+    expect(listed()).toContain('Bảng giá');
+  });
+});
+
 describe('agentToolMode', () => {
   const row = (slug: string, tool_mode: string) =>
     ({ slug, name: slug, role: '', skills: [], tags: [], provider: '', model: '', files: 0, links: 0, tool_mode }) as never;

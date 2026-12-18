@@ -231,6 +231,36 @@ class SearchHit:
     project_id: str | None = None
 
 
+def _in_projects(persona: str | None) -> bool:
+    """Whether a chat of ``persona`` may belong to a project: the main chat and an assistant's
+    chats (#15); a workflow or Eve Core chat never does."""
+    return not persona or persona.startswith("agent:")
+
+
+def _like(word: str) -> str:
+    """A LIKE pattern that finds ``word`` anywhere, with ``%`` and ``_`` taken literally."""
+    escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _marked(title: str, words: list[str]) -> list[tuple[str, bool]]:
+    """``title`` split into (text, is_match) pieces where a word starts with one of ``words``."""
+    if not title:
+        return []
+    lowered = [w.casefold() for w in words]
+    pieces: list[tuple[str, bool]] = []
+    last = 0
+    for found in _TOKEN.finditer(title):
+        if any(found.group().casefold().startswith(w) for w in lowered):
+            if found.start() > last:
+                pieces.append((title[last : found.start()], False))
+            pieces.append((found.group(), True))
+            last = found.end()
+    if last < len(title):
+        pieces.append((title[last:], False))
+    return pieces
+
+
 def _conv_view(c: Conversation) -> ConversationView:
     return ConversationView(
         id=c.id,
@@ -423,10 +453,11 @@ class ChatService:
         """Start an empty conversation, optionally inside a project. Without a provider (and
         without a project card) the chat follows the order of the Models page (EVE-100). An
         empty ``provider`` asks for the order even in a project with its own card (D2)."""
+        project_id = project_id if _in_projects(persona) else None
         with self._db.session() as session:
             if project_id:
                 project = self._project(session, user_id, project_id)
-                if provider is None and project.provider:
+                if provider is None and project.provider and not persona:
                     provider, model = project.provider, model or project.model
             if provider:
                 self._check_provider(provider)
@@ -436,7 +467,7 @@ class ChatService:
                 title=title[:200],
                 provider=provider or None,
                 model=model if provider else None,
-                project_id=None if persona else (project_id or None),
+                project_id=project_id or None,
                 persona=self._check_persona(persona),
             )
             session.add(conv)
@@ -708,10 +739,24 @@ class ChatService:
 
     # -- search ------------------------------------------------------------------------------
 
-    def search(self, user_id: int, query: str, *, limit: int = 20) -> list[SearchHit]:
-        """Full-text search over all of the owner's messages, best match first."""
+    def search(
+        self, user_id: int, query: str, *, limit: int = 20, persona: str | None = None
+    ) -> list[SearchHit]:
+        """Full-text search over all of the owner's messages, best match first.
+
+        With ``persona`` only that assistant's (workflow's, Eve Core's) chats are searched, by
+        title first and then by message (#15); the main chats and other personas never show."""
+        titles = self._search_titles(user_id, query, limit, persona) if persona else []
         if self._db.engine.dialect.name != "sqlite":
-            return self._search_like(user_id, query, limit)
+            found = self._search_like(user_id, query, limit, persona)
+        else:
+            found = self._search_fts(user_id, query, limit, persona)
+        seen = {h.conversation_id for h in titles}
+        return [*titles, *(h for h in found if h.conversation_id not in seen)][:limit]
+
+    def _search_fts(
+        self, user_id: int, query: str, limit: int, persona: str | None
+    ) -> list[SearchHit]:
         match = fts_query(query)
         if match is None:
             return []
@@ -721,16 +766,25 @@ class ChatService:
             "JOIN chat_messages m ON m.id = chat_messages_fts.rowid "
             "JOIN conversations c ON c.id = m.conversation_id "
             "WHERE chat_messages_fts MATCH :q AND c.user_id = :uid "
-            "ORDER BY bm25(chat_messages_fts) LIMIT :limit"
+            + ("AND c.persona = :persona " if persona else "")
+            + "ORDER BY bm25(chat_messages_fts) LIMIT :limit"
         )
+        params: dict[str, Any] = {
+            "a": MARK_START,
+            "b": MARK_END,
+            "q": match,
+            "uid": user_id,
+            "limit": limit,
+        }
+        if persona:
+            params["persona"] = persona
         with self._db.session() as session:
-            rows = session.execute(
-                sql,
-                {"a": MARK_START, "b": MARK_END, "q": match, "uid": user_id, "limit": limit},
-            ).all()
+            rows = session.execute(sql, params).all()
             return self._hits(session, [(int(r.id), str(r.snip)) for r in rows])
 
-    def _search_like(self, user_id: int, query: str, limit: int) -> list[SearchHit]:
+    def _search_like(
+        self, user_id: int, query: str, limit: int, persona: str | None = None
+    ) -> list[SearchHit]:
         words = _TOKEN.findall(query)[:12]
         if not words:
             return []
@@ -740,11 +794,55 @@ class ChatService:
                 .join(Conversation, Conversation.id == ChatMessage.conversation_id)
                 .where(Conversation.user_id == user_id)
             )
+            if persona:
+                stmt = stmt.where(Conversation.persona == persona)
             for word in words:
-                escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                stmt = stmt.where(ChatMessage.content.ilike(f"%{escaped}%", escape="\\"))
+                stmt = stmt.where(ChatMessage.content.ilike(_like(word), escape="\\"))
             rows = session.execute(stmt.order_by(ChatMessage.id.desc()).limit(limit)).all()
             return self._hits(session, [(int(r[0]), str(r[1])[:200]) for r in rows])
+
+    def _search_titles(self, user_id: int, query: str, limit: int, persona: str) -> list[SearchHit]:
+        """Chats of ``persona`` whose title has every word, newest first (#15)."""
+        words = _TOKEN.findall(query)[:12]
+        if not words:
+            return []
+        with self._db.session() as session:
+            stmt = (
+                select(Conversation)
+                .outerjoin(Project, Project.id == Conversation.project_id)
+                .where(
+                    Conversation.user_id == user_id,
+                    Conversation.persona == persona,
+                    Project.deleted_at.is_(None),
+                )
+            )
+            for word in words:
+                stmt = stmt.where(Conversation.title.ilike(_like(word), escape="\\"))
+            newest = stmt.order_by(Conversation.updated_at.desc()).limit(limit)
+            convs = list(session.scalars(newest))
+            first = (
+                dict(
+                    session.execute(
+                        select(ChatMessage.conversation_id, func.min(ChatMessage.id))
+                        .where(ChatMessage.conversation_id.in_([c.id for c in convs]))
+                        .group_by(ChatMessage.conversation_id)
+                    ).all()
+                )
+                if convs
+                else {}
+            )
+            return [
+                SearchHit(
+                    message_id=int(first.get(c.id) or 0),
+                    conversation_id=c.id,
+                    conversation_title=c.title,
+                    role="title",
+                    snippet=_marked(c.title, words),
+                    created_at=c.updated_at,
+                    project_id=c.project_id,
+                )
+                for c in convs
+            ]
 
     def _hits(self, session: Session, rows: list[tuple[int, str]]) -> list[SearchHit]:
         if not rows:
@@ -825,10 +923,12 @@ class ChatService:
                 if model is not None and conv.provider:
                     conv.model = model or None
             else:
+                project_id = project_id if _in_projects(persona) else None
                 if project_id:
                     project = self._project(session, user_id, project_id)
-                    # None: the project's card; "" (picked in the chat box): the order (D2)
-                    if provider is None and project.provider:
+                    # None: the project's card; "" (picked in the chat box): the order (D2).
+                    # An assistant keeps its own Model inside a project (#15).
+                    if provider is None and project.provider and not persona:
                         provider, model = project.provider, model or project.model
                 if provider:
                     self._check_provider(provider)
@@ -838,7 +938,7 @@ class ChatService:
                     title="",
                     provider=provider or None,
                     model=model if provider else None,
-                    project_id=None if persona else (project_id or None),
+                    project_id=project_id or None,
                     persona=self._check_persona(persona),
                 )
                 session.add(conv)
@@ -1749,10 +1849,10 @@ class ChatService:
             # Text from a messaging channel may be forwarded third-party content: mark the
             # chat at once, so it stays guarded if the owner continues it on the web (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
+        if effort is None and turn is not None and turn.effort:
+            effort = turn.effort  # the assistant's own thinking level, also in a project (#15)
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
-        if effort is None and turn is not None and turn.effort:
-            effort = turn.effort  # the assistant's own thinking level
         route_error: EveError | None = None
         # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
         # "follow the order" runs a model the account may use, also from a channel (M12).

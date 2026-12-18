@@ -656,8 +656,10 @@ export function chatUsage(since: Date): Promise<ChatUsage> {
   return request<ChatUsage>('GET', `/api/chat/usage?since=${encodeURIComponent(since.toISOString())}`);
 }
 
-export function searchMessages(query: string): Promise<SearchHit[]> {
-  return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
+/** ``persona``: only that assistant's chats, by title (role "title") and by message (#15). */
+export function searchMessages(query: string, persona?: string): Promise<SearchHit[]> {
+  const scope = persona ? `&persona=${encodeURIComponent(persona)}` : '';
+  return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}${scope}`);
 }
 
 /** One change a tool made in a chat: what it did, and whether the owner took it back. */
