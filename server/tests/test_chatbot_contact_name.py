@@ -486,7 +486,7 @@ def test_refresh_of_one_person_reads_only_that_profile(brain: AppState) -> None:
         count["n"] += 1
         return real(blob)
 
-    store._dec = counting  # type: ignore[method-assign]
+    store._dec = counting  # type: ignore[method-assign,assignment]
     try:
         store.apply_zalo_aliases(account_id, {"555": "Lan"}, None, T, only="555")
     finally:
