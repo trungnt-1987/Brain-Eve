@@ -85,6 +85,8 @@ class AgentOut(BaseModel):
     avatar_url: str | None = None
     #: Thinking level ("" follows the Model).
     reasoning: str = ""
+    #: Tool use of a new chat ("" = the default, "full"; v0.1.16).
+    tool_mode: str = ""
     files: int
     links: int
     last_activity: datetime | None = None
@@ -136,6 +138,7 @@ class AgentIn(BaseModel):
     #: None keeps what is saved; "" clears it.
     avatar: str | None = Field(default=None, max_length=40)
     reasoning: str | None = Field(default=None, max_length=12)
+    tool_mode: str | None = Field(default=None, max_length=12)
 
 
 class TagsIn(BaseModel):
@@ -276,6 +279,7 @@ def _agent_out(agent: Agent, summary: dict[str, Any]) -> dict[str, Any]:
         "avatar": agent.avatar,
         "avatar_url": f"/api/agents/avatar/{agent.avatar_image}" if agent.avatar_image else None,
         "reasoning": agent.reasoning,
+        "tool_mode": agent.tool_mode,
         "files": len(agent.files),
         "links": len(agent.links),
         "last_activity": info.get("last"),
@@ -433,6 +437,7 @@ def create_agent(
         untrusted=False,
         avatar=body.avatar,
         reasoning=body.reasoning,
+        tool_mode=body.tool_mode,
     )
     _audit(state, request, info.username, "agent.create", slug)
     return {"slug": slug, "commit": commit}
@@ -458,6 +463,7 @@ def update_agent(
         untrusted=False,
         avatar=body.avatar,
         reasoning=body.reasoning,
+        tool_mode=body.tool_mode,
     )
     _audit(state, request, info.username, "agent.update", slug)
     return {"slug": slug, "commit": commit}
