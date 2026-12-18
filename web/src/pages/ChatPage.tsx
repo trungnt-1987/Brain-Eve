@@ -150,6 +150,12 @@ export interface PersonaView {
   projects: Project[];
   /** The archived chats of this Trợ lý (loaded with the list). */
   archived: Conversation[];
+  /** The project filter of an assistant's history (#15): null for every chat, 'none' for the
+   * chats outside projects, else a project id. A new chat started meanwhile joins that project. */
+  scopeProject: string | null;
+  setScopeProject: (scope: string | null) => void;
+  /** Load the chats, archived chats and projects again (after a change made on the side). */
+  reload: () => Promise<void>;
   run: WorkflowLive | null;
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
@@ -203,6 +209,17 @@ type Panel = 'list' | 'side' | null;
 
 
 const SCOPE_KEY = 'eve.chat.scope';
+/** The project filter of one assistant's history (#15), per assistant. */
+const PERSONA_SCOPE_KEY = 'eve.partners.projectFilter.';
+
+function savedPersonaScope(persona: string | undefined): string | null {
+  if (!persona?.startsWith('agent:')) return null;
+  try {
+    return localStorage.getItem(PERSONA_SCOPE_KEY + persona.slice(6)) || null;
+  } catch {
+    return null;
+  }
+}
 
 /** The project menu's last choice in this browser; every chat when nothing is stored. */
 function savedScope(): ChatScope {
@@ -274,6 +291,7 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   const [heldUnread, setHeldUnread] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [scope, setScope] = useState<ChatScope>(savedScope);
+  const [personaScope, setPersonaScope] = useState<string | null>(() => savedPersonaScope(persona));
   /** The open chat, kept when it is not in the list (another project, or a search hit). */
   const [opened, setOpened] = useState<Conversation | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -788,6 +806,7 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
     personaRef.current = persona;
     setChats([]);
     setArchivedChats([]);
+    setPersonaScope(savedPersonaScope(persona));
     void openChat(null);
     void refreshChats();
     void refreshArchived();
@@ -873,6 +892,10 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
 
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
+  /** An assistant's filter (#15); a project that is gone (trash, archive) reads as every chat. */
+  const personaFilter =
+    personaScope === 'none' || projects.some((p) => p.id === personaScope) ? personaScope : null;
+  const personaProject = persona?.startsWith('agent:') && personaFilter !== 'none' ? personaFilter : null;
 
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
@@ -1079,8 +1102,9 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
-      // A Trợ lý chat belongs to no project; its first question names whose chat it is.
-      project_id: activeId || persona ? undefined : (scopeProject?.id ?? undefined),
+      // A Trợ lý chat's first question names whose chat it is; an assistant's new chat joins
+      // the project its history is filtered on (#15).
+      project_id: activeId ? undefined : persona ? (personaProject ?? undefined) : (scopeProject?.id ?? undefined),
       persona: !activeId && persona ? persona : undefined,
       provider: picked ?? undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
@@ -1551,6 +1575,18 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
     }
   }
 
+  /** An assistant's project filter, kept per assistant in this browser (#15). */
+  function choosePersonaScope(next: string | null) {
+    setPersonaScope(next);
+    if (!persona?.startsWith('agent:')) return;
+    try {
+      if (next) localStorage.setItem(PERSONA_SCOPE_KEY + persona.slice(6), next);
+      else localStorage.removeItem(PERSONA_SCOPE_KEY + persona.slice(6));
+    } catch {
+      // the choice then lasts until the page closes
+    }
+  }
+
   async function addProject(name: string): Promise<boolean> {
     try {
       const project = await createProject({ name });
@@ -1816,6 +1852,11 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
     rename: (c, title) => void patchChat(c, { title }),
     projects,
     archived: archivedChats,
+    scopeProject: personaFilter,
+    setScopeProject: choosePersonaScope,
+    reload: async () => {
+      await Promise.all([refreshChats(), refreshArchived(), refreshProjects()]);
+    },
     run,
     toolMode,
     onToolMode: setPickedMode,

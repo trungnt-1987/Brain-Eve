@@ -9,6 +9,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Folder,
   HelpCircle,
   MessageSquare,
   MoreHorizontal,
@@ -61,6 +62,8 @@ import {
   type WorkflowSummary,
 } from './api';
 import { AgentProcedures } from '../improvement/AgentProcedures';
+import type { Project } from '../projects/api';
+import { ChatSearch, inScope, ProjectFilter, usePersonaSearch } from './AgentProjects';
 import { AgentDocsDrawer } from './AgentDocs';
 import { AgentJobs } from './AgentJobs';
 import { AvatarEditor } from './AvatarEditor';
@@ -111,6 +114,7 @@ function ChatRow({
   onMenu,
   renaming,
   onRename,
+  project,
 }: {
   chat: Conversation;
   view: PersonaView;
@@ -119,6 +123,8 @@ function ChatRow({
   onMenu: (button: HTMLElement) => void;
   renaming: string | null;
   onRename: (value: string | null) => void;
+  /** The project the chat is in, tagged on the row when every chat is listed (#15). */
+  project?: Project;
 }) {
   const { t } = useTranslation();
   const title = chat.title || t('chat.untitled');
@@ -164,6 +170,12 @@ function ChatRow({
       >
         {chat.pinned && !archived && <Pin aria-hidden="true" className="pt-chat-pin" />}
         <span>{title}</span>
+        {project && (
+          <span className="pt-chat-tag" title={project.name}>
+            <Folder aria-hidden="true" />
+            {project.name}
+          </span>
+        )}
         <small>{formatDateTime(chat.updated_at)}</small>
         {chat.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
       </button>
@@ -181,12 +193,22 @@ function ChatRow({
   );
 }
 
-function ChatsSection({ view }: { view: PersonaView | null }) {
+/** ``agent``: an assistant's history, with its project filter and search (#15). */
+function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: string }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState<{ id: string; at: MenuAt; trigger: HTMLElement } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchFailed, setSearchFailed] = useState(false);
+  const hits = usePersonaSearch(agent ? query : '', agent ?? '');
   if (!view) return null;
+  const scope = agent ? view.scopeProject : null;
+  const chats = inScope(view.chats, scope);
+  const archivedChats = inScope(view.archived, scope);
+  const projectOf = (c: Conversation) =>
+    agent && scope === null && c.project_id ? view.projects.find((p) => p.id === c.project_id) : undefined;
+  const searching = Boolean(agent && query.trim());
   const all = [...view.chats, ...view.archived];
   const menuChat = menu ? all.find((c) => c.id === menu.id) : undefined;
   const closeMenu = (restoreFocus: boolean) => {
@@ -209,7 +231,7 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
     view.act(chat, action);
   };
   // Pinned chats first, then the newest (the server's order within each).
-  const rows = [...view.chats.filter((c) => c.pinned), ...view.chats.filter((c) => !c.pinned)].slice(0, 30);
+  const rows = [...chats.filter((c) => c.pinned), ...chats.filter((c) => !c.pinned)].slice(0, 30);
   const row = (c: Conversation, archived: boolean) => (
     <ChatRow
       key={c.id}
@@ -220,6 +242,7 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
       onMenu={(button) => openMenu(c, button)}
       renaming={renaming?.id === c.id ? renaming.value : null}
       onRename={(value) => setRenaming(value === null ? null : { id: c.id, value })}
+      project={projectOf(c)}
     />
   );
   return (
@@ -232,12 +255,32 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
         <Plus aria-hidden="true" />
         {t('partners.agent.newChat')}
       </button>
-      {rows.length === 0 ? (
-        <p className="muted">{t('partners.agent.noChats')}</p>
+      {agent && (
+        <>
+          <ProjectFilter view={view} />
+          <ChatSearch
+            query={query}
+            onQuery={(value) => {
+              setQuery(value);
+              setSearchFailed(false);
+            }}
+            hits={hits}
+            view={view}
+            onFailed={() => setSearchFailed(true)}
+          />
+          {searchFailed && (
+            <p className="error" role="alert">
+              {t('chat.actionFailed')}
+            </p>
+          )}
+        </>
+      )}
+      {searching ? null : rows.length === 0 ? (
+        <p className="muted">{scope === null ? t('partners.agent.noChats') : t('partners.projects.empty')}</p>
       ) : (
         <ul className="pt-chat-list">{rows.map((c) => row(c, false))}</ul>
       )}
-      {view.archived.length > 0 && (
+      {!searching && archivedChats.length > 0 && (
         <>
           <button
             type="button"
@@ -246,10 +289,10 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
             onClick={() => setShowArchived((v) => !v)}
           >
             <Archive aria-hidden="true" />
-            {t('chat.archived.row')} <span className="pt-count">{view.archived.length}</span>
+            {t('chat.archived.row')} <span className="pt-count">{archivedChats.length}</span>
             {showArchived ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
           </button>
-          {showArchived && <ul className="pt-chat-list">{view.archived.slice(0, 30).map((c) => row(c, true))}</ul>}
+          {showArchived && <ul className="pt-chat-list">{archivedChats.slice(0, 30).map((c) => row(c, true))}</ul>}
         </>
       )}
       {menu && menuChat && (
@@ -690,9 +733,7 @@ function AgentPanel({
       <SideTabs tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
         {(tab) => {
           if (tab === 'history')
-            return (
-              <ChatsSection view={view} />
-            );
+            return <ChatsSection view={view} agent={`agent:${slug}`} />;
           if (tab === 'work')
             return (
               <>

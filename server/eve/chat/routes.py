@@ -7,8 +7,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "provider"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
-  chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
-  deletes that question and everything after it first: edit a question (M9 PR4);
+  chat inside a project (EVE-095), an assistant's (``agent:``) chat too (#15);
+  ``"replace_from"?`` (id of a question in this chat) deletes that question and everything
+  after it first: edit a question (M9 PR4);
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
@@ -619,9 +620,12 @@ def search(
     info: SessionDep,
     q: Annotated[str, Query(min_length=1, max_length=200)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    persona: Annotated[str | None, Query(pattern=PERSONA_PATTERN)] = None,
 ) -> list[SearchHitOut]:
-    """Full-text search across all conversations."""
-    return [SearchHitOut.of(h) for h in state.chat.search(info.user_id, q, limit=limit)]
+    """Full-text search across all conversations; with ``persona`` only that assistant's
+    chats, by title (``role`` "title") and by message (#15)."""
+    hits = state.chat.search(info.user_id, q, limit=limit, persona=persona)
+    return [SearchHitOut.of(h) for h in hits]
 
 
 # -- WebSocket -------------------------------------------------------------------------------
