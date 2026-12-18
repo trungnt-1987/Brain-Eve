@@ -47,6 +47,14 @@ from eve.chatbots.models import (
     ChatbotMemberAvatar,
     ChatbotMessage,
 )
+from eve.chatbots.names import NAME_MAX as CUSTOMER_NAME_MAX
+from eve.chatbots.names import (
+    SYNC_STATES,
+    clean_name,
+    effective_name,
+    profile_out,
+    zalo_alias_change,
+)
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.security.audit import AuditLog
@@ -1017,7 +1025,7 @@ class ChatbotStore:
         for (chat_id,) in rows:
             if chat_id in skip or chat_id in out:
                 continue
-            if str(self.profile(account_id, chat_id).get("name") or "").strip():
+            if effective_name(self.profile(account_id, chat_id)):
                 continue
             out.append(chat_id)
             if len(out) >= limit:
@@ -1583,6 +1591,30 @@ class ChatbotStore:
                 else:
                     current.pop("rules", None)
                 continue
+            if key in ("name_owner_at", "name_sync_tries"):
+                number = value if isinstance(value, int) and not isinstance(value, bool) else 0
+                if number > 0:
+                    current[key] = number
+                else:
+                    current.pop(key, None)
+                continue
+            if key in ("name_owner", "name_alias_seen"):
+                # The owner's name for this person (v0.1.16): untrusted text, kept clean.
+                text = clean_name(value)[:CUSTOMER_NAME_MAX]
+                if text:
+                    current[key] = text
+                else:
+                    current.pop(key, None)
+                continue
+            if key in ("name_sync", "name_sync_reason"):
+                text = re.sub(r"[^a-z_]", "", str(value or ""))[:40]
+                if key == "name_sync" and text not in SYNC_STATES:
+                    text = ""
+                if text:
+                    current[key] = text
+                else:
+                    current.pop(key, None)
+                continue
             if key in (
                 "name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi", "phone",
                 "email",
@@ -1610,6 +1642,68 @@ class ChatbotStore:
                 row.avatar_checked = avatar_checked
         return current
 
+    def private_profiles(self, account_id: str) -> dict[str, tuple[str, dict[str, Any]]]:
+        """Every person of this account Eve has a 1:1 chat with: chat id -> (bot id, profile).
+        Read by the Zalo alias round (v0.1.16), at most every 15 minutes."""
+        with self._db.session() as session:
+            chats = session.execute(
+                select(ChatbotChat.chat_id, ChatbotChat.bot_id).where(
+                    ChatbotChat.account_id == account_id, ChatbotChat.chat_type == "private"
+                )
+            ).all()
+            rows = {
+                r.sender_id: r
+                for r in session.scalars(
+                    select(ChatbotCustomer).where(ChatbotCustomer.account_id == account_id)
+                )
+            }
+            out: dict[str, tuple[str, dict[str, Any]]] = {}
+            for chat_id, bot_id in chats:
+                row = rows.get(chat_id)
+                data: Any = {}
+                if row is not None:
+                    try:
+                        data = json.loads(self._dec(row.profile_enc) or "{}")
+                    except ValueError:
+                        data = {}
+                out[chat_id] = (bot_id or "", data if isinstance(data, dict) else {})
+            return out
+
+    def apply_zalo_aliases(
+        self,
+        account_id: str,
+        aliases: dict[str, str],
+        update_ms: int | None,
+        now_ms: int,
+        only: str | None = None,
+    ) -> int:
+        """Zalo's friend aliases into the owner's names of this account's 1:1 chats (v0.1.16):
+        ``aliases`` is the whole list (or, with ``only``, that person's). Returns how many names
+        changed. Last write wins (eve.chatbots.names.zalo_alias_change)."""
+        changed = 0
+        for chat_id, (bot_id, profile) in self.private_profiles(account_id).items():
+            if only is not None and chat_id != only:
+                continue
+            change = zalo_alias_change(profile, aliases.get(chat_id, ""), update_ms, now_ms)
+            if change is None:
+                continue
+            if "name_owner" in change:
+                changed += 1
+            self.save_profile(bot_id, account_id, chat_id, change)
+        return changed
+
+    def pending_names(self, account_id: str, limit: int) -> list[tuple[str, str, str, int]]:
+        """Names set in Eve still waiting to reach Zalo: (chat id, bot id, name, tries)."""
+        out = []
+        for chat_id, (bot_id, profile) in self.private_profiles(account_id).items():
+            if profile.get("name_sync") == "pending":
+                tries = profile.get("name_sync_tries")
+                out.append((chat_id, bot_id, str(profile.get("name_owner") or ""),
+                            tries if isinstance(tries, int) else 0))  # fmt: skip
+            if len(out) >= limit:
+                break
+        return out
+
     def customers(self, bot_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
         with self._db.session() as session:
             rows = session.scalars(
@@ -1628,7 +1722,7 @@ class ChatbotStore:
                     {
                         "account_id": r.account_id,
                         "sender_id": r.sender_id,
-                        "profile": data if isinstance(data, dict) else {},
+                        "profile": profile_out(data) if isinstance(data, dict) else {},
                         "updated_at": r.updated_at,
                     }
                 )

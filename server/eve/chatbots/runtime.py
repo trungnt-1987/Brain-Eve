@@ -71,6 +71,7 @@ from eve.chatbots.judge.service import (
     JudgeService,
 )
 from eve.chatbots.judge.store import JudgeStore
+from eve.chatbots.names import effective_name
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     LEVEL_NAMES,
@@ -1230,8 +1231,9 @@ class ChatbotRuntime:
                 parts.append(COMMENT_THREAD.format(block=group_lines))
         if profile:
             lines = []
-            if profile.get("name"):
-                lines.append(f"Tên: {_data(str(profile['name']), 60)}")
+            # The owner's name for the person wins over the channel's (v0.1.16); both untrusted.
+            if name := effective_name(profile):
+                lines.append(f"Tên: {_data(name, 60)}")
             if profile.get("xung_ho"):
                 lines.append(f"Xưng hô: {_data(str(profile['xung_ho']), 60)}")
             if profile.get("notes"):
