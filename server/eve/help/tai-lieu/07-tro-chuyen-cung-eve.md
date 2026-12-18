@@ -1,6 +1,6 @@
 # 07. Trò chuyện cùng Eve
 
-Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.16. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
+Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.17. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
 
 ## Màn hình Trò chuyện
 
@@ -32,7 +32,7 @@ Bấm "+" > Tạo ảnh > mô tả ảnh, chọn Khung ảnh (Vuông, Ngang, D�
 
 ### Nói bằng micro và nghe Eve đọc to thế nào?
 Từ khoá: micro, nói thành chữ, đọc to, giọng đọc, FPT.AI, Piper, HTTPS micro.
-Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro, và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt chung > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
+Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt chung > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
 
 ## Công cụ và quyền
 

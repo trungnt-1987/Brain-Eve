@@ -125,6 +125,8 @@ class ZaloChatbots:
         self._friend_fail: dict[tuple[str, str], float] = {}
         self._alias_next: dict[str, float] = {}
         self._alias_opened: dict[int, float] = {}
+        self._alias_tasks: dict[str, asyncio.Task[None]] = {}
+        self._alias_seen: dict[str, int] = {}  # account id -> fetched_at of the list applied
         runtime.senders["zalo_personal"] = self
         adapter.on_feed(self._on_feed)
 
@@ -224,8 +226,9 @@ class ZaloChatbots:
             await self.stop()
 
     async def stop(self) -> None:
-        tasks = list(self._pumps.values())
+        tasks = list(self._pumps.values()) + list(self._alias_tasks.values())
         self._pumps.clear()
+        self._alias_tasks.clear()
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -248,7 +251,7 @@ class ZaloChatbots:
                     await self.member_avatar_round(account)
                 if time.monotonic() >= self._alias_next.get(account.id, 0.0):
                     self._alias_next[account.id] = time.monotonic() + ALIAS_POLL_S
-                    await self.alias_round(account)
+                    self._spawn_alias_round(account)
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
@@ -476,14 +479,35 @@ class ZaloChatbots:
             reason = str(exc.details.get("reason") or "sidecar_error")
             if reason == "not_allowed":
                 return "local", "zalo_refused"
-            if reason in {"invalid_text", "not_found"}:
+            if reason == "invalid_text":
                 return "local", reason
+            # "not_found": no such account there now, or a sidecar older than this server
+            # (no alias route yet): tried again on the next rounds (v0.1.17), never given up.
             return "pending", reason  # not logged in, busy: the next round tries again
         except EveError:
             return "pending", "unreachable"
         if status == "not_friend":
             return "local", "not_friend"
         return "zalo", ""
+
+    def _spawn_alias_round(self, account: AccountView) -> None:
+        """Run the alias round beside the pump, never inside it (v0.1.17): a slow alias list
+        (up to 50 pages on Zalo) or a name push must not hold up reading messages, and an
+        error there must never mark the account as disconnected or end the pump."""
+        running = self._alias_tasks.get(account.id)
+        if running is not None and not running.done():
+            return
+        self._alias_tasks[account.id] = asyncio.create_task(
+            self._alias_round_safe(account), name=f"eve-chatbot-zalo-alias-{account.id}"
+        )
+
+    async def _alias_round_safe(self, account: AccountView) -> None:
+        try:
+            await self.alias_round(account)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # name sync is a side job: log it, keep the bot going
+            logger.warning("zalo alias round failed", exc_info=True)
 
     async def alias_round(
         self, account: AccountView, *, user_id: str | None = None, refresh: bool = False
@@ -496,7 +520,13 @@ class ZaloChatbots:
             logger.info("zalo aliases not read: %s", exc.message)
             return 0
         changed = 0
-        if data.get("fetched_at") is not None:  # None: the sidecar has not read Zalo's list yet
+        fetched = data.get("fetched_at")
+        # The same list as last round (no new pull from Zalo): nothing to bring in (v0.1.17),
+        # so an idle round no longer reads and decrypts every 1:1 chat of the account.
+        same = (
+            user_id is None and fetched is not None and self._alias_seen.get(account.id) == fetched
+        )
+        if fetched is not None and not same:  # None: the sidecar has not read Zalo's list yet
             changed = await asyncio.to_thread(
                 functools.partial(
                     self.store.apply_zalo_aliases,
@@ -510,6 +540,8 @@ class ZaloChatbots:
             )
             if changed:
                 logger.info("zalo aliases: %d names changed", changed)
+            if user_id is None:
+                self._alias_seen[account.id] = fetched
         if user_id is None:
             await self._push_pending(account)
         return changed
@@ -556,7 +588,10 @@ class ZaloChatbots:
             return
         if account.channel != "zalo_personal" or chat.chat_type != "private":
             return
-        await self.alias_round(account, user_id=chat.chat_id, refresh=True)
+        try:
+            await self.alias_round(account, user_id=chat.chat_id, refresh=True)
+        except Exception:  # opening a conversation never fails on name sync
+            logger.warning("zalo alias refresh failed", exc_info=True)
 
     async def _skip_to_end(self, account: AccountView) -> None:
         """A new account: move the cursor past everything already there, answering nothing."""

@@ -6,7 +6,7 @@ import i18n from '../../i18n';
 const vi = {
   voice: {
     section: 'Giọng nói',
-    lead: 'Nói thay vì gõ trong ô chat, và nghe Eve đọc câu trả lời.',
+    lead: 'Nói thay vì gõ trong ô chat và nghe Eve đọc câu trả lời.',
     loading: 'Đang tải...',
     loadError: 'Không tải được cài đặt giọng nói.',
     saved: 'Đã lưu',

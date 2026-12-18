@@ -9,7 +9,7 @@ const vi = {
     openNamed: 'Cải tiến có kiểm chứng cho kỹ năng {{name}}',
     title: 'Cải tiến có kiểm chứng: {{name}}',
     close: 'Đóng',
-    hint: 'Viết bộ ca kiểm tra, thử bản sửa trên bộ ca bằng Model của Eve rồi tự chọn. Không gì tự chạy: Eve chỉ gọi Model khi bấm "So sánh" hoặc "Eve viết giúp", và chỉ áp dụng cho một Trợ lý khi được duyệt.',
+    hint: 'Viết bộ ca kiểm tra, thử bản sửa trên bộ ca bằng Model của Eve rồi tự chọn. Không gì tự chạy: Eve chỉ gọi Model khi bấm "So sánh" hoặc "Eve viết giúp" và chỉ áp dụng cho một Trợ lý khi được duyệt.',
     off: 'Tính năng đang tắt cho bộ não này. Bật lại trong Tự học > Cải tiến.',
     notTracked: 'Kỹ năng này chưa được theo dõi. Bắt đầu theo dõi để lưu một bản gốc bất biến và viết bộ ca.',
     track: 'Bắt đầu theo dõi',

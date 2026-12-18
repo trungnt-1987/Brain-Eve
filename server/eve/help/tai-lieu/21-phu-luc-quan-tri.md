@@ -1,6 +1,6 @@
 # 21. Phụ lục dành cho người quản trị: .env, cổng, Docker và lệnh eve
 
-Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.1.16. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
+Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.1.17. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
 
 Lưu ý: chỉ hướng dẫn thao tác trên máy chủ cho người có quyền quản trị; hầu hết việc hằng ngày làm trên giao diện web. Bộ cài một lệnh đặt mã ở /opt/brain-eve, thư mục triển khai là /opt/brain-eve/deploy (nếu cài ở thư mục khác thì dùng thư mục đó). Mọi lệnh docker compose chạy trong thư mục deploy.
 
@@ -8,11 +8,11 @@ Lưu ý: chỉ hướng dẫn thao tác trên máy chủ cho người có quyề
 
 ### Eve gồm những container nào và nằm ở đâu?
 Từ khoá: container, eve-server, eve-web, eve-sandbox, tunnel, zalo-personal, docker compose ps, kiến trúc, volumes.
-Các container: eve-server (ứng dụng chính, không mở cổng ra ngoài), eve-web (nginx, cổng duy nhất của Eve, mặc định 8080), eve-sandbox (hộp cát không mạng chạy mã không tin cậy), tunnel (Truy cập từ xa, nằm chờ khi chưa bật), zalo-personal (kênh Zalo cá nhân, nằm chờ khi chưa bật), và cloudflared tuỳ chọn (cách cũ, profile tunnel). Dữ liệu trong deploy/volumes: data (cơ sở dữ liệu, bộ não), keys (master.key và khoá từng bộ não), backups (bản sao lưu), updater (trạng thái trình cập nhật), work (thư mục làm việc chung cho "Ghim thư mục làm việc"). Container chạy bằng người dùng 10001. Kiểm tra: docker compose ps (eve-server và eve-web phải healthy).
+Các container: eve-server (ứng dụng chính, không mở cổng ra ngoài), eve-web (nginx, cổng duy nhất của Eve, mặc định 8080), eve-sandbox (hộp cát không mạng chạy mã không tin cậy), tunnel (Truy cập từ xa, nằm chờ khi chưa bật), zalo-personal (kênh Zalo cá nhân, nằm chờ khi chưa bật) và cloudflared tuỳ chọn (cách cũ, profile tunnel). Dữ liệu trong deploy/volumes: data (cơ sở dữ liệu, bộ não), keys (master.key và khoá từng bộ não), backups (bản sao lưu), updater (trạng thái trình cập nhật), work (thư mục làm việc chung cho "Ghim thư mục làm việc"). Container chạy bằng người dùng 10001. Kiểm tra: docker compose ps (eve-server và eve-web phải healthy).
 
 ### Cổng và địa chỉ mặc định là gì?
 Từ khoá: cổng 8080, EVE_WEB_PORT, EVE_WEB_BIND, 127.0.0.1, 0.0.0.0, bind, mở cổng, health.
-Eve chỉ mở một cổng ra ngoài: cổng của eve-web, mặc định 8080 (EVE_WEB_PORT). Địa chỉ lắng nghe do EVE_WEB_BIND quyết định: 127.0.0.1 (chỉ máy này), IP LAN của máy, hoặc 0.0.0.0 (mọi giao diện, Docker bỏ qua UFW nên cần tường lửa mạng). Bộ cài một lệnh hỏi "Mạng LAN" (mặc định, EVE_WEB_BIND=0.0.0.0) hoặc "Chỉ máy này" (127.0.0.1) và ghi vào .env; máy đã có .env thì giữ nguyên. Kiểm tra nhanh: curl -s http://127.0.0.1:<cổng>/api/health trả JSON có trạng thái và version. Từ v0.1.0, Eve luôn đòi đăng nhập (không có chế độ tắt), kể cả khi truy cập bằng địa chỉ không phải localhost, và tự suy ra Host/Origin (xem mục dưới).
+Eve chỉ mở một cổng ra ngoài: cổng của eve-web, mặc định 8080 (EVE_WEB_PORT). Địa chỉ lắng nghe do EVE_WEB_BIND quyết định: 127.0.0.1 (chỉ máy này), IP LAN của máy, hoặc 0.0.0.0 (mọi giao diện, Docker bỏ qua UFW nên cần tường lửa mạng). Bộ cài một lệnh hỏi "Mạng LAN" (mặc định, EVE_WEB_BIND=0.0.0.0) hoặc "Chỉ máy này" (127.0.0.1) và ghi vào .env; máy đã có .env thì giữ nguyên. Kiểm tra nhanh: curl -s http://127.0.0.1:<cổng>/api/health trả JSON có trạng thái và version. Từ v0.1.0, Eve luôn đòi đăng nhập (không có chế độ tắt), kể cả khi truy cập bằng địa chỉ không phải localhost và tự suy ra Host/Origin (xem mục dưới).
 
 ## Biến môi trường (.env)
 

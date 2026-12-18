@@ -115,7 +115,7 @@ const vi = {
         refused: "Trình cập nhật không thực hiện yêu cầu này.",
         failed: "Không thành công. Eve vẫn chạy bản cũ, dữ liệu không đổi.",
         reverted: "Không thành công. Eve đã tự quay lại bản cũ và dữ liệu cũ.",
-        revert_failed: "Không thành công, và chưa tự quay lại được bản cũ.",
+        revert_failed: "Không thành công và chưa tự quay lại được bản cũ.",
         interrupted: "Bị dừng giữa chừng.",
       },
       step: {

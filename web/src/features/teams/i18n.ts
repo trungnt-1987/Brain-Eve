@@ -415,8 +415,8 @@ const vi = {
       },
       approvalHint: {
         outside: 'Trong phạm vi team làm tự do (đọc, tìm, ghi ghi chú). Gửi tin, gọi dịch vụ ngoài, xoá dữ liệu thì chờ duyệt.',
-        plan: 'Như trên, và mỗi việc chờ duyệt kế hoạch trước khi chia phần.',
-        step: 'Như trên, và kết quả mỗi phần chờ duyệt trước khi sang phần sau.',
+        plan: 'Như trên và mỗi việc chờ duyệt kế hoạch trước khi chia phần.',
+        step: 'Như trên và kết quả mỗi phần chờ duyệt trước khi sang phần sau.',
         auto: 'Mọi hành động chạy ngay, kể cả gửi tin hay gọi dịch vụ ngoài. Chỉ bật cho team bạn tin tưởng.',
       },
       autoConfirm: 'Cho team tự làm mọi hành động mà không hỏi, kể cả gửi tin và gọi dịch vụ ngoài?',
@@ -425,7 +425,7 @@ const vi = {
       levelHint: {
         1: 'Điều phối đề xuất việc, bạn bấm mới thành việc.',
         2: 'Tự mở việc, xếp ưu tiên, thêm thành viên trong giới hạn vừa phải (mỗi việc tự mở tối đa 24 lượt, 12 bước).',
-        3: 'Như trên, và được bớt thành viên, dừng việc đang chạy, đặt mọi giới hạn.',
+        3: 'Như trên và được bớt thành viên, dừng việc đang chạy, đặt mọi giới hạn.',
       },
       level3Confirm: 'Cho Điều phối tự quản cả team, kể cả bớt thành viên và dừng việc đang chạy?',
       limitsTitle: 'Giới hạn',

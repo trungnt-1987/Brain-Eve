@@ -55,6 +55,7 @@ from eve.chatbots.names import (
     clean_name,
     effective_name,
     profile_out,
+    stamp_ms,
     zalo_alias_change,
 )
 from eve.chatbots.names import NAME_MAX as CUSTOMER_NAME_MAX
@@ -1630,7 +1631,9 @@ class ChatbotStore:
                         session.rollback()
                         continue  # made by someone else meanwhile: read it and decide again
                     return current
-                values: dict[str, Any] = {"bot_id": bot_id, "profile_enc": blob}
+                values: dict[str, Any] = {"profile_enc": blob}
+                if bot_id:  # a log-only chat (no bot) never takes the customer from its bot
+                    values["bot_id"] = bot_id
                 if avatar_checked is not None:
                     values["avatar_checked"] = avatar_checked
                 result = session.execute(
@@ -1667,8 +1670,15 @@ class ChatbotStore:
                 else:
                     current.pop("rules", None)
                 continue
+            if key == "name_owner_at":
+                # A time outside 2000..2100 is never kept (v0.1.17): it broke the whole list.
+                stamp = stamp_ms(value) if isinstance(value, int) else None
+                if stamp is not None:
+                    current[key] = stamp
+                else:
+                    current.pop(key, None)
+                continue
             if key in (
-                "name_owner_at",
                 "name_sync_tries",
                 "name_sync_failed_at",
                 "name_sync_revived",

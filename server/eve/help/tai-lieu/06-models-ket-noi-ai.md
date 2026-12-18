@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.16. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.17. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 
@@ -36,9 +36,9 @@ Từ v0.1.0, Claude Code đã được đóng sẵn trong Eve, không cần cài
 Từ khoá: token dự phòng, setup-token, Lấy token dự phòng, Để sau, phiên claude.ai hết hạn.
 Không bắt buộc. Sau bước đăng nhập, Eve có thể mở thêm bước lấy token dài hạn (dùng khi phiên claude.ai hết hạn hoặc bị từ chối): bấm Authorize, copy mã, bấm Lấy token; token lưu mã hoá, hạn khoảng 1 năm. Bấm Để sau thì vẫn dùng được; muốn lấy sau thì dùng menu ⋯ của tài khoản > Lấy token dự phòng. Từ v0.1.0 Eve không còn hiện thông báo nhắc thiếu token dự phòng. Ngoài ra có cách cứu hộ: chạy claude setup-token trên máy khác và dán token vào ô "Hoặc dán token làm ở máy khác" (không dán token vào khung chat).
 
-### Dùng Claude Code có bị giới hạn công cụ không, và điều khoản thuê bao ra sao?
+### Dùng Claude Code có bị giới hạn công cụ không và điều khoản thuê bao ra sao?
 Từ khoá: Claude Code công cụ, điều khoản Claude, thuê bao cá nhân, dùng cho nhiều người, Claude plan terms.
-Eve gọi công cụ của Eve cho Claude Code qua một MCP nội bộ, theo mức quyền của cuộc trò chuyện. Phiên đăng nhập claude.ai được lưu trong dữ liệu của Eve ở dạng tệp của chính Claude Code (Eve không mã hoá riêng thư mục này) và bản sao lưu của Eve không chứa thư mục đó; xoá tài khoản hoặc bấm Ngắt kết nối thì thư mục bị xoá. Về điều khoản: gói Claude thuê bao là của cá nhân; nên dùng cho chính chủ tài khoản, và khi phục vụ nhiều người khác (ví dụ chatbot cho khách) hãy xem điều khoản của Anthropic hoặc dùng khoá API riêng. Đây là nhận định thận trọng, người dùng tự kiểm tra điều khoản hiện hành.
+Eve gọi công cụ của Eve cho Claude Code qua một MCP nội bộ, theo mức quyền của cuộc trò chuyện. Phiên đăng nhập claude.ai được lưu trong dữ liệu của Eve ở dạng tệp của chính Claude Code (Eve không mã hoá riêng thư mục này) và bản sao lưu của Eve không chứa thư mục đó; xoá tài khoản hoặc bấm Ngắt kết nối thì thư mục bị xoá. Về điều khoản: gói Claude thuê bao là của cá nhân; nên dùng cho chính chủ tài khoản và khi phục vụ nhiều người khác (ví dụ chatbot cho khách) hãy xem điều khoản của Anthropic hoặc dùng khoá API riêng. Đây là nhận định thận trọng, người dùng tự kiểm tra điều khoản hiện hành.
 
 ### Kết nối ChatGPT thế nào, có lưu ý gì?
 Từ khoá: ChatGPT, đăng nhập ChatGPT, Codex, mã thiết bị, gói Free, tạo ảnh, ChatGPT Plus.
@@ -86,4 +86,4 @@ Kiểm tra thẻ ở Models AI xem tài khoản còn hợp lệ không (Claude: 
 
 ### Chọn Model nào để Eve đọc ảnh, tạo ảnh, nói thành chữ?
 Từ khoá: đọc ảnh, tạo ảnh, vẽ ảnh, nói thành chữ, giọng nói, Model không xem được ảnh.
-Model không xem được ảnh (một số Model chạy tại máy, DeepSeek, Groq) sẽ nhận mô tả ảnh do thẻ khác đã kết nối xem hộ (thẻ chính, ChatGPT hoặc Claude Code); không thẻ nào xem được thì Eve nói rõ là không xem được. Tạo ảnh cần tài khoản ChatGPT đăng nhập ở Models AI (gói Free có thể bị từ chối). Nói thành chữ dùng ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối, và cần trang HTTPS.
+Model không xem được ảnh (một số Model chạy tại máy, DeepSeek, Groq) sẽ nhận mô tả ảnh do thẻ khác đã kết nối xem hộ (thẻ chính, ChatGPT hoặc Claude Code); không thẻ nào xem được thì Eve nói rõ là không xem được. Tạo ảnh cần tài khoản ChatGPT đăng nhập ở Models AI (gói Free có thể bị từ chối). Nói thành chữ dùng ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối và cần trang HTTPS.

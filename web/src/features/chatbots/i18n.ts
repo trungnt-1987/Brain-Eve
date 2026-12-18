@@ -261,7 +261,7 @@ const vi = {
       audience: "Ai được bot trả lời",
       aud: {
         all: "Mọi cuộc chat, kể cả mọi nhóm",
-        nhom: "Mọi chat riêng, và các nhóm được cho phép",
+        nhom: "Mọi chat riêng và các nhóm được cho phép",
         chon: "Chỉ người và nhóm được cho phép",
       },
       replyWhen: "Trong nhóm, bot nói khi",
@@ -277,7 +277,7 @@ const vi = {
         auto: "Được ghi: lưu ghi chép cho chủ (đơn hàng, yêu cầu) vào thư mục ghi-chep của bot",
         full: "Toàn quyền: mọi công cụ khác đều chờ duyệt ở nút Phê duyệt",
       },
-      risk: "Tôi hiểu rủi ro: bot trả lời người ngoài thay mặt tài khoản này, và người ngoài có thể cố lừa bot làm việc ngoài ý muốn.",
+      risk: "Tôi hiểu rủi ro: bot trả lời người ngoài thay mặt tài khoản này và người ngoài có thể cố lừa bot làm việc ngoài ý muốn.",
       riskNeeded:
         "Cần đánh dấu xác nhận rủi ro cho mức quyền hoặc phạm vi này.",
       hours: "Giờ trực",

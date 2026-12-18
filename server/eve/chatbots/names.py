@@ -52,15 +52,30 @@ def clean_name(value: object) -> str:
     return clean_text_line(value)
 
 
+#: A time outside 2000..2100 is not a real change time (v0.1.17): Zalo does not document the
+#: unit of ``updateTime``, and one bad value stored once made every Hội thoại list fail.
+_STAMP_MIN_MS = 946_684_800_000
+_STAMP_MAX_MS = 4_102_444_800_000
+
+
 def stamp_ms(value: object) -> int | None:
-    """Zalo's ``updateTime`` (or a stored time) as epoch ms; seconds become ms; else None."""
+    """Zalo's ``updateTime`` (or a stored time) as epoch ms; seconds become ms, micro- and
+    nanoseconds too; a value that still lies outside 2000..2100 (or is no number) is None."""
+    if isinstance(value, bool):
+        return None
     try:
         number = float(str(value).strip())
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    if number != number or number <= 0:  # NaN or nothing
+    if number != number or number <= 0 or number == float("inf"):  # NaN, nothing, infinite
         return None
-    return int(number * 1000) if number < 1e11 else int(number)
+    if number < 1e11:
+        number *= 1000  # seconds
+    for _ in range(2):  # microseconds, then nanoseconds; nothing smaller is a real unit
+        if number > _STAMP_MAX_MS:
+            number /= 1000
+    ms = int(number)
+    return ms if _STAMP_MIN_MS <= ms <= _STAMP_MAX_MS else None
 
 
 def effective_name(profile: dict[str, Any], title: str = "") -> str:
@@ -115,6 +130,7 @@ def zalo_alias_change(
     Only a change since the alias Eve saw last counts (a person never renamed on Zalo keeps
     the name set in Eve). Last write wins, as the module notes say."""
     alias = clean_name(alias)[:NAME_MAX]
+    update_ms = stamp_ms(update_ms) if update_ms is not None else None  # v0.1.17: sane or None
     seen = str(profile.get("name_alias_seen") or "")
     if alias == seen:
         return None

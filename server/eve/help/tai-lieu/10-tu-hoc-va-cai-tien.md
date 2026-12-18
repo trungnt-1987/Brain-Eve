@@ -1,6 +1,6 @@
 # 10. Tự học và Cải tiến
 
-Cách Eve tự rút ra điều đáng nhớ từ các cuộc trò chuyện, chế độ ghi, duyệt đề xuất, dặn Eve ghi nhớ ngay trong chat, và tab Cải tiến có kiểm chứng. Phiên bản áp dụng: v0.1.16. Từ khoá: Tự học, ghi nhớ, Eve đã nhớ, Chờ duyệt, Bài học, Học thêm, Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Curator, Học từ lỗi, Cải tiến, wiki, tự động ghi nhớ.
+Cách Eve tự rút ra điều đáng nhớ từ các cuộc trò chuyện, chế độ ghi, duyệt đề xuất, dặn Eve ghi nhớ ngay trong chat và tab Cải tiến có kiểm chứng. Phiên bản áp dụng: v0.1.17. Từ khoá: Tự học, ghi nhớ, Eve đã nhớ, Chờ duyệt, Bài học, Học thêm, Vòng tự học, Tự ghi, Đề xuất, Chạy thử, Curator, Học từ lỗi, Cải tiến, wiki, tự động ghi nhớ.
 
 ## Tự học
 
@@ -30,7 +30,7 @@ Hướng dẫn cho Eve khi học: tối đa 12 dòng cho biết điều nên h�
 
 ### Cập nhật dự án EveOne từ eveone.vn là gì, bật thế nào?
 Từ khoá: Cập nhật dự án EveOne, eveone.vn, lấy thông tin tự động, wiki/eveone, không duyệt.
-Tự học > tab Hoạt động > khung "Cập nhật dự án EveOne", mặc định tắt. Bật thì mỗi ngày lúc 03:00 Eve đọc trang chủ eveone.vn và tối đa 19 trang cùng trang web được liên kết từ đó, chép nguyên văn mô tả từng dự án vào wiki/eveone/du-an.md, không qua Model và không chờ duyệt. Rủi ro: trang web ghi sai thì wiki sai theo, và trang này sửa tay sẽ bị ghi đè. Dòng chứa khoá bí mật hoặc giống câu lệnh cho Eve bị bỏ và ghi vào wiki/_open-questions.md. Lỗi mạng thì giữ tệp cũ. Lịch sử từng lần chạy nằm ở trang Nhiệm vụ, việc "Cập nhật dự án EveOne" (đổi được giờ chạy ở đó). Mỗi lần đổi là một commit, hoàn tác được. Trang này được đánh dấu là nội dung từ ngoài, nên cuộc trò chuyện đọc nó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt quyền Toàn quyền).
+Tự học > tab Hoạt động > khung "Cập nhật dự án EveOne", mặc định tắt. Bật thì mỗi ngày lúc 03:00 Eve đọc trang chủ eveone.vn và tối đa 19 trang cùng trang web được liên kết từ đó, chép nguyên văn mô tả từng dự án vào wiki/eveone/du-an.md, không qua Model và không chờ duyệt. Rủi ro: trang web ghi sai thì wiki sai theo và trang này sửa tay sẽ bị ghi đè. Dòng chứa khoá bí mật hoặc giống câu lệnh cho Eve bị bỏ và ghi vào wiki/_open-questions.md. Lỗi mạng thì giữ tệp cũ. Lịch sử từng lần chạy nằm ở trang Nhiệm vụ, việc "Cập nhật dự án EveOne" (đổi được giờ chạy ở đó). Mỗi lần đổi là một commit, hoàn tác được. Trang này được đánh dấu là nội dung từ ngoài, nên cuộc trò chuyện đọc nó sẽ hỏi trước khi gửi dữ liệu ra ngoài (trừ khi đặt quyền Toàn quyền).
 
 ### Bảo Eve "học về X" rồi ghi thẳng vào wiki thì làm sao?
 Từ khoá: học về, tìm hiểu rồi ghi vào wiki, Ghi thẳng vào wiki, không cần duyệt, học từ web.

@@ -1,12 +1,12 @@
 # 09. Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo và Webhook
 
-Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.1.16. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
+Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo lịch, việc lặp tự chạy, hộp thông báo và webhook nhận sự kiện từ hệ thống ngoài. Phiên bản áp dụng: v0.1.17. Từ khoá: Nhiệm vụ, Kanban, nhắc hẹn, Giao cho Eve, cron, Việc định kỳ, việc lặp, loops, Thông báo, chuông, Bộ lọc thông báo, Webhook, Tự làm rồi báo, Sự cố, Nhật ký.
 
 ## Nhiệm vụ
 
 ### Màn Nhiệm vụ có gì, dùng thế nào?
 Từ khoá: Nhiệm vụ, Của tôi, Eve làm, Bảng Kanban, Danh sách, Lịch, thêm việc, thẻ việc.
-Màn Nhiệm vụ có hai thẻ: Của tôi (việc của tài khoản đang đăng nhập, xem dạng Bảng Kanban, Danh sách hoặc Lịch; lọc Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong, và theo nhãn) và Eve làm (nhắc hẹn, việc lặp, việc nền của hệ thống với lịch chạy, lần chạy tới và kết quả). Thêm việc nhanh: gõ vào ô Thêm việc rồi Enter. Bấm thẻ để sửa hạn, ưu tiên, nhãn, mô tả, liên kết ghi chú hoặc cuộc trò chuyện. Có nút Dời tất cả sang hôm nay cho việc quá hạn và Hoàn tác ở dòng báo góc màn hình.
+Màn Nhiệm vụ có hai thẻ: Của tôi (việc của tài khoản đang đăng nhập, xem dạng Bảng Kanban, Danh sách hoặc Lịch; lọc Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong và theo nhãn) và Eve làm (nhắc hẹn, việc lặp, việc nền của hệ thống với lịch chạy, lần chạy tới và kết quả). Thêm việc nhanh: gõ vào ô Thêm việc rồi Enter. Bấm thẻ để sửa hạn, ưu tiên, nhãn, mô tả, liên kết ghi chú hoặc cuộc trò chuyện. Có nút Dời tất cả sang hôm nay cho việc quá hạn và Hoàn tác ở dòng báo góc màn hình.
 
 ### Giao việc cho Eve làm thế nào?
 Từ khoá: Giao cho Eve, làm ngay, làm đúng hạn, Chuyển cho tôi, Kết quả của Eve, Eve tự làm.
@@ -28,7 +28,7 @@ Từ khoá: Đề xuất chỉ đọc, Tự làm ghi nháp, Toàn quyền, Đồ
 
 ### Việc lặp Toàn quyền có rủi ro gì?
 Từ khoá: rủi ro Toàn quyền, nội dung bên ngoài dụ, email web độc hại, an toàn việc lặp, kiểm tra Nhật ký.
-Việc lặp hoặc nhắc hẹn Toàn quyền chạy khi không có ai và mọi lời gọi công cụ được tự cho phép, kể cả gửi ra ngoài hay sửa, xoá ghi chú. Nội dung bên ngoài (web, email) đọc trong vòng có thể dụ vòng đó làm điều người dùng không muốn. Chỉ chọn Toàn quyền cho việc đáng tin, và xem Nhật ký thường xuyên (giữ 500 vòng gần nhất mỗi bộ não). Cả máy chủ chỉ chạy một vòng một lúc; các việc đến hạn cùng lúc xếp hàng.
+Việc lặp hoặc nhắc hẹn Toàn quyền chạy khi không có ai và mọi lời gọi công cụ được tự cho phép, kể cả gửi ra ngoài hay sửa, xoá ghi chú. Nội dung bên ngoài (web, email) đọc trong vòng có thể dụ vòng đó làm điều người dùng không muốn. Chỉ chọn Toàn quyền cho việc đáng tin và xem Nhật ký thường xuyên (giữ 500 vòng gần nhất mỗi bộ não). Cả máy chủ chỉ chạy một vòng một lúc; các việc đến hạn cùng lúc xếp hàng.
 
 ## Thông báo
 

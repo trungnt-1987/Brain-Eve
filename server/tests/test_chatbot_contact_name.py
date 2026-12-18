@@ -6,6 +6,7 @@ the friend's alias (tên gợi nhớ), kept in step both ways."""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import Any
 
@@ -48,6 +49,7 @@ class AliasZalo(LabelZalo):
         self.aliases: dict[str, str] = {}
         self.update_time: int | None = None
         self.fetched_at: int | None = T
+        self.same_list = False
         self.set_calls: list[tuple[str, str]] = []
         self.read_calls: list[tuple[str | None, bool]] = []
         self.fail: Exception | None = None
@@ -71,6 +73,10 @@ class AliasZalo(LabelZalo):
     ) -> dict[str, Any]:
         self.read_calls.append((user_id, refresh))
         found = {k: v for k, v in self.aliases.items() if user_id is None or k == user_id}
+        # Every read here stands for a new pull from Zalo (a new ``fetched_at``), unless a test
+        # holds the list still with ``same_list`` (v0.1.17: the same list is not applied twice).
+        if self.fetched_at is not None and not self.same_list:
+            self.fetched_at += 1
         return {
             "aliases": found,
             "update_time": self.update_time,
@@ -508,3 +514,81 @@ def test_refresh_of_one_person_reads_only_that_profile(brain: AppState) -> None:
     finally:
         store._dec = real  # type: ignore[method-assign]
     assert count["n"] <= 2
+
+
+# ------------------------------------------------------------------ v0.1.17 fixes
+def test_a_bad_change_time_never_breaks_the_list(brain: AppState) -> None:
+    """v0.1.16 stored Zalo's ``updateTime`` whatever its unit: one value past year 9999 made
+    every Hội thoại list and conversation fail with a 500. Such a time is never kept now, and
+    one already stored is read as "no time"."""
+    from eve.chatbots.names import name_view, stamp_ms
+
+    assert stamp_ms(1766044800) == 1766044800000  # seconds
+    assert stamp_ms(1766044800000) == 1766044800000  # ms
+    assert stamp_ms(1766044800000000) == 1766044800000  # µs
+    assert stamp_ms(1766044800000000000) == 1766044800000  # ns
+    for bad in (10**30, "inf", "nan", -5, 0, True, "x", 10**12 * 9):
+        assert stamp_ms(bad) is None, bad
+    assert name_view({"name_owner": "Lan", "name_owner_at": 10**20})["name_saved_at"] is None
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    store, inbox = brain.chatbots.store, brain.chatbots.inbox
+    zalo = brain.chatbots.zalo
+    assert zalo is not None
+    account = store.account(account_id)
+    fake.aliases = {"555": "Lan"}
+    fake.update_time = 1766044800000000  # a time in µs
+    assert run(zalo.alias_round(account)) == 1
+    saved = store.profile(account_id, "555")
+    assert saved["name_owner_at"] == 1766044800000
+    # A value stored by v0.1.16 before the fix: the list still loads.
+    store.change_profile("", account_id, "555", lambda _: {"name_owner_at": 0})
+    chat = store.chat_by_row(row)
+    with brain.db.session() as session:  # write the raw bad value as v0.1.16 could
+        from eve.chatbots.models import ChatbotCustomer
+
+        cust = session.query(ChatbotCustomer).filter_by(account_id=account_id).one()
+        data = store._profile_of(cust.profile_enc)
+        data["name_owner_at"] = 10**20
+        cust.profile_enc = store._enc(json.dumps(data))
+    assert inbox.conversations()["items"][0]["title"] == "Lan"
+    assert inbox.detail(row)["profile"]["name_saved_at"] is None
+    assert chat.chat_id == "555"
+
+
+def test_the_alias_round_never_stops_the_pump(brain: AppState) -> None:
+    """v0.1.17: the alias round runs beside the message pump; an error there is only logged."""
+    fake = AliasZalo()
+    _, account_id, _ = zalo_chat(brain, fake)
+    zalo = brain.chatbots.zalo
+    assert zalo is not None
+    account = brain.chatbots.store.account(account_id)
+
+    async def boom(*_a: Any, **_k: Any) -> int:
+        raise RuntimeError("database is locked")
+
+    zalo.alias_round = boom  # type: ignore[method-assign]
+
+    async def go() -> None:
+        zalo._spawn_alias_round(account)
+        task = zalo._alias_tasks[account.id]
+        await task  # never raises
+        zalo._spawn_alias_round(account)  # a finished round makes room for the next one
+
+    run(go())
+
+
+def test_an_old_sidecar_keeps_the_name_waiting(brain: AppState) -> None:
+    """A sidecar older than the server has no alias route (404 not_found): the name waits and
+    is sent once the sidecar is new (v0.1.17), instead of being kept in Eve for good."""
+    fake = AliasZalo()
+    _, account_id, row = zalo_chat(brain, fake)
+    fake.fail = ZaloAccountError("not_found", 404)
+    run(brain.chatbots.save_contact(row, actor="t", name="Chị Lan"))
+    assert brain.chatbots.inbox.name_state(row)["name_sync"] == "pending"
+    fake.fail = None
+    zalo = brain.chatbots.zalo
+    assert zalo is not None
+    run(zalo.alias_round(brain.chatbots.store.account(account_id)))
+    assert fake.aliases["555"] == "Chị Lan"
+    assert brain.chatbots.inbox.name_state(row)["name_sync"] == "zalo"

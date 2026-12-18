@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3, và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.16. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3 và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.17. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 
@@ -8,7 +8,7 @@ NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong
 
 ### Những gì Eve chưa làm được hoặc chưa kiểm chứng thật?
 Từ khoá: giới hạn, chưa làm được, chưa kiểm thử, OneDrive, Synology, WhatsApp, Zalo OA, Zalo Bot, Messenger chatbot, đa người dùng.
-Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bản cài, không phải hệ thống nhiều người dùng. (2) Chatbot cho khách có Telegram, Zalo cá nhân và (từ v0.1.0) Messenger; Zalo OA, Zalo Bot, WhatsApp hiện chỉ là kênh để chủ nhắn với Eve. Chatbot Messenger chỉ trả lời tin nhắn riêng bằng chữ trong 24 giờ sau tin cuối của khách (quy định của Meta); bình luận dưới bài viết, Instagram và Threads có từ v0.1.3; chưa hỗ trợ nút bấm hay mẫu tin, và bot không gửi tệp; khi ứng dụng Meta chưa được duyệt quyền pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời. (3) OneDrive đang ẩn và chưa thử nghiệm thật; Synology ghi là đang phát triển. (4) WhatsApp, Zalo Bot, Zalo OA, Messenger (kể cả chatbot Messenger cho khách) viết theo tài liệu nền tảng nhưng chưa được thử với tài khoản thật đầy đủ, nên có thể phát sinh lỗi. (5) Zalo cá nhân dùng API không chính thức, có rủi ro khoá tài khoản. (6) Đăng nhập ChatGPT và Claude bằng gói là cách phụ thuộc chính sách của nhà cung cấp, có thể thay đổi. (7) Chưa có ứng dụng điện thoại gốc; dùng web hoặc cài PWA. (8) Chưa có bản cài cho Windows hay macOS chạy trực tiếp: cần Ubuntu (có thể trong máy ảo).
+Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bản cài, không phải hệ thống nhiều người dùng. (2) Chatbot cho khách có Telegram, Zalo cá nhân và (từ v0.1.0) Messenger; Zalo OA, Zalo Bot, WhatsApp hiện chỉ là kênh để chủ nhắn với Eve. Chatbot Messenger chỉ trả lời tin nhắn riêng bằng chữ trong 24 giờ sau tin cuối của khách (quy định của Meta); bình luận dưới bài viết, Instagram và Threads có từ v0.1.3; chưa hỗ trợ nút bấm hay mẫu tin và bot không gửi tệp; khi ứng dụng Meta chưa được duyệt quyền pages_messaging thì chỉ người trong nhóm của ứng dụng nhận được trả lời. (3) OneDrive đang ẩn và chưa thử nghiệm thật; Synology ghi là đang phát triển. (4) WhatsApp, Zalo Bot, Zalo OA, Messenger (kể cả chatbot Messenger cho khách) viết theo tài liệu nền tảng nhưng chưa được thử với tài khoản thật đầy đủ, nên có thể phát sinh lỗi. (5) Zalo cá nhân dùng API không chính thức, có rủi ro khoá tài khoản. (6) Đăng nhập ChatGPT và Claude bằng gói là cách phụ thuộc chính sách của nhà cung cấp, có thể thay đổi. (7) Chưa có ứng dụng điện thoại gốc; dùng web hoặc cài PWA. (8) Chưa có bản cài cho Windows hay macOS chạy trực tiếp: cần Ubuntu (có thể trong máy ảo).
 
 ### Eve đang ở giai đoạn thử nghiệm nghĩa là gì?
 Từ khoá: thử nghiệm, beta, ổn định, dữ liệu quan trọng, báo lỗi, Issues.
@@ -40,7 +40,7 @@ Các thay đổi chính: Truy cập từ xa bật trên giao diện (kiểu Nhan
 
 ### Phần nào của v0.1.0 người dùng cần chú ý khi nâng cấp?
 Từ khoá: nâng cấp v0.0.3 lên v0.1.0, build lâu hơn, dung lượng, container tunnel, zalo-personal, tự chép đăng nhập Zalo.
-Lần build đầu lâu hơn và nặng hơn vì ảnh Eve có thêm Claude Code (khoảng 430 MB), build thêm container zalo-personal và container tunnel (khoảng 80 MB, nằm chờ khi chưa bật Truy cập từ xa). Máy đã cài Zalo cá nhân bằng tập lệnh cũ thì lần chạy đầu Eve tự chép đăng nhập cũ sang nơi mới, không phải quét QR lại. Nên kiểm tra đĩa trống và RAM trước, và sao lưu. Chi tiết ở tệp 04.
+Lần build đầu lâu hơn và nặng hơn vì ảnh Eve có thêm Claude Code (khoảng 430 MB), build thêm container zalo-personal và container tunnel (khoảng 80 MB, nằm chờ khi chưa bật Truy cập từ xa). Máy đã cài Zalo cá nhân bằng tập lệnh cũ thì lần chạy đầu Eve tự chép đăng nhập cũ sang nơi mới, không phải quét QR lại. Nên kiểm tra đĩa trống và RAM trước và sao lưu. Chi tiết ở tệp 04.
 
 ## Sắp có và chưa có
 

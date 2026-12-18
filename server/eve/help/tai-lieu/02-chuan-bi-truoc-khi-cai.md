@@ -1,12 +1,12 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.16. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.17. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 
 ### Cấu hình tối thiểu để cài Eve là gì?
 Từ khoá: cấu hình tối thiểu, RAM, ổ đĩa, CPU, yêu cầu phần cứng, 2 GB, 10 GB.
-Bộ cài kiểm tra và từ chối cài nếu máy không đủ: Ubuntu 24.04 hoặc 26.04 (amd64 hoặc arm64), ít nhất 2 GB RAM (máy 2 GB thường báo khoảng 1,9 GB là vẫn đạt), ít nhất 10 GB đĩa trống, một tài khoản có sudo, và ra được Internet. Đây là mức tối thiểu để cài được, không phải mức dùng thoải mái.
+Bộ cài kiểm tra và từ chối cài nếu máy không đủ: Ubuntu 24.04 hoặc 26.04 (amd64 hoặc arm64), ít nhất 2 GB RAM (máy 2 GB thường báo khoảng 1,9 GB là vẫn đạt), ít nhất 10 GB đĩa trống, một tài khoản có sudo và ra được Internet. Đây là mức tối thiểu để cài được, không phải mức dùng thoải mái.
 
 ### Cấu hình khuyến nghị là gì?
 Từ khoá: cấu hình khuyến nghị, nên dùng bao nhiêu RAM, 2 CPU, 4 GB, 40 GB, ổ đĩa.
@@ -18,7 +18,7 @@ Bộ cài chỉ hỗ trợ Ubuntu 24.04 hoặc 26.04. Trên Windows hoặc macOS
 
 ### Nên cài Eve ở đâu: máy ảo, máy nhà hay VPS?
 Từ khoá: VPS, máy ảo, VM, máy nhà, server, chọn nơi cài, so sánh.
-Máy ảo hoặc máy nhà trong mạng nội bộ: dữ liệu nằm hẳn trong tay người dùng, không tốn tiền thuê, truy cập bằng địa chỉ mạng nội bộ; nhược điểm là ngoài nhà không vào được trừ khi bật Truy cập từ xa, và máy tắt thì Eve dừng. VPS Ubuntu: chạy 24/7, có địa chỉ Internet, phù hợp khi bot Telegram hoặc Zalo cần luôn trực; nhược điểm là tốn phí thuê hàng tháng và cần chú ý bảo mật vì máy có địa chỉ công khai. Chi tiết tư vấn ở file 18.
+Máy ảo hoặc máy nhà trong mạng nội bộ: dữ liệu nằm hẳn trong tay người dùng, không tốn tiền thuê, truy cập bằng địa chỉ mạng nội bộ; nhược điểm là ngoài nhà không vào được trừ khi bật Truy cập từ xa và máy tắt thì Eve dừng. VPS Ubuntu: chạy 24/7, có địa chỉ Internet, phù hợp khi bot Telegram hoặc Zalo cần luôn trực; nhược điểm là tốn phí thuê hàng tháng và cần chú ý bảo mật vì máy có địa chỉ công khai. Chi tiết tư vấn ở file 18.
 
 ## Mạng và cổng
 
@@ -46,11 +46,11 @@ Bắt buộc: ít nhất một Model để Eve trả lời, gồm một trong c�
 
 ### Eve có cần Docker cài sẵn không?
 Từ khoá: Docker, Docker Compose, cài Docker, buildx, gói phụ thuộc.
-Không cần cài trước. Bộ cài tự cài Docker Engine (kèm buildx và compose) từ kho chính thức của Docker, và các gói còn thiếu từ kho Ubuntu. Nếu kho Docker chưa có gói cho phiên bản Ubuntu mới, bộ cài dùng gói docker.io của Ubuntu.
+Không cần cài trước. Bộ cài tự cài Docker Engine (kèm buildx và compose) từ kho chính thức của Docker và các gói còn thiếu từ kho Ubuntu. Nếu kho Docker chưa có gói cho phiên bản Ubuntu mới, bộ cài dùng gói docker.io của Ubuntu.
 
 ### Cần chuẩn bị gì để Chatbot trả lời khách trên Telegram hoặc Zalo?
 Từ khoá: chuẩn bị chatbot, bot Telegram, Zalo phụ, tài liệu bot, Trợ lý.
-Cần: (1) một Trợ lý trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta, và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
+Cần: (1) một Trợ lý trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
 
 ## Danh sách kiểm tra
 
@@ -60,4 +60,4 @@ Trước khi chạy bộ cài, người dùng nên kiểm tra: (1) máy Ubuntu 2
 
 ### Cài Eve mất bao lâu?
 Từ khoá: thời gian cài, cài lâu, build, tải về, mất bao lâu.
-Bộ cài tự ghi "lần đầu mất khoảng 5 đến 15 phút" ở bước build và chạy Eve. Lần cài đầu build các ảnh Docker và tải thêm các thành phần (Claude Code, Codex, giọng đọc Piper) nên lâu hơn các lần cập nhật sau; thời gian thực tế phụ thuộc tốc độ mạng và máy. Bộ cài chờ Eve khởi động tối đa 3 phút rồi báo lỗi nếu chưa lên, và ghi nhật ký tại /var/log/eve/eve-cai-dat.log.
+Bộ cài tự ghi "lần đầu mất khoảng 5 đến 15 phút" ở bước build và chạy Eve. Lần cài đầu build các ảnh Docker và tải thêm các thành phần (Claude Code, Codex, giọng đọc Piper) nên lâu hơn các lần cập nhật sau; thời gian thực tế phụ thuộc tốc độ mạng và máy. Bộ cài chờ Eve khởi động tối đa 3 phút rồi báo lỗi nếu chưa lên và ghi nhật ký tại /var/log/eve/eve-cai-dat.log.

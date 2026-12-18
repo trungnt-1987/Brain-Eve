@@ -1,6 +1,6 @@
 # 17. Bảo mật và quyền riêng tư
 
-Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm, và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.16. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
+Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.17. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
 
 ## Tài khoản và đăng nhập
 
@@ -34,7 +34,7 @@ Eve chỉ xin quyền drive.file (xem và sửa tệp do chính Eve tạo trong 
 
 ### Làm sao để Eve không bị lợi dụng làm việc nguy hiểm?
 Từ khoá: an toàn công cụ, prompt injection, quyền tối thiểu, hỏi lại, nội dung không tin cậy, hộp cát, Toàn quyền.
-Các lớp bảo vệ: mức quyền công cụ (mặc định An toàn: chỉ đọc và tạo mới, có Hoàn tác); nội dung từ web, tệp đính kèm, sources/, tin của khách được coi là dữ liệu không tin cậy, sau khi đọc chúng các công cụ gửi dữ liệu ra ngoài hỏi lại (trừ cuộc trò chuyện chủ chọn Toàn quyền, không hỏi); qua kênh nhắn tin Eve chỉ dùng công cụ chỉ đọc; tập lệnh kỹ năng chạy trong hộp cát không có mạng; plugin và máy chủ MCP mặc định tắt hoặc cần duyệt; mã tải lên kiểm toán bị cô lập. Người dùng nên dùng mức quyền thấp nhất đủ dùng, chỉ bật Toàn quyền, Auto hay Mục tiêu khi tin tưởng, và xem Nhật ký.
+Các lớp bảo vệ: mức quyền công cụ (mặc định An toàn: chỉ đọc và tạo mới, có Hoàn tác); nội dung từ web, tệp đính kèm, sources/, tin của khách được coi là dữ liệu không tin cậy, sau khi đọc chúng các công cụ gửi dữ liệu ra ngoài hỏi lại (trừ cuộc trò chuyện chủ chọn Toàn quyền, không hỏi); qua kênh nhắn tin Eve chỉ dùng công cụ chỉ đọc; tập lệnh kỹ năng chạy trong hộp cát không có mạng; plugin và máy chủ MCP mặc định tắt hoặc cần duyệt; mã tải lên kiểm toán bị cô lập. Người dùng nên dùng mức quyền thấp nhất đủ dùng, chỉ bật Toàn quyền, Auto hay Mục tiêu khi tin tưởng và xem Nhật ký.
 
 ### Eve có theo tiêu chuẩn bảo mật nào không?
 Từ khoá: ISO 27001, tiêu chuẩn, SPDX, Dependabot, CodeQL, gitleaks, bảo mật mã nguồn, báo lỗ hổng, SECURITY.md.
