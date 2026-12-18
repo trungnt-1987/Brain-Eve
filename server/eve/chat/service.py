@@ -766,8 +766,8 @@ class ChatService:
             "JOIN chat_messages m ON m.id = chat_messages_fts.rowid "
             "JOIN conversations c ON c.id = m.conversation_id "
             "WHERE chat_messages_fts MATCH :q AND c.user_id = :uid "
-            + ("AND c.persona = :persona " if persona else "")
-            + "ORDER BY bm25(chat_messages_fts) LIMIT :limit"
+            "AND (:persona IS NULL OR c.persona = :persona) "
+            "ORDER BY bm25(chat_messages_fts) LIMIT :limit"
         )
         params: dict[str, Any] = {
             "a": MARK_START,
@@ -775,9 +775,8 @@ class ChatService:
             "q": match,
             "uid": user_id,
             "limit": limit,
+            "persona": persona or None,
         }
-        if persona:
-            params["persona"] = persona
         with self._db.session() as session:
             rows = session.execute(sql, params).all()
             return self._hits(session, [(int(r.id), str(r.snip)) for r in rows])
