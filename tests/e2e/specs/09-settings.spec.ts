@@ -17,10 +17,12 @@ test('settings: sections have their own address, Account moved in', async ({ pag
   await expect(page.getByRole('heading', { level: 2, name: 'Account and security' })).toBeAttached();
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('link', { name: 'Account and security' })).toHaveAttribute('aria-current', 'page');
-  // "About" left the list and the app (M12, owner 03/12): its old address opens "Updates".
-  await expect(sections.getByRole('link', { name: 'About', exact: true })).toHaveCount(0);
+  // "About" is back on top of the list (v0.1.16): version, website and the license card.
+  await expect(sections.getByRole('link').first()).toHaveText('About');
   await page.goto(page.url().replace(/\/settings\/account$/, '/settings/about'));
-  await expect(page).toHaveURL(/\/settings\/update$/);
+  await expect(page).toHaveURL(/\/settings\/about$/);
+  await expect(page.getByRole('heading', { level: 2, name: 'About' })).toBeAttached();
+  await expect(page.getByRole('link', { name: 'https://eveone.vn' })).toHaveAttribute('rel', 'noopener noreferrer');
   done();
 });
 
