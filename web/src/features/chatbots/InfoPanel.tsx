@@ -15,7 +15,10 @@ import {
   askAgent,
   clearAgent,
   type ConversationDetail,
+  type NameState,
+  refreshContactName,
   saveContact,
+  saveContactName,
   saveLesson,
   saveNote,
   saveRules,
@@ -26,6 +29,19 @@ export const AUTOSAVE_MS = 1000;
 
 /** The four starters of "Bàn với Trợ lý": a click puts the words in the box, it never sends. */
 export const STARTERS = ["handle", "why", "close", "teach"] as const;
+
+/** The line under the name: where it lives, whether it reached Zalo. */
+export function nameNote(name: Partial<NameState>, t: (key: string) => string): string | undefined {
+  const sync = name.name_sync;
+  if (!name.name_owner && sync !== "pending" && sync !== "failed") return undefined;
+  if (sync === "zalo") return t("chatbots.inbox.info.nameSync.zalo");
+  if (sync === "pending") return t("chatbots.inbox.info.nameSync.pending");
+  if (sync === "failed") return t("chatbots.inbox.info.nameSync.failed");
+  const reason = name.name_sync_reason;
+  if (reason === "not_friend") return t("chatbots.inbox.info.nameSync.notFriend");
+  if (reason === "zalo_refused") return t("chatbots.inbox.info.nameSync.refused");
+  return t("chatbots.inbox.info.nameSync.local");
+}
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -263,6 +279,31 @@ function InfoTab({
   const [msg, setMsg] = useState("");
   const isPrivate = detail.chat_type === "private";
   const rules = detail.profile.rules ?? [];
+  // A save or a refresh answers with the name at once; a newer detail from the server wins.
+  const [fresh, setFresh] = useState<{ base: unknown; state: NameState } | null>(null);
+  const name: Partial<NameState> =
+    fresh && fresh.base === detail.profile ? { ...detail.profile, ...fresh.state } : detail.profile;
+  const setName = (state: NameState) => setFresh({ base: detail.profile, state });
+
+  // Opening a personal Zalo chat reads the friend's alias there (the server asks at most once a
+  // minute): a name changed in Zalo shows here, and the list follows.
+  const refreshable = isPrivate && detail.channel === "zalo_personal";
+  useEffect(() => {
+    if (!refreshable) return;
+    let live = true;
+    refreshContactName(detail.id)
+      .then((out) => {
+        if (!live) return;
+        setName(out);
+        if (out.name !== detail.profile.name) onChanged();
+      })
+      .catch(() => undefined); // the name on screen stays
+    return () => {
+      live = false;
+    };
+    // onChanged is a new function on each render of the page: once per opened chat is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail.id, refreshable]);
 
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
@@ -290,16 +331,18 @@ function InfoTab({
             <h4 id="ib-facts-title">{t("chatbots.inbox.info.facts")}</h4>
           </div>
           <dl className="ib-facts-list">
-            <div className="ib-fact">
-              <dt>{t("chatbots.inbox.info.name")}</dt>
-              <dd>
-                <div className="ib-fact-view">
-                  <span className="ib-contact-name" title={t("chatbots.inbox.info.nameHint")}>
-                    {detail.profile.name || detail.title}
-                  </span>
-                </div>
-              </dd>
-            </div>
+            <FactRow
+              label={t("chatbots.inbox.info.name")}
+              value={name.name_owner || name.name || detail.title}
+              maxLength={60}
+              placeholder={name.name_platform || detail.title}
+              note={nameNote(name, t)}
+              onSave={async (value) => {
+                const out = await saveContactName(detail.id, value);
+                if (out.name_sync) setName(out as NameState);
+                onChanged();
+              }}
+            />
             {(Object.keys(FACT_FIELDS) as FactKey[]).map((key) => (
               <FactRow
                 key={key}

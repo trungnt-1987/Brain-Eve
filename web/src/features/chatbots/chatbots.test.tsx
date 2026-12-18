@@ -17,6 +17,7 @@ import type {
   ConversationDetail,
   InboxMessage,
 } from "./api";
+import { nameNote } from "./InfoPanel";
 import { ChatbotsPage } from "./ChatbotsPage";
 
 const ACCOUNT: Account = {
@@ -633,7 +634,26 @@ describe("ChatbotsPage", () => {
       expect(posted.find((p) => p.path === "contact")?.body).toEqual({ xung_ho: "chị" }),
     );
     await waitFor(() => expect(within(panel).queryByRole("textbox", { name: "Xưng hô" })).toBeNull());
+
+    // The name has its pencil too (v0.1.16 #7); it is sent alone.
+    await user.click(within(panel).getByRole("button", { name: "Sửa Tên" }));
+    const nameBox = within(panel).getByRole("textbox", { name: "Tên" });
+    await user.clear(nameBox);
+    await user.type(nameBox, "Lan khách sỉ{Enter}");
+    await waitFor(() =>
+      expect(posted.filter((p) => p.path === "contact").at(-1)?.body).toEqual({ name: "Lan khách sỉ" }),
+    );
     window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("says where an edited name lives and whether it reached Zalo (v0.1.16 #7)", () => {
+    const t = (key: string) => key.split(".").at(-1) ?? key;
+    expect(nameNote({ name_owner: "", name_sync: "local" }, t)).toBeUndefined();
+    expect(nameNote({ name_owner: "Lan", name_sync: "zalo" }, t)).toBe("zalo");
+    expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "not_friend" }, t)).toBe("notFriend");
+    expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "channel" }, t)).toBe("local");
+    expect(nameNote({ name_owner: "", name_sync: "pending" }, t)).toBe("pending");
+    expect(nameNote({ name_owner: "Lan", name_sync: "failed" }, t)).toBe("failed");
   });
 
   it("saves the customer profile by itself while typing (v0.1.16 #10)", async () => {
