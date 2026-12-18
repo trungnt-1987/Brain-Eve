@@ -134,6 +134,10 @@ describe('PartnersPage', () => {
     expect(await screen.findByRole('tab', { name: 'Lịch sử', selected: true })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Cài đặt' }));
     expect(await screen.findByDisplayValue('Viết ngắn gọn.')).toBeInTheDocument();
+    // The one-row fields must not borrow the class of the list rows on the left: its grid squeezed
+    // every assistant's row (v0.1.17).
+    for (const row of document.querySelectorAll('.pt-row')) expect(row.querySelector('.pt-row-main')).not.toBeNull();
+    expect(screen.getByLabelText('Vai trò').closest('.pt-field')).not.toBeNull();
     await user.click(screen.getByRole('tab', { name: /Công việc/ }));
     expect(screen.getByText('Không dùng markdown khi nhắn Zalo')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Lịch sử' }));
@@ -604,6 +608,18 @@ describe("an assistant's history by project (#15)", () => {
     const sent = ws.sent.find((f) => (f as { type: string }).type === 'send') as { tool_mode?: string; conversation_id?: string };
     expect(sent.conversation_id).toBeUndefined();
     expect(sent.tool_mode).toBe('safe');
+  });
+
+  it("in a limited project an assistant's chat runs at the stricter level (v0.1.17)", async () => {
+    projects = [{ ...project(PA, 'Website', true, 'code'), tool_mode: 'readonly' as unknown as null }];
+    const ws = page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Trang chủ'));
+    await waitFor(() => expect(calls('GET', '/api/chat/conversations/c1/messages').length).toBeGreaterThan(0));
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp{Enter}');
+    const sends = () => ws.sent.filter((f) => (f as { type: string }).type === 'send') as { tool_mode?: string }[];
+    await waitFor(() => expect(sends()).toHaveLength(1));
+    expect(sends()[0]?.tool_mode).toBe('readonly');
   });
 
   it('a title hit opens the chat and jumps to no message', async () => {

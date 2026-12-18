@@ -457,9 +457,16 @@ class Chatbots:
             changes["name_alias_seen"] = owner
         if sync == "pending":
             changes["name_sync_tries"] = 1
+        # Only if this is still the owner's name: a later save keeps its own state (v0.1.17).
         saved = await asyncio.to_thread(
-            self.store.save_profile, chat.bot_id, chat.account_id, chat.chat_id, changes
+            self.store.change_profile,
+            chat.bot_id,
+            chat.account_id,
+            chat.chat_id,
+            lambda now: changes if str(now.get("name_owner") or "") == owner else None,
         )
+        if saved is None:
+            saved = await asyncio.to_thread(self.store.profile, chat.account_id, chat.chat_id)
         self.store._audit.record(
             "chatbot.contact.name", "success", actor=actor, target=str(chat_row_id),
             details={"sync": sync, "reason": reason, "cleared": not owner},

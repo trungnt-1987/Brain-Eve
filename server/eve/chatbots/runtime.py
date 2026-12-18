@@ -1237,7 +1237,8 @@ class ChatbotRuntime:
             if profile.get("xung_ho"):
                 lines.append(f"Xưng hô: {_data(str(profile['xung_ho']), 60)}")
             if profile.get("notes"):
-                lines.append(_data(str(profile["notes"]), 1500))
+                # One line in the prompt: the text may come from what the customer wrote.
+                lines.append(_data(" ".join(str(profile["notes"]).split()), 1500))
             if lines:
                 parts.append(PROFILE_BLOCK.format(block="\n".join(lines)))
         own_rules = [str(r) for r in ((profile or {}).get("rules") or []) if str(r).strip()][:10]
@@ -2097,8 +2098,9 @@ class ChatbotRuntime:
             who = {"in": "Khách", "out": "Bot", "owner": "Chủ"}.get(m.direction, "?")
             if m.text:
                 lines.append(f"{who}: {_data(m.text, 500)}")
+        notes = " ".join(str(current.get("notes", "")).split())
         prompt = (
-            f"Hồ sơ hiện có:\n<du_lieu>\n{_data(str(current.get('notes', '')), 1500)}\n</du_lieu>\n"
+            f"Hồ sơ hiện có:\n<du_lieu>\n{_data(notes, 1500)}\n</du_lieu>\n"
             f"Xưng hô hiện có: {_data(str(current.get('xung_ho', '')), 40) or '(chưa có)'}\n"
             f"Tin nhắn mới:\n<du_lieu>\n" + "\n".join(lines[-60:]) + "\n</du_lieu>"
         )

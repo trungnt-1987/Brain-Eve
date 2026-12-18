@@ -5,4 +5,6 @@
 .toggletip-btn:hover, .toggletip-btn[aria-expanded='true'] { color: var(--brand-strong); background: var(--brand-soft); }
 .toggletip-btn svg { width: 14px; height: 14px; }
 .toggletip-bubble { position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; width: max-content; max-width: min(280px, 80vw); padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2, 0 6px 20px rgb(0 0 0 / 0.18)); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; transform: translateX(-50%); }
+/* In the narrow right column a centred bubble is cut off at the left: it opens rightwards. */
+.pt-field .toggletip-bubble { left: 0; transform: none; max-width: min(240px, 70vw); }
 @media (pointer: coarse) { .toggletip-btn { width: 44px; height: 44px; } }

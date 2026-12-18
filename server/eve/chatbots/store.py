@@ -1700,7 +1700,13 @@ class ChatbotStore:
                 "name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi", "phone",
                 "email",
             ):  # fmt: skip
-                text = re.sub(r"\s+", " ", str(value or "")).strip()
+                if key == "notes":
+                    # The customer profile keeps its lines (v0.1.17): it saves itself while the
+                    # owner types, so joining them would undo each line break on screen.
+                    lines = [" ".join(line.split()) for line in str(value or "").splitlines()]
+                    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+                else:
+                    text = re.sub(r"\s+", " ", str(value or "")).strip()
                 limit = 1500 if key == "notes" else 120 if key == "email" else 60
                 if text:
                     current[key] = text[:limit]

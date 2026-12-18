@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-18
+
+### Sửa lỗi
+
+- **Trợ lý:** danh sách bên trái bị co (tên bị cắt, chỉ còn ảnh và "…") do kiểu một hàng của tab Cài đặt trùng tên lớp với dòng danh sách.
+- **Chatbot, form bot:** bỏ khoảng trống giữa "Ai được bot trả lời" và "Trong nhóm, bot nói khi" (ba ô nằm liền nhau ở cột trái).
+- **Hội thoại:** một mốc thời gian lạ từ danh sách tên gợi nhớ Zalo không còn làm hỏng cả danh sách ("internal server error").
+- **Hồ sơ khách hàng:** tự lưu không còn xoá dấu xuống dòng và dấu cách đang gõ; hồ sơ giữ nguyên các dòng.
+- **Bảng Thông tin | Bàn với Trợ lý:** đổi tab không mất câu đang gõ, tin gợi ý và ghi chú chưa lưu; trên cửa sổ hẹp hoặc thấp vẫn cuộn tới được ô nhập.
+- **Trợ lý trong dự án:** mức quyền công cụ hạn chế của dự án được áp dụng (lấy mức chặt hơn giữa trợ lý và dự án), đến khi chủ chọn mức khác ngay trong hội thoại.
+- **Eve Core và quy trình:** menu "…" không còn mục "Chuyển vào dự án" (thao tác này luôn báo lỗi).
+- **Tên gợi nhớ Zalo:** phản hồi hỏng từ Zalo không còn làm xoá tên khách đã đồng bộ; hai lần lưu tên liên tiếp không ghi nhầm trạng thái đồng bộ.
+- Chú thích của mục Tài liệu & link không còn bị cắt ở mép cột.
+
 ## [0.1.16] - 2026-12-18
 
 ### Bổ sung

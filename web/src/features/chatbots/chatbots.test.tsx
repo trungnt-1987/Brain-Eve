@@ -435,6 +435,18 @@ describe("ChatbotsPage", () => {
     });
   });
 
+  it("stacks channels, audience and group replies in one column, without a gap (v0.1.17)", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    const form = screen.getByRole("form", { name: "Bot mới" });
+    const box = (name: string) => within(form).getByRole("group", { name });
+    const audience = box("Ai được bot trả lời");
+    const replyWhen = box("Trong nhóm, bot nói khi");
+    expect(audience.parentElement).toHaveClass("cb-stack");
+    expect(audience.nextElementSibling).toBe(replyWhen);
+  });
+
   it("offers the Eve guide per bot, off by default, and saves it when ticked", async () => {
     const user = userEvent.setup();
     page("/chatbots?tab=bots");

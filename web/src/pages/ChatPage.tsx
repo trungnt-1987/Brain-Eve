@@ -268,6 +268,16 @@ function newPending(): Pending {
   };
 }
 
+/** Tool levels from the most limited to the freest. */
+const STRICTNESS: readonly ToolMode[] = ['off', 'readonly', 'safe', 'full'];
+
+/** The stricter of an assistant's level and its project's; either may be unset. */
+function stricterMode(own: ToolMode | undefined, project: string | null | undefined): ToolMode | undefined {
+  const limit = STRICTNESS.find((m) => m === project);
+  if (!limit) return own;
+  return STRICTNESS.indexOf(limit) < STRICTNESS.indexOf(own ?? 'full') ? limit : (own ?? 'full');
+}
+
 export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
@@ -935,13 +945,16 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   }, [persona, serverFilter, refreshChats, refreshArchived]);
 
   // The tool level the next question runs at: the pick, else the project's setting.
-  const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
+  const openProjectId = activeId ? currentChat()?.project_id : persona ? personaProject : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
   // Every chat starts at "Toàn quyền" (the owner's choice: Trợ lý v0.1.4, all chats v0.1.13).
   // An assistant's old chat keeps the mode it was started with; only a new chat takes the
   // assistant's current default (v0.1.16 #14, QA W3).
   const storedMode = persona && activeId ? (currentChat()?.tool_mode ?? undefined) : undefined;
-  const toolMode: ToolMode = pickedMode ?? (persona ? (storedMode ?? personaToolMode) : projectMode) ?? 'full';
+  // In a project an assistant's chat takes the stricter of the two (v0.1.17): the limit set on
+  // the project holds until the owner picks another level in the chat itself.
+  const toolMode: ToolMode =
+    pickedMode ?? (persona ? stricterMode(storedMode ?? personaToolMode, projectMode) : projectMode) ?? 'full';
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.

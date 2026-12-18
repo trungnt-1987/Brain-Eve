@@ -243,3 +243,14 @@ test('server: signed /accounts/aliases and /accounts/alias', async () => {
     await accounts.stop?.();
   }
 });
+
+test('Aliases: a reply without a list is a failure and keeps the last copy', async () => {
+  const api = { getAliasList: async () => ({ items: [{ userId: '1', alias: 'Lan' }], updateTime: '' }) };
+  let now = T0;
+  const aliases = new Aliases({ now: () => now, sleep: async () => {} });
+  assert.equal(await aliases.refresh(api), true);
+  api.getAliasList = async () => ({});
+  now += 16 * 60_000;
+  assert.equal(await aliases.refresh(api), false);
+  assert.deepEqual(aliases.snapshot().aliases, [{ user_id: '1', alias: 'Lan' }]);
+});

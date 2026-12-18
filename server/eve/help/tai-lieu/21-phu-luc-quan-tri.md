@@ -1,6 +1,6 @@
 # 21. Phụ lục dành cho người quản trị: .env, cổng, Docker và lệnh eve
 
-Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.1.16. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
+Tra cứu nhanh cho người quản trị máy chủ chạy Eve: cấu trúc thư mục, container, cổng, biến môi trường trong tệp .env, lệnh docker compose và lệnh eve. Phiên bản áp dụng: v0.1.17. Từ khoá: .env, biến môi trường, EVE_, docker compose, eve CLI, eve owner, eve keys, eve secret, eve backup, eve channel, volumes, container, cổng 8080, quản trị, phụ lục.
 
 Lưu ý: chỉ hướng dẫn thao tác trên máy chủ cho người có quyền quản trị; hầu hết việc hằng ngày làm trên giao diện web. Bộ cài một lệnh đặt mã ở /opt/brain-eve, thư mục triển khai là /opt/brain-eve/deploy (nếu cài ở thư mục khác thì dùng thư mục đó). Mọi lệnh docker compose chạy trong thư mục deploy.
 
