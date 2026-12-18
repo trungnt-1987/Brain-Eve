@@ -18,10 +18,12 @@ kỹ năng Y …" or "quy trình Z nên …" and Eve writes the file right away,
   Eve never updates itself.
 
 Who may change files: only a turn the owner started in their own chat (H18). Scheduled work,
-Auto, an assistant running alone, a team step and a chatbot get a proposal in "Chờ duyệt"
-instead (the improvement sandbox, decision 19/11) and must say so; a team step and a chatbot
-never see the tool. A chat that read third-party content asks the owner for each call
-(``guard_tainted``), and what it saves is marked untrusted. Secrets are refused. The
+Auto, an assistant running alone and a team step get a proposal in "Chờ duyệt"
+instead (the improvement sandbox, decision 19/11) and must say so; a customer chatbot never
+gets the tool. A team step can only read the status and propose (v0.1.15: before, it was refused
+at once, so a Team could not ask for a change even with the leader's approval). A chat that read
+third-party content asks the owner for each call (``guard_tainted``), and what it saves is marked
+untrusted. Secrets are refused. The
 ``untrusted``/``created_by`` marks of a file cannot be set or cleared by a change.
 """
 
@@ -57,8 +59,12 @@ TOOL_NAME = "eve_improve"
 OPS = ("status", "save", "undo", "history", "report", "update")
 #: Ops that change nothing: any caller that has the tool may run them.
 READ_OPS = frozenset({"status", "history", "report", "update"})
-#: Callers that never get the tool (a team step, a customer chatbot).
-REFUSED_ACTORS = ("team:", "chatbot:")
+#: Callers that never get the tool (a customer chatbot).
+REFUSED_ACTORS = ("chatbot:",)
+#: A team step may read the status and PROPOSE a change (``save`` only ever becomes a proposal in
+#: "Tự học > Chờ duyệt", the owner decides); it never writes, undoes or reports (v0.1.15).
+TEAM_ACTOR = "team:"
+TEAM_OPS = frozenset({"status", "save"})
 #: Actors with a colon that still speak for the owner: their own channel (Telegram, Zalo).
 OWNER_PREFIXES = ("channel:",)
 #: Work the owner set up runs with the owner's word (ma_nguon-mau OWNER_SCHEDULED).
@@ -512,8 +518,11 @@ class ImproveTool:
         op = str(args.get("op") or "status").strip().lower()
         if op not in OPS:
             raise ToolError(f"op must be one of {', '.join(OPS)}")
-        if (ctx.actor or "").startswith(REFUSED_ACTORS):
-            raise ToolError("a team step or a chatbot cannot change Eve")
+        actor = ctx.actor or ""
+        if actor.startswith(REFUSED_ACTORS):
+            raise ToolError("a chatbot cannot change Eve")
+        if actor.startswith(TEAM_ACTOR) and op not in TEAM_OPS:
+            raise ToolError("a team step can only propose a change (op=save) or read the status")
         try:
             if op in READ_OPS:
                 return str(getattr(self, f"_op_{op}")(args, ctx))
