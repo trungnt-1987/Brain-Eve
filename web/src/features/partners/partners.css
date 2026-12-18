@@ -228,14 +228,15 @@ a.pt-job:hover { border-color: var(--brand); }
 .pt-list { overflow: hidden; }
 .pt-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
 
-/* v0.1.16 #14/#17: one row per field (label left, control right) and grouped sections. */
-.pt-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
-.pt-row > label, .pt-row > .pt-label { align-self: center; }
+/* v0.1.16 #14/#17: one row per field (label left, control right) and grouped sections.
+   .pt-frow, not .pt-row: .pt-row is a row of the Trợ lý list (v0.1.17 fix). */
+.pt-frow { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.pt-frow > label, .pt-frow > .pt-label { align-self: center; }
 .pt-ctl { display: grid; gap: var(--sp-hair); min-width: 0; }
-.pt-row .pt-docbtn { justify-self: start; }
+.pt-frow .pt-docbtn { justify-self: start; }
 .pt-group { display: grid; gap: var(--sp-1h); margin-top: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
-@media (max-width: 420px) { .pt-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .pt-frow { grid-template-columns: minmax(0, 1fr); } }
 /* An assistant's history by project (#15): filter menu, project tag, search. */
 .pt-pf { position: relative; display: grid; gap: var(--sp-1); }
 .pt-pf-bar { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }

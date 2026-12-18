@@ -516,7 +516,7 @@ function AgentForm({
           setState('idle');
         }}
       />
-      <div className="pt-row">
+      <div className="pt-frow">
         <label htmlFor="pt-name">
           {t('partners.agent.name')}
           <RequiredMark />
@@ -536,7 +536,7 @@ function AgentForm({
           <FieldError id="pt-name-error" text={nameError} />
         </div>
       </div>
-      <div className="pt-row">
+      <div className="pt-frow">
         <label htmlFor="pt-role">{t('partners.agent.role')}</label>
         <input
           id="pt-role"
@@ -546,7 +546,7 @@ function AgentForm({
           onChange={(e) => set({ role: e.target.value })}
         />
       </div>
-      <div className="pt-row pt-docfield">
+      <div className="pt-frow pt-docfield">
         <span className="pt-label">
           {t('partners.agent.docs')}
           <Toggletip label={t('partners.docs.infoLabel')} text={t('partners.docs.info')}>
@@ -600,7 +600,7 @@ function AgentForm({
         ))}
       </fieldset>
       <div className="pt-group">
-        <div className="pt-row">
+        <div className="pt-frow">
           <label htmlFor="pt-model">{t('partners.agent.model')}</label>
           <ModelSelect
             id="pt-model"
@@ -611,7 +611,7 @@ function AgentForm({
             onChange={(provider, model) => set({ provider, model })}
           />
         </div>
-        <div className="pt-row">
+        <div className="pt-frow">
           <label htmlFor="pt-reasoning">{t('partners.reasoning.label')}</label>
           <div className="pt-ctl">
             <select id="pt-reasoning" value={form.reasoning ?? ''} onChange={(e) => set({ reasoning: e.target.value })}>

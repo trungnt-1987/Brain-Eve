@@ -269,7 +269,9 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       </div>
       </div>
       {/* v0.1.16: "Ai được bot trả lời" under "Trả lời trên kênh" on the left; the Zalo labels
-          to stay out of moved up beside them as a list of ticks (owner 18/12). */}
+          to stay out of moved up beside them as a list of ticks (owner 18/12). v0.1.17: "Trong
+          nhóm, bot nói khi" joins the left column right under them, so no empty space opens
+          between the two when the label list on the right is tall. */}
       <div className="cb-pair">
       <div className="cb-stack">
       <fieldset>
@@ -315,20 +317,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </label>
         ))}
       </fieldset>
-      </div>
-      <fieldset>
-        <legend id="cb-skip-labels">{t("chatbots.form.skipLabels")}</legend>
-        <LabelList
-          labelledBy="cb-skip-labels"
-          options={labelOptions}
-          selected={labels}
-          onChange={setLabels}
-          onManage={() => setManaging(true)}
-        />
-        <p className="cb-muted">{t("chatbots.form.skipHint")}</p>
-      </fieldset>
-      </div>
-      <div className="cb-pair">
       <fieldset>
         <legend>{t("chatbots.form.replyWhen")}</legend>
         {REPLY.map((v) => (
@@ -359,7 +347,18 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </>
         )}
       </fieldset>
-      <div className="cb-pair-spacer" aria-hidden="true" />
+      </div>
+      <fieldset>
+        <legend id="cb-skip-labels">{t("chatbots.form.skipLabels")}</legend>
+        <LabelList
+          labelledBy="cb-skip-labels"
+          options={labelOptions}
+          selected={labels}
+          onChange={setLabels}
+          onManage={() => setManaging(true)}
+        />
+        <p className="cb-muted">{t("chatbots.form.skipHint")}</p>
+      </fieldset>
       </div>
       <fieldset>
         <legend>{t("chatbots.form.level")}</legend>

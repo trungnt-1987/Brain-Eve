@@ -308,14 +308,14 @@
 }
 .cb-pair > fieldset {
   align-self: stretch;
+  align-content: start; /* v0.1.17: a tall column packs its rows at the top */
 }
-/* v0.1.16: two fieldsets stacked in one column of a pair. */
+/* v0.1.16: fieldsets stacked in one column of a pair; v0.1.17: packed at the top, so a tall
+   column beside them never opens empty space between them. */
 .cb-stack {
   display: grid;
   gap: var(--sp-2h);
-}
-.cb-pair-spacer {
-  min-height: 0;
+  align-content: start;
 }
 /* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
 .cb-pair-aligned {

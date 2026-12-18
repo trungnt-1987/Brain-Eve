@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-18
+
+### Sửa lỗi
+
+- **Chatbot > Hội thoại báo "internal server error":** Zalo trả thời điểm đổi tên gợi nhớ theo micro giây, bản 0.1.16 hiểu là mili giây và lưu một mốc rơi vào năm 58801, nên cả danh sách Hội thoại lỗi 500 với khách có tên gợi nhớ. Nay nhận đúng giây, mili, micro và nano giây, bỏ mốc ngoài khoảng 2000–2100; mốc sai đã lưu không còn làm hỏng danh sách.
+- **Trợ lý, danh sách bên trái bị co, tên bị cắt:** lớp CSS của hàng trong tab Cài đặt trùng tên với dòng của danh sách Trợ lý; đã tách riêng.
+- **Chatbot, form bot:** "Trong nhóm, bot nói khi" nằm ngay dưới "Ai được bot trả lời" ở cột trái, không còn khoảng trống khi cột nhãn Zalo bên phải cao.
+- **Đồng bộ tên Zalo bền hơn:** chạy riêng bên cạnh vòng đọc tin của bot (không làm chậm hay dừng bot, không báo lỗi kết nối cho tài khoản; lỗi chỉ ghi nhật ký); bỏ qua khi chưa có danh sách mới từ Zalo; sidecar cũ chưa có lệnh tên gợi nhớ thì tên chờ gửi lại sau; kênh chỉ ghi nhật ký không xoá bot của hồ sơ khách.
+
 ## [0.1.16] - 2026-12-18
 
 ### Bổ sung
