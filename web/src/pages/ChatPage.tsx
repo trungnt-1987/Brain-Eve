@@ -141,6 +141,8 @@ export interface PersonaView {
   activeId: string | null;
   busy: boolean;
   open: (chat: Conversation | null) => void;
+  /** Delete one chat for good (the Trợ lý list asks first; v0.1.15). */
+  remove: (chat: Conversation) => void;
   run: WorkflowLive | null;
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
@@ -1800,6 +1802,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     activeId,
     busy,
     open: (c) => void openChat(c),
+    remove: (c) => void remove(c),
     run,
     toolMode,
     onToolMode: setPickedMode,

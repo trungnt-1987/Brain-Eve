@@ -46,9 +46,12 @@ def test_level_and_refused_callers(state: AppState, owner: int) -> None:
     tools = {t.name: t for t in state.tooling.hub.tools(Mode.FULL)}
     assert tools["eve_improve"].level.value == "safe"
     assert tools["eve_improve"].guard_tainted
-    for actor in ("team:t1", "chatbot:b1"):
-        out = call(state, {"op": "status"}, ToolContext(actor=actor, user_id=None))
-        assert out.status == "error"
+    out = call(state, {"op": "status"}, ToolContext(actor="chatbot:b1", user_id=None))
+    assert out.status == "error"
+    team = ToolContext(actor="team:t1", user_id=None, conversation_id="team:t1:job:j1")
+    assert call(state, {"op": "status"}, team).status == "ok"
+    for op in ("undo", "history", "report", "update"):
+        assert call(state, {"op": op, "id": 1}, team).status == "error"
     status = call(state, {"op": "status"})
     assert status.status == "ok"
     assert "agents/<slug>.md" in status.text
@@ -137,6 +140,23 @@ def test_marks_kept_and_tainted_chat_marks_untrusted(state: AppState, owner: int
     assert improve.owner_turn(channel)
     assert not improve.owner_turn(ToolContext(actor="eve", user_id=1))
     assert not improve.owner_turn(ToolContext(actor="team:t", user_id=1))
+
+
+def test_team_step_save_is_only_a_proposal(state: AppState, owner: int) -> None:
+    team = ToolContext(actor="team:t1", user_id=None, conversation_id="team:t1:job:j1")
+    out = call(
+        state, {"op": "save", "path": AGENT, "content": AGENT_TEXT, "reason": "xưng hô"}, team
+    )
+    assert out.status == "ok"
+    assert "Chờ duyệt" in out.text
+    assert not (state.brain.root / AGENT).exists()
+    proposals = state.improvements.list()
+    assert len(proposals) == 1
+    assert proposals[0].target_path == AGENT
+    chatbot = ToolContext(actor="chatbot:b1", user_id=None)
+    refused = call(state, {"op": "save", "path": AGENT, "content": AGENT_TEXT}, chatbot)
+    assert refused.status == "error"
+    assert len(state.improvements.list()) == 1
 
 
 def test_unattended_save_makes_a_proposal(state: AppState, owner: int) -> None:

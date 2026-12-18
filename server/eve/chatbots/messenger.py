@@ -235,7 +235,7 @@ class MessengerApi:
             raise MessengerError(
                 EXPLAIN.get(code)
                 or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
-                f"(HTTP {response.status_code})"
+                f"(HTTP {response.status_code}{f', Meta code {code}' if code else ''})"
             )
         raise MessengerError("Messenger: Meta did not answer")  # pragma: no cover
 
@@ -309,28 +309,59 @@ class MessengerApi:
 
     async def profile(self, chat_id: str) -> tuple[str, str]:
         """``(name, picture address)`` of a customer ("" for what Meta does not give). The first
-        field list is the full one; a Page that may not read ``name`` still gets the others."""
+        field list is the full one; a Page that may not read ``name`` still gets the others. When
+        the profile gives no name (an app without Advanced Access to the user profile gets an empty
+        answer for customers outside its team), the Page's conversation with the customer is asked
+        for the name instead: it needs only the permission that lets the Page answer."""
         lists = (
             ("name,username,profile_pic", "username,profile_pic")
             if chat_id.startswith(INSTAGRAM)
             else ("name,profile_pic", "first_name,last_name,profile_pic")
         )
         failure: MessengerError | None = None
+        name = picture = ""
         for fields in lists:
             try:
                 out = await self.call("GET", f"{raw_id(chat_id)}?fields={fields}")
             except MessengerError as exc:
                 failure = exc
                 continue
+            failure = None
             name = str(out.get("name") or "").strip()
             if not name:
                 name = " ".join(
                     str(out.get(k) or "").strip() for k in ("first_name", "last_name")
                 ).strip()
             name = name or str(out.get("username") or "").strip()
-            picture = out.get("profile_pic")
-            return " ".join(name.split())[:100], picture if isinstance(picture, str) else ""
-        raise failure or MessengerError("Messenger: the profile was not read")
+            found = out.get("profile_pic")
+            picture = found if isinstance(found, str) else ""
+            break
+        if not name:
+            try:
+                name = await self.conversation_name(chat_id)
+            except MessengerError as exc:
+                failure = failure or exc
+        if failure is not None and not name and not picture:
+            raise failure
+        return " ".join(name.split())[:100], picture
+
+    async def conversation_name(self, chat_id: str) -> str:
+        """The customer's name as the Page's conversation with them lists it ("" if none)."""
+        params = f"me/conversations?fields=participants&user_id={raw_id(chat_id)}"
+        if chat_id.startswith(INSTAGRAM):
+            params += "&platform=instagram"
+        out = await self.call("GET", params)
+        for conversation in out.get("data") or []:
+            if not isinstance(conversation, dict):
+                continue
+            people = conversation.get("participants")
+            for person in (people.get("data") if isinstance(people, dict) else None) or []:
+                if not isinstance(person, dict) or str(person.get("id")) != raw_id(chat_id):
+                    continue
+                name = str(person.get("name") or person.get("username") or "").strip()
+                if name:
+                    return name
+        return ""
 
     async def name_of(self, chat_id: str) -> str:
         return (await self.profile(chat_id))[0]
@@ -598,6 +629,7 @@ class MessengerChatbots:
         self._seen = SeenCache()
         #: (account id, chat id) -> (when, name, picture address, whether Meta answered).
         self._profiles: dict[tuple[str, str], tuple[float, str, str, bool]] = {}
+        self._profile_warned: dict[str, float] = {}
         self._posts: dict[str, str] = {}
         runtime.senders["messenger"] = self
 
@@ -804,11 +836,25 @@ class MessengerChatbots:
             name, picture = await asyncio.wait_for(self.api(account).profile(chat_id), 8.0)
         except (EveError, TimeoutError) as exc:
             ok = False
-            logger.info("messenger profile not read: %s", getattr(exc, "message", "timeout"))
+            self._warn_profile(account.id, getattr(exc, "message", "timeout"))
+        if ok and not name and not picture:
+            self._warn_profile(
+                account.id,
+                "Meta gave no name and no picture; the app may need Advanced Access to "
+                "'Business Asset User Profile Access' (App Review) to read customers' profiles",
+            )
         if len(self._profiles) > 2000:
             self._profiles.clear()
         self._profiles[key] = (now, name, picture, ok)
         return name, picture, ok
+
+    def _warn_profile(self, account_id: str, why: str) -> None:
+        """Say in the log, at most once every 15 minutes for a Page, why profiles are not read
+        (it used to be an INFO line nobody saw)."""
+        now = time.monotonic()
+        if now - self._profile_warned.get(account_id, -PROFILE_RETRY_S) >= PROFILE_RETRY_S:
+            self._profile_warned[account_id] = now
+            logger.warning("messenger customer profiles not read for a Page: %s", why)
 
     async def _name(self, account: AccountView, chat_id: str) -> str:
         """The customer's name (best effort: a Page may not be allowed to read it)."""
