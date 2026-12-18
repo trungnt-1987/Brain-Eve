@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Integer, delete, func, select, text, update
+from sqlalchemy import Integer, case, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from eve.auth.about import about_block, address_block
@@ -210,6 +210,8 @@ class ConversationView:
     left_local: str | None = None
     #: ``agent:<slug>``, ``workflow:<slug>`` or ``core`` on the Trợ lý page (v0.0.3 A1).
     persona: str | None = None
+    #: The tool mode an assistant's chat keeps (v0.1.16 #14); None: none stored yet.
+    tool_mode: str | None = None
 
 
 @dataclass(frozen=True)
@@ -294,7 +296,24 @@ def _conv_view(c: Conversation) -> ConversationView:
         unread=bool(c.unread),
         left_local=c.left_local,
         persona=c.persona,
+        tool_mode=_stored_mode(c),
     )
+
+
+def _stored_mode(c: Conversation) -> str | None:
+    """The tool mode stored on an assistant's chat (#14), if it is a known one."""
+    value = (c.meta or {}).get("tool_mode")
+    return value if isinstance(value, str) and value in {m.value for m in Mode} else None
+
+
+def _keep_mode(conv: Conversation, tool_mode: str | None) -> None:
+    """An assistant's chat stores the tool mode its question ran with (#14): the default of the
+    assistant when the chat starts, then whatever the owner picks in it. A later turn that sends
+    none keeps this one, so a new default of the assistant never changes an old chat."""
+    if not tool_mode or not (conv.persona or "").startswith("agent:"):
+        return
+    if _stored_mode(conv) != tool_mode:
+        conv.meta = {**(conv.meta or {}), "tool_mode": tool_mode}
 
 
 def _local(provider: str | None) -> bool:
@@ -538,6 +557,41 @@ class ChatService:
                 .offset(offset)
             )
             return [_conv_view(c) for c in rows]
+
+    def persona_projects(self, user_id: int, persona: str) -> list[dict[str, Any]]:
+        """How many chats ``persona`` has in each project (``project_id`` None: outside any
+        project), how many of them are unread, and how many are archived, over ALL its chats
+        (QA W4): the menu of an assistant's history counts from here, not from one page.
+        Chats of trashed projects are not counted."""
+        is_unread = func.sum(
+            case((Conversation.unread.is_(True) & Conversation.archived.is_(False), 1), else_=0)
+        )
+        is_archived = func.sum(case((Conversation.archived.is_(True), 1), else_=0))
+        with self._db.session() as session:
+            rows = session.execute(
+                select(
+                    Conversation.project_id,
+                    func.count() - func.coalesce(is_archived, 0),
+                    func.coalesce(is_unread, 0),
+                    func.coalesce(is_archived, 0),
+                )
+                .outerjoin(Project, Project.id == Conversation.project_id)
+                .where(
+                    Conversation.user_id == user_id,
+                    Conversation.persona == persona,
+                    Project.deleted_at.is_(None),
+                )
+                .group_by(Conversation.project_id)
+            ).all()
+        return [
+            {
+                "project_id": r[0],
+                "count": int(r[1] or 0),
+                "unread": int(r[2] or 0),
+                "archived": int(r[3] or 0),
+            }
+            for r in rows
+        ]
 
     def get(self, user_id: int, conversation_id: str) -> ConversationView:
         """One conversation, or 404 (also for someone else's)."""
@@ -935,6 +989,7 @@ class ChatService:
         files: list[dict[str, Any]] | None = None,
         persona: str | None = None,
         mode_meta: dict[str, Any] | None = None,
+        tool_mode: str | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see.
 
@@ -979,6 +1034,7 @@ class ChatService:
                 )
                 session.add(conv)
                 session.flush()  # the conversation row must exist before its messages
+            _keep_mode(conv, tool_mode)
             if not conv.title:
                 conv.title = " ".join(content.split())[:TITLE_CHARS]
             conv.updated_at = utcnow()
@@ -1853,7 +1909,11 @@ class ChatService:
                 file_rows,
                 persona,
                 _question_meta(actor, plan, goal.meta if goal else None),
+                tool_mode.value if tool_mode is not None else None,
             )
+            if tool_mode is None and (stored := _stored_mode(conv)) is not None:
+                # An assistant's old chat keeps the mode it was started with (#14).
+                tool_mode = Mode(stored)
         except BaseException:
             if new_pictures and self.brain is not None:
                 await asyncio.to_thread(remove_images, self.brain.root, new_pictures)

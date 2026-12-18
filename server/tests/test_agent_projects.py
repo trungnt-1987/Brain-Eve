@@ -10,12 +10,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.chat.service import AGENT_IN_PROJECT_NOTE, InvalidChatError
+from eve.auth.models import User
+from eve.chat.models import Conversation
 from eve.core.errors import NotFoundError
+from eve.mcp.types import Mode
 from eve.state import AppState
 from tests.conftest import login
 from tests.fakes import FakeProvider
 from tests.test_agents import make_agent
 from tests.test_chat import owner_id, reply
+from tests.test_projects import next_code
 
 __all__ = ["owner_id"]
 
@@ -254,3 +258,127 @@ def test_api_moves_lists_and_searches(
     out = client.patch(f"/api/chat/conversations/{cid}", json={"project_id": None}, headers=h)
     assert out.json()["project_id"] is None
     assert listed("&outside_projects=true") == [cid]
+
+
+def owner_id_of(state: AppState) -> int:
+    with state.core.db.session() as session:
+        return int(session.query(User).one().id)
+
+
+def test_api_trash_detaches_the_assistants_chats_only_with_the_right_code(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    """QA W1: the step-up code is checked first; then every chat of that assistant in the
+    project (more than one page, archived ones too) leaves it in the same transaction."""
+    csrf = login(client, owner_secret)
+    h = {"X-CSRF-Token": csrf}
+    state.init_vault()
+    uid = owner_id_of(state)
+    slug = make_agent(state)
+    other = make_agent(state, "Kế toán")
+    persona = f"agent:{slug}"
+    pid = client.post("/api/projects", json={"name": "Website"}, headers=h).json()["id"]
+    mine = [state.chat.create(uid, persona=persona, project_id=pid).id for _ in range(105)]
+    state.chat.update(uid, mine[0], archived=True)
+    theirs = state.chat.create(uid, persona=f"agent:{other}", project_id=pid).id
+    main = state.chat.create(uid, project_id=pid).id
+    url = f"/api/projects/{pid}/trash"
+    wrong = client.post(url, json={"code": "000000", "detach_persona": persona}, headers=h)
+    assert wrong.status_code == 400
+    assert wrong.json()["error"]["code"] == "wrong_code"
+    # Nothing moved and the project is still there.
+    assert all(state.chat.get(uid, c).project_id == pid for c in mine)
+    assert client.get(f"/api/projects/{pid}").status_code == 200
+    bad = client.post(url, json={"code": "000000", "detach_persona": "core"}, headers=h)
+    assert bad.status_code == 422
+    ok = client.post(
+        url, json={"code": next_code(owner_secret), "detach_persona": persona}, headers=h
+    )
+    assert ok.status_code == 200, ok.text
+    assert all(state.chat.get(uid, c).project_id is None for c in mine)
+    # The other assistant's chat and the main chat go to the trash with the project.
+    with pytest.raises(NotFoundError):
+        state.chat.get(uid, theirs)
+    with pytest.raises(NotFoundError):
+        state.chat.get(uid, main)
+
+
+def test_api_persona_projects_counts_every_chat(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    """QA W4: the menu counts come from the server over all the assistant's chats, not the
+    newest page; archived chats and trashed projects are kept apart."""
+    csrf = login(client, owner_secret)
+    h = {"X-CSRF-Token": csrf}
+    state.init_vault()
+    uid = owner_id_of(state)
+    slug = make_agent(state)
+    persona = f"agent:{slug}"
+    a = client.post("/api/projects", json={"name": "A"}, headers=h).json()["id"]
+    gone = client.post("/api/projects", json={"name": "B"}, headers=h).json()["id"]
+    in_a = [state.chat.create(uid, persona=persona, project_id=a).id for _ in range(120)]
+    state.chat.update(uid, in_a[0], unread=True)
+    state.chat.update(uid, in_a[1], archived=True)
+    state.chat.update(uid, in_a[2], archived=True, unread=True)  # archived: no dot
+    outside = state.chat.create(uid, persona=persona).id
+    state.chat.update(uid, outside, unread=True)
+    state.chat.create(uid, persona=persona, project_id=gone)
+    state.chat.create(uid, project_id=a)  # a main chat of the same project
+    state.chat.create(uid, persona=f"agent:{make_agent(state, 'Khác')}", project_id=a)
+    state.projects.trash(uid, gone, actor="t")
+    got = client.get(f"/api/chat/persona-projects?persona={persona}")
+    assert got.status_code == 200, got.text
+    rows = {r["project_id"]: r for r in got.json()}
+    assert rows == {
+        a: {"project_id": a, "count": 118, "unread": 1, "archived": 2},
+        None: {"project_id": None, "count": 1, "unread": 1, "archived": 0},
+    }
+    assert client.get("/api/chat/persona-projects?persona=agent:../x").status_code == 422
+    assert client.get("/api/chat/persona-projects").status_code == 422
+
+
+def test_agent_chat_keeps_the_tool_mode_it_started_with(
+    brain: AppState, owner_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA W3 (#14): the mode sent with an assistant's first question is stored on the chat; a
+    later question that sends none runs with it, not with the server default."""
+    provider = FakeProvider(["Một.", "Hai.", "Ba.", "Bốn."])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, provider="fake")
+    assert brain.chat.hub is not None
+    seen: list[Mode] = []
+    real = brain.chat.hub.specs
+
+    def specs(mode: Mode, *args: Any, **kw: Any) -> Any:
+        seen.append(mode)
+        return real(mode, *args, **kw)
+
+    monkeypatch.setattr(brain.chat.hub, "specs", specs)
+    events = reply(brain, owner_id, "Chào", persona=f"agent:{slug}", tool_mode=Mode.READONLY)
+    conv = events[0]["conversation_id"]
+    assert brain.chat.get(owner_id, conv).tool_mode == "readonly"
+    reply(brain, owner_id, "tiếp", conversation_id=conv)
+    assert seen[-1] is Mode.READONLY
+    assert brain.chat.get(owner_id, conv).tool_mode == "readonly"
+    # A mode picked in the chat becomes the chat's own.
+    reply(brain, owner_id, "nữa", conversation_id=conv, tool_mode=Mode.OFF)
+    assert brain.chat.get(owner_id, conv).tool_mode == "off"
+    # A main chat stores nothing.
+    main = reply(brain, owner_id, "x", provider="fake", tool_mode=Mode.SAFE)[0]["conversation_id"]
+    assert brain.chat.get(owner_id, main).tool_mode is None
+
+
+def test_api_conversation_shows_its_tool_mode(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    login(client, owner_secret)
+    state.init_vault()
+    uid = owner_id_of(state)
+    slug = make_agent(state)
+    cid = state.chat.create(uid, persona=f"agent:{slug}").id
+    assert client.get(f"/api/chat/conversations/{cid}").json()["tool_mode"] is None
+    with state.db.session() as session:
+        session.get(Conversation, cid).meta = {"tool_mode": "safe"}  # type: ignore[union-attr]
+    assert client.get(f"/api/chat/conversations/{cid}").json()["tool_mode"] == "safe"
+    listed = client.get(f"/api/chat/conversations?persona=agent:{slug}").json()
+    assert listed[0]["tool_mode"] == "safe"

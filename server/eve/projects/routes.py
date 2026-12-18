@@ -126,6 +126,9 @@ class TrashIn(BaseModel):
     """Deleting a project needs a fresh TOTP code (round 5, Y1)."""
 
     code: str = Field(min_length=1, max_length=256)
+    #: An assistant (``agent:<slug>``) whose chats leave the project before it goes to the
+    #: trash, in the same transaction, only once the code is right (#15, QA W1).
+    detach_persona: str | None = Field(default=None, pattern=r"^agent:[a-z0-9][a-z0-9-]{0,63}$")
 
 
 class InstructionsIO(BaseModel):
@@ -301,7 +304,10 @@ def trash_project(
     state.projects.get(info.user_id, project_id)  # 404 before spending a code
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
     state.auth.confirm_totp(info.user_id, body.code, ip=ip)
-    return ProjectOut.of(state.projects.trash(info.user_id, project_id, actor=info.username))
+    view = state.projects.trash(
+        info.user_id, project_id, actor=info.username, detach_persona=body.detach_persona
+    )
+    return ProjectOut.of(view)
 
 
 @router.post("/{project_id}/restore")
