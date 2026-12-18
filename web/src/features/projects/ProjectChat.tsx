@@ -17,7 +17,9 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { type ChatMessage, type Conversation, currentCsrfToken, listMessages } from '../../api';
+import { type ChatMessage, type Conversation, currentCsrfToken, listMessages, listProviders, type ProviderInfo } from '../../api';
+import { ComposerTools, contextTokens, type Effort, isEffort } from '../../chat/ComposerTools';
+import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
 import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
@@ -49,6 +51,11 @@ interface Pending {
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 
+/** A negative id for a question shown before the server numbers it. */
+function localId(): number {
+  return -Date.now();
+}
+
 const EMPTY_PENDING: Pending = { text: '', compacting: false, tools: [], sources: [], memories: [] };
 
 export function ProjectChat({
@@ -62,7 +69,7 @@ export function ProjectChat({
   onOpen: (conversationId: string | null) => void;
   onChanged: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [chats, setChats] = useState<Conversation[]>([]);
   // Messages are kept with the chat they belong to, so switching chats never shows old rows.
   const [loaded, setLoaded] = useState<{ id: string | null; rows: ChatMessage[] }>({ id: null, rows: [] });
@@ -74,6 +81,12 @@ export function ProjectChat({
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
   const [undone, setUndone] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState<Conversation[] | null>(null);
+  // The card, model and Effort of the open chat only, as in the main chat box (v0.1.16 #13):
+  // null = nothing picked, the chat keeps its own card (a new chat: the project's).
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [defaultProvider, setDefaultProvider] = useState('');
+  const [picked, setPicked] = useState<{ chat: string | null; provider: string; model: string } | null>(null);
+  const [effortPick, setEffortPick] = useState<{ chat: string | null; level: Effort | null } | null>(null);
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(activeId);
   const onOpenRef = useRef(onOpen);
@@ -93,6 +106,20 @@ export function ProjectChat({
     activeRef.current = activeId;
     onOpenRef.current = onOpen;
   }, [activeId, onOpen]);
+
+  useEffect(() => {
+    let live = true;
+    listProviders()
+      .then((list) => {
+        if (!live) return;
+        setProviders(list.providers);
+        setDefaultProvider(list.default);
+      })
+      .catch(() => undefined); // no picker without the cards; the chat still works
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const [chatsVersion, refreshChats] = useReducer((n: number) => n + 1, 0);
 
@@ -227,9 +254,24 @@ export function ProjectChat({
     event?.preventDefault();
     const text = draft.trim();
     if (!text || pending) return;
-    // The project's provider and tool mode apply on the server when they are not sent.
+    // The project's provider and tool mode apply on the server when they are not sent; a card
+    // picked in the chat box goes with the question ('' = the order of use).
+    const card = pick();
+    const chosenCard = providers.find((e) => e.id === (card.provider || defaultProvider));
+    const shown = chats.find((c) => c.id === activeId);
+    const extra = {
+      provider: own ? own.provider : undefined,
+      model: !own
+        ? undefined
+        : own.model && own.model !== chosenCard?.default_model
+          ? own.model
+          : shown?.model
+            ? ''
+            : undefined,
+      effort: chosenCard?.effort && effort ? effort : undefined,
+    };
     const ok = socket.current?.send(
-      activeId ? { text, conversation_id: activeId } : { text, project_id: project.id },
+      activeId ? { text, conversation_id: activeId, ...extra } : { text, project_id: project.id, ...extra },
     );
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -242,7 +284,7 @@ export function ProjectChat({
       rows: [
         ...messages,
         {
-        id: -Date.now(),
+        id: localId(),
         role: 'user',
         content: text,
         provider: null,
@@ -256,6 +298,13 @@ export function ProjectChat({
       ],
     });
     setPending({ ...EMPTY_PENDING });
+  }
+
+  /** What the next question goes to: a pick, else the open chat's card, else the project's. */
+  function pick(): { provider: string; model: string } {
+    if (own) return own;
+    if (current) return { provider: current.provider ?? '', model: current.model ?? '' };
+    return { provider: project.provider ?? '', model: project.model ?? '' };
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -312,6 +361,13 @@ export function ProjectChat({
   }
 
   const current = chats.find((c) => c.id === activeId) ?? null;
+  // A pick holds for the chat it was made in: opening another chat starts from that chat's card.
+  const own = picked && picked.chat === activeId ? { provider: picked.provider, model: picked.model } : null;
+  const effort = effortPick && effortPick.chat === activeId ? effortPick.level : null;
+  const shownCard = pick();
+  // The project's own Effort applies to its chats on the project's own card (round 14 D1).
+  const projectEffort =
+    project.provider && project.provider === shownCard.provider && isEffort(project.effort) ? project.effort : undefined;
 
   function renderSources(sources: SourceRef[] | undefined) {
     if (!sources || sources.length === 0) return null;
@@ -517,6 +573,23 @@ export function ProjectChat({
           <button type="submit" disabled={!draft.trim() || connection !== 'open'}>
             {t('chat.send')}
           </button>
+        )}
+        {providers.length > 0 && (
+          <div className="cx-composer-bar proj-composer-bar">
+            <ComposerTools
+              providers={providers}
+              defaultProvider={defaultProvider}
+              provider={shownCard.provider}
+              model={shownCard.model}
+              onPick={(provider, model) => setPicked({ chat: activeId, provider, model })}
+              effort={effort}
+              baseEffort={projectEffort}
+              onEffort={(level) => setEffortPick({ chat: activeId, level })}
+              used={contextTokens(messages)}
+              disabled={pending !== null}
+              locale={i18n.language === 'vi' ? 'vi-VN' : 'en-US'}
+            />
+          </div>
         )}
       </form>
     </section>

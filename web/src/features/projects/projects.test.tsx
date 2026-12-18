@@ -234,6 +234,23 @@ describe('ProjectPage', () => {
     expect(ws.sent[1]).toEqual({ type: 'send', text: 'tiếp', conversation_id: CID });
   });
 
+  it('picks a Model and Effort for the open chat only, with the context ring (v0.1.16 #13)', async () => {
+    const user = userEvent.setup();
+    const ws = await openProject(`/projects/${PID}?c=${CID}`);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Chọn model' })).getByRole('button', { name: 'sonnet-5-5' }));
+    expect(screen.getByRole('button', { name: /^Mức suy nghĩ: / })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'tiếp{Enter}');
+    expect(ws.sent[1]).toMatchObject({
+      type: 'send',
+      text: 'tiếp',
+      conversation_id: CID,
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
+    });
+    expect(document.querySelector('.proj-composer-bar .cx-ring')).toHaveAttribute('role', 'img');
+  });
+
   it('saves instructions with the hash it read', async () => {
     const user = userEvent.setup();
     await openProject();
