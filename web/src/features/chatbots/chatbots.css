@@ -309,6 +309,14 @@
 .cb-pair > fieldset {
   align-self: stretch;
 }
+/* v0.1.16: two fieldsets stacked in one column of a pair. */
+.cb-stack {
+  display: grid;
+  gap: var(--sp-2h);
+}
+.cb-pair-spacer {
+  min-height: 0;
+}
 /* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
 .cb-pair-aligned {
   row-gap: 0;
@@ -1965,50 +1973,35 @@ button.ib-pinned-more:hover {
   justify-items: start;
 }
 
-/* "Nhãn Zalo bot không tham gia" (v0.1.14): one drop-down button like Zalo's "Phân loại". */
-.ib-labelmenu {
-  display: block;
-  width: 100%;
+/* "Nhãn Zalo bot không tham gia" (v0.1.16): every label as a ticked row, no drop-down; a long
+   list scrolls inside its box. */
+.ib-labellist {
+  display: grid;
+  gap: var(--sp-1h);
+  justify-items: start;
 }
-.ib-labelbtn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.ib-labellist-box {
+  display: grid;
   width: 100%;
-  height: var(--btn-h, 34px);
-  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
 }
-.ib-labelbtn-main {
+.ib-labellist-row {
   display: flex;
-  flex: 1;
   align-items: center;
-  justify-content: space-between;
-  height: 100%;
+  gap: var(--sp-1h);
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+}
+.ib-labellist-row + .ib-labellist-row {
+  border-top: 1px solid var(--line);
+}
+.ib-labellist-row:hover {
+  background: var(--brand-soft);
+}
+.ib-labellist-name {
   min-width: 0;
-  padding: 0 var(--sp-2);
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.ib-labelbtn-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ib-labelbtn-clear:hover {
-  color: var(--ink);
-}
-.ib-labelmenu .ib-pop {
-  width: 100%;
-  min-width: 220px;
+  overflow-wrap: anywhere;
 }

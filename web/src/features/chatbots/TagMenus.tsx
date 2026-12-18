@@ -306,61 +306,34 @@ export interface LabelOption {
   color?: string;
 }
 
-/** "Nhãn Zalo bot không tham gia" as a drop-down like the Zalo app's "Phân loại": one button that
- *  says how many are ticked (with a clear button), a menu of ticked rows with the coloured tag,
- *  and "Quản lý thẻ phân loại" at the foot. Names are matched without case. */
-export function LabelMenu({
+/** "Nhãn Zalo bot không tham gia": every label shown as a row of ticks with its coloured tag
+ *  (v0.1.16, owner 18/12: no drop-down), "Quản lý thẻ phân loại" under the list. A long list
+ *  scrolls inside its own box. Names are matched without case. */
+export function LabelList({
   options,
   selected,
   onChange,
   onManage,
+  labelledBy,
 }: {
   options: LabelOption[];
   selected: string[];
   onChange: (names: string[]) => void;
   onManage: () => void;
+  /** The id of the legend that names the list. */
+  labelledBy?: string;
 }) {
   const { t } = useTranslation();
-  const { open, setOpen, ref } = usePopover();
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const ticked = (name: string) => selected.some((x) => same(x, name));
   return (
-    <div className="ib-pop-wrap ib-labelmenu" ref={ref}>
-      <div className={`ib-pill-menu ib-labelbtn${selected.length ? " on" : ""}`}>
-        <button
-          type="button"
-          className="ib-labelbtn-main"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {selected.length > 0
-            ? t("chatbots.form.skipCount", { count: selected.length })
-            : t("chatbots.form.skipPick")}
-          <ChevronDown size={14} aria-hidden="true" />
-        </button>
-        {selected.length > 0 && (
-          <button
-            type="button"
-            className="ib-labelbtn-clear"
-            aria-label={t("chatbots.form.skipClear")}
-            title={t("chatbots.form.skipClear")}
-            onClick={() => onChange([])}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="ib-pop" role="menu">
-          <p className="ib-pop-title">{t("chatbots.inbox.tag.filterTitle")}</p>
-          {options.length === 0 && (
-            <p className="cb-muted ib-pop-empty">
-              {t("chatbots.form.skipLabelsNone")}
-            </p>
-          )}
+    <div className="ib-labellist">
+      {options.length === 0 ? (
+        <p className="cb-muted">{t("chatbots.form.skipLabelsNone")}</p>
+      ) : (
+        <div className="ib-labellist-box" role="group" aria-labelledby={labelledBy}>
           {options.map((o) => (
-            <label key={o.name} className="ib-pop-item ib-pop-check">
+            <label key={o.name} className="ib-labellist-row">
               <input
                 type="checkbox"
                 checked={ticked(o.name)}
@@ -373,17 +346,14 @@ export function LabelMenu({
                 }
               />
               <TagIcon color={o.color} size={18} />
-              <span className="ib-pop-name">{o.name}</span>
+              <span className="ib-labellist-name">{o.name}</span>
             </label>
           ))}
-          <ManageItem
-            onClick={() => {
-              setOpen(false);
-              onManage();
-            }}
-          />
         </div>
       )}
+      <button type="button" className="link ib-labellist-manage" onClick={onManage}>
+        {t("chatbots.inbox.tag.manage")}
+      </button>
     </div>
   );
 }

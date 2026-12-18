@@ -58,7 +58,7 @@ import {
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
-import { type LabelOption, LabelMenu, TagManager } from "./TagMenus";
+import { type LabelOption, LabelList, TagManager } from "./TagMenus";
 import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
@@ -246,7 +246,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       <div>
       <label>
         <span>
-          {t("chatbots.agent")}
+          {t("chatbots.form.agentPick")}
           <RequiredMark />
         </span>
         <select
@@ -268,7 +268,10 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       <FieldError id="cb-agent-error" text={agentError} />
       </div>
       </div>
+      {/* v0.1.16: "Ai được bot trả lời" under "Trả lời trên kênh" on the left; the Zalo labels
+          to stay out of moved up beside them as a list of ticks (owner 18/12). */}
       <div className="cb-pair">
+      <div className="cb-stack">
       <fieldset>
         <legend>{t("chatbots.form.accounts")}</legend>
         {accounts.length === 0 && (
@@ -313,6 +316,18 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         ))}
       </fieldset>
       </div>
+      <fieldset>
+        <legend id="cb-skip-labels">{t("chatbots.form.skipLabels")}</legend>
+        <LabelList
+          labelledBy="cb-skip-labels"
+          options={labelOptions}
+          selected={labels}
+          onChange={setLabels}
+          onManage={() => setManaging(true)}
+        />
+        <p className="cb-muted">{t("chatbots.form.skipHint")}</p>
+      </fieldset>
+      </div>
       <div className="cb-pair">
       <fieldset>
         <legend>{t("chatbots.form.replyWhen")}</legend>
@@ -344,16 +359,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           </>
         )}
       </fieldset>
-      <fieldset>
-        <legend>{t("chatbots.form.skipLabels")}</legend>
-        <LabelMenu
-          options={labelOptions}
-          selected={labels}
-          onChange={setLabels}
-          onManage={() => setManaging(true)}
-        />
-        <p className="cb-muted">{t("chatbots.form.skipHint")}</p>
-      </fieldset>
+      <div className="cb-pair-spacer" aria-hidden="true" />
       </div>
       <fieldset>
         <legend>{t("chatbots.form.level")}</legend>
