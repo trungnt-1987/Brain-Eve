@@ -22,6 +22,19 @@
 - **Trợ lý, tab Cài đặt:** "Quyền dùng công cụ" chuyển từ tab Lịch sử sang tab Cài đặt (trên Skills) và thành mức mặc định của trợ lý, lưu cùng nút Lưu thay đổi; hội thoại với trợ lý dùng mức này. Tên, Vai trò, Tài liệu & link, Model, Mức suy luận mỗi mục một hàng (nhãn trái, ô phải); "Mô tả ngắn" thành chữ gợi ý của ô Vai trò; các nhóm mục cách nhau bằng đường kẻ. Bỏ dòng "Ghi chú, file, link và repository gắn ở đây đi theo trợ lý…".
 - Liên kết website ở Giới thiệu đủ 44 px trên màn hình cảm ứng.
 
+### Sửa lỗi (kiểm duyệt QA)
+
+- Trợ lý trong dự án: Hướng dẫn của dự án không thay được tên và vai trò của trợ lý.
+- Xoá dự án từ trang Trợ lý: kiểm mã xác minh trước, rồi gỡ mọi hội thoại của trợ lý (kể cả đã lưu trữ) và xoá dự án trong một giao dịch (`POST /api/projects/{id}/trash` nhận `detach_persona`).
+- Quyền dùng công cụ lưu riêng cho từng hội thoại trợ lý (cột mới `conversations.meta`, migration 0042); hội thoại mới dùng mức mặc định của trợ lý.
+- Số hội thoại, chấm chưa đọc và bộ lọc dự án của trợ lý tính trên toàn bộ hội thoại (API mới `GET /api/chat/persona-projects`), không chỉ 100 hội thoại mới nhất.
+- Tìm tiêu đề hội thoại trợ lý không phân biệt hoa thường và dấu tiếng Việt.
+- Hội thoại workflow và Eve Core không chuyển được vào dự án.
+- Zalo: lỗi tạm thời không còn bị coi là "Zalo từ chối" (thử lại sau); tên đồng bộ hỏng được thử lại sau 6 giờ (tối đa 2 lần); sidecar đọc tên gợi nhớ đúng mỗi 15 phút, nghỉ giữa các trang, danh sách bị cắt không làm xoá tên; cắt tên 60 ký tự giống nhau ở sidecar và máy chủ (không cắt đôi emoji); tên chủ đang chờ đồng bộ không bị tên gợi nhớ cũ ghi đè; lưu hồ sơ khách chống ghi đè đồng thời; làm mới một khách chỉ đọc hồ sơ của khách đó.
+- Dự án: Model và Mức suy nghĩ chọn trước câu hỏi đầu tiên được giữ cho cả hội thoại mới.
+- Hồ sơ khách hàng: lưu nốt nội dung đang gõ khi đóng bảng; ô hồ sơ đủ tương phản ở chế độ tối.
+- Truy cập: nút (i)/(?) mở bằng chạm hoặc bàn phím (thay chú thích khi rê chuột); tab Thông tin | Bàn với Trợ lý đúng chuẩn tab (phím mũi tên, Home/End); trả tiêu điểm về nút sửa sau khi lưu/huỷ; menu lọc dự án đi bằng phím mũi tên, Tab thì đóng; dòng nhãn đủ 44 px trên màn hình cảm ứng; ẩn chọn quyền công cụ khi trợ lý tắt công cụ.
+
 ## [0.1.15] - 2026-12-17
 
 ### Sửa lỗi
