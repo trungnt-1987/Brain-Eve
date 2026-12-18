@@ -238,6 +238,7 @@ describe('ProjectPage', () => {
     const user = userEvent.setup();
     const ws = await openProject();
     const NEW = 'b'.repeat(32);
+    fetchApi.queue(`GET /api/chat/conversations/${NEW}/messages`, jsonResponse(200, []));
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     await user.click(within(screen.getByRole('dialog', { name: 'Chọn model' })).getByRole('button', { name: 'sonnet-5-5' }));
     await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'một{Enter}');
