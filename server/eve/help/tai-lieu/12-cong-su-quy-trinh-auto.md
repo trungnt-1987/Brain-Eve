@@ -1,6 +1,6 @@
 # 12. Trợ lý, Quy trình, Auto và Mục tiêu
 
-Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.15. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
+Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.16. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
 
 ## Trợ lý
 
@@ -10,7 +10,7 @@ Trợ lý là những trợ lý bạn tạo cho từng loại việc, ví dụ "
 
 ### Tạo Trợ lý thế nào?
 Từ khoá: Tạo trợ lý, Tạo Trợ lý, nhờ Eve Core tạo, Model riêng, Skills, Ctrl S.
-Tab Trợ lý > Tạo trợ lý > điền Tên (bắt buộc), Vai trò, System prompt, tick Skills, chọn Model > Tạo trợ lý. Hoặc chọn Eve Core và nhắn, ví dụ "Tạo trợ lý viết email bán hàng, giọng thân mật"; dòng "Đã tạo …" có Hoàn tác. Cột phải có Cài đặt trợ lý (sửa, Ctrl+S để lưu), Tài liệu & link, quyền dùng công cụ, Hội thoại, Đã học, Bộ nhớ riêng. Gợi ý viết System prompt: nêu vai trò, giọng văn, điều được và không được làm, định dạng trả lời.
+Tab Trợ lý > Tạo trợ lý > điền Tên (bắt buộc), Vai trò, System prompt, tick Skills, chọn Model > Tạo trợ lý. Hoặc chọn Eve Core và nhắn, ví dụ "Tạo trợ lý viết email bán hàng, giọng thân mật"; dòng "Đã tạo …" có Hoàn tác. Cột phải có ba tab. Tab Cài đặt (sửa, Ctrl+S hoặc Lưu thay đổi để lưu): Tên, Vai trò, Tài liệu & link, System prompt, Quyền dùng công cụ (từ v0.1.16 là mức mặc định của trợ lý: hội thoại mới với trợ lý dùng mức này), Skills, Model, Mức suy luận. Tab Lịch sử: các hội thoại, mỗi dòng có nút "…" (Ghim lên đầu, Chuyển vào dự án, Đổi tên, Xuất .md, Đánh dấu chưa đọc, Lưu trữ, Xoá) và dòng Đã lưu trữ. Từ v0.1.16 hội thoại của trợ lý xếp được vào Dự án của Eve (cùng Brain, chung với trang Dự án): nút lọc Tất cả hội thoại / Chưa xếp nhóm / từng dự án, nút Tạo dự án mới, menu ⋮ của dự án (Ghim, Mở Hướng dẫn, Mở File, Mở Link, Đổi icon, Đổi tên, Xoá: hội thoại của trợ lý chỉ bị gỡ khỏi dự án, xoá dự án cần mã xác minh), ô "Tìm trong hội thoại của trợ lý này…". Hội thoại mới tạo khi đang lọc một dự án thì vào luôn dự án đó, và mỗi lượt trả lời được nạp Hướng dẫn, ghi nhớ và tài liệu của dự án (trợ lý vẫn giữ vai trò, Model và mức suy luận riêng). Tab Công việc: việc của trợ lý, Đã học, Bộ nhớ riêng. Gợi ý viết System prompt: nêu vai trò, giọng văn, điều được và không được làm, định dạng trả lời.
 
 ### Gắn tài liệu và dạy Trợ lý luật riêng thế nào?
 Từ khoá: Tài liệu & link, Gắn ghi chú, Gắn link, ghim ghi chú, Đã học, Thêm luật, Luật chủ dặn, Thu hồi bài học.

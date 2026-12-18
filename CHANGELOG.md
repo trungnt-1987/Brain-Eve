@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-18
+
+### Bổ sung
+
+- **Cài đặt hệ thống > Giới thiệu** trở lại, đứng đầu danh sách (trên Models AI): logo Eve Brain, "Phiên bản X · phát hành ngày …", Website https://eveone.vn, ô "Thông tin bản quyền và Giấy phép" (Phát triển bởi Ngô Thành Trung (Trung NT), Giấy phép MIT, ý tưởng tham khảo ghi trong NOTICE). API mới `GET /api/system/version` cho mọi phiên đăng nhập (`/api/system/about` vẫn chỉ cho chủ).
+- **Hội thoại (Chatbot), bảng bên phải:** hai tab Thông tin | Bàn với Trợ lý (bỏ tab Ghi chú). Tab Thông tin chia ba ô nền xám nhạt: Thông tin khách (bút sửa luôn hiện ở từng dòng Tên, Xưng hô, Số điện thoại, Email; sửa ngay tại dòng, Enter/✓ lưu, Esc/✕ huỷ; bỏ hộp sửa chung), Hồ sơ khách hàng (ô nền ấm, nút (i) giải thích, tự lưu khoảng 1 giây sau khi ngừng gõ và khi rời ô, "Đang lưu…/Đã tự lưu"), Ghi chú (ghi chú riêng và "Chỉ dặn cho khách này"). Tab Bàn với Trợ lý: phần trao đổi cuộn ở trên, bốn gợi ý "Nên xử lý sao?", "Vì sao bot nói vậy?", "Soạn tin chốt", "Dạy bot" (bấm chỉ điền vào ô, không tự gửi) và ô nhập ở cuối.
+- **Sửa tên khách, đồng bộ hai chiều với Zalo cá nhân:** tên chủ đặt thành tên gợi nhớ (alias) của người bạn đó trên Zalo; sidecar đọc danh sách tên gợi nhớ mỗi 15 phút cho mỗi tài khoản và Eve đọc lại khi mở cuộc chat (tối đa một lần mỗi phút); bên sửa sau cùng thắng; xoá trống tên thì về tên của kênh và gỡ tên gợi nhớ. Khách chưa là bạn, Zalo OA và kênh khác: chỉ đổi trong Eve, ghi rõ dưới tên. Tài khoản Zalo đang ngoại tuyến thì chờ và thử lại (tối đa 3 lần). Bot dùng tên mới khi trả lời. Nhật ký kiểm toán `chatbot.contact.name` chỉ ghi trạng thái, không ghi tên.
+- **Dự án:** ô chat của hội thoại trong dự án có nút chọn Model, Mức suy nghĩ và vòng tròn mức dùng ngữ cảnh; lựa chọn chỉ cho hội thoại đang mở.
+- **Trợ lý, dự án theo từng trợ lý:** tab Lịch sử có nút lọc Tất cả hội thoại / Chưa xếp nhóm / từng dự án (biểu tượng, số hội thoại, chấm chưa đọc, dự án ghim lên đầu), nút ✕ bỏ lọc, Tạo dự án mới, menu ⋮ của dự án (Ghim, Mở Hướng dẫn, Mở File, Mở Link, Đổi icon, Đổi tên, Xoá: hội thoại của trợ lý chỉ bị gỡ khỏi dự án, xoá cần mã xác minh), thẻ tên dự án trên mỗi dòng, ô "Tìm trong hội thoại của trợ lý này…" (tìm phía máy chủ theo tiêu đề và nội dung). Lựa chọn lọc nhớ theo từng trợ lý; hội thoại mới khi đang lọc vào luôn dự án đó. Dùng Dự án sẵn có của Eve; hội thoại trợ lý trong dự án được nạp Hướng dẫn, ghi nhớ và tài liệu của dự án, vẫn giữ vai trò, Model và mức suy luận riêng. `GET /api/chat/search` nhận thêm `persona`.
+- **Trợ lý, nút "…" ở mỗi hội thoại** (dùng chung menu với Trò chuyện cùng Eve): Ghim lên đầu, Chuyển vào dự án, Đổi tên, Xuất .md, Đánh dấu chưa đọc/đã đọc, Lưu trữ, Xoá (thay nút thùng rác); thêm dòng Đã lưu trữ.
+
+### Thay đổi
+
+- **Chatbot, form bot:** "Trợ lý" đổi thành "Chọn trợ lý gắn Bot"; "Ai được bot trả lời" sang cột trái dưới "Trả lời trên kênh"; "Nhãn Zalo bot không tham gia" lên hàng trên ở cột phải, mọi nhãn hiện thành danh sách tích (cuộn khi nhiều), không còn menu thả; vẫn có "Quản lý thẻ phân loại".
+- **Trợ lý, tab Cài đặt:** "Quyền dùng công cụ" chuyển từ tab Lịch sử sang tab Cài đặt (trên Skills) và thành mức mặc định của trợ lý, lưu cùng nút Lưu thay đổi; hội thoại với trợ lý dùng mức này. Tên, Vai trò, Tài liệu & link, Model, Mức suy luận mỗi mục một hàng (nhãn trái, ô phải); "Mô tả ngắn" thành chữ gợi ý của ô Vai trò; các nhóm mục cách nhau bằng đường kẻ. Bỏ dòng "Ghi chú, file, link và repository gắn ở đây đi theo trợ lý…".
+- Liên kết website ở Giới thiệu đủ 44 px trên màn hình cảm ứng.
+
 ## [0.1.15] - 2026-12-17
 
 ### Sửa lỗi
