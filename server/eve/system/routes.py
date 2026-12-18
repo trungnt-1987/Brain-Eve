@@ -56,6 +56,21 @@ class AboutOut(BaseModel):
     packages: list[PackageOut]
 
 
+class VersionOut(BaseModel):
+    """Cài đặt > Giới thiệu (v0.1.16): the version and when this build was released."""
+
+    version: str
+    released_at: datetime | None
+
+
+@router.get("/version")
+def get_version(me: SessionDep, response: Response) -> VersionOut:
+    """Any signed-in account: only the version and the build date, nothing about the server."""
+    del me  # the dependency is the sign-in check
+    response.headers["Cache-Control"] = "no-store"
+    return VersionOut(version=__version__, released_at=about.build_stamp().built_at)
+
+
 @router.get("/about")
 def get_about(core: CoreDep, me: SessionDep, response: Response) -> AboutOut:
     """Cài đặt > Giới thiệu. Owner session only; the answer is not cached by the browser."""

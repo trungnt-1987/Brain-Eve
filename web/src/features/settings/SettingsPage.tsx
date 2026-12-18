@@ -7,8 +7,8 @@
 // M9.2 UI review (owner, 30/11, G3/G5): the admin screens are sections too, under "Hệ thống":
 // Brains, Models, Backup, Tools and Updates open inside this frame (their old addresses send here), and a
 // section that is not built yet is greyed with "Sắp có" and one line on what it will do.
-// M12 (owner, 02/12): no "Giới thiệu" section; its facts and licenses are at the foot of
-// "Cập nhật" (old /settings/about links go there). "Tài khoản và bảo mật" is the last row.
+// v0.1.16 (owner 18/12): "Giới thiệu" is back as the first section (it was dropped in M12).
+// "Tài khoản và bảo mật" is the last row.
 import {
   Archive,
   Bell,
@@ -19,6 +19,7 @@ import {
   Cpu,
   ImageIcon,
   Globe,
+  Info,
   Keyboard,
   type LucideIcon,
   Mic,
@@ -42,13 +43,14 @@ import { UsagePage } from '../usage/UsagePage';
 import { NotifySettings } from '../notify/NotifySettings';
 import { ImagesSection } from '../images/ImagesSection';
 import { VoiceSection } from '../voice/VoiceSection';
+import { AboutSection } from './AboutSection';
 import { AccountSection } from './AccountSection';
 import { DisplaySection } from './DisplaySection';
 import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
 
-export type SectionId = 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
+export type SectionId = 'about' | 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
 export type SystemId = 'brains' | 'models' | 'usage' | 'backup' | 'tools' | 'remote' | 'update';
 
 interface Section {
@@ -61,6 +63,8 @@ interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
+  // "Giới thiệu" is back at the top of the list, above Models AI (v0.1.16, owner 18/12).
+  { id: 'about', icon: Info },
   // "Models AI" heads the list (owner, M12 03/12); it is still an admin screen (SystemSection).
   { id: 'models', icon: Cpu },
   { id: 'display', icon: Palette },
@@ -245,8 +249,6 @@ export function SettingsPage(props: Props) {
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
   const known = [...SECTIONS, ...system, ...LAST].find((s) => s.id === section)?.id ?? null;
 
-  // "Giới thiệu" was dropped (M12, owner 03/12, keep/remove G5); old links land on Cập nhật.
-  if (section === 'about') return <Navigate to={owner ? '/settings/update' : '/settings/display'} replace />;
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
   if (known === null && wide) return <Navigate to="/settings/display" replace />;
@@ -267,6 +269,7 @@ export function SettingsPage(props: Props) {
               {t('settings.sections.back')}
             </Link>
           )}
+          {known === 'about' && <AboutSection />}
           {known === 'display' && <DisplaySection />}
           {known === 'notify' && <NotifySettings />}
           {known === 'voice' && <VoiceSection />}
