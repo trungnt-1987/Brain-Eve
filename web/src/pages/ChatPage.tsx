@@ -143,6 +143,13 @@ export interface PersonaView {
   open: (chat: Conversation | null) => void;
   /** Delete one chat for good (the Trợ lý list asks first; v0.1.15). */
   remove: (chat: Conversation) => void;
+  /** The "..." menu of a row (v0.1.16 #18): the same actions as the main chat list. */
+  act: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
+  rename: (chat: Conversation, title: string) => void;
+  /** The active projects of the Brain, for "Chuyển vào dự án". */
+  projects: Project[];
+  /** The archived chats of this Trợ lý (loaded with the list). */
+  archived: Conversation[];
   run: WorkflowLive | null;
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
@@ -1800,11 +1807,15 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   const setSlashIndex = (index: number) => setSlashPick({ key: slashKey, index });
 
   const view: PersonaView = {
-    chats,
+    chats: readOnScreen(chats),
     activeId,
     busy,
     open: (c) => void openChat(c),
     remove: (c) => void remove(c),
+    act: rowAction,
+    rename: (c, title) => void patchChat(c, { title }),
+    projects,
+    archived: archivedChats,
     run,
     toolMode,
     onToolMode: setPickedMode,

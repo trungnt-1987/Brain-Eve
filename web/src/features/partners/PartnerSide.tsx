@@ -3,12 +3,26 @@
 // The right column of the Trợ lý page: Eve Core's Model and chats; an assistant's settings,
 // documents, chats and what it learned; a workflow's progress, steps and run history, or the
 // form that creates or edits one (as in ma_nguon-mau doc 07).
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, HelpCircle, MessageSquare, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  HelpCircle,
+  MessageSquare,
+  MoreHorizontal,
+  Paperclip,
+  Pin,
+  Plus,
+  X,
+} from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ApiError } from '../../api';
+import { ApiError, type Conversation } from '../../api';
+import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
@@ -88,11 +102,126 @@ export function PartnerSide({ persona, creating, agents, workflows, core, onCrea
   return <aside className="cx-side pt-side">{body}</aside>;
 }
 
+/** One chat row of an assistant's history: open it, or its "..." menu (v0.1.16 #18). */
+function ChatRow({
+  chat,
+  view,
+  archived,
+  menuOpen,
+  onMenu,
+  renaming,
+  onRename,
+}: {
+  chat: Conversation;
+  view: PersonaView;
+  archived: boolean;
+  menuOpen: boolean;
+  onMenu: (button: HTMLElement) => void;
+  renaming: string | null;
+  onRename: (value: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const title = chat.title || t('chat.untitled');
+  if (renaming !== null)
+    return (
+      <li>
+        <form
+          className="pt-chat-rename"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = renaming.trim();
+            onRename(null);
+            if (next && next !== chat.title) view.rename(chat, next);
+          }}
+        >
+          <input
+            aria-label={t('chat.menu.renameLabel', { title })}
+            value={renaming}
+            maxLength={200}
+            autoFocus
+            onChange={(e) => onRename(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') onRename(null);
+            }}
+          />
+          <button type="button" className="cx-ghost pt-small" onClick={() => onRename(null)}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="cx-primary pt-small">
+            {t('chat.menu.save')}
+          </button>
+        </form>
+      </li>
+    );
+  return (
+    <li className={menuOpen ? 'pt-chat-menu-open' : undefined}>
+      <button
+        type="button"
+        className="pt-chat-open"
+        aria-current={chat.id === view.activeId ? 'true' : undefined}
+        disabled={view.busy}
+        onClick={() => view.open(chat)}
+      >
+        {chat.pinned && !archived && <Pin aria-hidden="true" className="pt-chat-pin" />}
+        <span>{title}</span>
+        <small>{formatDateTime(chat.updated_at)}</small>
+        {chat.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
+      </button>
+      <button
+        type="button"
+        className="icon-btn pt-chat-more"
+        aria-label={t('partners.agent.chatMenu', { title })}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={(e) => onMenu(e.currentTarget)}
+      >
+        <MoreHorizontal aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
 function ChatsSection({ view }: { view: PersonaView | null }) {
   const { t } = useTranslation();
-  // The chat whose "Xoá hẳn?" question is open: a delete is for good, so it asks first.
-  const [asking, setAsking] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; at: MenuAt; trigger: HTMLElement } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   if (!view) return null;
+  const all = [...view.chats, ...view.archived];
+  const menuChat = menu ? all.find((c) => c.id === menu.id) : undefined;
+  const closeMenu = (restoreFocus: boolean) => {
+    const trigger = menu?.trigger;
+    setMenu(null);
+    if (restoreFocus) trigger?.focus();
+  };
+  const openMenu = (chat: Conversation, button: HTMLElement) => {
+    if (menu?.id === chat.id) return setMenu(null);
+    const r = button.getBoundingClientRect();
+    setMenu({ id: chat.id, at: { x: r.right, y: r.bottom + 4, above: r.top - 4, alignRight: true }, trigger: button });
+  };
+  const act = (chat: Conversation, action: RowAction) => {
+    if (action.type === 'rename') {
+      closeMenu(false);
+      setRenaming({ id: chat.id, value: chat.title });
+      return;
+    }
+    closeMenu(true);
+    view.act(chat, action);
+  };
+  // Pinned chats first, then the newest (the server's order within each).
+  const rows = [...view.chats.filter((c) => c.pinned), ...view.chats.filter((c) => !c.pinned)].slice(0, 30);
+  const row = (c: Conversation, archived: boolean) => (
+    <ChatRow
+      key={c.id}
+      chat={c}
+      view={view}
+      archived={archived}
+      menuOpen={menu?.id === c.id}
+      onMenu={(button) => openMenu(c, button)}
+      renaming={renaming?.id === c.id ? renaming.value : null}
+      onRename={(value) => setRenaming(value === null ? null : { id: c.id, value })}
+    />
+  );
   return (
     <section aria-labelledby="pt-chats">
       <h3 id="pt-chats">
@@ -103,62 +232,35 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
         <Plus aria-hidden="true" />
         {t('partners.agent.newChat')}
       </button>
-      {view.chats.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="muted">{t('partners.agent.noChats')}</p>
       ) : (
-        <ul className="pt-chat-list">
-          {view.chats.slice(0, 30).map((c) => {
-            const title = c.title || t('chat.untitled');
-            return (
-              <li key={c.id} className={asking === c.id ? 'pt-chat-asking' : undefined}>
-                {asking === c.id ? (
-                  <div className="pt-chat-ask" role="group" aria-label={t('partners.agent.deleteChatAsk', { title })}>
-                    <p>{t('partners.agent.deleteChatAsk', { title })}</p>
-                    <div className="pt-chat-ask-actions">
-                      <button type="button" className="cx-ghost pt-small" onClick={() => setAsking(null)}>
-                        {t('common.cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        className="cx-ghost pt-small pt-danger"
-                        onClick={() => {
-                          setAsking(null);
-                          view.remove(c);
-                        }}
-                      >
-                        {t('chat.menu.deleteForever')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="pt-chat-open"
-                      aria-current={c.id === view.activeId ? 'true' : undefined}
-                      disabled={view.busy}
-                      onClick={() => view.open(c)}
-                    >
-                      <span>{title}</span>
-                      <small>{formatDateTime(c.updated_at)}</small>
-                      {c.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn pt-chat-del"
-                      aria-label={t('partners.agent.deleteChat', { title })}
-                      title={t('chat.menu.deleteForever')}
-                      disabled={view.busy}
-                      onClick={() => setAsking(c.id)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <ul className="pt-chat-list">{rows.map((c) => row(c, false))}</ul>
+      )}
+      {view.archived.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="cx-ghost pt-small pt-arch-toggle"
+            aria-expanded={showArchived}
+            onClick={() => setShowArchived((v) => !v)}
+          >
+            <Archive aria-hidden="true" />
+            {t('chat.archived.row')} <span className="pt-count">{view.archived.length}</span>
+            {showArchived ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+          {showArchived && <ul className="pt-chat-list">{view.archived.slice(0, 30).map((c) => row(c, true))}</ul>}
+        </>
+      )}
+      {menu && menuChat && (
+        <RowMenu
+          chat={menuChat}
+          at={menu.at}
+          projects={view.projects}
+          busy={view.busy}
+          onAction={(action) => act(menuChat, action)}
+          onClose={closeMenu}
+        />
       )}
     </section>
   );

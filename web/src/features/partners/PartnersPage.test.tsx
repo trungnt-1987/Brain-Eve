@@ -146,6 +146,41 @@ describe('PartnersPage', () => {
     });
   });
 
+  it('gives each chat of an assistant the "..." menu of the chat list (v0.1.16 #18)', async () => {
+    const chat = {
+      id: 'c1',
+      title: 'Bài một',
+      provider: null,
+      model: null,
+      has_summary: false,
+      persona: 'agent:viet-bai',
+      created_at: '2026-12-05T09:00:00Z',
+      updated_at: '2026-12-05T09:00:00Z',
+    };
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [chat]));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [chat]));
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...chat, pinned: true }));
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...chat, title: 'Bài hai' }));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với "Bài một"' }));
+    const menu = await screen.findByRole('menu');
+    for (const item of ['Ghim lên đầu', 'Chuyển vào dự án', 'Xuất ra file .md', 'Đánh dấu chưa đọc', 'Lưu trữ', 'Xoá'])
+      expect(within(menu).getByRole('menuitem', { name: new RegExp(item) })).toBeInTheDocument();
+    expect(within(menu).queryByText(/Chia sẻ/)).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: /Ghim lên đầu/ }));
+    await waitFor(() => expect(calls('PATCH', '/api/chat/conversations/c1')).toHaveLength(1));
+    expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c1')[0]?.[1]?.body))).toEqual({ pinned: true });
+
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với "Bài một"' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Đổi tên/ }));
+    const input = screen.getByRole('textbox', { name: 'Tên mới cho "Bài một"' });
+    await user.clear(input);
+    await user.type(input, 'Bài hai{Enter}');
+    await waitFor(() => expect(calls('PATCH', '/api/chat/conversations/c1')).toHaveLength(2));
+    expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c1')[1]?.[1]?.body))).toEqual({ title: 'Bài hai' });
+  });
+
   it('opens the form on a phone, where the right column is closed', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }) as MediaQueryList);
     page();
