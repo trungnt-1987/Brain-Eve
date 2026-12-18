@@ -204,6 +204,11 @@ def test_title_search_ignores_case_and_vietnamese_marks(brain: AppState, owner_i
 def test_api_needs_a_session(client: TestClient, state: AppState) -> None:
     pid = "a" * 32
     assert client.get("/api/chat/search?q=x&persona=agent:a").status_code == 401
+    assert client.get("/api/chat/persona-projects?persona=agent:a").status_code == 401
+    trash = client.post(
+        f"/api/projects/{pid}/trash", json={"code": "1", "detach_persona": "agent:a"}
+    )
+    assert trash.status_code in (401, 403)
     listed = client.get(f"/api/chat/conversations?persona=agent:a&project_id={pid}")
     assert listed.status_code == 401
     assert client.patch("/api/chat/conversations/c1", json={"project_id": None}).status_code in (
