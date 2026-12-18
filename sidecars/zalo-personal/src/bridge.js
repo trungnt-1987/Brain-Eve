@@ -18,6 +18,7 @@
 // sync log says when coverage may be incomplete. Eve is told when new entries arrive (a wake-up
 // with no content; Eve reads them through the tools).
 
+import { Aliases, cleanAlias } from './aliases.js';
 import { Avatars } from './avatars.js';
 import { UserProfiles } from './profiles.js';
 import { GroupNames } from './group-names.js';
@@ -64,6 +65,21 @@ function cleanMention(mention) {
   const name = clip(mention.name, 80).replace(/\s+/g, ' ');
   if (!THREAD_ID.test(uid) || !name) return null;
   return { uid, name };
+}
+
+/** Whether a failed alias change is Zalo refusing it for good (QA S2). zca-js throws its
+ * ZaloApiError (name "ZcaApiError") with ``code`` set to Zalo's own ``error_code`` when Zalo
+ * answered with an error, and without a code when the request failed on the way (HTTP status,
+ * a reply it could not read); the network fails with other errors. Zalo's codes are not
+ * documented, so only an answer that says what it is — no permission, not a friend, blocked —
+ * counts as a refusal; anything else (a timeout, the network, a rate limit, an expired
+ * session) can be tried again. */
+export function aliasRefused(error) {
+  if (error?.name !== 'ZcaApiError' || error.code === null || error.code === undefined) return false;
+  const text = String(error.message ?? '');
+  if (/time ?out|timed out|too many|rate|limit|busy|try again|thử lại|session|expired|đăng nhập|login|network|socket/i.test(text))
+    return false;
+  return /permission|not ?allowed|forbidden|denied|quyền|not.{0,4}friend|không phải bạn|chưa (là|kết) bạn|block|chặn/i.test(text);
 }
 
 export class SidecarError extends Error {
@@ -130,6 +146,7 @@ export class Bridge {
     this.groupNames = new GroupNames({ now }); // one group's name, asked when its first message comes
     this.profiles = new UserProfiles({ now }); // a person's name and avatar address (getUserInfo)
     this.avatars = new Avatars({ now, profiles: this.profiles }); // the picture address of a chat, asked when Eve wants the picture
+    this.aliases = new Aliases({ now }); // friends' aliases (tên gợi nhớ), pulled every 15 minutes
     this.labelCache = null; // { at, value }
     this.lastDropAt = null;
     this.replayGeneration = 0;
@@ -389,6 +406,7 @@ export class Bridge {
     const first = this.syncLog ? this.syncLog.state.tracking_since === null : false;
     const gap = (await this.syncLog?.connected()) ?? null;
     clearInterval(this.heartbeat);
+    if (this.api === api && !this.aliases.timer) this.aliases.start(() => this.api);
     if (this.syncLog) {
       this.heartbeat = setInterval(() => void this.syncLog.beat(), 60_000);
       this.heartbeat.unref?.();
@@ -495,6 +513,7 @@ export class Bridge {
     this.groupNames.clear();
     this.avatars.clear();
     this.profiles.clear();
+    this.aliases.clear();
     this.labelCache = null;
     this.buffer = [];
     this.ids.clear();
@@ -973,6 +992,44 @@ export class Bridge {
     }
     const got = await this.profiles.ensure(api, id);
     return { name: got?.name ?? '' };
+  }
+
+  /** Friends' aliases (tên gợi nhớ) as kept here, all or one person's. ``refresh`` (Eve opened a
+   * conversation) pulls from Zalo when the copy is older than a minute; otherwise only a copy
+   * older than 15 minutes is pulled again. */
+  async aliasList(userId = null, refresh = false) {
+    const api = this.requireLogin();
+    const id = userId === null || userId === undefined ? null : checkThread(userId);
+    await this.aliases.refresh(api, { force: refresh });
+    return this.aliases.snapshot(id);
+  }
+
+  /** Set (or, with an empty alias, remove) a friend's alias on Zalo: the owner renamed the
+   * customer in Eve's Hội thoại. Zalo keeps aliases for friends only, so a person known not to be
+   * a friend is answered "not_friend" without asking Zalo. Paced, not counted. */
+  async setAlias(userId, alias) {
+    const api = this.requireLogin();
+    const id = checkThread(userId);
+    const clean = cleanAlias(alias);
+    try {
+      const friends = await this.friendList();
+      if (friends.length && !friends.some((f) => f.id === id)) return { status: 'not_friend' };
+    } catch (error) {
+      log('warning', 'friend list failed', { error: error?.name });
+    }
+    if (!clean && !this.aliases.known.has(id) && this.aliases.fetchedAt !== null) return { status: 'done' };
+    try {
+      await this.limiter.schedule(() => (clean ? api.changeFriendAlias(clean, id) : api.removeFriendAlias(id)), { capped: false });
+    } catch (error) {
+      log('info', 'alias not changed', { error: error?.code ?? error?.name });
+      // Only Zalo saying no for good is "not_allowed" (Eve keeps the name in Eve only); a
+      // timeout, the network, a rate limit or an expired session is "retry_later", which Eve
+      // tries again on its next rounds (a few times at most).
+      if (aliasRefused(error)) throw new SidecarError('not_allowed', 'Zalo refused to change the alias');
+      throw new SidecarError('retry_later', 'the alias could not be changed now');
+    }
+    this.aliases.note(id, clean);
+    return { status: 'done' };
   }
 
   /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */

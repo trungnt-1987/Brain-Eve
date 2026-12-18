@@ -7,8 +7,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "provider"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
-  chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
-  deletes that question and everything after it first: edit a question (M9 PR4);
+  chat inside a project (EVE-095), an assistant's (``agent:``) chat too (#15);
+  ``"replace_from"?`` (id of a question in this chat) deletes that question and everything
+  after it first: edit a question (M9 PR4);
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
@@ -133,6 +134,9 @@ class ConversationOut(BaseModel):
     left_local: str | None = None
     #: The assistant, workflow or Eve Core this chat belongs to (Trợ lý page).
     persona: str | None = None
+    #: The tool mode an assistant's chat keeps (v0.1.16 #14): the page sends it, not the
+    #: assistant's current default, for this chat. None: nothing stored.
+    tool_mode: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -264,6 +268,27 @@ def list_conversations(
         persona=persona,
     )
     return [ConversationOut.of(c) for c in rows]
+
+
+class PersonaProjectOut(BaseModel):
+    """One project of an assistant's history: ``project_id`` None is "outside any project";
+    ``count`` and ``unread`` are its chats that are not archived, ``archived`` the others."""
+
+    project_id: str | None
+    count: int
+    unread: int
+    archived: int
+
+
+@router.get("/api/chat/persona-projects")
+def persona_projects(
+    state: StateDep,
+    info: SessionDep,
+    persona: Annotated[str, Query(pattern=PERSONA_PATTERN)],
+) -> list[PersonaProjectOut]:
+    """Per-project chat counts of one assistant over all its chats (#15, QA W4)."""
+    rows = state.chat.persona_projects(info.user_id, persona)
+    return [PersonaProjectOut(**r) for r in rows]
 
 
 @router.post("/api/chat/conversations", status_code=201)
@@ -619,9 +644,12 @@ def search(
     info: SessionDep,
     q: Annotated[str, Query(min_length=1, max_length=200)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    persona: Annotated[str | None, Query(pattern=PERSONA_PATTERN)] = None,
 ) -> list[SearchHitOut]:
-    """Full-text search across all conversations."""
-    return [SearchHitOut.of(h) for h in state.chat.search(info.user_id, q, limit=limit)]
+    """Full-text search across all conversations; with ``persona`` only that assistant's
+    chats, by title (``role`` "title") and by message (#15)."""
+    hits = state.chat.search(info.user_id, q, limit=limit, persona=persona)
+    return [SearchHitOut.of(h) for h in hits]
 
 
 # -- WebSocket -------------------------------------------------------------------------------

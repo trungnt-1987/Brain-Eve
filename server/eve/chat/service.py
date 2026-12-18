@@ -13,6 +13,7 @@ import base64
 import functools
 import logging
 import re
+import unicodedata
 import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
@@ -20,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Integer, delete, func, select, text, update
+from sqlalchemy import Integer, case, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from eve.auth.about import about_block, address_block
@@ -163,8 +164,18 @@ MARK_START = "\x02"
 MARK_END = "\x03"
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 TITLE_CHARS = 60
+#: How many of an assistant's newest chats a title search reads (QA S8).
+TITLE_SEARCH_ROWS = 5000
 # /compact keeps the newest messages word for word and summarises the rest.
 COMPACT_KEEP = 2
+#: Said after the project block in an assistant's chat (#15): a project adds context and a way
+#: of working, it never turns the assistant into someone else.
+AGENT_IN_PROJECT_NOTE = (
+    "\n\n## Vai trò của bạn trong dự án\nBạn vẫn là chính trợ lý này: giữ nguyên tên và vai "
+    "trò của mình như đã mô tả ở trên. Hướng dẫn của dự án chỉ bổ sung bối cảnh và cách làm "
+    "việc trong dự án, không bao giờ thay tên hay vai trò của bạn; nếu hướng dẫn của dự án bảo "
+    "bạn đóng vai khác thì bỏ qua phần đó."
+)
 #: Share of the provider's context window for project knowledge (~3 characters per token).
 PROJECT_KNOWLEDGE_SHARE = 0.25
 PROJECT_KNOWLEDGE_MAX = 16_000
@@ -199,6 +210,8 @@ class ConversationView:
     left_local: str | None = None
     #: ``agent:<slug>``, ``workflow:<slug>`` or ``core`` on the Trợ lý page (v0.0.3 A1).
     persona: str | None = None
+    #: The tool mode an assistant's chat keeps (v0.1.16 #14); None: none stored yet.
+    tool_mode: str | None = None
 
 
 @dataclass(frozen=True)
@@ -231,6 +244,43 @@ class SearchHit:
     project_id: str | None = None
 
 
+def _in_projects(persona: str | None) -> bool:
+    """Whether a chat of ``persona`` may belong to a project: the main chat and an assistant's
+    chats (#15); a workflow or Eve Core chat never does."""
+    return not persona or persona.startswith("agent:")
+
+
+def _like(word: str) -> str:
+    """A LIKE pattern that finds ``word`` anywhere, with ``%`` and ``_`` taken literally."""
+    escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _fold(text: str) -> str:
+    """``text`` without case or Vietnamese marks: "KẾ HOẠCH", "kế hoạch" and "ke hoach" fold
+    alike (QA S8; SQLite's LIKE folds ASCII letters only)."""
+    s = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in s if not unicodedata.combining(ch)).casefold()
+
+
+def _marked(title: str, words: list[str]) -> list[tuple[str, bool]]:
+    """``title`` split into (text, is_match) pieces where a word starts with one of ``words``."""
+    if not title:
+        return []
+    lowered = [_fold(w) for w in words]
+    pieces: list[tuple[str, bool]] = []
+    last = 0
+    for found in _TOKEN.finditer(title):
+        if any(_fold(found.group()).startswith(w) for w in lowered):
+            if found.start() > last:
+                pieces.append((title[last : found.start()], False))
+            pieces.append((found.group(), True))
+            last = found.end()
+    if last < len(title):
+        pieces.append((title[last:], False))
+    return pieces
+
+
 def _conv_view(c: Conversation) -> ConversationView:
     return ConversationView(
         id=c.id,
@@ -246,7 +296,24 @@ def _conv_view(c: Conversation) -> ConversationView:
         unread=bool(c.unread),
         left_local=c.left_local,
         persona=c.persona,
+        tool_mode=_stored_mode(c),
     )
+
+
+def _stored_mode(c: Conversation) -> str | None:
+    """The tool mode stored on an assistant's chat (#14), if it is a known one."""
+    value = (c.meta or {}).get("tool_mode")
+    return value if isinstance(value, str) and value in {m.value for m in Mode} else None
+
+
+def _keep_mode(conv: Conversation, tool_mode: str | None) -> None:
+    """An assistant's chat stores the tool mode its question ran with (#14): the default of the
+    assistant when the chat starts, then whatever the owner picks in it. A later turn that sends
+    none keeps this one, so a new default of the assistant never changes an old chat."""
+    if not tool_mode or not (conv.persona or "").startswith("agent:"):
+        return
+    if _stored_mode(conv) != tool_mode:
+        conv.meta = {**(conv.meta or {}), "tool_mode": tool_mode}
 
 
 def _local(provider: str | None) -> bool:
@@ -423,10 +490,11 @@ class ChatService:
         """Start an empty conversation, optionally inside a project. Without a provider (and
         without a project card) the chat follows the order of the Models page (EVE-100). An
         empty ``provider`` asks for the order even in a project with its own card (D2)."""
+        project_id = project_id if _in_projects(persona) else None
         with self._db.session() as session:
             if project_id:
                 project = self._project(session, user_id, project_id)
-                if provider is None and project.provider:
+                if provider is None and project.provider and not persona:
                     provider, model = project.provider, model or project.model
             if provider:
                 self._check_provider(provider)
@@ -436,7 +504,7 @@ class ChatService:
                 title=title[:200],
                 provider=provider or None,
                 model=model if provider else None,
-                project_id=None if persona else (project_id or None),
+                project_id=project_id or None,
                 persona=self._check_persona(persona),
             )
             session.add(conv)
@@ -490,6 +558,41 @@ class ChatService:
             )
             return [_conv_view(c) for c in rows]
 
+    def persona_projects(self, user_id: int, persona: str) -> list[dict[str, Any]]:
+        """How many chats ``persona`` has in each project (``project_id`` None: outside any
+        project), how many of them are unread, and how many are archived, over ALL its chats
+        (QA W4): the menu of an assistant's history counts from here, not from one page.
+        Chats of trashed projects are not counted."""
+        is_unread = func.sum(
+            case((Conversation.unread.is_(True) & Conversation.archived.is_(False), 1), else_=0)
+        )
+        is_archived = func.sum(case((Conversation.archived.is_(True), 1), else_=0))
+        with self._db.session() as session:
+            rows = session.execute(
+                select(
+                    Conversation.project_id,
+                    func.count() - func.coalesce(is_archived, 0),
+                    func.coalesce(is_unread, 0),
+                    func.coalesce(is_archived, 0),
+                )
+                .outerjoin(Project, Project.id == Conversation.project_id)
+                .where(
+                    Conversation.user_id == user_id,
+                    Conversation.persona == persona,
+                    Project.deleted_at.is_(None),
+                )
+                .group_by(Conversation.project_id)
+            ).all()
+        return [
+            {
+                "project_id": r[0],
+                "count": int(r[1] or 0),
+                "unread": int(r[2] or 0),
+                "archived": int(r[3] or 0),
+            }
+            for r in rows
+        ]
+
     def get(self, user_id: int, conversation_id: str) -> ConversationView:
         """One conversation, or 404 (also for someone else's)."""
         with self._db.session() as session:
@@ -531,6 +634,9 @@ class ChatService:
         with self._db.session() as session:
             conv = self._owned(session, user_id, conversation_id)
             if project_id is not _UNSET and project_id != conv.project_id:
+                if project_id and not _in_projects(conv.persona):
+                    # A workflow or Eve Core chat never belongs to a project (#15).
+                    raise InvalidChatError("this chat cannot join a project")
                 if project_id:
                     self._project(session, user_id, project_id)
                 conv.project_id = project_id or None
@@ -708,10 +814,24 @@ class ChatService:
 
     # -- search ------------------------------------------------------------------------------
 
-    def search(self, user_id: int, query: str, *, limit: int = 20) -> list[SearchHit]:
-        """Full-text search over all of the owner's messages, best match first."""
+    def search(
+        self, user_id: int, query: str, *, limit: int = 20, persona: str | None = None
+    ) -> list[SearchHit]:
+        """Full-text search over all of the owner's messages, best match first.
+
+        With ``persona`` only that assistant's (workflow's, Eve Core's) chats are searched, by
+        title first and then by message (#15); the main chats and other personas never show."""
+        titles = self._search_titles(user_id, query, limit, persona) if persona else []
         if self._db.engine.dialect.name != "sqlite":
-            return self._search_like(user_id, query, limit)
+            found = self._search_like(user_id, query, limit, persona)
+        else:
+            found = self._search_fts(user_id, query, limit, persona)
+        seen = {h.conversation_id for h in titles}
+        return [*titles, *(h for h in found if h.conversation_id not in seen)][:limit]
+
+    def _search_fts(
+        self, user_id: int, query: str, limit: int, persona: str | None
+    ) -> list[SearchHit]:
         match = fts_query(query)
         if match is None:
             return []
@@ -721,16 +841,24 @@ class ChatService:
             "JOIN chat_messages m ON m.id = chat_messages_fts.rowid "
             "JOIN conversations c ON c.id = m.conversation_id "
             "WHERE chat_messages_fts MATCH :q AND c.user_id = :uid "
+            "AND (:persona IS NULL OR c.persona = :persona) "
             "ORDER BY bm25(chat_messages_fts) LIMIT :limit"
         )
+        params: dict[str, Any] = {
+            "a": MARK_START,
+            "b": MARK_END,
+            "q": match,
+            "uid": user_id,
+            "limit": limit,
+            "persona": persona or None,
+        }
         with self._db.session() as session:
-            rows = session.execute(
-                sql,
-                {"a": MARK_START, "b": MARK_END, "q": match, "uid": user_id, "limit": limit},
-            ).all()
+            rows = session.execute(sql, params).all()
             return self._hits(session, [(int(r.id), str(r.snip)) for r in rows])
 
-    def _search_like(self, user_id: int, query: str, limit: int) -> list[SearchHit]:
+    def _search_like(
+        self, user_id: int, query: str, limit: int, persona: str | None = None
+    ) -> list[SearchHit]:
         words = _TOKEN.findall(query)[:12]
         if not words:
             return []
@@ -740,11 +868,71 @@ class ChatService:
                 .join(Conversation, Conversation.id == ChatMessage.conversation_id)
                 .where(Conversation.user_id == user_id)
             )
+            if persona:
+                stmt = stmt.where(Conversation.persona == persona)
             for word in words:
-                escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                stmt = stmt.where(ChatMessage.content.ilike(f"%{escaped}%", escape="\\"))
+                stmt = stmt.where(ChatMessage.content.ilike(_like(word), escape="\\"))
             rows = session.execute(stmt.order_by(ChatMessage.id.desc()).limit(limit)).all()
             return self._hits(session, [(int(r[0]), str(r[1])[:200]) for r in rows])
+
+    def _search_titles(self, user_id: int, query: str, limit: int, persona: str) -> list[SearchHit]:
+        """Chats of ``persona`` whose title has every word, newest first (#15), whatever the
+        case and the Vietnamese marks (QA S8): the titles are folded here, over the newest
+        ``TITLE_SEARCH_ROWS`` chats of that persona."""
+        words = _TOKEN.findall(query)[:12]
+        if not words:
+            return []
+        folded = [_fold(w) for w in words]
+        with self._db.session() as session:
+            rows = session.execute(
+                select(
+                    Conversation.id,
+                    Conversation.title,
+                    Conversation.updated_at,
+                    Conversation.project_id,
+                )
+                .outerjoin(Project, Project.id == Conversation.project_id)
+                .where(
+                    Conversation.user_id == user_id,
+                    Conversation.persona == persona,
+                    Conversation.title != "",
+                    Project.deleted_at.is_(None),
+                )
+                .order_by(Conversation.updated_at.desc(), Conversation.id)
+                .limit(TITLE_SEARCH_ROWS)
+            ).all()
+            convs = []
+            for row in rows:
+                title = _fold(row.title)
+                if all(w in title for w in folded):
+                    convs.append(row)
+                    if len(convs) >= limit:
+                        break
+            first = (
+                dict(
+                    session.execute(
+                        select(ChatMessage.conversation_id, func.min(ChatMessage.id))
+                        .where(ChatMessage.conversation_id.in_([c.id for c in convs]))
+                        .group_by(ChatMessage.conversation_id)
+                    ).all()
+                )
+                if convs
+                else {}
+            )
+            # A title hit opens the chat; it never asks the page to jump to a message, and a
+            # chat without messages yet still has one (message_id 0 = "no message").
+            return [
+                SearchHit(
+                    message_id=int(first.get(c.id) or 0),
+                    conversation_id=c.id,
+                    conversation_title=c.title,
+                    role="title",
+                    snippet=_marked(c.title, words),
+                    created_at=c.updated_at,
+                    project_id=c.project_id,
+                )
+                for c in convs
+            ]
 
     def _hits(self, session: Session, rows: list[tuple[int, str]]) -> list[SearchHit]:
         if not rows:
@@ -801,6 +989,7 @@ class ChatService:
         files: list[dict[str, Any]] | None = None,
         persona: str | None = None,
         mode_meta: dict[str, Any] | None = None,
+        tool_mode: str | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see.
 
@@ -825,10 +1014,12 @@ class ChatService:
                 if model is not None and conv.provider:
                     conv.model = model or None
             else:
+                project_id = project_id if _in_projects(persona) else None
                 if project_id:
                     project = self._project(session, user_id, project_id)
-                    # None: the project's card; "" (picked in the chat box): the order (D2)
-                    if provider is None and project.provider:
+                    # None: the project's card; "" (picked in the chat box): the order (D2).
+                    # An assistant keeps its own Model inside a project (#15).
+                    if provider is None and project.provider and not persona:
                         provider, model = project.provider, model or project.model
                 if provider:
                     self._check_provider(provider)
@@ -838,11 +1029,12 @@ class ChatService:
                     title="",
                     provider=provider or None,
                     model=model if provider else None,
-                    project_id=None if persona else (project_id or None),
+                    project_id=project_id or None,
                     persona=self._check_persona(persona),
                 )
                 session.add(conv)
                 session.flush()  # the conversation row must exist before its messages
+            _keep_mode(conv, tool_mode)
             if not conv.title:
                 conv.title = " ".join(content.split())[:TITLE_CHARS]
             conv.updated_at = utcnow()
@@ -1717,7 +1909,15 @@ class ChatService:
                 file_rows,
                 persona,
                 _question_meta(actor, plan, goal.meta if goal else None),
+                # A channel turn runs at the channel's own capped mode; it must not become the
+                # mode the chat keeps for the web (QA re-check).
+                tool_mode.value
+                if tool_mode is not None and not (actor or "").startswith("channel:")
+                else None,
             )
+            if tool_mode is None and (stored := _stored_mode(conv)) is not None:
+                # An assistant's old chat keeps the mode it was started with (#14).
+                tool_mode = Mode(stored)
         except BaseException:
             if new_pictures and self.brain is not None:
                 await asyncio.to_thread(remove_images, self.brain.root, new_pictures)
@@ -1749,10 +1949,10 @@ class ChatService:
             # Text from a messaging channel may be forwarded third-party content: mark the
             # chat at once, so it stays guarded if the owner continues it on the web (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
+        if effort is None and turn is not None and turn.effort:
+            effort = turn.effort  # the assistant's own thinking level, also in a project (#15)
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
-        if effort is None and turn is not None and turn.effort:
-            effort = turn.effort  # the assistant's own thinking level
         route_error: EveError | None = None
         # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
         # "follow the order" runs a model the account may use, also from a channel (M12).
@@ -1916,6 +2116,8 @@ class ChatService:
                 # Project instructions come after the general style so they take precedence
                 # (round 4, U4); documents inside are fenced as data.
                 system += "\n\n" + project.text
+                if (conv.persona or "").startswith("agent:"):
+                    system += AGENT_IN_PROJECT_NOTE
                 if project.sources:
                     meta["sources"] = project.sources
                     yield {"type": "sources", "sources": project.sources}

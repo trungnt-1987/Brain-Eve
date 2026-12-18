@@ -1,6 +1,6 @@
 # 08. Second Brain, Bộ não, Dự án và Tệp tin
 
-Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.15. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
+Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.16. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
 
 ## Second Brain
 
@@ -38,7 +38,7 @@ Cài đặt > Hệ thống > Bộ não > Xuất, hai kiểu: Chỉ tri thức (.
 
 ### Dự án trong Eve dùng để làm gì?
 Từ khoá: Dự án, Project, Hướng dẫn dự án, Tài liệu dự án, Ghi nhớ, nguồn trích dẫn, Dự án mới.
-Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Nguồn:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng.
+Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Nguồn:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng. Từ v0.1.16, dưới ô chat của một hội thoại trong dự án có nút chọn Model, Mức suy nghĩ (Effort) và vòng tròn mức dùng ngữ cảnh như ở Trò chuyện cùng Eve; lựa chọn chỉ áp dụng cho hội thoại đang mở, hội thoại mới bắt đầu từ cài đặt của dự án. Hội thoại của Trợ lý cũng xếp được vào dự án (xem tệp 12); trang Dự án không liệt kê các hội thoại này nhưng số hội thoại của dự án có tính.
 
 ### Tạo dự án và nạp tài liệu thế nào?
 Từ khoá: tạo dự án, tải tài liệu lên dự án, Hướng dẫn, Ghi nhớ, Thêm ghi chú từ Second Brain, Lưu trữ, Thùng rác dự án.

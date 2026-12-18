@@ -1,6 +1,6 @@
 # 04. Cập nhật Eve và quay lại bản cũ
 
-Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi, và những điểm khác nhau giữa v0.0.3 và v0.1.0. Phiên bản áp dụng: v0.1.15. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
+Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi, và những điểm khác nhau giữa v0.0.3 và v0.1.0. Phiên bản áp dụng: v0.1.16. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
 
 ## Cập nhật bằng nút
 
@@ -22,7 +22,7 @@ Eve tự kiểm tra bản mới mỗi ngày lúc 03:00 và hiện chấm báo �
 
 ### Làm sao biết đang chạy phiên bản nào?
 Từ khoá: phiên bản đang chạy, version, kiểm tra phiên bản, mã commit.
-Nhìn dòng phiên bản ở chân thanh bên (dạng "Eve v0.1.0 · mã commit"), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
+Nhìn dòng phiên bản ở chân thanh bên (dạng "Eve v0.1.0 · mã commit"), hoặc Cài đặt hệ thống > Giới thiệu (mục đầu tiên, từ v0.1.16: phiên bản, ngày phát hành, website và thông tin bản quyền), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
 
 ### Lịch sử phiên bản xem ở đâu?
 Từ khoá: lịch sử phiên bản, version history, changelog, có gì mới.

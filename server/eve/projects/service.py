@@ -527,15 +527,40 @@ class ProjectService:
         )  # fmt: skip
         return view
 
-    def trash(self, user_id: int, project_id: str, *, actor: str) -> ProjectView:
-        """Move to the trash for 30 days (the route has already checked the TOTP code)."""
+    def trash(
+        self, user_id: int, project_id: str, *, actor: str, detach_persona: str | None = None
+    ) -> ProjectView:
+        """Move to the trash for 30 days (the route has already checked the TOTP code).
+
+        ``detach_persona`` (an assistant's ``agent:<slug>``) first takes every chat of that
+        assistant out of the project, archived ones included, in the same transaction: they
+        are kept, outside any project, and never go to the trash with it (#15, QA W1)."""
+        detached = 0
         with self._db.session() as session:
             row = self._owned(session, user_id, project_id)
+            if detach_persona:
+                result = session.execute(
+                    update(Conversation)
+                    .where(
+                        Conversation.project_id == project_id,
+                        Conversation.user_id == user_id,
+                        Conversation.persona == detach_persona,
+                    )
+                    .values(project_id=None)
+                    .execution_options(synchronize_session=False)
+                )
+                detached = int(getattr(result, "rowcount", 0) or 0)
             row.deleted_at = self._clock()
             row.pinned = False
             session.flush()
             view = _view(row)
-        self._audit.record("project.trash", "success", actor=actor, target=project_id)
+        self._audit.record(
+            "project.trash",
+            "success",
+            actor=actor,
+            target=project_id,
+            details={"detached": detached, "persona": detach_persona} if detach_persona else None,
+        )
         return view
 
     def restore(self, user_id: int, project_id: str, *, actor: str) -> ProjectView:

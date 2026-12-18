@@ -17,6 +17,7 @@ import type {
   ConversationDetail,
   InboxMessage,
 } from "./api";
+import { nameNote } from "./InfoPanel";
 import { ChatbotsPage } from "./ChatbotsPage";
 
 const ACCOUNT: Account = {
@@ -603,42 +604,123 @@ describe("ChatbotsPage", () => {
     }
   });
 
-  it("edits how the bot addresses the customer behind a pencil, never the name", async () => {
+  it("edits each customer fact in place behind its own pencil (v0.1.16 #9)", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("eve.chatbots.info", "1");
     page();
     await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
     const chat = await screen.findByRole("region", { name: "Chị Lan" });
-    const panel = await within(chat).findByRole("complementary", {
-      name: "Thông tin",
-    });
-    await user.click(within(panel).getByRole("tab", { name: "Thông tin" }));
-    // The facts are plain text now: no field in the panel itself.
-    expect(within(panel).queryByRole("textbox")).toBeNull();
-    expect(within(panel).getByText("Tên")).toBeInTheDocument();
-    await user.click(
-      within(panel).getByRole("button", { name: "Sửa thông tin khách" }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Sửa thông tin khách",
-    });
-    // The name comes from Zalo: shown as text, never a field.
-    expect(within(dialog).queryByRole("textbox", { name: "Tên" })).toBeNull();
-    await user.type(within(dialog).getByLabelText("Xưng hô"), "chị");
-    await user.type(
-      within(dialog).getByLabelText("Hồ sơ"),
-      "Khách quen, hay hỏi giá sỉ.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    const panel = await within(chat).findByRole("complementary", { name: "Thông tin" });
+    // Two tabs: Thông tin first, then Bàn với Trợ lý; no Ghi chú tab any more.
+    const tabs = within(panel).getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Thông tin", "Bàn với Trợ lý"]);
+    // Three cards; each fact has its pencil shown without hovering.
+    for (const title of ["Thông tin khách", "Hồ sơ khách hàng", "Ghi chú"])
+      expect(within(panel).getByRole("heading", { name: title })).toBeInTheDocument();
+    for (const field of ["Xưng hô", "Số điện thoại", "Email"])
+      expect(within(panel).getByRole("button", { name: `Sửa ${field}` })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Esc puts the old value back and saves nothing.
+    await user.click(within(panel).getByRole("button", { name: "Sửa Email" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Email" }), "x@y.vn{Escape}");
+    expect(within(panel).queryByRole("textbox", { name: "Email" })).toBeNull();
+    expect(posted.find((p) => p.path === "contact")).toBeUndefined();
+
+    // Enter saves only that field.
+    await user.click(within(panel).getByRole("button", { name: "Sửa Xưng hô" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Xưng hô" }), "chị{Enter}");
     await waitFor(() =>
-      expect(posted.find((p) => p.path === "contact")?.body).toEqual({
-        phone: "",
-        email: "",
-        xung_ho: "chị",
-        notes: "Khách quen, hay hỏi giá sỉ.",
-      }),
+      expect(posted.find((p) => p.path === "contact")?.body).toEqual({ xung_ho: "chị" }),
     );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(within(panel).queryByRole("textbox", { name: "Xưng hô" })).toBeNull());
+
+    // The name has its pencil too (v0.1.16 #7); it is sent alone.
+    await user.click(within(panel).getByRole("button", { name: "Sửa Tên" }));
+    const nameBox = within(panel).getByRole("textbox", { name: "Tên" });
+    await user.clear(nameBox);
+    await user.type(nameBox, "Lan khách sỉ{Enter}");
+    await waitFor(() =>
+      expect(posted.filter((p) => p.path === "contact").at(-1)?.body).toEqual({ name: "Lan khách sỉ" }),
+    );
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("says where an edited name lives and whether it reached Zalo (v0.1.16 #7)", () => {
+    const t = (key: string) => key.split(".").at(-1) ?? key;
+    expect(nameNote({ name_owner: "", name_sync: "local" }, t)).toBeUndefined();
+    expect(nameNote({ name_owner: "Lan", name_sync: "zalo" }, t)).toBe("zalo");
+    expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "not_friend" }, t)).toBe("notFriend");
+    expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "channel" }, t)).toBe("local");
+    expect(nameNote({ name_owner: "", name_sync: "pending" }, t)).toBe("pending");
+    expect(nameNote({ name_owner: "Lan", name_sync: "failed" }, t)).toBe("failed");
+  });
+
+  it("saves the customer profile by itself while typing (v0.1.16 #10)", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", { name: "Thông tin" });
+    const box = within(panel).getByRole("textbox", { name: "Hồ sơ khách hàng" });
+    await user.type(box, "Khách quen");
+    // Nothing is sent while the owner is still typing.
+    expect(posted.find((p) => p.path === "contact")).toBeUndefined();
+    await waitFor(
+      () => expect(posted.find((p) => p.path === "contact")?.body).toEqual({ notes: "Khách quen" }),
+      { timeout: 3000 },
+    );
+    expect(await within(panel).findByText("Đã tự lưu")).toBeInTheDocument();
+    // Leaving the box with nothing new sends nothing again.
+    await user.tab();
+    expect(posted.filter((p) => p.path === "contact")).toHaveLength(1);
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("keeps the last keys of the profile when the panel goes, tabs follow the arrow keys, (i) opens on a press (v0.1.16 QA)", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", { name: "Thông tin" });
+    // The (i) of the profile is a button that shows its text, also on a phone.
+    await user.click(within(panel).getByRole("button", { name: "Hồ sơ khách hàng là gì?" }));
+    expect(within(panel).getByText(/Bot đọc hồ sơ này/)).toHaveClass("toggletip-bubble");
+    await user.keyboard("{Escape}");
+    // Typed, then the tab changes at once (no blur from a click elsewhere): the text is still saved.
+    await user.type(within(panel).getByRole("textbox", { name: "Hồ sơ khách hàng" }), "Khách sỉ");
+    const infoTab = within(panel).getByRole("tab", { name: "Thông tin" });
+    infoTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(within(panel).getByRole("tab", { name: "Bàn với Trợ lý" })).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("tab", { name: "Bàn với Trợ lý" })).toHaveFocus();
+    expect(within(panel).getByRole("tabpanel")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "contact")?.body).toEqual({ notes: "Khách sỉ" }),
+    );
+    window.localStorage.removeItem("eve.chatbots.info");
+  });
+
+  it("talks it over with the assistant in its own tab: starters fill the box, never send (v0.1.16 #4 #5)", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("eve.chatbots.info", "1");
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const panel = await within(chat).findByRole("complementary", { name: "Thông tin" });
+    await user.click(within(panel).getByRole("tab", { name: "Bàn với Trợ lý" }));
+    expect(await within(panel).findByText(/Không gì ở đây được gửi cho khách/)).toBeInTheDocument();
+    const starters = within(within(panel).getByRole("group", { name: "Gợi ý câu hỏi" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(starters).toEqual(["Nên xử lý sao?", "Vì sao bot nói vậy?", "Soạn tin chốt", "Dạy bot"]);
+    await user.click(within(panel).getByRole("button", { name: "Soạn tin chốt" }));
+    expect(within(panel).getByRole("textbox", { name: "Hỏi Trợ lý" })).toHaveValue(
+      "Soạn giúp một tin nhắn chốt cho khách này.",
+    );
+    expect(posted.find((p) => p.path === "agent")).toBeUndefined();
     window.localStorage.removeItem("eve.chatbots.info");
   });
 

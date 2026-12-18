@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+.toggletip { position: relative; display: inline-flex; }
+.toggletip-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.toggletip-btn:hover, .toggletip-btn[aria-expanded='true'] { color: var(--brand-strong); background: var(--brand-soft); }
+.toggletip-btn svg { width: 14px; height: 14px; }
+.toggletip-bubble { position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; width: max-content; max-width: min(280px, 80vw); padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2, 0 6px 20px rgb(0 0 0 / 0.18)); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; transform: translateX(-50%); }
+@media (pointer: coarse) { .toggletip-btn { width: 44px; height: 44px; } }

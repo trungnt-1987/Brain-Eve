@@ -47,6 +47,17 @@ from eve.chatbots.models import (
     ChatbotMemberAvatar,
     ChatbotMessage,
 )
+from eve.chatbots.names import (
+    FAILED_RETRY_MS,
+    FAILED_REVIVALS,
+    MAX_TRIES,
+    SYNC_STATES,
+    clean_name,
+    effective_name,
+    profile_out,
+    zalo_alias_change,
+)
+from eve.chatbots.names import NAME_MAX as CUSTOMER_NAME_MAX
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.security.audit import AuditLog
@@ -86,6 +97,8 @@ MAX_IDS = 500
 MAX_ACCOUNTS_PER_CHANNEL = 20
 #: Events kept per bot.
 KEEP_EVENTS = 2000
+#: How often a customer's profile is read again when it changed under a save (QA S6).
+_PROFILE_TRIES = 5
 #: Telegram group ids are negative numbers, users positive; Zalo ids are digits. Instagram people,
 #: comment threads and the writers on Threads carry a prefix (v0.1.3).
 _CHAT_ID = re.compile(
@@ -1017,7 +1030,7 @@ class ChatbotStore:
         for (chat_id,) in rows:
             if chat_id in skip or chat_id in out:
                 continue
-            if str(self.profile(account_id, chat_id).get("name") or "").strip():
+            if effective_name(self.profile(account_id, chat_id)):
                 continue
             out.append(chat_id)
             if len(out) >= limit:
@@ -1569,8 +1582,79 @@ class ChatbotStore:
         avatar_checked: bool | None = None,
     ) -> dict[str, Any]:
         """Merge ``changes`` into a customer's profile (values cut to sane sizes)."""
-        current = self.profile(account_id, sender_id)
-        current.pop("_avatar_checked", None)
+        saved = self.change_profile(
+            bot_id, account_id, sender_id, lambda _: changes, avatar_checked=avatar_checked
+        )
+        return saved if saved is not None else {}  # never None: the changes are given
+
+    def change_profile(
+        self,
+        bot_id: str,
+        account_id: str,
+        sender_id: str,
+        decide: Callable[[dict[str, Any]], dict[str, Any] | None],
+        *,
+        avatar_checked: bool | None = None,
+    ) -> dict[str, Any] | None:
+        """Read a customer's profile, let ``decide`` say what changes (None: nothing) and save
+        the merge, as one step (QA S6): the save only lands if the stored profile is still the
+        one ``decide`` saw (compare-and-swap); otherwise it reads again and decides again, so
+        an alias round never overwrites a name the owner saved meanwhile (or the other way).
+        Returns the saved profile, or None when ``decide`` changed nothing."""
+        for _ in range(_PROFILE_TRIES):
+            with self._db.session() as session:
+                row = session.scalars(
+                    select(ChatbotCustomer).where(
+                        ChatbotCustomer.account_id == account_id,
+                        ChatbotCustomer.sender_id == sender_id,
+                    )
+                ).first()
+                before = row.profile_enc if row is not None else None
+                current = self._profile_of(before)
+                changes = decide(dict(current))
+                if changes is None:
+                    return None
+                self._merge_profile(current, changes)
+                blob = self._enc(json.dumps(current, ensure_ascii=False))
+                if row is None:
+                    row = ChatbotCustomer(
+                        bot_id=bot_id, account_id=account_id, sender_id=sender_id,
+                        profile_enc=blob,
+                    )  # fmt: skip
+                    if avatar_checked is not None:
+                        row.avatar_checked = avatar_checked
+                    session.add(row)
+                    try:
+                        session.flush()
+                    except IntegrityError:
+                        session.rollback()
+                        continue  # made by someone else meanwhile: read it and decide again
+                    return current
+                values: dict[str, Any] = {"bot_id": bot_id, "profile_enc": blob}
+                if avatar_checked is not None:
+                    values["avatar_checked"] = avatar_checked
+                result = session.execute(
+                    update(ChatbotCustomer)
+                    .where(ChatbotCustomer.id == row.id, ChatbotCustomer.profile_enc == before)
+                    .values(**values, updated_at=utcnow())
+                    .execution_options(synchronize_session=False)
+                )
+                done = int(getattr(result, "rowcount", 0) or 0)
+                if done:
+                    return current
+        raise ConflictError("the customer's profile keeps changing; try again")
+
+    def _profile_of(self, blob: str | None) -> dict[str, Any]:
+        if not blob:
+            return {}
+        try:
+            data = json.loads(self._dec(blob) or "{}")
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @staticmethod
+    def _merge_profile(current: dict[str, Any], changes: dict[str, Any]) -> None:
         for key, value in changes.items():
             if key == "rules":
                 rules = [
@@ -1584,6 +1668,35 @@ class ChatbotStore:
                     current.pop("rules", None)
                 continue
             if key in (
+                "name_owner_at",
+                "name_sync_tries",
+                "name_sync_failed_at",
+                "name_sync_revived",
+            ):
+                number = value if isinstance(value, int) and not isinstance(value, bool) else 0
+                if number > 0:
+                    current[key] = number
+                else:
+                    current.pop(key, None)
+                continue
+            if key in ("name_owner", "name_alias_seen"):
+                # The owner's name for this person (v0.1.16): untrusted text, kept clean.
+                text = clean_name(value)[:CUSTOMER_NAME_MAX]
+                if text:
+                    current[key] = text
+                else:
+                    current.pop(key, None)
+                continue
+            if key in ("name_sync", "name_sync_reason"):
+                text = re.sub(r"[^a-z_]", "", str(value or ""))[:40]
+                if key == "name_sync" and text not in SYNC_STATES:
+                    text = ""
+                if text:
+                    current[key] = text
+                else:
+                    current.pop(key, None)
+                continue
+            if key in (
                 "name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi", "phone",
                 "email",
             ):  # fmt: skip
@@ -1593,22 +1706,105 @@ class ChatbotStore:
                     current[key] = text[:limit]
                 else:
                     current.pop(key, None)
-        blob = self._enc(json.dumps(current, ensure_ascii=False))
+
+    def private_profiles(self, account_id: str) -> dict[str, tuple[str, dict[str, Any]]]:
+        """Every person of this account Eve has a 1:1 chat with: chat id -> (bot id, profile).
+        Read by the Zalo alias round (v0.1.16), at most every 15 minutes."""
         with self._db.session() as session:
-            row = session.scalars(
-                select(ChatbotCustomer).where(
-                    ChatbotCustomer.account_id == account_id,
-                    ChatbotCustomer.sender_id == sender_id,
+            chats = session.execute(
+                select(ChatbotChat.chat_id, ChatbotChat.bot_id).where(
+                    ChatbotChat.account_id == account_id, ChatbotChat.chat_type == "private"
                 )
-            ).first()
-            if row is None:
-                row = ChatbotCustomer(bot_id=bot_id, account_id=account_id, sender_id=sender_id)
-                session.add(row)
-            row.bot_id = bot_id
-            row.profile_enc = blob
-            if avatar_checked is not None:
-                row.avatar_checked = avatar_checked
-        return current
+            ).all()
+            rows = {
+                r.sender_id: r
+                for r in session.scalars(
+                    select(ChatbotCustomer).where(ChatbotCustomer.account_id == account_id)
+                )
+            }
+            out: dict[str, tuple[str, dict[str, Any]]] = {}
+            for chat_id, bot_id in chats:
+                row = rows.get(chat_id)
+                data: Any = {}
+                if row is not None:
+                    try:
+                        data = json.loads(self._dec(row.profile_enc) or "{}")
+                    except ValueError:
+                        data = {}
+                out[chat_id] = (bot_id or "", data if isinstance(data, dict) else {})
+            return out
+
+    def _private_chats(self, account_id: str, only: str | None = None) -> list[tuple[str, str]]:
+        """(chat id, bot id) of this account's 1:1 chats; ``only``: that person's alone."""
+        with self._db.session() as session:
+            stmt = select(ChatbotChat.chat_id, ChatbotChat.bot_id).where(
+                ChatbotChat.account_id == account_id, ChatbotChat.chat_type == "private"
+            )
+            if only is not None:
+                stmt = stmt.where(ChatbotChat.chat_id == only)
+            return [(str(c), str(b or "")) for c, b in session.execute(stmt).all()]
+
+    def apply_zalo_aliases(
+        self,
+        account_id: str,
+        aliases: dict[str, str],
+        update_ms: int | None,
+        now_ms: int,
+        only: str | None = None,
+        *,
+        complete: bool = True,
+    ) -> int:
+        """Zalo's friend aliases into the owner's names of this account's 1:1 chats (v0.1.16):
+        ``aliases`` is the whole list (or, with ``only``, that person's; only that profile is
+        read). Returns how many names changed. Last write wins
+        (eve.chatbots.names.zalo_alias_change); each person is read, decided and saved as one
+        step (QA S6). A list the sidecar had to cut (``complete`` False) says nothing about a
+        friend missing from it, so that friend's name is left alone (QA S7)."""
+        changed = 0
+        for chat_id, bot_id in self._private_chats(account_id, only):
+            if not complete and chat_id not in aliases:
+                continue
+            alias = aliases.get(chat_id, "")
+            decided: list[dict[str, Any]] = []
+
+            def decide(
+                profile: dict[str, Any], alias: str = alias, decided: list[Any] = decided
+            ) -> dict[str, Any] | None:
+                change = zalo_alias_change(profile, alias, update_ms, now_ms)
+                decided[:] = [change] if change is not None else []
+                return change
+
+            self.change_profile(bot_id, account_id, chat_id, decide)
+            if decided and "name_owner" in decided[0]:
+                changed += 1
+        return changed
+
+    def pending_names(
+        self, account_id: str, limit: int, now_ms: int | None = None
+    ) -> list[tuple[str, str, str, int]]:
+        """Names set in Eve still waiting to reach Zalo: (chat id, bot id, name, tries). A name
+        that ``failed`` is tried once more after ``FAILED_RETRY_MS``, at most
+        ``FAILED_REVIVALS`` times (QA S2): an account logged out for a day gets its names out
+        when it is back, and a name Zalo keeps not taking is not tried forever."""
+        out = []
+        for chat_id, (bot_id, profile) in self.private_profiles(account_id).items():
+            sync = profile.get("name_sync")
+            tries = profile.get("name_sync_tries")
+            tries = tries if isinstance(tries, int) else 0
+            if sync == "failed" and now_ms is not None:
+                failed_at = profile.get("name_sync_failed_at")
+                # A name that failed before this field existed is due now (QA re-check).
+                failed_at = failed_at if isinstance(failed_at, int) else 0
+                revived = profile.get("name_sync_revived")
+                revived = revived if isinstance(revived, int) else 0
+                if now_ms - failed_at >= FAILED_RETRY_MS and revived < FAILED_REVIVALS:
+                    out.append((chat_id, bot_id, str(profile.get("name_owner") or ""),
+                                MAX_TRIES - 1))  # fmt: skip  # one more try
+            elif sync == "pending":
+                out.append((chat_id, bot_id, str(profile.get("name_owner") or ""), tries))
+            if len(out) >= limit:
+                break
+        return out
 
     def customers(self, bot_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
         with self._db.session() as session:
@@ -1628,7 +1824,7 @@ class ChatbotStore:
                     {
                         "account_id": r.account_id,
                         "sender_id": r.sender_id,
-                        "profile": data if isinstance(data, dict) else {},
+                        "profile": profile_out(data) if isinstance(data, dict) else {},
                         "updated_at": r.updated_at,
                     }
                 )

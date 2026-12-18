@@ -36,6 +36,8 @@ import {
   type Reroute,
   getConversation,
   listConversations,
+  type PersonaProjectCount,
+  personaProjectCounts,
   listProviders,
   listMessages,
   searchMessages,
@@ -143,6 +145,24 @@ export interface PersonaView {
   open: (chat: Conversation | null) => void;
   /** Delete one chat for good (the Trợ lý list asks first; v0.1.15). */
   remove: (chat: Conversation) => void;
+  /** The "..." menu of a row (v0.1.16 #18): the same actions as the main chat list. */
+  act: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
+  rename: (chat: Conversation, title: string) => void;
+  /** The active projects of the Brain, for "Chuyển vào dự án". */
+  projects: Project[];
+  /** The archived chats of this Trợ lý (loaded with the list). */
+  archived: Conversation[];
+  /** The project filter of an assistant's history (#15): null for every chat, 'none' for the
+   * chats outside projects, else a project id. A new chat started meanwhile joins that project. */
+  scopeProject: string | null;
+  setScopeProject: (scope: string | null) => void;
+  /** Load the chats, archived chats and projects again (after a change made on the side). */
+  reload: () => Promise<void>;
+  /** ``agent:<slug>`` and the like: whose history this is. */
+  persona?: string;
+  /** Per-project chat counts of this assistant over ALL its chats, from the server (QA W4);
+   * null until loaded (or when the server cannot say): the page counts what it has. */
+  counts: PersonaProjectCount[] | null;
   run: WorkflowLive | null;
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
@@ -159,6 +179,8 @@ export function usePersonaView(): PersonaView | null {
 interface ChatPageProps {
   /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chats of one Trợ lý only. */
   persona?: string;
+  /** An assistant's own tool use: a chat with it starts from this (v0.1.16 #14). */
+  personaToolMode?: ToolMode;
   /** The left column in place of the chat list (the Trợ lý list); reads usePersonaView(). */
   list?: ReactNode;
   /** The right column in place of "what Eve is using" (settings, chats, runs). */
@@ -194,6 +216,17 @@ type Panel = 'list' | 'side' | null;
 
 
 const SCOPE_KEY = 'eve.chat.scope';
+/** The project filter of one assistant's history (#15), per assistant. */
+const PERSONA_SCOPE_KEY = 'eve.partners.projectFilter.';
+
+function savedPersonaScope(persona: string | undefined): string | null {
+  if (!persona?.startsWith('agent:')) return null;
+  try {
+    return localStorage.getItem(PERSONA_SCOPE_KEY + persona.slice(6)) || null;
+  } catch {
+    return null;
+  }
+}
 
 /** The project menu's last choice in this browser; every chat when nothing is stored. */
 function savedScope(): ChatScope {
@@ -235,7 +268,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -265,6 +298,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
   const [heldUnread, setHeldUnread] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [scope, setScope] = useState<ChatScope>(savedScope);
+  const [personaScope, setPersonaScope] = useState<string | null>(() => savedPersonaScope(persona));
   /** The open chat, kept when it is not in the list (another project, or a search hit). */
   const [opened, setOpened] = useState<Conversation | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -368,6 +402,11 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     composer.current?.setSelectionRange(at, at);
   }, [draft]);
   const personaRef = useRef<string | undefined>(persona);
+  /** The filter of an assistant's history the server lists by (QA W4); see personaFilter. */
+  const personaFilterRef = useRef<string | null>(null);
+  /** The assistant and filter the list was last loaded for (QA re-check of W4). */
+  const filterKeyRef = useRef('');
+  const [personaCounts, setPersonaCounts] = useState<PersonaProjectCount[] | null>(null);
   const brains = useBrainsOptional();
   /** Where the caret is in the box: the "/" menu looks at the word just before it. */
   const [caret, setCaret] = useState(0);
@@ -444,17 +483,33 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
 
   const refreshChats = useCallback(async () => {
     try {
-      const rows = await listConversations(scopeRef.current, false, personaRef.current);
+      const who = personaRef.current;
+      const filter = personaFilterRef.current;
+      const rows = await listConversations(scopeRef.current, false, who, filter);
+      // Another Trợ lý or another filter was picked meanwhile: a newer load is on its way.
+      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
       setChats(rows);
       setNow(new Date());
     } catch {
       // keep the old list; the next action will show an error if the server is down
     }
+    const who = personaRef.current;
+    if (who?.startsWith('agent:')) {
+      // The menu's counts over every chat of the assistant, not only the ones listed (QA W4).
+      personaProjectCounts(who).then(
+        (rows) => who === personaRef.current && setPersonaCounts(rows),
+        () => who === personaRef.current && setPersonaCounts(null),
+      );
+    }
   }, []);
 
   const refreshArchived = useCallback(async () => {
     try {
-      setArchivedChats(await listConversations(scopeRef.current, true, personaRef.current));
+      const who = personaRef.current;
+      const filter = personaFilterRef.current;
+      const rows = await listConversations(scopeRef.current, true, who, filter);
+      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
+      setArchivedChats(rows);
     } catch {
       // keep the old list
     }
@@ -754,13 +809,7 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
         setToolsEnabled(list.tools_enabled ?? true);
       })
       .catch(() => undefined);
-    listConversations(scopeRef.current, false, personaRef.current)
-      .then((rows) => {
-        if (!active) return;
-        setChats(rows);
-        setNow(new Date());
-      })
-      .catch(() => undefined);
+    void refreshChats();
     void refreshArchived();
     const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
       if (active) setConnection(state);
@@ -779,6 +828,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     personaRef.current = persona;
     setChats([]);
     setArchivedChats([]);
+    setPersonaCounts(null);
+    personaFilterRef.current = null;
+    setPersonaScope(savedPersonaScope(persona));
     void openChat(null);
     void refreshChats();
     void refreshArchived();
@@ -864,12 +916,32 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
 
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
+  /** An assistant's filter (#15); a project that is gone (trash, archive) reads as every chat. */
+  const personaFilter =
+    personaScope === 'none' || projects.some((p) => p.id === personaScope) ? personaScope : null;
+  const personaProject = persona?.startsWith('agent:') && personaFilter !== 'none' ? personaFilter : null;
+  // The server lists an assistant's history by its filter (QA W4): all of a project's chats,
+  // not the part of them that is among the newest 100.
+  const serverFilter = persona?.startsWith('agent:') ? personaFilter : null;
+  useEffect(() => {
+    // Keyed on the assistant too: two assistants with the same saved filter still load it.
+    const key = `${persona ?? ''}|${serverFilter ?? ''}`;
+    if (filterKeyRef.current === key) return;
+    filterKeyRef.current = key;
+    if (personaFilterRef.current === serverFilter && personaRef.current === persona) return;
+    personaFilterRef.current = serverFilter;
+    void refreshChats();
+    void refreshArchived();
+  }, [persona, serverFilter, refreshChats, refreshArchived]);
 
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
   const projectMode = projects.find((p) => p.id === openProjectId)?.tool_mode;
   // Every chat starts at "Toàn quyền" (the owner's choice: Trợ lý v0.1.4, all chats v0.1.13).
-  const toolMode: ToolMode = pickedMode ?? projectMode ?? 'full';
+  // An assistant's old chat keeps the mode it was started with; only a new chat takes the
+  // assistant's current default (v0.1.16 #14, QA W3).
+  const storedMode = persona && activeId ? (currentChat()?.tool_mode ?? undefined) : undefined;
+  const toolMode: ToolMode = pickedMode ?? (persona ? (storedMode ?? personaToolMode) : projectMode) ?? 'full';
 
   // The working folder of the open chat (v0.1.0). A new chat is made empty first, so the folder
   // is already pinned when the first question goes out.
@@ -1070,8 +1142,9 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
-      // A Trợ lý chat belongs to no project; its first question names whose chat it is.
-      project_id: activeId || persona ? undefined : (scopeProject?.id ?? undefined),
+      // A Trợ lý chat's first question names whose chat it is; an assistant's new chat joins
+      // the project its history is filtered on (#15).
+      project_id: activeId ? undefined : persona ? (personaProject ?? undefined) : (scopeProject?.id ?? undefined),
       persona: !activeId && persona ? persona : undefined,
       provider: picked ?? undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
@@ -1542,6 +1615,18 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
     }
   }
 
+  /** An assistant's project filter, kept per assistant in this browser (#15). */
+  function choosePersonaScope(next: string | null) {
+    setPersonaScope(next);
+    if (!persona?.startsWith('agent:')) return;
+    try {
+      if (next) localStorage.setItem(PERSONA_SCOPE_KEY + persona.slice(6), next);
+      else localStorage.removeItem(PERSONA_SCOPE_KEY + persona.slice(6));
+    } catch {
+      // the choice then lasts until the page closes
+    }
+  }
+
   async function addProject(name: string): Promise<boolean> {
     try {
       const project = await createProject({ name });
@@ -1798,11 +1883,22 @@ export function ChatPage({ persona, list, side, sideRequest = 0, welcome, look, 
   const setSlashIndex = (index: number) => setSlashPick({ key: slashKey, index });
 
   const view: PersonaView = {
-    chats,
+    chats: readOnScreen(chats),
     activeId,
     busy,
     open: (c) => void openChat(c),
     remove: (c) => void remove(c),
+    act: rowAction,
+    rename: (c, title) => void patchChat(c, { title }),
+    projects,
+    archived: archivedChats,
+    scopeProject: personaFilter,
+    setScopeProject: choosePersonaScope,
+    reload: async () => {
+      await Promise.all([refreshChats(), refreshArchived(), refreshProjects()]);
+    },
+    persona,
+    counts: personaCounts,
     run,
     toolMode,
     onToolMode: setPickedMode,

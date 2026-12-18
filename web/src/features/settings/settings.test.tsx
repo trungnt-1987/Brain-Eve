@@ -76,7 +76,8 @@ describe('Settings frame', () => {
     await waitFor(() => expect(where()).toBe('/settings/display'));
     const list = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
     expect(within(list).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      // "Models AI" heads the list (owner, M12 03/12).
+      // "Giới thiệu" is back at the top, above "Models AI" (v0.1.16, owner 18/12).
+      'Giới thiệu',
       'Models AI',
       'Hiển thị',
       'Thông báo',
@@ -103,10 +104,22 @@ describe('Settings frame', () => {
     expect(screen.queryByRole('link', { name: 'Cài đặt' })).toBeNull(); // no way back needed
   });
 
-  it('sends the old "Giới thiệu" address to "Cập nhật" (M12; the About block was dropped 03/12)', async () => {
+  it('shows "Giới thiệu": Eve Brain, version, release date, website and the license lines (v0.1.16)', async () => {
     screenIs(true);
+    api.queue('GET /api/system/version', jsonResponse(200, { version: '0.1.16', released_at: '2026-12-18T08:00:00Z' }));
     renderSettings('/settings/about');
-    await waitFor(() => expect(where()).toBe('/settings/update'));
+    expect(where()).toBe('/settings/about');
+    expect(screen.getByRole('heading', { level: 2, name: 'Giới thiệu' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Eve Brain' })).toBeInTheDocument();
+    expect(await screen.findByText('0.1.16')).toBeInTheDocument();
+    expect(screen.getByText(/phát hành ngày/)).toBeInTheDocument();
+    const site = screen.getByRole('link', { name: 'https://eveone.vn' });
+    expect(site).toHaveAttribute('target', '_blank');
+    expect(site).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByRole('heading', { name: 'Thông tin bản quyền và Giấy phép' })).toBeInTheDocument();
+    expect(screen.getByText('Phát triển bởi Ngô Thành Trung (Trung NT)')).toBeInTheDocument();
+    expect(screen.getByText('MIT')).toBeInTheDocument();
+    expect(screen.queryByText(/commit/i)).toBeNull();
   });
 
   it('shows the list first on a phone, then one section with a way back', async () => {

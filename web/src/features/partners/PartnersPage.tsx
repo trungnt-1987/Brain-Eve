@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import type { SessionInfo } from '../../api';
 import type { MessageLook } from '../../chat/MessageView';
+import type { ToolMode } from '../../chat/socket';
 import { ChatPage } from '../../pages/ChatPage';
 import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
@@ -85,6 +86,13 @@ export function sortRows<T extends Row>(rows: T[]): T[] {
     if (a.last || b.last) return a.last ? -1 : 1;
     return a.name.localeCompare(b.name, 'vi');
   });
+}
+
+/** The tool use a new chat with an assistant starts from (Trợ lý > Cài đặt, v0.1.16). */
+export function agentToolMode(persona: string, agents: AgentSummary[]): ToolMode | undefined {
+  if (!persona.startsWith('agent:')) return undefined;
+  const mode = agents.find((a) => `agent:${a.slug}` === persona)?.tool_mode;
+  return mode === 'off' || mode === 'readonly' || mode === 'safe' || mode === 'full' ? mode : undefined;
 }
 
 export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
@@ -168,6 +176,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
     <>
       <ChatPage
         persona={persona}
+        personaToolMode={agentToolMode(persona, agents)}
         look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}

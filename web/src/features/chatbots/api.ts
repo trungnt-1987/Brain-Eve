@@ -347,8 +347,25 @@ export interface Draft {
   at: string;
 }
 
-export interface Profile {
-  name?: string;
+/** Where the customer's name stands with Zalo (v0.1.16): ``zalo`` it is the friend's alias
+ * there; ``local`` kept in Eve only (see ``name_sync_reason``: ``channel`` not personal Zalo,
+ * ``not_friend``, ``zalo_refused``); ``pending`` not on Zalo yet (tried again every few
+ * minutes); ``failed`` the tries ran out. */
+export type NameSync = "zalo" | "local" | "pending" | "failed";
+
+export interface NameState {
+  /** The name to show: the owner's, else the channel's. */
+  name: string;
+  /** The name the owner set ("" none). */
+  name_owner: string;
+  /** The name the channel reports; clearing the owner's name brings it back. */
+  name_platform: string;
+  name_sync: NameSync;
+  name_sync_reason: string;
+  name_saved_at: string | null;
+}
+
+export interface Profile extends Partial<NameState> {
   xung_ho?: string;
   notes?: string;
   phone?: string;
@@ -523,12 +540,24 @@ export const saveNote = (id: number, note: string) =>
 export const saveContact = (
   id: number,
   contact: {
+    /** The owner's name for the customer (at most 60 characters); "" clears it. */
+    name?: string;
     phone?: string;
     email?: string;
     xung_ho?: string;
     notes?: string;
   },
 ) => request<Profile>("POST", `${inbox}/${id}/contact`, contact);
+/** Save (or, with "", clear) the customer's name; on personal Zalo it becomes the alias. */
+export const saveContactName = (id: number, name: string) =>
+  request<Profile>("POST", `${inbox}/${id}/contact`, { name });
+/** The conversation's name and its sync state (no call to Zalo). */
+export const contactName = (id: number) =>
+  request<NameState>("GET", `${inbox}/${id}/name`);
+/** Call when a conversation is opened: reads the person's Zalo alias (the server asks at most
+ * once a minute per conversation), then returns the name like ``contactName``. */
+export const refreshContactName = (id: number) =>
+  request<NameState>("POST", `${inbox}/${id}/name/refresh`);
 export const saveRules = (id: number, rules: string[]) =>
   request<string[]>("POST", `${inbox}/${id}/rules`, { rules });
 export const setChatTag = (id: number, tagId: number, on: boolean) =>

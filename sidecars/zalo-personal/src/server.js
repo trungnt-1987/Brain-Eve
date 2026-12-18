@@ -54,6 +54,7 @@ function readBody(req, max = MAX_BODY) {
 const STATUS = {
   not_logged_in: 409,
   not_allowed: 403,
+  retry_later: 409,
   invalid_text: 400,
   busy: 409,
   logged_in: 409,
@@ -140,6 +141,9 @@ function accountRoutes(accounts) {
     '/accounts/leave_group': (input) => accounts.entry(input.id).bridge.leaveGroup(input.thread_id),
     '/accounts/friend_requests': (input) => accounts.entry(input.id).bridge.friendRequests(),
     '/accounts/friend_accept': (input) => accounts.entry(input.id).bridge.acceptFriend(input.user_id),
+    // v0.1.16: friends' aliases (tên gợi nhớ) <-> the customer's name in Eve's Hội thoại.
+    '/accounts/aliases': (input) => accounts.entry(input.id).bridge.aliasList(input.user_id ?? null, input.refresh === true),
+    '/accounts/alias': (input) => accounts.entry(input.id).bridge.setAlias(input.user_id, typeof input.alias === 'string' ? input.alias : ''),
   };
 }
 

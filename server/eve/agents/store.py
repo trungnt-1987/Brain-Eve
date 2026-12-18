@@ -71,6 +71,8 @@ _REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}/[A-Za-z0-9._-]{1,100}$")
 _REF = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
 #: Thinking levels an assistant may carry (the same as the slider under the chat box).
 _REASONING = ("off", "low", "medium", "high", "xhigh", "ultra")
+#: The tool levels of a chat (Trợ lý > Cài đặt > Quyền dùng công cụ, v0.1.16).
+TOOL_MODES = ("off", "readonly", "safe", "full")
 
 
 class InvalidAgentError(EveError):
@@ -124,6 +126,8 @@ class Agent:
     avatar_image: str = ""
     #: Thinking level of this assistant ("" follows the Model).
     reasoning: str = ""
+    #: Tool use of a new chat with this assistant ("" = the default, "Toàn quyền"; v0.1.16).
+    tool_mode: str = ""
     files: tuple[AssetFile, ...] = ()
     links: tuple[AssetLink, ...] = ()
     repos: tuple[AssetRepo, ...] = ()
@@ -263,6 +267,7 @@ def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") ->
     avatar = str(frontmatter.get("avatar") or "").strip()
     avatar_image = str(frontmatter.get("avatar_image") or "").strip()
     reasoning = str(frontmatter.get("reasoning") or "").strip()
+    tool_mode = str(frontmatter.get("tool_mode") or "").strip()
     return Agent(
         slug=slug,
         name=str(frontmatter.get("name") or slug).strip()[:NAME_MAX] or slug,
@@ -275,6 +280,7 @@ def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") ->
         avatar=avatar if _MASCOT.match(avatar) else "",
         avatar_image=avatar_image if AVATAR_FILE.match(avatar_image) else "",
         reasoning=reasoning if reasoning in _REASONING else "",
+        tool_mode=tool_mode if tool_mode in TOOL_MODES else "",
         files=_files(assets.get("files")),
         links=_links(assets.get("links")),
         repos=_repos(assets.get("repos")),
@@ -406,11 +412,12 @@ class AgentStore:
         untrusted: bool | None = None,
         avatar: str | None = None,
         reasoning: str | None = None,
+        tool_mode: str | None = None,
     ) -> str | None:
         """Create or change an assistant; returns the commit (for "Hoàn tác").
 
-        ``avatar`` (a mascot) and ``reasoning`` (a thinking level) are kept as they are when
-        None; "" clears them.
+        ``avatar`` (a mascot), ``reasoning`` (a thinking level) and ``tool_mode`` (the tool use
+        of a new chat) are kept as they are when None; "" clears them.
 
         ``untrusted``: True marks the note as holding third-party text (written from a guarded
         chat, or imported); False clears the mark (the owner saved it from the form); None
@@ -436,6 +443,8 @@ class AgentStore:
             raise InvalidAgentError("invalid avatar")
         if reasoning and reasoning not in _REASONING:
             raise InvalidAgentError("invalid thinking level")
+        if tool_mode and tool_mode not in TOOL_MODES:
+            raise InvalidAgentError("invalid tool level")
         path = f"{self.FOLDER}/{slug}.md"
         frontmatter: dict[str, Any] = {}
         exists = self.brain.exists(path)
@@ -452,7 +461,7 @@ class AgentStore:
                 frontmatter[key] = value
             else:
                 frontmatter.pop(key, None)
-        for key, extra in (("avatar", avatar), ("reasoning", reasoning)):
+        for key, extra in (("avatar", avatar), ("reasoning", reasoning), ("tool_mode", tool_mode)):
             if extra is None:
                 continue
             if extra:

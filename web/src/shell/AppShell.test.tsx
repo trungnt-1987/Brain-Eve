@@ -313,8 +313,9 @@ describe('AppShell', () => {
       '/settings/remote',
       '/settings/update',
     ]);
-    // Models (M10) is built now and heads the whole list as "Models AI" (M12 03/12).
-    expect(sections.getAllByRole('link')[0]).toHaveTextContent('Models AI');
+    // "Giới thiệu" heads the whole list (v0.1.16), then "Models AI" (M12 03/12).
+    expect(sections.getAllByRole('link')[0]).toHaveTextContent('Giới thiệu');
+    expect(sections.getAllByRole('link')[1]).toHaveTextContent('Models AI');
     expect(sections.getByRole('link', { name: 'Models AI' })).not.toHaveClass('set-soon');
     expect(system.queryByText('Sắp có')).toBeNull();
     expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');

@@ -302,6 +302,7 @@
    hidden input, so the label is what a finger touches. */
 @media (pointer: coarse) {
   .seg-item, .pal-card, .log-filters label.log-only { min-height: 44px; }
+  .set-about a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 /* Section icons take the palette colour on hover and on the open section (M12, owner 03/12). */
@@ -353,3 +354,16 @@
 /* v0.1.13: how Eve addresses the person, two fields on one row above the profile text. */
 .acct-address { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--sp-2h); margin-bottom: var(--sp-2); }
 .acct-address label { display: grid; gap: var(--sp-1); }
+
+/* Cài đặt > Giới thiệu (v0.1.16): two cards, the logo with the version and the website, then the
+   copyright and license lines. */
+.set-about { display: grid; gap: var(--sp-3); }
+.about-card { border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: var(--sp-3); display: grid; gap: var(--sp-1h); }
+.about-brand .eve-lockup { margin-bottom: var(--sp-1); }
+.about-version, .about-site { margin: 0; }
+.about-site { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.about-facts { display: grid; margin: 0; }
+.about-fact { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-1h) 0; border-bottom: 1px solid var(--line); }
+.about-fact:last-child { border-bottom: 0; }
+.about-fact dt { color: var(--muted); }
+.about-fact dd { margin: 0; }

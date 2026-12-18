@@ -482,6 +482,8 @@ export interface Conversation {
   left_local?: string | null;
   /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chat is on the Trợ lý page. */
   persona?: string | null;
+  /** The tool mode an assistant's chat keeps (v0.1.16 #14); null: none stored yet. */
+  tool_mode?: 'off' | 'readonly' | 'safe' | 'full' | null;
   created_at: string;
   updated_at: string;
 }
@@ -572,9 +574,23 @@ export function listProviders(): Promise<ProviderList> {
 /** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
 /** ``persona``: the chats of one assistant, workflow or Eve Core (Trợ lý page); without it
  * only the main chats, which belong to none of them. */
-export function listConversations(scope = 'none', archived = false, persona?: string): Promise<Conversation[]> {
+/** ``personaScope`` (an assistant's history filter, #15): null for every chat, 'none' for the
+ * chats outside projects, else a project id; the server filters, so a project's chats are all
+ * there even past the newest 100 (QA W4). */
+export function listConversations(
+  scope = 'none',
+  archived = false,
+  persona?: string,
+  personaScope: string | null = null,
+): Promise<Conversation[]> {
   if (persona) {
-    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}`;
+    const filter =
+      personaScope === null
+        ? ''
+        : personaScope === 'none'
+          ? '&outside_projects=true'
+          : `&project_id=${encodeURIComponent(personaScope)}`;
+    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}${filter}`;
     return request<Conversation[]>('GET', `/api/chat/conversations${q}`);
   }
   const query =
@@ -584,6 +600,19 @@ export function listConversations(scope = 'none', archived = false, persona?: st
         ? '?limit=100&outside_projects=true'
         : `?limit=100&project_id=${encodeURIComponent(scope)}`;
   return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
+}
+
+/** One project of an assistant's history (QA W4): ``project_id`` null is "outside projects";
+ * ``count`` and ``unread`` are the chats that are not archived, over all of them. */
+export interface PersonaProjectCount {
+  project_id: string | null;
+  count: number;
+  unread: number;
+  archived: number;
+}
+
+export function personaProjectCounts(persona: string): Promise<PersonaProjectCount[]> {
+  return request<PersonaProjectCount[]>('GET', `/api/chat/persona-projects?persona=${encodeURIComponent(persona)}`);
 }
 
 export function getConversation(conversationId: string): Promise<Conversation> {
@@ -656,8 +685,10 @@ export function chatUsage(since: Date): Promise<ChatUsage> {
   return request<ChatUsage>('GET', `/api/chat/usage?since=${encodeURIComponent(since.toISOString())}`);
 }
 
-export function searchMessages(query: string): Promise<SearchHit[]> {
-  return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
+/** ``persona``: only that assistant's chats, by title (role "title") and by message (#15). */
+export function searchMessages(query: string, persona?: string): Promise<SearchHit[]> {
+  const scope = persona ? `&persona=${encodeURIComponent(persona)}` : '';
+  return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}${scope}`);
 }
 
 /** One change a tool made in a chat: what it did, and whether the owner took it back. */

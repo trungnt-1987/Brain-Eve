@@ -548,6 +548,7 @@ def test_account_routes_need_a_session(client: TestClient) -> None:
     assert client.get("/api/auth/security-log").status_code == 401
     assert client.get("/api/auth/security-log.csv").status_code == 401
     assert client.get("/api/system/about").status_code == 401
+    assert client.get("/api/system/version").status_code == 401
 
 
 # ---- security log (S5) ---------------------------------------------------------------------
@@ -755,6 +756,16 @@ def test_about(client: TestClient, state: AppState, owner_secret: str) -> None:
     names = {p["name"].lower() for p in body["packages"]}
     assert {"fastapi", "sqlalchemy", "argon2-cffi"} <= names
     assert "pytest" not in names  # dev tools are not runtime dependencies
+
+
+def test_version_for_any_session(client: TestClient, owner_secret: str) -> None:
+    """Cài đặt > Giới thiệu (v0.1.16): the version and release date, no server details."""
+    login(client, owner_secret)
+    response = client.get("/api/system/version")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body == {"version": eve.__version__, "released_at": None}
 
 
 def test_build_stamp(tmp_path: Path) -> None:

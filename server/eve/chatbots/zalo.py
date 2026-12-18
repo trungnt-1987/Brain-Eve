@@ -29,13 +29,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from eve.channels.zalo_personal import ZaloPersonalAdapter
+from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter
+from eve.chatbots.names import MAX_TRIES
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore, in_hours
 from eve.core.db import utcnow
@@ -67,8 +69,35 @@ FRIEND_MAX_PER_ROUND = 10
 FRIEND_GAP_S = 3.0
 FRIEND_FAIL_BACKOFF_S = 600.0
 FRIEND_INTRO_MAX = 500
+#: Friends' aliases (v0.1.16): the sidecar pulls Zalo every 15 minutes; Eve reads its copy
+#: this often (no Zalo call), and one person's when a conversation is opened, at most once a
+#: minute per conversation. A few names waiting to reach Zalo are sent each round.
+ALIAS_POLL_S = 300.0
+ALIAS_OPEN_GAP_S = 60.0
+ALIAS_PUSH_PER_ROUND = 5
 FRIEND_NO_INTRO = "(Vừa kết bạn, không có lời giới thiệu.)"
 _KIND_NAMES = {"photo": "image", "gif": "image"}
+
+
+def _after_push(
+    name: str, changes: dict[str, Any], now_ms: int, profile: dict[str, Any]
+) -> dict[str, Any] | None:
+    """What a push of ``name`` to Zalo saves, decided on the profile as it is now (QA S6): if
+    the owner saved another name meanwhile, that save keeps its own state (nothing here). A
+    name that fails again is stamped, so it is tried once more later, a bounded number of
+    times (QA S2)."""
+    if str(profile.get("name_owner") or "") != name:
+        return None
+    out = dict(changes)
+    if out.get("name_sync") == "failed":
+        revived = profile.get("name_sync_revived")
+        revived = revived if isinstance(revived, int) else 0
+        out["name_sync_failed_at"] = now_ms
+        out["name_sync_revived"] = revived + 1 if profile.get("name_sync") == "failed" else revived
+    elif out.get("name_sync") != "pending":
+        out["name_sync_failed_at"] = 0
+        out["name_sync_revived"] = 0
+    return out
 
 
 class ZaloChatbots:
@@ -94,6 +123,8 @@ class ZaloChatbots:
         self._title_failed: dict[tuple[str, str], float] = {}
         self._avatar_next: dict[str, float] = {}
         self._friend_fail: dict[tuple[str, str], float] = {}
+        self._alias_next: dict[str, float] = {}
+        self._alias_opened: dict[int, float] = {}
         runtime.senders["zalo_personal"] = self
         adapter.on_feed(self._on_feed)
 
@@ -215,6 +246,9 @@ class ZaloChatbots:
                     self._avatar_next[account.id] = time.monotonic() + AVATAR_POLL_S
                     await self.avatar_round(account)
                     await self.member_avatar_round(account)
+                if time.monotonic() >= self._alias_next.get(account.id, 0.0):
+                    self._alias_next[account.id] = time.monotonic() + ALIAS_POLL_S
+                    await self.alias_round(account)
                 if time.monotonic() >= self._friend_next.get(account.id, 0.0):
                     self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
                     await self.friend_round(account)
@@ -429,6 +463,100 @@ class ZaloChatbots:
             )
             self.runtime.spawn(self.runtime.receive(item))
         return done
+
+    # -- friends' aliases <-> the customer's name (v0.1.16) -------------------------------------
+    async def push_alias(self, account: AccountView, chat_id: str, name: str) -> tuple[str, str]:
+        """Set (or, for "", remove) a friend's alias on Zalo: the sync state and its reason
+        (eve.chatbots.names). Never raises and never retries here."""
+        if not self.adapter.available:
+            return "pending", "unavailable"
+        try:
+            status = await self.adapter.account_set_alias(account.external_id, chat_id, name)
+        except ZaloAccountError as exc:
+            reason = str(exc.details.get("reason") or "sidecar_error")
+            if reason == "not_allowed":
+                return "local", "zalo_refused"
+            if reason in {"invalid_text", "not_found"}:
+                return "local", reason
+            return "pending", reason  # not logged in, busy: the next round tries again
+        except EveError:
+            return "pending", "unreachable"
+        if status == "not_friend":
+            return "local", "not_friend"
+        return "zalo", ""
+
+    async def alias_round(
+        self, account: AccountView, *, user_id: str | None = None, refresh: bool = False
+    ) -> int:
+        """Bring Zalo's alias changes into Eve (all people, or one), then send a few names
+        that wait to reach Zalo. Returns how many names changed here."""
+        try:
+            data = await self.adapter.account_aliases(account.external_id, user_id, refresh=refresh)
+        except EveError as exc:
+            logger.info("zalo aliases not read: %s", exc.message)
+            return 0
+        changed = 0
+        if data.get("fetched_at") is not None:  # None: the sidecar has not read Zalo's list yet
+            changed = await asyncio.to_thread(
+                functools.partial(
+                    self.store.apply_zalo_aliases,
+                    account.id,
+                    data["aliases"],
+                    data.get("update_time"),
+                    int(time.time() * 1000),
+                    user_id,
+                    complete=data.get("complete") is not False,
+                )
+            )
+            if changed:
+                logger.info("zalo aliases: %d names changed", changed)
+        if user_id is None:
+            await self._push_pending(account)
+        return changed
+
+    async def _push_pending(self, account: AccountView) -> None:
+        now_ms = int(time.time() * 1000)
+        waiting = await asyncio.to_thread(
+            self.store.pending_names, account.id, ALIAS_PUSH_PER_ROUND, now_ms
+        )
+        for chat_id, bot_id, name, tries in waiting:
+            sync, reason = await self.push_alias(account, chat_id, name)
+            changes: dict[str, Any] = {"name_sync": sync, "name_sync_reason": reason}
+            if sync == "zalo":
+                changes["name_alias_seen"] = name
+                changes["name_sync_tries"] = 0
+            elif sync == "pending":
+                changes["name_sync_tries"] = tries + 1
+                if tries + 1 >= MAX_TRIES:
+                    changes["name_sync"] = "failed"
+            await asyncio.to_thread(
+                self.store.change_profile,
+                bot_id,
+                account.id,
+                chat_id,
+                functools.partial(_after_push, name, changes, now_ms),
+            )
+            if sync == "pending" and reason in {"unavailable", "unreachable", "not_logged_in"}:
+                break  # the account is not reachable now: the others wait for the next round
+
+    async def refresh_alias(self, chat_row_id: int) -> None:
+        """A conversation was opened: read the person's alias now (personal Zalo 1:1 only), at
+        most once a minute per conversation. Never raises."""
+        now = time.monotonic()
+        if now - self._alias_opened.get(chat_row_id, -ALIAS_OPEN_GAP_S) < ALIAS_OPEN_GAP_S:
+            return
+        self._alias_opened = {
+            k: t for k, t in self._alias_opened.items() if now - t < ALIAS_OPEN_GAP_S
+        }
+        self._alias_opened[chat_row_id] = now
+        try:
+            chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+            account = await asyncio.to_thread(self.store.account, chat.account_id)
+        except EveError:
+            return
+        if account.channel != "zalo_personal" or chat.chat_type != "private":
+            return
+        await self.alias_round(account, user_id=chat.chat_id, refresh=True)
 
     async def _skip_to_end(self, account: AccountView) -> None:
         """A new account: move the cursor past everything already there, answering nothing."""

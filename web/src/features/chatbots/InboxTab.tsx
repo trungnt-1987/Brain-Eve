@@ -12,17 +12,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, MessageSquareText, PanelRight, Pencil } from "lucide-react";
+import { ArrowLeft, MessageSquareText, PanelRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
 import {
   type Account,
-  type AgentNote,
-  agentNotes,
   aiReply,
-  askAgent,
-  clearAgent,
   type Conversation,
   type ConversationDetail,
   draftAction,
@@ -37,10 +33,6 @@ import {
   type Mode,
   ownerReply,
   pinMessage,
-  saveContact,
-  saveLesson,
-  saveNote,
-  saveRules,
   setAi,
   setChatTag,
   setMode,
@@ -50,7 +42,7 @@ import {
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
 import { shortPreview } from "./preview";
-import { ProfileEditor } from "./ProfileEditor";
+import { InfoPanel } from "./InfoPanel";
 import {
   MoreMenu,
   TagFilter,
@@ -238,292 +230,6 @@ function PinnedList({
         </button>
       )}
     </div>
-  );
-}
-
-// ------------------------------------------------------------------------------------ info panel
-function InfoPanel({
-  detail,
-  onChanged,
-  onUseMessage,
-}: {
-  detail: ConversationDetail;
-  onChanged: () => void;
-  onUseMessage: (text: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(detail.note);
-  const [notes, setNotes] = useState<AgentNote[]>([]);
-  const [ask, setAsk] = useState("");
-  const [answer, setAnswer] = useState<{
-    message: string;
-    lesson: string;
-  } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  // Two tabs: "Ghi chú" (note, pins, rules, Bàn với Trợ lý; the one shown first) and "Thông tin"
-  // (contact, profile).
-  const [tab, setTab] = useState<"info" | "notes">("notes");
-  const isPrivate = detail.chat_type === "private";
-
-  const loadNotes = useCallback(() => {
-    agentNotes(detail.id)
-      .then(setNotes)
-      .catch(() => setNotes([]));
-  }, [detail.id]);
-  useEffect(loadNotes, [loadNotes]);
-
-  async function act(run: () => Promise<unknown>, done = "") {
-    setBusy(true);
-    setMsg("");
-    try {
-      await run();
-      setMsg(done);
-      onChanged();
-    } catch (err) {
-      setMsg(t("chatbots.failed", { message: errorText(err) }));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const rules = detail.profile.rules ?? [];
-  return (
-    <aside className="ib-info" aria-label={t("chatbots.inbox.info.title")}>
-      <div
-        className="ib-info-tabs"
-        role="tablist"
-        aria-label={t("chatbots.inbox.info.title")}
-      >
-        {(["notes", "info"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-          >
-            {t(`chatbots.inbox.info.tab.${id}`)}
-          </button>
-        ))}
-      </div>
-      {tab === "info" && (
-        <>
-          {isPrivate && (
-            <div className="ib-facts">
-              <div className="ib-contact-row">
-                <span>{t("chatbots.inbox.info.name")}</span>
-                <span
-                  className="ib-contact-name"
-                  title={t("chatbots.inbox.info.nameHint")}
-                >
-                  {detail.profile.name || detail.title}
-                </span>
-              </div>
-              <div className="ib-editable">
-                <button
-                  type="button"
-                  className="ib-edit"
-                  aria-label={t("chatbots.inbox.info.edit")}
-                  title={t("chatbots.inbox.info.edit")}
-                  onClick={() => setEditing(true)}
-                >
-                  <Pencil size={15} aria-hidden="true" />
-                </button>
-                <dl className="ib-facts-list">
-                  {(
-                    [
-                      ["xungHo", detail.profile.xung_ho],
-                      ["phone", detail.profile.phone],
-                      ["email", detail.profile.email],
-                    ] as const
-                  ).map(([key, value]) => (
-                    <div key={key} className="ib-fact">
-                      <dt>{t(`chatbots.inbox.info.${key}`)}</dt>
-                      <dd className={value ? "" : "ib-fact-empty"}>
-                        {value || t("chatbots.inbox.info.empty")}
-                      </dd>
-                    </div>
-                  ))}
-                  <div className="ib-fact ib-fact-wide">
-                    <dt>{t("chatbots.inbox.info.profile")}</dt>
-                    <dd className={detail.profile.notes ? "" : "ib-fact-empty"}>
-                      {detail.profile.notes || t("chatbots.inbox.info.empty")}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-              {editing && (
-                <ProfileEditor
-                  name={detail.profile.name || detail.title}
-                  profile={detail.profile}
-                  onClose={() => setEditing(false)}
-                  onSave={async (values) => {
-                    await saveContact(detail.id, values);
-                    setMsg(t("chatbots.inbox.info.saved"));
-                    onChanged();
-                  }}
-                />
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {tab === "notes" && (
-        <>
-          <label>
-            {t("chatbots.inbox.info.note")}
-            <textarea
-              value={note}
-              rows={3}
-              maxLength={4000}
-              onChange={(e) => setNote(e.target.value)}
-              onBlur={() => {
-                if (note !== detail.note)
-                  void act(() => saveNote(detail.id, note));
-              }}
-            />
-          </label>
-          {isPrivate && rules.length > 0 && (
-            <section>
-              <h4>{t("chatbots.inbox.info.rules")}</h4>
-              <ul className="ib-rules">
-                {rules.map((r, i) => (
-                  <li key={`${i}-${r}`}>
-                    {r}{" "}
-                    <button
-                      type="button"
-                      className="link"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(() =>
-                          saveRules(
-                            detail.id,
-                            rules.filter((_, j) => j !== i),
-                          ),
-                        )
-                      }
-                    >
-                      {t("chatbots.inbox.info.removeRule")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {detail.bot_id && (
-            <section className="ib-agent">
-              <h4>{t("chatbots.inbox.agent.title")}</h4>
-              <p className="cb-muted">{t("chatbots.inbox.agent.intro")}</p>
-              <ul className="ib-agent-notes">
-                {notes.map((n) => (
-                  <li key={n.id} className={`ib-note-${n.role}`}>
-                    {n.text}
-                  </li>
-                ))}
-              </ul>
-              {answer?.message && (
-                <p>
-                  {t("chatbots.inbox.agent.suggested", {
-                    text: answer.message,
-                  })}{" "}
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => onUseMessage(answer.message)}
-                  >
-                    {t("chatbots.inbox.agent.useMessage")}
-                  </button>
-                </p>
-              )}
-              {answer?.lesson && (
-                <p>
-                  {t("chatbots.inbox.agent.lesson", { text: answer.lesson })}{" "}
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void act(
-                        () => saveLesson(detail.id, answer.lesson, "customers"),
-                        t("chatbots.inbox.agent.lessonSaved"),
-                      )
-                    }
-                  >
-                    {t("chatbots.inbox.agent.lessonAll")}
-                  </button>{" "}
-                  {isPrivate && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(
-                          () =>
-                            saveLesson(detail.id, answer.lesson, "customer"),
-                          t("chatbots.inbox.agent.lessonSaved"),
-                        )
-                      }
-                    >
-                      {t("chatbots.inbox.agent.lessonOne")}
-                    </button>
-                  )}
-                </p>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const text = ask.trim();
-                  if (!text) return;
-                  void act(async () => {
-                    const out = await askAgent(detail.id, text);
-                    setAnswer({ message: out.message, lesson: out.lesson });
-                    setAsk("");
-                    loadNotes();
-                  });
-                }}
-              >
-                <textarea
-                  value={ask}
-                  rows={2}
-                  maxLength={2000}
-                  placeholder={t("chatbots.inbox.agent.placeholder")}
-                  aria-label={t("chatbots.inbox.agent.ask")}
-                  onChange={(e) => setAsk(e.target.value)}
-                />
-                <div className="cb-actions">
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={busy || !ask.trim()}
-                  >
-                    {t("chatbots.inbox.agent.ask")}
-                  </button>
-                  {notes.length > 0 && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(async () => {
-                          await clearAgent(detail.id);
-                          setAnswer(null);
-                          loadNotes();
-                        })
-                      }
-                    >
-                      {t("chatbots.inbox.agent.clear")}
-                    </button>
-                  )}
-                </div>
-              </form>
-            </section>
-          )}
-        </>
-      )}
-      {msg && <p className="cb-muted">{msg}</p>}
-    </aside>
   );
 }
 

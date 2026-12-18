@@ -609,6 +609,32 @@ def test_avatar_and_reasoning_are_kept_in_the_note(brain: AppState) -> None:
             )
 
 
+def test_tool_mode_is_kept_in_the_note(brain: AppState) -> None:
+    """Trợ lý > Cài đặt > Quyền dùng công cụ (v0.1.16): the tool use of a new chat."""
+    slug = make_agent(brain)
+    assert brain.agents.get(slug).tool_mode == ""
+    for mode in ("off", "readonly", "safe", "full"):
+        brain.agents.save(
+            slug, name="E", role="r", prompt="p", skills=[], actor="t", tool_mode=mode
+        )
+        assert brain.agents.get(slug).tool_mode == mode
+    # None keeps, "" clears.
+    brain.agents.save(slug, name="E", role="r", prompt="p", skills=[], actor="t")
+    assert brain.agents.get(slug).tool_mode == "full"
+    brain.agents.save(slug, name="E", role="r", prompt="p", skills=[], actor="t", tool_mode="")
+    assert brain.agents.get(slug).tool_mode == ""
+    with pytest.raises(InvalidAgentError):
+        brain.agents.save(
+            slug, name="E", role="r", prompt="p", skills=[], actor="t", tool_mode="root"
+        )
+
+
+def test_shared_agents_drop_the_tool_mode() -> None:
+    from eve.agents.shareclean import DROP_KEYS
+
+    assert "tool_mode" in DROP_KEYS
+
+
 def test_a_mascot_replaces_an_uploaded_picture(brain: AppState) -> None:
     slug = make_agent(brain)
     brain.agents.set_avatar_image(slug, "a-0123456789abcdef.png", actor="t")
@@ -638,6 +664,18 @@ def test_api_agent_avatar_upload_serve_and_remove(
     detail = client.get(f"/api/agents/{slug}").json()
     assert detail["avatar"] == "mascot:0:1:2:0"
     assert detail["reasoning"] == "high"
+    assert detail["tool_mode"] == ""
+    saved = client.put(
+        f"/api/agents/{slug}",
+        json={"name": "Có ảnh", "tool_mode": "readonly", "base_hash": detail["content_hash"]},
+        headers=h,
+    )
+    assert saved.status_code == 200, saved.text
+    detail = client.get(f"/api/agents/{slug}").json()
+    assert detail["tool_mode"] == "readonly"
+    assert client.put(
+        f"/api/agents/{slug}", json={"name": "Có ảnh", "tool_mode": "all"}, headers=h
+    ).status_code in (400, 422)
     assert detail["avatar_url"] is None
     bad = client.put(
         f"/api/agents/{slug}/avatar",

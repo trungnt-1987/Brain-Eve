@@ -24,6 +24,7 @@ DROP_KEYS = frozenset(
         "provider",
         "model_provider",
         "reasoning",
+        "tool_mode",
         "effort",
         "auto",
         "auto_enabled",

@@ -3,15 +3,31 @@
 // The right column of the Trợ lý page: Eve Core's Model and chats; an assistant's settings,
 // documents, chats and what it learned; a workflow's progress, steps and run history, or the
 // form that creates or edits one (as in ma_nguon-mau doc 07).
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, HelpCircle, MessageSquare, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  HelpCircle,
+  MessageSquare,
+  MoreHorizontal,
+  Paperclip,
+  Pin,
+  Plus,
+  X,
+} from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ApiError } from '../../api';
+import { ApiError, type Conversation } from '../../api';
+import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { Toggletip } from '../../ui/Toggletip';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
@@ -47,6 +63,8 @@ import {
   type WorkflowSummary,
 } from './api';
 import { AgentProcedures } from '../improvement/AgentProcedures';
+import type { Project } from '../projects/api';
+import { ChatSearch, inScope, ProjectFilter, usePersonaSearch } from './AgentProjects';
 import { AgentDocsDrawer } from './AgentDocs';
 import { AgentJobs } from './AgentJobs';
 import { AvatarEditor } from './AvatarEditor';
@@ -88,11 +106,152 @@ export function PartnerSide({ persona, creating, agents, workflows, core, onCrea
   return <aside className="cx-side pt-side">{body}</aside>;
 }
 
-function ChatsSection({ view }: { view: PersonaView | null }) {
+/** One chat row of an assistant's history: open it, or its "..." menu (v0.1.16 #18). */
+function ChatRow({
+  chat,
+  view,
+  archived,
+  menuOpen,
+  onMenu,
+  renaming,
+  onRename,
+  project,
+}: {
+  chat: Conversation;
+  view: PersonaView;
+  archived: boolean;
+  menuOpen: boolean;
+  onMenu: (button: HTMLElement) => void;
+  renaming: string | null;
+  onRename: (value: string | null) => void;
+  /** The project the chat is in, tagged on the row when every chat is listed (#15). */
+  project?: Project;
+}) {
   const { t } = useTranslation();
-  // The chat whose "Xoá hẳn?" question is open: a delete is for good, so it asks first.
-  const [asking, setAsking] = useState<string | null>(null);
+  const title = chat.title || t('chat.untitled');
+  // Leaving the rename puts the focus back on the row's "..." button, not on the page.
+  const done = () => {
+    onRename(null);
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-chat-more="${chat.id}"]`)?.focus(), 0);
+  };
+  if (renaming !== null)
+    return (
+      <li>
+        <form
+          className="pt-chat-rename"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = renaming.trim();
+            done();
+            if (next && next !== chat.title) view.rename(chat, next);
+          }}
+        >
+          <input
+            aria-label={t('chat.menu.renameLabel', { title })}
+            value={renaming}
+            maxLength={200}
+            autoFocus
+            onChange={(e) => onRename(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') done();
+            }}
+          />
+          <button type="button" className="cx-ghost pt-small" onClick={done}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="cx-primary pt-small">
+            {t('chat.menu.save')}
+          </button>
+        </form>
+      </li>
+    );
+  return (
+    <li className={menuOpen ? 'pt-chat-menu-open' : undefined}>
+      <button
+        type="button"
+        className="pt-chat-open"
+        aria-current={chat.id === view.activeId ? 'true' : undefined}
+        disabled={view.busy}
+        onClick={() => view.open(chat)}
+      >
+        {chat.pinned && !archived && <Pin aria-hidden="true" className="pt-chat-pin" />}
+        <span>{title}</span>
+        {project && (
+          <span className="pt-chat-tag" title={project.name}>
+            <Folder aria-hidden="true" />
+            {project.name}
+          </span>
+        )}
+        <small>{formatDateTime(chat.updated_at)}</small>
+        {chat.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
+      </button>
+      <button
+        type="button"
+        className="icon-btn pt-chat-more"
+        data-chat-more={chat.id}
+        aria-label={t('partners.agent.chatMenu', { title })}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={(e) => onMenu(e.currentTarget)}
+      >
+        <MoreHorizontal aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+/** ``agent``: an assistant's history, with its project filter and search (#15). */
+function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: string }) {
+  const { t } = useTranslation();
+  const [menu, setMenu] = useState<{ id: string; at: MenuAt; trigger: HTMLElement } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchFailed, setSearchFailed] = useState(false);
+  const hits = usePersonaSearch(agent ? query : '', agent ?? '');
   if (!view) return null;
+  const scope = agent ? view.scopeProject : null;
+  const chats = inScope(view.chats, scope);
+  const archivedChats = inScope(view.archived, scope);
+  const projectOf = (c: Conversation) =>
+    agent && scope === null && c.project_id ? view.projects.find((p) => p.id === c.project_id) : undefined;
+  const searching = Boolean(agent && query.trim());
+  const all = [...view.chats, ...view.archived];
+  const menuChat = menu ? all.find((c) => c.id === menu.id) : undefined;
+  const closeMenu = (restoreFocus: boolean) => {
+    const trigger = menu?.trigger;
+    setMenu(null);
+    if (restoreFocus) trigger?.focus();
+  };
+  const openMenu = (chat: Conversation, button: HTMLElement) => {
+    if (menu?.id === chat.id) return setMenu(null);
+    const r = button.getBoundingClientRect();
+    setMenu({ id: chat.id, at: { x: r.right, y: r.bottom + 4, above: r.top - 4, alignRight: true }, trigger: button });
+  };
+  const act = (chat: Conversation, action: RowAction) => {
+    if (action.type === 'rename') {
+      closeMenu(false);
+      setRenaming({ id: chat.id, value: chat.title });
+      return;
+    }
+    closeMenu(true);
+    view.act(chat, action);
+  };
+  // Pinned chats first, then the newest (the server's order within each).
+  const rows = [...chats.filter((c) => c.pinned), ...chats.filter((c) => !c.pinned)].slice(0, 30);
+  const row = (c: Conversation, archived: boolean) => (
+    <ChatRow
+      key={c.id}
+      chat={c}
+      view={view}
+      archived={archived}
+      menuOpen={menu?.id === c.id}
+      onMenu={(button) => openMenu(c, button)}
+      renaming={renaming?.id === c.id ? renaming.value : null}
+      onRename={(value) => setRenaming(value === null ? null : { id: c.id, value })}
+      project={projectOf(c)}
+    />
+  );
   return (
     <section aria-labelledby="pt-chats">
       <h3 id="pt-chats">
@@ -103,62 +262,55 @@ function ChatsSection({ view }: { view: PersonaView | null }) {
         <Plus aria-hidden="true" />
         {t('partners.agent.newChat')}
       </button>
-      {view.chats.length === 0 ? (
-        <p className="muted">{t('partners.agent.noChats')}</p>
+      {agent && (
+        <>
+          <ProjectFilter view={view} />
+          <ChatSearch
+            query={query}
+            onQuery={(value) => {
+              setQuery(value);
+              setSearchFailed(false);
+            }}
+            hits={hits}
+            view={view}
+            onFailed={() => setSearchFailed(true)}
+          />
+          {searchFailed && (
+            <p className="error" role="alert">
+              {t('chat.actionFailed')}
+            </p>
+          )}
+        </>
+      )}
+      {searching ? null : rows.length === 0 ? (
+        <p className="muted">{scope === null ? t('partners.agent.noChats') : t('partners.projects.empty')}</p>
       ) : (
-        <ul className="pt-chat-list">
-          {view.chats.slice(0, 30).map((c) => {
-            const title = c.title || t('chat.untitled');
-            return (
-              <li key={c.id} className={asking === c.id ? 'pt-chat-asking' : undefined}>
-                {asking === c.id ? (
-                  <div className="pt-chat-ask" role="group" aria-label={t('partners.agent.deleteChatAsk', { title })}>
-                    <p>{t('partners.agent.deleteChatAsk', { title })}</p>
-                    <div className="pt-chat-ask-actions">
-                      <button type="button" className="cx-ghost pt-small" onClick={() => setAsking(null)}>
-                        {t('common.cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        className="cx-ghost pt-small pt-danger"
-                        onClick={() => {
-                          setAsking(null);
-                          view.remove(c);
-                        }}
-                      >
-                        {t('chat.menu.deleteForever')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="pt-chat-open"
-                      aria-current={c.id === view.activeId ? 'true' : undefined}
-                      disabled={view.busy}
-                      onClick={() => view.open(c)}
-                    >
-                      <span>{title}</span>
-                      <small>{formatDateTime(c.updated_at)}</small>
-                      {c.unread && <span className="pt-dot" aria-label={t('partners.unread', { count: 1 })} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn pt-chat-del"
-                      aria-label={t('partners.agent.deleteChat', { title })}
-                      title={t('chat.menu.deleteForever')}
-                      disabled={view.busy}
-                      onClick={() => setAsking(c.id)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <ul className="pt-chat-list">{rows.map((c) => row(c, false))}</ul>
+      )}
+      {!searching && archivedChats.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="cx-ghost pt-small pt-arch-toggle"
+            aria-expanded={showArchived}
+            onClick={() => setShowArchived((v) => !v)}
+          >
+            <Archive aria-hidden="true" />
+            {t('chat.archived.row')} <span className="pt-count">{archivedChats.length}</span>
+            {showArchived ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+          {showArchived && <ul className="pt-chat-list">{archivedChats.slice(0, 30).map((c) => row(c, true))}</ul>}
+        </>
+      )}
+      {menu && menuChat && (
+        <RowMenu
+          chat={menuChat}
+          at={menu.at}
+          projects={view.projects}
+          busy={view.busy}
+          onAction={(action) => act(menuChat, action)}
+          onClose={closeMenu}
+        />
       )}
     </section>
   );
@@ -246,6 +398,8 @@ function AgentForm({
 }) {
   const { t } = useTranslation();
   const providers = useProviders();
+  // Chat tools turned off on the server: no tool level to choose (as the old in-chat picker).
+  const toolsShown = usePersonaView()?.toolsEnabled !== false;
   const [skills, setSkills] = useState<SkillSummary[] | null>(null);
   // A new assistant starts with a mascot of its own, saved with it (never re-picked from its name).
   const [firstMascot] = useState(() => mascotString(defaultMascot(`new-${Math.random()}`)));
@@ -260,6 +414,7 @@ function AgentForm({
       tags: agent?.tags ?? [],
       avatar: agent ? (agent.avatar ?? '') : firstMascot,
       reasoning: agent?.reasoning ?? '',
+      tool_mode: agent?.tool_mode ?? '',
     }),
     [agent, firstMascot],
   );
@@ -361,41 +516,74 @@ function AgentForm({
           setState('idle');
         }}
       />
-      <label htmlFor="pt-name">
-        {t('partners.agent.name')}
-        <RequiredMark />
-      </label>
-      <input
-        id="pt-name"
-        value={form.name}
-        maxLength={80}
-        aria-required="true"
-        {...invalidProps('pt-name-error', nameError)}
-        onChange={(e) => {
-          set({ name: e.target.value });
-          if (nameError) setNameError(null);
-        }}
-      />
-      <FieldError id="pt-name-error" text={nameError} />
-      <label htmlFor="pt-role">{t('partners.agent.role')}</label>
-      <input id="pt-role" value={form.role} maxLength={300} onChange={(e) => set({ role: e.target.value })} />
-      <div className="pt-docfield">
+      <div className="pt-row">
+        <label htmlFor="pt-name">
+          {t('partners.agent.name')}
+          <RequiredMark />
+        </label>
+        <div className="pt-ctl">
+          <input
+            id="pt-name"
+            value={form.name}
+            maxLength={80}
+            aria-required="true"
+            {...invalidProps('pt-name-error', nameError)}
+            onChange={(e) => {
+              set({ name: e.target.value });
+              if (nameError) setNameError(null);
+            }}
+          />
+          <FieldError id="pt-name-error" text={nameError} />
+        </div>
+      </div>
+      <div className="pt-row">
+        <label htmlFor="pt-role">{t('partners.agent.role')}</label>
+        <input
+          id="pt-role"
+          value={form.role}
+          maxLength={300}
+          placeholder={t('partners.agent.rolePlaceholder')}
+          onChange={(e) => set({ role: e.target.value })}
+        />
+      </div>
+      <div className="pt-row pt-docfield">
         <span className="pt-label">
           {t('partners.agent.docs')}
-          <span className="pt-info" tabIndex={0} role="img" aria-label={t('partners.docs.info')} title={t('partners.docs.info')}>
+          <Toggletip label={t('partners.docs.infoLabel')} text={t('partners.docs.info')}>
             <HelpCircle aria-hidden="true" />
-          </span>
+          </Toggletip>
         </span>
-        <button type="button" className="pt-docbtn" disabled={!agent || !onOpenDocs} onClick={onOpenDocs}>
-          <Paperclip aria-hidden="true" />
-          <span>{t('partners.docs.open')}</span>
-          {docCount > 0 && <span className="pt-count">{docCount}</span>}
-        </button>
-        <small className="muted">{agent ? t('partners.docs.info') : t('partners.agent.docsNeedSave')}</small>
+        <div className="pt-ctl">
+          <button type="button" className="pt-docbtn" disabled={!agent || !onOpenDocs} onClick={onOpenDocs}>
+            <Paperclip aria-hidden="true" />
+            <span>{t('partners.docs.open')}</span>
+            {docCount > 0 && <span className="pt-count">{docCount}</span>}
+          </button>
+          {!agent && <small className="muted">{t('partners.agent.docsNeedSave')}</small>}
+        </div>
       </div>
       <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
       <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
-      <fieldset className="pt-skills">
+      {toolsShown && (
+        <div className="pt-group">
+          <label htmlFor="pt-agent-tool">{t('partners.agent.toolDefault')}</label>
+          <select
+            id="pt-agent-tool"
+            value={form.tool_mode || 'full'}
+            onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
+          >
+            {TOOL_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`chat.toolModes.${mode}`)}
+              </option>
+            ))}
+          </select>
+          <small className="muted">
+            {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
+          </small>
+        </div>
+      )}
+      <fieldset className="pt-group pt-skills">
         <legend>{t('partners.agent.skills')}</legend>
         {skills !== null && skills.length === 0 && <p className="muted">{t('partners.agent.noVaultSkills')}</p>}
         {(skills ?? []).map((s) => (
@@ -411,25 +599,33 @@ function AgentForm({
           </label>
         ))}
       </fieldset>
-      <label htmlFor="pt-model">{t('partners.agent.model')}</label>
-      <ModelSelect
-        id="pt-model"
-        providers={providers}
-        provider={form.provider}
-        model={form.model}
-        emptyLabel={t('partners.agent.modelDefault')}
-        onChange={(provider, model) => set({ provider, model })}
-      />
-      <label htmlFor="pt-reasoning">{t('partners.reasoning.label')}</label>
-      <select id="pt-reasoning" value={form.reasoning ?? ''} onChange={(e) => set({ reasoning: e.target.value })}>
-        <option value="">{t('partners.reasoning.follow')}</option>
-        {LEVELS.map((level) => (
-          <option key={level} value={level}>
-            {t(`chat.effort.levels.${level}`)}
-          </option>
-        ))}
-      </select>
-      <small className="muted">{t('partners.reasoning.help')}</small>
+      <div className="pt-group">
+        <div className="pt-row">
+          <label htmlFor="pt-model">{t('partners.agent.model')}</label>
+          <ModelSelect
+            id="pt-model"
+            providers={providers}
+            provider={form.provider}
+            model={form.model}
+            emptyLabel={t('partners.agent.modelDefault')}
+            onChange={(provider, model) => set({ provider, model })}
+          />
+        </div>
+        <div className="pt-row">
+          <label htmlFor="pt-reasoning">{t('partners.reasoning.label')}</label>
+          <div className="pt-ctl">
+            <select id="pt-reasoning" value={form.reasoning ?? ''} onChange={(e) => set({ reasoning: e.target.value })}>
+              <option value="">{t('partners.reasoning.follow')}</option>
+              {LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {t(`chat.effort.levels.${level}`)}
+                </option>
+              ))}
+            </select>
+            <small className="muted">{t('partners.reasoning.help')}</small>
+          </div>
+        </div>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -548,12 +744,7 @@ function AgentPanel({
       <SideTabs tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
         {(tab) => {
           if (tab === 'history')
-            return (
-              <>
-                <ToolsSection view={view} />
-                <ChatsSection view={view} />
-              </>
-            );
+            return <ChatsSection view={view} agent={`agent:${slug}`} />;
           if (tab === 'work')
             return (
               <>

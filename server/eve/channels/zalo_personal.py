@@ -49,6 +49,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
@@ -231,6 +232,30 @@ class ZaloAccountError(EveError):
     def __init__(self, reason: str, status: int, **details: Any) -> None:
         super().__init__(f"Zalo cá nhân: {reason.replace('_', ' ')}", reason=reason, **details)
         self.status_code = status if status in {400, 403, 404, 409, 413, 429} else 502
+
+
+ALIAS_MAX = 60
+_ALIAS_KEEP = frozenset({"\u200c", "\u200d"})
+
+
+def clean_alias(value: object) -> str:
+    """A friend's alias (tên gợi nhớ), same rule as the sidecar: :func:`clean_text_line`, at
+    most 60 characters."""
+    return clean_text_line(value)[:ALIAS_MAX]
+
+
+def clean_text_line(value: object) -> str:
+    """Untrusted text for one line (a person's name): NFC, no control, format (bidi overrides,
+    zero-width tricks) or private-use characters (the joiners emoji need are kept), spaces
+    collapsed. Not cut."""
+    out = []
+    for ch in unicodedata.normalize("NFC", str(value or "")):
+        cat = unicodedata.category(ch)
+        if cat in ("Cc", "Zl", "Zp"):
+            out.append(" ")
+        elif cat not in ("Cf", "Co", "Cs", "Cn") or ch in _ALIAS_KEEP:
+            out.append(ch)
+    return " ".join("".join(out).split())
 
 
 def clean_nickname(value: object) -> str:
@@ -719,6 +744,54 @@ class ZaloPersonalAdapter(ChannelAdapter):
         result = await self._command("/accounts/friend_accept", payload)
         if result.get("status") != "done":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not accept the request")
+
+    async def account_aliases(
+        self, account_id: str, user_id: str | None = None, *, refresh: bool = False
+    ) -> dict[str, Any]:
+        """Friends' aliases (tên gợi nhớ) the sidecar keeps, all or one person's (v0.1.16).
+
+        The sidecar pulls Zalo's list every 15 minutes; ``refresh`` asks it to pull now, which it
+        does at most once a minute. Returns ``aliases`` (user id -> alias), ``update_time``
+        (epoch ms of Zalo's newest change, or None), ``fetched_at`` (or None: never read) and
+        ``complete`` (False: the list was cut, see the sidecar)."""
+        payload: dict[str, Any] = {"id": self._account_id(account_id), "refresh": refresh}
+        if user_id:
+            payload["user_id"] = self._thread(user_id)
+        data = await self._command("/accounts/aliases", payload, timeout=30.0)
+        raw = data.get("aliases")
+        aliases: dict[str, str] = {}
+        for item in (raw if isinstance(raw, list) else [])[:20_000]:
+            if isinstance(item, dict) and _THREAD_ID.match(str(item.get("user_id", ""))):
+                alias = clean_alias(item.get("alias"))
+                if alias:
+                    aliases[str(item["user_id"])] = alias
+
+        def ms(value: object) -> int | None:
+            if isinstance(value, bool) or not isinstance(value, int):
+                return None
+            return value if value > 0 else None
+
+        return {
+            "aliases": aliases,
+            "update_time": ms(data.get("update_time")),
+            "fetched_at": ms(data.get("fetched_at")),
+            # False: the sidecar cut Zalo's list (50 pages); a friend missing from it may still
+            # have an alias, so Eve does not clear that name (QA S7).
+            "complete": data.get("complete") is not False,
+        }
+
+    async def account_set_alias(self, account_id: str, user_id: str, alias: str) -> str:
+        """Set a friend's alias on Zalo ("" removes it). Returns ``done`` or ``not_friend``
+        (Zalo keeps aliases for friends only); a refusal raises ZaloAccountError."""
+        payload = {
+            "id": self._account_id(account_id),
+            "user_id": self._thread(user_id),
+            "alias": clean_alias(alias),
+        }
+        status = (await self._command("/accounts/alias", payload)).get("status")
+        if status not in {"done", "not_friend"}:
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not change the alias")
+        return str(status)
 
     async def account_typing(
         self, account_id: str, thread_id: str, kind: str, *, bot: bool = False

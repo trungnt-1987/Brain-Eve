@@ -309,6 +309,14 @@
 .cb-pair > fieldset {
   align-self: stretch;
 }
+/* v0.1.16: two fieldsets stacked in one column of a pair. */
+.cb-stack {
+  display: grid;
+  gap: var(--sp-2h);
+}
+.cb-pair-spacer {
+  min-height: 0;
+}
 /* Numbers side by side: label, field and hint line up row by row even when one label wraps. */
 .cb-pair-aligned {
   row-gap: 0;
@@ -1662,73 +1670,6 @@ button.ib-info-toggle:focus-visible {
   min-height: 4.5rem;
 }
 
-/* Thông tin: the facts are plain text. Hovering the block (or focusing the pencil) shows a round
-   pencil at its corner, like Zalo; it opens the dialog that edits them. */
-.ib-facts {
-  display: grid;
-  gap: var(--sp-1);
-}
-.ib-editable {
-  position: relative;
-  padding-right: 36px;
-}
-.ib-facts-list {
-  display: grid;
-  gap: var(--sp-2);
-  margin: 0;
-}
-.ib-fact {
-  display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: var(--sp-2);
-  align-items: baseline;
-}
-.ib-fact dt {
-  color: var(--muted);
-  font-size: var(--fs-md);
-}
-.ib-fact dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.ib-fact-wide {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-hair);
-}
-.ib-fact-empty {
-  color: var(--muted);
-}
-button.ib-edit {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--ink);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.ib-editable:hover button.ib-edit,
-.ib-editable:focus-within button.ib-edit,
-button.ib-edit:focus-visible {
-  opacity: 1;
-}
-button.ib-edit:hover {
-  background: var(--brand-soft);
-  color: var(--brand-strong);
-}
-@media (hover: none) {
-  button.ib-edit {
-    opacity: 1;
-  }
-}
 .ib-contact-actions {
   display: flex;
   justify-content: flex-end;
@@ -1965,50 +1906,260 @@ button.ib-pinned-more:hover {
   justify-items: start;
 }
 
-/* "Nhãn Zalo bot không tham gia" (v0.1.14): one drop-down button like Zalo's "Phân loại". */
-.ib-labelmenu {
-  display: block;
-  width: 100%;
+/* "Nhãn Zalo bot không tham gia" (v0.1.16): every label as a ticked row, no drop-down; a long
+   list scrolls inside its box. */
+.ib-labellist {
+  display: grid;
+  gap: var(--sp-1h);
+  justify-items: start;
 }
-.ib-labelbtn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.ib-labellist-box {
+  display: grid;
   width: 100%;
-  height: var(--btn-h, 34px);
-  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
 }
-.ib-labelbtn-main {
+.ib-labellist-row {
   display: flex;
-  flex: 1;
   align-items: center;
-  justify-content: space-between;
-  height: 100%;
+  gap: var(--sp-1h);
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .ib-labellist-row {
+    min-height: 44px;
+  }
+}
+.ib-labellist-row + .ib-labellist-row {
+  border-top: 1px solid var(--line);
+}
+.ib-labellist-row:hover {
+  background: var(--brand-soft);
+}
+.ib-labellist-name {
   min-width: 0;
-  padding: 0 var(--sp-2);
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.ib-labelbtn-clear {
-  display: inline-flex;
+
+/* v0.1.16 #4-#11: the panel's cards (Thông tin khách / Hồ sơ khách hàng / Ghi chú) on a light grey
+   ground, each fact with its pencil always shown, and "Bàn với Trợ lý" with its box at the bottom. */
+.ib-cards {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+}
+.ib-card {
+  display: grid;
+  gap: var(--sp-1h);
+  padding: var(--sp-2) var(--sp-2h);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.ib-card-head {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ib-labelbtn-clear:hover {
+  gap: var(--sp-1);
+  min-height: 24px;
   color: var(--ink);
 }
-.ib-labelmenu .ib-pop {
-  width: 100%;
-  min-width: 220px;
+.ib-card-head h4 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.ib-card textarea {
+  box-sizing: border-box;
+  background: var(--surface);
+}
+.ib-hint {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: help;
+}
+.ib-autosave {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ib-facts-list {
+  display: grid;
+  gap: var(--sp-1h);
+  margin: 0;
+}
+.ib-fact {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: center;
+}
+.ib-fact dt {
+  color: var(--muted);
+}
+.ib-fact dd {
+  display: grid;
+  gap: var(--sp-hair);
+  min-width: 0;
+  margin: 0;
+}
+.ib-fact-view,
+.ib-fact-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.ib-fact-view > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ib-fact-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px var(--sp-1h);
+  font: inherit;
+}
+.ib-fact-empty {
+  color: var(--muted);
+}
+.ib-fact-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+button.ib-pen {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+button.ib-pen:hover {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+button.ib-pen-ok {
+  color: var(--brand-strong);
+}
+/* Hồ sơ khách hàng: a warm paper-like box. */
+.ib-profile .ib-profile-text {
+  min-height: 140px;
+  padding: var(--sp-2);
+  /* a tint of amber over the surface: light paper in light themes, dark amber in dark ones,
+     so the text colour of the theme keeps its contrast */
+  border: 1px solid color-mix(in srgb, #d9a23f 40%, var(--line));
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, #e3a63c 13%, var(--surface));
+  color: var(--ink);
+  line-height: 1.5;
+  resize: vertical;
+}
+.ib-rules-box h5 {
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-sm);
+}
+/* Bàn với Trợ lý: the talk scrolls, the starters and the box stay at the bottom. */
+.ib-info.ib-info-advisor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ib-info-advisor .ib-info-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.ib-advisor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--sp-1h);
+  padding-top: var(--sp-2);
+}
+.ib-advisor-log {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--sp-1h);
+  min-height: 120px;
+  overflow-y: auto;
+}
+.ib-advisor .ib-agent-notes {
+  max-height: none;
+  overflow: visible;
+}
+.ib-advisor-intro {
+  padding: var(--sp-2h);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  text-align: center;
+}
+.ib-advisor-intro p {
+  margin: 0 0 var(--sp-1);
+}
+.ib-advisor-card {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.ib-advisor-card p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.ib-advisor-foot {
+  display: grid;
+  gap: var(--sp-1);
+  padding-top: var(--sp-1h);
+  border-top: 1px solid var(--line);
+}
+.ib-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+button.ib-starter {
+  padding: 3px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+button.ib-starter:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.ib-advisor-form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-1);
+}
+.ib-advisor-form textarea {
+  flex: 1;
+  min-height: 52px;
+  resize: none;
+}
+button.ib-advisor-send {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.ib-advisor-clear {
+  justify-self: start;
+  font-size: var(--fs-xs);
 }

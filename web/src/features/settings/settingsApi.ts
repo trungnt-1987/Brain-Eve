@@ -147,3 +147,13 @@ export async function downloadSecurityLog(filter: LogFilter): Promise<void> {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Cài đặt > Giới thiệu (v0.1.16): the version and the release (build) date, any account. */
+export interface AppVersion {
+  version: string;
+  released_at: string | null;
+}
+
+export function getAppVersion(): Promise<AppVersion> {
+  return request<AppVersion>('GET', '/api/system/version');
+}
