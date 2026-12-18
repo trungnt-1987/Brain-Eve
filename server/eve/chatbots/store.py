@@ -1793,13 +1793,11 @@ class ChatbotStore:
             tries = tries if isinstance(tries, int) else 0
             if sync == "failed" and now_ms is not None:
                 failed_at = profile.get("name_sync_failed_at")
+                # A name that failed before this field existed is due now (QA re-check).
+                failed_at = failed_at if isinstance(failed_at, int) else 0
                 revived = profile.get("name_sync_revived")
                 revived = revived if isinstance(revived, int) else 0
-                if (
-                    isinstance(failed_at, int)
-                    and now_ms - failed_at >= FAILED_RETRY_MS
-                    and revived < FAILED_REVIVALS
-                ):
+                if now_ms - failed_at >= FAILED_RETRY_MS and revived < FAILED_REVIVALS:
                     out.append((chat_id, bot_id, str(profile.get("name_owner") or ""),
                                 MAX_TRIES - 1))  # fmt: skip  # one more try
             elif sync == "pending":

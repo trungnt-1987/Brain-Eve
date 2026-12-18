@@ -391,6 +391,22 @@ def test_a_retryable_failure_stays_pending_and_a_failed_name_is_tried_again_late
     assert fake.aliases["555"] == "Chị Lan"
 
 
+def test_a_name_that_failed_before_the_retry_field_existed_is_tried_again(
+    brain: AppState,
+) -> None:
+    """QA re-check of S2: a name already ``failed`` before this version has no failure time;
+    it is due now instead of never."""
+    fake = AliasZalo()
+    _, account_id, _row = zalo_chat(brain, fake)
+    store = brain.chatbots.store
+    bot_id = store.private_profiles(account_id)["555"][0]
+    store.save_profile(
+        bot_id, account_id, "555",
+        {"name_owner": "Lan", "name_owner_at": T, "name_sync": "failed"},
+    )  # fmt: skip
+    assert [n[2] for n in store.pending_names(account_id, 5, T)] == ["Lan"]
+
+
 def test_failed_names_stop_being_revived(brain: AppState) -> None:
     fake = AliasZalo()
     _, account_id, _row = zalo_chat(brain, fake)

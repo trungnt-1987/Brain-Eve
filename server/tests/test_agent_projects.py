@@ -368,6 +368,10 @@ def test_agent_chat_keeps_the_tool_mode_it_started_with(
     # A mode picked in the chat becomes the chat's own.
     reply(brain, owner_id, "nữa", conversation_id=conv, tool_mode=Mode.OFF)
     assert brain.chat.get(owner_id, conv).tool_mode == "off"
+    # A turn from a channel runs at the channel's mode but does not become the chat's (QA).
+    reply(brain, owner_id, "kênh", conversation_id=conv, tool_mode=Mode.SAFE, actor="channel:tg")
+    assert seen[-1] == Mode.SAFE  # type: ignore[comparison-overlap]  # narrowed above
+    assert brain.chat.get(owner_id, conv).tool_mode == "off"
     # A main chat stores nothing.
     main = reply(brain, owner_id, "x", provider="fake", tool_mode=Mode.SAFE)[0]["conversation_id"]
     assert brain.chat.get(owner_id, main).tool_mode is None

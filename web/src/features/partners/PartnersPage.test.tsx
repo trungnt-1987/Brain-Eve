@@ -353,14 +353,22 @@ describe("an assistant's history by project (#15)", () => {
   });
   let projects: ReturnType<typeof project>[];
   let chats: ReturnType<typeof chat>[];
+  const OTHER = { ...AGENT, slug: 'tom-tat', name: 'Người tóm tắt', unread: 0 };
+  let agents: (typeof AGENT)[];
 
   beforeEach(() => {
     localStorage.clear();
     projects = [project(PB, 'Sách', false), project(PA, 'Website', true, 'code')];
+    agents = [AGENT];
     chats = [chat('c1', 'Trang chủ', PA, true), chat('c2', 'Bảng giá', PA), chat('c3', 'Linh tinh', null)];
     fetchApi = routedFetch({
       ...CHAT_DEFAULTS,
-      'GET /api/agents': () => jsonResponse(200, { agents: [AGENT], tags: [], core: CORE }),
+      'GET /api/agents': () => jsonResponse(200, { agents, tags: [], core: CORE }),
+      'GET /api/agents/tom-tat': () => jsonResponse(200, { ...DETAIL, ...OTHER }),
+      'GET /api/agents/tom-tat/lessons': () => jsonResponse(200, []),
+      'GET /api/agents/tom-tat/jobs': () => jsonResponse(200, { jobs: [] }),
+      'POST /api/personas/agent:tom-tat/opened': () => new Response(null, { status: 204 }),
+      'GET /api/chat/conversations?persona=agent:tom-tat': () => jsonResponse(200, []),
       'GET /api/workflows': () => jsonResponse(200, []),
       'GET /api/agents/viet-bai': () => jsonResponse(200, DETAIL),
       'GET /api/agents/viet-bai/lessons': () => jsonResponse(200, []),
@@ -518,6 +526,21 @@ describe("an assistant's history by project (#15)", () => {
     await waitFor(() => expect(calls('POST', `/api/projects/${PA}/trash`)).toHaveLength(1));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(fetchApi.fn.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('loads the saved filter of the next assistant even when it is the same project (QA re-check)', async () => {
+    agents = [AGENT, OTHER];
+    localStorage.setItem('eve.partners.projectFilter.viet-bai', PA);
+    localStorage.setItem('eve.partners.projectFilter.tom-tat', PA);
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await waitFor(() =>
+      expect(calls('GET', `/api/chat/conversations?limit=100&persona=agent%3Aviet-bai&project_id=${PA}`).length).toBeGreaterThan(0),
+    );
+    await user.click(within(await screen.findByRole('navigation', { name: 'Trợ lý' })).getByText('Người tóm tắt'));
+    await waitFor(() =>
+      expect(calls('GET', `/api/chat/conversations?limit=100&persona=agent%3Atom-tat&project_id=${PA}`).length).toBeGreaterThan(0),
+    );
   });
 
   it('counts each project over every chat from the server and lists a filter from the server', async () => {

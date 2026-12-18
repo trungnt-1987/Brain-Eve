@@ -1909,7 +1909,11 @@ class ChatService:
                 file_rows,
                 persona,
                 _question_meta(actor, plan, goal.meta if goal else None),
-                tool_mode.value if tool_mode is not None else None,
+                # A channel turn runs at the channel's own capped mode; it must not become the
+                # mode the chat keeps for the web (QA re-check).
+                tool_mode.value
+                if tool_mode is not None and not (actor or "").startswith("channel:")
+                else None,
             )
             if tool_mode is None and (stored := _stored_mode(conv)) is not None:
                 # An assistant's old chat keeps the mode it was started with (#14).

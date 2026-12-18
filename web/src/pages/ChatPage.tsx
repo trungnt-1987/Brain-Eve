@@ -404,6 +404,8 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   const personaRef = useRef<string | undefined>(persona);
   /** The filter of an assistant's history the server lists by (QA W4); see personaFilter. */
   const personaFilterRef = useRef<string | null>(null);
+  /** The assistant and filter the list was last loaded for (QA re-check of W4). */
+  const filterKeyRef = useRef('');
   const [personaCounts, setPersonaCounts] = useState<PersonaProjectCount[] | null>(null);
   const brains = useBrainsOptional();
   /** Where the caret is in the box: the "/" menu looks at the word just before it. */
@@ -482,8 +484,10 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   const refreshChats = useCallback(async () => {
     try {
       const who = personaRef.current;
-      const rows = await listConversations(scopeRef.current, false, who, personaFilterRef.current);
-      if (who !== personaRef.current) return; // another Trợ lý was picked meanwhile
+      const filter = personaFilterRef.current;
+      const rows = await listConversations(scopeRef.current, false, who, filter);
+      // Another Trợ lý or another filter was picked meanwhile: a newer load is on its way.
+      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
       setChats(rows);
       setNow(new Date());
     } catch {
@@ -501,7 +505,11 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
 
   const refreshArchived = useCallback(async () => {
     try {
-      setArchivedChats(await listConversations(scopeRef.current, true, personaRef.current, personaFilterRef.current));
+      const who = personaRef.current;
+      const filter = personaFilterRef.current;
+      const rows = await listConversations(scopeRef.current, true, who, filter);
+      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
+      setArchivedChats(rows);
     } catch {
       // keep the old list
     }
@@ -916,11 +924,15 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
   // not the part of them that is among the newest 100.
   const serverFilter = persona?.startsWith('agent:') ? personaFilter : null;
   useEffect(() => {
-    if (personaFilterRef.current === serverFilter) return;
+    // Keyed on the assistant too: two assistants with the same saved filter still load it.
+    const key = `${persona ?? ''}|${serverFilter ?? ''}`;
+    if (filterKeyRef.current === key) return;
+    filterKeyRef.current = key;
+    if (personaFilterRef.current === serverFilter && personaRef.current === persona) return;
     personaFilterRef.current = serverFilter;
     void refreshChats();
     void refreshArchived();
-  }, [serverFilter, refreshChats, refreshArchived]);
+  }, [persona, serverFilter, refreshChats, refreshArchived]);
 
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
