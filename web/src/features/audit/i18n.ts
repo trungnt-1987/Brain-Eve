@@ -8,7 +8,7 @@ const vi = {
     open: 'Mã cần kiểm tra',
     openNamed: 'Mã cần kiểm tra cho kỹ năng {{name}}',
     title: 'Mã nguồn cần kiểm tra bảo mật',
-    lead: 'Tải lên bộ mã dạng .zip. Mã được giải nén vào thư mục làm việc riêng, ngoài Bộ não, và tự xoá sau {{days}} ngày; giữ tối đa {{max}} bộ, tải thêm thì bộ cũ nhất bị xoá. Eve chỉ đọc mã và chạy lệnh trong hộp cát không có mạng; báo cáo được lưu vào Bộ não ở exports/security-audit/.',
+    lead: 'Tải lên bộ mã dạng .zip. Mã được giải nén vào thư mục làm việc riêng, ngoài Bộ não và tự xoá sau {{days}} ngày; giữ tối đa {{max}} bộ, tải thêm thì bộ cũ nhất bị xoá. Eve chỉ đọc mã và chạy lệnh trong hộp cát không có mạng; báo cáo được lưu vào Bộ não ở exports/security-audit/.',
     removed: 'Đã xoá bộ mã cũ nhất để giữ tối đa {{max}} bộ: {{names}}',
     model: 'Model cho các vai phụ (tìm lỗi, kiểm chứng)',
     modelHint: 'Các vai phụ chạy lần lượt, mỗi vai một lượt mới. Chọn Model rẻ hơn để giảm chi phí; Model không còn kết nối thì Eve dùng thứ tự sử dụng.',

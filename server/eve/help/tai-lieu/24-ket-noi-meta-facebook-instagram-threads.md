@@ -19,7 +19,7 @@ Cần: (1) tài khoản Facebook có toàn quyền trên Trang; (2) tài khoản
 ### Cách kết nối Fanpage Facebook với Eve?
 Từ khoá: cách kết nối Fanpage, hướng dẫn kết nối Meta, Create App, App ID, App secret, Valid OAuth Redirect URIs, Đăng nhập Facebook.
 Bước 1: trên Eve mở Kết nối > Kết nối MCP > Thư viện MCP, ở thẻ Kết nối Meta bấm Kết nối. Khung này hiện hai địa chỉ cần dán.
-Bước 2: bấm Mở trang ứng dụng của Meta > Create App. Chọn các trường hợp sử dụng Messenger, quản lý Trang, và Instagram nếu cần.
+Bước 2: bấm Mở trang ứng dụng của Meta > Create App. Chọn các trường hợp sử dụng Messenger, quản lý Trang và Instagram nếu cần.
 Bước 3: trong ứng dụng, vào App settings > Basic: dán Địa chỉ chính sách quyền riêng tư vào Privacy Policy URL và lưu; chép App ID và App secret vào hai ô trên Eve.
 Bước 4: vào Facebook Login > Settings, dán Địa chỉ chuyển về vào Valid OAuth Redirect URIs và lưu.
 Bước 5: trên Eve bấm Đăng nhập Facebook, nhập mật khẩu hoặc mã PIN của Eve. Trên trang Facebook chọn Trang và giữ nguyên các quyền.

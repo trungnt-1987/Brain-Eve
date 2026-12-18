@@ -32,7 +32,7 @@ Eve dùng giấy phép MIT (xem tệp LICENSE trong kho mã). Một số thành 
 
 ### Eve đã ổn định chưa? Có dùng cho dữ liệu quan trọng được không?
 Từ khoá: thử nghiệm, ổn định, beta, 0.x, dữ liệu quan trọng, rủi ro.
-Chưa. Eve đang ở giai đoạn thử nghiệm (các bản 0.x): giao diện, dữ liệu và cách cài vẫn đang thay đổi. Chưa nên dùng cho dữ liệu quan trọng, và người dùng cần tự sao lưu dữ liệu của mình. Phần mềm cung cấp "nguyên trạng", không bảo hành (theo giấy phép MIT). Lỗi và góp ý gửi ở mục Issues của kho GitHub (không dán mật khẩu, khoá API hay dữ liệu riêng tư vào Issue).
+Chưa. Eve đang ở giai đoạn thử nghiệm (các bản 0.x): giao diện, dữ liệu và cách cài vẫn đang thay đổi. Chưa nên dùng cho dữ liệu quan trọng và người dùng cần tự sao lưu dữ liệu của mình. Phần mềm cung cấp "nguyên trạng", không bảo hành (theo giấy phép MIT). Lỗi và góp ý gửi ở mục Issues của kho GitHub (không dán mật khẩu, khoá API hay dữ liệu riêng tư vào Issue).
 
 ### Eve đã có những phiên bản nào?
 Từ khoá: lịch sử phiên bản, release, v0.0.0, v0.0.1, v0.0.2, v0.0.3, bản phát hành.

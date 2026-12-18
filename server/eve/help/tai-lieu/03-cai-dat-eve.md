@@ -21,7 +21,7 @@ Bộ cài hỏi theo thứ tự: (1) cổng, chỉ khi cổng 8080 đang bị d�
 
 ### Chọn "Chỉ máy này" hay "Mạng LAN" khi cài?
 Từ khoá: chỉ máy này, mạng LAN, 127.0.0.1, 0.0.0.0, bind, truy cập từ máy khác, chọn mạng.
-Mạng LAN (mặc định): Eve nghe ở 0.0.0.0, máy khác trong cùng mạng vào ngay bằng http://<IP máy>:<cổng>, tiện cho máy ảo hoặc máy nhà. Eve luôn đòi đăng nhập và tự nhận địa chỉ IP của máy cho Host/Origin, nên đổi IP máy sau này không phải sửa .env. Nhưng chạy http thường nên ai nghe được mạng LAN có thể thấy mật khẩu lúc thiết lập, và Docker bỏ qua UFW nên cần chặn ở firewall mạng nếu mạng không tin cậy. Chỉ máy này: Eve chỉ nghe ở 127.0.0.1, không lộ ra mạng; muốn vào từ máy khác thì dùng đường hầm SSH hoặc bật Truy cập từ xa (Cài đặt > Hệ thống > Truy cập từ xa). Phù hợp VPS có IP công khai và người ưu tiên an toàn.
+Mạng LAN (mặc định): Eve nghe ở 0.0.0.0, máy khác trong cùng mạng vào ngay bằng http://<IP máy>:<cổng>, tiện cho máy ảo hoặc máy nhà. Eve luôn đòi đăng nhập và tự nhận địa chỉ IP của máy cho Host/Origin, nên đổi IP máy sau này không phải sửa .env. Nhưng chạy http thường nên ai nghe được mạng LAN có thể thấy mật khẩu lúc thiết lập và Docker bỏ qua UFW nên cần chặn ở firewall mạng nếu mạng không tin cậy. Chỉ máy này: Eve chỉ nghe ở 127.0.0.1, không lộ ra mạng; muốn vào từ máy khác thì dùng đường hầm SSH hoặc bật Truy cập từ xa (Cài đặt > Hệ thống > Truy cập từ xa). Phù hợp VPS có IP công khai và người ưu tiên an toàn.
 
 ### Cài xong thì mở Eve ở đâu và đăng nhập thế nào?
 Từ khoá: mở Eve, địa chỉ Eve, đăng nhập lần đầu, localhost, 8080, tên đăng nhập, mật khẩu.
