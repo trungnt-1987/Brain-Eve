@@ -9,7 +9,6 @@ import {
   Check,
   ExternalLink,
   LogIn,
-  MessageCircle,
   Plus,
   Stethoscope,
   Unplug,
@@ -19,6 +18,8 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { ConnLogo } from '../mcp/ConnLogo';
+import { ConnTab } from '../mcp/ConnTabs';
 import {
   assignMetaPage,
   cancelMeta,
@@ -150,14 +151,21 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
   if (view === 'mine' && pages.length === 0 && !ready && !failed && !error) return null;
 
   return (
+    <ConnTab
+      id="meta"
+      order={20}
+      label={t('meta.title')}
+      logo="meta"
+      state={failed || error ? 'error' : pages.length > 0 ? 'ok' : 'off'}
+    >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label={t('meta.title')}>
       <div className="conn-top">
-        <MessageCircle aria-hidden="true" className="conn-icon" />
+        <ConnLogo id="meta" className="conn-icon" />
         <strong>{t('meta.title')}</strong>
-        {view === 'library' && <span className="conn-chip">{t('meta.category')}</span>}
         {pages.length > 0 && (
           <span className="conn-status conn-ok">{t('meta.count', { n: pages.length })}</span>
         )}
+        {view === 'library' && <span className="conn-chip conn-tag">{t('meta.category')}</span>}
       </div>
       {view === 'library' && <p className="conn-desc">{t('meta.desc')}</p>}
 
@@ -182,8 +190,13 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
         </p>
       )}
 
-      {view === 'mine' &&
-        pages.map((page) => <PageRow key={page.id} page={page} busy={busy} act={act} />)}
+      {view === 'mine' && pages.length > 0 && (
+        <div className="conn-pages">
+          {pages.map((page) => (
+            <PageRow key={page.id} page={page} busy={busy} act={act} />
+          ))}
+        </div>
+      )}
 
       {form ? (
         <MetaForm status={status} onCancel={() => setForm(false)} />
@@ -204,6 +217,7 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
         </div>
       )}
     </section>
+    </ConnTab>
   );
 }
 

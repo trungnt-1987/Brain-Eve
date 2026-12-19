@@ -83,7 +83,9 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await expect(learn.getByText('added', { exact: true })).toBeVisible();
   await goToConnections(page, 'Connected');
   const mine = page.getByRole('region', { name: 'Connected' });
-  await expect(mine.getByText('Microsoft Learn')).toBeVisible();
+  // One tab per connection (v0.1.19): open the tab of the server just added.
+  await mine.getByRole('tab', { name: 'Microsoft Learn' }).click();
+  await expect(mine.getByRole('article', { name: 'Microsoft Learn' })).toBeVisible();
   await expect(mine.getByText('Default: Read only')).toBeVisible();
   await expectAccessibleBasics(page);
   await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();

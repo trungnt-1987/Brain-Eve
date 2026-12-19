@@ -18,7 +18,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 | 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
 | 3 | Be Vietnam Pro font (The Be Vietnam Pro Project Authors), via `@fontsource/be-vietnam-pro` 5.3.0 | OFL-1.1 | `licenses/be-vietnam-pro-OFL-1.1.txt` | Font files bundled into the built web assets (weights 400–700); the license is also shipped at `/licenses/be-vietnam-pro-OFL-1.1.txt` | Added in M9 PR1 (2026-11-25), unmodified |
 | 4 | highlight.js 11.11.1 (Ivan Sagalaev and contributors) | BSD-3-Clause | `licenses/highlight.js-BSD-3-Clause.txt` | Code colouring in Eve's chat answers: the core and 17 language files are bundled into the built web assets through `rehype-highlight`; the license is also shipped at `/licenses/highlight.js-BSD-3-Clause.txt` | Added in M9 PR4 (2026-11-26), unmodified |
-| 5 | Simple Icons 16.39.0 and 15.22.0 (Simple Icons Collaborators), path data of 10 logos: Claude, Anthropic, DeepSeek, Google Gemini, OpenRouter, Telegram, WhatsApp, Messenger, Zalo (16.39.0) and OpenAI (15.22.0, the last release with it) | CC0-1.0 | `licenses/simple-icons-CC0-1.0.txt` | `web/src/features/models/logos.ts`: the SVG path of each logo, shown small beside the provider's name on the Models page and the channel's name on "Kênh nhắn tin"; the license is also shipped at `/licenses/simple-icons-CC0-1.0.txt` | Added in M12 D2-10 (2026-12-03), channels and OpenAI added in D2-16/D2-19; unmodified |
+| 5 | Simple Icons 16.39.0 and 15.22.0 (Simple Icons Collaborators), path data of 15 logos: Claude, Anthropic, DeepSeek, Google Gemini, OpenRouter, Telegram, WhatsApp, Messenger, GitHub, Google, Notion, Cloudflare, Meta, Threads (16.39.0) and OpenAI (15.22.0, the last release with it) | CC0-1.0 | `licenses/simple-icons-CC0-1.0.txt` | `web/src/features/models/logos.ts` and `web/src/features/mcp/ConnLogo.tsx`: the SVG path of each logo, shown small beside the provider's name on the Models page, the channel's name on "Kênh nhắn tin" and the connection's name on "Kết nối MCP" (v0.1.19); the license is also shipped at `/licenses/simple-icons-CC0-1.0.txt` | Added in M12 D2-10 (2026-12-03), channels and OpenAI added in D2-16/D2-19; unmodified |
 | 6 | security-audit skill (Cloudflare, Inc., github.com/cloudflare/security-audit-skill), as shipped in the reference project's `.claude/skills/security-audit/` | MIT | `licenses/cloudflare-security-audit-skill-MIT.txt` (also `LICENSE.txt` beside the skill) | `server/eve/skills/system/security-audit/`: 20 of its 21 files copied verbatim (14 reference notes, the report schema, 2 validators and their tests, `LICENSE.txt`); `SKILL.md` keeps Cloudflare's text below its title as the reference project ships it (there, long dashes were replaced by short ones; nothing else changed) and adds an Eve front matter, "Khi nào dùng" and "Chạy trong Eve" above it | Added in v0.0.3 Đợt 2 PR 2F (2026-12-06), owner decision G3; only `SKILL.md` has Eve's added header |
 
 ## Notes
@@ -102,11 +102,16 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   not used for any modified version.
 - CC0-1.0 (#5): public-domain dedication, no conditions; credited anyway. The
   logos themselves are trademarks of their owners (Anthropic, DeepSeek, Google,
-  OpenRouter, OpenAI, Telegram, Meta for WhatsApp and Messenger, VNG for Zalo).
+  OpenRouter, OpenAI, Telegram, Meta for WhatsApp and Messenger, VNG for Zalo, GitHub, Notion,
+  Cloudflare, Microsoft).
   They only name the provider or channel next to its name and do not suggest
   endorsement. OpenAI's mark (used on the OpenAI and ChatGPT tiles) was removed
   from Simple Icons in 16.0.0; the path comes from 15.22.0, still CC0-1.0. Groq
-  has no entry, so Eve shows a lettermark for it.
+  has no entry, so Eve shows a lettermark for it. The Zalo logo (v0.1.19) is not
+  from Simple Icons: it is the current official logo of Zalo (VNG), supplied by
+  the project owner and traced into a vector path in
+  `web/src/features/channels/ChannelLogo.tsx`; it is a trademark of VNG, shown
+  only next to the Zalo channel names and not as an endorsement.
 - ChatGPT sign-in (M12 D2-11): Eve One uses the public OAuth client id of
   OpenAI's Codex CLI and OpenAI's device-code endpoints, the way the reference
   project (#1) does. Only these identifiers and the published protocol are used;

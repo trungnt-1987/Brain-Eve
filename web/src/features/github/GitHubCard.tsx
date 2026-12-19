@@ -2,13 +2,14 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The one GitHub connection (v0.1.0): paste a token once; Backup and "Repository GitHub" in a
 // chat both use it. The token is write-only: it is sent and forgotten, never shown again.
-import { GitBranch } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { DeviceCode } from '../../components/DeviceCode';
+import { ConnLogo } from '../mcp/ConnLogo';
+import { ConnTab } from '../mcp/ConnTabs';
 import {
   cancelGitHubSignin,
   connectGitHub,
@@ -168,11 +169,18 @@ export function GitHubCard() {
   if (!status) return null;
 
   return (
+    <ConnTab
+      id="github"
+      order={10}
+      label={t('github.title')}
+      logo="github"
+      state={!status.connected ? 'off' : status.state === 'ok' ? 'ok' : 'error'}
+    >
     <section className="conn-github" aria-label={t('github.title')}>
       {/* v0.1.10: the state is a badge on the title row (doc 07 section 8). */}
       <div className="conn-github-head">
         <h2>
-          <GitBranch aria-hidden="true" /> {t('github.title')}
+          <ConnLogo id="github" /> {t('github.title')}
         </h2>
         <span
           role="status"
@@ -289,5 +297,6 @@ export function GitHubCard() {
         />
       )}
     </section>
+    </ConnTab>
   );
 }

@@ -1323,6 +1323,7 @@
     "kindAll": "All kinds",
     "mine": "Connected",
     "none": "No MCP server yet. Pick a server in the MCP library tab.",
+    "subtabs": "Connections in use",
     "openLibrary": "Open the MCP library",
     "catalogTitle": "MCP library",
     "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
