@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-19
+
+### Bổ sung
+
+- **Models AI, thẻ mới:** Ollama Cloud (khoá API ollama.com, danh sách Model đọc từ `/v1/models` rồi `/api/tags`), Muse (khoá API chính thức dev.meta.ai, `muse-spark-1.3`); thẻ Ollama đổi tên thành Ollama (Local). Hướng dẫn từng bước nằm ngay trong khung kết nối của mỗi thẻ; Ollama (Local) có hướng dẫn cài và mở cổng cho Eve.
+- **Danh sách Model Claude** (Claude Code và Anthropic API) đủ hơn: thêm fable-5-2, fable-5-1, opus-5, sonnet-5, opus-4-8, sonnet-4-6, haiku-4-5; giới hạn mỗi nhà cung cấp tăng lên 16 Model.
+- **Trợ lý > Hội thoại:** nút "Tạo dự án mới" ra ngoài, thành nút biểu tượng thư mục cạnh danh sách dự án.
+
+### Thay đổi
+
+- **Mức suy nghĩ (Effort):** toàn bộ chữ tiếng Việt (Nhanh hơn, Thông minh hơn, Khuyên dùng, mức Tắt/Nhẹ/Vừa/Cao/Rất cao/Tối đa); thanh trượt có dải màu nhạt đến đậm theo màu thương hiệu của hệ thống; sửa góc "Nhanh hơn" bị cắt (viền focus bị che).
+- **Chatbot, bảng khách:** ô Hồ sơ khách hàng và Ghi chú cao hơn; bỏ dòng chú thích "Đã đồng bộ làm tên gợi nhớ trên Zalo".
+- **Trợ lý > Cài đặt:** "Quyền dùng công cụ" thành một hàng như các hàng khác.
+- **Models AI > Model việc nền:** chữ "Đã lưu." hiện ở góc phải trên của khối thay vì đầu trang.
+
+### Ghi chú
+
+- Rà soát đồng bộ tên Zalo (tên gợi nhớ): không phát hiện lỗi mới ngoài bản 0.1.17.
+- Chưa làm: Google Antigravity CLI (cần chương trình `agy` và đăng nhập riêng, sẽ làm thành một đợt riêng); cổng Muse bằng cookie.
+
 ## [0.1.17] - 2026-12-18
 
 ### Sửa lỗi

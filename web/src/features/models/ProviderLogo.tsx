@@ -24,6 +24,8 @@ const SIMPLE: Record<string, { key: string; color: string }> = {
 
 const LETTERS: Record<string, { text: string; color: string }> = {
   groq: { text: 'G', color: '#F55036' },
+  ollama_cloud: { text: 'O', color: '#1F2937' },
+  muse: { text: 'M', color: '#0866FF' },
 };
 
 export function ProviderLogo({ id, size = 'md' }: { id: string; size?: 'sm' | 'md' }) {

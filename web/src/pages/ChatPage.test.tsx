@@ -886,7 +886,7 @@ describe('ChatPage', () => {
     // No level on the card: the provider's default, until one is picked for this chat.
     await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' }));
     fireEvent.change(screen.getByRole('slider', { name: 'Mức suy nghĩ' }), { target: { value: '4' } });
-    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Extra' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Rất cao' })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi nhanh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({
       type: 'send',

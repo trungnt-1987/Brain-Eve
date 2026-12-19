@@ -15,6 +15,10 @@
 
 .md-section { display: grid; gap: var(--sp-2h); padding: var(--sp-4) 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
 .md-section h3 { margin: 0; font-size: var(--fs-xl); }
+/* Title on the left, the "Đã lưu." of the block in the top-right corner. */
+.md-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.md-saved { flex: none; margin-left: auto; font-size: var(--fs-sm); white-space: nowrap; }
+.md-saved:empty { display: none; }
 .md-section h4 { margin: 0; font-size: var(--fs-lg); }
 .md-empty { margin: 0; padding: var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-md); }
 
@@ -171,3 +175,10 @@
 @media (pointer: coarse) {
   .md-check { min-height: 44px; }
 }
+
+/* Steps to connect a provider (Ollama Cloud, Muse) and to install Ollama (v0.1.18). */
+.md-guide { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2h); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); }
+.md-guide .md-sub, .md-guide p { margin: 0; }
+.md-guide ol { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-1); }
+.md-guide summary { cursor: pointer; font-weight: 600; }
+.md-guide pre { margin: var(--sp-1) 0 0; padding: var(--sp-1h) var(--sp-2); overflow-x: auto; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

@@ -405,7 +405,7 @@ function EffortMenu({ level: picked, own, onLevel, provider, open, onOpen, disab
                 <span>{t('chat.effort.faster')}</span>
                 <span>{t('chat.effort.smarter')}</span>
               </div>
-              <div className="cx-etrack" style={{ '--r': index / (EFFORT_LEVELS.length - 1) } as CSSProperties}>
+              <div className="cx-etrack" style={{ '--ef': index / (EFFORT_LEVELS.length - 1) } as CSSProperties}>
                 <span className="cx-efill" aria-hidden="true" />
                 <span className="cx-eticks" aria-hidden="true">
                   {EFFORT_LEVELS.map((l) => (

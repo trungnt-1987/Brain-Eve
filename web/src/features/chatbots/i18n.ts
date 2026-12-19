@@ -154,7 +154,6 @@ const vi = {
         name: "Tên",
         nameHint: "Tên lấy từ Zalo, không sửa được",
         nameSync: {
-          zalo: "Đã đồng bộ làm tên gợi nhớ trên Zalo",
           pending: "Đang chờ đồng bộ lên Zalo",
           failed: "Chưa đồng bộ được lên Zalo, chỉ đổi trong Eve",
           local: "Chỉ đổi trong Eve",
@@ -618,7 +617,6 @@ const en = {
         name: "Name",
         nameHint: "The name comes from Zalo and cannot be edited",
         nameSync: {
-          zalo: "Synced as the friend's alias on Zalo",
           pending: "Waiting to sync to Zalo",
           failed: "Could not sync to Zalo, changed in Eve only",
           local: "Changed in Eve only",
