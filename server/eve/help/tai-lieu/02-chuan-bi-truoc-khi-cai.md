@@ -1,6 +1,6 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.19. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.20. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 

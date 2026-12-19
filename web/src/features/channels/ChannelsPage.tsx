@@ -456,6 +456,17 @@ function ChannelPanel({
               title={ch.enabled ? undefined : t("channels.pairOff")}
               onClick={() =>
                 void run(async () => {
+                  // The bot can only hear "/pair" through its webhook: register it first when it
+                  // is still missing (a failure stops here and shows why, instead of handing out
+                  // a code that can never be used).
+                  if (
+                    ch.auto_webhook &&
+                    !ch.polling &&
+                    !ch.webhook_set &&
+                    ch.webhook_url &&
+                    botToken?.set
+                  )
+                    await registerWebhook(ch.id);
                   setPairing(await startPairing(ch.id));
                 })
               }

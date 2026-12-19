@@ -200,7 +200,65 @@ def test_an_empty_profile_is_filled_in_from_the_pages_conversation() -> None:
 
     api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(meta))
     assert asyncio.run(api.profile(PSID)) == ("Lan Nguyễn", "")
-    assert asked == [PSID, "conversations"]
+    # Both field lists, the picture edge, then the conversation for the name.
+    assert asked == [PSID, PSID, "picture", "conversations"]
+
+
+def test_the_picture_edge_gives_the_picture_when_the_fields_do_not() -> None:
+    def meta(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/picture"):
+            assert request.url.params.get("redirect") == "false"
+            return httpx.Response(200, json={"data": {"is_silhouette": False, "url": PIC}})
+        return httpx.Response(200, json={"first_name": "Lan", "last_name": "Nguyễn"})
+
+    api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(meta))
+    assert asyncio.run(api.profile_full(PSID)) == ("Lan Nguyễn", PIC, "")
+
+
+def test_a_silhouette_is_no_picture_and_the_reason_is_returned() -> None:
+    def meta(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/picture"):
+            return httpx.Response(200, json={"data": {"is_silhouette": True, "url": CDN}})
+        return httpx.Response(200, json={"name": "Lan Nguyễn"})
+
+    api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(meta))
+    name, picture, why = asyncio.run(api.profile_full(PSID))
+    assert (name, picture) == ("Lan Nguyễn", "")
+    assert "silhouette" in why
+
+
+def test_a_refusal_shows_meta_subcode_and_message() -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": 100,
+                    "error_subcode": 2018218,
+                    "message": "(#100) No profile available for this user.",
+                }
+            },
+        )
+
+    api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(refused))
+    with pytest.raises(MessengerError, match=r"Meta code 100/2018218: .*No profile available"):
+        asyncio.run(api.profile(PSID))
+
+
+def test_the_bot_log_says_once_why_no_picture_was_kept(brain: AppState) -> None:  # noqa: F811
+    brain.chat.registry.override("fake", lambda: Script(["Dạ."]))
+    meta = Profiles(name=False)
+    account_id, _ = add_page(brain, meta)
+    bot_id = make_bot(brain, account_id)
+    assert deliver(brain, body(event("Xin chào"))) == 1
+    store = brain.chatbots.store
+    account = store.account(account_id)
+    messenger = brain.chatbots.messenger
+    asyncio.run(messenger.profile_round(account))
+    asyncio.run(messenger.profile_round(account))
+    told = [e for e in store.events(bot_id) if e.reason.startswith("Chưa lấy được ảnh khách")]
+    assert len(told) == 1  # an hour apart at most
+    assert "Meta code 100" in told[0].reason
 
 
 def test_a_refusal_names_the_meta_code() -> None:

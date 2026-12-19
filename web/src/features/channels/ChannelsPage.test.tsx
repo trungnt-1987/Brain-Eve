@@ -308,6 +308,8 @@ describe('ChannelsPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Lấy mã ghép' }));
     expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
     expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(1);
+    // The webhook was still missing: it is registered before the code is handed out.
+    expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(1);
     expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull();
     // Telegram registers its own webhook: no webhook section at all (owner feedback 26/11).
     expect(within(panel).queryByText('Webhook (nâng cao)')).toBeNull();
