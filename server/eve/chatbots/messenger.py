@@ -121,6 +121,8 @@ PROFILE_RETRY_S = 900.0
 #: The background round that names the customers and fetches their pictures.
 PROFILE_POLL_S = 60.0
 PROFILE_MAX_PER_ROUND = 8
+#: How often the bot's log may say again that no customer picture could be read.
+PICTURE_TELL_S = 3600.0
 
 
 class MessengerError(EveError):
@@ -232,10 +234,15 @@ class MessengerApi:
             if retry and attempt < len(RETRY_WAIT):
                 await self._sleep(RETRY_WAIT[attempt])
                 continue
+            sub = error.get("error_subcode") if isinstance(error, dict) else None
+            sub = sub if isinstance(sub, int) and not isinstance(sub, bool) else 0
+            said = " ".join(str(error.get("message") or "").split())[:140] if error else ""
             raise MessengerError(
                 EXPLAIN.get(code)
                 or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
-                f"(HTTP {response.status_code}{f', Meta code {code}' if code else ''})"
+                f"(HTTP {response.status_code}"
+                f"{f', Meta code {code}' if code else ''}{f'/{sub}' if sub else ''}"
+                f"{f': {said}' if said else ''})"
             )
         raise MessengerError("Messenger: Meta did not answer")  # pragma: no cover
 
@@ -308,11 +315,17 @@ class MessengerApi:
         await self.call("POST", "me/messages", {"recipient": {"id": psid}, "sender_action": name})
 
     async def profile(self, chat_id: str) -> tuple[str, str]:
-        """``(name, picture address)`` of a customer ("" for what Meta does not give). The first
-        field list is the full one; a Page that may not read ``name`` still gets the others. When
-        the profile gives no name (an app without Advanced Access to the user profile gets an empty
-        answer for customers outside its team), the Page's conversation with the customer is asked
-        for the name instead: it needs only the permission that lets the Page answer."""
+        """``(name, picture address)`` of a customer; see :meth:`profile_full`."""
+        name, picture, _ = await self.profile_full(chat_id)
+        return name, picture
+
+    async def profile_full(self, chat_id: str) -> tuple[str, str, str]:
+        """``(name, picture address, why there is no picture)`` of a customer ("" for what Meta
+        does not give). The first field list is the full one; a Page that may not read ``name``
+        still gets the others. When the profile gives no name (an app without Advanced Access to
+        the user profile gets an empty answer for customers outside its team), the Page's
+        conversation with the customer is asked for the name instead: it needs only the
+        permission that lets the Page answer."""
         lists = (
             ("name,username,profile_pic", "username,profile_pic")
             if chat_id.startswith(INSTAGRAM)
@@ -335,7 +348,12 @@ class MessengerApi:
             name = name or str(out.get("username") or "").strip()
             found = out.get("profile_pic")
             picture = found if isinstance(found, str) else ""
-            break
+            if name or picture:
+                break  # an empty answer (only the id) still lets the next field list try
+        why = failure.message if failure is not None else ""
+        if not picture and not chat_id.startswith(INSTAGRAM):
+            picture, edge_why = await self._picture_edge(chat_id)
+            why = why or edge_why
         if not name:
             try:
                 name = await self.conversation_name(chat_id)
@@ -343,7 +361,25 @@ class MessengerApi:
                 failure = failure or exc
         if failure is not None and not name and not picture:
             raise failure
-        return " ".join(name.split())[:100], picture
+        return " ".join(name.split())[:100], picture, ("" if picture else why)
+
+    async def _picture_edge(self, chat_id: str) -> tuple[str, str]:
+        """``(picture address, why not)`` from the person's ``picture`` edge, asked for as JSON.
+        Used when the profile fields gave no picture. Meta answers a silhouette (a grey default
+        head) for a person it does not let the Page see: that is no picture."""
+        try:
+            out = await self.call(
+                "GET", f"{raw_id(chat_id)}/picture?redirect=false&type=large&width=192&height=192"
+            )
+        except MessengerError as exc:
+            return "", exc.message
+        data = out.get("data")
+        if not isinstance(data, dict):
+            return "", "Messenger: the picture edge gave no data"
+        if data.get("is_silhouette") is True:
+            return "", "Messenger: Meta gave only the default silhouette"
+        url = data.get("url")
+        return (url, "") if isinstance(url, str) and url.startswith("https://") else ("", "")
 
     async def conversation_name(self, chat_id: str) -> str:
         """The customer's name as the Page's conversation with them lists it ("" if none)."""
@@ -630,6 +666,10 @@ class MessengerChatbots:
         #: (account id, chat id) -> (when, name, picture address, whether Meta answered).
         self._profiles: dict[tuple[str, str], tuple[float, str, str, bool]] = {}
         self._profile_warned: dict[str, float] = {}
+        #: Page -> the latest reason Meta gave for not handing over a customer picture, and when
+        #: the bot log last said so.
+        self._picture_why: dict[str, str] = {}
+        self._picture_told: dict[str, float] = {}
         self._posts: dict[str, str] = {}
         runtime.senders["messenger"] = self
 
@@ -833,10 +873,15 @@ class MessengerChatbots:
         name = picture = ""
         ok = True
         try:
-            name, picture = await asyncio.wait_for(self.api(account).profile(chat_id), 8.0)
+            name, picture, why = await asyncio.wait_for(
+                self.api(account).profile_full(chat_id), 12.0
+            )
+            if not picture and why:
+                self._picture_why[account.id] = why
         except (EveError, TimeoutError) as exc:
             ok = False
             self._warn_profile(account.id, getattr(exc, "message", "timeout"))
+            self._picture_why[account.id] = getattr(exc, "message", "timeout")
         if ok and not name and not picture:
             self._warn_profile(
                 account.id,
@@ -847,6 +892,25 @@ class MessengerChatbots:
             self._profiles.clear()
         self._profiles[key] = (now, name, picture, ok)
         return name, picture, ok
+
+    async def _tell_no_pictures(self, account: AccountView) -> None:
+        """Say in the bot's log (Chatbot > Nhật ký), at most once an hour for a Page, that no
+        customer picture could be read and what Meta answered, so the owner sees the cause
+        without reading server logs."""
+        why = self._picture_why.get(account.id)
+        now = time.monotonic()
+        if not why or account.bot_id is None:
+            return
+        if now - self._picture_told.get(account.id, -PICTURE_TELL_S) < PICTURE_TELL_S:
+            return
+        self._picture_told[account.id] = now
+        await asyncio.to_thread(
+            self.store.log,
+            account.bot_id,
+            "error",
+            f"Chưa lấy được ảnh khách Messenger: {why}"[:200],
+            account_id=account.id,
+        )
 
     def _warn_profile(self, account_id: str, why: str) -> None:
         """Say in the log, at most once every 15 minutes for a Page, why profiles are not read
@@ -904,6 +968,8 @@ class MessengerChatbots:
                 await asyncio.to_thread(self.store.fail_avatar, row_id)
         if names:
             await asyncio.to_thread(self.store.fill_titles, account.id, names, "private")
+        if pictures and not kept:
+            await self._tell_no_pictures(account)
         if unnamed or pictures:
             logger.info(
                 "messenger profiles: named %d of %d, pictures kept %d of %d",

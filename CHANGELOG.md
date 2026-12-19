@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- **Chatbot, avatar Messenger:** khi Meta trả lời trống cho lời gọi đầu (chỉ có id) thì Eve thử tiếp danh sách trường thứ hai rồi thử cạnh `picture` của khách (bỏ ảnh silhouette mặc định). Khi không lấy được ảnh nào, Nhật ký của Chatbot ghi (tối đa mỗi giờ một lần cho mỗi Page) lý do thật Meta trả về, kèm mã phụ và câu thông báo ngắn của Meta, để biết ngay có phải do thiếu quyền Advanced Access hay không.
+
 ## [0.1.17] - 2026-12-18
 
 ### Sửa lỗi
