@@ -103,6 +103,15 @@
   background: var(--surface);
   padding: var(--sp-2) var(--sp-2h);
 }
+/* A phone: the buttons go under the channel instead of squeezing its name to one letter. */
+@media (max-width: 600px) {
+  .cb-acct {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .cb-acct > .cb-acct-actions {
+    grid-column: 1 / -1;
+  }
+}
 .cb-acct-logowrap {
   display: inline-flex;
 }

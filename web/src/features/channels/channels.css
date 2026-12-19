@@ -52,7 +52,7 @@
 .ch-owner-ok { border-style: solid; background: var(--surface-2); }
 .ch-owner .conn-set { display: inline-flex; align-items: center; gap: var(--sp-1h); min-width: 0; overflow-wrap: anywhere; }
 .ch-owner .conn-set svg { width: 15px; height: 15px; flex: none; }
-.ch-field { display: grid; gap: var(--sp-1); }
+.ch-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2h); font-size: var(--fs-md); color: var(--muted); }
 .ch-field-label label { color: var(--muted); }
 .ch-saved { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-sm); }
@@ -98,7 +98,7 @@
   .ch-fields .ch-field-label { min-height: 44px; }
   .ch-fields .ch-owner { min-height: 44px; padding-block: 0; }
   /* 44px of button plus the 2px border made the box 46px; the button fits inside the border. */
-  .ch-fields .ch-owner > button { min-height: 42px; height: 42px; }
+  .ch-fields .ch-owner > button { min-height: 42px !important; height: 42px; }
 }
 /* A grid item may be narrower than its content, so a long owner name is cut instead of widening
    the page. */
