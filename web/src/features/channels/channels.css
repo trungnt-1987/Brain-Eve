@@ -97,9 +97,17 @@
 @media (pointer: coarse) {
   .ch-fields .ch-field-label { min-height: 44px; }
   .ch-fields .ch-owner { min-height: 44px; padding-block: 0; }
+  /* 44px of button plus the 2px border made the box 46px; the button fits inside the border. */
+  .ch-fields .ch-owner > button { min-height: 42px; height: 42px; }
 }
+/* A grid item may be narrower than its content, so a long owner name is cut instead of widening
+   the page. */
+.ch-fields > .ch-field { min-width: 0; }
+.ch-owner .conn-set { overflow: hidden; }
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
-@media (max-width: 768px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
+/* One column below 900px: the frame is narrower than the screen (sidebar), and in two columns the
+   label row of "Mã bot" wrapped and the two fields no longer sat level (QA 19/12). */
+@media (max-width: 900px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
 .ch-warn-text { font-size: var(--fs-md); color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: var(--sp-2); }

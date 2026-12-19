@@ -84,9 +84,7 @@ class TelegramApi:
                 "Telegram: no answer from api.telegram.org (the server may not reach Telegram)"
             ) from None
 
-    async def _call(
-        self, method: str, body: dict[str, Any] | None, *, read_timeout: float
-    ) -> Any:
+    async def _call(self, method: str, body: dict[str, Any] | None, *, read_timeout: float) -> Any:
         try:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(read_timeout, connect=10.0),

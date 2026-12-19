@@ -135,7 +135,7 @@ export async function downloadSecurityLog(filter: LogFilter): Promise<void> {
     credentials: 'same-origin',
     headers: { Accept: 'text/csv' },
   });
-  if (!response.ok) throw new ApiError(response.status, 'http_error', response.statusText, null);
+  if (!response.ok) throw new ApiError(response.status, 'http_error', response.statusText || `HTTP ${response.status}`, null);
   const blob = await response.blob();
   const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'eve-nhat-ky-bao-mat.csv';
   const url = URL.createObjectURL(blob);
