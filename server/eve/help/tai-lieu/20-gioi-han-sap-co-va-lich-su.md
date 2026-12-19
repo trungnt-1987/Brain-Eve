@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3 và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.18. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3 và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.19. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 

@@ -1,6 +1,6 @@
 # 04. Cập nhật Eve và quay lại bản cũ
 
-Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi và những điểm khác nhau giữa v0.0.3 và v0.1.0. Phiên bản áp dụng: v0.1.18. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
+Cách cập nhật Eve bằng nút "Cập nhật ngay", điều xảy ra khi cập nhật, quay lại bản trước, xử lý khi cập nhật lỗi và những điểm khác nhau giữa v0.0.3 và v0.1.0. Phiên bản áp dụng: v0.1.19. Từ khoá: cập nhật, update, nâng cấp, upgrade, Cập nhật ngay, Kiểm tra lại, quay lại bản trước, rollback, phiên bản mới, lịch sử phiên bản, trình cập nhật.
 
 ## Cập nhật bằng nút
 
