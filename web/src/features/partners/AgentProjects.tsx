@@ -111,9 +111,11 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
     if (restoreFocus) button.current?.focus();
   }
 
+  const showing = open || creating !== null;
+
   // A click outside the menu closes it.
   useEffect(() => {
-    if (!open) return undefined;
+    if (!showing) return undefined;
     const onDown = (event: MouseEvent) => {
       if (box.current && !box.current.contains(event.target as Node)) {
         setOpen(false);
@@ -125,7 +127,7 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
+  }, [showing]);
 
   // Opened, the menu takes the focus on the chosen filter, so the arrow keys work at once.
   useEffect(() => {
@@ -159,7 +161,7 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
   /** The focus leaving the menu (Tab past it, a click elsewhere) closes it (W12). */
   function onBlur(event: FocusEvent<HTMLDivElement>) {
     const to = event.relatedTarget as Node | null;
-    if (open && to && box.current && !box.current.contains(to)) close(false);
+    if (showing && to && box.current && !box.current.contains(to)) close(false);
   }
 
   function onKey(event: KeyboardEvent) {
@@ -391,9 +393,30 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
             <X aria-hidden="true" />
           </button>
         )}
+        <button
+          type="button"
+          className="icon-btn pt-pf-add"
+          aria-label={t('partners.projects.create')}
+          title={t('partners.projects.create')}
+          aria-expanded={creating !== null}
+          onClick={() => {
+            if (creating !== null) {
+              close(false);
+              return;
+            }
+            setOpen(false);
+            setActions(null);
+            setEditing(null);
+            setError(null);
+            setCreating('');
+          }}
+        >
+          <FolderPlus aria-hidden="true" />
+        </button>
       </div>
-      {open && (
+      {showing && (
         <div className="pt-pf-pop">
+          {open && (
           <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
             {row(null, t('partners.projects.all'), all)}
             {row('none', t('partners.projects.none'), outside)}
@@ -421,13 +444,9 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
               </div>
             ))}
           </div>
-          {creating === null ? (
-            <button type="button" className="cx-ghost pt-small pt-pf-new" onClick={() => setCreating('')}>
-              <FolderPlus aria-hidden="true" />
-              {t('partners.projects.create')}
-            </button>
-          ) : (
-            <form className="pt-inline pt-pf-form" onSubmit={(e) => void create(e)}>
+          )}
+          {creating !== null && (
+            <form className="pt-inline pt-pf-create" onSubmit={(e) => void create(e)}>
               <input
                 aria-label={t('partners.projects.createName')}
                 placeholder={t('partners.projects.createName')}

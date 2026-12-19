@@ -15,6 +15,10 @@
 
 .md-section { display: grid; gap: var(--sp-2h); padding: var(--sp-4) 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
 .md-section h3 { margin: 0; font-size: var(--fs-xl); }
+/* Title on the left, the "Đã lưu." of the block in the top-right corner. */
+.md-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.md-saved { flex: none; margin-left: auto; font-size: var(--fs-sm); white-space: nowrap; }
+.md-saved:empty { display: none; }
 .md-section h4 { margin: 0; font-size: var(--fs-lg); }
 .md-empty { margin: 0; padding: var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-md); }
 

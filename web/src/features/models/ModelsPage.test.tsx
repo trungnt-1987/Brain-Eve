@@ -149,8 +149,8 @@ describe('ModelsPage', () => {
     expect(within(main).getByText(/^Hết lượt, mở lại/)).toBeInTheDocument();
     // Groq takes no Effort: no Effort chip on its card.
     const groq = screen.getByRole('listitem', { name: 'Dự phòng 1: Groq' });
-    expect(within(groq).queryByLabelText('Effort của Groq')).not.toBeInTheDocument();
-    expect(within(main).getByLabelText('Effort của Anthropic API')).toHaveValue('medium');
+    expect(within(groq).queryByLabelText('Mức suy nghĩ của Groq')).not.toBeInTheDocument();
+    expect(within(main).getByLabelText('Mức suy nghĩ của Anthropic API')).toHaveValue('medium');
     // No value of a key anywhere on the page, only its last four characters.
     expect(document.body.textContent).not.toMatch(/sk-/);
   });
@@ -212,7 +212,7 @@ describe('ModelsPage', () => {
     await waitFor(() => expect(calls('PUT /api/models/anthropic/card')).toHaveLength(1));
     expect(body('PUT /api/models/anthropic/card')).toEqual({ model: 'claude-haiku-5-5', effort: 'medium' });
 
-    await user.selectOptions(screen.getByLabelText('Effort của Anthropic API'), 'high');
+    await user.selectOptions(screen.getByLabelText('Mức suy nghĩ của Anthropic API'), 'high');
     await waitFor(() => expect(calls('PUT /api/models/anthropic/card')).toHaveLength(2));
     expect(body('PUT /api/models/anthropic/card', 1)).toEqual({ model: null, effort: 'high' });
   });

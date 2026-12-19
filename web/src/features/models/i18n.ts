@@ -33,10 +33,10 @@ const vi = {
       of: 'Model của {{name}}',
     },
     effort: {
-      label: 'Effort',
-      of: 'Effort của {{name}}',
+      label: 'Mức suy nghĩ',
+      of: 'Mức suy nghĩ của {{name}}',
       default: 'Mặc định của nhà',
-      levels: { off: 'Off', low: 'Light', medium: 'Medium', high: 'High', xhigh: 'Extra', ultra: 'Ultra' },
+      levels: { off: 'Tắt', low: 'Nhẹ', medium: 'Vừa', high: 'Cao', xhigh: 'Rất cao', ultra: 'Tối đa' },
     },
     // A card's ⋯ (ma_nguon-mau's card menu).
     card: {

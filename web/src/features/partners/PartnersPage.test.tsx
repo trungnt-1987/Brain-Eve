@@ -436,8 +436,8 @@ describe("an assistant's history by project (#15)", () => {
     fetchApi.queue('POST /api/projects', jsonResponse(201, made));
     const ws = page('/partners?p=agent:viet-bai');
     const user = userEvent.setup();
-    await user.click(await filterButton());
-    await user.click(screen.getByRole('button', { name: 'Tạo dự án mới' }));
+    // The button sits beside the filter, outside its menu.
+    await user.click(await screen.findByRole('button', { name: 'Tạo dự án mới' }));
     projects = [...projects, made];
     await user.type(screen.getByRole('textbox', { name: 'Tên dự án mới' }), 'Hội thảo{Enter}');
     await waitFor(() => expect(calls('POST', '/api/projects')).toHaveLength(1));

@@ -565,22 +565,24 @@ function AgentForm({
       <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
       <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
       {toolsShown && (
-        <div className="pt-group">
+        <div className="pt-frow">
           <label htmlFor="pt-agent-tool">{t('partners.agent.toolDefault')}</label>
-          <select
-            id="pt-agent-tool"
-            value={form.tool_mode || 'full'}
-            onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
-          >
-            {TOOL_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(`chat.toolModes.${mode}`)}
-              </option>
-            ))}
-          </select>
-          <small className="muted">
-            {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
-          </small>
+          <div className="pt-ctl">
+            <select
+              id="pt-agent-tool"
+              value={form.tool_mode || 'full'}
+              onChange={(e) => set({ tool_mode: e.target.value === 'full' && !start.tool_mode ? '' : e.target.value })}
+            >
+              {TOOL_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`chat.toolModes.${mode}`)}
+                </option>
+              ))}
+            </select>
+            <small className="muted">
+              {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
+            </small>
+          </div>
         </div>
       )}
       <fieldset className="pt-group pt-skills">
