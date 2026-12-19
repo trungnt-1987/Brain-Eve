@@ -1323,6 +1323,7 @@
     "kindAll": "Tất cả loại",
     "mine": "Đang kết nối",
     "none": "Chưa có máy chủ MCP nào. Bạn chọn một máy chủ ở tab Thư viện MCP.",
+    "subtabs": "Các kết nối đang dùng",
     "openLibrary": "Mở Thư viện MCP",
     "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; bạn chỉ cần dán token hoặc đăng nhập.",

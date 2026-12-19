@@ -13,6 +13,7 @@ import {
   KIND,
   logoPoints,
   seedOf,
+  outlineLight,
   outlineRadius,
   project,
   rotation,
@@ -193,5 +194,17 @@ describe('graph colours and labels', () => {
     );
     expect(drawn).toBe(4);
     expect(fill.mock.calls.map((c) => c[0])).toEqual(['Open note', 'Hover', 'Far away', `${'x'.repeat(47)}…`]);
+  });
+});
+
+describe('outlineLight (v0.1.19)', () => {
+  it('runs along the outline: two lights half a turn apart, dark elsewhere', () => {
+    // At t = 0 the lights sit at s = 0 and s = 0.5 and the middle between them is dark.
+    expect(outlineLight(0, 0)).toBeGreaterThan(0.9);
+    expect(outlineLight(0.5, 0)).toBeGreaterThan(0.9);
+    expect(outlineLight(0.25, 0)).toBe(0);
+    // Later the light has moved on along the outline.
+    expect(outlineLight(0.16 * 2, 2)).toBeGreaterThan(0.9);
+    expect(outlineLight(0, 2)).toBeLessThan(0.5);
   });
 });

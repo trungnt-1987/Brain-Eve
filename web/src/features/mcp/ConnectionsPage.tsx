@@ -40,6 +40,8 @@ import {
   startOAuth,
   updateServer,
 } from './api';
+import { ConnLogo } from './ConnLogo';
+import { ConnTab, ConnTabs } from './ConnTabs';
 import './connections.css';
 
 /** The order of the kinds in the filter (v0.1.14); a kind the library has no card for is left out. */
@@ -209,8 +211,8 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
               }
             />
           )}
-          {/* One grid for every card, all the same size (v0.1.14). */}
-          <div className="conn-grid conn-uniform">
+          {/* v0.1.19: one tab per connection; the card of the chosen tab fills the width. */}
+          <ConnTabs>
             <GitHubCard />
             <MetaCard view="mine" />
             <ThreadsCard view="mine" />
@@ -228,7 +230,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
                 onChanged={load}
               />
             ))}
-          </div>
+          </ConnTabs>
         </section>
       )}
 
@@ -450,12 +452,14 @@ function ServerCard({
     );
   }
 
+  const tabState = !server.enabled ? 'off' : server.last_error ? 'error' : 'ok';
   return (
+    <ConnTab id={`server-${server.id}`} order={100} label={server.name} logo={server.id} state={tabState}>
     <div role="article" className="conn-card" aria-label={server.name}>
       {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
           on the right. */}
       <div className="conn-top conn-server-top">
-        <Plug aria-hidden="true" className="conn-icon" />
+        <ConnLogo id={server.id} className="conn-icon" />
         <span className="conn-name">
           <strong>{server.name}</strong>
           <code className="conn-id">{server.id}</code>
@@ -497,6 +501,7 @@ function ServerCard({
       )}
       {body}
     </div>
+    </ConnTab>
   );
 }
 
@@ -677,9 +682,10 @@ function CatalogCard({
   return (
     <div className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
       <div className="conn-top">
+        <ConnLogo id={entry.id} className="conn-icon" />
         <strong>{entry.name}</strong>
-        <span className="conn-chip">{t(`connections.categories.${entry.category}`)}</span>
         {added && <span className="conn-status conn-ok">{t('connections.added')}</span>}
+        <span className="conn-chip conn-tag">{t(`connections.categories.${entry.category}`)}</span>
       </div>
       <p className="conn-desc">{t(`connections.catalog.${entry.id}.desc`)}</p>
       <p className="conn-meta">

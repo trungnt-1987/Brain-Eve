@@ -134,3 +134,38 @@ p.conn-error { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .conn-uniform > .conn-github { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); min-width: 0; margin: 0; }
 .conn-uniform > .conn-card > .conn-actions,
 .conn-uniform > .conn-github > .conn-github-actions { margin-top: auto; }
+
+/* v0.1.19 (Trung 19/12): the logo before every name, the category tag on the right of the title
+   row, the "Tài liệu" link on the right of the action row. */
+.conn-logo { width: 18px; height: 18px; flex: none; }
+.conn-icon.conn-logo { color: var(--ink); }
+.conn-github h2 svg.conn-logo { color: var(--ink); }
+.conn-top .conn-tag { margin-left: auto; flex: none; }
+.conn-top strong { min-width: 0; overflow-wrap: anywhere; }
+.conn-cat .conn-actions .conn-link, .gg-card .conn-actions .conn-link { margin-left: auto; }
+
+/* "Đang kết nối": one sub-tab per connection, its card below at the full width. */
+.conn-frame { display: grid; gap: var(--sp-3); min-width: 0; }
+.conn-subtabs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.conn-subtab {
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; max-width: 100%;
+  padding: var(--sp-1h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface); color: var(--muted); font: inherit; font-weight: 500; cursor: pointer;
+}
+.conn-subtab:hover { color: var(--ink); border-color: var(--brand); }
+.conn-subtab[aria-selected='true'] { color: var(--brand-strong); background: var(--brand-soft); border-color: var(--brand); font-weight: 600; }
+.conn-subtab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.conn-subtab-logo { width: 18px; height: 18px; }
+.conn-subtab-logo { color: var(--ink); }
+.conn-subtab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-dot { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--line); flex: none; }
+.conn-dot-ok { background: var(--ok); }
+.conn-dot-error { background: var(--err); }
+.conn-panels { min-width: 0; }
+.conn-tabpanel { min-width: 0; }
+.conn-tabpanel[hidden] { display: none; }
+.conn-tabpanel > .conn-card,
+.conn-tabpanel > .conn-github { max-width: none; width: 100%; }
+/* Meta with many Pages: the Pages sit in columns and the tab wraps instead of overflowing. */
+.conn-pages { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.conn-pages > * { min-width: 0; }

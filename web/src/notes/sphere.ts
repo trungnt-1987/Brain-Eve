@@ -365,3 +365,16 @@ export function arc(a: Vec3, b: Vec3, steps?: number): Vec3[] {
   }
   return out;
 }
+
+function smooth(a: number, b: number, x: number): number {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+}
+
+/** How lit the logo's outline is at place ``s`` (0..1 along it) at time ``t``: two short lights run
+ * round it, half a turn apart, as on the sphere (v0.1.19 keeps it on the flat graph too). */
+export function outlineLight(s: number, t: number): number {
+  const h = t * 0.16;
+  const part = (x: number) => 1 - smooth(0, 0.1, x - Math.floor(x));
+  return Math.min(1, part(h - s) + part(h + 0.5 - s));
+}

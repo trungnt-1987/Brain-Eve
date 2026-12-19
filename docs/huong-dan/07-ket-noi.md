@@ -7,7 +7,7 @@ hai thẻ:
 
 | Thẻ | Nội dung |
 |---|---|
-| **Đang kết nối** | Các máy chủ đã thêm, trạng thái **sẵn sàng**, **chưa kết nối**, **đang tắt**, **lỗi kết nối**, **cần đăng nhập**; **Kết nối**, **Đăng nhập**, **Sửa**, **Xoá** |
+| **Đang kết nối** | Mỗi kết nối là một tab con có logo (GitHub, Meta, Threads, Google Workspace, từng máy chủ MCP); bấm tab để thiết lập. Các máy chủ đã thêm, trạng thái **sẵn sàng**, **chưa kết nối**, **đang tắt**, **lỗi kết nối**, **cần đăng nhập**; **Kết nối**, **Đăng nhập**, **Sửa**, **Xoá** |
 | **Thư viện MCP** | Danh mục dựng sẵn theo nhóm (Tài liệu, Lập trình, Hạ tầng, Văn phòng...), mỗi mục có cách đăng nhập: **Không cần đăng nhập**, **Nhập token key** hoặc **Đăng nhập OAuth**; **Tự thêm máy chủ** cho máy chủ ngoài danh mục |
 
 Thêm kết nối có token cần mật khẩu hoặc PIN. Mỗi công cụ của máy chủ MCP có mức quyền (Chỉ đọc,

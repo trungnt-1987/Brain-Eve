@@ -3,13 +3,15 @@
 // Google Workspace (v0.1.3): a card in "Thư viện MCP" to connect, and the signed-in accounts in
 // "Đang kết nối". The owner makes an OAuth client on Google's page, pastes its id and secret here
 // once, ticks the services and signs in on Google's own page. Eve keeps the tokens on the server.
-import { BookOpen, Check, Copy, ExternalLink, LogIn, Mail, Plus, Unplug } from 'lucide-react';
+import { BookOpen, Check, Copy, ExternalLink, LogIn, Plus, Unplug } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { ConnLogo } from '../mcp/ConnLogo';
+import { ConnTab } from '../mcp/ConnTabs';
 import {
   cancelGoogle,
   disconnectGoogle,
@@ -145,16 +147,23 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
   const product = (id: string) => status.services.find((s) => s.id === id)?.product ?? id;
 
   return (
+    <ConnTab
+      id="google"
+      order={40}
+      label="Google Workspace"
+      logo="google"
+      state={failed || error || accounts.some((a) => a.expired) ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+    >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label="Google Workspace">
       <div className="conn-top">
-        <Mail aria-hidden="true" className="conn-icon" />
+        <ConnLogo id="google" className="conn-icon" />
         <strong>Google Workspace</strong>
-        {view === 'library' && <span className="conn-chip">{t('connections.categories.office')}</span>}
         {accounts.length > 0 && (
           <span className={`conn-status ${accounts.some((a) => a.expired) ? 'conn-signin' : 'conn-ok'}`}>
             {t(accounts.some((a) => a.expired) ? 'connections.status.signin' : 'connections.status.ok')}
           </span>
         )}
+        {view === 'library' && <span className="conn-chip conn-tag">{t('connections.categories.office')}</span>}
       </div>
       {view === 'library' && <p className="conn-desc">{t('google.desc')}</p>}
 
@@ -264,6 +273,7 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
         </div>
       )}
     </section>
+    </ConnTab>
   );
 }
 

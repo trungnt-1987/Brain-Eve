@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-19
+
+### Thay đổi
+
+- **Kết nối MCP > Đang kết nối:** mỗi kết nối là một tab con có logo (GitHub, Kết nối Meta, Threads, Google Workspace và từng máy chủ MCP); bấm tab để mở phần thiết lập. Thẻ Meta nhiều Trang xếp 2 cột trong tab nên không còn tràn khổ.
+- **Kết nối MCP > Thư viện MCP:** mọi thẻ có logo trước tên (thẻ chưa có logo riêng dùng biểu tượng phích cắm, kể cả thẻ thêm về sau); nhãn phân loại và link "Tài liệu" dồn về mép phải thẻ.
+- **Kênh nhắn tin:** trang dùng hết chiều ngang; các tab vẫn căn trái, phần trống để dành cho chức năng sau.
+- **Đồ thị Second Brain:** Logo E nét hơn (điểm tròn đặc, đủ độ đậm) ở cả đồ thị 3D lẫn 2D; ánh sáng chạy theo viền logo có thêm ở đồ thị 2D. Phần còn lại giữ nguyên.
+- **Logo Zalo:** thay bằng logo Zalo mới (bong bóng và chữ Zalo, vẽ lại thành vector) ở mọi nơi hiện logo kênh Zalo.
+
+### Ghi chú
+
+- Chưa làm trong bản này: Eve Store (thư viện Khuyên dùng và Trợ lý), đang chờ bảng câu hỏi làm rõ.
+
 ## [0.1.18] - 2026-12-19
 
 ### Bổ sung
