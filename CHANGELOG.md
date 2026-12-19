@@ -7,6 +7,7 @@
 
 ### Sửa lỗi
 
+- **Telegram, ghép tài khoản chủ:** bấm "Lấy mã ghép" khi kênh chưa đăng ký webhook (dòng "chưa đăng ký webhook") thì Eve đăng ký webhook trước rồi mới đưa mã. Trước đây mã vẫn hiện nhưng bot không nghe được tin `/pair` nên không bao giờ ghép được; nếu đăng ký lỗi thì lý do hiện ngay thay cho mã.
 - **Chatbot, avatar Messenger:** khi Meta trả lời trống cho lời gọi đầu (chỉ có id) thì Eve thử tiếp danh sách trường thứ hai rồi thử cạnh `picture` của khách (bỏ ảnh silhouette mặc định). Khi không lấy được ảnh nào, Nhật ký của Chatbot ghi (tối đa mỗi giờ một lần cho mỗi Page) lý do thật Meta trả về, kèm mã phụ và câu thông báo ngắn của Meta, để biết ngay có phải do thiếu quyền Advanced Access hay không.
 
 ## [0.1.17] - 2026-12-18
