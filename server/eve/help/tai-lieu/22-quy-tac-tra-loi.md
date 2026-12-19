@@ -1,6 +1,6 @@
 # 22. Quy tắc trả lời dành cho chatbot
 
-Quy tắc để chatbot (Trợ lý, Dự án, chatbot Zalo/Telegram/Messenger hoặc chat trong Eve) trả lời về Eve đúng, hữu ích và an toàn. Phiên bản áp dụng: v0.1.20. Từ khoá: quy tắc trả lời, trả lời thế nào, không biết thì nói không biết, giọng điệu, an toàn, riêng tư, tư vấn, không chỉ định, hỏi ngược, trích nguồn.
+Quy tắc để chatbot (Trợ lý, Dự án, chatbot Zalo/Telegram/Messenger hoặc chat trong Eve) trả lời về Eve đúng, hữu ích và an toàn. Phiên bản áp dụng: v0.1.21. Từ khoá: quy tắc trả lời, trả lời thế nào, không biết thì nói không biết, giọng điệu, an toàn, riêng tư, tư vấn, không chỉ định, hỏi ngược, trích nguồn.
 
 ## Nguyên tắc cốt lõi
 

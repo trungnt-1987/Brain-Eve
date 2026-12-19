@@ -12,6 +12,9 @@
 /* v0.1.19 (Trung 19/12): the page uses the whole width. The tabs stay on the left; the empty
    space beside them is left free for later functions. */
 .page.channels-page { max-width: none; }
+/* v0.1.20 (Trung 19/12): on a wide screen the card stretched across the whole page. The tabs and
+   the card share one frame of about half of that (72rem), left aligned; the rest stays free. */
+.ch-frame { max-width: 72rem; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }
@@ -79,6 +82,10 @@
 .ch-body .conn-more { margin-top: 0; font-size: var(--fs-sm); align-items: center; }
 .ch-hook .conn-where { align-items: center; }
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
+/* The two columns of a row start on one line: the label row of "Mã bot (token)" holds a badge and
+   a button, so every label row gets the same height and the fields below sit level. */
+.ch-fields .ch-field-label { min-height: var(--ctl-md); align-items: center; }
+.ch-fields .ch-owner { min-height: var(--btn-h); }
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
 @media (max-width: 768px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
