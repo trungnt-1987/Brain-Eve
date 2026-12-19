@@ -46,6 +46,8 @@ const TILE_ORDER = [
   'openai',
   'openrouter',
   'groq',
+  'ollama_cloud',
+  'muse',
   'anthropic_compat',
   'openai_compat',
 ];
@@ -146,6 +148,7 @@ function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardA
         </div>
       )}
       <p className="muted small">{t(`models.connect.wayHelp.${way}`)}</p>
+      <CardGuide id={card.id} />
       {way === 'address' && <EndpointForm card={card} run={run} busy={busy} onDone={onDone} />}
       {way === 'login' && card.oauth && <ChatGPTSignIn card={card} run={run} onDone={onDone} />}
       {way === 'login' && !card.oauth && <ClaudeConnect card={card} run={run} onDone={onDone} />}
@@ -162,6 +165,23 @@ function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardA
         />
       )}
     </>
+  );
+}
+
+/** The steps to connect a provider that has them (Ollama Cloud, Muse), shown with its form. */
+function CardGuide({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const steps = t(`models.guide.${id}`, { returnObjects: true, defaultValue: [] });
+  if (!Array.isArray(steps) || steps.length === 0) return null;
+  return (
+    <div className="md-guide" role="note">
+      <p className="md-sub">{t('models.guide.title')}</p>
+      <ol>
+        {steps.map((step) => (
+          <li key={String(step)}>{String(step)}</li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

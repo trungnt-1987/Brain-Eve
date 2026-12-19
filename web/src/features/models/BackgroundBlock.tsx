@@ -3,6 +3,7 @@
 // "Model việc nền" (round 14 C4): Automatic (MAIN's provider, a light and a mid model picked
 // and moved up or down by how the runs went) or a fixed card and model, with its own Effort.
 // When it runs out, MAIN takes over, then the fallbacks. Written for Eve.
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { ModelsCard, ModelsPageData } from './api';
@@ -18,19 +19,35 @@ interface Props {
   busy: boolean;
 }
 
+/** How long "Đã lưu." stays in the corner of the block. */
+const SAVED_MS = 4000;
+
 export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) {
   const { t } = useTranslation();
+  // "Đã lưu." belongs to this block, in its top-right corner, not to the top of the page.
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = window.setTimeout(() => setSaved(false), SAVED_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
   const bg = page.background;
   const fixedCard = connected.find((c) => c.id === bg.provider) ?? null;
   const label = (id: string | null) => connected.find((c) => c.id === id)?.label ?? id ?? '';
 
   function save(next: { auto: boolean; provider: string | null; model: string | null; effort: string | null }) {
-    void run(async () => setPage(await setBackground(next)), t('models.saved'));
+    setSaved(false);
+    void run(async () => setPage(await setBackground(next))).then(setSaved);
   }
 
   return (
     <section className="md-section" aria-labelledby="md-bg-title">
-      <h3 id="md-bg-title">{t('models.background.title')}</h3>
+      <div className="md-sec-head">
+        <h3 id="md-bg-title">{t('models.background.title')}</h3>
+        <span className="md-saved ok-text" role="status" aria-live="polite">
+          {saved ? t('models.saved') : ''}
+        </span>
+      </div>
       <p className="muted">{t('models.background.help')}</p>
       {connected.length === 0 ? (
         <p className="muted">{t('models.background.needOne')}</p>

@@ -2050,9 +2050,15 @@ button.ib-pen:hover {
 button.ib-pen-ok {
   color: var(--brand-strong);
 }
+/* Ghi chú: as tall as the profile box is, a little shorter. */
+.ib-info .ib-note-text {
+  min-height: max(160px, 20vh);
+  resize: vertical;
+}
 /* Hồ sơ khách hàng: a warm paper-like box. */
 .ib-profile .ib-profile-text {
-  min-height: 140px;
+  /* roomy: the panel has free height under it, so the profile can be typed in comfortably */
+  min-height: max(240px, 32vh);
   padding: var(--sp-2);
   /* a tint of amber over the surface: light paper in light themes, dark amber in dark ones,
      so the text colour of the theme keeps its contrast */

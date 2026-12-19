@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """The cards of the Models page (EVE-100): which providers Eve can use and how each connects.
 
-Eleven cards, in the order the page shows them. A card is one provider; it holds one or more
+Thirteen cards, in the order the page shows them. A card is one provider; it holds one or more
 accounts (API keys, Claude plan tokens or ChatGPT sign-ins) or, for Ollama and the two
 gateways, an address.
 
@@ -121,7 +121,19 @@ CARDS: tuple[CardSpec, ...] = (
         models=("deepseek-flash", "deepseek-v4-pro"),
         notice=_DEEPSEEK_NOTICE,
     ),
-    CardSpec("ollama", "Ollama (offline)", LOCAL, 8192, multi=False, endpoint=True),
+    # Ollama's own servers (ollama.com), with a key from the owner's account (v0.1.18).
+    CardSpec("ollama_cloud", "Ollama Cloud", API, 128_000, effort=False),
+    # Meta's Muse through its official API (key from dev.meta.ai), v0.1.18.
+    CardSpec(
+        "muse",
+        "Muse",
+        API,
+        128_000,
+        default_model="muse-spark-1.3",
+        models=("muse-spark-1.3",),
+        effort=False,
+    ),
+    CardSpec("ollama", "Ollama (Local)", LOCAL, 8192, multi=False, endpoint=True),
     CardSpec(
         "openai_compat",
         "OpenAI Compatible",

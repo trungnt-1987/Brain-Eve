@@ -296,8 +296,10 @@ def test_rest_api(
     assert providers["order"] == ["fake"]
     assert "fake" in [e["id"] for e in providers["providers"]]
     by_id = {e["id"]: e for e in providers["providers"]}
-    # Every card but the two gateways maps the Effort slider to its own thinking setting.
+    # Cards that map Effort to a thinking setting: all but the two gateways, Ollama Cloud, Muse.
     assert [k for k, e in by_id.items() if not e["effort"]] == [
+        "ollama_cloud",
+        "muse",
         "openai_compat",
         "anthropic_compat",
         "fake",

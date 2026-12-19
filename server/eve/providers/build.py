@@ -143,6 +143,8 @@ def build_provider(
         "openrouter": openai_compat.OpenRouterProvider,
         "groq": openai_compat.GroqProvider,
         "deepseek": openai_compat.DeepSeekProvider,
+        "ollama_cloud": openai_compat.OllamaCloudProvider,
+        "muse": openai_compat.MuseProvider,
         "openai_compat": openai_compat.OpenAICompatProvider,
     }
     return classes[provider_id](

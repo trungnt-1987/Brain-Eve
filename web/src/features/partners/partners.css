@@ -230,7 +230,7 @@ a.pt-job:hover { border-color: var(--brand); }
 
 /* v0.1.16 #14/#17: one row per field (label left, control right) and grouped sections.
    .pt-frow, not .pt-row: .pt-row is a row of the Trợ lý list (v0.1.17 fix). */
-.pt-frow { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.pt-frow { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
 .pt-frow > label, .pt-frow > .pt-label { align-self: center; }
 .pt-ctl { display: grid; gap: var(--sp-hair); min-width: 0; }
 .pt-frow .pt-docbtn { justify-self: start; }
@@ -264,7 +264,10 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
 .pt-pf-icons button { width: 30px; height: 30px; border-radius: var(--r-sm); }
 .pt-pf-icons button[aria-pressed='true'] { background: var(--brand-soft); color: var(--brand-strong); }
 .pt-pf-icons svg { width: 16px; height: 16px; }
-.pt-pf-new { justify-self: start; }
+.pt-pf-add { flex: none; width: 34px; height: var(--btn-h, 34px); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); }
+.pt-pf-add:hover, .pt-pf-add[aria-expanded='true'] { border-color: var(--brand-strong); color: var(--brand-strong); }
+.pt-pf-add svg { width: 16px; height: 16px; }
+.pt-pf-create { margin: 0; }
 .pt-chat-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 40%; padding: 0 6px; border-radius: var(--r-lg); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-chat-tag svg { flex: none; width: 11px; height: 11px; }
 .pt-chat-list .pt-chat-open > span:not(.pt-chat-tag):not(.pt-dot) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

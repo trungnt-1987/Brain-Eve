@@ -149,13 +149,13 @@ describe('ComposerTools', () => {
   it("starts the Effort chip at the card's level and can go back to it", async () => {
     const user = userEvent.setup();
     const { onEffort } = setup({ provider: '', effort: null, providers: [{ ...anthropic, card_effort: 'high' }, openai] });
-    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: High' }));
-    expect(screen.getByText('Theo thẻ: High')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Cao' }));
+    expect(screen.getByText('Theo thẻ: Cao')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     // A level picked for this chat wins until "Dùng mức của thẻ".
     cleanup();
     const picked = setup({ provider: '', effort: 'low', providers: [{ ...anthropic, card_effort: 'high' }, openai] });
-    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Light' }));
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Nhẹ' }));
     await user.click(screen.getByRole('button', { name: 'Dùng mức của thẻ' }));
     expect(picked.onEffort).toHaveBeenCalledWith(null);
     expect(onEffort).not.toHaveBeenCalled();
@@ -164,11 +164,11 @@ describe('ComposerTools', () => {
   it('sets the thinking level with the Effort slider', async () => {
     const user = userEvent.setup();
     const { onEffort } = setup();
-    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' }));
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Vừa' }));
     const pop = screen.getByRole('dialog', { name: 'Mức suy nghĩ' });
-    expect(within(pop).getByText('Recommended')).toBeInTheDocument();
+    expect(within(pop).getByText('Khuyên dùng')).toBeInTheDocument();
     const slider = within(pop).getByRole('slider', { name: 'Mức suy nghĩ' });
-    expect(slider).toHaveAttribute('aria-valuetext', 'Medium');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Vừa');
     fireEvent.change(slider, { target: { value: '5' } });
     expect(onEffort).toHaveBeenCalledWith('ultra');
   });
@@ -176,7 +176,7 @@ describe('ComposerTools', () => {
   it('says when an provider takes no thinking level and warns when the context is nearly full', async () => {
     const user = userEvent.setup();
     setup({ provider: 'openai', used: 121600 });
-    const chip = screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' });
+    const chip = screen.getByRole('button', { name: 'Mức suy nghĩ: Vừa' });
     await user.click(chip);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(screen.getByText(/OpenAI chưa nhận mức suy nghĩ/)).toBeInTheDocument();
@@ -191,6 +191,6 @@ describe('ComposerTools', () => {
   it('cannot open while Eve is answering', () => {
     setup({ disabled: true, provider: '' });
     expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Vừa' })).toBeDisabled();
   });
 });

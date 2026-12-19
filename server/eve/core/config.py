@@ -44,6 +44,22 @@ def _check_remote(remote: str) -> None:
         raise ValueError(f"backup remote must look like 'name:path': {remote}")
 
 
+#: The models of a Claude card (Claude Code and the Anthropic API), as ma_nguon-mau 0.758 lists
+#: them: the current family first, fastest to strongest, then the older ones (v0.1.18).
+CLAUDE_MODELS: tuple[str, ...] = (
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-opus-4-8",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5",
+)
+
+
 class Settings(BaseSettings):
     """All runtime configuration. Secrets never live here; see ``eve.security.vault``."""
 
@@ -272,10 +288,10 @@ class Settings(BaseSettings):
     # Models offered by the level menu under the chat box (M9 PR4), fastest first. The
     # provider's default model is added when missing. Comma-separated in the environment.
     anthropic_models: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+        default_factory=lambda: list(CLAUDE_MODELS)
     )
     claude_code_models: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+        default_factory=lambda: list(CLAUDE_MODELS)
     )
     openai_models: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["gpt-5-mini", "gpt-5"]
@@ -460,8 +476,8 @@ class Settings(BaseSettings):
             for item in items:
                 if not isinstance(item, str) or not _MODEL_ID.fullmatch(item):
                     raise ValueError(f"invalid model id {item!r}")
-            if len(items) > 8:
-                raise ValueError("at most 8 models per provider")
+            if len(items) > 16:
+                raise ValueError("at most 16 models per provider")
         return items
 
     # Self-learning and improvement (M6, EVE-042..045)

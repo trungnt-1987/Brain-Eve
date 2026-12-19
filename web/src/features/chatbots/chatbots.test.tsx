@@ -649,7 +649,8 @@ describe("ChatbotsPage", () => {
   it("says where an edited name lives and whether it reached Zalo (v0.1.16 #7)", () => {
     const t = (key: string) => key.split(".").at(-1) ?? key;
     expect(nameNote({ name_owner: "", name_sync: "local" }, t)).toBeUndefined();
-    expect(nameNote({ name_owner: "Lan", name_sync: "zalo" }, t)).toBe("zalo");
+    // A name that reached Zalo has no caption (v0.1.18).
+    expect(nameNote({ name_owner: "Lan", name_sync: "zalo" }, t)).toBeUndefined();
     expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "not_friend" }, t)).toBe("notFriend");
     expect(nameNote({ name_owner: "Lan", name_sync: "local", name_sync_reason: "channel" }, t)).toBe("local");
     expect(nameNote({ name_owner: "", name_sync: "pending" }, t)).toBe("pending");

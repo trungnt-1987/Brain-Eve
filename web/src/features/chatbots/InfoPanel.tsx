@@ -35,7 +35,8 @@ export const STARTERS = ["handle", "why", "close", "teach"] as const;
 export function nameNote(name: Partial<NameState>, t: (key: string) => string): string | undefined {
   const sync = name.name_sync;
   if (!name.name_owner && sync !== "pending" && sync !== "failed") return undefined;
-  if (sync === "zalo") return t("chatbots.inbox.info.nameSync.zalo");
+  // A name that reached Zalo needs no caption: only what is pending or not synced is worth a line.
+  if (sync === "zalo") return undefined;
   if (sync === "pending") return t("chatbots.inbox.info.nameSync.pending");
   if (sync === "failed") return t("chatbots.inbox.info.nameSync.failed");
   const reason = name.name_sync_reason;
@@ -378,8 +379,9 @@ function InfoTab({
           <h4 id="ib-note-title">{t("chatbots.inbox.info.noteTitle")}</h4>
         </div>
         <textarea
+          className="ib-note-text"
           value={note}
-          rows={3}
+          rows={6}
           maxLength={4000}
           aria-label={t("chatbots.inbox.info.note")}
           placeholder={t("chatbots.inbox.info.note")}

@@ -21,6 +21,52 @@ interface Props {
   suggested: string | null;
 }
 
+const INSTALL = 'curl -fsSL https://ollama.com/install.sh | sh';
+
+/** The host of a suggested address when it is a Docker bridge (not this machine), else null. */
+export function bridgeHost(suggested: string | null): string | null {
+  try {
+    const host = new URL(suggested ?? '').hostname;
+    return host && host !== 'localhost' && host !== '127.0.0.1' ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Steps to install Ollama and let Eve reach it (the sample's "Local Model" guide). */
+function OllamaGuide({ suggested }: { suggested: string | null }) {
+  const { t } = useTranslation();
+  const host = bridgeHost(suggested);
+  const override = host
+    ? `sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\\nEnvironment="OLLAMA_HOST=${host}:11434"\\n' | sudo tee /etc/systemd/system/ollama.service.d/override.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
+    : null;
+  return (
+    <details className="md-guide md-guide-fold">
+      <summary>{t('models.ollama.guideTitle')}</summary>
+      <ol>
+        <li>
+          {t('models.ollama.guideInstall')}
+          <pre>{INSTALL}</pre>
+        </li>
+        {override && (
+          <li>
+            {t('models.ollama.guideHost', { host })}
+            <pre>{override}</pre>
+          </li>
+        )}
+        <li>{t('models.ollama.guideConnect')}</li>
+        <li>{t('models.ollama.guideModel')}</li>
+      </ol>
+      {override && (
+        <div className="muted small">
+          {t('models.ollama.guideFail')}
+          <pre>ss -ltnp | grep 11434</pre>
+        </div>
+      )}
+    </details>
+  );
+}
+
 export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
   const { t } = useTranslation();
   const [models, setModels] = useState<string[] | null>(null);
@@ -123,7 +169,10 @@ export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
           <p className="muted small">{t('models.ollama.inOrder')}</p>
         </div>
       ) : (
-        <EndpointForm card={card} run={run} busy={busy} addressOnly suggested={suggested} onDone={() => setEditing(false)} />
+        <>
+          <OllamaGuide suggested={suggested} />
+          <EndpointForm card={card} run={run} busy={busy} addressOnly suggested={suggested} onDone={() => setEditing(false)} />
+        </>
       )}
     </section>
   );

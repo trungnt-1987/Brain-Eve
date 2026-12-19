@@ -344,6 +344,54 @@ def _about_thinking(exc: ProviderError) -> bool:
     return "reasoning_content" in low or "thinking" in low
 
 
+class OllamaCloudProvider(OpenAICompatibleProvider):
+    """Ollama Cloud: open models on Ollama's own servers, with a key from ollama.com (v0.1.18).
+
+    Chat goes through the OpenAI-compatible ``/v1/chat/completions``. The model list asks
+    ``/v1/models`` first and, when that gives nothing, Ollama's own ``/api/tags`` (ma_nguon-mau
+    asks both, because Ollama's documents do not say which one is the main road for the Cloud).
+    A model name carries its tag (``gpt-oss:120b-cloud``): that is what is sent back to chat.
+    """
+
+    id = "ollama_cloud"
+    label = "Ollama Cloud"
+    base_url = "https://ollama.com/v1"
+    max_tokens_field = "max_tokens"
+
+    async def list_models(self) -> list[dict[str, str]]:
+        try:
+            listed = await super().list_models()
+        except (ProviderError, httpx.HTTPError, ValueError):
+            listed = []
+        if listed:
+            return listed
+        root = self.base_url.removesuffix("/v1")
+        async with make_client(min(self.timeout, 20.0), self._transport) as client:
+            response = await client.get(f"{root}/api/tags", headers=self._headers())
+            await raise_for_status(response, self.id)
+            data = response.json()
+        rows = data.get("models") if isinstance(data, dict) else None
+        out: list[dict[str, str]] = []
+        for row in rows or []:
+            name = str(row.get("name") or row.get("model") or "") if isinstance(row, dict) else ""
+            if name and chat_model(name):
+                out.append({"id": name, "description": ""})
+        return out
+
+
+class MuseProvider(OpenAICompatibleProvider):
+    """Meta's Muse through its official API (key from dev.meta.ai), v0.1.18.
+
+    Chat Completions on ``https://api.meta.ai/v1``; the list of models comes from ``/models``
+    (the names change over time, so the built-in one is only the fallback).
+    """
+
+    id = "muse"
+    label = "Muse"
+    base_url = "https://api.meta.ai/v1"
+    max_tokens_field = "max_tokens"
+
+
 class OpenAICompatProvider(OpenAICompatibleProvider):
     """Any gateway that speaks Chat Completions (LiteLLM, vLLM, a key-rotating proxy...).
 

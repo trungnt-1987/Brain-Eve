@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.17. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.18. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 
@@ -11,8 +11,8 @@ Từ khoá: Model là gì, cần Model nào, bắt buộc trả tiền, miễn p
 Eve là lớp ứng dụng (ghi nhớ, công cụ, kênh nhắn tin, sao lưu); phần "suy nghĩ" do Model AI bên ngoài hoặc chạy tại máy đảm nhiệm. Chưa kết nối Model nào thì Eve hiện "Model này chưa được kết nối" và chưa trả lời được. Eve miễn phí (MIT) nhưng Model có thể mất phí tuỳ nhà cung cấp: gói thuê bao (Claude, ChatGPT), khoá API tính theo lượng dùng, hoặc Ollama chạy tại máy (không phí dịch vụ, nhưng tốn phần cứng). Một số nhà cung cấp có gói miễn phí giới hạn do chính họ quy định.
 
 ### Trang Models có những thẻ nào?
-Từ khoá: danh sách Model, 11 thẻ, các nhà cung cấp, providers, thẻ Models.
-Trang Models có 11 thẻ: Claude Code (gói thuê bao Claude), ChatGPT (đăng nhập tài khoản ChatGPT, chạy qua Codex), Anthropic API, OpenAI, OpenRouter, Google Gemini, Groq, DeepSeek, Ollama (offline), OpenAI Compatible và Anthropic Compatible (cổng tương thích do người dùng nhập địa chỉ). Mỗi thẻ có thể có nhiều tài khoản hoặc khoá (trừ Ollama và hai thẻ Compatible). Thẻ DeepSeek có thông báo dữ liệu được xử lý tại máy chủ ở Trung Quốc và người dùng phải xác nhận trước khi lưu khoá đầu tiên.
+Từ khoá: danh sách Model, 13 thẻ, Ollama Cloud, Muse, các nhà cung cấp, providers, thẻ Models.
+Trang Models có 13 thẻ: Claude Code (gói thuê bao Claude), ChatGPT (đăng nhập tài khoản ChatGPT, chạy qua Codex), Anthropic API, OpenAI, OpenRouter, Google Gemini, Groq, Ollama Cloud (khoá API tại ollama.com), Muse (khoá API của Meta tại dev.meta.ai), DeepSeek, Ollama (Local) chạy tại máy, OpenAI Compatible và Anthropic Compatible (cổng tương thích do người dùng nhập địa chỉ). Mỗi thẻ có thể có nhiều tài khoản hoặc khoá (trừ Ollama (Local) và hai thẻ Compatible). Thẻ DeepSeek có thông báo dữ liệu được xử lý tại máy chủ ở Trung Quốc và người dùng phải xác nhận trước khi lưu khoá đầu tiên.
 
 ### Thứ tự dùng, Model chính (MAIN) và Model dự phòng là gì?
 Từ khoá: Thứ tự dùng, MAIN, dự phòng, fallback, Model chính, hết hạn mức, đổi Model.
