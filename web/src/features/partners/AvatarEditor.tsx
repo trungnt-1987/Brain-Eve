@@ -60,6 +60,11 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
             {t('partners.avatar.removeImage')}
           </button>
         )}
+        {/* v0.1.22 (owner 19/12): "Tải ảnh lên" and "Đổi hình đại diện" on one row. */}
+        <button type="button" className="pt-linkbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          {t('partners.avatar.change')}
+        </button>
       </div>
       <input
         ref={picker}
@@ -78,10 +83,6 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
           {error}
         </p>
       )}
-      <button type="button" className="pt-linkbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-        {t('partners.avatar.change')}
-      </button>
       {open && (
         <div className="pt-avpick">
           <div className="pt-seg" role="group" aria-label={t('partners.avatar.set')}>

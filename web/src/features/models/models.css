@@ -108,9 +108,11 @@
 .md-fold { display: inline-flex; align-items: center; gap: var(--sp-2); justify-self: start; min-height: var(--ctl-md); padding: 0; background: none; color: var(--brand-strong); font-weight: 600; }
 .md-fold svg { width: 18px; height: 18px; }
 .md-connect-body { display: grid; gap: var(--sp-2h); }
-/* M12 D2-10: the providers as tiles (logo + name), all in one row; scrolls sideways when narrow. */
-.md-tiles { display: flex; flex-wrap: nowrap; gap: var(--sp-1h); overflow-x: auto; padding: var(--sp-hair) var(--sp-hair) var(--sp-1h); scrollbar-width: thin; }
-.md-tile { flex: 1 1 0; min-width: 72px; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1h); padding: var(--sp-2) var(--sp-hair); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; }
+/* M12 D2-10: the providers as tiles (logo + name). */
+/* v0.1.22 (owner 19/12): at most 8 tiles per row, the rest wrap to a new row (11 = 8 + 3);
+   a column is at most 120px wide (the old tile size); 4 per row on a phone. */
+.md-tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 120px)); gap: var(--sp-1h); padding: var(--sp-hair); }
+.md-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1h); padding: var(--sp-2) var(--sp-hair); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; }
 .md-tile:hover { border-color: var(--brand); }
 .md-tile.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand) inset; }
 .md-tile-name { font-size: var(--fs-xs); font-weight: 600; line-height: var(--lh-tight); overflow-wrap: normal; word-break: normal; hyphens: none; }
@@ -148,6 +150,7 @@
   .md-card { padding: var(--sp-2h); }
   .md-form-actions { justify-content: stretch; }
   .md-form-actions button { flex: 1; }
+  .md-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* "Kết nối Claude" (part (c)): the link, then the code claude.ai shows. */

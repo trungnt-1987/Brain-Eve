@@ -59,7 +59,7 @@ Tài khoản tự xuất hiện trong Chatbot > Kênh. Bình luận dưới bài
 
 ### Nút Kiểm tra ở thẻ Kết nối Meta báo "Còn thiếu" hoặc "Lỗi" thì làm gì?
 Từ khoá: Kiểm tra Trang, Còn thiếu quyền, Sửa webhook, webhook Facebook lỗi, pages_manage_posts, kiểm tra kết nối Meta.
-Dòng Đạt là ổn. Dòng Còn thiếu kèm tên quyền: thêm quyền đó vào ứng dụng Meta (trường hợp sử dụng tương ứng > thêm quyền) rồi đăng nhập Facebook lại. Dòng Lỗi ở webhook: bấm Sửa webhook, Eve đăng ký lại địa chỉ. Nếu Eve báo Trang được thêm bằng cách nhập tay thì bấm Đăng nhập lại hoặc thêm Trang. Mã truy cập hết hiệu lực (đổi mật khẩu Facebook, gỡ ứng dụng, mất quyền trên Trang) cũng sửa bằng cách đăng nhập lại; các lựa chọn của Trang được giữ nguyên.
+Dòng Đạt là ổn. Dòng Còn thiếu kèm tên quyền: thêm quyền đó vào ứng dụng Meta (trường hợp sử dụng tương ứng > thêm quyền) rồi đăng nhập Facebook lại. Dòng Lỗi ở webhook: bấm Sửa webhook, Eve đăng ký lại địa chỉ. Nếu Eve báo Trang được thêm bằng cách nhập tay thì bấm nút Đăng nhập lại (biểu tượng mũi tên vòng tròn cạnh nút Thêm Trang). Mã truy cập hết hiệu lực (đổi mật khẩu Facebook, gỡ ứng dụng, mất quyền trên Trang) cũng sửa bằng cách đăng nhập lại; các lựa chọn của Trang được giữ nguyên.
 
 ### Facebook báo Invalid Scopes khi đăng nhập?
 Từ khoá: Invalid Scopes, quyền không hợp lệ, lỗi đăng nhập Facebook, Chỉ Facebook không xin quyền Instagram.

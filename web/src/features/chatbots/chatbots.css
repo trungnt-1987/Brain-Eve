@@ -1380,9 +1380,14 @@ button.danger {
   flex-wrap: wrap;
   gap: var(--sp-1);
 }
-.ib-swatch {
+.ib-swatches .ib-swatch {
+  /* v0.1.22: a real circle (the standard button min-height made it a tall oval). */
+  flex: none;
   width: 20px;
   height: 20px;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 50%;
@@ -2168,4 +2173,42 @@ button.ib-advisor-send {
 .ib-advisor-clear {
   justify-self: start;
   font-size: var(--fs-xs);
+}
+
+/* v0.1.22 (owner 19/12): the chat cut into pieces the way Zalo does it. A grey date pill in the
+   middle where a new day starts; the bubbles of one run (same sender, a few minutes apart) sit
+   close together, with the name and avatar on the first and only the time (11:21) on the last. */
+.ib-messages {
+  gap: var(--sp-hair);
+}
+.ib-msg.ib-run-start:not(:first-child) {
+  margin-top: var(--sp-2h);
+}
+.ib-day {
+  display: flex;
+  justify-content: center;
+  margin: var(--sp-3) 0 var(--sp-1h);
+  list-style: none;
+}
+.ib-day:first-child {
+  margin-top: 0;
+}
+.ib-day span {
+  padding: var(--sp-hair) var(--sp-2h);
+  border-radius: var(--r-full);
+  /* grey pill with light text in both themes (dark mode: --surface is the dark one) */
+  background: color-mix(in srgb, var(--muted) 85%, transparent);
+  color: var(--surface);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: var(--lh-normal);
+}
+.ib-day + .ib-msg.ib-run-start {
+  margin-top: 0;
+}
+.ib-msg-time {
+  justify-self: start;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
 }

@@ -19,6 +19,7 @@ import type { ToolMode } from '../../chat/socket';
 import { ChatPage } from '../../pages/ChatPage';
 import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
+import { useDismiss } from '../../ui/useDismiss';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -241,6 +242,12 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
   /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
+  // v0.1.22: the open row's "..." button and menu; a press outside them or Esc closes the menu.
+  const menuBox = useRef<HTMLLIElement | null>(null);
+  useDismiss(menu !== null, menuBox, (fromKey) => {
+    if (fromKey) menuBox.current?.querySelector<HTMLElement>('.pt-row-more')?.focus();
+    setMenu(null);
+  });
   const [tagging, setTagging] = useState<AgentSummary | null>(null);
   const [plan, setPlan] = useState<{ file: File; plan: ImportPlan } | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -377,7 +384,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
   function card(row: Row, icon: React.ReactNode, agent?: AgentSummary, flow?: WorkflowSummary) {
     const active = persona === row.key;
     return (
-      <li key={row.key} className={active ? 'pt-row on' : 'pt-row'}>
+      <li key={row.key} ref={menu === row.key ? menuBox : undefined} className={active ? 'pt-row on' : 'pt-row'}>
         <button type="button" className="pt-row-main" aria-current={active ? 'true' : undefined} onClick={() => onSelect(row.key)}>
           <span className={`pt-av${row.unread > 0 ? ' unread' : ''}`}>
             {icon}

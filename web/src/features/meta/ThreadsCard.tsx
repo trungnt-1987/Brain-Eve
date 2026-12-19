@@ -3,7 +3,7 @@
 // Threads (v0.1.3): replies under the owner's posts come to the Hộp thư, and a Chatbot may answer
 // them in public. Threads signs in on its own page with its own app id and secret, and its
 // webhook is pasted by hand, so it has a card of its own next to the Pages.
-import { Check, ExternalLink, LogIn, Plus, Stethoscope, Unplug } from 'lucide-react';
+import { Check, ExternalLink, LogIn, Plus, RotateCw, Stethoscope, Unplug } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -197,8 +197,19 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
             onClick={() => setForm(true)}
           >
             <Plus aria-hidden="true" />{' '}
-            {t(accounts.length > 0 ? 'threads.more' : 'meta.connect')}
+            {t(accounts.length > 0 ? 'threads.addAccount' : 'meta.connect')}
           </button>
+          {accounts.length > 0 && (
+            <button
+              type="button"
+              className="btn-icon"
+              title={t('threads.relogin')}
+              aria-label={t('threads.relogin')}
+              onClick={() => setForm(true)}
+            >
+              <RotateCw aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </section>
