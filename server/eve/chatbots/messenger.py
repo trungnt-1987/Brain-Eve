@@ -957,11 +957,22 @@ class MessengerChatbots:
             if ok and address:
                 try:
                     shrunk = small_picture(await self.api(account).picture(address))
+                    if shrunk is None:
+                        self._picture_why[account.id] = (
+                            "Messenger: the file Meta gave is not a picture Eve can read"
+                        )
                 except EveError as exc:
                     logger.info("messenger picture not read: %s", exc.message)
+                    # Said in the bot's log too (v0.1.22): before, a download that failed after
+                    # Meta gave the address left no trace the owner could see.
+                    self._picture_why[account.id] = exc.message
                     shrunk = None
                 if shrunk is not None:
                     saved = await asyncio.to_thread(self.store.save_avatar, row_id, *shrunk)
+            elif ok and not self._picture_why.get(account.id):
+                self._picture_why[account.id] = (
+                    "Messenger: Meta answered without a picture and without an error"
+                )
             if saved:
                 kept += 1
             else:

@@ -1,6 +1,6 @@
 # 15. Kênh nhắn tin: Telegram, Zalo, WhatsApp
 
-Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.20. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
+Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.22. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
 
 ## Nguyên tắc chung
 
@@ -10,7 +10,7 @@ Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo c�
 
 ### Kênh nào cần địa chỉ công khai, kênh nào không?
 Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Zalo OA cần HTTPS.
-Telegram và Zalo Bot dùng được khi chưa có địa chỉ công khai: Eve tự hỏi nền tảng xem có tin mới (polling, chỉ gọi ra ngoài). Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
+Telegram luôn tự hỏi Telegram xem có tin mới (polling, chỉ gọi ra ngoài), có hay không có địa chỉ công khai cũng vậy, không cần webhook (từ v0.1.22, giống cách bot Telegram phổ biến vẫn làm). Zalo Bot tự hỏi tin mới khi chưa có địa chỉ công khai. Mỗi token bot Telegram chỉ một chương trình được lấy tin: nếu chương trình khác cũng dùng token đó thì Telegram báo lỗi 409, hãy tạo bot riêng cho Eve. Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
 
 ## Từng kênh
 

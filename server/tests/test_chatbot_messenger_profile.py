@@ -268,3 +268,28 @@ def test_a_refusal_names_the_meta_code() -> None:
     api = MessengerApi(TOKEN, APP_SECRET, "v23.0", httpx.MockTransport(refused))
     with pytest.raises(MessengerError, match="Meta code 2018218"):
         asyncio.run(api.profile(PSID))
+
+
+class BrokenPictures(Profiles):
+    """Meta gives the picture address, but the picture host answers 403 (v0.1.22)."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "graph.facebook.com":
+            self.picture_calls.append(request)
+            return httpx.Response(403, content=b"denied")
+        return super().__call__(request)
+
+
+def test_the_bot_log_says_why_a_picture_download_failed(brain: AppState) -> None:  # noqa: F811
+    """Before v0.1.22 a download that failed after Meta gave the address left no line in
+    Chatbot > Nhật ký, so the owner could not see why the pictures stayed empty."""
+    brain.chat.registry.override("fake", lambda: Script(["Dạ."]))
+    meta = BrokenPictures()
+    account_id, _ = add_page(brain, meta)
+    bot_id = make_bot(brain, account_id)
+    assert deliver(brain, body(event("Xin chào"))) == 1
+    store = brain.chatbots.store
+    asyncio.run(brain.chatbots.messenger.profile_round(store.account(account_id)))
+    told = [e for e in store.events(bot_id) if e.reason.startswith("Chưa lấy được ảnh khách")]
+    assert len(told) == 1
+    assert "picture is not available" in told[0].reason

@@ -354,7 +354,13 @@ function ChannelPanel({
   // owner never needs a separate step; a failure leaves the "not registered" line in view.
   async function turnOn() {
     await setChannelEnabled(ch.id, true);
-    if (ch.auto_webhook && !ch.webhook_set && ch.webhook_url && botToken?.set)
+    if (
+      ch.auto_webhook &&
+      !ch.polling &&
+      !ch.webhook_set &&
+      ch.webhook_url &&
+      botToken?.set
+    )
       await registerWebhook(ch.id).catch(() => undefined);
   }
 
@@ -392,7 +398,7 @@ function ChannelPanel({
       // Saved: a retry after a later step fails must not send the (now empty) form again.
       setMode(null);
       if (saveTurnsOn) await setChannelEnabled(ch.id, true);
-      if (tokenChanged && ch.webhook_url) {
+      if (tokenChanged && !ch.polling && ch.webhook_url) {
         try {
           await registerWebhook(ch.id);
         } catch {
