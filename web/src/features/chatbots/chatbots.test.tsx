@@ -20,6 +20,8 @@ import type {
 import { nameNote } from "./InfoPanel";
 import { ChatbotsPage } from "./ChatbotsPage";
 
+let accountNote = "";
+
 const ACCOUNT: Account = {
   id: "acc_000000000001",
   channel: "telegram",
@@ -156,7 +158,10 @@ beforeEach(async () => {
   };
   api = routedFetch({
     "GET /api/chatbots": () =>
-      jsonResponse(200, { bots: [bot()], accounts: [ACCOUNT] }),
+      jsonResponse(200, {
+        bots: [bot()],
+        accounts: [{ ...ACCOUNT, note: accountNote }],
+      }),
     "GET /api/agents": () =>
       jsonResponse(200, {
         agents: [
@@ -482,6 +487,20 @@ describe("ChatbotsPage", () => {
     expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
       use_guide: true,
     });
+  });
+
+  it("shows on the channel row why customer pictures are missing", async () => {
+    accountNote = "Messenger: (#100) no permission";
+    try {
+      page("/chatbots?tab=channels");
+      expect(
+        await screen.findByText(
+          "Chưa lấy được ảnh khách: Messenger: (#100) no permission",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      accountNote = "";
+    }
   });
 
   it("adds a Telegram bot with a token that is not shown again", async () => {

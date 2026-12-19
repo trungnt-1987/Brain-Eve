@@ -62,12 +62,15 @@ class AccountOut(BaseModel):
     external_id: str
     bot_id: str | None
     last_error: str
+    #: A note that is not an error of the channel (Messenger: why customer pictures are missing).
+    note: str = ""
     last_ok_at: datetime | None
     created_at: datetime
 
     @classmethod
-    def of(cls, view: AccountView) -> AccountOut:
+    def of(cls, view: AccountView, note: str = "") -> AccountOut:
         return cls(
+            note=note,
             id=view.id,
             channel=view.channel,
             channel_name=CHANNEL_NAMES.get(view.channel, view.channel),
@@ -308,7 +311,13 @@ def list_chatbots(state: StateDep, info: SessionDep, response: Response) -> Chat
     store = state.chatbots.store
     return ChatbotList(
         bots=[_bot_out(state, b) for b in store.bots()],
-        accounts=[AccountOut.of(a) for a in store.accounts()],
+        accounts=[
+            AccountOut.of(
+                a,
+                state.chatbots.messenger.picture_note(a.id) if a.channel == "messenger" else "",
+            )
+            for a in store.accounts()
+        ],
     )
 
 

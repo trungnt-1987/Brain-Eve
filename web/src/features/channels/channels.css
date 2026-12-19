@@ -12,6 +12,9 @@
 /* v0.1.19 (Trung 19/12): the page uses the whole width. The tabs stay on the left; the empty
    space beside them is left free for later functions. */
 .page.channels-page { max-width: none; }
+/* v0.1.23 (Trung 19/12): on a wide screen the card stretched across the whole page. The tabs and
+   the card share one frame of about half of that (72rem), left aligned; the rest stays free. */
+.ch-frame { max-width: 72rem; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }
@@ -49,7 +52,7 @@
 .ch-owner-ok { border-style: solid; background: var(--surface-2); }
 .ch-owner .conn-set { display: inline-flex; align-items: center; gap: var(--sp-1h); min-width: 0; overflow-wrap: anywhere; }
 .ch-owner .conn-set svg { width: 15px; height: 15px; flex: none; }
-.ch-field { display: grid; gap: var(--sp-1); }
+.ch-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2h); font-size: var(--fs-md); color: var(--muted); }
 .ch-field-label label { color: var(--muted); }
 .ch-saved { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-sm); }
@@ -79,8 +82,32 @@
 .ch-body .conn-more { margin-top: 0; font-size: var(--fs-sm); align-items: center; }
 .ch-hook .conn-where { align-items: center; }
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
+/* The two columns of a row start on one line: the label row of "Mã bot (token)" holds a badge and
+   a button, so every label row gets the same height and the fields below sit level. */
+.ch-fields .ch-field-label { min-height: var(--ctl-md); align-items: center; }
+.ch-fields .ch-owner { min-height: var(--btn-h); }
+/* A long owner name is cut with "…" (its full text is the tooltip) and the button never shrinks. */
+.ch-owner .ch-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-owner > button { flex: none; white-space: nowrap; }
+/* Its buttons ("Lấy mã ghép", "Gỡ ghép") fit inside the box, so the box is exactly as tall as the
+   token field next to it (a 36px button made it 40px). */
+.ch-owner > button { min-height: var(--ctl-sm); padding-inline: var(--sp-2h); }
+/* Touch screens: fields and buttons are 44px there (styles.css), so the label rows and the owner
+   box follow that size and the two columns stay level. */
+@media (pointer: coarse) {
+  .ch-fields .ch-field-label { min-height: 44px; }
+  .ch-fields .ch-owner { min-height: 44px; padding-block: 0; }
+  /* 44px of button plus the 2px border made the box 46px; the button fits inside the border. */
+  .ch-fields .ch-owner > button { min-height: 42px !important; height: 42px; }
+}
+/* A grid item may be narrower than its content, so a long owner name is cut instead of widening
+   the page. */
+.ch-fields > .ch-field { min-width: 0; }
+.ch-owner .conn-set { overflow: hidden; }
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
-@media (max-width: 768px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
+/* One column below 900px: the frame is narrower than the screen (sidebar), and in two columns the
+   label row of "Mã bot" wrapped and the two fields no longer sat level (QA 19/12). */
+@media (max-width: 900px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
 .ch-warn-text { font-size: var(--fs-md); color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: var(--sp-2); }

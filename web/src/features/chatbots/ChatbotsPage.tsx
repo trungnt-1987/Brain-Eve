@@ -1039,6 +1039,11 @@ function ChannelsTab({
                       {a.last_error}
                     </span>
                   )}
+                  {a.note && (
+                    <span className="cb-acct-note" title={a.note}>
+                      {t("chatbots.channels.pictureNote", { why: a.note })}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="cb-actions cb-acct-actions">

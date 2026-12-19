@@ -71,6 +71,20 @@ class TelegramApi:
     async def call(
         self, method: str, body: dict[str, Any] | None = None, *, read_timeout: float = HTTP_TIMEOUT
     ) -> Any:
+        # One deadline over the whole call (v0.1.23): the per-step timeouts of httpx do not cover a
+        # name lookup that hangs, and a request that waits longer than the tunnel allows comes back
+        # as the tunnel's own page, so the screen said only "Chưa làm được:" with no reason.
+        try:
+            return await asyncio.wait_for(
+                self._call(method, body, read_timeout=read_timeout),
+                timeout=read_timeout + 15.0,
+            )
+        except TimeoutError:
+            raise TelegramError(
+                "Telegram: no answer from api.telegram.org (the server may not reach Telegram)"
+            ) from None
+
+    async def _call(self, method: str, body: dict[str, Any] | None, *, read_timeout: float) -> Any:
         try:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(read_timeout, connect=10.0),

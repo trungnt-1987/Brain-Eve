@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-19
+
+### Thay đổi
+
+- **Kênh nhắn tin:** khung các tab và thẻ kênh chỉ rộng tối đa 72rem (khoảng một nửa màn hình rộng), căn trái; phần trống bên phải để dành cho chức năng sau. Trước đây thẻ kênh trải hết chiều ngang màn hình.
+- **Kênh nhắn tin, ô Mã bot (token) và Tài khoản chủ:** hai ô nằm ngang nhau trên cùng một hàng. Dòng nhãn hai bên cao bằng nhau và ô Tài khoản chủ cao đúng bằng ô Mã bot, cả khi đã ghép chủ và trên màn hình cảm ứng (dòng "Mã bot" có thêm nhãn "đã lưu" và nút Xoá nên trước đây ô bên dưới bị đẩy lệch xuống).
+
+### Sửa lỗi
+
+- **Chatbot, thêm kênh Telegram:** khi không nhận được trả lời từ Telegram, Eve báo lý do rõ ràng sau tối đa 35 giây (trước đây chờ lâu hơn giới hạn của đường hầm Cloudflare nên màn hình chỉ hiện "Chưa làm được:" mà không có lý do). Lời báo lỗi của mọi màn hình nay luôn có nội dung: nếu câu trả lời không phải của Eve (đường hầm hoặc proxy) thì hiện mã HTTP và ghi "(Cloudflare)".
+- **Chatbot, ảnh khách Messenger:** lý do Meta không cho lấy ảnh nay hiện ngay trên dòng kênh Messenger (Chatbot, tab Kênh). Trước đây chỉ có trong nhật ký của bot mà giao diện không có màn hình nào xem nhật ký đó.
+
+### Ghi chú
+
+- Đây là nội dung của PR 172 (đánh số 0.1.21 nhưng chưa từng phát hành), đưa lên trên v0.1.22. Không có bản phát hành v0.1.21.
+
 ## [0.1.22] - 2026-12-19
 
 ### Sửa lỗi

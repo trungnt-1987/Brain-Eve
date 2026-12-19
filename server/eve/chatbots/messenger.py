@@ -893,6 +893,11 @@ class MessengerChatbots:
         self._profiles[key] = (now, name, picture, ok)
         return name, picture, ok
 
+    def picture_note(self, account_id: str) -> str:
+        """Why customer pictures of a Page are missing, as the last round saw it ("" if none).
+        Shown on the channel's row (Chatbot > Kênh), because the bot's log has no screen."""
+        return self._picture_why.get(account_id, "")[:300]
+
     async def _tell_no_pictures(self, account: AccountView) -> None:
         """Say in the bot's log (Chatbot > Nhật ký), at most once an hour for a Page, that no
         customer picture could be read and what Meta answered, so the owner sees the cause

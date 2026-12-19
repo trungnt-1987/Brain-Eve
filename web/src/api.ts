@@ -143,17 +143,22 @@ export function setCsrfToken(token: string | null): void {
 /** The ApiError for a refused answer; tells the shell when the session locked or ended. */
 async function toApiError(response: Response, path: string): Promise<ApiError> {
   let code = 'http_error';
-  let message = response.statusText;
+  // HTTP/2 has no status text, so an answer that is not Eve's own (a proxy or tunnel page) used to
+  // give an empty message and a banner that said only "Chưa làm được:" (v0.1.23).
+  let message = response.statusText || `HTTP ${response.status}`;
   let details: Record<string, unknown> = {};
   try {
     const data = (await response.json()) as {
       error?: { code?: string; message?: string; details?: Record<string, unknown> };
     };
     code = data.error?.code ?? code;
-    message = data.error?.message ?? message;
+    message = data.error?.message || message;
     details = data.error?.details ?? details;
   } catch {
-    // body was not JSON (for example a proxy refusing a large body); keep the defaults
+    // body was not JSON (for example a proxy refusing a large body); keep the defaults. Name the
+    // sender when it is a tunnel or proxy, so the owner can tell it from an answer of Eve's.
+    const via = response.headers.get('server');
+    if (via && /cloudflare/i.test(via)) message = `${message} (Cloudflare)`;
   }
   const retry = response.headers.get('Retry-After');
   const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));

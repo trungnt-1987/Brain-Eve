@@ -439,9 +439,16 @@ function ChannelPanel({
           <>
             <span className="conn-set">
               <ShieldCheck aria-hidden="true" />{" "}
-              {t("channels.pairedWith", {
-                owner: ch.owner_label ?? "✓",
-              })}
+              <span
+                className="ch-owner-name"
+                title={t("channels.pairedWith", {
+                  owner: ch.owner_label ?? "✓",
+                })}
+              >
+                {t("channels.pairedWith", {
+                  owner: ch.owner_label ?? "✓",
+                })}
+              </span>
             </span>
             <button
               type="button"

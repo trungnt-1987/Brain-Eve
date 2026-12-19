@@ -161,14 +161,14 @@ export async function uploadDocument(id: string, file: File): Promise<ProjectDoc
   });
   if (!response.ok) {
     let code = 'http_error';
-    let message = response.statusText;
+    let message = response.statusText || `HTTP ${response.status}`;
     let details: Record<string, unknown> = {};
     try {
       const data = (await response.json()) as {
         error?: { code?: string; message?: string; details?: Record<string, unknown> };
       };
       code = data.error?.code ?? code;
-      message = data.error?.message ?? message;
+      message = data.error?.message || message;
       details = data.error?.details ?? details;
     } catch {
       // body was not JSON (for example a proxy refusing a large body)

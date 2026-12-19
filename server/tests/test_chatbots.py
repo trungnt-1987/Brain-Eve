@@ -983,3 +983,38 @@ def test_check_account_calls_a_logged_in_zalo_healthy(brain: AppState) -> None:
     assert asyncio.run(service.check_account(account.id)).last_error == ""
     state["value"] = "logged_out"
     assert "chưa đăng nhập" in asyncio.run(service.check_account(account.id)).last_error
+
+
+def test_telegram_call_has_one_deadline_and_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Telegram call that never answers ends with Eve's own reason (v0.1.23), not after the
+    tunnel's time limit with a page that has no message."""
+    from eve.chatbots import telegram as tg
+
+    class Hang(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            await asyncio.sleep(30)
+            raise AssertionError("not reached")
+
+    async def run() -> None:
+        api = tg.TelegramApi("1:abc", Hang())
+        with pytest.raises(tg.TelegramError) as caught:
+            await api.call("getMe", read_timeout=-14.9)  # deadline = 0.1 s
+        assert "no answer" in caught.value.message
+
+    asyncio.run(run())
+
+
+def test_messenger_picture_reason_is_listed_with_the_account(
+    brain: AppState, client: TestClient, owner_secret: str
+) -> None:
+    """The reason Meta gave for missing customer pictures comes back with the account (v0.1.23):
+    the bot's log has no screen, so the channel row is where the owner reads it."""
+    account = brain.chatbots.store.add_account(
+        "messenger", "Trang A", external_id="p1", external_uid="p1", actor="t"
+    )
+    login(client, owner_secret)
+    row = client.get("/api/chatbots").json()["accounts"][0]
+    assert row["note"] == ""
+    brain.chatbots.messenger._picture_why[account.id] = "Messenger: (#100) no permission"
+    row = client.get("/api/chatbots").json()["accounts"][0]
+    assert row["note"] == "Messenger: (#100) no permission"

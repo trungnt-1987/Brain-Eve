@@ -103,6 +103,15 @@
   background: var(--surface);
   padding: var(--sp-2) var(--sp-2h);
 }
+/* A phone: the buttons go under the channel instead of squeezing its name to one letter. */
+@media (max-width: 600px) {
+  .cb-acct {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .cb-acct > .cb-acct-actions {
+    grid-column: 1 / -1;
+  }
+}
 .cb-acct-logowrap {
   display: inline-flex;
 }
@@ -139,6 +148,13 @@
   align-items: center;
   gap: 0 var(--sp-3);
   min-width: 0;
+}
+.cb-acct-note {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 .cb-acct-err {
   flex: 1 1 140px;
