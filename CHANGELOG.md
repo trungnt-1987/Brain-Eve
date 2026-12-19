@@ -10,7 +10,7 @@
 ### Thay đổi
 
 - **Kênh nhắn tin:** khung các tab và thẻ kênh chỉ rộng tối đa 72rem (khoảng một nửa màn hình rộng), căn trái; phần trống bên phải để dành cho chức năng sau. Trước đây thẻ kênh trải hết chiều ngang màn hình.
-- **Kênh nhắn tin, ô Mã bot (token) và Tài khoản chủ:** hai ô nằm ngang nhau trên cùng một hàng. Dòng nhãn của mọi ô cao bằng nhau (dòng "Mã bot" có thêm nhãn "đã lưu" và nút Xoá nên trước đây ô bên dưới bị đẩy lệch xuống).
+- **Kênh nhắn tin, ô Mã bot (token) và Tài khoản chủ:** hai ô nằm ngang nhau trên cùng một hàng. Dòng nhãn hai bên cao bằng nhau và ô Tài khoản chủ cao đúng bằng ô Mã bot, cả khi đã ghép chủ và trên màn hình cảm ứng (dòng "Mã bot" có thêm nhãn "đã lưu" và nút Xoá nên trước đây ô bên dưới bị đẩy lệch xuống).
 
 ### Ghi chú
 

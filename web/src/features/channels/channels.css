@@ -85,7 +85,17 @@
 /* The two columns of a row start on one line: the label row of "Mã bot (token)" holds a badge and
    a button, so every label row gets the same height and the fields below sit level. */
 .ch-fields .ch-field-label { min-height: var(--ctl-md); align-items: center; }
-.ch-fields .ch-owner { min-height: var(--btn-h); }
+.ch-fields .ch-owner { height: var(--btn-h); }
+/* Its buttons ("Lấy mã ghép", "Gỡ ghép") fit inside the box, so the box is exactly as tall as the
+   token field next to it (a 36px button made it 40px). */
+.ch-owner > button { min-height: var(--ctl-sm); padding-inline: var(--sp-2h); }
+/* Touch screens: fields and buttons are 44px there (styles.css), so the label rows and the owner
+   box follow that size and the two columns stay level. */
+@media (pointer: coarse) {
+  .ch-fields .ch-field-label { min-height: 44px; }
+  .ch-fields .ch-owner { height: auto; min-height: 44px; padding-block: 0; }
+  .ch-fields .ch-owner > button { margin-block: -1px; }
+}
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4h); align-items: start; }
 @media (max-width: 768px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
