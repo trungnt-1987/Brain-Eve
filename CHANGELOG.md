@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-19
+
 ### Sửa lỗi
 
 - **Telegram, ghép tài khoản chủ:** bấm "Lấy mã ghép" khi kênh chưa đăng ký webhook (dòng "chưa đăng ký webhook") thì Eve đăng ký webhook trước rồi mới đưa mã. Trước đây mã vẫn hiện nhưng bot không nghe được tin `/pair` nên không bao giờ ghép được; nếu đăng ký lỗi thì lý do hiện ngay thay cho mã.
