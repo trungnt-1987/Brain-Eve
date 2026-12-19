@@ -28,7 +28,7 @@ from eve.providers.base import (
 from eve.providers.gemini import GeminiProvider
 from eve.providers.http import check_base_url
 from eve.providers.ollama import OllamaProvider, _ram_gb, recommend_hardware
-from eve.providers.openai_compat import OpenAIProvider, OpenRouterProvider
+from eve.providers.openai_compat import OllamaCloudProvider, OpenAIProvider, OpenRouterProvider
 
 TOOL = ToolSpec("lookup", "Look up a word", {"type": "object", "properties": {}})
 HISTORY = [
@@ -275,3 +275,66 @@ def test_ram_reader(tmp_path: Path) -> None:
     assert _ram_gb(tmp_path / "missing") is None
     meminfo.write_text("Other: 1\n")
     assert _ram_gb(meminfo) is None
+
+
+# -- Ollama Cloud and Muse (v0.1.18) -----------------------------------------------------------
+
+
+def _cloud(t: httpx.MockTransport) -> OllamaCloudProvider:
+    return OllamaCloudProvider(
+        api_key="k-cloud", default_model="gpt-oss:120b", context_window=1000, timeout=5, transport=t
+    )
+
+
+def test_ollama_cloud_chats_on_ollama_com_with_the_key() -> None:
+    captured: Captured = {}
+    body = sse({"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})
+    events = run(
+        _cloud(transport(body, captured)), ProviderRequest(messages=[Message(Role.USER, "hi")])
+    )
+    assert texts(events) == "ok"
+    assert captured["url"] == "https://ollama.com/v1/chat/completions"
+    assert captured["headers"]["authorization"] == "Bearer k-cloud"
+    assert "max_tokens" in captured["json"]
+
+
+def test_ollama_cloud_lists_v1_models_then_falls_back_to_api_tags() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(
+            200, json={"models": [{"name": "gpt-oss:120b-cloud"}, {"name": "nomic-embed-text"}]}
+        )
+
+    names = [m["id"] for m in asyncio.run(_cloud(httpx.MockTransport(handler)).list_models())]
+    assert names == ["gpt-oss:120b-cloud"]  # the embedding model is not for chat
+    assert seen == ["https://ollama.com/v1/models", "https://ollama.com/api/tags"]
+
+
+def test_ollama_cloud_prefers_the_v1_list_when_it_has_models() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/models"
+        return httpx.Response(200, json={"data": [{"id": "qwen3-coder:480b-cloud"}]})
+
+    names = [m["id"] for m in asyncio.run(_cloud(httpx.MockTransport(handler)).list_models())]
+    assert names == ["qwen3-coder:480b-cloud"]
+
+
+def test_muse_uses_the_official_api_address() -> None:
+    from eve.providers.openai_compat import MuseProvider
+
+    captured: Captured = {}
+    body = sse({"choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}]})
+    provider = MuseProvider(
+        api_key="k-m",
+        default_model="muse-spark-1.3",
+        context_window=1000,
+        timeout=5,
+        transport=transport(body, captured),
+    )
+    assert texts(run(provider, ProviderRequest(messages=[Message(Role.USER, "hi")]))) == "hi"
+    assert captured["url"] == "https://api.meta.ai/v1/chat/completions"
+    assert captured["json"]["model"] == "muse-spark-1.3"

@@ -41,7 +41,7 @@ class OllamaProvider(Provider):
 
     id = "ollama"
     supports_images = True
-    label = "Ollama (offline)"
+    label = "Ollama (Local)"
     offline = True
     supports_effort = True
 

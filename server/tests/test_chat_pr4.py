@@ -267,11 +267,16 @@ def test_providers_list_models_fastest_first(
 ) -> None:
     login(client, owner_secret)
     providers = {e["id"]: e for e in client.get("/api/models").json()["providers"]}
-    assert providers["anthropic"]["models"] == [
+    # The Claude family as ma_nguon-mau 0.758 lists it: the current one fastest first (v0.1.18
+    # adds Fable 5.2 and the older ids), then the earlier generations.
+    assert providers["anthropic"]["models"][:4] == [
         "claude-haiku-5-5",
         "claude-sonnet-5-5",
         "claude-opus-5-5",
+        "claude-fable-5-2",
     ]
+    assert len(providers["anthropic"]["models"]) == 10
+    assert providers["claude_code"]["models"] == providers["anthropic"]["models"]
     # The default model is always offered, even when the list leaves it out.
     assert providers["openrouter"]["models"] == ["openrouter/auto"]
     assert providers["ollama"]["models"] == [providers["ollama"]["default_model"]]
@@ -283,5 +288,5 @@ def test_model_lists_from_environment_are_checked() -> None:
     assert settings.openai_models == ["gpt-5-mini", "gpt-5"]
     with pytest.raises(ValueError, match="invalid model id"):
         Settings(gemini_models="ok, bad model")
-    with pytest.raises(ValueError, match="at most 8"):
-        Settings(ollama_models=",".join(f"m{i}" for i in range(9)))
+    with pytest.raises(ValueError, match="at most 16"):
+        Settings(ollama_models=",".join(f"m{i}" for i in range(17)))

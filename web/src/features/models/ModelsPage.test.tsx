@@ -11,6 +11,7 @@ import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
 import { accountStates, expiryLine, moved } from './common';
+import { bridgeHost } from './OllamaTab';
 import { ModelsPage } from './ModelsPage';
 
 const KEY: ModelsAccount = {
@@ -412,6 +413,27 @@ describe('ModelsPage', () => {
     const form = screen.getByRole('group', { name: 'Kết nối OpenAI Compatible' });
     expect(within(form).getByText('Địa chỉ cổng')).toBeInTheDocument();
     expect(within(form).getByText(/thẻ được thêm vào cuối Thứ tự dùng/)).toBeInTheDocument();
+  });
+
+  it('shows the steps to connect Ollama Cloud and Muse beside their key box (v0.1.18)', async () => {
+    const cloud = card({ id: 'ollama_cloud', label: 'Ollama Cloud', default_model: '', effort_supported: false });
+    const muse = card({ id: 'muse', label: 'Muse', default_model: 'muse-spark-1.3', effort_supported: false });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [ANTHROPIC, GROQ, cloud, muse, OLLAMA] }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (2)' }));
+    await user.click(screen.getByRole('button', { name: /^Ollama Cloud/ }));
+    const form = screen.getByRole('group', { name: 'Kết nối Ollama Cloud' });
+    expect(within(form).getByText('Hướng dẫn kết nối')).toBeInTheDocument();
+    expect(within(form).getByText(/Settings > API Keys/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Muse/ }));
+    expect(within(screen.getByRole('group', { name: 'Kết nối Muse' })).getByText(/Vào dev\.meta\.ai/)).toBeInTheDocument();
+  });
+
+  it('suggests the Docker bridge only for an address that is not this machine', () => {
+    expect(bridgeHost('http://172.18.0.1:11434')).toBe('172.18.0.1');
+    expect(bridgeHost('http://localhost:11434')).toBeNull();
+    expect(bridgeHost(null)).toBeNull();
   });
 
   it('signs in to ChatGPT with a code typed at auth.openai.com, never a token', async () => {

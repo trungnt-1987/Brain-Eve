@@ -132,6 +132,19 @@ const vi = {
       edit: 'Sửa địa chỉ',
       removeAsk: 'Gỡ kết nối {{name}}? Địa chỉ, key và tên model đã nhập bị xoá.',
     },
+    guide: {
+      title: 'Hướng dẫn kết nối',
+      ollama_cloud: [
+        'Vào ollama.com, đăng nhập rồi mở Settings > API Keys để tạo một key mới.',
+        'Dán key vào ô bên dưới rồi bấm Kiểm tra và lưu. Eve tự đọc danh sách model của Ollama Cloud.',
+        'Tên model có đuôi, ví dụ gpt-oss:120b-cloud: giữ nguyên đuôi khi chọn.',
+      ],
+      muse: [
+        'Vào dev.meta.ai, đăng nhập rồi tạo API key. Meta yêu cầu thêm phương thức thanh toán và tính phí theo lượng dùng.',
+        'Dán key vào ô bên dưới rồi bấm Kiểm tra và lưu. Eve tự đọc danh sách model của Meta, ví dụ muse-spark-1.3.',
+        'Tên model đổi theo thời gian: xem danh sách hiện tại ở dev.meta.ai nếu không thấy model mong muốn.',
+      ],
+    },
     notice: {
       deepseek: 'Máy chủ API của DeepSeek đặt tại Trung Quốc. Câu hỏi, tài liệu dự án và ghi chú gửi qua thẻ này được xử lý và lưu ở đó, theo luật Trung Quốc. Không dùng thẻ này cho dữ liệu công ty nhạy cảm.',
       ack: 'Tôi đã hiểu',
@@ -252,6 +265,12 @@ const vi = {
       removeAsk: 'Gỡ địa chỉ Ollama? Thẻ Ollama rời khỏi Thứ tự dùng.',
       inOrder: 'Ollama đã kết nối nằm trong Thứ tự dùng ở tab Nhà cung cấp. Cuộc trò chuyện đã chọn Ollama không tự chuyển ra đám mây: khi Ollama không trả lời, Eve hỏi bạn có chuyển sang Model trên đám mây không, rồi báo khi Ollama kết nối lại.',
       reload: 'Đọc lại danh sách',
+      guideTitle: 'Hướng dẫn cài Ollama',
+      guideInstall: 'Trên máy chủ (đăng nhập bằng SSH vào máy thật, không phải trong container của Eve), cài Ollama bằng lệnh bên dưới. Máy chạy Eve trực tiếp (không dùng Docker) thì làm bước này rồi sang bước kết nối.',
+      guideHost: 'Eve chạy trong Docker nên Ollama phải nghe ở địa chỉ cầu nối Docker {{host}}. Chép lệnh bên dưới: nó ghi file override cho systemd rồi khởi động lại Ollama. Gắn vào đúng địa chỉ này thì chỉ container trên máy đó gọi được, không lộ ra Internet.',
+      guideConnect: 'Bấm Kiểm tra và lưu với địa chỉ đã điền sẵn.',
+      guideModel: 'Tải model bằng lệnh ollama pull, ví dụ ollama pull qwen3:4b-instruct. Máy không có GPU nên chọn bản instruct: trả lời thẳng, không nghĩ dài.',
+      guideFail: 'Không nối được? Trên máy chủ chạy lệnh bên dưới: không ra dòng nào là Ollama chưa chạy, ra dòng có 127.0.0.1 là bước địa chỉ cầu nối chưa ăn.',
     },
     error: {
       test: {
@@ -400,6 +419,19 @@ const en = {
       edit: 'Edit address',
       removeAsk: 'Disconnect {{name}}? Its address, key and model names are deleted.',
     },
+    guide: {
+      title: 'How to connect',
+      ollama_cloud: [
+        'Go to ollama.com, sign in and open Settings > API Keys to make a new key.',
+        'Paste the key below and press Test and save. Eve reads the model list of Ollama Cloud by itself.',
+        'Model names carry a tag, e.g. gpt-oss:120b-cloud: keep the tag when you pick one.',
+      ],
+      muse: [
+        "Go to dev.meta.ai, sign in and make an API key. Meta asks for a payment method and bills by use.",
+        'Paste the key below and press Test and save. Eve reads the model list of Meta by itself, e.g. muse-spark-1.3.',
+        'Model names change over time: see the current list at dev.meta.ai if the model you want is missing.',
+      ],
+    },
     notice: {
       deepseek: "DeepSeek runs its API on servers in China. Questions, project documents and notes sent through this card are processed and stored there under Chinese law. Do not use this card for sensitive company data.",
       ack: 'I understand',
@@ -520,6 +552,12 @@ const en = {
       removeAsk: 'Remove the Ollama address? The Ollama card leaves the order of use.',
       inOrder: 'A connected Ollama sits in the order of use on the Providers tab. A chat set to Ollama never moves to the cloud by itself: when Ollama does not answer, Eve asks whether to move to a cloud Model, then tells you once Ollama is back.',
       reload: 'Read the list again',
+      guideTitle: 'How to install Ollama',
+      guideInstall: "On the server (sign in with SSH to the real machine, not inside Eve's container), install Ollama with the command below. If Eve runs directly on the machine (no Docker), do this step and go on to connect.",
+      guideHost: "Eve runs in Docker, so Ollama must listen on the Docker bridge address {{host}}. Copy the command below: it writes a systemd override and restarts Ollama. Bound to this address only the containers on that machine can reach it, and it is not exposed to the Internet.",
+      guideConnect: 'Press Test and save with the address already filled in.',
+      guideModel: 'Pull a model with ollama pull, e.g. ollama pull qwen3:4b-instruct. A machine without a GPU should pick an instruct build: it answers straight, without long thinking.',
+      guideFail: 'Cannot connect? On the server run the command below: no line means Ollama is not running, a line with 127.0.0.1 means the bridge address step did not take.',
     },
     error: {
       test: {
