@@ -10,6 +10,7 @@ import {
   ExternalLink,
   LogIn,
   Plus,
+  RotateCw,
   Stethoscope,
   Unplug,
   Wrench,
@@ -202,13 +203,26 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
         <MetaForm status={status} onCancel={() => setForm(false)} />
       ) : (
         <div className="conn-actions">
+          {/* v0.1.22 (owner 19/12, "cách 2"): a short "+ Thêm Trang" and an icon-only
+              "Đăng nhập lại" (same Facebook sign-in) in place of the long label that wrapped. */}
           <button
             type="button"
             className={view === 'library' ? undefined : 'secondary'}
             onClick={() => setForm(true)}
           >
-            <Plus aria-hidden="true" /> {t(pages.length > 0 ? 'meta.more' : 'meta.connect')}
+            <Plus aria-hidden="true" /> {t(pages.length > 0 ? 'meta.addPage' : 'meta.connect')}
           </button>
+          {pages.length > 0 && (
+            <button
+              type="button"
+              className="btn-icon"
+              title={t('meta.relogin')}
+              aria-label={t('meta.relogin')}
+              onClick={() => setForm(true)}
+            >
+              <RotateCw aria-hidden="true" />
+            </button>
+          )}
           {view === 'library' && (
             <a className="conn-link" href={DOCS_URL} target="_blank" rel="noopener noreferrer">
               <BookOpen aria-hidden="true" /> {t('connections.docs')}

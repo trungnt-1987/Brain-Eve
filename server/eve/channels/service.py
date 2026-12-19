@@ -536,6 +536,10 @@ class ChannelService:
         if not adapter.available:
             raise ChannelError(adapter.unavailable_reason)
         view = await asyncio.to_thread(self.get, channel_id)
+        if view.polling:
+            # The channel fetches its own messages; setting a webhook would make Telegram refuse
+            # the polls until the poll loop removed it again. Nothing to do (v0.1.22).
+            return view
         if view.webhook_url is None:
             raise ChannelError("set EVE_PUBLIC_URL (the Cloudflare Tunnel address) first")
         try:
@@ -897,12 +901,16 @@ class ChannelService:
     # -- long polling (no public address) ------------------------------------------------------
 
     def polling_mode(self, adapter: ChannelAdapter) -> bool:
-        """Whether the channel fetches its messages itself instead of using a webhook."""
+        """Whether the channel fetches its messages itself instead of using a webhook.
+
+        Telegram polls even with a public address (``poll_always``, v0.1.22): its webhook
+        depended on the address being reachable from Telegram, and when it was not the owner's
+        "/pair" never arrived."""
         return (
             adapter.can_poll
             and adapter.available
             and self._settings.channel_polling
-            and not self.public_url()
+            and (adapter.poll_always or not self.public_url())
         )
 
     def poll_candidates(self) -> list[str]:
@@ -919,6 +927,8 @@ class ChannelService:
         for cid, adapter in self.adapters.items():
             if not adapter.auto_webhook or not adapter.available or adapter.missing_secrets():
                 continue
+            if self.polling_mode(adapter):
+                continue  # it fetches its own messages: a webhook would only block the polls
             try:
                 if not (await asyncio.to_thread(self.get, cid)).enabled:
                     continue

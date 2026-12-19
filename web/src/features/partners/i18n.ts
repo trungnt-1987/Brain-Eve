@@ -347,9 +347,9 @@ const en: typeof vi = {
       failed: 'Could not load the jobs.',
     },
     avatar: {
-      upload: 'Upload a picture',
+      upload: 'Upload',
       removeImage: 'Remove picture',
-      change: 'Change the picture',
+      change: 'Change avatar',
       set: 'Set',
       shape: 'Shape',
       color: 'Colour',

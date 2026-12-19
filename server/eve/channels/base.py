@@ -161,6 +161,10 @@ class ChannelAdapter(ABC):
     can_check: ClassVar[bool] = False
     #: Whether Eve can fetch messages itself (long polling) when it has no public address.
     can_poll: ClassVar[bool] = False
+    #: Poll even when Eve has a public address, like ma_nguon-mau's Telegram bot (v0.1.22): no
+    #: webhook to register and nothing has to reach Eve from outside (Cloudflare Access, tunnel),
+    #: so the owner's "/pair" always arrives. Only with ``can_poll`` and EVE_CHANNEL_POLLING on.
+    poll_always: ClassVar[bool] = False
     #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
     needs_risk_ack: ClassVar[bool] = False
     #: The secret that names the bot or app on the platform. Two Brains may not switch on the

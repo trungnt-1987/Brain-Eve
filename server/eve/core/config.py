@@ -374,8 +374,8 @@ class Settings(BaseSettings):
     channel_polling: bool = Field(
         default=True,
         description=(
-            "Without public_url, Telegram and Zalo Bot ask the platform for new messages "
-            "(long polling, outbound only) instead of waiting for a webhook."
+            "Telegram (always) and Zalo Bot (without public_url) ask the platform for new "
+            "messages (long polling, outbound only) instead of waiting for a webhook."
         ),
     )
     channel_tool_mode: str = Field(

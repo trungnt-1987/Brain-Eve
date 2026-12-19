@@ -598,6 +598,11 @@ describe("ChatbotsPage", () => {
       const img = chat.querySelector(".ib-msg-avatar img");
       expect(img).not.toBeNull();
       expect(img?.getAttribute("src")).toContain("/member-avatar/42?v=1");
+      // v0.1.22: a date pill above the day, only the time under the message (no date beside it).
+      expect(chat.querySelector(".ib-day")?.textContent).toMatch(/06\/12\/2026$/);
+      const time = chat.querySelector(".ib-msg-time time");
+      expect(time?.textContent).toMatch(/^\d{2}:\d{2}$/);
+      expect(chat.querySelector(".ib-sender")?.textContent).toBe("Chị Lan");
     } finally {
       DETAIL.chat_type = saved.type;
       MESSAGE.sender_avatar = saved.avatar;

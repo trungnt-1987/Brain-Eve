@@ -779,7 +779,9 @@ def test_cli_channel_commands(
     assert "/ch/telegram/" in capsys.readouterr().out
     assert cli.main(["channel", "rotate-path", "telegram"]) == 0
     assert cli.main(["channel", "unpair", "telegram"]) == 0
-    assert cli.main(["channel", "webhook", "telegram"]) == 1  # no EVE_PUBLIC_URL
+    # Telegram polls (EVE_CHANNEL_POLLING defaults to on, v0.1.22): nothing to register.
+    assert cli.main(["channel", "webhook", "telegram"]) == 0
+    assert "no webhook needed" in capsys.readouterr().out
     assert cli.main(["channel", "disable", "telegram"]) == 0
     assert cli.main(["channel", "list"]) == 0
     with pytest.raises(SystemExit):

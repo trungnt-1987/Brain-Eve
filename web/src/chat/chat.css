@@ -513,19 +513,22 @@
 .cx-evalue { color: var(--brand); font-weight: 600; }
 .cx-erec { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .cx-eends { display: flex; justify-content: space-between; margin: var(--sp-2h) 0 var(--sp-1h); color: var(--muted); font-size: var(--fs-sm); }
-.cx-etrack { position: relative; height: 28px; border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; }
+/* v0.1.22 (owner 19/12): the slider lost its border at the 4 rounded corners. The range input
+   took the global field border (1px, --r-md corners) and the round track clipped those corners
+   away. Now the track draws the border itself, round all the way, and the input has none. */
+.cx-etrack { position: relative; box-sizing: border-box; height: 28px; border: 1px solid var(--line-strong); border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; }
 /* The focus ring sits on the track, not on the input: the track clips what is inside it, so a ring
    drawn on the input lost its rounded ends (the "Faster" corner). */
 .cx-etrack:has(input:focus-visible) { overflow: visible; outline: 2px solid var(--brand); outline-offset: 2px; }
 .cx-etrack:has(input:focus-visible) .cx-efill, .cx-etrack:has(input:focus-visible) input { border-radius: var(--r-full); }
-.cx-efill { position: absolute; inset: 0 auto 0 0; width: calc(25px + (100% - 28px) * var(--ef, 0.5)); border-radius: var(--r-full); background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, transparent), var(--brand)); }
+.cx-efill { position: absolute; inset: 0 auto 0 0; width: calc(24px + (100% - 26px) * var(--ef, 0.5)); border-radius: var(--r-full); background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, transparent), var(--brand)); }
 .cx-eticks { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-3); pointer-events: none; }
 .cx-eticks i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: 0.55; }
-.cx-etrack input { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0 3px; background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.cx-etrack input { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0 2px; border: 0; border-radius: var(--r-full); background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; }
 .cx-etrack input:focus-visible { outline: none; }
 .cx-etrack input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
 .cx-etrack input::-moz-range-track { height: 100%; background: transparent; }
-.cx-etrack input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: 3px; border: 0; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-thumb); appearance: none; -webkit-appearance: none; }
+.cx-etrack input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: 2px; border: 0; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-thumb); appearance: none; -webkit-appearance: none; }
 .cx-etrack input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-thumb); }
 .cx-elocked { margin: var(--sp-2h) 0 0; color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-normal); }
 @media (prefers-reduced-motion: reduce) { .cx-efill { transition: none; } }
@@ -755,3 +758,7 @@
 @media (pointer: coarse) {
   .cx-composer textarea { min-height: 44px; padding-top: var(--sp-2h); padding-bottom: var(--sp-2h); }
 }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+.cx-work-chip button { min-height: 0; min-width: 0; padding: 0; }

@@ -320,6 +320,23 @@ describe('ChannelsPage', () => {
     expect(await within(panel).findByText(/Đã gửi tin thử tới @trung/)).toBeInTheDocument();
   });
 
+  it('hands out the pairing code without a webhook while Telegram polls behind a public address (v0.1.22)', async () => {
+    const polling = {
+      ...BASE,
+      enabled: true,
+      polling: true,
+      webhook_url: 'https://eve.example.com/webhooks/ch/telegram/x',
+      webhook_set: false,
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [polling, WHATSAPP, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [polling, WHATSAPP, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    expect(within(panel).queryByText('chưa đăng ký webhook')).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'Lấy mã ghép' }));
+    expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
+    expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(0);
+  });
+
   it('says nothing about webhooks while Telegram polls, and warns on a channel that needs an address', async () => {
     const polling = { ...BASE, enabled: true, polling: true, webhook_url: null, webhook_set: false };
     const whatsapp = { ...WHATSAPP, webhook_url: null };

@@ -380,7 +380,10 @@ def cmd_channel(args: argparse.Namespace) -> int:
                 print(f"{name}: logged out, stored login data deleted")
         elif args.action == "webhook":
             view = asyncio.run(channels.register_webhook(name, actor="cli"))
-            print(f"{name}: webhook registered at {view.webhook_url}")
+            if view.polling:
+                print(f"{name}: fetches its messages itself (long polling), no webhook needed")
+            else:
+                print(f"{name}: webhook registered at {view.webhook_url}")
         else:  # url
             view = channels.get(name)
             print(view.webhook_url or view.webhook_path)

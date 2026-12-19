@@ -3,7 +3,7 @@
 // The picture of an assistant in its Cài đặt tab (v0.1.4): a big preview, "Tải ảnh lên", and a
 // picker of Eve's mascots (two sets, ten colours, three expressions).
 import { ChevronDown, ChevronRight, ImageUp, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AVATAR_TYPES, toAvatarPng } from '../settings/avatarImage';
@@ -48,18 +48,30 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
     <div className="pt-avedit">
       <div className="pt-avedit-big">
         <AgentAvatar slug={slug} avatar={avatar} avatarUrl={imageUrl} size={96} />
+        {/* "Xoá ảnh" sits on the picture's corner (v0.1.22), so the two buttons below stay on
+            one row also when a picture is uploaded. */}
+        {imageUrl && (
+          <button
+            type="button"
+            className="pt-avdel"
+            title={t('partners.avatar.removeImage')}
+            aria-label={t('partners.avatar.removeImage')}
+            onClick={() => onPicture(null, null)}
+          >
+            <Trash2 aria-hidden="true" />
+          </button>
+        )}
       </div>
       <div className="pt-inline pt-avedit-actions">
         <button type="button" className="cx-ghost pt-small" onClick={() => picker.current?.click()}>
           <ImageUp aria-hidden="true" />
           {t('partners.avatar.upload')}
         </button>
-        {imageUrl && (
-          <button type="button" className="cx-ghost pt-small" onClick={() => onPicture(null, null)}>
-            <Trash2 aria-hidden="true" />
-            {t('partners.avatar.removeImage')}
-          </button>
-        )}
+        {/* v0.1.22 (owner 19/12): "Tải ảnh lên" and "Đổi hình đại diện" on one row. */}
+        <button type="button" className="pt-linkbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          {t('partners.avatar.change')}
+        </button>
       </div>
       <input
         ref={picker}
@@ -78,10 +90,6 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
           {error}
         </p>
       )}
-      <button type="button" className="pt-linkbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-        {t('partners.avatar.change')}
-      </button>
       {open && (
         <div className="pt-avpick">
           <div className="pt-seg" role="group" aria-label={t('partners.avatar.set')}>
@@ -113,7 +121,7 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
                 title={p.name}
                 aria-label={p.name}
                 aria-pressed={spec.pal === i}
-                style={{ background: `linear-gradient(135deg, ${p.c2}, ${p.c1})` }}
+                style={{ '--sw': `linear-gradient(135deg, ${p.c2}, ${p.c1})` } as CSSProperties}
                 onClick={() => update({ pal: i })}
               />
             ))}

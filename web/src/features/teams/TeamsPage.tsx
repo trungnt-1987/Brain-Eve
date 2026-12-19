@@ -39,6 +39,7 @@ import { useSearchParams } from 'react-router';
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
+import { useDismiss } from '../../ui/useDismiss';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
@@ -889,6 +890,12 @@ function OwnerReact({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  // v0.1.22: a press outside or Esc closes the emoji choice.
+  const box = useRef<HTMLDivElement | null>(null);
+  useDismiss(open, box, (fromKey) => {
+    setOpen(false);
+    if (fromKey) box.current?.querySelector<HTMLElement>('.tm-react-btn')?.focus();
+  });
   async function pick(value: string | null) {
     setOpen(false);
     setFailed(false);
@@ -899,7 +906,7 @@ function OwnerReact({
     }
   }
   return (
-    <div className="tm-react">
+    <div className="tm-react" ref={box}>
       <button
         type="button"
         className="tm-react-btn"

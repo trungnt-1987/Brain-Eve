@@ -559,8 +559,8 @@ function AgentForm({
             <span>{t('partners.docs.open')}</span>
             {docCount > 0 && <span className="pt-count">{docCount}</span>}
           </button>
-          {!agent && <small className="muted">{t('partners.agent.docsNeedSave')}</small>}
         </div>
+        {!agent && <HelpLine text={t('partners.agent.docsNeedSave')} />}
       </div>
       <label htmlFor="pt-prompt">{t('partners.agent.prompt')}</label>
       <textarea id="pt-prompt" rows={8} value={form.prompt} maxLength={100_000} onChange={(e) => set({ prompt: e.target.value })} />
@@ -579,10 +579,8 @@ function AgentForm({
                 </option>
               ))}
             </select>
-            <small className="muted">
-              {t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} {t('partners.agent.toolDefaultHelp')}
-            </small>
           </div>
+          <HelpLine text={`${t(`chat.side.modeHelp.${form.tool_mode || 'full'}`)} ${t('partners.agent.toolDefaultHelp')}`} />
         </div>
       )}
       <fieldset className="pt-group pt-skills">
@@ -624,8 +622,8 @@ function AgentForm({
                 </option>
               ))}
             </select>
-            <small className="muted">{t('partners.reasoning.help')}</small>
           </div>
+          <HelpLine text={t('partners.reasoning.help')} />
         </div>
       </div>
       {error && (
@@ -651,6 +649,26 @@ function AgentForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The help under a settings row (v0.1.22, owner 19/12): its own full-width line under the label and
+ * the control, kept to ONE line. When the side column is too narrow the end is cut with "…"; a click
+ * (or Enter) shows the whole text, and the full text is always in the tooltip and for screen readers.
+ */
+function HelpLine({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`pt-help${open ? ' open' : ''}`}
+      title={open ? undefined : text}
+      aria-expanded={open}
+      onClick={() => setOpen((v) => !v)}
+    >
+      {text}
+    </button>
   );
 }
 

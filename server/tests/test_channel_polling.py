@@ -87,16 +87,54 @@ async def settle(state: AppState) -> None:
     await asyncio.gather(*list(state.channels._tasks))
 
 
-def test_polling_only_without_a_public_address(state: AppState, platform: Platform) -> None:
+def test_polling_without_a_public_address(state: AppState, platform: Platform) -> None:
     assert state.channels.pollable() == ["telegram", "zalo_bot"]
     assert state.channels.get("telegram").polling is True
     assert state.channels.get("zalo_oa").polling is False  # needs a webhook
-    state.settings.public_url = "https://eve.example.com"
-    assert state.channels.pollable() == []
-    assert state.channels.get("telegram").polling is False
     state.settings.public_url = None
     state.settings.channel_polling = False
     assert state.channels.pollable() == []
+    assert state.channels.get("telegram").polling is False
+
+
+def test_telegram_polls_even_with_a_public_address(state: AppState, platform: Platform) -> None:
+    """v0.1.22 (owner 19/12, as ma_nguon-mau): Telegram never depends on its webhook reaching Eve
+    through the public address; Zalo Bot still uses the webhook there."""
+    state.settings.public_url = "https://eve.example.com"
+    assert state.channels.pollable() == ["telegram"]
+    assert state.channels.get("telegram").polling is True
+    assert state.channels.get("zalo_bot").polling is False
+
+
+def test_no_webhook_is_set_for_a_polling_telegram(state: AppState, platform: Platform) -> None:
+    state.settings.public_url = "https://eve.example.com"
+    set_secrets(state, "telegram", bot_token="123:abc")
+    state.channels.set_enabled("telegram", True, actor="t")
+    view = asyncio.run(state.channels.register_webhook("telegram", actor="t"))
+    assert view.polling is True
+    asyncio.run(state.channels.address_changed())
+    assert "setWebhook" not in platform.methods()
+
+
+def test_telegram_pairs_through_polling_with_a_public_address(
+    state: AppState, platform: Platform
+) -> None:
+    state.settings.public_url = "https://eve.example.com"
+    set_secrets(state, "telegram", bot_token="123:abc")
+    state.channels.set_enabled("telegram", True, actor="t")
+    code = state.channels.start_pairing("telegram", actor="t").code
+    platform.updates.append(
+        httpx.Response(200, json={"ok": True, "result": [tg_message(9, f"/pair {code}")]})
+    )
+
+    async def run() -> None:
+        assert await state.channels.poll_once("telegram", PollState()) == 0.0
+        await settle(state)
+
+    asyncio.run(run())
+    assert platform.methods()[:2] == ["deleteWebhook", "getUpdates"]
+    assert state.channels.get("telegram").owner_bound is True
+    assert PAIRED_TEXT in [b.get("text") for b in platform.bodies("sendMessage")]
 
 
 def test_switched_off_channel_does_not_call_the_platform(
@@ -244,10 +282,19 @@ def test_webhook_route_is_closed_while_polling(
         headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value"},
     )
     assert response.status_code == 401
+    # Telegram keeps polling with a public address too (v0.1.22): the route stays closed.
     state.settings.public_url = "https://eve.example.com"
     response = client.post(
         path,
         content=json.dumps(tg_message(4, "hi")).encode(),
+        headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value"},
+    )
+    assert response.status_code == 401
+    # Polling switched off by the server: the webhook is the way in again.
+    state.settings.channel_polling = False
+    response = client.post(
+        path,
+        content=json.dumps(tg_message(5, "hi")).encode(),
         headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value"},
     )
     assert response.status_code == 200

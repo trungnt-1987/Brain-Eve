@@ -4,6 +4,7 @@
 // accounts, who is handling it (worked out by the server, never here), the chat, the A.I.'s
 // draft, the Thông tin panel and "Bàn với Trợ lý". The list refreshes every 5 seconds.
 import {
+  Fragment,
   type KeyboardEvent,
   type PointerEvent,
   useCallback,
@@ -14,8 +15,9 @@ import {
 } from "react";
 import { ArrowLeft, MessageSquareText, PanelRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import i18n from "../../i18n";
 
-import { formatDateTime } from "../../ui/datetime";
+import { formatDateTime, formatTime } from "../../ui/datetime";
 import {
   type Account,
   aiReply,
@@ -41,6 +43,7 @@ import {
 } from "./api";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
+import { dayLabel, placeMessages } from "./grouping";
 import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
 import {
@@ -474,9 +477,23 @@ function ChatPane({
                   </button>
                 </li>
               )}
-              {all.map((m) => (
-                <li key={m.id} className={`ib-msg ib-${m.direction}`}>
-                  {m.direction === "in" && (
+              {placeMessages(all).map(({ message: m, newDay, runStart, runEnd }) => (
+                <Fragment key={m.id}>
+                {newDay && (
+                  <li className="ib-day" role="separator">
+                    <span>
+                      {dayLabel(m.at, {
+                        today: t("chatbots.inbox.today"),
+                        yesterday: t("chatbots.inbox.yesterday"),
+                        english: i18n.language === "en",
+                      })}
+                    </span>
+                  </li>
+                )}
+                <li
+                  className={`ib-msg ib-${m.direction}${runStart ? " ib-run-start" : ""}${runEnd ? " ib-run-end" : ""}`}
+                >
+                  {m.direction === "in" && runStart && (
                     <Avatar
                       name={m.sender_name}
                       src={
@@ -488,20 +505,29 @@ function ChatPane({
                       className="ib-msg-avatar"
                     />
                   )}
-                  <span className="ib-sender">
-                    {m.direction === "in"
-                      ? m.sender_name
-                      : m.direction === "owner"
-                        ? t("chatbots.inbox.you")
-                        : t("chatbots.inbox.bot")}
-                    {" · "}
-                    {formatDateTime(m.at)}
-                    {m.pinned ? " 📌" : ""}
-                  </span>
+                  {runStart && (
+                    <span className="ib-sender">
+                      {m.direction === "in"
+                        ? m.sender_name
+                        : m.direction === "owner"
+                          ? t("chatbots.inbox.you")
+                          : t("chatbots.inbox.bot")}
+                    </span>
+                  )}
                   <span className="ib-text">{m.text || `[${m.kind}]`}</span>
                   {m.error && (
                     <span className="cb-error">
                       {t("chatbots.inbox.failed", { error: m.error })}
+                    </span>
+                  )}
+                  {(runEnd || m.pinned) && (
+                    <span className="ib-msg-time">
+                      {m.pinned ? "📌 " : ""}
+                      {runEnd && (
+                        <time dateTime={m.at} title={formatDateTime(m.at)}>
+                          {formatTime(m.at)}
+                        </time>
+                      )}
                     </span>
                   )}
                   <span className="ib-msg-actions">
@@ -539,6 +565,7 @@ function ChatPane({
                       </span>
                     )}
                 </li>
+                </Fragment>
               ))}
             </ol>
             <div className="ib-foot">
