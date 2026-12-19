@@ -39,6 +39,8 @@ def test_nothing_configured(state: AppState) -> None:
         "gemini",
         "groq",
         "deepseek",
+        "ollama_cloud",
+        "muse",
         "ollama",
         "openai_compat",
         "anthropic_compat",
