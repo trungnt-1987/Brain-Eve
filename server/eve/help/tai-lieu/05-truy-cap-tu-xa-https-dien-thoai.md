@@ -1,6 +1,6 @@
 # 05. Truy cập từ xa, HTTPS, điện thoại và ứng dụng PWA
 
-Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.22. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
+Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.23. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
 
 ## Chọn cách truy cập
 

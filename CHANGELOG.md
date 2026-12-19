@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-19
+
+### Thay đổi
+
+- **Kênh nhắn tin:** khung các tab và thẻ kênh chỉ rộng tối đa 72rem (khoảng một nửa màn hình rộng), căn trái; phần trống bên phải để dành cho chức năng sau. Trước đây thẻ kênh trải hết chiều ngang màn hình.
+- **Kênh nhắn tin, ô Mã bot (token) và Tài khoản chủ:** hai ô nằm ngang nhau trên cùng một hàng. Dòng nhãn của mọi ô cao bằng nhau (dòng "Mã bot" có thêm nhãn "đã lưu" và nút Xoá nên trước đây ô bên dưới bị đẩy lệch xuống).
+
+### Ghi chú
+
+- Đây là nội dung của PR 172 (đánh số 0.1.21 nhưng chưa từng phát hành), đưa lên trên v0.1.22. Không có bản phát hành v0.1.21.
+
 ## [0.1.22] - 2026-12-19
 
 ### Sửa lỗi
