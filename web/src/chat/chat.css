@@ -758,3 +758,7 @@
 @media (pointer: coarse) {
   .cx-composer textarea { min-height: 44px; padding-top: var(--sp-2h); padding-bottom: var(--sp-2h); }
 }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+.cx-work-chip button { min-height: 0; min-width: 0; }

@@ -3,7 +3,7 @@
 // The picture of an assistant in its Cài đặt tab (v0.1.4): a big preview, "Tải ảnh lên", and a
 // picker of Eve's mascots (two sets, ten colours, three expressions).
 import { ChevronDown, ChevronRight, ImageUp, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AVATAR_TYPES, toAvatarPng } from '../settings/avatarImage';
@@ -55,9 +55,14 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
           {t('partners.avatar.upload')}
         </button>
         {imageUrl && (
-          <button type="button" className="cx-ghost pt-small" onClick={() => onPicture(null, null)}>
+          <button
+            type="button"
+            className="cx-ghost pt-small pt-avdel"
+            title={t('partners.avatar.removeImage')}
+            aria-label={t('partners.avatar.removeImage')}
+            onClick={() => onPicture(null, null)}
+          >
             <Trash2 aria-hidden="true" />
-            {t('partners.avatar.removeImage')}
           </button>
         )}
         {/* v0.1.22 (owner 19/12): "Tải ảnh lên" and "Đổi hình đại diện" on one row. */}
@@ -114,7 +119,7 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
                 title={p.name}
                 aria-label={p.name}
                 aria-pressed={spec.pal === i}
-                style={{ background: `linear-gradient(135deg, ${p.c2}, ${p.c1})` }}
+                style={{ '--sw': `linear-gradient(135deg, ${p.c2}, ${p.c1})` } as CSSProperties}
                 onClick={() => update({ pal: i })}
               />
             ))}

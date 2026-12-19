@@ -52,7 +52,7 @@ Kiểm tra theo thứ tự: kênh đã Bật chưa; đã Lấy mã ghép và g�
 
 ### Địa chỉ trycloudflare đổi hoặc webhook mất sau khi khởi động lại?
 Từ khoá: trycloudflare đổi địa chỉ, tunnel khởi động lại, webhook mất, Messenger mất kết nối.
-Kiểu Nhanh cấp địa chỉ ngẫu nhiên đổi mỗi lần đường hầm khởi động lại; Telegram và Zalo Bot tự đăng ký lại, còn Messenger, Zalo OA, WhatsApp phải cập nhật tay (Fanpage từ v0.1.3: bấm Kiểm tra rồi Sửa webhook ở thẻ Kết nối Meta). Kết nối Google và Meta phải dán lại địa chỉ chuyển về mới khi đăng nhập lại. Giải pháp: dùng kiểu Tên miền riêng để có địa chỉ cố định.
+Kiểu Nhanh cấp địa chỉ ngẫu nhiên đổi mỗi lần đường hầm khởi động lại; Zalo Bot tự đăng ký lại (Telegram tự lấy tin nên không cần webhook), còn Messenger, Zalo OA, WhatsApp phải cập nhật tay (Fanpage từ v0.1.3: bấm Kiểm tra rồi Sửa webhook ở thẻ Kết nối Meta). Kết nối Google và Meta phải dán lại địa chỉ chuyển về mới khi đăng nhập lại. Giải pháp: dùng kiểu Tên miền riêng để có địa chỉ cố định.
 
 ## Sao lưu và cập nhật
 

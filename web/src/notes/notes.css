@@ -376,3 +376,7 @@ button.sb-list-open:hover span { text-decoration: underline; }
   .sb-cats { display: none; }
   .sb-caps { bottom: 56px; }
 }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+.sb-tag button { min-height: 0; min-width: 0; }

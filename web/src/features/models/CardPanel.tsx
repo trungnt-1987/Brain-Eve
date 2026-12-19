@@ -5,7 +5,7 @@
 // then its keys or accounts, used from the top down, each with its state and a menu. Written for
 // Eve from scratch.
 import { ArrowDown, ArrowUp, GripVertical, LogOut, MoreHorizontal, Plus, RotateCw, ShieldCheck, Star, TriangleAlert, Workflow } from 'lucide-react';
-import { type DragEvent, type FormEvent, useState } from 'react';
+import { type DragEvent, type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -25,6 +25,7 @@ import {
   wakeCard,
 } from './api';
 import { formatTime } from '../../ui/datetime';
+import { useDismiss } from '../../ui/useDismiss';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
 import { ClaudeConnect } from './ClaudeConnect';
@@ -232,6 +233,14 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
   const onBackground = !background.auto && background.provider === card.id;
   const name = t('models.card.menu', { name: card.label });
 
+  // v0.1.22: a press outside the "..." button and its action row, or Esc, closes it.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
+  useDismiss(open && !asking, [opener, panel], (fromKey) => {
+    setOpen(false);
+    if (fromKey) opener.current?.focus();
+  });
+
   function pick(work: () => void) {
     setOpen(false);
     work();
@@ -239,11 +248,11 @@ function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: Me
 
   return (
     <>
-      <button type="button" className="md-icon" aria-label={name} aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+      <button ref={opener} type="button" className="md-icon" aria-label={name} aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
         <MoreHorizontal aria-hidden="true" />
       </button>
       {open && (
-        <div className="md-menu md-card-menu" role="group" aria-label={name}>
+        <div ref={panel} className="md-menu md-card-menu" role="group" aria-label={name}>
           {!main && (
             <button type="button" className="secondary" title={t('models.card.makeMainHelp')} onClick={() => pick(onMakeMain)}>
               <Star aria-hidden="true" />
@@ -323,6 +332,13 @@ interface RowProps extends CardActions {
 function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
+  // v0.1.22: a press outside the "..." button and its action row, or Esc, closes it.
+  const menuOpener = useRef<HTMLButtonElement | null>(null);
+  const menuPanel = useRef<HTMLDivElement | null>(null);
+  useDismiss(menu, [menuOpener, menuPanel], (fromKey) => {
+    setMenu(false);
+    if (fromKey) menuOpener.current?.focus();
+  });
   const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | 'login' | null>(null);
   const [label, setLabel] = useState(account.label);
   const plan = card.kind === 'plan';
@@ -371,6 +387,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           </>
         )}
         <button
+          ref={menuOpener}
           type="button"
           className="md-icon"
           aria-label={t('models.account.menu', { name })}
@@ -385,7 +402,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
         <p className="warn-text small">{account.has_key ? t('models.login.lostToken') : t('models.login.lost')}</p>
       )}
       {menu && (
-        <div className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
+        <div ref={menuPanel} className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
           <button
             type="button"
             className="secondary"

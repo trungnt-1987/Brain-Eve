@@ -975,6 +975,8 @@ class MessengerChatbots:
                 )
             if saved:
                 kept += 1
+                # A picture came through: an older failure is no longer the reason to report.
+                self._picture_why.pop(account.id, None)
             else:
                 await asyncio.to_thread(self.store.fail_avatar, row_id)
         if names:

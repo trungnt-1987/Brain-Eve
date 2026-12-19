@@ -2196,8 +2196,9 @@ button.ib-advisor-send {
 .ib-day span {
   padding: var(--sp-hair) var(--sp-2h);
   border-radius: var(--r-full);
-  /* grey pill with light text in both themes (dark mode: --surface is the dark one) */
-  background: color-mix(in srgb, var(--muted) 85%, transparent);
+  /* grey pill, text in the page colour: white on grey in light mode, dark on light grey in
+     dark mode (both above WCAG AA 4.5:1) */
+  background: var(--muted);
   color: var(--surface);
   font-size: var(--fs-xs);
   font-weight: 500;
@@ -2212,3 +2213,7 @@ button.ib-advisor-send {
   font-size: var(--fs-xs);
   line-height: var(--lh-tight);
 }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+button.ib-pen { min-height: 0; min-width: 0; }

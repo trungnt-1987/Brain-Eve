@@ -156,8 +156,13 @@ a.pt-job:hover { border-color: var(--brand); }
 /* ---- avatar editor ---- */
 .pt-avedit { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); }
 .pt-avedit-big svg, .pt-avedit-big img { display: block; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
-.pt-avedit-actions { justify-content: center; }
+.pt-avedit-actions { justify-content: center; gap: var(--sp-1); }
+/* v0.1.22: tighter buttons so "Tải ảnh lên" and "Đổi hình đại diện" fit on one row of the 300px
+   side column; "Xoá ảnh" is an icon only. */
 .pt-avedit-actions > button { white-space: nowrap; }
+.pt-avedit-actions > .pt-small { padding-inline: var(--sp-2); }
+.pt-avedit-actions > .pt-linkbtn { padding-inline: var(--sp-1); }
+.pt-avedit-actions > .pt-avdel { padding-inline: var(--sp-1h); }
 .pt-linkbtn { display: inline-flex; align-items: center; gap: var(--sp-1); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .pt-linkbtn svg { width: 15px; height: 15px; }
 .pt-avpick { display: grid; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
@@ -173,8 +178,13 @@ a.pt-job:hover { border-color: var(--brand); }
    v0.1.22 (owner 19/12): real circles, 30% smaller (18px -> 13px). They were tall ovals: the
    standard button height (min-height 36px, 44px on touch) stretched them, so that is reset here. */
 .pt-pal { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--sp-1); justify-items: center; align-items: center; }
-.pt-avedit .pt-pal button { flex: none; width: 13px; height: 13px; min-width: 0; min-height: 0; aspect-ratio: 1; padding: 0; border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
-.pt-avedit .pt-pal button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brand); }
+/* The button is only the press area (44px on touch screens, as everywhere); the colour is the
+   13px circle drawn inside it, so it stays round and small at any button size. */
+.pt-avedit .pt-pal button { display: grid; place-items: center; flex: none; width: 17px; height: 17px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; cursor: pointer; }
+.pt-avedit .pt-pal button::before { content: ''; box-sizing: border-box; width: 13px; height: 13px; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
+.pt-avedit .pt-pal button:hover { background: transparent; }
+.pt-avedit .pt-pal button[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--brand); }
+@media (pointer: coarse) { .pt-pal { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 /* ---- the documents field and its panel ---- */
 .pt-docfield { display: grid; gap: var(--sp-1); }
@@ -237,10 +247,12 @@ a.pt-job:hover { border-color: var(--brand); }
 .pt-frow > label, .pt-frow > .pt-label { align-self: center; }
 .pt-ctl { display: grid; gap: var(--sp-hair); min-width: 0; }
 .pt-frow .pt-docbtn { justify-self: start; }
+/* v0.1.22: a chosen value stays on one line in the select (it wrapped to 2 lines at 300px). */
+.pt-frow select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* v0.1.22: a row's help is a full-width line under the label and the control, one line only
    (cut with "…"; a click shows the whole text). It was in the narrow control column and wrapped
    into 3-4 lines, which also pushed the label down to the middle. */
-.pt-form .pt-help { grid-column: 1 / -1; display: block; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); font-weight: 400; line-height: var(--lh-normal); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.pt-form .pt-help { grid-column: 1 / -1; display: block; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); font-weight: 400; line-height: var(--lh-normal); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .pt-form .pt-help:hover { background: none; color: var(--muted); }
 .pt-form .pt-help.open { white-space: normal; }
 .pt-group { display: grid; gap: var(--sp-1h); margin-top: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--line); }

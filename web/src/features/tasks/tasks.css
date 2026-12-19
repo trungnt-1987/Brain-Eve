@@ -421,3 +421,7 @@
 .tk-thigh { display: none; }
 .tk-thigh svg { width: 16px; height: 16px; }
 @media (max-width: 900px) { .tk-thigh { display: inline-flex; } }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+.tk-tick { min-height: 0; min-width: 0; }

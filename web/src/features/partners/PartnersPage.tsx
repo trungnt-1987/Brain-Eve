@@ -385,7 +385,15 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     const active = persona === row.key;
     return (
       <li key={row.key} ref={menu === row.key ? menuBox : undefined} className={active ? 'pt-row on' : 'pt-row'}>
-        <button type="button" className="pt-row-main" aria-current={active ? 'true' : undefined} onClick={() => onSelect(row.key)}>
+        <button
+          type="button"
+          className="pt-row-main"
+          aria-current={active ? 'true' : undefined}
+          onClick={() => {
+            setMenu(null);
+            onSelect(row.key);
+          }}
+        >
           <span className={`pt-av${row.unread > 0 ? ' unread' : ''}`}>
             {icon}
             {row.unread > 0 && (

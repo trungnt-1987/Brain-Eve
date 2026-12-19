@@ -227,3 +227,7 @@
   .proj-chat-title { order: 3; flex-basis: 100%; white-space: normal; }
   .proj-tabs button { font-size: var(--fs-xs); }
 }
+
+/* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
+   (36px) stretched it into an oval. Touch screens still get their 44px press area. */
+.proj-color-pick button { min-height: 0; min-width: 0; }

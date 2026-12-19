@@ -25,7 +25,7 @@ Từ v0.1.0, Cài đặt > Hệ thống > Truy cập từ xa (chỉ chủ sở h
 
 ### Cách "Nhanh (không cần tài khoản)" hoạt động thế nào?
 Từ khoá: trycloudflare, kiểu Nhanh, địa chỉ ngẫu nhiên, không cần tài khoản, địa chỉ đổi.
-Chọn "Nhanh (không cần tài khoản)", bấm Bật truy cập từ xa, nhập mật khẩu hoặc mã PIN. Vài giây sau trang hiện địa chỉ dạng https://<chữ-ngẫu-nhiên>.trycloudflare.com. Địa chỉ đổi mỗi khi đường hầm khởi động lại; Telegram và Zalo Bot tự đăng ký lại webhook theo địa chỉ mới. Các kênh phải dán địa chỉ bằng tay (Messenger, Zalo OA, WhatsApp) không hợp với kiểu này, nên dùng Tên miền riêng. Đây là dịch vụ thử nhanh của Cloudflare, không cam kết độ ổn định.
+Chọn "Nhanh (không cần tài khoản)", bấm Bật truy cập từ xa, nhập mật khẩu hoặc mã PIN. Vài giây sau trang hiện địa chỉ dạng https://<chữ-ngẫu-nhiên>.trycloudflare.com. Địa chỉ đổi mỗi khi đường hầm khởi động lại; Zalo Bot tự đăng ký lại webhook theo địa chỉ mới; Telegram tự lấy tin nên không cần webhook (từ v0.1.22). Các kênh phải dán địa chỉ bằng tay (Messenger, Zalo OA, WhatsApp) không hợp với kiểu này, nên dùng Tên miền riêng. Đây là dịch vụ thử nhanh của Cloudflare, không cam kết độ ổn định.
 
 ### Cách "Tên miền riêng (token Cloudflare)" làm thế nào?
 Từ khoá: tên miền riêng, token Cloudflare, Zero Trust, Public hostname, eve-web 8080, tunnel cố định.
