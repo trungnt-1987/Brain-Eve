@@ -140,6 +140,13 @@
   gap: 0 var(--sp-3);
   min-width: 0;
 }
+.cb-acct-note {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
 .cb-acct-err {
   flex: 1 1 140px;
   min-width: 0;

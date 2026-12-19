@@ -56,6 +56,8 @@ export interface Account {
   external_id: string;
   bot_id: string | null;
   last_error: string;
+  /** Not an error: for Messenger, why customer pictures are missing. */
+  note?: string;
   last_ok_at: string | null;
   created_at: string;
 }

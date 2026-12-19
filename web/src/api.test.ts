@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { brainPath, currentBrain, setBrain } from './api';
+import { ApiError, brainPath, currentBrain, request, setBrain } from './api';
 import { brainInPath, withoutBrain } from './brains/api';
 
 afterEach(() => setBrain(null));
@@ -74,5 +74,22 @@ describe('request: too many requests (v0.1.6)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('an answer that is not Eve\'s own', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('still gives a message: the HTTP code, and who sent it when it is the tunnel', async () => {
+    // HTTP/2 has no status text, so the message used to be empty (v0.1.23).
+    const page = new Response('<html>timeout</html>', {
+      status: 524,
+      statusText: '',
+      headers: { server: 'cloudflare', 'content-type': 'text/html' },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(page));
+    const error = await request('POST', '/api/chatbots-accounts', {}).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).message).toBe('HTTP 524 (Cloudflare)');
   });
 });
