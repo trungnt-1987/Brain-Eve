@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-19
+
+### Sửa lỗi
+
+- **Kênh nhắn tin:** khung gồm các tab và thẻ kênh chỉ rộng tối đa 72rem (khoảng một nửa màn hình rộng), căn trái; trước đó (0.1.19) khung trải hết chiều ngang. Hai ô "Mã bot (token)" và "Tài khoản chủ" cùng một hàng: dòng nhãn có cùng chiều cao nên hai ô nằm thẳng nhau.
+
 ## [0.1.20] - 2026-12-19
 
 ### Sửa lỗi
