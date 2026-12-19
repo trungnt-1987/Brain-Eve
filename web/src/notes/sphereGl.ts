@@ -12,20 +12,22 @@ const DECO_VS =
   'attribute vec3 p;attribute float k;attribute float s;' +
   'uniform float t;uniform mat3 uR;uniform mat3 lr;uniform float lift;uniform vec2 uS;uniform vec2 uO;uniform float uP;' +
   'uniform float af;uniform float uDust;uniform float uLogo;uniform vec3 c0;uniform vec3 c1;uniform vec3 c2;uniform vec3 c3;' +
-  'varying float vA;varying vec3 vC;' +
+  'varying float vA;varying vec3 vC;varying float vK;' +
   'mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}' +
-  'void main(){vec3 q=p;float a;float sz;' +
+  'void main(){vec3 q=p;float a;float sz;vK=k;' +
   'if(k>1.5){if(mod(k,2.)>.5)q.z-=lift;q=lr*q;vC=c2;' +
-  'if(k<3.5){float h=t*.16;float u=clamp((1.-smoothstep(0.,.1,fract(h-s)))+(1.-smoothstep(0.,.1,fract(h+.5-s))),0.,1.);vC=mix(c2,c3,u);a=1.;sz=2.5+1.9*u;}' +
-  'else if(k<5.5){a=.9;sz=2.6;}else{a=.8;sz=2.;}' +
+  'if(k<3.5){float h=t*.16;float u=clamp((1.-smoothstep(0.,.1,fract(h-s)))+(1.-smoothstep(0.,.1,fract(h+.5-s))),0.,1.);vC=mix(c2,c3,u);a=1.;sz=2.9+2.4*u;}' +
+  'else if(k<5.5){a=1.;sz=2.4;}else{a=.9;sz=2.;}' +
   'a*=(1.-.45*smoothstep(-.06,.06,q.z))*uLogo;}' +
   'else{if(k<.5){q*=1.+.035*sin(t*1.4+s*12.);sz=2.6;vC=c0;}else{q=ry(t*.35*(s>.5?1.:-.7))*q;sz=3.;vC=c1;}' +
   'q=uR*q;a=(af+(1.-af)*(1.-smoothstep(2.6,4.6,q.z+3.4)))*(.85+.15*sin(t*2.6+s*40.));' +
   'if(k<.5)a*=.25+.75*smoothstep(.4,.75,length(q.xy));a*=uDust;}' +
   'float zc=q.z+3.4;gl_Position=vec4(q.x/zc*uS.x+uO.x,q.y/zc*uS.y+uO.y,0.,1.);gl_PointSize=sz*uP*(3.4/zc);vA=a;}';
+// The logo's points (kinds above 1.5) get a hard edge so the logo reads sharp; dust and rings keep
+// the soft one (v0.1.19).
 const DECO_FS =
-  'precision mediump float;varying float vA;varying vec3 vC;uniform float soft;' +
-  'void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vC,(1.-smoothstep(soft,.5,d))*vA);}';
+  'precision mediump float;varying float vA;varying vec3 vC;varying float vK;uniform float soft;' +
+  'void main(){float d=length(gl_PointCoord-.5);float sf=vK>1.5?.43:soft;gl_FragColor=vec4(vC,(1.-smoothstep(sf,.5,d))*vA);}';
 
 // Notes and the light running along the selected note's links. m: 0 note, 1 note not written
 // yet (hollow), 2 ring round the selected note, 3 a dot of the running light (s = place on the
@@ -60,8 +62,9 @@ const LINE_FS =
   'precision mediump float;varying float vA;varying float vZ;uniform vec3 col;uniform float side;' +
   'void main(){if(side*vZ<0.)discard;gl_FragColor=vec4(col,vA);}';
 
-/** The logo at the core, 20% fainter than in the hero effect (version B, 27/11/2026). */
-const LOGO_ALPHA = 0.8;
+/** The logo at the core. It was 20% fainter than in the hero effect (version B, 27/11/2026); v0.1.19
+ * (Trung 19/12) brings it back to full strength so it reads sharp. */
+const LOGO_ALPHA = 1;
 
 /** Floats per record in the dot buffers: x, y, z, r, g, b, a, size, mode, s. */
 export const DOT_STRIDE = 10;
@@ -262,7 +265,7 @@ export function createRenderer(canvas: HTMLCanvasElement): SphereRenderer | null
         gl.uniform1f(u.af ?? null, dark ? 0.5 : 0.62);
         gl.uniform1f(u.soft ?? null, dark ? 0.18 : 0.34);
         gl.uniform1f(u.uDust ?? null, dark ? 0.75 : 0.7);
-        gl.uniform1f(u.uLogo ?? null, (dark ? 0.8 : 0.75) * LOGO_ALPHA * f.logoAlpha);
+        gl.uniform1f(u.uLogo ?? null, (dark ? 0.95 : 0.92) * LOGO_ALPHA * f.logoAlpha);
         colors.fx.forEach((c, i) => gl.uniform3fv(u[`c${i}`] ?? null, toRgb(c)));
         bind(decoration, 5, [
           [0, 3],

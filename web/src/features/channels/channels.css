@@ -6,10 +6,12 @@
 /* Tab bar: scrolls sideways on a phone instead of wrapping. */
 .ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
 .ch-tab svg.ch-logo { width: 18px; height: 18px; }
-/* The tab bar and the panel share one width: the width of the tabs (Trung 03/12). The panel's
-   own content never widens it (contain: inline-size); on a narrow screen both take the page. */
-.ch-frame { display: grid; gap: var(--sp-3); width: fit-content; max-width: 100%; min-width: 0; }
+/* The tab bar and the panel share the page width (was the width of the tabs, Trung 03/12). */
+.ch-frame { display: grid; gap: var(--sp-3); width: 100%; min-width: 0; }
 .ch-frame > .ch-panel { contain: inline-size; min-width: 0; }
+/* v0.1.19 (Trung 19/12): the page uses the whole width. The tabs stay on the left; the empty
+   space beside them is left free for later functions. */
+.page.channels-page { max-width: none; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }

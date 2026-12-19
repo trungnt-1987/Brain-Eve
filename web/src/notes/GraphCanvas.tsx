@@ -11,7 +11,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 import type { GroupId } from './groups';
 import { drawLabels, type GraphColors, graphColors, type Label, prefersReducedMotion, toRgb } from './graphStyle';
 import type { Pos } from './layout';
-import { logoPoints, seeded, seedOf } from './sphere';
+import { logoPoints, outlineLight, seeded, seedOf } from './sphere';
 
 export interface GraphNodeView {
   id: string;
@@ -73,7 +73,7 @@ function extentOf(ps: ReadonlyMap<string, Pos>): { x: number; y: number; r: numb
 }
 
 /** Dust on a disc (sunflower spiral) and the logo's front face, built once. */
-let backdrop: { dust: Float32Array; logo: { x: number; y: number; edge: boolean }[] } | null = null;
+let backdrop: { dust: Float32Array; logo: { x: number; y: number; edge: boolean; s: number }[] } | null = null;
 function backdropPoints() {
   if (backdrop) return backdrop;
   const rand = seeded(5);
@@ -86,13 +86,15 @@ function backdropPoints() {
   }
   const logo = logoPoints(false)
     .filter((p) => p.z === 1 && p.kind <= 5)
-    .map((p) => ({ x: p.x / 225, y: -p.y / 225, edge: p.kind <= 3 }));
+    .map((p) => ({ x: p.x / 225, y: -p.y / 225, edge: p.kind <= 3, s: p.s }));
   backdrop = { dust, logo };
   return backdrop;
 }
 
-/** The sphere's look, flat: dust thinning towards the middle, the logo faint in the centre. */
-function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, c: GraphColors) {
+/** The sphere's look, flat: dust thinning towards the middle, the logo in the centre with a light
+ * running along its outline. v0.1.19 (Trung 19/12): the logo is sharper (solid round dots on the
+ * outline, a clearer lattice); the dust and everything else stay as they were. */
+function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, c: GraphColors, t = 0) {
   const { dust, logo } = backdropPoints();
   const R = r * 1.08;
   ctx.fillStyle = c.fx[0];
@@ -110,12 +112,30 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
     ctx.fill();
   }
   const size = Math.min(r * 0.62, 320);
+  // The lattice inside the logo first, then the outline on top so it stays crisp.
+  ctx.fillStyle = c.fx[0];
+  ctx.globalAlpha = c.dark ? 0.4 : 0.34;
   for (const p of logo) {
-    // 20% fainter than the first version (version B, 27/11/2026).
-    ctx.globalAlpha = 0.8 * (p.edge ? (c.dark ? 0.32 : 0.26) : c.dark ? 0.16 : 0.12);
-    ctx.fillStyle = p.edge ? c.fx[2] : c.fx[0];
-    const s = p.edge ? 1.8 : 1.4;
-    ctx.fillRect(cx + p.x * size - s / 2, cy + p.y * size - s / 2, s, s);
+    if (p.edge) continue;
+    ctx.fillRect(cx + p.x * size - 0.8, cy + p.y * size - 0.8, 1.6, 1.6);
+  }
+  for (const p of logo) {
+    if (!p.edge) continue;
+    const px = cx + p.x * size;
+    const py = cy + p.y * size;
+    ctx.globalAlpha = c.dark ? 0.9 : 0.85;
+    ctx.fillStyle = c.fx[2];
+    ctx.beginPath();
+    ctx.arc(px, py, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    const u = t > 0 ? outlineLight(p.s, t) : 0;
+    if (u > 0.03) {
+      ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * u);
+      ctx.fillStyle = c.fx[3];
+      ctx.beginPath();
+      ctx.arc(px, py, 1.15 + 1.5 * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
 }
@@ -205,7 +225,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     // Behind the notes: a ring of dust, two dotted orbits and the E-Core logo, as on the sphere.
     if (extent.current?.ps !== ps || extent.current.size !== ps.size) extent.current = { ps, size: ps.size, area: extentOf(ps) };
     const area = extent.current.area;
-    paintBackdrop(ctx, area.x * v.k + v.x, area.y * v.k + v.y, area.r * v.k, c);
+    paintBackdrop(ctx, area.x * v.k + v.x, area.y * v.k + v.y, area.r * v.k, c, t);
 
     // Links: thin, faint straight lines behind the notes. The open note's links carry a running light.
     ctx.lineCap = 'round';

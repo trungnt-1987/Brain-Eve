@@ -12,6 +12,20 @@
 - **Telegram, ghép tài khoản chủ:** bấm "Lấy mã ghép" khi kênh chưa đăng ký webhook (dòng "chưa đăng ký webhook") thì Eve đăng ký webhook trước rồi mới đưa mã. Trước đây mã vẫn hiện nhưng bot không nghe được tin `/pair` nên không bao giờ ghép được; nếu đăng ký lỗi thì lý do hiện ngay thay cho mã.
 - **Chatbot, avatar Messenger:** khi Meta trả lời trống cho lời gọi đầu (chỉ có id) thì Eve thử tiếp danh sách trường thứ hai rồi thử cạnh `picture` của khách (bỏ ảnh silhouette mặc định). Khi không lấy được ảnh nào, Nhật ký của Chatbot ghi (tối đa mỗi giờ một lần cho mỗi Page) lý do thật Meta trả về, kèm mã phụ và câu thông báo ngắn của Meta, để biết ngay có phải do thiếu quyền Advanced Access hay không.
 
+## [0.1.19] - 2026-12-19
+
+### Thay đổi
+
+- **Kết nối MCP > Đang kết nối:** mỗi kết nối là một tab con có logo (GitHub, Kết nối Meta, Threads, Google Workspace và từng máy chủ MCP); bấm tab để mở phần thiết lập. Thẻ Meta nhiều Trang xếp 2 cột trong tab nên không còn tràn khổ.
+- **Kết nối MCP > Thư viện MCP:** mọi thẻ có logo trước tên (thẻ chưa có logo riêng dùng biểu tượng phích cắm, kể cả thẻ thêm về sau); nhãn phân loại và link "Tài liệu" dồn về mép phải thẻ.
+- **Kênh nhắn tin:** trang dùng hết chiều ngang; các tab vẫn căn trái, phần trống để dành cho chức năng sau.
+- **Đồ thị Second Brain:** Logo E nét hơn (điểm tròn đặc, đủ độ đậm) ở cả đồ thị 3D lẫn 2D; ánh sáng chạy theo viền logo có thêm ở đồ thị 2D. Phần còn lại giữ nguyên.
+- **Logo Zalo:** thay bằng logo Zalo mới (bong bóng và chữ Zalo, vẽ lại thành vector) ở mọi nơi hiện logo kênh Zalo.
+
+### Ghi chú
+
+- Chưa làm trong bản này: Eve Store (thư viện Khuyên dùng và Trợ lý), đang chờ bảng câu hỏi làm rõ.
+
 ## [0.1.18] - 2026-12-19
 
 ### Bổ sung

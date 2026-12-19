@@ -3,11 +3,13 @@
 // Threads (v0.1.3): replies under the owner's posts come to the Hộp thư, and a Chatbot may answer
 // them in public. Threads signs in on its own page with its own app id and secret, and its
 // webhook is pasted by hand, so it has a card of its own next to the Pages.
-import { AtSign, Check, ExternalLink, LogIn, Plus, Stethoscope, Unplug } from 'lucide-react';
+import { Check, ExternalLink, LogIn, Plus, Stethoscope, Unplug } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { ConnLogo } from '../mcp/ConnLogo';
+import { ConnTab } from '../mcp/ConnTabs';
 import {
   cancelThreads,
   checkThreads,
@@ -121,19 +123,26 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
   if (view === 'mine' && accounts.length === 0 && !ready && !failed && !error) return null;
 
   return (
+    <ConnTab
+      id="threads"
+      order={30}
+      label={t('threads.title')}
+      logo="threads"
+      state={failed || error ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+    >
     <section
       className={`conn-card gg-card${form ? ' is-open' : ''}`}
       aria-label={t('threads.title')}
     >
       <div className="conn-top">
-        <AtSign aria-hidden="true" className="conn-icon" />
+        <ConnLogo id="threads" className="conn-icon" />
         <strong>{t('threads.title')}</strong>
-        {view === 'library' && <span className="conn-chip">{t('meta.category')}</span>}
         {accounts.length > 0 && (
           <span className="conn-status conn-ok">
             {t('threads.count', { n: accounts.length })}
           </span>
         )}
+        {view === 'library' && <span className="conn-chip conn-tag">{t('meta.category')}</span>}
       </div>
       {view === 'library' && <p className="conn-desc">{t('threads.desc')}</p>}
 
@@ -193,6 +202,7 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
         </div>
       )}
     </section>
+    </ConnTab>
   );
 }
 

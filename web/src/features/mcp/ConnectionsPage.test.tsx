@@ -108,6 +108,12 @@ function renderPage(view: 'mine' | 'library' = 'mine') {
   );
 }
 
+/** "Đang kết nối" shows one connection at a time (v0.1.19): open the tab of the n8n server. */
+async function renderServerTab(user: ReturnType<typeof userEvent.setup>) {
+  renderPage();
+  await user.click(await screen.findByRole('tab', { name: /n8n nội bộ/ }));
+}
+
 const TOTP_FORM = { name: 'Xác nhận' };
 
 describe('needsServerTotp', () => {
@@ -223,7 +229,7 @@ describe('ConnectionsPage', () => {
 
   it('edits a server keeping blank secrets, and opens the prompt when the server asks', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderServerTab(user);
     await user.click(await screen.findByRole('button', { name: 'Sửa n8n nội bộ' }));
     const form = screen.getByRole('form', { name: 'Sửa kết nối n8n nội bộ' });
     expect(within(form).getByLabelText(/Mã kết nối/)).toBeDisabled();
@@ -242,7 +248,7 @@ describe('ConnectionsPage', () => {
 
   it('deletes after an inline confirmation', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderServerTab(user);
     await user.click(await screen.findByRole('button', { name: 'Xoá n8n nội bộ' }));
     expect(calls('DELETE /api/mcp/servers/n8n')).toHaveLength(0);
     const ask = screen.getByRole('group', { name: 'Xác nhận xoá n8n nội bộ' });
@@ -255,7 +261,7 @@ describe('ConnectionsPage', () => {
     const user = userEvent.setup();
     api.queue('GET /api/mcp/servers', jsonResponse(200, [SERVER]));
     api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false }]));
-    renderPage();
+    await renderServerTab(user);
     const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Ngắt kết nối' }));
     expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(0);
@@ -272,7 +278,7 @@ describe('ConnectionsPage', () => {
   it('asks for a code before connecting a full server again', async () => {
     const user = userEvent.setup();
     api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false, default_level: 'full' }]));
-    renderPage();
+    await renderServerTab(user);
     const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Kết nối lại' }));
     expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(0);
@@ -285,7 +291,7 @@ describe('ConnectionsPage', () => {
 
   it('signs in again with a new token, keeping blank fields', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderServerTab(user);
     const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
@@ -316,7 +322,7 @@ describe('ConnectionsPage', () => {
       'POST /api/mcp/servers/n8n/oauth/start',
       jsonResponse(200, { authorization_url: 'https://auth.example/authorize' }),
     );
-    renderPage();
+    await renderServerTab(user);
     const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     expect(within(card).queryByRole('button', { name: 'Đăng nhập' })).toBeNull();
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
@@ -328,7 +334,7 @@ describe('ConnectionsPage', () => {
     const stdio = { ...SERVER, transport: 'stdio' as const, url: null, command: 'npx', args: ['x'], header_keys: [], env_keys: ['API_KEY'] };
     api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
     api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
-    renderPage();
+    await renderServerTab(user);
     const card = await screen.findByRole('article', { name: 'n8n nội bộ' });
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
@@ -340,5 +346,32 @@ describe('ConnectionsPage', () => {
     await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(1));
     expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({ code: '112233', config: { env: { API_KEY: 'k-new' } } });
+  });
+
+  it('shows one tab per connection and only the card of the chosen tab (v0.1.19)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const bar = await screen.findByRole('tablist', { name: 'Các kết nối đang dùng' });
+    const tabs = within(bar).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['GitHub', 'n8n nội bộ']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('article', { name: 'n8n nội bộ' })).toBeNull();
+    // Each tab starts with its logo.
+    expect(tabs[0]?.querySelector('svg.conn-logo')).not.toBeNull();
+    await user.click(tabs[1] as HTMLElement);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('article', { name: 'n8n nội bộ' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'GitHub' })).toBeNull();
+    await user.keyboard('{ArrowLeft}');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('puts a logo before every library name and the category on the right (v0.1.19)', async () => {
+    renderPage('library');
+    const card = (await screen.findByText('Microsoft Learn')).closest('.conn-card') as HTMLElement;
+    const top = card.querySelector('.conn-top') as HTMLElement;
+    expect(top.firstElementChild).toHaveClass('conn-logo');
+    expect(top.lastElementChild).toHaveClass('conn-tag');
+    expect(top.lastElementChild).toHaveTextContent('Tài liệu');
   });
 });
