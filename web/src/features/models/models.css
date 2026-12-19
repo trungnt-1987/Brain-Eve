@@ -107,12 +107,12 @@
 /* "+ Kết nối thêm nhà cung cấp (N)". */
 .md-fold { display: inline-flex; align-items: center; gap: var(--sp-2); justify-self: start; min-height: var(--ctl-md); padding: 0; background: none; color: var(--brand-strong); font-weight: 600; }
 .md-fold svg { width: 18px; height: 18px; }
-.md-connect-body { display: grid; gap: var(--sp-2h); }
+.md-connect-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2h); }
 /* M12 D2-10: the providers as tiles (logo + name). */
 /* v0.1.22 (owner 19/12): at most 8 tiles per row, the rest wrap to a new row (11 = 8 + 3);
    a tile is never narrower than 84px (a narrower screen gets fewer per row instead of names spilling
    out) and the row is at most 8 x 120px (the old tile size). */
-.md-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(84px, calc((100% - 7 * var(--sp-1h)) / 8 - 0.1px)), 1fr)); gap: var(--sp-1h); max-width: calc(8 * 120px + 7 * var(--sp-1h)); padding: var(--sp-hair); }
+.md-tiles { display: grid; min-width: 0; grid-template-columns: repeat(auto-fill, minmax(max(84px, calc((100% - 7 * var(--sp-1h)) / 8 - 0.1px)), 1fr)); gap: var(--sp-1h); max-width: calc(8 * 120px + 7 * var(--sp-1h)); padding: var(--sp-hair); }
 .md-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1h); padding: var(--sp-2) var(--sp-hair); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; }
 .md-tile:hover { border-color: var(--brand); }
 .md-tile.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand) inset; }

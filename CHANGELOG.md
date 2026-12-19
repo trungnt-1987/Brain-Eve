@@ -20,7 +20,7 @@
 
 - **Models AI > Kết nối thêm nhà cung cấp:** tối đa 8 ô mỗi hàng, nhiều hơn thì xuống hàng (11 ô thành 8 + 3); màn hình hẹp thì ít ô hơn mỗi hàng để tên không tràn khỏi ô.
 - **Cài đặt trợ lý:** hàng "Quyền dùng công cụ" và "Mức suy luận" có nhãn và ô chọn cùng một hàng; dòng chú thích nằm riêng một dòng bên dưới, chỉ một dòng (cột hẹp thì cắt bằng "…", bấm vào để xem đủ). Dòng "Lưu trợ lý trước rồi mới gắn tài liệu." cũng vậy.
-- **Ảnh đại diện trợ lý:** "Tải ảnh lên" và "Đổi hình đại diện" cùng một hàng (nút "Xoá ảnh" thành nút biểu tượng); ô màu nhỏ hơn 30%, trên màn hình cảm ứng vẫn có vùng bấm 44px.
+- **Ảnh đại diện trợ lý:** "Tải ảnh lên" và "Đổi hình đại diện" cùng một hàng (nút "Xoá ảnh" thành nút biểu tượng ở góc ảnh); ô màu nhỏ hơn 30%, trên màn hình cảm ứng vẫn có vùng bấm 44px.
 - **Kết nối MCP, thẻ Meta và Threads:** nút dài "Đăng nhập lại hoặc thêm Trang" thay bằng "+ Thêm Trang" kèm nút biểu tượng "Đăng nhập lại"; link Tài liệu cùng hàng. Thẻ Threads tương tự ("+ Thêm tài khoản").
 - **Kết nối MCP, nhãn trạng thái** ("2 Trang", "Đã thêm"...) về lại dòng riêng dưới tên thẻ, sát lề trái; tên thẻ và nhãn phân loại không còn tràn.
 - **Chatbot > Hội thoại, chia đoạn như Zalo:** nhãn ngày ở giữa khi sang ngày mới ("Hôm nay", "Hôm qua", "T2 14/12/2026"); các tin liền nhau của cùng một người trong vòng 5 phút gộp thành một cụm, tên và ảnh chỉ ở tin đầu, giờ chỉ ở tin cuối. Dưới tin chỉ hiện giờ (11:21), không kèm ngày; đưa chuột vào giờ để xem đủ ngày giờ.

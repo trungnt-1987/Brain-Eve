@@ -761,4 +761,4 @@
 
 /* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
    (36px) stretched it into an oval. Touch screens still get their 44px press area. */
-.cx-work-chip button { min-height: 0; min-width: 0; }
+.cx-work-chip button { min-height: 0; min-width: 0; padding: 0; }

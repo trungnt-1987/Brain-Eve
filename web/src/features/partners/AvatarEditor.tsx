@@ -48,16 +48,12 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
     <div className="pt-avedit">
       <div className="pt-avedit-big">
         <AgentAvatar slug={slug} avatar={avatar} avatarUrl={imageUrl} size={96} />
-      </div>
-      <div className="pt-inline pt-avedit-actions">
-        <button type="button" className="cx-ghost pt-small" onClick={() => picker.current?.click()}>
-          <ImageUp aria-hidden="true" />
-          {t('partners.avatar.upload')}
-        </button>
+        {/* "Xoá ảnh" sits on the picture's corner (v0.1.22), so the two buttons below stay on
+            one row also when a picture is uploaded. */}
         {imageUrl && (
           <button
             type="button"
-            className="cx-ghost pt-small pt-avdel"
+            className="pt-avdel"
             title={t('partners.avatar.removeImage')}
             aria-label={t('partners.avatar.removeImage')}
             onClick={() => onPicture(null, null)}
@@ -65,6 +61,12 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
             <Trash2 aria-hidden="true" />
           </button>
         )}
+      </div>
+      <div className="pt-inline pt-avedit-actions">
+        <button type="button" className="cx-ghost pt-small" onClick={() => picker.current?.click()}>
+          <ImageUp aria-hidden="true" />
+          {t('partners.avatar.upload')}
+        </button>
         {/* v0.1.22 (owner 19/12): "Tải ảnh lên" and "Đổi hình đại diện" on one row. */}
         <button type="button" className="pt-linkbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}

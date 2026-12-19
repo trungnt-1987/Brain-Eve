@@ -162,7 +162,10 @@ a.pt-job:hover { border-color: var(--brand); }
 .pt-avedit-actions > button { white-space: nowrap; }
 .pt-avedit-actions > .pt-small { padding-inline: var(--sp-2); }
 .pt-avedit-actions > .pt-linkbtn { padding-inline: var(--sp-1); }
-.pt-avedit-actions > .pt-avdel { padding-inline: var(--sp-1h); }
+.pt-avedit-big { position: relative; }
+.pt-avedit-big .pt-avdel { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); box-shadow: var(--shadow); cursor: pointer; }
+.pt-avedit-big .pt-avdel:hover { color: var(--danger); border-color: var(--danger); background: var(--surface); }
+.pt-avedit-big .pt-avdel svg { width: 15px; height: 15px; }
 .pt-linkbtn { display: inline-flex; align-items: center; gap: var(--sp-1); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .pt-linkbtn svg { width: 15px; height: 15px; }
 .pt-avpick { display: grid; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
@@ -184,7 +187,7 @@ a.pt-job:hover { border-color: var(--brand); }
 .pt-avedit .pt-pal button::before { content: ''; box-sizing: border-box; width: 13px; height: 13px; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .pt-avedit .pt-pal button:hover { background: transparent; }
 .pt-avedit .pt-pal button[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--brand); }
-@media (pointer: coarse) { .pt-pal { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (pointer: coarse) { .pt-pal { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } }
 
 /* ---- the documents field and its panel ---- */
 .pt-docfield { display: grid; gap: var(--sp-1); }
