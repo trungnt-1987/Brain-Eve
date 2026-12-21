@@ -335,7 +335,9 @@ def test_hidden_characters_never_reach_a_file_name(
     )
     assert sent.status_code == 200
     assert adapter.files[-1]["name"] == "cvfdp.exe"
-    assert media_of("file", "a\u202etxt.exe", "m", "zalo_personal", 1, 2)["name"] == "atxt.exe"
+    shown = media_of("file", "a\u202etxt.exe", "m", "zalo_personal", 1, 2)
+    assert shown is not None
+    assert shown["name"] == "atxt.exe"
     # The name of a stranger's file keeps no mark either, and a stray extension is cleaned.
     mid = add(brain, ids, "in", "evil\u202etxt.html", kind="file", msg_id="m9")
     adapter.blobs = {"m9": {"data": b"x", "name": None, "ext": "svg\r\nX: y"}}
