@@ -31,8 +31,16 @@ Bộ cài hỏi tên đăng nhập và mật khẩu cho tài khoản chủ của
 và in một lần). Lần đầu mất khoảng 5 đến 15 phút vì phải dựng các container. Cài xong, bộ cài in địa
 chỉ `http://localhost:8080` (cổng có thể khác nếu 8080 đang bận).
 
-Chạy lại đúng lệnh trên khi nào cũng an toàn: bước đã xong thì bỏ qua. Máy đã cài Eve từ trước mà
-chưa có biểu tượng thì chạy lại lệnh này để thêm biểu tượng, Eve và dữ liệu giữ nguyên.
+Chạy lại đúng lệnh trên khi nào cũng an toàn: bước đã xong thì bỏ qua.
+
+Bộ cài từ chối ngay, trước khi cài gói hay Docker, nếu chạy từ tài khoản `root` hoặc từ tài khoản hệ
+thống (không đăng nhập được): hãy đăng nhập bằng tài khoản thường rồi chạy lại bằng `sudo`.
+
+**Máy đã cài Eve từ trước (kiểu máy chủ):** bộ cài không đổi Eve đang chạy. Cần Eve đã lên v0.1.26
+(bấm **Cập nhật ngay** trong Eve trước), rồi chạy lại hai lệnh ở trên để thêm biểu tượng và thư mục
+`~/Eve`. Nếu chạy khi mã còn bản cũ thì bộ cài báo "bản trước v0.1.26" và không thêm biểu tượng. Tệp
+`.env` đã có được giữ nguyên: nếu Eve đang mở cho mạng LAN thì vẫn mở (bộ cài báo cảnh báo). Muốn
+chỉ mở trên máy này thì đổi `EVE_WEB_BIND=127.0.0.1` trong `/opt/brain-eve/deploy/.env`.
 
 ## 3. Bộ cài thay đổi gì trên máy
 
@@ -45,7 +53,7 @@ chưa có biểu tượng thì chạy lại lệnh này để thêm biểu tư�
 | Chỉ mở trên máy này | `EVE_WEB_BIND=127.0.0.1` trong `/opt/brain-eve/deploy/.env` | Máy khác trong mạng không vào được. Muốn mở cho LAN thì thêm `--mang lan` khi cài |
 | Thư mục làm việc | `~/Eve` | Xem mục 5 |
 | Biểu tượng | `/usr/share/applications/eve-brain.desktop`, `/usr/share/icons/hicolor/512x512/apps/eve-brain.png`, `/usr/local/lib/eve-desktop/eve-mo` (chủ root) | Mục menu ứng dụng |
-| Lối tắt Desktop | `Desktop/Eve Brain.desktop` của tài khoản cài | Xem mục 4 |
+| Lối tắt Desktop | `Desktop/Eve Brain.desktop` của tài khoản cài (tạo bằng quyền của chính tài khoản đó, chỉ nằm trong thư mục home) | Xem mục 4. Danh sách lối tắt đã tạo nằm ở `/usr/local/lib/eve-desktop/shortcuts.txt` để gỡ cài đặt xoá đúng chúng |
 | Nhật ký cài | `/var/log/eve/eve-cai-dat.log` | Không chứa mật khẩu |
 
 ## 4. Mở Eve
@@ -64,7 +72,10 @@ chưa có biểu tượng thì chạy lại lệnh này để thêm biểu tư�
 
 Chat có thể ghim một thư mục con của `~/Eve` để Eve đọc, tạo và sửa tệp văn bản trong đó (mục
 "Ghim thư mục làm việc"). Bộ cài tạo `~/Eve` và cấp quyền đọc ghi cho cả bạn lẫn Eve bằng ACL, nên
-bạn mở và sửa được tệp Eve tạo, Eve đọc được tệp bạn bỏ vào. Người khác trên máy không có quyền.
+bạn mở và sửa được tệp Eve tạo, Eve đọc được tệp bạn bỏ vào. Người khác trên máy không có quyền
+(kể cả khi thư mục home của bạn cho phép người khác xem).
+Ở chế độ này `~/Eve` thay thư mục chung `volumes/work` mà bản cài máy chủ dùng cho "Ghim thư mục
+làm việc".
 Thư mục này **không nằm trong bản sao lưu của Eve** vì là tệp riêng của bạn.
 
 Hệ tệp không hỗ trợ ACL (hiếm gặp) thì bộ cài báo cảnh báo và tính năng này có thể không ghi được.

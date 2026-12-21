@@ -58,6 +58,7 @@ UPGRADE=0
 PREVIEW=0
 DIR_GIVEN=0
 DESKTOP=0
+DESKTOP_DONE=0
 # Nơi bộ cài đặt biểu tượng ứng dụng (chủ root, như trình cập nhật: một bản phát hành không thay được).
 DESKTOP_LIB=/usr/local/lib/eve-desktop
 DESKTOP_FILE=/usr/share/applications/eve-brain.desktop
@@ -158,6 +159,13 @@ if [ "$DESKTOP" = 1 ] && [ "$ACTION" = install ]; then
   [ "$FOR_OTHER" = 0 ] || { echo "--may-ca-nhan không dùng chung với --cho-nguoi-khac: máy cá nhân tạo tài khoản chủ ngay." >&2; exit 2; }
   # Máy cá nhân: chỉ mở trên máy này (127.0.0.1). Muốn mở cho máy khác thì dùng --mang lan.
   [ -n "$NET" ] || NET=may-nay
+  # Từ chối sớm, trước khi cài gói hay Docker, nếu không có tài khoản thường của người dùng máy.
+  early_owner="${OWNER:-${SUDO_USER:-}}"
+  if [ -z "$early_owner" ] && [ -d "$DIR/.git" ]; then early_owner="$(stat -c %U "$DIR/.git" 2>/dev/null || true)"; fi
+  if [ -z "$early_owner" ] || [ "$early_owner" = root ]; then
+    echo "--may-ca-nhan cần chạy từ tài khoản thường của người dùng máy này: đăng nhập bằng tài khoản đó rồi chạy lại bằng sudo (không đăng nhập root)." >&2
+    exit 2
+  fi
 fi
 if [ "$UPGRADE" = 1 ] && [ "$DIR_GIVEN" = 0 ]; then
   # Máy cài từ trước: tìm kho mã từ unit đã cài (--repo của trình cập nhật, hoặc thư mục của eve-compose).
@@ -207,31 +215,48 @@ remove_desktop() {
 # Cài biểu tượng "Eve Brain": mục trong menu ứng dụng, biểu tượng, bộ mở (eve-mo) và lối tắt
 # trên Desktop của tài khoản chủ. Bộ mở và biểu tượng lấy từ bản mã đã kiểm chữ ký ở $DIR.
 install_desktop() {
-  local src="$DIR/deploy/desktop" ddir shortcut list="$DESKTOP_LIB/shortcuts.txt"
+  local src="$DIR/deploy/desktop" ddir shortcut="" real list="$DESKTOP_LIB/shortcuts.txt"
+  DESKTOP_DONE=0
   if [ ! -f "$src/eve-mo.sh" ] || [ ! -f "$src/eve-brain.desktop" ] || [ ! -f "$DIR/web/public/app-icons/icon-512.png" ]; then
-    warn "Bản mã ở $DIR chưa có tệp biểu tượng ứng dụng: bỏ qua biểu tượng (Eve vẫn mở được ở http://localhost:$PORT)."
+    warn "Bản Eve đang cài ở $DIR chưa có tệp biểu tượng (bản trước v0.1.26): bấm Cập nhật ngay trong Eve rồi chạy lại lệnh cài này để có biểu tượng. Eve vẫn mở được ở http://localhost:$PORT."
     return 0
   fi
+  case "$DIR" in
+    ""|*[!A-Za-z0-9/_.-]*) warn "Thư mục cài ($DIR) có ký tự lạ: bỏ qua biểu tượng ứng dụng (Eve vẫn mở được ở http://localhost:$PORT)."; return 0 ;;
+  esac
   install -d -o root -g root -m 755 "$DESKTOP_LIB"
   sed "s|^EVE_DIR=.*|EVE_DIR=\"$DIR\"|" "$src/eve-mo.sh" >"$DESKTOP_LIB/eve-mo"
+  grep -qx "EVE_DIR=\"$DIR\"" "$DESKTOP_LIB/eve-mo" || die "Không ghi được đường dẫn cài vào bộ mở $DESKTOP_LIB/eve-mo."
   chown root:root "$DESKTOP_LIB/eve-mo"; chmod 755 "$DESKTOP_LIB/eve-mo"
   install -D -o root -g root -m 644 "$DIR/web/public/app-icons/icon-512.png" "$DESKTOP_ICON"
   install -D -o root -g root -m 644 "$src/eve-brain.desktop" "$DESKTOP_FILE"
-  : >"$list"; chown root:root "$list"; chmod 644 "$list"
-  # Desktop của tài khoản chủ: thư mục theo ngôn ngữ (Desktop, Màn hình nền...) nếu hỏi được.
+  [ -f "$list" ] || install -o root -g root -m 644 /dev/null "$list"
+  # Desktop của tài khoản chủ (thư mục theo ngôn ngữ nếu hỏi được). Mọi thao tác trong thư mục của
+  # người dùng chạy bằng chính tài khoản đó, không bằng root: đường dẫn do người dùng đặt được
+  # (user-dirs.dirs, liên kết) không dẫn root ghi ra ngoài thư mục nhà. Đường dẫn phải nằm trong
+  # thư mục nhà sau khi đã giải liên kết và bỏ "..".
   ddir="$(as_owner xdg-user-dir DESKTOP 2>/dev/null || true)"
-  case "$ddir" in "$OWNER_HOME"/*) ;; *) ddir="$OWNER_HOME/Desktop" ;; esac
-  if [ -d "$ddir" ] && [ ! -L "$ddir" ]; then
-    shortcut="$ddir/Eve Brain.desktop"
-    if [ ! -e "$shortcut" ] || [ -f "$shortcut" ]; then
-      install -o "$OWNER" -g "$OWNER_GROUP" -m 755 "$src/eve-brain.desktop" "$shortcut"
-      printf '%s\n' "$shortcut" >>"$list"
-      # GNOME chỉ cho chạy lối tắt trên Desktop khi nó được đánh dấu tin cậy; cần phiên đồ hoạ nên
-      # có thể không làm được từ đây: khi đó bấm chuột phải > Allow Launching (Cho phép chạy).
-      as_owner gio set "$shortcut" metadata::trusted true >>"$LOG" 2>&1 || true
-    fi
-  fi
+  [ -n "$ddir" ] || ddir="$OWNER_HOME/Desktop"
+  real="$(as_owner realpath -e -- "$ddir" 2>/dev/null || true)"
+  case "$real" in "$OWNER_HOME"/*) ;; *) real="$(as_owner realpath -e -- "$OWNER_HOME/Desktop" 2>/dev/null || true)" ;; esac
+  case "$real" in
+    "$OWNER_HOME"/*)
+      shortcut="$real/Eve Brain.desktop"
+      if { [ ! -e "$shortcut" ] || [ -f "$shortcut" ]; } && [ ! -L "$shortcut" ] \
+         && as_owner install -m 755 "$src/eve-brain.desktop" "$shortcut" >>"$LOG" 2>&1; then
+        grep -qxF "$shortcut" "$list" || printf '%s\n' "$shortcut" >>"$list"
+        # GNOME chỉ cho chạy lối tắt trên Desktop khi nó được đánh dấu tin cậy; cần phiên đồ hoạ nên
+        # có thể không làm được từ đây: khi đó bấm chuột phải > Allow Launching (Cho phép chạy).
+        as_owner gio set "$shortcut" metadata::trusted true >>"$LOG" 2>&1 || true
+      else
+        warn "Không tạo được lối tắt trên Desktop ($real): dùng biểu tượng trong menu ứng dụng."
+        shortcut=""
+      fi
+      ;;
+    *) warn "Không thấy thư mục Desktop trong thư mục nhà: chỉ có biểu tượng trong menu ứng dụng." ;;
+  esac
   refresh_desktop_caches
+  DESKTOP_DONE=1
   ok "Đã cài biểu tượng Eve Brain (menu ứng dụng${shortcut:+ và Desktop})"
 }
 
@@ -367,6 +392,9 @@ if [ -z "$OWNER" ] || [ "$OWNER" = root ]; then
 fi
 id "$OWNER" >/dev/null 2>&1 || die "Không có tài khoản $OWNER."
 [ "$(id -u "$OWNER")" != 0 ] || die "Mã Eve không được thuộc root (trình cập nhật không chạy git bằng root)."
+if [ "$DESKTOP" = 1 ] && [ "$(id -u "$OWNER")" -lt 1000 ]; then
+  die "--may-ca-nhan cần tài khoản của người dùng máy (uid từ 1000), không phải tài khoản hệ thống $OWNER. Chạy lại bằng sudo từ tài khoản của bạn, hoặc thêm --tai-khoan TÊN."
+fi
 OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
 OWNER_GROUP="$(id -gn "$OWNER")"
 ok "Tài khoản $OWNER"
@@ -574,6 +602,17 @@ if [ -f "$ENV" ]; then
   PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV" | tail -1)"; PORT="${PORT:-8080}"
   case "$(sed -n 's/^EVE_WEB_BIND=//p' "$ENV" | tail -1)" in 127.0.0.1|"") NET=may-nay ;; *) NET=lan ;; esac
   ok "Giữ .env đã có (cổng $PORT)"
+  if [ "$DESKTOP" = 1 ]; then
+    if [ "$NET" = lan ]; then
+      warn "Eve đang mở cho mạng LAN theo .env đã có: --may-ca-nhan không đổi. Muốn chỉ mở trên máy này thì đặt EVE_WEB_BIND=127.0.0.1 trong $ENV rồi khởi động lại Eve."
+    fi
+    if ! grep -q '^EVE_WORK_PATH=' "$ENV"; then
+      case "$OWNER_HOME" in
+        ""|*[!A-Za-z0-9/_.-]*) warn "Đường dẫn thư mục nhà ($OWNER_HOME) có ký tự lạ: giữ thư mục làm việc mặc định." ;;
+        *) printf '\nEVE_WORK_PATH=%s\n' "$OWNER_HOME/Eve" >>"$ENV"; ok "Thêm EVE_WORK_PATH=$OWNER_HOME/Eve vào .env (thư mục làm việc trong thư mục nhà)" ;;
+      esac
+    fi
+  fi
 elif [ "$UPGRADE" = 1 ]; then
   die "Không thấy $ENV: máy này chưa chạy Eve ở $DIR. Bỏ --chi-cap-nhat để cài mới."
 else
@@ -666,7 +705,7 @@ if [ "$DESKTOP" = 1 ]; then
     # Container chạy bằng uid 10001, người dùng máy là chủ thư mục: cấp quyền đọc ghi cho cả hai bằng
     # ACL (mặc định cho tệp mới), để người dùng mở và sửa được tệp do Eve tạo mà không phải đổi nhóm
     # hay mở quyền cho người khác. Hệ tệp không hỗ trợ ACL thì chỉ tắt phần ghi của tính năng.
-    if setfacl -R -m "u:10001:rwX,u:$OWNER:rwX,d:u:10001:rwX,d:u:$OWNER:rwX" "$WORK_HOST" >>"$LOG" 2>&1; then
+    if setfacl -R -m "u:10001:rwX,u:$OWNER:rwX,o::---,d:u:10001:rwX,d:u:$OWNER:rwX,d:o::---" "$WORK_HOST" >>"$LOG" 2>&1; then
       ok "Thư mục làm việc $WORK_HOST (Eve và bạn đều đọc, ghi được)"
     else
       warn "Không đặt được quyền cho $WORK_HOST (hệ tệp không hỗ trợ ACL?): \"Ghim thư mục làm việc\" có thể không ghi được ở đó."
@@ -857,8 +896,12 @@ say ""
 say "${B}Cài xong Eve ($TAG).${N}"
 say "  Mở: $URL"
 if [ "$DESKTOP" = 1 ]; then
-  say "  Hoặc bấm biểu tượng Eve Brain trong menu ứng dụng (Desktop: chuột phải > Allow Launching nếu lối tắt chưa chạy)."
-  say "  Thư mục làm việc của Eve: $OWNER_HOME/Eve"
+  if [ "$DESKTOP_DONE" = 1 ]; then
+    say "  Hoặc bấm biểu tượng Eve Brain trong menu ứng dụng (Desktop: chuột phải > Allow Launching nếu lối tắt chưa chạy)."
+  fi
+  if [ "$(sed -n 's/^EVE_WORK_PATH=//p' "$ENV" | tail -1)" = "$OWNER_HOME/Eve" ]; then
+    say "  Thư mục làm việc của Eve: $OWNER_HOME/Eve"
+  fi
 fi
 [ "$NET" = lan ] || [ "$DESKTOP" = 1 ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
 if [ "$CREATED" = 1 ]; then

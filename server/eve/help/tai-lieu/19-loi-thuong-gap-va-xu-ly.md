@@ -74,7 +74,7 @@ Máy khoảng 4 GB RAM chạy chung dịch vụ khác có thể căng. Từ v0.1
 
 ### Ghim thư mục làm việc báo chưa có thư mục hoặc chưa ghi được?
 Từ khoá: Ghim thư mục làm việc, volumes/work, thư mục làm việc chung, EVE_WORK_ROOTS, chưa ghi được, Thư mục mới.
-Từ v0.1.0 bộ cài và trình cập nhật tạo sẵn thư mục chung volumes/work và gắn vào Eve, không phải đặt EVE_WORK_ROOTS; hộp chọn thư mục có nút "Thư mục mới" để tạo thư mục con. Nếu hộp báo máy chủ chưa có thư mục làm việc: cập nhật Eve lên bản mới nhất hoặc chạy lại bộ cài. Nếu báo Eve chưa ghi được vào thư mục: bấm Cập nhật ngay (mỗi lần cập nhật, trình cập nhật chỉnh lại chủ và quyền của thư mục volumes/work), hoặc người quản trị đặt lại quyền cho volumes/work cho nhóm 10001 ghi được. Muốn dùng thư mục khác thì người quản trị đặt EVE_WORK_ROOTS trong .env (rỗng là tắt tính năng) và gắn thư mục đó vào eve-server.
+Từ v0.1.0 bộ cài và trình cập nhật tạo sẵn thư mục chung volumes/work và gắn vào Eve, không phải đặt EVE_WORK_ROOTS; hộp chọn thư mục có nút "Thư mục mới" để tạo thư mục con. Nếu hộp báo máy chủ chưa có thư mục làm việc: cập nhật Eve lên bản mới nhất hoặc chạy lại bộ cài. Nếu báo Eve chưa ghi được vào thư mục: bấm Cập nhật ngay (mỗi lần cập nhật, trình cập nhật chỉnh lại chủ và quyền của thư mục volumes/work), hoặc người quản trị đặt lại quyền cho volumes/work cho nhóm 10001 ghi được. Bản cài máy cá nhân Linux (--may-ca-nhan) dùng thư mục Eve trong thư mục home của người dùng thay cho volumes/work (EVE_WORK_PATH trong .env). Muốn dùng thư mục khác thì người quản trị đặt EVE_WORK_ROOTS trong .env (rỗng là tắt tính năng) và gắn thư mục đó vào eve-server.
 
 ### Đăng nhập GitHub bằng mã không được?
 Từ khoá: Đăng nhập GitHub bằng mã, mã ngắn GitHub, Device Flow, hết hạn mã, Eve Brain, không thấy nút.

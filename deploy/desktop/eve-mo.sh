@@ -17,7 +17,7 @@ EVE_DIR="/opt/brain-eve"
 ENV_FILE="$EVE_DIR/deploy/.env"
 SERVICE="eve-compose.service"
 
-PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV_FILE" 2>/dev/null | tail -n 1)"
+PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '"'"'"' \r')"
 case "$PORT" in
   ''|*[!0-9]*) PORT=8080 ;;
 esac
@@ -33,22 +33,46 @@ tell() {  # tell "nội dung": hiện cho người dùng thấy, vì bấm biể
   fi
 }
 
-is_up() { curl -fsS -m 3 -o /dev/null "$HEALTH" 2>/dev/null; }
+if ! command -v curl >/dev/null 2>&1; then
+  tell "Thiếu chương trình curl nên không kiểm tra được Eve. Cài bằng: sudo apt install curl"
+  exit 1
+fi
+
+is_up() { curl -fsS -m 2 -o /dev/null "$HEALTH" 2>/dev/null; }
+
+# Chờ Eve trả lời tối đa $1 lần, mỗi lần cách 2 giây.
+wait_up() {
+  n=0
+  while [ "$n" -lt "$1" ]; do
+    is_up && return 0
+    sleep 2
+    n=$((n + 1))
+  done
+  is_up
+}
 
 if ! is_up; then
-  if command -v pkexec >/dev/null 2>&1; then
-    pkexec systemctl start "$SERVICE" || true
-  else
-    systemctl start "$SERVICE" 2>/dev/null || true
+  verb=start
+  if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
+    # Dịch vụ báo đang chạy: có thể Eve vừa khởi động (chờ một lúc, không hỏi mật khẩu) hoặc
+    # người dùng đã dừng tay các container (khi đó phải khởi động lại dịch vụ).
+    wait_up 20 && verb=""
+    [ -z "$verb" ] || verb=restart
   fi
-  waited=0
-  while [ "$waited" -lt 120 ]; do
-    is_up && break
-    sleep 2
-    waited=$((waited + 2))
-  done
-  if ! is_up; then
-    tell "Eve chưa chạy được. Mở cửa sổ lệnh và xem: sudo systemctl status $SERVICE"
+  if [ -n "$verb" ]; then
+    if command -v pkexec >/dev/null 2>&1; then
+      pkexec systemctl "$verb" "$SERVICE"
+    else
+      systemctl "$verb" "$SERVICE"
+    fi
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      tell "Chưa bật được Eve (cần quyền quản trị). Mở cửa sổ lệnh và chạy: sudo systemctl $verb $SERVICE"
+      exit 1
+    fi
+  fi
+  if ! wait_up 60; then
+    tell "Eve chưa chạy được sau 2 phút. Mở cửa sổ lệnh và xem: sudo systemctl status $SERVICE"
     exit 1
   fi
 fi
