@@ -24,7 +24,7 @@ export interface StoreItem {
   count: number;
   featured: boolean;
   size: number;
-  installed: { version: string; when: string } | null;
+  installed: { version: string } | null;
   update: boolean;
 }
 

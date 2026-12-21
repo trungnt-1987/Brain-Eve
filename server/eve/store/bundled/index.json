@@ -968,7 +968,7 @@
     "en": "ECC: Marketing & operations agents"
    },
    "description": {
-    "vi": "4 trợ lý của ECC: chiến lược gia marketing lo trọn chiến dịch từ định vị tới bản copy, chuyên gia SEO soát kỹ thuật và nội dung, chánh văn phòng phân loại tin nhắn đa kênh rồi soạn trả lời, và người chấm chất lượng đầu ra theo 5 tiêu chí.",
+    "vi": "4 trợ lý của ECC: chiến lược gia marketing lo trọn chiến dịch từ định vị tới bản copy, chuyên gia SEO soát kỹ thuật và nội dung, chánh văn phòng phân loại tin nhắn đa kênh rồi soạn trả lời và người chấm chất lượng đầu ra theo 5 tiêu chí.",
     "en": "4 ECC agents: a marketing strategist who runs a campaign from positioning to copy, an SEO specialist, a chief of staff who triages multi-channel messages and drafts replies, and an evaluator who scores output on 5 axes."
    },
    "category": "Gói nhiều trợ lý",
@@ -3549,7 +3549,7 @@
     "en": "Founder: Test a business idea"
    },
    "description": {
-    "vi": "11 skill của Jake Schincariol (founder-skill) thử một ý tưởng kinh doanh trước khi bỏ tiền: hội đồng quản trị 3 góc nhìn, dò đối thủ, hội đồng 100 người mua giả lập, định giá, dựng offer, CFO tính biên lợi nhuận và điểm hoà vốn, marketing, thương hiệu, vận hành, kế hoạch ra mắt, và bản kế hoạch kinh doanh có kết luận tính từ số.",
+    "vi": "11 skill của Jake Schincariol (founder-skill) thử một ý tưởng kinh doanh trước khi bỏ tiền: hội đồng quản trị 3 góc nhìn, dò đối thủ, hội đồng 100 người mua giả lập, định giá, dựng offer, CFO tính biên lợi nhuận và điểm hoà vốn, marketing, thương hiệu, vận hành, kế hoạch ra mắt và bản kế hoạch kinh doanh có kết luận tính từ số.",
     "en": "11 skills by Jake Schincariol (founder-skill) that test a business idea before you spend: a 3-lens board, a competitor scout, a panel of 100 simulated buyers, pricing, the offer, a CFO for margins and break-even, marketing, brand, operations, a launch plan, and a business plan with a computed verdict."
    },
    "category": "Bán hàng",
@@ -3578,7 +3578,7 @@
     "en": "Claude: MCP server development"
    },
    "description": {
-    "vi": "3 skill chính chủ Anthropic để dựng MCP server: bọc một API thành server (tool, resource, transport, test), thêm widget giao diện tương tác (MCP app), và đóng gói thành .mcpb cài một chạm.",
+    "vi": "3 skill chính chủ Anthropic để dựng MCP server: bọc một API thành server (tool, resource, transport, test), thêm widget giao diện tương tác (MCP app) và đóng gói thành .mcpb cài một chạm.",
     "en": "Anthropic's 3 official skills for MCP servers: wrap an API into a server (tools, resources, transports, testing), add interactive UI widgets (MCP apps), and package it as a one-click .mcpb bundle."
    },
    "category": "Lập trình",
@@ -3607,7 +3607,7 @@
     "en": "Claude: Plugin development"
    },
    "description": {
-    "vi": "7 skill chính chủ Anthropic để viết plugin cho Claude Code: cấu trúc plugin, slash command, subagent, hook, tích hợp MCP, cài đặt người dùng chỉnh được, và cách viết SKILL.md.",
+    "vi": "7 skill chính chủ Anthropic để viết plugin cho Claude Code: cấu trúc plugin, slash command, subagent, hook, tích hợp MCP, cài đặt người dùng chỉnh được và cách viết SKILL.md.",
     "en": "Anthropic's 7 official skills for building Claude Code plugins: plugin structure, slash commands, subagents, hooks, MCP integration, user-configurable settings, and writing SKILL.md files."
    },
    "category": "Lập trình",
@@ -3636,7 +3636,7 @@
     "en": "DeepSeek: Review & prose standard"
    },
    "description": {
-    "vi": "4 skill dùng chung được, lọc từ deepseek-harness: review pull request theo thứ tự đúng-đắn trước, chuẩn viết comment và tài liệu, tìm chỗ code rút gọn được, và quay lại phiên trình duyệt thành GIF.",
+    "vi": "4 skill dùng chung được, lọc từ deepseek-harness: review pull request theo thứ tự đúng-đắn trước, chuẩn viết comment và tài liệu, tìm chỗ code rút gọn được và quay lại phiên trình duyệt thành GIF.",
     "en": "4 reusable skills lifted from deepseek-harness: review a pull request correctness-first, an editorial standard for comments and docs, find code that can be simplified, and record a browser session as a GIF."
    },
    "category": "Lập trình",
@@ -3723,7 +3723,7 @@
     "en": "Hermes: Debugging & QA"
    },
    "description": {
-    "vi": "3 skill gỡ lỗi của Hermes Agent: debug Node.js qua --inspect và Chrome DevTools Protocol, debug Python bằng pdb + debugpy (DAP), và kiểm thử khám phá web app để tìm bug kèm bằng chứng.",
+    "vi": "3 skill gỡ lỗi của Hermes Agent: debug Node.js qua --inspect và Chrome DevTools Protocol, debug Python bằng pdb + debugpy (DAP) và kiểm thử khám phá web app để tìm bug kèm bằng chứng.",
     "en": "3 debugging skills from Hermes Agent: Node.js via --inspect and the Chrome DevTools Protocol, Python via pdb + debugpy (DAP), and exploratory QA of web apps with evidence-backed bug reports."
    },
    "category": "Lập trình",
@@ -3752,7 +3752,7 @@
     "en": "Hermes: Dev workflow"
    },
    "description": {
-    "vi": "8 skill quy trình code của Hermes Agent: GitHub qua gh CLI, TDD RED-GREEN-REFACTOR, gỡ lỗi 4 pha tìm gốc rễ, review trước khi commit, dọn code, spike thử ý tưởng, đo quy mô codebase, và điều phối Kanban.",
+    "vi": "8 skill quy trình code của Hermes Agent: GitHub qua gh CLI, TDD RED-GREEN-REFACTOR, gỡ lỗi 4 pha tìm gốc rễ, review trước khi commit, dọn code, spike thử ý tưởng, đo quy mô codebase và điều phối Kanban.",
     "en": "8 engineering-workflow skills from Hermes Agent: GitHub via gh CLI, RED-GREEN-REFACTOR TDD, 4-phase root-cause debugging, pre-commit review, code cleanup, spikes, codebase sizing, and Kanban handoffs."
    },
    "category": "Lập trình",
@@ -4100,7 +4100,7 @@
     "en": "Hermes: Research & monitoring"
    },
    "description": {
-    "vi": "5 skill nghiên cứu của Hermes Agent: tìm bài arXiv, theo dõi tin đối thủ, canh giá sản phẩm/vé máy bay, dựng wiki kiến thức kiểu Karpathy, và ép mọi câu trả lời phải có nguồn kiểm chứng được.",
+    "vi": "5 skill nghiên cứu của Hermes Agent: tìm bài arXiv, theo dõi tin đối thủ, canh giá sản phẩm/vé máy bay, dựng wiki kiến thức kiểu Karpathy và ép mọi câu trả lời phải có nguồn kiểm chứng được.",
     "en": "5 research skills from Hermes Agent: arXiv search, competitor news monitoring, price watching, a Karpathy-style LLM wiki, and grounding every answer in verifiable citations."
    },
    "category": "Nghiên cứu",
@@ -4129,7 +4129,7 @@
     "en": "Hermes: Inbox & web"
    },
    "description": {
-    "vi": "4 skill hộp thư và web của Hermes Agent: phân loại inbox rồi soạn thư nháp an toàn, đọc/gửi mail IMAP-SMTP bằng Himalaya CLI, dùng X/Twitter qua xurl, và cứu trang bị chặn 403/429/paywall/WAF.",
+    "vi": "4 skill hộp thư và web của Hermes Agent: phân loại inbox rồi soạn thư nháp an toàn, đọc/gửi mail IMAP-SMTP bằng Himalaya CLI, dùng X/Twitter qua xurl và cứu trang bị chặn 403/429/paywall/WAF.",
     "en": "4 inbox and web skills from Hermes Agent: triage an inbox and draft replies safely, IMAP/SMTP mail via the Himalaya CLI, X/Twitter via xurl, and recovering pages blocked by 403/429, paywalls or WAFs."
    },
    "category": "Nhắn tin",
@@ -4158,7 +4158,7 @@
     "en": "Claude: UI & reports"
    },
    "description": {
-    "vi": "5 skill chính chủ Anthropic về thứ nhìn được: định hướng thiết kế UI, playground HTML tương tác, trang trạng thái dự án nhiều tab, báo cáo phiên làm việc, và bản tổng kết mức dùng Claude Code.",
+    "vi": "5 skill chính chủ Anthropic về thứ nhìn được: định hướng thiết kế UI, playground HTML tương tác, trang trạng thái dự án nhiều tab, báo cáo phiên làm việc và bản tổng kết mức dùng Claude Code.",
     "en": "Anthropic's 5 official skills for visible output: deliberate UI design direction, interactive HTML playgrounds, tabbed project status pages, session usage reports, and Claude Code usage receipts."
    },
    "category": "Sáng tạo",
@@ -4187,7 +4187,7 @@
     "en": "Hermes: Creative & design"
    },
    "description": {
-    "vi": "10 skill sáng tạo của Hermes Agent (Nous Research): sơ đồ kiến trúc SVG, infographic, HTML artifact, video Manim, sketch p5.js, 54 design system thật, viết lời nhạc Suno, và bộ lọc bỏ giọng văn AI.",
+    "vi": "10 skill sáng tạo của Hermes Agent (Nous Research): sơ đồ kiến trúc SVG, infographic, HTML artifact, video Manim, sketch p5.js, 54 design system thật, viết lời nhạc Suno và bộ lọc bỏ giọng văn AI.",
     "en": "10 creative skills from Hermes Agent: SVG architecture diagrams, infographics, HTML artifacts, Manim videos, p5.js sketches, 54 real design systems, Suno song prompts, and an AI-slop remover."
    },
    "category": "Sáng tạo",
@@ -4216,7 +4216,7 @@
     "en": "Hermes: Audio & video"
    },
    "description": {
-    "vi": "3 skill media của Hermes Agent: lấy transcript YouTube rồi viết tóm tắt/thread/blog, tìm và tải GIF từ Tenor, và phân tích phổ âm thanh (mel, chroma, MFCC).",
+    "vi": "3 skill media của Hermes Agent: lấy transcript YouTube rồi viết tóm tắt/thread/blog, tìm và tải GIF từ Tenor và phân tích phổ âm thanh (mel, chroma, MFCC).",
     "en": "3 media skills from Hermes Agent: turn YouTube transcripts into summaries, threads and blogs; search and download GIFs from Tenor; and analyse audio spectrograms (mel, chroma, MFCC)."
    },
    "category": "Sáng tạo",
@@ -4332,7 +4332,7 @@
     "en": "Claude: Setup & security"
    },
    "description": {
-    "vi": "5 skill chính chủ Anthropic để chỉnh chính Claude Code: tạo và đo hiệu quả skill, gợi ý tự động hoá cho một codebase, soát lại CLAUDE.md, viết luật hookify, và quét bảo mật repo hoặc nhánh.",
+    "vi": "5 skill chính chủ Anthropic để chỉnh chính Claude Code: tạo và đo hiệu quả skill, gợi ý tự động hoá cho một codebase, soát lại CLAUDE.md, viết luật hookify và quét bảo mật repo hoặc nhánh.",
     "en": "Anthropic's 5 official skills for tuning Claude Code itself: create and benchmark skills, recommend automations for a codebase, audit CLAUDE.md, write hookify rules, and run security scans."
    },
    "category": "Trợ lý AI",
@@ -4477,7 +4477,7 @@
     "en": "Hermes: Office documents"
    },
    "description": {
-    "vi": "6 skill xử lý tài liệu của Hermes Agent: Word .docx, Excel .xlsx, PowerPoint .pptx, PDF (tạo/ghép/OCR/điền form), và hai skill bóc việc cần làm kèm trích dẫn từ tài liệu hoặc biên bản họp.",
+    "vi": "6 skill xử lý tài liệu của Hermes Agent: Word .docx, Excel .xlsx, PowerPoint .pptx, PDF (tạo/ghép/OCR/điền form) và hai skill bóc việc cần làm kèm trích dẫn từ tài liệu hoặc biên bản họp.",
     "en": "6 document skills from Hermes Agent: Word .docx, Excel .xlsx, PowerPoint .pptx, PDF (create, merge, OCR, fill), plus two skills that extract cited action items from documents and meeting notes."
    },
    "category": "Văn phòng",
@@ -4506,7 +4506,7 @@
     "en": "Hermes: Productivity tools"
    },
    "description": {
-    "vi": "8 skill năng suất của Hermes Agent: Airtable, Box, Notion, Obsidian, Google Workspace, Microsoft Teams, bản đồ OpenStreetMap, và quy trình tổng kết tuần.",
+    "vi": "8 skill năng suất của Hermes Agent: Airtable, Box, Notion, Obsidian, Google Workspace, Microsoft Teams, bản đồ OpenStreetMap và quy trình tổng kết tuần.",
     "en": "8 productivity skills from Hermes Agent: Airtable, Box, Notion, Obsidian, Google Workspace, Microsoft Teams, OpenStreetMap routing, and a weekly review routine."
    },
    "category": "Văn phòng",

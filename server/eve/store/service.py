@@ -18,13 +18,10 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from eve.agents.store import AgentStore
@@ -33,7 +30,7 @@ from eve.brain.store import BrainStore
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.skills.store import SkillStore
 from eve.store.catalog import CatalogItem, CatalogView, StoreCatalog
-from eve.store.pack import Pack, PackError, read_pack
+from eve.store.pack import Pack, PackError, PackSkill, read_pack
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +61,6 @@ class StoreService:
         brain: BrainStore,
         skills: SkillStore,
         agents: AgentStore,
-        state_file: Path,
         *,
         on_skill_removed: Callable[[str], object] | None = None,
     ) -> None:
@@ -72,42 +68,32 @@ class StoreService:
         self.brain = brain
         self.skills = skills
         self.agents = agents
-        self.state_file = state_file
         self._on_skill_removed = on_skill_removed
         self._lock = threading.Lock()
         self._packs: dict[str, tuple[float, bytes]] = {}
 
-    # --------------------------------------------------------------- registry
-    def _read(self) -> dict[str, dict[str, Any]]:
-        try:
-            data = json.loads(self.state_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        items = data.get("items") if isinstance(data, dict) else None
-        return items if isinstance(items, dict) else {}
-
-    def _write(self, items: dict[str, dict[str, Any]]) -> None:
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.state_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.state_file)
-
+    # --------------------------------------------------------------- what is installed
     def installed(self) -> dict[str, dict[str, Any]]:
-        """What this Brain installed from the Store. An entry whose assistants and skills have
-        all been deleted by hand is dropped (the pack is no longer installed)."""
-        with self._lock:
-            items = self._read()
-            have_a = {a.slug for a in self.agents.all()}
-            have_s = {s.slug for s in self.skills.all() if not s.readonly}
-            live = {
-                key: rec
-                for key, rec in items.items()
-                if any(s in have_a for s in rec.get("agents", []))
-                or any(s in have_s for s in rec.get("skills", []))
-            }
-            if live != items:
-                self._write(live)
-            return live
+        """What this Brain installed from the Store, read from the ``store`` mark that every
+        installed note carries (so a "Hoàn tác", a restore or a hand edit can never leave a
+        list that disagrees with the notes). ``version`` is the lowest of the notes."""
+        found: dict[str, dict[str, Any]] = {}
+
+        def note(mark: Any, slug: str, kind: str) -> None:
+            if not isinstance(mark, dict) or not isinstance(mark.get("id"), str):
+                return
+            rec = found.setdefault(mark["id"], {"versions": [], "agents": [], "skills": []})
+            rec["versions"].append(str(mark.get("version", "")))
+            rec[kind].append(slug)
+
+        for agent in self.agents.all():
+            note(agent.frontmatter.get("store"), agent.slug, "agents")
+        for skill in self.skills.all():
+            if not skill.readonly:
+                note(self.brain.read(skill.path).frontmatter.get("store"), skill.slug, "skills")
+        for rec in found.values():
+            rec["version"] = min(rec.pop("versions"), key=_version_key)
+        return found
 
     # ---------------------------------------------------------------- listing
     async def listing(self, *, refresh: bool = False) -> dict[str, Any]:
@@ -131,13 +117,9 @@ class StoreService:
                     "count": item.count,
                     "featured": item.featured,
                     "size": item.size,
-                    "installed": (
-                        {"version": rec.get("version", ""), "when": rec.get("when", "")}
-                        if rec
-                        else None
-                    ),
+                    "installed": {"version": rec["version"]} if rec else None,
                     "update": bool(
-                        rec and _version_key(item.version) > _version_key(rec.get("version", ""))
+                        rec and _version_key(item.version) > _version_key(rec["version"])
                     ),
                 }
             )
@@ -169,7 +151,7 @@ class StoreService:
         return pack
 
     def _plan(self, item: CatalogItem, pack: Pack) -> dict[str, Any]:
-        rec = self._read().get(item.id) or {}
+        rec = self.installed().get(item.id) or {}
         mine_a, mine_s = set(rec.get("agents", [])), set(rec.get("skills", []))
         have_a = {a.slug for a in self.agents.all()}
         have_s = {s.slug for s in self.skills.all()}
@@ -232,10 +214,20 @@ class StoreService:
         pack = await self._pack(item, view)
         return await asyncio.to_thread(self._apply, item, pack, actor)
 
+    def _scripts_changed(self, skill: PackSkill) -> bool:
+        folder = self.brain.root / "skills" / skill.slug
+        for rel in skill.scripts:
+            target = folder / rel
+            try:
+                if target.is_symlink() or target.read_text(encoding="utf-8") != skill.files[rel]:
+                    return True
+            except (OSError, UnicodeDecodeError):
+                return True
+        return False
+
     def _apply(self, item: CatalogItem, pack: Pack, actor: str) -> dict[str, Any]:
         with self._lock:
-            registry = self._read()
-            rec = registry.get(item.id) or {}
+            rec = self.installed().get(item.id) or {}
             update = bool(rec)
             mine_a, mine_s = set(rec.get("agents", [])), set(rec.get("skills", []))
             have_a = {a.slug for a in self.agents.all()}
@@ -257,7 +249,11 @@ class StoreService:
                 front: dict[str, Any] = {}
                 if self.brain.exists(path):
                     front = dict(self.brain.read(path).frontmatter)
-                elif pack.tier == "code":
+                    # Scripts that are new or changed since the owner switched the skill on
+                    # are not covered by that switch: it goes back to OFF.
+                    if self._scripts_changed(skill):
+                        front["enabled"] = False
+                elif skill.scripts:
                     front["enabled"] = False
                 front.update(
                     {
@@ -314,16 +310,6 @@ class StoreService:
                 )
             except EveError as exc:
                 raise PackError(f"the pack cannot be written: {exc}") from exc
-            registry[item.id] = {
-                "version": item.version,
-                "sha256": item.sha256,
-                "tier": item.tier,
-                "kind": item.kind,
-                "agents": made_a,
-                "skills": made_s,
-                "when": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            }
-            self._write(registry)
         return {
             "id": item.id,
             "version": item.version,
@@ -337,45 +323,23 @@ class StoreService:
 
     # --------------------------------------------------------------- removing
     def remove(self, item_id: str, *, actor: str) -> dict[str, Any]:
-        """Delete what this pack installed (and only that). What cannot go is reported."""
+        """Delete what this pack installed (the notes that carry its mark, nothing else). What
+        cannot go is reported."""
         with self._lock:
-            registry = self._read()
-            rec = registry.get(item_id)
+            rec = self.installed().get(item_id)
             if not rec:
                 raise NotFoundError("this pack is not installed", id=item_id)
             removed: list[str] = []
             kept: list[dict[str, str]] = []
-            left_a: list[str] = []
-            for slug in rec.get("agents", []):
-                if not self.agents.exists(slug):
-                    continue
-                if (self.agents.get(slug).frontmatter.get("store") or {}).get("id") != item_id:
-                    kept.append({"slug": slug, "why": "replaced"})
-                    continue
+            for slug in rec["agents"]:
                 try:
                     self.agents.delete(slug, actor=actor)
                     removed.append(slug)
                 except ConflictError:
                     kept.append({"slug": slug, "why": "in_use"})
-                    left_a.append(slug)
-            for slug in rec.get("skills", []):
-                try:
-                    skill = self.skills.get(slug)
-                except NotFoundError:
-                    continue
-                owner = (
-                    {} if skill.readonly else self.brain.read(skill.path).frontmatter.get("store")
-                )
-                if skill.readonly or (owner or {}).get("id") != item_id:
-                    kept.append({"slug": slug, "why": "replaced"})
-                    continue
+            for slug in rec["skills"]:
                 self.skills.delete(slug, actor=actor)
                 if self._on_skill_removed:
                     self._on_skill_removed(slug)
                 removed.append(slug)
-            if left_a:
-                registry[item_id] = {**rec, "agents": left_a, "skills": []}
-            else:
-                registry.pop(item_id, None)
-            self._write(registry)
         return {"id": item_id, "removed": removed, "kept": kept}

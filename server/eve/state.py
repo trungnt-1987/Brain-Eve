@@ -660,7 +660,6 @@ class AppState:
             self.brain,
             self.skills,
             self.agents,
-            self.paths.root / "store-installed.json",
             on_skill_removed=lambda slug: self.improvement.skills.suspend_source(slug),
         )
         if self.settings.chat_tools_enabled:

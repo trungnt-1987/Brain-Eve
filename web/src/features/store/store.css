@@ -209,3 +209,6 @@
   padding: var(--sp-2h) var(--sp-4);
   border-top: 1px solid var(--line);
 }
+.st-dialog .key-dialog-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.st-meta .sbadge { max-width: 100%; overflow-wrap: anywhere; }
+.st-desc, .st-head b { overflow-wrap: anywhere; }

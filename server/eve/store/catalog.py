@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+import httpx
+
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import ToolError
 from eve.store.pack import ID, KINDS, MAX_ZIP_BYTES, TIERS, VERSION
@@ -32,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 BUNDLED = Path(__file__).parent / "bundled"
 INDEX_MAX_BYTES = 3_000_000
-SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 TIMEOUT = 30.0
 #: How long a failed online fetch is not tried again (the copy in Eve is served meanwhile).
 RETRY_AFTER = 300.0
@@ -115,7 +117,7 @@ def parse_index(raw: bytes, base: str) -> tuple[list[CatalogItem], str]:
     """Read a catalog file. An entry that is not valid is left out, never trusted halfway."""
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as exc:
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise StoreUnavailableError("the catalog is not valid JSON") from exc
     if not isinstance(data, dict) or data.get("format") != "eve-store-index":
         raise StoreUnavailableError("this is not an Eve Store catalog")
@@ -123,10 +125,13 @@ def parse_index(raw: bytes, base: str) -> tuple[list[CatalogItem], str]:
         raise StoreUnavailableError("the catalog needs a newer Eve")
     items: list[CatalogItem] = []
     seen: set[str] = set()
-    for row in (data.get("items") or [])[:2000]:
+    rows = data.get("items")
+    if not isinstance(rows, list):
+        raise StoreUnavailableError("the catalog has no list of items")
+    for row in rows[:2000]:
         try:
             item = _item(row, base)
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, AttributeError):
             logger.warning("a catalog entry was left out", exc_info=True)
             continue
         if item.id not in seen:
@@ -138,11 +143,15 @@ def parse_index(raw: bytes, base: str) -> tuple[list[CatalogItem], str]:
 def _item(row: Any, base: str) -> CatalogItem:
     if not isinstance(row, dict):
         raise TypeError("entry")
-    item_id = str(row["id"])
     download = row["download"]
-    sha = str(download["sha256"]).lower()
-    size = int(download["size"])
-    url = urljoin(base, str(download["url"]))
+    item_id, sha, rel = row["id"], download["sha256"], download["url"]
+    size = download["size"]
+    if not all(isinstance(v, str) for v in (item_id, sha, rel)) or not isinstance(size, int):
+        raise TypeError("entry")
+    if isinstance(size, bool):
+        raise TypeError("entry")
+    sha = sha.lower()
+    url = urljoin(base, rel)
     author = row.get("author") or {}
     if (
         not ID.match(item_id)
@@ -171,7 +180,7 @@ def _item(row: Any, base: str) -> CatalogItem:
         skipped=max(0, min(int(row.get("skipped") or 0), 5000)),
         featured=bool(row.get("featured")),
         url=url,
-        rel=str(download["url"])[:300],
+        rel=rel[:300],
         sha256=sha,
         size=size,
     )
@@ -225,10 +234,10 @@ class StoreCatalog:
             items, updated = parse_index(body, self.index_url)
             if not items:
                 raise StoreUnavailableError("the catalog is empty")
-        except (ToolError, StoreUnavailableError) as exc:
+        except (ToolError, StoreUnavailableError, httpx.HTTPError, OSError) as exc:
             logger.warning("Eve Store catalog not reachable: %s", exc)
             self._failed_at = now
-            self._failure = str(exc)[:160]
+            self._failure = (str(exc) or type(exc).__name__)[:160]
             # A good copy fetched earlier stays in use; else the copy that ships with Eve.
             return view or self._bundled_view(self._failure)
         self._failed_at = 0.0
@@ -263,8 +272,9 @@ class StoreCatalog:
     async def _download(self, url: str, item: CatalogItem) -> bytes:
         try:
             _, _, body = await self._fetcher.fetch(url)
-        except ToolError as exc:
-            raise StoreUnavailableError(f"cannot download {item.id}: {exc}") from exc
+        except (ToolError, httpx.HTTPError, OSError) as exc:
+            reason = str(exc) or type(exc).__name__
+            raise StoreUnavailableError(f"cannot download {item.id}: {reason}") from exc
         if len(body) > MAX_ZIP_BYTES:
             raise StoreUnavailableError("the pack is too large")
         return body

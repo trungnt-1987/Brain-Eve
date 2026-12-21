@@ -22,6 +22,7 @@ import json
 import re
 import stat
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
@@ -37,9 +38,9 @@ from eve.skills.store import (
 SPEC = 1
 KINDS = ("agent", "skill")
 TIERS = ("data", "code")
-ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
-SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-VERSION = re.compile(r"^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$")
+ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}\Z")
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
+VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}\Z")
 #: A catalog entry may also point at the zip of a pack; these bound what Eve will unpack.
 MAX_ZIP_BYTES = 12_000_000
 MAX_UNPACKED_BYTES = 24_000_000
@@ -121,14 +122,42 @@ def _text(raw: bytes, name: str) -> str:
         raise PackError(f"{name} is not UTF-8 text") from exc
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
+def _line(value: Any, limit: int) -> str:
+    """One line of plain text: control characters and line breaks become a space (these
+    fields end up in the prompt, so a pack cannot start a new line there)."""
+    return re.sub(r"\s+", " ", _CONTROL.sub(" ", str(value or ""))).strip()[:limit]
+
+
 def _strings(value: Any, limit: int) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
-    return tuple(str(v).strip()[:60] for v in value[:limit] if str(v).strip())
+    return tuple(t for t in (_line(v, 60) for v in value[:limit]) if t)
 
 
 def read_pack(data: bytes) -> Pack:
-    """Read and check a pack held in memory. Nothing touches the disk."""
+    """Read and check a pack held in memory. Nothing touches the disk. Whatever way the
+    archive is broken, the answer is a :class:`PackError`, never a server error."""
+    try:
+        return _read_pack(data)
+    except PackError:
+        raise
+    except (
+        RecursionError,
+        zipfile.BadZipFile,
+        NotImplementedError,
+        RuntimeError,
+        zlib.error,
+        EOFError,
+        ValueError,
+        OSError,
+    ) as exc:
+        raise PackError("the pack is damaged") from exc
+
+
+def _read_pack(data: bytes) -> Pack:
     if len(data) > MAX_ZIP_BYTES:
         raise PackError("the pack is too large")
     try:
@@ -188,14 +217,14 @@ def read_pack(data: bytes) -> Pack:
             if not SLUG.match(slug):
                 raise PackError(f"an assistant file has a wrong name: {name[:80]}")
             front, prompt = split_frontmatter(_text(body, name))
-            title = re.sub(r"\s+", " ", str(front.get("name") or "")).strip()
+            title = _line(front.get("name"), 80)
             if not title or not prompt.strip():
                 raise PackError(f"an assistant needs a name and a prompt: {name[:80]}")
             agents.append(
                 PackAgent(
                     slug=slug,
-                    name=title[:80],
-                    role=str(front.get("role") or "").strip()[:300],
+                    name=title,
+                    role=_line(front.get("role"), 300),
                     tags=_strings(front.get("tags"), 6),
                     skills=tuple(s for s in _strings(front.get("skills"), 60) if SLUG.match(s)),
                     prompt=prompt.strip(),
@@ -206,7 +235,10 @@ def read_pack(data: bytes) -> Pack:
             rel = "/".join(parts[2:])
             if not SLUG.match(slug) or not rel.lower().endswith(IMPORT_SUFFIXES):
                 raise PackError(f"a skill file is not accepted: {name[:80]}")
-            skill_files.setdefault(slug, {})[rel] = _text(body, name)
+            known = skill_files.setdefault(slug, {})
+            if rel.lower() in {k.lower() for k in known}:
+                raise PackError(f"two files of a skill differ only by case: {name[:80]}")
+            known[rel] = _text(body, name)
         else:
             raise PackError(f"an unexpected file in the pack: {name[:80]}")
 
@@ -218,15 +250,15 @@ def read_pack(data: bytes) -> Pack:
         if len(files) > IMPORT_MAX_FILES + 1:
             raise PackError(f"the skill {slug} holds too many files")
         front, skill_text = split_frontmatter(files.pop("SKILL.md"))
-        desc = re.sub(r"\s+", " ", str(front.get("description") or "")).strip()
+        desc = _line(front.get("description"), 1024)
         if not desc:
             raise PackError(f"the skill {slug} has no description")
         skills.append(
             PackSkill(
                 slug=slug,
-                name=str(front.get("name") or slug).strip()[:80] or slug,
-                description=desc[:1024],
-                group=str(front.get("group") or "").strip()[:60],
+                name=_line(front.get("name"), 80) or slug,
+                description=desc,
+                group=_line(front.get("group"), 60),
                 body=skill_text.strip(),
                 files=files,
             )
