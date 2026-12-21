@@ -1,0 +1,211 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Eve Store (v0.1.24). The tab bar (.tabs) is the shared one of styles.css. */
+.st-page {
+  display: grid;
+  gap: var(--sp-2h);
+  align-content: start;
+}
+.st-intro {
+  margin: 0;
+  max-width: 90ch;
+}
+.st-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.st-bar .spacer,
+.st-actions .spacer {
+  flex: 1;
+}
+.st-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  flex: 1 1 260px;
+  max-width: 420px;
+  padding: 0 var(--sp-2h);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.st-search svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.st-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: var(--sp-2) 0;
+}
+.st-search:focus-within {
+  border-color: var(--brand-strong);
+}
+.st-cat select {
+  min-height: var(--ctl-md);
+}
+.st-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1h);
+}
+.st-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.st-tabs {
+  margin-bottom: var(--sp-1);
+}
+.st-source {
+  margin: 0;
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1h);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.st-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  min-width: 0;
+}
+.st-head svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--brand);
+}
+.st-head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-desc {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.st-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+}
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1h);
+  margin-top: auto;
+  padding-top: var(--sp-1h);
+}
+.st-dialog {
+  width: min(720px, 100%);
+}
+.st-body {
+  display: grid;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+}
+.st-body h3 {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-lg);
+}
+.st-body p {
+  margin: 0;
+}
+.st-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+}
+.st-facts dt {
+  color: var(--muted);
+}
+.st-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.st-digest {
+  display: block;
+  font-size: var(--fs-sm);
+  word-break: break-all;
+}
+.st-hint {
+  display: block;
+  margin-top: var(--sp-hair);
+}
+.st-list {
+  display: grid;
+  gap: var(--sp-hair);
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+.st-list li.off {
+  opacity: 0.65;
+}
+.st-files code {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.st-code {
+  display: grid;
+  gap: var(--sp-1h);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+}
+.st-code b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1h);
+}
+.st-code svg {
+  width: 16px;
+  height: 16px;
+}
+.st-license pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: var(--sp-1h) 0 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.st-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-2h) var(--sp-4);
+  border-top: 1px solid var(--line);
+}

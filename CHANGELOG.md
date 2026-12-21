@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-21
+
+### Thêm
+
+- **Eve Store** (menu Kết nối > Eve Store, địa chỉ `/store`): trợ lý và kỹ năng làm sẵn. Ba tab: Khuyên dùng, Trợ lý (119 gói) và Kỹ năng (38 gói). Mỗi gói chép nguyên văn từ công trình gốc MIT hoặc Apache-2.0 (21 công trình, xem `server/eve/store/bundled/NOTICES.md`), giữ giấy phép của tác giả. Bấm Xem và cài để thấy gói sẽ thêm gì, giấy phép, nguồn và mã kiểm tra sha256; chỉ khi bấm Cài đặt mới ghi, trong một lần ghi của Bộ não nên Hoàn tác được. Có nhãn Đã cài, Có bản mới, nút Cập nhật và Gỡ (không có chuông thông báo).
+- **An toàn của Eve Store:** danh mục là một tệp JSON công khai trên GitHub của dự án, tải ở phía máy chủ qua HTTPS với chặn địa chỉ nội bộ (cùng lớp bảo vệ của `web_fetch`), lưu tạm 6 giờ (`EVE_STORE_INDEX_URL`, `EVE_STORE_CACHE_HOURS`). Bản sao danh mục và các gói nhỏ có sẵn trong Eve nên Store mở được khi mất mạng. Gói chỉ được đọc trong bộ nhớ (không giải nén ra đĩa), chỉ nhận tệp văn bản, từ chối liên kết, đường dẫn lạ và tệp quá lớn, và so mã sha256 với danh mục trước khi ghi. Đồ bạn đã tự tạo trùng tên được giữ nguyên và bị bỏ qua. Trợ lý cài từ Store được đánh dấu là nội dung bên thứ ba. Kỹ năng có tệp mã (script) được cài ở trạng thái TẮT và màn xác nhận liệt kê các tệp mã.
+- **Telegram, kiểm định dạng mã bot:** Eve kiểm tra mã bot dạng `123456789:AAxxxx` khi lưu ở Kênh nhắn tin và khi thêm kênh Telegram cho Chatbot, và từ chối mã thiếu phần số trước dấu hai chấm (lỗi đã gặp ngày 20/12). Nút Lấy mã ghép không cấp mã khi bot chưa kết nối được Telegram. Thẻ kênh hiện lý do khi bot không nhận được tin.
+
+### Ghi chú
+
+- Công cụ dựng danh mục nằm ở `scripts/store/` (danh sách gói đã chọn, `build_catalog.py`). Hai gói không được đưa vào vì thiếu bản giấy phép gốc hoặc không có nội dung dùng được: Vercel (React và web) và FlowKit.
+- Tên và mô tả tiếng Việt của các gói lấy từ bộ mẫu mà gói được chọn ra (xem `NOTICE.md` trong từng gói).
+- Không đổi cơ sở dữ liệu. Mỗi Bộ não thêm một tệp `store-installed.json` cạnh cơ sở dữ liệu để nhớ gói nào đã cài.
+
 ## [0.1.23] - 2026-12-19
 
 ### Thay đổi

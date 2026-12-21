@@ -712,6 +712,7 @@
     "connections": "MCP connections",
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
+    "store": "Eve Store",
     "group": {
       "work": "Work",
       "ai": "AI assistants",
@@ -1005,6 +1006,7 @@
     "connections": "MCP servers give Eve more tools and data sources",
     "channels": "Talk with Eve on Telegram, Zalo, WhatsApp",
     "webhooks": "Outside systems send events for Eve to act on",
+    "store": "Ready-made assistants and skills, read them first and then install",
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
     "recurring": "Loops that run on a rhythm, incidents of background work and the log",

@@ -47,6 +47,7 @@ import {
   TasksPage,
   TeamsPage,
   WebhooksPage,
+  StorePage,
 } from './screens';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
 import { formatDateTime } from '../ui/datetime';
@@ -487,6 +488,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {/* Own screens since M12 (owner 03/12), were tabs of "Kết nối". */}
             <Route path="channels" element={<ChannelsPage />} />
             <Route path="webhooks" element={<WebhooksPage />} />
+            <Route path="store" element={<StorePage />} />
             {['settings', 'settings/:section'].map((path) => (
               <Route
                 key={path}
