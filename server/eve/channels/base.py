@@ -155,6 +155,8 @@ class ChannelAdapter(ABC):
     extra_secrets: ClassVar[tuple[str, ...]] = ()
     #: Display names of the required secrets (shown in the web UI, round 6 D1).
     secret_labels: ClassVar[dict[str, str]] = {}
+    #: Secret key -> (``fullmatch`` pattern, message) for a value with a known shape (v0.1.24).
+    secret_formats: ClassVar[dict[str, tuple[str, str]]] = {}
     #: Whether Eve can register its webhook URL with the platform by API.
     auto_webhook: ClassVar[bool] = False
     #: Whether :meth:`check` can ask the platform which account the token belongs to.

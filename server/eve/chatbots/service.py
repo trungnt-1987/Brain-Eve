@@ -21,6 +21,7 @@ from typing import Any
 from eve.agents.lessons import CUSTOMER_SCOPE
 from eve.approvals.service import ApprovalService
 from eve.channels.service import ChannelService
+from eve.channels.telegram import BOT_CODE_HELP, token_format_ok
 from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
@@ -147,6 +148,8 @@ class Chatbots:
         token = token.strip()
         if not token or len(token) > 200 or any(c.isspace() for c in token):
             raise InvalidChatbotError("paste the bot token from @BotFather")
+        if not token_format_ok(token):
+            raise InvalidChatbotError(BOT_CODE_HELP)
         where = await asyncio.to_thread(self._owner_bot, token)
         if where:
             raise ConflictError(

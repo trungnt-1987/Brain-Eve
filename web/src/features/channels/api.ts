@@ -31,6 +31,8 @@ export interface ChannelInfo {
   last_received_at: string | null;
   /** Long polls that failed in a row; 0 when polling works or is not used. */
   poll_failures?: number;
+  /** Why the last poll failed (short, no secrets); null when polling works (v0.1.24). */
+  poll_error?: string | null;
   /** The Trợ lý that answers the owner here (v0.1.2); null: Eve herself. */
   agent_slug?: string | null;
 }

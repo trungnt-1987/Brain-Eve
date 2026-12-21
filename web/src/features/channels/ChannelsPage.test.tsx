@@ -243,6 +243,22 @@ describe('ChannelsPage', () => {
     expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(0);
   });
 
+  it('shows why the bot is not connected on the card (v0.1.24)', async () => {
+    const failing = {
+      ...BASE,
+      enabled: true,
+      polling: true,
+      webhook_url: null,
+      poll_failures: 2,
+      poll_error: 'Telegram: the platform refused the deleteWebhook (HTTP 404)',
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [failing, WHATSAPP, ZALO]));
+    const { panel } = await openTab('Telegram');
+    const alert = await within(panel).findByRole('alert');
+    expect(alert).toHaveTextContent('Bot chưa kết nối được');
+    expect(alert).toHaveTextContent('HTTP 404');
+  });
+
   it('closes the code prompt once the tokens are saved, even if turning on fails', async () => {
     api.queue(
       'PUT /api/channels/telegram/enabled',

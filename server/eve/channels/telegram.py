@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import secrets
 from collections.abc import Mapping
 from typing import Any, ClassVar
@@ -33,6 +34,20 @@ from eve.channels.base import (
 API = "https://api.telegram.org"
 HEADER = "x-telegram-bot-api-secret-token"
 
+#: A BotFather token: the bot's numeric id, a colon, then about 35 letters, digits, _ or -.
+#: The id before the colon is the part most often lost when the token is copied (v0.1.24).
+BOT_CODE_FORMAT = r"[0-9]{5,15}:[A-Za-z0-9_-]{20,64}"
+BOT_CODE_HELP = (
+    "Mã bot Telegram có dạng 123456789:AAxxxxxxxx (số, dấu hai chấm, rồi chuỗi ký tự). "
+    "Hãy sao chép đủ cả phần số đứng trước dấu hai chấm."
+)
+_TOKEN = re.compile(BOT_CODE_FORMAT)
+
+
+def token_format_ok(token: str) -> bool:
+    """True when ``token`` has the shape of a Telegram bot token (no network call)."""
+    return _TOKEN.fullmatch(token) is not None
+
 
 class TelegramAdapter(ChannelAdapter):
     """Telegram Bot API."""
@@ -44,6 +59,9 @@ class TelegramAdapter(ChannelAdapter):
     identity_key = "bot_token"
     secret_labels: ClassVar[dict[str, str]] = {
         "bot_token": "Bot token",  # nosec B105 - display label, not a secret
+    }
+    secret_formats: ClassVar[dict[str, tuple[str, str]]] = {
+        "bot_token": (BOT_CODE_FORMAT, BOT_CODE_HELP),
     }
     auto_webhook = True
     can_check = True

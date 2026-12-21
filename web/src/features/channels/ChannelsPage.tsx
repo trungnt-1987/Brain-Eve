@@ -624,6 +624,12 @@ function ChannelPanel({
       )}
       {/* Telegram and Zalo Bot poll without a public address unless the server turned polling
           off (EVE_CHANNEL_POLLING=false); say which one it is instead of "they do not need it". */}
+      {/* v0.1.24: show why polling fails (for example a token pasted without its bot id). */}
+      {ch.available && ch.enabled && ch.poll_error && (ch.poll_failures ?? 0) >= 1 && (
+        <p className="conn-warn" role="alert">
+          {t("channels.pollError", { error: ch.poll_error })}
+        </p>
+      )}
       {ch.available && !ch.polling && !ch.webhook_url && !internal && (
         <p className="conn-warn">
           {t(POLLS.has(ch.id) ? "channels.noPolling" : "channels.noPublicUrl")}

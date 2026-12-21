@@ -743,6 +743,7 @@ def test_owner_api(
     response = client.put("/api/channels/telegram/enabled", json={"enabled": True}, headers=headers)
     assert response.json()["enabled"] is True
     assert "123:abc" not in response.text
+    recorder.handler = lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})
     code = client.post("/api/channels/telegram/pairing", headers=headers).json()
     assert len(code["code"]) == 8
     assert client.get("/api/channels/telegram").json()["pairing_active"] is True
@@ -754,6 +755,39 @@ def test_owner_api(
     response = client.post("/api/channels/telegram/webhook", headers=headers)
     assert response.status_code == 200, response.text
     assert client.post("/api/channels/telegram/pairing").status_code == 403  # no CSRF
+
+
+def test_pairing_needs_a_connected_bot(
+    state: AppState, client: TestClient, owner_secret: str, recorder: Recorder
+) -> None:
+    """v0.1.24: no pairing code while the bot does not answer the platform."""
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    url = "/api/channels/telegram/pairing"
+    response = client.post(url, headers=headers)  # no token yet
+    assert response.status_code == 400
+    assert "chưa nhập mã bot" in response.text
+    set_secrets(state, "telegram", bot_token="123:abc")
+    recorder.handler = lambda _: httpx.Response(404, json={"ok": False})  # unknown bot id
+    response = client.post(url, headers=headers)
+    assert response.status_code == 400
+    assert "chưa kết nối được" in response.text
+    assert "HTTP 404" in response.text
+    assert "123:abc" not in response.text
+    assert client.get("/api/channels/telegram").json()["pairing_active"] is False
+    recorder.handler = lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})
+    assert client.post(url, headers=headers).status_code == 201
+
+
+def test_telegram_token_shape() -> None:
+    from eve.channels.telegram import token_format_ok
+
+    good = "123456789:AAH3cLbmPqXzVn1oK8rTqYwEx0aBcDeFgHi"
+    assert token_format_ok(good)
+    assert not token_format_ok("AAH3cLbmPqXzVn1oK8rTqYwEx0aBcDeFgHi")  # bot id lost (v0.1.24)
+    assert not token_format_ok("123456789:short")  # shorter than any real token
+    assert not token_format_ok("123456789:" + "a b" * 15)
+    assert not token_format_ok(good + "\n")
 
 
 def test_cli_channel_commands(

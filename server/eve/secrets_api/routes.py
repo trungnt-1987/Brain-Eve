@@ -78,7 +78,7 @@ def _spec(name: str) -> secrets_registry.SecretSpec:
     return spec
 
 
-def _clean(value: str) -> str:
+def _clean(value: str, spec: secrets_registry.SecretSpec | None = None) -> str:
     value = value.strip()
     if not value:
         raise InvalidSecretError("the value is empty")
@@ -86,6 +86,8 @@ def _clean(value: str) -> str:
     # non-ASCII characters) would end up in a platform URL path or HTTP header.
     if not _PRINTABLE.fullmatch(value):
         raise InvalidSecretError("the value may only contain printable ASCII without spaces")
+    if spec is not None and spec.pattern is not None and not spec.pattern.fullmatch(value):
+        raise InvalidSecretError(spec.pattern_message or "the value has the wrong format")
     return value
 
 
@@ -130,7 +132,7 @@ def set_secret(
     name: str, body: SecretIn, request: Request, state: StateDep, info: SessionDep
 ) -> SecretOut:
     spec = _spec(name)
-    value = _clean(body.value)
+    value = _clean(body.value, spec)
     _limit(request, state)
     confirm_with_secret(state, request, info.user_id, body.code)
     state.channels.check_secret(spec.name, value)  # one bot serves one Brain (ADR 0012)
@@ -145,7 +147,7 @@ def set_secrets(
     body: BatchIn, request: Request, state: StateDep, info: SessionDep
 ) -> list[SecretOut]:
     specs = [_spec(name) for name in body.values]
-    values = [_clean(body.values[spec.name]) for spec in specs]
+    values = [_clean(body.values[spec.name], spec) for spec in specs]
     _limit(request, state)
     confirm_with_secret(state, request, info.user_id, body.code)
     for spec, value in zip(specs, values, strict=True):

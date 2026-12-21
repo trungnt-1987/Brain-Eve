@@ -95,11 +95,14 @@ def _register_secrets() -> None:
     for cls in CHANNELS:
         for key in cls.required_secrets + cls.extra_secrets:
             clears = (cls.secret_name("webhook_secret"),) if cls.auto_webhook else ()
+            shape = cls.secret_formats.get(key)
             secrets_registry.register(
                 cls.secret_name(key),
                 cls.secret_labels.get(key, key),
                 f"channel_{cls.id}",
                 clears=clears if key == "bot_token" else (),
+                pattern=shape[0] if shape else None,
+                pattern_message=shape[1] if shape else "",
             )
 
 
@@ -189,6 +192,8 @@ class ChannelView:
     last_received_at: datetime | None
     #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
     poll_failures: int = 0
+    #: Why the last poll failed, short and without secrets; None when polling works (v0.1.24).
+    poll_error: str | None = None
     #: The Trợ lý that answers the owner here (v0.1.2); None: Eve herself.
     agent_slug: str | None = None
 
@@ -201,6 +206,8 @@ class PollState:
     #: Mark before an outage reset it: the same token coming back is not a fresh start.
     resume: str | None = None
     failures: int = 0
+    #: Message of the last failure (adapter messages never carry tokens or URLs).
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -346,6 +353,7 @@ class ChannelService:
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
             poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
+            poll_error=state.error if (state := self._poll_states.get(row.id)) else None,
             agent_slug=row.agent_slug,
         )
 
@@ -458,6 +466,28 @@ class ChannelService:
                 if self.get(adapter.id).enabled:
                     self._check_peers(adapter, value)
                 self._check_bots(adapter, value)
+
+    async def begin_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
+        """A pairing code, but only while the bot answers the platform (v0.1.24).
+
+        Without this check the owner got a code for a bot that was never connected (for example
+        a token pasted without its bot id) and /pair went nowhere with no visible reason.
+        """
+        adapter = self.adapter(channel_id)
+        if adapter.available and adapter.can_check:
+            if adapter.missing_secrets():
+                raise ChannelError(
+                    f"{adapter.label}: chưa nhập mã bot nên chưa thể ghép tài khoản."
+                )
+            try:
+                await adapter.check()
+            except EveError as exc:
+                await self._record("channel.pair_start", "failure", actor=actor, target=channel_id)
+                raise ChannelError(
+                    f"{adapter.label}: bot chưa kết nối được ({exc}). "
+                    "Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
+                ) from None
+        return self.start_pairing(channel_id, actor=actor)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
         """New one-time pairing code (replaces any earlier one)."""
@@ -962,6 +992,7 @@ class ChannelService:
             if token is None:
                 state.mark = state.resume = None
                 state.failures = 0
+                state.error = None
                 return POLL_IDLE_SECONDS
             mark = hashlib.sha256(token.encode()).hexdigest()
             if state.mark != mark:
@@ -974,6 +1005,7 @@ class ChannelService:
             messages = await adapter.poll()
         except (ChannelError, ChannelSendError) as exc:
             state.failures += 1
+            state.error = str(exc)[:200] or exc.code
             if state.failures == 1:
                 logger.warning("channel poll failed", extra={"channel": channel_id})
                 await self._record(
@@ -987,6 +1019,7 @@ class ChannelService:
                 state.mark = None
             return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
         state.failures = 0
+        state.error = None
         if not messages and time.monotonic() - started < POLL_MIN_SECONDS:
             # The platform answered at once instead of holding the call: do not spin (review L3).
             return POLL_MIN_SECONDS

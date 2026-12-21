@@ -163,7 +163,7 @@ def test_new_bot_token_forgets_the_old_webhook_secret(
     assert state.channels.get("telegram").webhook_set is True
     response = api.put(
         "/api/secrets/channel.telegram.bot_token",
-        json={"value": "987654321:new-bot-token-zzzz", "code": code(owner_secret)},
+        json={"value": "987654321:new-bot-token-zzzz-0001", "code": code(owner_secret)},
     )
     assert response.status_code == 200
     assert "channel.telegram.webhook_secret" not in state.secrets.names()
@@ -269,6 +269,10 @@ def test_config_can_accept_the_risk_once(state: AppState) -> None:
 def test_pairing_needs_only_the_session(api: TestClient, state: AppState) -> None:
     """Owner decision 26/11: no TOTP for a pairing code; session + CSRF still guard it."""
     assert api.post("/api/channels/nope/pairing").status_code == 404
+    state.channels.adapter("telegram")._transport = httpx.MockTransport(
+        lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})
+    )
+    state.secrets.set("channel.telegram.bot_token", TOKEN)  # v0.1.24: the bot must answer
     ok = api.post("/api/channels/telegram/pairing")
     assert ok.status_code == 201
     assert len(ok.json()["code"]) == 8
@@ -390,7 +394,7 @@ def test_batch_is_one_transaction(
 
     monkeypatch.setattr(state.secrets._vault, "encrypt", failing)
     values = {
-        "channel.telegram.bot_token": "new-token-1234567890",
+        "channel.telegram.bot_token": "123456789:new-token-1234567890",
         "channel.zalo_bot.bot_token": "z",
     }
     with pytest.raises(RuntimeError):

@@ -15,6 +15,8 @@ const vi = {
       'Kênh này cần địa chỉ Internet công khai để nhận tin: bật Cài đặt > Truy cập từ xa. Telegram và Zalo Bot không cần, Eve tự lấy tin.',
     noPolling:
       'Máy chủ đang tắt chế độ tự lấy tin (EVE_CHANNEL_POLLING=false) nên kênh này chưa nhận được tin. Bật lại chế độ đó, hoặc bật Cài đặt > Truy cập từ xa.',
+    pollError:
+      'Bot chưa kết nối được nên kênh chưa nhận được tin ({{error}}). Kiểm tra lại mã bot: mã đúng có dạng 123456789:AAxxxx, gồm cả phần số trước dấu hai chấm.',
     status: {
       unavailable: 'Chưa triển khai',
       setup: 'Chưa cấu hình',
@@ -217,6 +219,8 @@ const en = {
       'This channel needs a public Internet address to receive messages: turn on Settings > Remote access. Telegram and Zalo Bot do not need it; Eve fetches their messages itself.',
     noPolling:
       'The server has fetching turned off (EVE_CHANNEL_POLLING=false), so this channel gets no messages yet. Turn fetching back on, or turn on Settings > Remote access.',
+    pollError:
+      'The bot is not connected, so this channel gets no messages ({{error}}). Check the bot token: a valid one looks like 123456789:AAxxxx and includes the number before the colon.',
     status: {
       unavailable: 'Not deployed',
       setup: 'Not set up',
