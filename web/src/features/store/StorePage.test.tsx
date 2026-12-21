@@ -121,7 +121,7 @@ beforeEach(async () => {
     'GET /api/store/items/seo/content': () =>
       jsonResponse(200, { path: 'agents/seo.md', text: 'Bạn là <b>chuyên gia</b> SEO.', sha256: DIGEST }),
     'GET /api/store/items/ky-nang-ma/content': () =>
-      jsonResponse(200, { path: 'skills/ma/scripts/chay.py', text: 'print("xin chao")', sha256: DIGEST }),
+      jsonResponse(200, { path: 'skills/ma/scripts/chay.py', text: 'print("xin\u200bchao")', sha256: DIGEST }),
     'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai'], kept: [] }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'c2' }),
   });
@@ -230,7 +230,8 @@ describe('StorePage', () => {
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(await dialog.findByText('1 tệp mã'));
     await user.click(dialog.getByRole('button', { name: 'Xem nội dung ma/scripts/chay.py' }));
-    expect(await dialog.findByText('print("xin chao")')).toBeInTheDocument();
+    // A hidden character in a script is shown, not hidden (SEC-05).
+    expect(await dialog.findByText('print("xin\\u{200b}chao")')).toBeInTheDocument();
     const [url] = calls('GET /api/store/items/ky-nang-ma/content')[0] ?? [];
     expect(String(url)).toContain('path=skills%2Fma%2Fscripts%2Fchay.py');
   });

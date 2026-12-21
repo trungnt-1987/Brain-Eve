@@ -303,6 +303,14 @@ export function StorePage() {
   );
 }
 
+/** Characters a reader cannot see (zero-width, direction marks, Unicode tags). */
+const HIDDEN = /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
+
+/** Shows hidden characters as \u{...} so a script cannot hide anything from the reader. */
+function visible(text: string): string {
+  return text.replace(HIDDEN, (ch) => `\\u{${(ch.codePointAt(0) ?? 0).toString(16)}}`);
+}
+
 /** "Xem nội dung": one file of the pack, fetched when opened, shown as plain text (SEC-01). */
 function Peek({ itemId, path, label }: { itemId: string; path: string; label: string }) {
   const { t } = useTranslation();
@@ -346,7 +354,7 @@ function Peek({ itemId, path, label }: { itemId: string; path: string; label: st
             </p>
           ) : (
             <pre tabIndex={0} aria-label={label}>
-              {text || t('store.dialog.peekEmpty')}
+              {text ? visible(text) : t('store.dialog.peekEmpty')}
             </pre>
           )}
         </div>

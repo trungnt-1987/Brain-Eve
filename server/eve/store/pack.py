@@ -122,10 +122,23 @@ def _text(raw: bytes, name: str) -> str:
         raise PackError(f"{name} is not UTF-8 text") from exc
 
 
+#: Characters a reader cannot see: zero-width and direction marks, invisible operators and the
+#: Unicode tag block (U+E0000-U+E007F, used to hide text from people but not from a Model).
+_HIDDEN_CHARS = r"\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f"
+_HIDDEN = re.compile(f"[{_HIDDEN_CHARS}]+")
 _CONTROL = re.compile(
     r"[\x00-\x1f\x7f-\x9f\u2028\u2029"  # control characters and line breaks
-    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+"  # hidden and reversing marks
+    + _HIDDEN_CHARS
+    + "]+"
 )
+
+
+def _visible(text: str) -> str:
+    """Text an assistant or skill reads, without characters the owner cannot see on the confirm
+    screen (SEC-05, v0.1.24): what "Xem nội dung" shows is what the Model gets. Scripts are
+    left as they are (a regular expression may need such a character) and the viewer marks
+    them instead."""
+    return _HIDDEN.sub("", text)
 
 
 def _line(value: Any, limit: int) -> str:
@@ -221,6 +234,7 @@ def _read_pack(data: bytes) -> Pack:
                 raise PackError(f"an assistant file has a wrong name: {name[:80]}")
             front, prompt = split_frontmatter(_text(body, name))
             title = _line(front.get("name"), 80)
+            prompt = _visible(prompt)
             if not title or not prompt.strip():
                 raise PackError(f"an assistant needs a name and a prompt: {name[:80]}")
             agents.append(
@@ -241,7 +255,9 @@ def _read_pack(data: bytes) -> Pack:
             known = skill_files.setdefault(slug, {})
             if rel.lower() in {k.lower() for k in known}:
                 raise PackError(f"two files of a skill differ only by case: {name[:80]}")
-            known[rel] = _text(body, name)
+            text = _text(body, name)
+            # Instructions and references lose hidden characters; scripts stay byte for byte.
+            known[rel] = text if rel.lower().endswith(SCRIPT_SUFFIXES) else _visible(text)
         else:
             raise PackError(f"an unexpected file in the pack: {name[:80]}")
 
