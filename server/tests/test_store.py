@@ -1,0 +1,554 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Eve Store (v0.1.24): packs, catalog, install, update, remove and the page's API."""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.agents.store import AgentStore
+from eve.brain.store import BrainStore
+from eve.core.errors import ConflictError, NotFoundError
+from eve.skills.store import SkillStore
+from eve.state import AppState
+from eve.store.catalog import (
+    BUNDLED,
+    PackDamagedError,
+    StoreCatalog,
+    StoreUnavailableError,
+    parse_index,
+)
+from eve.store.pack import PackError, read_pack
+from eve.store.service import PackChangedError, StoreService
+from eve.tools.web import WebFetcher
+from tests.conftest import login
+
+AGENT_MD = (
+    "---\nname: Chuyên gia SEO\nrole: Soát SEO\ntags: [Marketing]\nskills: [seo, khong-co]\n---\n\n"
+    "Bạn là chuyên gia SEO.\n"
+)
+SKILL_MD = (
+    "---\nname: SEO\ndescription: Soát SEO kỹ thuật của một trang.\n---\n\n"
+    "## Các bước\n\n1. Đọc trang.\n"
+)
+
+
+def sync(test: Any) -> Any:
+    """Run an async test body (the suite has no async plugin)."""
+
+    @functools.wraps(test)
+    def wrapper(*args: Any, **kwargs: Any) -> None:
+        asyncio.run(test(*args, **kwargs))
+
+    return wrapper
+
+
+def make_zip(files: dict[str, str | bytes], *, links: tuple[str, ...] = ()) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in files.items():
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, data)
+        for name in links:
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o120777 << 16
+            archive.writestr(info, "/etc/passwd")
+    return buffer.getvalue()
+
+
+def manifest(pid: str, kind: str, tier: str = "data", version: str = "1.0.0") -> str:
+    return json.dumps(
+        {
+            "format": "eve-pack",
+            "spec": 1,
+            "id": pid,
+            "version": version,
+            "kind": kind,
+            "tier": tier,
+            "license": "MIT",
+        }
+    )
+
+
+def agent_pack(version: str = "1.0.0", prompt: str = "Bạn là chuyên gia SEO.") -> bytes:
+    return make_zip(
+        {
+            "eve-pack.json": manifest("seo-agent", "agent", version=version),
+            "LICENSE.txt": "MIT License\n",
+            "NOTICE.md": "source",
+            "agents/chuyen-gia-seo.md": AGENT_MD.replace("Bạn là chuyên gia SEO.", prompt),
+        }
+    )
+
+
+def skill_pack(*, code: bool = False, version: str = "1.0.0") -> bytes:
+    files: dict[str, str | bytes] = {
+        "eve-pack.json": manifest("seo-skills", "skill", "code" if code else "data", version),
+        "LICENSE.txt": "MIT License\n",
+        "NOTICE.md": "source",
+        "skills/seo/SKILL.md": SKILL_MD,
+        "skills/seo/references/lenh.md": "tham khảo",
+    }
+    if code:
+        files["skills/seo/scripts/chay.py"] = "print('hi')\n"
+    return make_zip(files)
+
+
+def index_for(packs: dict[str, tuple[str, bytes]], tier: str = "data") -> dict[str, Any]:
+    items = []
+    for pid, (kind, data) in packs.items():
+        items.append(
+            {
+                "id": pid,
+                "kind": kind,
+                "name": {"vi": pid, "en": pid},
+                "description": {"vi": "mô tả", "en": "description"},
+                "category": "Marketing",
+                "version": read_pack(data).version,
+                "tier": read_pack(data).tier,
+                "license": "MIT",
+                "author": {"name": "Ai đó", "url": "https://example.org/a"},
+                "homepage": "https://example.org/a",
+                "count": 1,
+                "featured": True,
+                "download": {
+                    "url": f"packs/{pid}.zip",
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "size": len(data),
+                },
+            }
+        )
+    return {"format": "eve-store-index", "spec": 1, "updated": "2026-12-21", "items": items}
+
+
+def write_catalog(folder: Path, packs: dict[str, tuple[str, bytes]]) -> None:
+    (folder / "packs").mkdir(parents=True, exist_ok=True)
+    (folder / "index.json").write_text(json.dumps(index_for(packs)), encoding="utf-8")
+    for pid, (_, data) in packs.items():
+        (folder / "packs" / f"{pid}.zip").write_bytes(data)
+
+
+@pytest.fixture
+def parts(tmp_path: Path) -> tuple[StoreService, StoreCatalog, BrainStore]:
+    brain = BrainStore(tmp_path / "vault")
+    brain.init()
+    skills = SkillStore(brain, tmp_path / "skills-state.json")
+    agents = AgentStore(brain)
+    write_catalog(
+        tmp_path / "cat",
+        {"seo-agent": ("agent", agent_pack()), "seo-skills": ("skill", skill_pack())},
+    )
+    catalog = StoreCatalog("", bundled=tmp_path / "cat")
+    service = StoreService(catalog, brain, skills, agents, tmp_path / "store.json")
+    return service, catalog, brain
+
+
+# ------------------------------------------------------------------- the reader
+def test_reader_accepts_a_good_pack() -> None:
+    pack = read_pack(skill_pack(code=True))
+    assert pack.tier == "code"
+    assert pack.code_files() == ["seo/scripts/chay.py"]
+    assert pack.skills[0].files["references/lenh.md"] == "tham khảo"
+    agent = read_pack(agent_pack()).agents[0]
+    assert (agent.slug, agent.name, agent.skills) == (
+        "chuyen-gia-seo",
+        "Chuyên gia SEO",
+        ("seo", "khong-co"),
+    )
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"agents/a.md": AGENT_MD},  # no manifest
+        {"eve-pack.json": manifest("x", "agent"), "agents/../evil.md": AGENT_MD},
+        {"eve-pack.json": manifest("x", "agent"), "/abs.md": AGENT_MD},
+        {"eve-pack.json": manifest("x", "agent"), "agents/.hidden.md": AGENT_MD},
+        {"eve-pack.json": manifest("x", "agent"), "other/file.md": "x"},
+        {"eve-pack.json": manifest("x", "agent"), "agents/Bad Slug.md": AGENT_MD},
+        {"eve-pack.json": manifest("x", "agent")},  # nothing inside
+        {"eve-pack.json": manifest("x", "skill"), "agents/a.md": AGENT_MD},  # kind mismatch
+        # The manifest says "data" but a script is inside.
+        {
+            "eve-pack.json": manifest("x", "skill", "data"),
+            "skills/s/SKILL.md": SKILL_MD,
+            "skills/s/run.sh": "echo",
+        },
+        # A binary file is not text.
+        {
+            "eve-pack.json": manifest("x", "skill"),
+            "skills/s/SKILL.md": SKILL_MD,
+            "skills/s/a.exe": "x",
+        },
+        {
+            "eve-pack.json": manifest("x", "skill"),
+            "skills/s/SKILL.md": SKILL_MD,
+            "skills/s/a.md": b"\xff\xfe",
+        },
+        # A skill without SKILL.md, a skill without a description.
+        {"eve-pack.json": manifest("x", "skill"), "skills/s/a.md": "x"},
+        {"eve-pack.json": manifest("x", "skill"), "skills/s/SKILL.md": "---\nname: s\n---\nx"},
+        {"eve-pack.json": manifest("Bad Id", "agent"), "agents/a.md": AGENT_MD},
+        {"eve-pack.json": manifest("x", "agent", version="v1"), "agents/a.md": AGENT_MD},
+        {"eve-pack.json": "{not json"},
+    ],
+)
+def test_reader_refuses_bad_packs(files: dict[str, str | bytes]) -> None:
+    with pytest.raises(PackError):
+        read_pack(make_zip(files))
+
+
+def test_reader_refuses_links_junk_and_giants() -> None:
+    with pytest.raises(PackError):
+        read_pack(make_zip({"eve-pack.json": manifest("x", "agent")}, links=("agents/l.md",)))
+    with pytest.raises(PackError):
+        read_pack(b"this is not a zip")
+    with pytest.raises(PackError):
+        read_pack(b"0" * 13_000_000)
+    big = make_zip(
+        {
+            "eve-pack.json": manifest("x", "skill"),
+            "skills/s/SKILL.md": SKILL_MD,
+            "skills/s/big.md": "a" * 1_100_000,
+        }
+    )
+    with pytest.raises(PackError):
+        read_pack(big)
+
+
+# ------------------------------------------------------------------ the catalog
+def test_parse_index_keeps_good_entries_only() -> None:
+    good = index_for({"seo-agent": ("agent", agent_pack())})
+    bad = dict(good["items"][0], id="Bad Id")
+    odd = dict(good["items"][0], id="odd", download={"url": "x.zip", "sha256": "zz", "size": 5})
+    http = dict(
+        good["items"][0],
+        id="plain",
+        download={"url": "http://a.b/x.zip", "sha256": "0" * 64, "size": 5},
+    )
+    good["items"] += [bad, odd, http]
+    items, updated = parse_index(json.dumps(good).encode(), "https://example.org/store/index.json")
+    assert [i.id for i in items] == ["seo-agent"]
+    assert items[0].url == "https://example.org/store/packs/seo-agent.zip"
+    assert updated == "2026-12-21"
+    with pytest.raises(StoreUnavailableError):
+        parse_index(b'{"format": "other"}', "https://example.org/")
+
+
+def fetcher(handler: Any) -> WebFetcher:
+    async def resolver(host: str, port: int) -> list[str]:
+        return ["93.184.216.34"]
+
+    return WebFetcher(
+        max_bytes=13_000_000,
+        ports=(443,),
+        resolver=resolver,
+        transport=httpx.MockTransport(handler),
+        https_only=True,
+    )
+
+
+@sync
+async def test_online_catalog_then_pack_with_digest(tmp_path: Path) -> None:
+    data = agent_pack()
+    index = json.dumps(index_for({"seo-agent": ("agent", data)})).encode()
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url.path))
+        if request.url.path.endswith("index.json"):
+            return httpx.Response(200, content=index, headers={"content-type": "application/json"})
+        return httpx.Response(200, content=data)
+
+    catalog = StoreCatalog(
+        "https://example.org/store/index.json", fetcher=fetcher(handler), bundled=tmp_path / "none"
+    )
+    view = await catalog.catalog()
+    assert view.source == "online"
+    assert await catalog.pack(view.get("seo-agent"), view) == data
+    await catalog.catalog()  # served from the cache: no new request for the index
+    assert seen.count("/store/index.json") == 1
+
+
+@sync
+async def test_online_failure_falls_back_to_the_copy_in_eve(tmp_path: Path) -> None:
+    write_catalog(tmp_path / "cat", {"seo-agent": ("agent", agent_pack())})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    catalog = StoreCatalog(
+        "https://example.org/index.json", fetcher=fetcher(handler), bundled=tmp_path / "cat"
+    )
+    view = await catalog.catalog()
+    assert view.source == "bundled"
+    assert "404" in view.error
+    assert len(await catalog.pack(view.get("seo-agent"), view)) > 100
+
+
+@sync
+async def test_a_pack_that_does_not_match_its_digest_is_refused(tmp_path: Path) -> None:
+    write_catalog(tmp_path / "cat", {"seo-agent": ("agent", agent_pack())})
+    (tmp_path / "cat/packs/seo-agent.zip").write_bytes(agent_pack(prompt="Đã bị sửa."))
+    catalog = StoreCatalog("", bundled=tmp_path / "cat")
+    view = await catalog.catalog()
+    with pytest.raises(PackDamagedError):
+        await catalog.pack(view.get("seo-agent"), view)
+
+
+@sync
+async def test_online_catalog_refuses_internal_addresses(tmp_path: Path) -> None:
+    async def resolver(host: str, port: int) -> list[str]:
+        return ["10.0.0.5"]
+
+    guarded = WebFetcher(
+        max_bytes=1000,
+        ports=(443,),
+        resolver=resolver,
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"{}")),
+        https_only=True,
+    )
+    write_catalog(tmp_path / "cat", {"seo-agent": ("agent", agent_pack())})
+    catalog = StoreCatalog(
+        "https://intranet.example/index.json", fetcher=guarded, bundled=tmp_path / "cat"
+    )
+    view = await catalog.catalog()
+    assert view.source == "bundled"
+    assert "blocked" in view.error
+
+
+@sync
+async def test_https_only_refuses_a_downgrade() -> None:
+    plain = fetcher(lambda r: httpx.Response(200, content=b"x"))
+    from eve.mcp.types import ToolError
+
+    with pytest.raises(ToolError):
+        await plain.fetch("http://example.org/index.json")
+
+
+# ------------------------------------------------------------------ the service
+@sync
+async def test_install_update_remove_agent(
+    parts: tuple[StoreService, StoreCatalog, BrainStore], tmp_path: Path
+) -> None:
+    service, catalog, _ = parts
+    listing = await service.listing()
+    assert {i["id"] for i in listing["items"]} == {"seo-agent", "seo-skills"}
+    plan = await service.preview("seo-agent")
+    assert plan["agents"][0]["state"] == "new"
+    assert plan["license_text"].startswith("MIT")
+    with pytest.raises(PackChangedError):
+        await service.install("seo-agent", "0" * 64, actor="trung")
+    done = await service.install("seo-agent", plan["sha256"], actor="trung")
+    assert done["agents"] == ["chuyen-gia-seo"]
+    assert not done["update"]
+    agent = service.agents.get("chuyen-gia-seo")
+    assert agent.frontmatter["untrusted"] is True
+    assert agent.frontmatter["store"]["id"] == "seo-agent"
+    assert agent.skills == ()  # "seo" and "khong-co" do not exist in this Brain yet
+    assert "chuyên gia SEO" in agent.prompt
+
+    # The owner edits the tags; an update brings the new prompt and keeps the owner's tags.
+    service.agents.set_tags("chuyen-gia-seo", ["Của tôi"], actor="trung")
+    write_catalog(tmp_path / "cat", {"seo-agent": ("agent", agent_pack("1.1.0", "Bản mới."))})
+    catalog._view = None  # the catalog is read again
+    listing = await service.listing()
+    row = next(i for i in listing["items"] if i["id"] == "seo-agent")
+    assert row["update"]
+    assert row["installed"]["version"] == "1.0.0"
+    plan = await service.preview("seo-agent")
+    assert plan["agents"][0]["state"] == "mine"
+    done = await service.install("seo-agent", plan["sha256"], actor="trung")
+    assert done["update"]
+    agent = service.agents.get("chuyen-gia-seo")
+    assert "Bản mới." in agent.prompt
+    assert agent.tags == ("Của tôi",)
+
+    removed = service.remove("seo-agent", actor="trung")
+    assert removed["removed"] == ["chuyen-gia-seo"]
+    assert not service.agents.exists("chuyen-gia-seo")
+    assert service.installed() == {}
+    with pytest.raises(NotFoundError):
+        service.remove("seo-agent", actor="trung")
+
+
+@sync
+async def test_own_work_is_never_overwritten_or_deleted(
+    parts: tuple[StoreService, StoreCatalog, BrainStore],
+) -> None:
+    service, _, _ = parts
+    service.agents.save(
+        "chuyen-gia-seo",
+        name="Của tôi",
+        role="r",
+        prompt="Prompt của tôi",
+        skills=[],
+        actor="trung",
+    )
+    plan = await service.preview("seo-agent")
+    assert plan["agents"][0]["state"] == "conflict"
+    with pytest.raises(ConflictError):
+        await service.install("seo-agent", plan["sha256"], actor="trung")
+    assert service.agents.get("chuyen-gia-seo").prompt.startswith("Prompt của tôi")
+
+    service.skills.save(
+        "seo", name="SEO của tôi", description="Mô tả riêng.", body="x", actor="trung"
+    )
+    plan = await service.preview("seo-skills")
+    assert plan["skills"][0]["state"] == "conflict"
+    with pytest.raises(ConflictError):
+        await service.install("seo-skills", plan["sha256"], actor="trung")
+    assert service.skills.get("seo").name == "SEO của tôi"
+
+
+@sync
+async def test_skill_pack_and_code_stays_off(
+    parts: tuple[StoreService, StoreCatalog, BrainStore], tmp_path: Path
+) -> None:
+    service, catalog, brain = parts
+    # A data pack: skills are on; the licence text stays with each skill.
+    plan = await service.preview("seo-skills")
+    assert plan["tier"] == "data"
+    assert plan["code_files"] == []
+    done = await service.install("seo-skills", plan["sha256"], actor="trung")
+    skill = service.skills.get("seo")
+    assert skill.enabled
+    assert skill.group == "Marketing"
+    assert "references/lenh.md" in skill.references
+    assert (brain.root / "skills/seo/LICENSE.txt").is_file()
+    # An agent installed afterwards keeps its link to the skill that now exists.
+    plan = await service.preview("seo-agent")
+    await service.install("seo-agent", plan["sha256"], actor="trung")
+    assert service.agents.get("chuyen-gia-seo").skills == ("seo",)
+    service.remove("seo-skills", actor="trung")
+    assert not any(s.slug == "seo" for s in service.skills.all())
+    assert done["switched_off"] == []
+
+    # A code pack: the scripts are listed first and the skill arrives switched OFF.
+    write_catalog(tmp_path / "cat", {"seo-skills": ("skill", skill_pack(code=True))})
+    catalog._view = None
+    plan = await service.preview("seo-skills")
+    assert plan["tier"] == "code"
+    assert plan["code_files"] == ["seo/scripts/chay.py"]
+    done = await service.install("seo-skills", plan["sha256"], actor="trung")
+    assert done["switched_off"] == ["seo"]
+    assert not service.skills.get("seo").enabled
+    assert (brain.root / "skills/seo/scripts/chay.py").is_file()
+
+
+@sync
+async def test_remove_keeps_what_the_owner_took_over(
+    parts: tuple[StoreService, StoreCatalog, BrainStore],
+) -> None:
+    service, _, _ = parts
+    plan = await service.preview("seo-agent")
+    await service.install("seo-agent", plan["sha256"], actor="trung")
+    # The owner saves the assistant from the form of their own: the mark is not theirs to lose.
+    service.brain.write(
+        "agents/chuyen-gia-seo.md", "Viết lại.\n", {"name": "Viết lại", "role": "r"}, actor="trung"
+    )
+    result = service.remove("seo-agent", actor="trung")
+    assert result["removed"] == []
+    assert result["kept"] == [{"slug": "chuyen-gia-seo", "why": "replaced"}]
+    assert service.agents.exists("chuyen-gia-seo")
+
+
+# ------------------------------------------------------- the copy shipped in Eve
+def test_every_bundled_pack_is_valid_and_matches_its_digest() -> None:
+    items, _ = parse_index((BUNDLED / "index.json").read_bytes(), "bundled:///")
+    assert len(items) >= 100
+    kept = 0
+    for item in items:
+        path = BUNDLED / item.rel
+        if not path.is_file():  # the big packs need the internet
+            continue
+        data = path.read_bytes()
+        assert hashlib.sha256(data).hexdigest() == item.sha256, item.id
+        pack = read_pack(data)
+        assert (pack.id, pack.version, pack.tier, pack.kind) == (
+            item.id,
+            item.version,
+            item.tier,
+            item.kind,
+        )
+        assert pack.license_text.strip(), f"{item.id} has no licence text"
+        kept += 1
+    assert kept >= 100
+
+
+@sync
+async def test_install_every_bundled_pack(tmp_path: Path) -> None:
+    """Each pack of the copy in Eve installs into a Brain without error."""
+    brain = BrainStore(tmp_path / "vault")
+    brain.init()
+    service = StoreService(
+        StoreCatalog(""),
+        brain,
+        SkillStore(brain, tmp_path / "s.json"),
+        AgentStore(brain),
+        tmp_path / "store.json",
+    )
+    listing = await service.listing()
+    assert listing["source"] == "bundled"
+    done = 0
+    for row in listing["items"]:
+        try:
+            plan = await service.preview(row["id"])
+        except StoreUnavailableError:
+            continue  # not in the copy
+        try:
+            await service.install(row["id"], plan["sha256"], actor="t")
+        except ConflictError:
+            continue  # every name was already taken by an earlier pack
+        done += 1
+    assert done >= 100
+    assert len(service.agents.all()) >= 100
+
+
+# --------------------------------------------------------------------- the API
+def test_store_api(client: TestClient, owner_secret: str, state: AppState) -> None:
+    assert client.get("/api/store").status_code == 401
+    csrf = login(client, owner_secret)
+    state.init_vault()
+    listing = client.get("/api/store").json()
+    assert listing["source"] == "bundled"
+    assert len(listing["items"]) >= 100
+    agent = next(i for i in listing["items"] if i["kind"] == "agent")
+    plan = client.get(f"/api/store/items/{agent['id']}").json()
+    assert plan["sha256"]
+    assert plan["agents"]
+    headers = {"X-CSRF-Token": csrf}
+    assert (
+        client.post(
+            f"/api/store/items/{agent['id']}/install", json={"sha256": "bad"}, headers=headers
+        ).status_code
+        == 422
+    )
+    stale = client.post(
+        f"/api/store/items/{agent['id']}/install", json={"sha256": "0" * 64}, headers=headers
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "pack_changed"
+    done = client.post(
+        f"/api/store/items/{agent['id']}/install", json={"sha256": plan["sha256"]}, headers=headers
+    )
+    assert done.status_code == 201, done.text
+    assert done.json()["agents"]
+    assert client.get("/api/store").json()["items"][0]["id"]  # still lists
+    assert client.get("/api/store/items/Bad%20Id").status_code == 422
+    assert client.get("/api/store/items/no-such-item").status_code == 404
+    gone = client.delete(f"/api/store/items/{agent['id']}", headers=headers)
+    assert gone.status_code == 200
+    assert gone.json()["removed"]

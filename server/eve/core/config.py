@@ -443,6 +443,20 @@ class Settings(BaseSettings):
         default=300, ge=5, le=3600, description="Longest a sandbox command may run."
     )
 
+    store_index_url: str = Field(
+        default="https://raw.githubusercontent.com/trungnt-1987/eve-store/main/index.json",
+        description="Eve Store catalog (a public https JSON file). Empty: only the copy in Eve.",
+    )
+    store_cache_hours: int = Field(default=6, ge=1, le=168)
+
+    @field_validator("store_index_url")
+    @classmethod
+    def _store_index_url(cls, value: str) -> str:
+        value = value.strip()
+        if value and (not value.startswith("https://") or "@" in value):
+            raise ValueError("EVE_STORE_INDEX_URL must be an https:// address without credentials")
+        return value
+
     @field_validator("public_url")
     @classmethod
     def _public_url(cls, value: str | None) -> str | None:

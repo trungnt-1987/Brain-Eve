@@ -130,8 +130,11 @@ class WebFetcher:
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
         host_check: Callable[[str], None] | None = None,
+        https_only: bool = False,
     ) -> None:
         self.max_bytes = max_bytes
+        #: True: a redirect to plain http is refused too (Eve Store, v0.1.24).
+        self.https_only = https_only
         self.ports = set(ports)
         self.timeout = timeout
         self._resolver = resolver
@@ -144,6 +147,8 @@ class WebFetcher:
         parts = urlsplit(url)
         if parts.scheme not in {"http", "https"}:
             raise ToolError("only http and https URLs are allowed")
+        if self.https_only and parts.scheme != "https":
+            raise ToolError("only https URLs are allowed")
         if parts.username or parts.password:
             raise ToolError("URLs with user name or password are not allowed")
         host = parts.hostname

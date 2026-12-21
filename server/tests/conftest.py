@@ -40,6 +40,8 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         # Tool calls in chat are off by default (owner, 26/11); the tool tests need them on.
         chat_tools_enabled=True,
         brain_min_free_mb=0,
+        # Eve Store reads the copy shipped with Eve, never the internet (v0.1.24).
+        store_index_url="",
     )
 
 
