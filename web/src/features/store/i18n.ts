@@ -10,7 +10,8 @@ const vi = {
     loadFailed: 'Không tải được Eve Store: {{message}}',
     intro:
       'Trợ lý và kỹ năng làm sẵn. Mở một mục để xem nó sẽ thêm gì vào Bộ não này, rồi mới cài. Mọi thay đổi là một lần ghi của Bộ não nên Hoàn tác được.',
-    bundled: 'Đang dùng danh mục kèm theo Eve. Danh mục trên mạng chưa mở được: {{error}}',
+    bundled: 'Đang dùng danh mục kèm theo Eve vì chưa tải được danh mục trên mạng. Eve tự thử lại sau ít phút.',
+    onlineOnly: 'Cần danh mục trên mạng',
     bundledNoError: 'Đang dùng danh mục kèm theo Eve.',
     tabs: 'Các mục của Eve Store',
     tab: { featured: 'Khuyên dùng', agent: 'Trợ lý', skill: 'Kỹ năng' },
@@ -34,7 +35,7 @@ const vi = {
     removeNamed: 'Gỡ {{name}}',
     removeConfirmTitle: 'Gỡ "{{name}}"?',
     removeConfirm:
-      'Eve xoá những gì gói này đã cài. Bản bạn đã tự thay bằng tên trùng được giữ lại. Mỗi lần xoá là một lần ghi của Bộ não nên Hoàn tác được.',
+      'Eve xoá những gì gói này đã cài. Trợ lý hoặc kỹ năng bạn đã tự sửa nội dung, hoặc tự tạo trùng tên, được giữ lại. Mỗi lần xoá là một lần ghi của Bộ não nên Hoàn tác được.',
     removed: 'Đã gỡ "{{name}}"',
     removedKept: 'Đã gỡ "{{name}}". Còn giữ lại: {{kept}}',
     removeFailed: 'Không gỡ được: {{message}}',
@@ -89,7 +90,9 @@ const en = {
     loadFailed: 'Cannot load Eve Store: {{message}}',
     intro:
       'Ready-made assistants and skills. Open one to see what it adds to this Brain, then install. Every change is one write of the Brain, so it can be undone.',
-    bundled: 'Using the catalog that ships with Eve. The online catalog cannot be opened: {{error}}',
+    bundled:
+      'Using the catalog that ships with Eve because the online catalog cannot be loaded. Eve tries again in a few minutes.',
+    onlineOnly: 'Needs the online catalog',
     bundledNoError: 'Using the catalog that ships with Eve.',
     tabs: 'Eve Store sections',
     tab: { featured: 'Recommended', agent: 'Assistants', skill: 'Skills' },
@@ -113,7 +116,7 @@ const en = {
     removeNamed: 'Remove {{name}}',
     removeConfirmTitle: 'Remove "{{name}}"?',
     removeConfirm:
-      'Eve deletes what this pack installed. Anything you replaced under the same name is kept. Each deletion is one write of the Brain, so it can be undone.',
+      'Eve deletes what this pack installed. Assistants or skills whose text you changed, or that you made under the same name, are kept. Each deletion is one write of the Brain, so it can be undone.',
     removed: 'Removed "{{name}}"',
     removedKept: 'Removed "{{name}}". Kept: {{kept}}',
     removeFailed: 'Cannot remove: {{message}}',

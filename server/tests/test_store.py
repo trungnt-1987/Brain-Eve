@@ -700,3 +700,44 @@ def test_hidden_direction_characters_are_removed() -> None:
     from eve.store.pack import _line
 
     assert _line("A\u202eB\u200bC\ufeffD", 40) == "A B C D"
+
+
+def test_owner_edit_takes_an_installed_note_over(tmp_path: Path) -> None:
+    """v0.1.24 QA-03: text changed from the form is the owner's: Gỡ keeps it."""
+    brain = BrainStore(tmp_path / "brain")
+    brain.init()
+    agents = AgentStore(brain)
+    skills = SkillStore(brain, tmp_path / "skills-state.json")
+    brain.write(
+        "agents/a.md",
+        "Prompt gốc\n",
+        {"name": "A", "role": "R", "skills": [], "store": {"id": "p", "version": "1.0.0"}},
+        actor="t",
+    )
+    brain.write(
+        "skills/s/SKILL.md",
+        "Thân gốc\n",
+        {"name": "s", "description": "Mô tả", "store": {"id": "p", "version": "1.0.0"}},
+        actor="t",
+    )
+    # Same text (for example only the Model changed): still the Store copy.
+    agents.save("a", name="A", role="R", prompt="Prompt gốc", skills=[], actor="t", model="")
+    assert "store" in brain.read("agents/a.md").frontmatter
+    agents.save("a", name="A", role="R", prompt="Prompt của tôi", skills=[], actor="t")
+    assert "store" not in brain.read("agents/a.md").frontmatter
+    skills.save("s", name="s", description="Mô tả", body="Thân gốc", actor="t")
+    assert "store" in brain.read("skills/s/SKILL.md").frontmatter
+    skills.save("s", name="s", description="Mô tả của tôi", body="Thân gốc", actor="t")
+    assert "store" not in brain.read("skills/s/SKILL.md").frontmatter
+
+
+@sync
+async def test_listing_marks_packs_that_need_the_online_catalog(
+    parts: tuple[StoreService, StoreCatalog, BrainStore],
+) -> None:
+    """v0.1.24 QA-02: a pack missing from the copy inside Eve cannot be opened offline."""
+    service, catalog, _ = parts
+    (catalog.bundled / "packs" / "seo-skills.zip").unlink()
+    rows = {row["id"]: row for row in (await service.listing())["items"]}
+    assert rows["seo-skills"]["online_only"] is True
+    assert rows["seo-agent"]["online_only"] is False

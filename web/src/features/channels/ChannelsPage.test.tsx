@@ -249,14 +249,75 @@ describe('ChannelsPage', () => {
       enabled: true,
       polling: true,
       webhook_url: null,
-      poll_failures: 2,
+      poll_failures: 3,
       poll_error: 'Telegram: the platform refused the deleteWebhook (HTTP 404)',
     };
     api.queue('GET /api/channels', jsonResponse(200, [failing, WHATSAPP, ZALO]));
     const { panel } = await openTab('Telegram');
     const alert = await within(panel).findByRole('alert');
-    expect(alert).toHaveTextContent('Bot chưa kết nối được');
-    expect(alert).toHaveTextContent('HTTP 404');
+    expect(alert).toHaveTextContent('Nền tảng từ chối mã bot');
+    expect(alert).toHaveTextContent('123456789:AAxxxx');
+  });
+
+  it('says a network problem is not a wrong token, and waits for 3 failures (v0.1.24)', async () => {
+    const offline = {
+      ...BASE,
+      enabled: true,
+      polling: true,
+      webhook_url: null,
+      poll_failures: 3,
+      poll_error: 'Telegram: cannot reach the platform',
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [offline, WHATSAPP, ZALO]));
+    const { panel } = await openTab('Telegram');
+    const alert = await within(panel).findByRole('alert');
+    expect(alert).toHaveTextContent('chưa kết nối được tới nền tảng');
+    expect(alert).not.toHaveTextContent('mã bot');
+    expect(alert).not.toHaveTextContent('cannot reach');
+  });
+
+  it('does not warn after one failed poll (v0.1.24)', async () => {
+    const once = {
+      ...BASE,
+      enabled: true,
+      polling: true,
+      webhook_url: null,
+      poll_failures: 1,
+      poll_error: 'Telegram: cannot reach the platform',
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [once, WHATSAPP, ZALO]));
+    const { panel } = await openTab('Telegram');
+    await within(panel).findByLabelText('Mã bot (token)');
+    expect(within(panel).queryByText(/chưa nhận được tin/)).toBeNull();
+  });
+
+  it('checks the bot token shape before asking for the password (v0.1.24)', async () => {
+    const shaped = {
+      ...BASE,
+      formats: { 'channel.telegram.bot_token': '[0-9]{5,15}:[A-Za-z0-9_-]{20,64}' },
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [shaped, WHATSAPP, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Mã bot (token)'), 'AAAAexampletokenwithoutbotidprefix00');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(await within(panel).findByText(/sao chép đủ cả phần số/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull();
+    expect(calls('PUT /api/secrets')).toHaveLength(0);
+  });
+
+  it('shows the token format help when the server refuses the shape (v0.1.24)', async () => {
+    api.queue(
+      'PUT /api/secrets',
+      jsonResponse(400, { error: { code: 'secret_format', message: 'Mã bot Telegram có dạng ...' } }),
+    );
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Mã bot (token)'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(await within(panel).findByText(/sao chép đủ cả phần số/)).toBeInTheDocument();
+    expect(within(panel).queryByText(/chỉ được gồm chữ, số/)).toBeNull();
   });
 
   it('closes the code prompt once the tokens are saved, even if turning on fails', async () => {
@@ -403,7 +464,10 @@ describe('ChannelsPage', () => {
   });
 
   it('lets the owner pick which Trợ lý answers the channel, Eve by default', async () => {
-    api.queue('GET /api/agents', jsonResponse(200, { agents: [{ slug: 'eve', name: 'Eve Hỗ trợ' }], tags: [], core: null }));
+    api.queue(
+      'GET /api/agents',
+      jsonResponse(200, { agents: [{ slug: 'eve', name: 'Eve Hỗ trợ' }], tags: [], core: null }),
+    );
     api.queue('PUT /api/channels/telegram/agent', jsonResponse(200, { ...BASE, agent_slug: 'eve' }));
     const { user, panel } = await openTab('Telegram');
     const who = await within(panel).findByRole('combobox', { name: 'Trợ lý trả lời kênh này' });

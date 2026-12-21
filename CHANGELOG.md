@@ -19,6 +19,9 @@
 - Tên và mô tả tiếng Việt của các gói lấy từ bộ mẫu mà gói được chọn ra (xem `NOTICE.md` trong từng gói).
 - Không đổi cơ sở dữ liệu. Gói nào đã cài được nhớ bằng dấu `store` trong chính ghi chú của trợ lý và kỹ năng (không có tệp danh sách riêng), nên Hoàn tác, khôi phục hay sửa tay không làm lệch trạng thái Đã cài.
 - Cập nhật một gói có tệp mã mới hoặc đã đổi sẽ tắt lại kỹ năng đó (bạn đọc mã rồi bật lại).
+- Trợ lý hoặc kỹ năng cài từ Store mà bạn sửa tên, vai trò hay nội dung trong form trở thành của bạn: Gỡ giữ lại và Cập nhật không ghi đè.
+- Kênh nhắn tin: mã bot Telegram sai dạng được báo ngay khi bấm Lưu (trước khi hỏi mật khẩu) với hướng dẫn định dạng. Thẻ kênh chỉ báo lỗi sau 3 lần lấy tin hỏng liên tiếp và phân biệt mã bị từ chối với lỗi mạng. Chỉ Telegram kiểm tra bot trước khi cấp mã ghép.
+- Khi danh mục trên mạng chưa mở được, Store báo bằng một câu tiếng Việt và các gói chỉ có trên mạng chưa bấm cài được.
 
 ## [0.1.23] - 2026-12-19
 

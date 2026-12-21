@@ -72,6 +72,7 @@ class ChannelOut(BaseModel):
     poll_failures: int = 0
     poll_error: str | None = None
     agent_slug: str | None = None
+    formats: dict[str, str] = {}
 
     @classmethod
     def of(cls, view: ChannelView) -> ChannelOut:

@@ -65,6 +65,7 @@ class TelegramAdapter(ChannelAdapter):
     }
     auto_webhook = True
     can_check = True
+    pair_needs_check = True
     can_poll = True
     poll_always = True
     #: Next ``update_id`` to ask for while polling; None until the first answer.

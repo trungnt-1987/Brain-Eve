@@ -65,6 +65,8 @@ function errorText(err: unknown, t: TFunction): string {
   if (err.code === "wrong_secret") return t("totp.wrongSecret");
   if (err.code === "account_locked") return t("totp.locked");
   if (err.code === "rate_limited") return t("channels.err.rate");
+  // A value with the wrong shape (a Telegram token without its bot id, v0.1.24).
+  if (err.code === "secret_format") return t("channels.err.botFormat");
   if (err.code === "invalid_secret") return t("channels.err.empty");
   // Zalo personal is one per server: switching it on while another Brain has it.
   const brain = /đang bật ở Bộ não "(.+)"; hãy tắt ở đó trước/.exec(err.message);
@@ -79,6 +81,32 @@ function errorText(err: unknown, t: TFunction): string {
   if (/could not be sent/.test(err.message))
     return t("channels.err.testFailed");
   return err.message;
+}
+
+/** Polls that fail in a row before the card shows why: one dropped poll is not news. */
+const POLL_WARN_AFTER = 3;
+
+/** The values typed that do not have the shape their secret always has. */
+function badFormat(typed: Record<string, string>, formats: Record<string, string> | undefined): string[] {
+  if (!formats) return [];
+  return Object.entries(typed)
+    .filter(([name, value]) => {
+      const pattern = formats[name];
+      if (!pattern) return false;
+      try {
+        return !new RegExp(`^(?:${pattern})$`).test(value.trim());
+      } catch {
+        return false; // a pattern the browser cannot read: the server still checks
+      }
+    })
+    .map(([name]) => name);
+}
+
+/** Why polling fails, in the owner's words: a refused token or a network problem. */
+function pollReason(error: string, t: TFunction): string {
+  if (/refused|not accepted|HTTP 40[134]/.test(error)) return t("channels.pollRefused");
+  if (/cannot reach|timed out|timeout/i.test(error)) return t("channels.pollUnreachable");
+  return t("channels.pollError", { error });
 }
 
 function randomToken(): string {
@@ -377,6 +405,11 @@ function ChannelPanel({
       }
     }
     if (Object.keys(typed).length > 0) {
+      // Check the shape before asking for the password (v0.1.24): no password typed in vain.
+      if (badFormat(typed, ch.formats).length > 0) {
+        setError(t("channels.err.botFormat"));
+        return;
+      }
       setMode("save");
       return;
     }
@@ -625,9 +658,9 @@ function ChannelPanel({
       {/* Telegram and Zalo Bot poll without a public address unless the server turned polling
           off (EVE_CHANNEL_POLLING=false); say which one it is instead of "they do not need it". */}
       {/* v0.1.24: show why polling fails (for example a token pasted without its bot id). */}
-      {ch.available && ch.enabled && ch.poll_error && (ch.poll_failures ?? 0) >= 1 && (
+      {ch.available && ch.enabled && ch.poll_error && (ch.poll_failures ?? 0) >= POLL_WARN_AFTER && (
         <p className="conn-warn" role="alert">
-          {t("channels.pollError", { error: ch.poll_error })}
+          {pollReason(ch.poll_error, t)}
         </p>
       )}
       {ch.available && !ch.polling && !ch.webhook_url && !internal && (

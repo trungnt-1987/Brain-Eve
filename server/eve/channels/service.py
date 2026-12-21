@@ -31,7 +31,7 @@ import secrets
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
@@ -196,6 +196,22 @@ class ChannelView:
     poll_error: str | None = None
     #: The Trợ lý that answers the owner here (v0.1.2); None: Eve herself.
     agent_slug: str | None = None
+    #: Secret name -> pattern its value must match, so the web can check before asking for
+    #: the password (v0.1.24).
+    formats: dict[str, str] = field(default_factory=dict)
+
+
+def _pair_reason(exc: Exception) -> str:
+    """Why no pairing code was given, in words for the owner (no English platform text)."""
+    text = str(exc)
+    if "cannot reach" in text:
+        return (
+            "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chủ Eve), "
+            "chưa cấp mã ghép. Thử lại sau ít phút."
+        )
+    if "refused" in text or "not accepted" in text:
+        return "nền tảng từ chối mã bot. Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
+    return "bot chưa kết nối được. Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
 
 
 @dataclass
@@ -355,6 +371,9 @@ class ChannelService:
             poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
             poll_error=state.error if (state := self._poll_states.get(row.id)) else None,
             agent_slug=row.agent_slug,
+            formats={
+                adapter.secret_name(key): shape[0] for key, shape in adapter.secret_formats.items()
+            },
         )
 
     def all(self) -> list[ChannelView]:
@@ -474,7 +493,7 @@ class ChannelService:
         a token pasted without its bot id) and /pair went nowhere with no visible reason.
         """
         adapter = self.adapter(channel_id)
-        if adapter.available and adapter.can_check:
+        if adapter.available and adapter.can_check and adapter.pair_needs_check:
             if adapter.missing_secrets():
                 raise ChannelError(
                     f"{adapter.label}: chưa nhập mã bot nên chưa thể ghép tài khoản."
@@ -483,10 +502,7 @@ class ChannelService:
                 await adapter.check()
             except EveError as exc:
                 await self._record("channel.pair_start", "failure", actor=actor, target=channel_id)
-                raise ChannelError(
-                    f"{adapter.label}: bot chưa kết nối được ({exc}). "
-                    "Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
-                ) from None
+                raise ChannelError(f"{adapter.label}: {_pair_reason(exc)}") from None
         return self.start_pairing(channel_id, actor=actor)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:

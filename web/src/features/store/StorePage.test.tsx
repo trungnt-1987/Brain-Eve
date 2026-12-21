@@ -241,8 +241,26 @@ describe('StorePage', () => {
     });
     vi.stubGlobal('fetch', api.fn);
     show();
-    expect(
-      await screen.findByText(/Đang dùng danh mục kèm theo Eve\. Danh mục trên mạng chưa mở được: HTTP 404/),
-    ).toBeInTheDocument();
+    const line = await screen.findByText(/Đang dùng danh mục kèm theo Eve vì chưa tải được danh mục trên mạng/);
+    // The raw reason is English network text: only in the tooltip.
+    expect(line).not.toHaveTextContent('HTTP 404');
+    expect(line).toHaveAttribute('title', 'HTTP 404');
+  });
+
+  it('cannot open a pack that needs the online catalog while it is away', async () => {
+    api = routedFetch({
+      'GET /api/store': () =>
+        jsonResponse(200, {
+          source: 'bundled',
+          updated: '',
+          error: 'HTTP 404',
+          items: ITEMS.map((item, i) => (i === 0 ? { ...item, online_only: true } : item)),
+        }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    expect(await screen.findByText('Cần danh mục trên mạng')).toBeInTheDocument();
+    const first = ITEMS[0] as { name: { vi: string } };
+    expect(screen.getByRole('button', { name: `Xem và cài ${first.name.vi}` })).toBeDisabled();
   });
 });

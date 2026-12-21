@@ -26,6 +26,8 @@ export interface StoreItem {
   size: number;
   installed: { version: string } | null;
   update: boolean;
+  /** Not in the copy inside Eve, and the online catalog does not answer: cannot install now. */
+  online_only?: boolean;
 }
 
 export interface StoreListing {

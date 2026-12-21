@@ -161,6 +161,8 @@ class ChannelAdapter(ABC):
     auto_webhook: ClassVar[bool] = False
     #: Whether :meth:`check` can ask the platform which account the token belongs to.
     can_check: ClassVar[bool] = False
+    #: "Lấy mã ghép" first asks the platform whether the bot answers (v0.1.24, Telegram only).
+    pair_needs_check: ClassVar[bool] = False
     #: Whether Eve can fetch messages itself (long polling) when it has no public address.
     can_poll: ClassVar[bool] = False
     #: Poll even when Eve has a public address, like ma_nguon-mau's Telegram bot (v0.1.22): no

@@ -261,6 +261,13 @@ class StoreCatalog:
             raise PackDamagedError("the pack does not match the catalog (digest differs)")
         return data
 
+    def in_bundle(self, item: CatalogItem) -> bool:
+        """Whether the copy inside Eve holds this pack's file (no internet needed)."""
+        if urlsplit(item.rel).scheme:
+            return False
+        path = (self.bundled / item.rel).resolve()
+        return path.is_relative_to(self.bundled.resolve()) and path.is_file()
+
     def _bundled_pack(self, item: CatalogItem) -> bytes | None:
         if urlsplit(item.rel).scheme:  # an absolute address: it lives elsewhere
             return None

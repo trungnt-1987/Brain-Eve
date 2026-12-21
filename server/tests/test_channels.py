@@ -771,12 +771,25 @@ def test_pairing_needs_a_connected_bot(
     recorder.handler = lambda _: httpx.Response(404, json={"ok": False})  # unknown bot id
     response = client.post(url, headers=headers)
     assert response.status_code == 400
-    assert "chưa kết nối được" in response.text
-    assert "HTTP 404" in response.text
+    assert "từ chối mã bot" in response.text
+    assert "refused" not in response.text  # no English platform text for the owner
     assert "123:abc" not in response.text
     assert client.get("/api/channels/telegram").json()["pairing_active"] is False
     recorder.handler = lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})
     assert client.post(url, headers=headers).status_code == 201
+    # The web checks the shape before asking for the password.
+    from eve.channels.telegram import BOT_CODE_FORMAT
+
+    formats = client.get("/api/channels/telegram").json()["formats"]
+    assert formats == {"channel.telegram.bot_token": BOT_CODE_FORMAT}
+
+
+def test_only_telegram_checks_the_bot_before_pairing() -> None:
+    """v0.1.24 QA-06: WhatsApp and Zalo Bot give a pairing code as before."""
+    from eve.channels.service import CHANNELS
+
+    checked = sorted(cls.id for cls in CHANNELS if cls.pair_needs_check)
+    assert checked == ["telegram"]
 
 
 def test_telegram_token_shape() -> None:

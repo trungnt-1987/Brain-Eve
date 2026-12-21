@@ -98,7 +98,8 @@ class StoreService:
     # ---------------------------------------------------------------- listing
     async def listing(self, *, refresh: bool = False) -> dict[str, Any]:
         view = await self.catalog.catalog(refresh=refresh)
-        done = self.installed()
+        # Reading every installed note takes a while on a big Brain: not on the event loop.
+        done = await asyncio.to_thread(self.installed)
         rows = []
         for item in view.items:
             rec = done.get(item.id)
@@ -118,6 +119,9 @@ class StoreService:
                     "featured": item.featured,
                     "size": item.size,
                     "installed": {"version": rec["version"]} if rec else None,
+                    # Only in the online catalog while Eve uses its own copy: cannot be
+                    # installed until the online catalog answers.
+                    "online_only": view.source == "bundled" and not self.catalog.in_bundle(item),
                     "update": bool(
                         rec and _version_key(item.version) > _version_key(rec["version"])
                     ),

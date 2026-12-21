@@ -287,7 +287,15 @@ class SkillStore:
         if self.brain.exists(path):
             if create_only:
                 raise ConflictError("a skill with this name already exists", slug=slug)
-            frontmatter = dict(self.brain.read(path).frontmatter)
+            before = self.brain.read(path)
+            frontmatter = dict(before.frontmatter)
+            if (
+                str(frontmatter.get("name") or "") != (name or slug).strip()[:NAME_MAX]
+                or str(frontmatter.get("description") or "") != description.strip()
+                or before.body.strip() != body.strip()
+            ):
+                # Changed by the owner: no longer the Eve Store copy (kept on Gỡ, v0.1.24).
+                frontmatter.pop("store", None)
         frontmatter.update(
             {
                 "name": (name or slug).strip()[:NAME_MAX],

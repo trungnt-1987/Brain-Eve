@@ -96,6 +96,18 @@ def test_set_needs_a_code_and_never_returns_the_value(
     assert all(TOKEN not in str(e.details) for e in state.audit.recent(10))
 
 
+def test_a_bot_token_without_its_bot_id_has_its_own_error(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """v0.1.24: the web shows the format help for this code, not "ASCII only"."""
+    url = "/api/secrets/channel.telegram.bot_token"
+    lost = api.put(url, json={"value": "AAAAexampletokenwithoutbotidprefix00", "code": code("")})
+    assert (lost.status_code, err(lost)) == (400, "secret_format")
+    assert "dấu hai chấm" in lost.text
+    spaced = api.put(url, json={"value": "a b", "code": code("")})
+    assert err(spaced) == "invalid_secret"
+
+
 def test_set_takes_the_password_or_the_pin(api: TestClient, state: AppState) -> None:
     """M12 (owner 03/12): the password or the PIN confirms, not a TOTP code."""
     from eve.auth import passwords

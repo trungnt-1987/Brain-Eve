@@ -78,6 +78,12 @@ def _spec(name: str) -> secrets_registry.SecretSpec:
     return spec
 
 
+class SecretFormatError(InvalidSecretError):
+    """The value does not have the shape this secret always has (v0.1.24)."""
+
+    code = "secret_format"
+
+
 def _clean(value: str, spec: secrets_registry.SecretSpec | None = None) -> str:
     value = value.strip()
     if not value:
@@ -87,7 +93,7 @@ def _clean(value: str, spec: secrets_registry.SecretSpec | None = None) -> str:
     if not _PRINTABLE.fullmatch(value):
         raise InvalidSecretError("the value may only contain printable ASCII without spaces")
     if spec is not None and spec.pattern is not None and not spec.pattern.fullmatch(value):
-        raise InvalidSecretError(spec.pattern_message or "the value has the wrong format")
+        raise SecretFormatError(spec.pattern_message or "the value has the wrong format")
     return value
 
 

@@ -35,6 +35,8 @@ export interface ChannelInfo {
   poll_error?: string | null;
   /** The Trợ lý that answers the owner here (v0.1.2); null: Eve herself. */
   agent_slug?: string | null;
+  /** Secret name -> pattern its value must match (v0.1.24, the Telegram bot token). */
+  formats?: Record<string, string>;
 }
 
 export interface PairingCode {

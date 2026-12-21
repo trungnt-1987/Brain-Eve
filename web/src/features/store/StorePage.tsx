@@ -204,7 +204,8 @@ export function StorePage() {
 
       {data?.source === 'bundled' && (
         <p className="muted st-source" role="status">
-          {data.error ? t('store.bundled', { error: data.error }) : t('store.bundledNoError')}
+          {/* The raw reason (often English network text) stays in the tooltip for support. */}
+          <span title={data.error || undefined}>{data.error ? t('store.bundled') : t('store.bundledNoError')}</span>
         </p>
       )}
       {failed && (
@@ -277,10 +278,12 @@ export function StorePage() {
                 </>
               ) : (
                 <>
+                  {item.online_only && <span className="muted">{t('store.onlineOnly')}</span>}
                   <span className="spacer" />
                   <button
                     type="button"
                     className="st-btn"
+                    disabled={item.online_only}
                     aria-label={t('store.openNamed', { name: item.name[lang] })}
                     onClick={() => setOpening(item)}
                   >
