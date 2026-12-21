@@ -166,6 +166,10 @@ if [ "$DESKTOP" = 1 ] && [ "$ACTION" = install ]; then
     echo "--may-ca-nhan cần chạy từ tài khoản thường của người dùng máy này: đăng nhập bằng tài khoản đó rồi chạy lại bằng sudo (không đăng nhập root)." >&2
     exit 2
   fi
+  if id "$early_owner" >/dev/null 2>&1 && [ "$(id -u "$early_owner")" -lt 1000 ]; then
+    echo "--may-ca-nhan cần tài khoản của người dùng máy (uid từ 1000), không phải tài khoản hệ thống $early_owner." >&2
+    exit 2
+  fi
 fi
 if [ "$UPGRADE" = 1 ] && [ "$DIR_GIVEN" = 0 ]; then
   # Máy cài từ trước: tìm kho mã từ unit đã cài (--repo của trình cập nhật, hoặc thư mục của eve-compose).
@@ -213,9 +217,9 @@ remove_desktop() {
 }
 
 # Cài biểu tượng "Eve Brain": mục trong menu ứng dụng, biểu tượng, bộ mở (eve-mo) và lối tắt
-# trên Desktop của tài khoản chủ. Bộ mở và biểu tượng lấy từ bản mã đã kiểm chữ ký ở $DIR.
+# trên Desktop của tài khoản chủ. Bộ mở và biểu tượng lấy từ mã Eve ở $DIR (tệp do chính tài khoản chủ quản lý, như mọi tệp trong thư mục cài).
 install_desktop() {
-  local src="$DIR/deploy/desktop" ddir shortcut="" real list="$DESKTOP_LIB/shortcuts.txt"
+  local src="$DIR/deploy/desktop" ddir shortcut="" real home_real list="$DESKTOP_LIB/shortcuts.txt"
   DESKTOP_DONE=0
   if [ ! -f "$src/eve-mo.sh" ] || [ ! -f "$src/eve-brain.desktop" ] || [ ! -f "$DIR/web/public/app-icons/icon-512.png" ]; then
     warn "Bản Eve đang cài ở $DIR chưa có tệp biểu tượng (bản trước v0.1.26): bấm Cập nhật ngay trong Eve rồi chạy lại lệnh cài này để có biểu tượng. Eve vẫn mở được ở http://localhost:$PORT."
@@ -237,10 +241,12 @@ install_desktop() {
   # thư mục nhà sau khi đã giải liên kết và bỏ "..".
   ddir="$(as_owner xdg-user-dir DESKTOP 2>/dev/null || true)"
   [ -n "$ddir" ] || ddir="$OWNER_HOME/Desktop"
+  home_real="$(as_owner realpath -e -- "$OWNER_HOME" 2>/dev/null || true)"
+  [ -n "$home_real" ] || home_real="$OWNER_HOME"
   real="$(as_owner realpath -e -- "$ddir" 2>/dev/null || true)"
-  case "$real" in "$OWNER_HOME"/*) ;; *) real="$(as_owner realpath -e -- "$OWNER_HOME/Desktop" 2>/dev/null || true)" ;; esac
+  case "$real" in "$home_real"/*) ;; *) real="$(as_owner realpath -e -- "$OWNER_HOME/Desktop" 2>/dev/null || true)" ;; esac
   case "$real" in
-    "$OWNER_HOME"/*)
+    "$home_real"/*)
       shortcut="$real/Eve Brain.desktop"
       if { [ ! -e "$shortcut" ] || [ -f "$shortcut" ]; } && [ ! -L "$shortcut" ] \
          && as_owner install -m 755 "$src/eve-brain.desktop" "$shortcut" >>"$LOG" 2>&1; then
@@ -705,7 +711,7 @@ if [ "$DESKTOP" = 1 ]; then
     # Container chạy bằng uid 10001, người dùng máy là chủ thư mục: cấp quyền đọc ghi cho cả hai bằng
     # ACL (mặc định cho tệp mới), để người dùng mở và sửa được tệp do Eve tạo mà không phải đổi nhóm
     # hay mở quyền cho người khác. Hệ tệp không hỗ trợ ACL thì chỉ tắt phần ghi của tính năng.
-    if setfacl -R -m "u:10001:rwX,u:$OWNER:rwX,o::---,d:u:10001:rwX,d:u:$OWNER:rwX,d:o::---" "$WORK_HOST" >>"$LOG" 2>&1; then
+    if setfacl -P -R -m "u:10001:rwX,u:$OWNER:rwX,o::---,d:u:10001:rwX,d:u:$OWNER:rwX,d:o::---" "$WORK_HOST" >>"$LOG" 2>&1; then
       ok "Thư mục làm việc $WORK_HOST (Eve và bạn đều đọc, ghi được)"
     else
       warn "Không đặt được quyền cho $WORK_HOST (hệ tệp không hỗ trợ ACL?): \"Ghim thư mục làm việc\" có thể không ghi được ở đó."

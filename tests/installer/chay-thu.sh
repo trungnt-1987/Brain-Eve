@@ -119,6 +119,8 @@ if SUDO_USER=root bash "$NEWINST" --repo /srv/work --thu-muc /opt/eve-none --tu-
 id evesys >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin evesys
 if SUDO_USER=evesys bash "$NEWINST" --repo /srv/work --thu-muc /opt/eve-none --tu-dong --may-ca-nhan >/tmp/neg.out 2>&1; then fail "--may-ca-nhan accepted a system account"; fi
 grep -q "tài khoản hệ thống" /tmp/neg.out || fail "no clear message for a system account"
+[ ! -s /tmp/fake-calls.log ] || fail "the system-account refusal came after docker or systemd were touched"
+[ ! -e /etc/apt/sources.list.d/docker.list ] || fail "the system-account refusal came after the Docker apt source was added"
 [ ! -e /opt/eve-none ] || fail "refused run left /opt/eve-none (system account)"
 for bad in "--cho-nguoi-khac" "--chi-cap-nhat"; do
   # shellcheck disable=SC2086 # one flag, on purpose

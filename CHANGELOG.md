@@ -9,7 +9,7 @@
 
 ### Thêm
 
-- **Bộ cài cho máy Linux cá nhân có giao diện (Ubuntu Desktop 24.04 và 26.04):** thêm tuỳ chọn `--may-ca-nhan` cho `deploy/eve-cai-dat.sh` (`sudo bash eve-cai-dat.sh --may-ca-nhan`). Eve chỉ mở trên chính máy đó (127.0.0.1), thư mục làm việc chung là `~/Eve` (bộ cài cấp quyền cho cả người dùng lẫn Eve bằng ACL để hai bên đọc và sửa được tệp của nhau), bộ cài hỏi tên đăng nhập và mật khẩu ngay, rồi tạo biểu tượng **Eve Brain** trong menu ứng dụng và trên Desktop. Bấm biểu tượng thì Eve mở thành cửa sổ riêng không thanh địa chỉ (Chrome, Chromium, Edge hoặc Brave; chỉ có Firefox thì mở trong một tab). Eve chưa chạy thì bộ mở bật dịch vụ rồi chờ. Chạy lại lệnh trên máy đã cài Eve thì chỉ thêm biểu tượng. `--go` gỡ cả biểu tượng và giữ nguyên dữ liệu cùng `~/Eve`. Hướng dẫn: `docs/deploy/cai-dat-may-ca-nhan-linux.md`.
+- **Bộ cài cho máy Linux cá nhân có giao diện (Ubuntu Desktop 24.04 và 26.04):** thêm tuỳ chọn `--may-ca-nhan` cho `deploy/eve-cai-dat.sh` (`sudo bash eve-cai-dat.sh --may-ca-nhan`). Eve chỉ mở trên chính máy đó (127.0.0.1), thư mục làm việc chung là `~/Eve` (bộ cài cấp quyền cho cả người dùng lẫn Eve bằng ACL để hai bên đọc và sửa được tệp của nhau), bộ cài hỏi tên đăng nhập và mật khẩu ngay, rồi tạo biểu tượng **Eve Brain** trong menu ứng dụng và trên Desktop. Bấm biểu tượng thì Eve mở thành cửa sổ riêng không thanh địa chỉ (Chrome, Chromium, Edge hoặc Brave; chỉ có Firefox thì mở trong một tab). Eve chưa chạy thì bộ mở bật dịch vụ rồi chờ. Chạy lại lệnh trên máy đã cài Eve (đã lên v0.1.26) thì thêm biểu tượng và đổi thư mục làm việc sang `~/Eve`, Eve được dựng lại và khởi động lại một lần. `--go` gỡ cả biểu tượng và giữ nguyên dữ liệu cùng `~/Eve`. Hướng dẫn: `docs/deploy/cai-dat-may-ca-nhan-linux.md`.
 
 ### Ghi chú
 

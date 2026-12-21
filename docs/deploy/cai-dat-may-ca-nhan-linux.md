@@ -34,13 +34,16 @@ chỉ `http://localhost:8080` (cổng có thể khác nếu 8080 đang bận).
 Chạy lại đúng lệnh trên khi nào cũng an toàn: bước đã xong thì bỏ qua.
 
 Bộ cài từ chối ngay, trước khi cài gói hay Docker, nếu chạy từ tài khoản `root` hoặc từ tài khoản hệ
-thống (không đăng nhập được): hãy đăng nhập bằng tài khoản thường rồi chạy lại bằng `sudo`.
+thống (uid dưới 1000): hãy đăng nhập bằng tài khoản thường rồi chạy lại bằng `sudo`.
 
-**Máy đã cài Eve từ trước (kiểu máy chủ):** bộ cài không đổi Eve đang chạy. Cần Eve đã lên v0.1.26
+**Máy đã cài Eve từ trước (kiểu máy chủ):** cần Eve đã lên v0.1.26
 (bấm **Cập nhật ngay** trong Eve trước), rồi chạy lại hai lệnh ở trên để thêm biểu tượng và thư mục
 `~/Eve`. Nếu chạy khi mã còn bản cũ thì bộ cài báo "bản trước v0.1.26" và không thêm biểu tượng. Tệp
 `.env` đã có được giữ nguyên: nếu Eve đang mở cho mạng LAN thì vẫn mở (bộ cài báo cảnh báo). Muốn
-chỉ mở trên máy này thì đổi `EVE_WEB_BIND=127.0.0.1` trong `/opt/brain-eve/deploy/.env`.
+chỉ mở trên máy này thì đổi `EVE_WEB_BIND=127.0.0.1` trong `/opt/brain-eve/deploy/.env`. Bộ cài dựng
+lại và khởi động lại Eve một lần để đổi thư mục làm việc sang `~/Eve`. Tệp đã có trong
+`/opt/brain-eve/deploy/volumes/work` vẫn còn trên đĩa nhưng Eve không thấy nữa: chép sang `~/Eve`
+nếu cần.
 
 ## 3. Bộ cài thay đổi gì trên máy
 
@@ -59,6 +62,8 @@ chỉ mở trên máy này thì đổi `EVE_WEB_BIND=127.0.0.1` trong `/opt/brai
 ## 4. Mở Eve
 
 - Bấm **Eve Brain** trong menu ứng dụng, hoặc lối tắt trên Desktop. Eve đang chạy thì cửa sổ mở ngay.
+  Biểu tượng dành cho tài khoản đã cài: tài khoản khác trên máy không đọc được cấu hình nên có thể mở
+  nhầm cổng 8080.
 - Nếu Eve chưa chạy (ví dụ bạn đã dừng dịch vụ), bộ mở bật dịch vụ và chờ tối đa 2 phút. Hệ thống hỏi
   mật khẩu quản trị một lần.
 - Lối tắt trên Desktop (GNOME): lần đầu có thể hiện biểu tượng chưa chạy được. Bấm chuột phải rồi chọn
@@ -73,7 +78,9 @@ chỉ mở trên máy này thì đổi `EVE_WEB_BIND=127.0.0.1` trong `/opt/brai
 Chat có thể ghim một thư mục con của `~/Eve` để Eve đọc, tạo và sửa tệp văn bản trong đó (mục
 "Ghim thư mục làm việc"). Bộ cài tạo `~/Eve` và cấp quyền đọc ghi cho cả bạn lẫn Eve bằng ACL, nên
 bạn mở và sửa được tệp Eve tạo, Eve đọc được tệp bạn bỏ vào. Người khác trên máy không có quyền
-(kể cả khi thư mục home của bạn cho phép người khác xem).
+(kể cả khi thư mục home của bạn cho phép người khác xem). Lưu ý: nếu bạn tự đặt quyền chặt cho
+một tệp (ví dụ `chmod 600`) thì Eve không đọc được tệp đó; muốn Eve đọc thì chạy
+`chmod 664` hoặc đặt tệp qua chính Eve.
 Ở chế độ này `~/Eve` thay thư mục chung `volumes/work` mà bản cài máy chủ dùng cho "Ghim thư mục
 làm việc".
 Thư mục này **không nằm trong bản sao lưu của Eve** vì là tệp riêng của bạn.
