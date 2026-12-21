@@ -1,6 +1,6 @@
 # 03. Tải và cài đặt Eve
 
-Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.25. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
+Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.26. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
 
 ## Cài đặt bằng một lệnh
 
@@ -31,6 +31,10 @@ Bộ cài in địa chỉ ở cuối: http://localhost:<cổng> khi chọn "Ch�
 Từ khoá: đường hầm SSH, ssh -L, máy chủ không màn hình, truy cập từ máy khác, localhost.
 Nếu chọn "Chỉ máy này" và máy chủ ở xa, từ máy tính của người dùng chạy: ssh -L 8080:127.0.0.1:8080 <tài khoản>@<máy chủ> (đổi 8080 theo cổng đã chọn), giữ cửa sổ SSH mở, rồi mở http://localhost:8080 trên trình duyệt của máy mình. Cách khác lâu dài và có HTTPS: bật Truy cập từ xa (file 05).
 
+### Cài Eve trên máy Linux cá nhân có giao diện (Ubuntu Desktop) thì làm thế nào?
+Từ khoá: máy cá nhân, Linux desktop, Ubuntu Desktop, may-ca-nhan, biểu tượng Eve Brain, menu ứng dụng, thư mục Eve, cửa sổ riêng.
+Từ v0.1.26, trên Ubuntu Desktop 24.04 hoặc 26.04 chạy hai lệnh: curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh rồi sudo bash eve-cai-dat.sh --may-ca-nhan (chạy từ tài khoản thường của người dùng máy, không chạy từ root). Chế độ này: Eve chỉ mở trên chính máy đó (127.0.0.1); thư mục làm việc chung là thư mục Eve trong thư mục nhà của người dùng; bộ cài hỏi tên đăng nhập và mật khẩu ngay (không hỏi cài cho ai); và tạo biểu tượng Eve Brain trong menu ứng dụng cùng lối tắt trên Desktop. Bấm biểu tượng thì Eve mở thành cửa sổ riêng không thanh địa chỉ nếu máy có Chrome, Chromium, Edge hoặc Brave; chỉ có Firefox thì Eve mở trong một tab. Lối tắt trên Desktop (GNOME) lần đầu có thể cần bấm chuột phải chọn Allow Launching. Gỡ bằng sudo bash eve-cai-dat.sh --go: gỡ cả biểu tượng, giữ nguyên dữ liệu và thư mục Eve của người dùng. Windows và macOS chưa có bộ cài riêng ở v0.1.26. Hướng dẫn đầy đủ: docs/deploy/cai-dat-may-ca-nhan-linux.md.
+
 ## Sau khi cài
 
 ### Phải làm gì ngay sau khi cài xong?
@@ -53,7 +57,7 @@ Từ khoá: cài cho người khác, mã thiết lập, setup code, --cho-nguoi-
 
 ### Bộ cài có những tuỳ chọn dòng lệnh nào?
 Từ khoá: tuỳ chọn bộ cài, --cong, --mang, --tu-dong, --thu-muc, --help, cài tự động.
-sudo bash eve-cai-dat.sh --help liệt kê đầy đủ. Các tuỳ chọn chính: --cong SỐ (cổng web, mặc định 8080); --mang lan hoặc --mang may-nay (mở cho mạng LAN hay chỉ máy này); --thu-muc DIR (nơi đặt mã, mặc định /opt/brain-eve); --tai-khoan TÊN (tài khoản hệ thống sở hữu mã); --cho-nguoi-khac (in mã thiết lập thay vì tạo tài khoản); --tu-dong (không hỏi gì, tài khoản admin, mật khẩu tự tạo ghi vào /root/eve-mat-khau-chu.txt); --go (gỡ Eve, giữ dữ liệu); --chi-cap-nhat (máy đã cài từ trước: chỉ nâng trình cập nhật, không build, không khởi động lại Eve; xem file 04).
+sudo bash eve-cai-dat.sh --help liệt kê đầy đủ. Các tuỳ chọn chính: --cong SỐ (cổng web, mặc định 8080); --mang lan hoặc --mang may-nay (mở cho mạng LAN hay chỉ máy này); --thu-muc DIR (nơi đặt mã, mặc định /opt/brain-eve); --tai-khoan TÊN (tài khoản hệ thống sở hữu mã); --cho-nguoi-khac (in mã thiết lập thay vì tạo tài khoản); --may-ca-nhan (máy Linux cá nhân có giao diện: chỉ mở trên máy này, thư mục Eve trong thư mục nhà, biểu tượng ứng dụng); --tu-dong (không hỏi gì, tài khoản admin, mật khẩu tự tạo ghi vào /root/eve-mat-khau-chu.txt); --go (gỡ Eve, giữ dữ liệu); --chi-cap-nhat (máy đã cài từ trước: chỉ nâng trình cập nhật, không build, không khởi động lại Eve; xem file 04).
 
 ### Khoá ký bản phát hành là gì? Người cài có phải so dấu vân tay không?
 Từ khoá: khoá ký, chữ ký, dấu vân tay, fingerprint, SHA256, xác minh bản phát hành, an toàn bộ cài.

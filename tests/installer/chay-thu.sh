@@ -99,4 +99,66 @@ echo "== uninstall"
 bash /tmp/eve-cai-dat.sh --go --tu-dong | tail -3
 [ "$(grep -c "systemctl start eve-updater-check.service" /tmp/fake-calls.log)" = 3 ] || fail "check not started on each run"
 [ ! -e /etc/systemd/system/eve-compose.service ] || fail "uninstall left eve-compose.service"
+echo "== personal Linux desktop (--may-ca-nhan, v0.1.26)"
+apt-get install -y --no-install-recommends acl >/dev/null 2>&1 || true
+mkdir -p /home/tester/Desktop && chown tester: /home/tester/Desktop
+DESK=/opt/eve-desk
+# Without a normal login account (plain root, no sudo user) the installer refuses and writes nothing.
+if env -u SUDO_USER bash "$NEWINST" --repo /srv/work --thu-muc /opt/eve-none --tu-dong --may-ca-nhan >/tmp/neg.out 2>&1; then fail "--may-ca-nhan accepted root"; fi
+grep -q "tài khoản thường" /tmp/neg.out || fail "no clear message for --may-ca-nhan as root"
+[ ! -e /opt/eve-none ] || fail "refused run left /opt/eve-none"
+[ ! -e /usr/local/lib/eve-desktop ] || fail "refused run left eve-desktop"
+for bad in "--cho-nguoi-khac" "--chi-cap-nhat"; do
+  # shellcheck disable=SC2086 # one flag, on purpose
+  if SUDO_USER=tester bash "$NEWINST" --repo /srv/work --thu-muc /opt/eve-none --tu-dong --may-ca-nhan $bad >/tmp/neg.out 2>&1; then fail "--may-ca-nhan accepted $bad"; fi
+done
+SUDO_USER=tester bash "$NEWINST" --repo /srv/work --thu-muc "$DESK" --tu-dong --may-ca-nhan || { tail -25 /var/log/eve/eve-cai-dat.log; exit 1; }
+grep -qx 'EVE_WEB_BIND=127.0.0.1' "$DESK/deploy/.env" || fail "desktop install is not local-only"
+grep -qx 'EVE_WORK_PATH=/home/tester/Eve' "$DESK/deploy/.env" || fail "work folder not set in .env"
+[ "$(stat -c '%U' /home/tester/Eve)" = tester ] || fail "the work folder is not owned by the user"
+getfacl -p /home/tester/Eve | grep -q '^user:10001:rwx' || fail "uid 10001 has no ACL on the work folder"
+getfacl -p /home/tester/Eve | grep -q '^default:user:10001:rwx' || fail "no default ACL for uid 10001"
+getfacl -p /home/tester/Eve | grep -q '^default:user:tester:rwx' || fail "no default ACL for the user"
+# What Eve writes into the folder (uid 10001, umask 077) must stay readable by the user. The container
+# only sees the mounted folder, so the host path above it is irrelevant there: open the test home to
+# traverse (711) so this check can act as uid 10001 on the host path.
+chmod 711 /home/tester
+(umask 077; setpriv --reuid 10001 --regid 10001 --clear-groups sh -c 'echo hi > /home/tester/Eve/from-eve.txt; mkdir /home/tester/Eve/sub; echo x > /home/tester/Eve/sub/f.txt')
+runuser -u tester -- cat /home/tester/Eve/from-eve.txt /home/tester/Eve/sub/f.txt >/dev/null || fail "the user cannot read what Eve wrote in the work folder"
+runuser -u tester -- sh -c 'echo mine > /home/tester/Eve/mine.txt'
+setpriv --reuid 10001 --regid 10001 --clear-groups cat /home/tester/Eve/mine.txt >/dev/null || fail "Eve cannot read what the user put in the work folder"
+for f in /usr/share/applications/eve-brain.desktop /usr/share/icons/hicolor/512x512/apps/eve-brain.png /usr/local/lib/eve-desktop/eve-mo "/home/tester/Desktop/Eve Brain.desktop"; do
+  [ -f "$f" ] || fail "missing $f"
+done
+[ "$(stat -c '%a %U' /usr/local/lib/eve-desktop/eve-mo)" = "755 root" ] || fail "eve-mo is not root-owned 755"
+[ "$(stat -c '%a %U' /usr/local/lib/eve-desktop)" = "755 root" ] || fail "eve-desktop folder not root-owned"
+grep -qx "EVE_DIR=\"$DESK\"" /usr/local/lib/eve-desktop/eve-mo || fail "eve-mo does not point to the install folder"
+grep -q "^Exec=/usr/local/lib/eve-desktop/eve-mo$" /usr/share/applications/eve-brain.desktop || fail "menu entry Exec"
+grep -qx "/home/tester/Desktop/Eve Brain.desktop" /usr/local/lib/eve-desktop/shortcuts.txt || fail "shortcut not recorded"
+echo "== the launcher: Eve running opens the window and starts nothing"
+PORT_NOW="$(sed -n 's/^EVE_WEB_PORT=//p' "$DESK/deploy/.env")"
+# A PATH with only what the launcher needs, so a browser installed on the test machine is not found.
+mkdir -p /opt/minpath /opt/fakebr
+for t in sed tail sleep; do ln -sf "$(command -v $t)" /opt/minpath/$t; done
+cp /opt/fake/curl /opt/minpath/curl
+printf '#!/bin/bash\necho "xdg-open $*" >> /tmp/launcher.log\n' > /opt/minpath/xdg-open
+printf '#!/bin/bash\necho "google-chrome $*" >> /tmp/launcher.log\n' > /opt/fakebr/google-chrome
+chmod +x /opt/minpath/xdg-open /opt/fakebr/google-chrome
+: > /tmp/launcher.log; : > /tmp/fake-calls.log
+chmod 666 /tmp/launcher.log
+runuser -u tester -- env PATH=/opt/minpath /bin/sh /usr/local/lib/eve-desktop/eve-mo
+grep -qx "xdg-open http://localhost:$PORT_NOW" /tmp/launcher.log || fail "no browser fallback: $(cat /tmp/launcher.log)"
+: > /tmp/launcher.log
+runuser -u tester -- env PATH=/opt/fakebr:/opt/minpath /bin/sh /usr/local/lib/eve-desktop/eve-mo
+grep -qx "google-chrome --app=http://localhost:$PORT_NOW" /tmp/launcher.log || fail "no --app window: $(cat /tmp/launcher.log)"
+! grep -q "systemctl start" /tmp/fake-calls.log || fail "launcher started the service although Eve was up"
+echo "== run again on an installed machine: nothing breaks, the icon stays"
+SUDO_USER=tester bash "$NEWINST" --repo /srv/work --thu-muc "$DESK" --tu-dong --may-ca-nhan >/dev/null || fail "second --may-ca-nhan run failed"
+[ "$(grep -c . /usr/local/lib/eve-desktop/shortcuts.txt)" = 1 ] || fail "shortcut recorded twice"
+echo "== uninstall removes the icon and keeps ~/Eve"
+bash "$NEWINST" --go --tu-dong --thu-muc "$DESK" >/dev/null || fail "--go failed"
+for f in /usr/share/applications/eve-brain.desktop /usr/share/icons/hicolor/512x512/apps/eve-brain.png /usr/local/lib/eve-desktop "/home/tester/Desktop/Eve Brain.desktop"; do
+  [ ! -e "$f" ] || fail "uninstall left $f"
+done
+[ -f /home/tester/Eve/from-eve.txt ] || fail "uninstall touched the Eve work folder"
 echo "ALL OK"

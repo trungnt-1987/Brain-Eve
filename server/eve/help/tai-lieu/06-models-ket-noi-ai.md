@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.25. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt > Hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.26. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 

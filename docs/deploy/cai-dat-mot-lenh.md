@@ -9,6 +9,10 @@ Bộ cài là một tệp `deploy/eve-cai-dat.sh` (khoảng 25 KB). Mã lấy t�
 https, **không cần khoá hay tài khoản GitHub**. Sau đó máy tự thấy bản mới, người dùng chỉ bấm
 "Cập nhật ngay". Cài từ một kho riêng (Private) thì xem mục 7.
 
+> **Máy Linux cá nhân có giao diện (Ubuntu Desktop):** dùng thêm `--may-ca-nhan` để có biểu tượng
+> Eve Brain, thư mục `~/Eve` và Eve chỉ mở trên máy này. Xem
+> [cai-dat-may-ca-nhan-linux.md](cai-dat-may-ca-nhan-linux.md) (từ v0.1.26).
+
 ## 1. Điều kiện của máy cài
 
 | Hạng mục | Yêu cầu |
