@@ -1,6 +1,6 @@
 # 11. Kỹ năng, Công cụ, MCP, tìm kiếm web, hộp cát và Kiểm tra bảo mật mã nguồn
 
-Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.24. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
+Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.25. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
 
 ## Kỹ năng
 
@@ -16,7 +16,7 @@ Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo b�
 
 ### Eve Store là gì, cài một gói thế nào?
 Từ khoá: Eve Store, cửa hàng, cài trợ lý, cài kỹ năng, gói, Khuyên dùng, Có bản mới, Cập nhật, Gỡ, mã kiểm tra, sha256, giấy phép.
-Eve Store (menu Kết nối > Eve Store, địa chỉ /store) là nơi lấy trợ lý và kỹ năng làm sẵn, mỗi gói chép nguyên văn từ công trình gốc có giấy phép MIT hoặc Apache-2.0 và giữ tên tác giả cùng giấy phép của họ. Có ba tab: Khuyên dùng (danh sách Eve chọn), Trợ lý và Kỹ năng. Bấm Xem và cài ở một thẻ: màn xác nhận hiện gói sẽ thêm những gì, giấy phép, nguồn và mã kiểm tra (sha256). Bấm Xem nội dung cạnh mỗi trợ lý, kỹ năng hoặc tệp mã để đọc nguyên văn trước khi cài. Bấm Cài đặt thì Eve tải gói, so mã kiểm tra với danh mục rồi mới ghi, tất cả trong một lần ghi của Bộ não nên Hoàn tác được. Gói đã cài có nhãn Đã cài. Khi danh mục có bản cao hơn thì thẻ hiện Có bản mới và nút Cập nhật (không có chuông thông báo). Nút Gỡ chỉ xoá những gì gói đã cài.
+Eve Store (menu Kết nối > Eve Store, địa chỉ /store) là nơi lấy trợ lý và kỹ năng làm sẵn, mỗi gói chép nguyên văn từ công trình gốc có giấy phép MIT hoặc Apache-2.0 và giữ tên tác giả cùng giấy phép của họ. Menu thả Loại cạnh ô tìm kiếm chọn một trong ba loại: Khuyên dùng (danh sách Eve chọn, mặc định), Trợ lý và Kỹ năng. Các tab bên dưới là các nhóm của loại đó (Tất cả đứng đầu, các nhóm xếp theo ABC). Mỗi trang hiện tối đa 20 thẻ (4 cột, 5 hàng; màn hẹp hơn thì ít cột hơn), chuyển trang bằng thanh số trang ở cuối. Bấm Xem và cài ở một thẻ: màn xác nhận hiện gói sẽ thêm những gì, giấy phép, nguồn và mã kiểm tra (sha256). Bấm Xem nội dung cạnh mỗi trợ lý, kỹ năng hoặc tệp mã để đọc nguyên văn trước khi cài. Bấm Cài đặt thì Eve tải gói, so mã kiểm tra với danh mục rồi mới ghi, tất cả trong một lần ghi của Bộ não nên Hoàn tác được. Gói đã cài có nhãn Đã cài. Khi danh mục có bản cao hơn thì thẻ hiện Có bản mới và nút Cập nhật (không có chuông thông báo). Nút Gỡ chỉ xoá những gì gói đã cài.
 
 ### Eve Store có an toàn không, tên trùng và gói có mã thì sao?
 Từ khoá: Eve Store an toàn, tên trùng, gói có mã chạy, script, kỹ năng bị tắt, trợ lý bên thứ ba, danh mục kèm theo Eve, không có mạng.

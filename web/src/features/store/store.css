@@ -66,7 +66,8 @@
 }
 .st-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  /* 4 cards a row on a wide screen (5 rows = one page of 20), fewer when narrower. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3);
   margin: 0;
   padding: 0;
@@ -238,4 +239,54 @@
   font-size: var(--fs-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+@media (max-width: 1279px) {
+  .st-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 959px) {
+  .st-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  .st-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.st-tabs {
+  flex-wrap: wrap;
+}
+/* A very long group name must not widen the bar: cut it with an ellipsis. */
+.st-tabs > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1h);
+  margin-top: var(--sp-3);
+}
+.st-pager button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-hair);
+  min-width: var(--ctl-md);
+  justify-content: center;
+}
+.st-pager button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.st-pager svg {
+  width: 16px;
+  height: 16px;
+}
+.st-pager-info {
+  margin-left: var(--sp-2);
 }

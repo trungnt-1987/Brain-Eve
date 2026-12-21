@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
@@ -133,6 +134,47 @@ def _ids(values: Iterable[Any]) -> list[int]:
         if number > 0 and number not in out:
             out.append(number)
     return out[:100]
+
+
+#: The line Eve keeps for a picture or a file that has no words: "[photo] https://...".
+_MEDIA_LINE = re.compile(r"^\[(?:photo|image|gif|file)\](?: https://\S+)?$")
+_PHOTO_LINE = re.compile(r"^\[(?:photo|gif)\] https://\S+$")
+#: Channels whose pictures and files Eve can fetch again from the channel itself (v0.1.25).
+MEDIA_CHANNELS = frozenset({"zalo_personal"})
+
+
+def strip_hidden(text: str) -> str:
+    """Drop invisible and direction-changing characters (Unicode Cc, Cf, Zl, Zp): a file name
+    such as "cv<RLO>fdp.exe" would otherwise read as "cvexe.pdf" on screen."""
+    return "".join(c for c in text if unicodedata.category(c) not in {"Cc", "Cf", "Zl", "Zp"})
+
+
+def media_of(
+    kind: str, text: str, msg_id: str, channel: str, chat_row_id: int, row_id: int
+) -> dict[str, Any] | None:
+    """What the screen shows for a picture or a file: its address in Eve, its name (a file)
+    and the words that came with it. Only a message with a channel id can be fetched again, and
+    only on a channel that keeps it (Zalo cá nhân). An old owner echo saved as text still shows
+    its picture."""
+    if not msg_id or channel not in MEDIA_CHANNELS:
+        return None
+    line = text.strip()
+    if kind == "image" or (kind == "text" and _PHOTO_LINE.match(line)):
+        shape = "image"
+    elif kind == "file":
+        shape = "file"
+    else:
+        return None
+    src = f"/api/chatbot-inbox/{chat_row_id}/media/{row_id}"
+    placeholder = bool(_MEDIA_LINE.match(line))
+    if shape == "file":
+        return {
+            "kind": "file",
+            "src": src,
+            "name": "" if placeholder else strip_hidden(line)[:200],
+            "caption": "",
+        }
+    return {"kind": "image", "src": src, "name": "", "caption": "" if placeholder else line}
 
 
 class Inbox:
@@ -398,6 +440,7 @@ class Inbox:
         self, chat_row_id: int, *, before: int = 0, limit: int = 50
     ) -> list[dict[str, Any]]:
         """Messages oldest first; ``before``: only those older than this message row id."""
+        channel = self.store.account(self.chat_account(chat_row_id)).channel
         with self._db.session() as session:
             chat = self._chat_row(session, chat_row_id)
             stmt = select(ChatbotMessage).where(
@@ -420,6 +463,7 @@ class Inbox:
                     chat.account_id,
                     sorted({r.sender_id for r in rows if r.direction == "in" and r.sender_id}),
                 )
+            texts = {r.id: self.store._dec(r.text_enc) for r in rows}
             return [
                 {
                     "id": r.id,
@@ -432,8 +476,9 @@ class Inbox:
                         if r.direction == "in" and r.sender_id in member_pics
                         else ""
                     ),
-                    "text": self.store._dec(r.text_enc),
+                    "text": texts[r.id],
                     "kind": r.kind,
+                    "media": media_of(r.kind, texts[r.id], r.msg_id, channel, chat_row_id, r.id),
                     "error": r.error,
                     "skip_reason": r.skip_reason,
                     "pinned": r.pinned,
@@ -447,6 +492,23 @@ class Inbox:
             if m["id"] == message_row_id:
                 return m
         raise NotFoundError("message not found")
+
+    def media_source(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
+        """Where a message's picture or file can be fetched again: its channel account, the
+        chat, the channel's id of the message and what the screen shows (``media_of``). The
+        chat comes from the address and the message must belong to it."""
+        with self._db.session() as session:
+            chat = self._chat_row(session, chat_row_id)
+            row = session.get(ChatbotMessage, message_row_id)
+            if row is None or row.account_id != chat.account_id or row.chat_id != chat.chat_id:
+                raise NotFoundError("message not found")
+            account_id, chat_id = str(chat.account_id), str(chat.chat_id)
+            kind, msg_id, text = str(row.kind), str(row.msg_id), self.store._dec(row.text_enc)
+        account = self.store.account(account_id)
+        media = media_of(kind, text, msg_id, account.channel, chat_row_id, message_row_id)
+        if media is None:
+            raise NotFoundError("this message has no picture or file to show")
+        return {"account": account, "chat_id": chat_id, "msg_id": msg_id, "media": media}
 
     # ------------------------------------------------------------------ small changes
     def mark_read(self, chat_row_id: int, read: bool = True) -> None:

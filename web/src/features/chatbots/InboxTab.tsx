@@ -13,8 +13,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, MessageSquareText, PanelRight } from "lucide-react";
+import { ArrowLeft, MessageSquareText, PanelRight, Paperclip, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api";
 import i18n from "../../i18n";
 
 import { formatDateTime, formatTime } from "../../ui/datetime";
@@ -35,6 +36,7 @@ import {
   type Mode,
   ownerReply,
   pinMessage,
+  sendAttachment,
   setAi,
   setChatTag,
   setMode,
@@ -46,6 +48,7 @@ import { ChatMenu } from "./ChatMenu";
 import { dayLabel, placeMessages } from "./grouping";
 import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
+import { MessageMedia } from "./MessageMedia";
 import {
   MoreMenu,
   TagFilter,
@@ -56,6 +59,9 @@ import {
 
 // The "Chỉ ghi lại" filter button is gone: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai", "owner"];
+/** What one send may hold: 10 files, 25 MB each (Zalo's limit). */
+const FILES_MAX = 10;
+const FILE_BYTES_MAX = 25 * 1024 * 1024;
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
 const REFRESH_MS = 5000;
@@ -83,8 +89,19 @@ function savedListWidth(): number {
 }
 
 function errorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    const key = ATTACH_ERRORS[err.code];
+    if (key) return i18n.t(key);
+  }
   return err instanceof Error ? err.message : String(err);
 }
+
+/** Refusals of a file the owner sends: shown in the owner's language, not the server's English. */
+const ATTACH_ERRORS: Record<string, string> = {
+  bad_file: "chatbots.inbox.errBadFile",
+  payload_too_large: "chatbots.inbox.errTooBig",
+  too_many_uploads: "chatbots.inbox.errBusy",
+};
 
 // ------------------------------------------------------------------------------------ list
 function ConversationRow({
@@ -257,6 +274,8 @@ function ChatPane({
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [older, setOlder] = useState<InboxMessage[]>([]);
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [draftText, setDraftText] = useState("");
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -337,6 +356,42 @@ function ChatPane({
     }
   }
 
+  /** Pictures and files the owner picked or pasted: at most 10 at a time, 25 MB each. */
+  function addFiles(picked: File[]) {
+    const room = FILES_MAX - files.length;
+    const sendable = (f: File) => f.size > 0 && /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(f.name) && f.name.length <= 120;
+    const fit = picked.filter((f) => f.size <= FILE_BYTES_MAX && sendable(f));
+    const big = picked.find((f) => f.size > FILE_BYTES_MAX);
+    const odd = picked.find((f) => f.size <= FILE_BYTES_MAX && !sendable(f));
+    setMsg(
+      big
+        ? t("chatbots.inbox.tooBig", { name: big.name })
+        : odd
+          ? t("chatbots.inbox.errBadFile")
+          : fit.length > room
+            ? t("chatbots.inbox.tooMany")
+            : "",
+    );
+    if (fit.length > 0 && room > 0) setFiles((prev) => [...prev, ...fit.slice(0, room)]);
+  }
+
+  /** Send the chosen files one after the other, the words go with the first. A file that is
+   * sent leaves the list at once, so a failure halfway keeps only what is still to send. */
+  async function sendFiles(id: number, words: string) {
+    const queue = [...files];
+    let taken = false;
+    await act(async () => {
+      for (const [index, file] of queue.entries()) {
+        setMsg(t("chatbots.inbox.sending", { n: index + 1, total: queue.length }));
+        const out = await sendAttachment(id, file, index === 0 ? words : "");
+        taken = taken || out.taken_over;
+        setFiles((prev) => prev.slice(1));
+        if (index === 0) setText("");
+      }
+      return taken ? t("chatbots.inbox.takenOver") : "";
+    });
+  }
+
   if (!detail) {
     return (
       <section className="ib-chat">
@@ -345,6 +400,8 @@ function ChatPane({
     );
   }
   const all = [...older, ...messages];
+  // Pictures and files can be sent on Zalo cá nhân only for now.
+  const canAttach = detail.channel === "zalo_personal";
   const lastIn = [...all].reverse().find((m) => m.direction === "in");
   return (
     <section
@@ -514,7 +571,11 @@ function ChatPane({
                           : t("chatbots.inbox.bot")}
                     </span>
                   )}
-                  <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+                  {m.media ? (
+                    <MessageMedia media={m.media} />
+                  ) : (
+                    <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+                  )}
                   {m.error && (
                     <span className="cb-error">
                       {t("chatbots.inbox.failed", { error: m.error })}
@@ -649,6 +710,10 @@ function ChatPane({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const body = text.trim();
+                  if (files.length > 0) {
+                    void sendFiles(id, body);
+                    return;
+                  }
                   if (!body) return;
                   void act(async () => {
                     const out = await ownerReply(id, body);
@@ -664,8 +729,63 @@ function ChatPane({
                   placeholder={t("chatbots.inbox.composer")}
                   aria-label={t("chatbots.inbox.composer")}
                   onChange={(e) => setText(e.target.value)}
+                  onPaste={(e) => {
+                    // A picture copied from anywhere goes into the list instead of the box.
+                    const pictures = [...e.clipboardData.files].filter((f) =>
+                      f.type.startsWith("image/"),
+                    );
+                    if (canAttach && pictures.length > 0) {
+                      e.preventDefault();
+                      addFiles(pictures);
+                    }
+                  }}
                 />
+                {files.length > 0 && (
+                  <ul className="ib-files">
+                    {files.map((f, i) => (
+                      <li key={`${f.name}-${i}`}>
+                        <Paperclip aria-hidden="true" />
+                        <span className="ib-file-name">{f.name}</span>
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          aria-label={t("chatbots.inbox.removeFile", { name: f.name })}
+                          onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          <X aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="cb-actions ib-send-row">
+                  {canAttach && (
+                    <>
+                      <input
+                        ref={fileInput}
+                        type="file"
+                        multiple
+                        hidden
+                        data-testid="ib-file-input"
+                        onChange={(e) => {
+                          addFiles([...(e.target.files ?? [])]);
+                          e.target.value = "";
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy}
+                        title={t("chatbots.inbox.attachHint")}
+                        aria-label={t("chatbots.inbox.attach")}
+                        onClick={() => fileInput.current?.click()}
+                      >
+                        <Paperclip aria-hidden="true" />
+                        {t("chatbots.inbox.attach")}
+                      </button>
+                    </>
+                  )}
                   {detail.bot_id && (
                     <button
                       type="button"
@@ -684,7 +804,7 @@ function ChatPane({
                   <button
                     type="submit"
                     className="primary"
-                    disabled={busy || !text.trim()}
+                    disabled={busy || (!text.trim() && files.length === 0)}
                   >
                     {t("chatbots.inbox.send")}
                   </button>

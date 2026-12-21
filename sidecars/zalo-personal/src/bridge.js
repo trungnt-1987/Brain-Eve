@@ -23,6 +23,7 @@ import { Avatars } from './avatars.js';
 import { UserProfiles } from './profiles.js';
 import { GroupNames } from './group-names.js';
 import { log } from './log.js';
+import { imageSize } from './imagesize.js';
 import { fetchMedia } from './media.js';
 import { applyLabelOps, fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
 
@@ -810,11 +811,22 @@ export class Bridge {
     if (tag) content.mentions = [{ pos: 0, uid: tag.uid, len: tag.name.length + 1 }];
     const kept = cleanStyles(styles, text.length).map((st) => (tag ? { ...st, start: st.start + tag.name.length + 2 } : st));
     if (kept.length) content.styles = kept;
+    let m = null;
     if (replyTo) {
-      const m = await this.stored(id, replyTo);
-      if ((m.kind ?? 'text') !== 'text' || !m.cli_msg_id || !m.sender_id) {
-        throw new SidecarError('invalid_text', 'only a text message with its ids can be quoted');
+      // A tool asked for this exact quote, so it hears why it cannot be had. The owner's own reply or a
+      // chatbot's answer goes out without the quote instead of not going out at all: the message the
+      // customer wrote last is often a link, a picture or something this account has not kept (v0.1.25).
+      try {
+        m = await this.stored(id, replyTo);
+      } catch (error) {
+        if (!bot) throw error;
       }
+      if (m && ((m.kind ?? 'text') !== 'text' || !m.cli_msg_id || !m.sender_id)) {
+        if (!bot) throw new SidecarError('invalid_text', 'only a text message with its ids can be quoted');
+        m = null;
+      }
+    }
+    if (replyTo && m) {
       content.quote = {
         content: m.text,
         msgType: 'webchat',
@@ -833,17 +845,26 @@ export class Bridge {
   }
 
   /** Send one file (bytes from Eve) with an optional caption. Same rules as sendTo. */
-  async sendFile(threadId, threadType, { name, data, caption = '' } = {}) {
+  async sendFile(threadId, threadType, { name, data, caption = '' } = {}, purpose = null) {
     this.requireLogin();
     const filename = cleanFilename(name);
     if (!filename) throw new SidecarError('invalid_text', 'a file name with an extension is required');
     const bytes = Buffer.from(String(data ?? ''), 'base64');
     if (!bytes.length || bytes.length > FILE_MAX_BYTES) throw new SidecarError('too_large', 'file must be 1 byte to 25 MB');
     if (typeof caption !== 'string' || caption.length > MAX_TEXT) throw new SidecarError('invalid_text', 'caption too long');
-    const { id, type } = await this.target(threadId, threadType);
+    const { id, type } = await this.target(threadId, threadType, purpose);
     const api = this.api;
-    const content = { msg: caption, attachments: [{ data: bytes, filename, metadata: { totalSize: bytes.length } }] };
-    await this.limiter.schedule(() => api.sendMessage(content, id, type));
+    // A picture sent from memory needs its size (zca-js cannot read it without a file), else Zalo gets
+    // a photo of unknown size (v0.1.25). Any other file only needs its length.
+    const metadata = { totalSize: bytes.length };
+    if (/\.(jpe?g|png|webp|gif)$/i.test(filename)) {
+      const size = imageSize(bytes);
+      if (size) Object.assign(metadata, size);
+    }
+    const content = { msg: caption, attachments: [{ data: bytes, filename, metadata }] };
+    // The owner's own file from Eve's Hộp thư is not counted in the hourly cap, like the owner's text.
+    const uncapped = purpose === 'owner' || purpose === 'bot';
+    await this.limiter.schedule(() => api.sendMessage(content, id, type), { capped: !uncapped });
     return { status: 'sent' };
   }
 
@@ -1102,9 +1123,9 @@ function cleanStyles(styles, length) {
     .map((x) => ({ start: x.start, len: x.len, st: x.st }));
 }
 
-/** A file name Zalo shows: no path, no control characters, an extension, at most 120 chars. */
+/** A file name Zalo shows: no path, no control or direction characters, an extension, at most 120 chars. */
 export function cleanFilename(value) {
-  const base = String(value ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim();
+  const base = String(value ?? '').split(/[\\/]/).pop().replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"|?*]/gu, '').trim();
   if (!/^[^.].*\.[A-Za-z0-9]{1,10}$/.test(base) || base.length > 120) return null;
   return base;
 }

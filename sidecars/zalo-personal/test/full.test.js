@@ -289,10 +289,32 @@ test('bridge: quote replies, styles, reactions, typing, files, all within the co
   assert.equal(api.typing.length, 1);
   await bridge.typing('777', 'user');
   assert.equal(api.typing.length, 2);
+  // The owner's own reply goes out even when the message it would quote cannot be quoted or is not
+  // kept here; a tool asking for that exact quote still hears why not (v0.1.25).
+  await assert.rejects(bridge.sendTo('42', 'x', 'user', { replyTo: '5555' }), { code: 'not_found' });
+  await bridge.sendTo('42', 'trả lời không trích dẫn', 'user', { replyTo: '5555', purpose: 'owner' });
+  assert.equal(api.sent.at(-1).content.quote, undefined);
+  assert.equal(api.sent.at(-1).content.msg, 'trả lời không trích dẫn');
+  // The root cause of "invalid text" in a group: the last message was a link share, not text.
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: false, data: { msgId: '6001', cliMsgId: '96001', uidFrom: '42', dName: 'An', msgType: 'chat.recommended', ts: String(Date.now()), content: { title: 'liên kết', href: 'https://example.com/a', description: 'x' } } });
+  await assert.rejects(bridge.sendTo('42', 'x', 'user', { replyTo: '6001' }), { code: 'invalid_text' });
+  await bridge.sendTo('42', 'trả lời', 'user', { replyTo: '6001', purpose: 'owner' });
+  assert.equal(api.sent.at(-1).content.quote, undefined);
+  assert.equal(api.sent.at(-1).content.msg, 'trả lời');
   await bridge.sendFile('42', 'user', { name: '../../bao-gia.pdf', data: Buffer.from('%PDF').toString('base64'), caption: 'Báo giá' });
   const att = api.sent.at(-1).content.attachments[0];
   assert.equal(att.filename, 'bao-gia.pdf');
   assert.equal(att.metadata.totalSize, 4);
+  // A picture goes with its size (v0.1.25): zca-js cannot read it from memory.
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+    Buffer.from('IHDR', 'latin1'),
+    Buffer.from([0, 0, 1, 0x2c, 0, 0, 0, 0xc8, 8, 2, 0, 0, 0]),
+  ]);
+  await bridge.sendFile('42', 'user', { name: 'anh.png', data: png.toString('base64') });
+  assert.deepEqual(api.sent.at(-1).content.attachments[0].metadata, { totalSize: png.length, width: 300, height: 200 });
+  await bridge.sendFile('42', 'user', { name: 'hong.jpg', data: Buffer.from('not a picture').toString('base64') });
+  assert.deepEqual(api.sent.at(-1).content.attachments[0].metadata, { totalSize: 13 });
   await assert.rejects(bridge.sendFile('42', 'user', { name: 'noext', data: 'QQ==' }), { code: 'invalid_text' });
   await assert.rejects(bridge.sendFile('42', 'user', { name: 'a.txt', data: '' }), { code: 'too_large' });
   assert.equal(cleanFilename('C:\\x\\y.docx'), 'y.docx');

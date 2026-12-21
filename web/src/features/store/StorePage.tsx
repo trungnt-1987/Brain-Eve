@@ -4,7 +4,7 @@
 // năng). A card opens a confirm screen that shows what the pack would add, its licence and its
 // digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
 // "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
-import { Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +33,8 @@ import './store.css';
 type TabId = 'featured' | 'agent' | 'skill';
 const TABS: readonly TabId[] = ['featured', 'agent', 'skill'];
 const LIST_MAX = 12;
+/** Cards per page: 5 rows of 4 on a wide screen (owner 21/12). */
+const PAGE_SIZE = 20;
 const SHOWN_CODE_MAX = 40;
 
 function message(err: unknown): string {
@@ -53,6 +55,7 @@ export function StorePage() {
   const [tab, setTab] = useState<TabId>('featured');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
+  const [page, setPage] = useState(1);
   const [opening, setOpening] = useState<StoreItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,10 +91,12 @@ export function StorePage() {
     () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
     [inTab, lang],
   );
+  // A group that is gone after a refresh falls back to "Tất cả" instead of leaving an empty grid.
+  const activeGroup = categories.includes(category) ? category : '';
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase(lang);
     return inTab
-      .filter((i) => !category || i.category === category)
+      .filter((i) => !activeGroup || i.category === activeGroup)
       .filter(
         (i) =>
           !q ||
@@ -100,11 +105,16 @@ export function StorePage() {
             .includes(q),
       )
       .sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang));
-  }, [inTab, category, query, lang]);
+  }, [inTab, activeGroup, query, lang]);
 
   function counts(id: TabId): number {
     return items.filter((i) => (id === 'featured' ? i.featured : i.kind === id)).length;
   }
+
+  const groupCount = (c: string) => inTab.filter((i) => !c || i.category === c).length;
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const onPage = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   function done(item: StoreItem, result: InstallResult) {
     setOpening(null);
@@ -157,22 +167,29 @@ export function StorePage() {
             value={query}
             maxLength={200}
             placeholder={t('store.search')}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
           />
         </label>
-        {categories.length > 1 && (
-          <label className="st-cat">
-            <span className="visually-hidden">{t('store.category')}</span>
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">{t('store.allCategories')}</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="st-cat">
+          <span className="visually-hidden">{t('store.kind')}</span>
+          <select
+            value={tab}
+            onChange={(e) => {
+              setTab(e.target.value as TabId);
+              setCategory('');
+              setPage(1);
+            }}
+          >
+            {TABS.map((id) => (
+              <option key={id} value={id}>
+                {t(`store.tab.${id}`)} ({counts(id)})
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="spacer" />
         <button
           type="button"
@@ -185,20 +202,21 @@ export function StorePage() {
           {t('store.refresh')}
         </button>
       </div>
-      <div className="tabs st-tabs" role="tablist" aria-label={t('store.tabs')}>
-        {TABS.map((id) => (
+      {/* One tab per group of the chosen kind (owner 21/12): the old "Tất cả nhóm" menu. */}
+      <div className="tabs st-tabs" role="tablist" aria-label={t('store.category')}>
+        {['', ...categories].map((c) => (
           <button
-            key={id}
+            key={c || 'all'}
             type="button"
             role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? 'on' : ''}
+            aria-selected={activeGroup === c}
+            className={activeGroup === c ? 'on' : ''}
             onClick={() => {
-              setTab(id);
-              setCategory('');
+              setCategory(c);
+              setPage(1);
             }}
           >
-            {t(`store.tab.${id}`)} <span className="muted">{counts(id)}</span>
+            {c || t('store.allGroups')} <span className="muted">{groupCount(c)}</span>
           </button>
         ))}
       </div>
@@ -228,7 +246,7 @@ export function StorePage() {
       {data !== null && inTab.length > 0 && shown.length === 0 && <p className="muted">{t('store.noMatch')}</p>}
 
       <ul className="st-grid">
-        {shown.map((item) => (
+        {onPage.map((item) => (
           <li key={item.id} className="st-card">
             <div className="st-head">
               <Package aria-hidden="true" />
@@ -296,10 +314,64 @@ export function StorePage() {
           </li>
         ))}
       </ul>
+      {pages > 1 && <Pager page={current} pages={pages} onPage={setPage} />}
 
       {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
       <UndoToasts undo={undo} />
     </section>
+  );
+}
+
+/** Page numbers to show: the first, the last and two around the current one. */
+function pageList(page: number, pages: number): (number | null)[] {
+  const keep = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  const out: (number | null)[] = [];
+  let last = 0;
+  for (const n of [...keep].sort((a, b) => a - b)) {
+    if (n - last > 1) out.push(null);
+    out.push(n);
+    last = n;
+  }
+  return out;
+}
+
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+  const { t } = useTranslation();
+  const go = (n: number) => {
+    if (n < 1 || n > pages) return;
+    onPage(n);
+    document.querySelector('.st-page')?.scrollIntoView?.({ block: 'start' });
+  };
+  return (
+    <nav className="st-pager" aria-label={t('store.pages')}>
+      <button type="button" className="secondary" aria-disabled={page <= 1} onClick={() => go(page - 1)}>
+        <ChevronLeft aria-hidden="true" />
+        {t('store.prev')}
+      </button>
+      {pageList(page, pages).map((n, i) =>
+        n === null ? (
+          <span key={`gap-${i}`} className="muted" aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <button
+            key={n}
+            type="button"
+            className={n === page ? 'on' : 'secondary'}
+            aria-current={n === page ? 'page' : undefined}
+            aria-label={t('store.pageN', { n })}
+            onClick={() => go(n)}
+          >
+            {n}
+          </button>
+        ),
+      )}
+      <button type="button" className="secondary" aria-disabled={page >= pages} onClick={() => go(page + 1)}>
+        {t('store.next')}
+        <ChevronRight aria-hidden="true" />
+      </button>
+      <span className="muted st-pager-info">{t('store.pageOf', { page, pages })}</span>
+    </nav>
   );
 }
 

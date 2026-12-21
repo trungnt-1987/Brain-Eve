@@ -149,33 +149,143 @@ function show() {
   );
 }
 
+async function kind(user: ReturnType<typeof userEvent.setup>, value: 'featured' | 'agent' | 'skill') {
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Loại' }), value);
+}
+
 describe('StorePage', () => {
-  it('opens on Khuyên dùng and moves between the three tabs', async () => {
+  it('opens on Khuyên dùng and moves between the three kinds in the Loại menu', async () => {
     show();
     const user = userEvent.setup();
     expect(await screen.findByText('Tên seo')).toBeInTheDocument();
     expect(screen.queryByText('Tên van-phong')).toBeNull();
-    const tabs = within(screen.getByRole('tablist', { name: 'Các mục của Eve Store' }));
-    await user.click(tabs.getByRole('tab', { name: /^Trợ lý/ }));
+    const menu = screen.getByRole('combobox', { name: 'Loại' });
+    expect(
+      within(menu)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Khuyên dùng (1)', 'Trợ lý (4)', 'Kỹ năng (1)']);
+    await user.selectOptions(menu, 'agent');
     expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
     expect(screen.queryByText('Tên ky-nang-ma')).toBeNull();
-    await user.click(tabs.getByRole('tab', { name: /^Kỹ năng/ }));
+    await user.selectOptions(menu, 'skill');
     expect(screen.getByText('Tên ky-nang-ma')).toBeInTheDocument();
     expect(screen.getByText('Có mã chạy')).toBeInTheDocument();
   });
 
-  it('filters by search and category, and follows the language', async () => {
+  it('shows one tab per group of the chosen kind, with Tất cả first', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: /^Trợ lý/ }));
+    await screen.findByText('Tên seo');
+    await kind(user, 'agent');
+    const tabs = within(screen.getByRole('tablist', { name: 'Nhóm' }));
+    expect(tabs.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tất cả 4', 'Marketing 3', 'Văn phòng 1']);
+    expect(tabs.getByRole('tab', { name: /^Tất cả/ })).toHaveAttribute('aria-selected', 'true');
+    await user.click(tabs.getByRole('tab', { name: /^Văn phòng/ }));
+    expect(tabs.getByRole('tab', { name: /^Văn phòng/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Tên seo')).toBeNull();
+    expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
+    // Another kind starts again from Tất cả.
+    await kind(user, 'skill');
+    expect(screen.getByRole('tab', { name: /^Tất cả/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('filters by search and group, and follows the language', async () => {
+    show();
+    const user = userEvent.setup();
+    await screen.findByText('Tên seo');
+    await kind(user, 'agent');
     await user.type(screen.getByRole('searchbox'), 'van-phong');
     expect(screen.queryByText('Tên seo')).toBeNull();
     expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox'));
-    await user.selectOptions(screen.getByRole('combobox'), 'Văn phòng');
+    await user.click(screen.getByRole('tab', { name: /^Văn phòng/ }));
     expect(screen.queryByText('Tên seo')).toBeNull();
     await i18n.changeLanguage('en');
     expect(await screen.findByText('Name van-phong')).toBeInTheDocument();
+  });
+
+  it('shows 20 cards a page and moves between pages', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => item(`goi-${String(i + 1).padStart(2, '0')}`));
+    api = routedFetch({
+      'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: many }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('combobox', { name: 'Loại' });
+    await kind(user, 'agent');
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
+    const pager = within(screen.getByRole('navigation', { name: 'Các trang' }));
+    expect(pager.getByText('Trang 1/3')).toBeInTheDocument();
+    expect(pager.getByRole('button', { name: /Trước/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(pager.getByRole('button', { name: 'Trang 1' })).toHaveAttribute('aria-current', 'page');
+    await user.click(pager.getByRole('button', { name: 'Trang 3' }));
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
+    expect(screen.getByText('Tên goi-45')).toBeInTheDocument();
+    expect(pager.getByRole('button', { name: /Sau/ })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(pager.getByRole('button', { name: /Trước/ }));
+    expect(screen.getByText('Tên goi-21')).toBeInTheDocument();
+    expect(screen.queryByText('Tên goi-45')).toBeNull();
+    // A search starts again from page 1 and hides the pager when one page is enough.
+    await user.type(screen.getByRole('searchbox'), 'goi-0');
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(9);
+    expect(screen.queryByRole('navigation', { name: 'Các trang' })).toBeNull();
+  });
+
+  it('keeps the keyboard focus on Sau at the last page and goes back to page 1 on a new kind or group', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({
+      ...item(`goi-${String(i + 1).padStart(2, '0')}`),
+      category: i < 25 ? 'Nhóm A' : 'Nhóm B',
+    }));
+    api = routedFetch({
+      'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: many }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('combobox', { name: 'Loại' });
+    await kind(user, 'agent');
+    const pager = within(screen.getByRole('navigation', { name: 'Các trang' }));
+    const next = pager.getByRole('button', { name: /Sau/ });
+    next.focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(pager.getByText('Trang 3/3')).toBeInTheDocument();
+    expect(next).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(pager.getByText('Trang 3/3')).toBeInTheDocument();
+    // A group tab starts again from page 1.
+    await user.click(screen.getByRole('tab', { name: /^Nhóm A/ }));
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
+    await user.click(within(screen.getByRole('navigation', { name: 'Các trang' })).getByRole('button', { name: 'Trang 2' }));
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
+    // A new kind does too.
+    await kind(user, 'skill');
+    expect(screen.queryByRole('navigation', { name: 'Các trang' })).toBeNull();
+    await kind(user, 'agent');
+    expect(within(screen.getByRole('navigation', { name: 'Các trang' })).getByText('Trang 1/3')).toBeInTheDocument();
+  });
+
+  it('falls back to Tất cả when the chosen group is gone after a refresh', async () => {
+    const withGroups = [
+      { ...item('a1'), category: 'Nhóm A' },
+      { ...item('b1'), category: 'Nhóm B' },
+    ];
+    let rows = withGroups;
+    api = routedFetch({
+      'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: rows }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('combobox', { name: 'Loại' });
+    await kind(user, 'agent');
+    await user.click(screen.getByRole('tab', { name: /^Nhóm B/ }));
+    expect(screen.queryByText('Tên a1')).toBeNull();
+    rows = withGroups.slice(0, 1);
+    await user.click(screen.getByRole('button', { name: /Làm mới danh mục/ }));
+    expect(await screen.findByText('Tên a1')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Tất cả/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows what a pack adds with its digest and installs with that digest', async () => {
@@ -197,7 +307,8 @@ describe('StorePage', () => {
   it('warns about code before it is installed', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: /^Kỹ năng/ }));
+    await screen.findByText('Tên seo');
+    await kind(user, 'skill');
     await user.click(screen.getByRole('button', { name: 'Xem và cài Tên ky-nang-ma' }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(await dialog.findByText('Gói có tệp mã')).toBeInTheDocument();
@@ -225,7 +336,8 @@ describe('StorePage', () => {
   it('shows a script of the pack before it is installed (SEC-01)', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: /^Kỹ năng/ }));
+    await screen.findByText('Tên seo');
+    await kind(user, 'skill');
     await user.click(screen.getByRole('button', { name: 'Xem và cài Tên ky-nang-ma' }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(await dialog.findByText('1 tệp mã'));
@@ -249,7 +361,8 @@ describe('StorePage', () => {
   it('marks installed packs, offers the update and removes after asking', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: /^Trợ lý/ }));
+    await screen.findByText('Tên seo');
+    await kind(user, 'agent');
     expect(screen.getAllByText('Đã cài')).toHaveLength(2);
     expect(screen.getByText('Có bản mới')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cập nhật Tên co-ban-moi' })).toBeInTheDocument();

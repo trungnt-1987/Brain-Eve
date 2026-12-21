@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import re
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
-from eve.chatbots.inbox import zalo_hex
+from eve.channels.base import ascii_int
+from eve.channels.zalo_personal import FILE_MAX_BYTES
+from eve.chatbots.inbox import strip_hidden, zalo_hex
 from eve.chatbots.runtime import SKIP_REASONS
-from eve.core.errors import NotFoundError, PermissionDeniedError
+from eve.core.errors import EveError, NotFoundError, PermissionDeniedError
 
 router = APIRouter(tags=["chatbot-inbox"])
 
@@ -284,6 +288,146 @@ def set_ai(chat_id: ChatRow, body: OnIn, state: StateDep, info: SessionDep) -> d
         raise PermissionDeniedError("no bot is on duty in this chat")
     state.chatbots.store.allow(chat.bot_id, [chat.chat_id], body.on, actor=info.username)
     return state.chatbots.inbox.detail(chat_id)
+
+
+# ------------------------------------------------------------------ pictures and files (v0.1.25)
+class BadFileError(EveError):
+    """The file the owner chose cannot be sent."""
+
+    status_code = 400
+    code = "bad_file"
+
+
+class PayloadTooLargeError(EveError):
+    status_code = 413
+    code = "payload_too_large"
+
+
+class TooManyUploadsError(EveError):
+    status_code = 429
+    code = "too_many_uploads"
+
+
+_UPLOADS = asyncio.Semaphore(2)
+_FETCHES = asyncio.Semaphore(4)
+_FILE_NAME = re.compile(r"^[^.].*\.[A-Za-z0-9]{1,10}$")
+_IMAGE_EXT = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
+
+
+def sniff_image(data: bytes) -> str | None:
+    """The type a picture's first bytes show (JPEG, PNG, GIF, WebP), never what a name claims."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def clean_file_name(name: str) -> str:
+    """A file name without folders or odd characters, with an extension, at most 120 long."""
+    base = name.replace("\\", "/").split("/")[-1]
+    base = re.sub(r"[\x00-\x1f\x7f<>:\"|?*]", "", base)
+    base = strip_hidden(base).strip()
+    if len(base) > 120 or not _FILE_NAME.match(base):
+        raise BadFileError("the file needs a name with an extension (at most 120 characters)")
+    return base
+
+
+@router.get("/api/chatbot-inbox/{chat_id}/media/{message_id}")
+async def media(
+    chat_id: ChatRow,
+    message_id: Annotated[int, Path(ge=1)],
+    state: StateDep,
+    info: SessionDep,
+    download: bool = False,
+) -> Response:
+    """The picture or the file of a message, fetched again from the channel (Zalo cá nhân). A
+    picture shows in the page; anything else, and a picture asked with ``download``, comes as a
+    download. The type is read from the bytes and the answer carries no script (nosniff and a
+    sandbox policy), so a stranger's file cannot run in the owner's session."""
+    _owner(info)
+    source = await asyncio.to_thread(state.chatbots.inbox.media_source, chat_id, message_id)
+    zalo = state.chatbots.zalo
+    if zalo is None or not zalo.adapter.available:
+        raise NotFoundError("the channel is not connected now")
+    async with _FETCHES:
+        got = await zalo.media(source["account"], source["chat_id"], source["msg_id"])
+    blob: bytes = got["data"]
+    shown = sniff_image(blob) if source["media"]["kind"] == "image" else None
+    headers = {
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+    }
+    if shown is not None and not download:
+        return Response(content=blob, media_type=shown, headers=headers)
+    wanted = source["media"]["name"] or str(got.get("name") or "")
+    ext = re.sub(r"[^a-z0-9]", "", str(got.get("ext") or "").lower())[:10]
+    if not wanted:
+        wanted = f"zalo.{ext or 'bin'}"
+    file_name = ""
+    for candidate in (wanted, str(got.get("name") or "")):
+        try:
+            file_name = clean_file_name(candidate)
+            break
+        except BadFileError:
+            continue
+    file_name = file_name or f"zalo.{ext or 'bin'}"
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", file_name)
+    headers["Content-Disposition"] = (
+        f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(file_name)}"
+    )
+    return Response(content=blob, media_type="application/octet-stream", headers=headers)
+
+
+@router.post("/api/chatbot-inbox/{chat_id}/attachment")
+async def attachment(
+    chat_id: ChatRow,
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    name: Annotated[str, Query(min_length=1, max_length=255)],
+    caption: Annotated[str, Query(max_length=2000)] = "",
+) -> dict[str, Any]:
+    """The owner sends a picture or a file: the raw body is the file (the server never parses
+    multipart forms), ``name`` its file name, ``caption`` the words that go with it. At most 25 MB
+    (Zalo's limit). Like a typed reply it is "Tiếp quản" in a chat the bot answers by itself."""
+    _owner(info)
+    file_name = clean_file_name(name)
+    declared_size = ascii_int(request.headers.get("content-length", ""))
+    if declared_size is not None and declared_size > FILE_MAX_BYTES:
+        raise PayloadTooLargeError("the file is larger than 25 MB", limit=FILE_MAX_BYTES)
+    if _UPLOADS.locked():
+        raise TooManyUploadsError("too many files at once; try again shortly")
+    async with _UPLOADS:
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > FILE_MAX_BYTES:
+                raise PayloadTooLargeError("the file is larger than 25 MB", limit=FILE_MAX_BYTES)
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        if not data:
+            raise BadFileError("the file is empty")
+        claimed = _IMAGE_EXT.get(file_name.rsplit(".", 1)[-1].lower())
+        if claimed is not None and sniff_image(data) is None:
+            raise BadFileError("the file is not a picture of the type its name says")
+        result = await state.chatbots.runtime.owner_send_file(chat_id, file_name, data, caption)
+    state.chatbots.store._audit.record(
+        "chatbot.conversation.attachment", "success", actor=info.username, target=str(chat_id)
+    )
+    return result
 
 
 class ReplyIn(BaseModel):

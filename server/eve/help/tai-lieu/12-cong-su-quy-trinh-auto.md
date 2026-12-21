@@ -1,6 +1,6 @@
 # 12. Trợ lý, Quy trình, Auto và Mục tiêu
 
-Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.24. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
+Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.25. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
 
 ## Trợ lý
 

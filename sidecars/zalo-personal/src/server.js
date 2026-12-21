@@ -132,7 +132,7 @@ function accountRoutes(accounts) {
         name: input.name,
         data: input.data,
         caption: input.caption ?? '',
-      }),
+      }, purposeOf(input)),
     '/accounts/media': (input) => accounts.entry(input.id).bridge.media(input.thread_id, input.msg_id),
     '/accounts/profile': (input) => accounts.entry(input.id).bridge.profile(input.thread_id),
     '/accounts/avatar': (input) => accounts.entry(input.id).bridge.avatar(input.thread_id, input.type),
