@@ -207,6 +207,28 @@ class StoreService:
         pack = await self._pack(item, view)
         return self._plan(item, pack)
 
+    async def content(self, item_id: str, path: str) -> dict[str, Any]:
+        """The text of one part of a pack, read from the pack itself (nothing is written):
+        ``agents/<slug>.md`` (the assistant's instructions), ``skills/<slug>/SKILL.md`` (the
+        skill) or ``skills/<slug>/<file>`` (a reference or a script). SEC-01, v0.1.24: the
+        owner can read what they are about to install."""
+        view = await self.catalog.catalog()
+        item = view.get(item_id)
+        pack = await self._pack(item, view)
+        parts = path.split("/")
+        text: str | None = None
+        if len(parts) == 2 and parts[0] == "agents" and parts[1].endswith(".md"):
+            slug = parts[1][: -len(".md")]
+            text = next((a.prompt for a in pack.agents if a.slug == slug), None)
+        elif len(parts) >= 3 and parts[0] == "skills":
+            skill = next((s for s in pack.skills if s.slug == parts[1]), None)
+            rel = "/".join(parts[2:])
+            if skill is not None:
+                text = skill.body if rel == "SKILL.md" else skill.files.get(rel)
+        if text is None:
+            raise NotFoundError("this pack has no such file", path=path[:120])
+        return {"path": path, "text": text, "sha256": item.sha256}
+
     # ------------------------------------------------------------- installing
     async def install(self, item_id: str, sha256: str, *, actor: str) -> dict[str, Any]:
         """Install (or update) a pack the confirm screen showed. ``sha256`` is the digest it

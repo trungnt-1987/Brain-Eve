@@ -750,3 +750,44 @@ async def test_listing_marks_packs_that_need_the_online_catalog(
     rows = {row["id"]: row for row in (await service.listing())["items"]}
     assert rows["seo-skills"]["online_only"] is True
     assert rows["seo-agent"]["online_only"] is False
+
+
+@sync
+async def test_content_shows_a_pack_file_before_install(
+    parts: tuple[StoreService, StoreCatalog, BrainStore],
+) -> None:
+    """SEC-01 (v0.1.24): the owner reads the instructions and files before installing."""
+    service, _, brain = parts
+    agent = await service.content("seo-agent", "agents/chuyen-gia-seo.md")
+    assert "chuyên gia SEO" in agent["text"]
+    skill = await service.content("seo-skills", "skills/seo/SKILL.md")
+    assert skill["text"].strip()
+    ref = await service.content("seo-skills", "skills/seo/references/lenh.md")
+    assert ref["text"] == "tham khảo"
+    for bad in (
+        "agents/khong-co.md",
+        "skills/seo/../../etc/passwd",
+        "skills/seo/khong-co.md",
+        "eve-pack.json",
+        "agents/chuyen-gia-seo.md/x",
+    ):
+        with pytest.raises(NotFoundError):
+            await service.content("seo-skills" if "skills" in bad else "seo-agent", bad)
+    assert not brain.exists("agents/chuyen-gia-seo.md")  # nothing written
+
+
+def test_content_api(client: TestClient, owner_secret: str, state: AppState) -> None:
+    assert client.get("/api/store/items/x/content?path=agents/a.md").status_code == 401
+    login(client, owner_secret)
+    state.init_vault()
+    agent = next(i for i in client.get("/api/store").json()["items"] if i["kind"] == "agent")
+    plan = client.get(f"/api/store/items/{agent['id']}").json()
+    slug = plan["agents"][0]["slug"]
+    url = f"/api/store/items/{agent['id']}/content"
+    shown = client.get(url, params={"path": f"agents/{slug}.md"})
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["text"].strip()
+    assert shown.json()["sha256"] == plan["sha256"]
+    assert client.get(url, params={"path": "a"}).status_code == 422
+    assert client.get(url, params={"path": "x" * 301}).status_code == 422
+    assert client.get(url, params={"path": "agents/none.md"}).status_code == 404

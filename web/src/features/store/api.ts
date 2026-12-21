@@ -93,6 +93,12 @@ const item = (id: string) => `/api/store/items/${encodeURIComponent(id)}`;
 export const getStore = (refresh = false) =>
   request<StoreListing>('GET', refresh ? '/api/store?refresh=true' : '/api/store');
 export const getPlan = (id: string) => request<StorePlan>('GET', item(id));
+/** The text of one file of a pack, read before installing (SEC-01). */
+export const getContent = (id: string, path: string) =>
+  request<{ path: string; text: string; sha256: string }>(
+    'GET',
+    `${item(id)}/content?path=${encodeURIComponent(path)}`,
+  );
 export const installItem = (id: string, sha256: string) =>
   request<InstallResult>('POST', `${item(id)}/install`, { sha256 });
 export const removeItem = (id: string) => request<RemoveResult>('DELETE', item(id));

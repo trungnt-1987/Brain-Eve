@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
@@ -65,6 +65,17 @@ async def catalog(state: StateDep, _: SessionDep, refresh: bool = False) -> dict
 async def preview(item_id: ItemPath, state: StateDep, _: SessionDep) -> dict[str, Any]:
     """What a pack holds and what installing it would do. Nothing is written."""
     return await state.store.preview(item_id)
+
+
+@router.get("/items/{item_id}/content")
+async def content(
+    item_id: ItemPath,
+    state: StateDep,
+    _: SessionDep,
+    path: Annotated[str, Query(min_length=4, max_length=300)],
+) -> dict[str, Any]:
+    """The text of one file of a pack, for "Xem nội dung" on the confirm screen (SEC-01)."""
+    return await state.store.content(item_id, path)
 
 
 @router.post("/items/{item_id}/install", status_code=201)

@@ -118,6 +118,10 @@ beforeEach(async () => {
         switched_off: [],
         skipped: [],
       }),
+    'GET /api/store/items/seo/content': () =>
+      jsonResponse(200, { path: 'agents/seo.md', text: 'Bạn là <b>chuyên gia</b> SEO.', sha256: DIGEST }),
+    'GET /api/store/items/ky-nang-ma/content': () =>
+      jsonResponse(200, { path: 'skills/ma/scripts/chay.py', text: 'print("xin chao")', sha256: DIGEST }),
     'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai'], kept: [] }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'c2' }),
   });
@@ -201,6 +205,34 @@ describe('StorePage', () => {
     await user.click(dialog.getByText('1 tệp mã'));
     expect(dialog.getByText('ma/scripts/chay.py')).toBeInTheDocument();
     expect(dialog.getByText(/4 tệp không phải văn bản/)).toBeInTheDocument();
+  });
+
+  it('shows what an assistant will be told before it is installed (SEC-01)', async () => {
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(await dialog.findByRole('button', { name: 'Xem nội dung Chuyên gia SEO' }));
+    // Plain text: a tag in the pack is shown, never rendered.
+    expect(await dialog.findByText('Bạn là <b>chuyên gia</b> SEO.')).toBeInTheDocument();
+    const [url] = calls('GET /api/store/items/seo/content')[0] ?? [];
+    expect(String(url)).toContain('path=agents%2Fseo.md');
+    await user.click(dialog.getByRole('button', { name: 'Ẩn nội dung Chuyên gia SEO' }));
+    expect(dialog.queryByText('Bạn là <b>chuyên gia</b> SEO.')).toBeNull();
+    expect(calls('POST /api/store/items/seo/install')).toHaveLength(0);
+  });
+
+  it('shows a script of the pack before it is installed (SEC-01)', async () => {
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: /^Kỹ năng/ }));
+    await user.click(screen.getByRole('button', { name: 'Xem và cài Tên ky-nang-ma' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(await dialog.findByText('1 tệp mã'));
+    await user.click(dialog.getByRole('button', { name: 'Xem nội dung ma/scripts/chay.py' }));
+    expect(await dialog.findByText('print("xin chao")')).toBeInTheDocument();
+    const [url] = calls('GET /api/store/items/ky-nang-ma/content')[0] ?? [];
+    expect(String(url)).toContain('path=skills%2Fma%2Fscripts%2Fchay.py');
   });
 
   it('closes the dialog with Esc and writes nothing', async () => {

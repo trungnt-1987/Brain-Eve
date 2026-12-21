@@ -23,6 +23,7 @@
 - Kênh nhắn tin: mã bot Telegram sai dạng được báo ngay khi bấm Lưu (trước khi hỏi mật khẩu) với hướng dẫn định dạng. Thẻ kênh chỉ báo lỗi sau 3 lần lấy tin hỏng liên tiếp và phân biệt mã bị từ chối với lỗi mạng. Chỉ Telegram kiểm tra bot trước khi cấp mã ghép.
 - Khi danh mục trên mạng chưa mở được, Store báo bằng một câu tiếng Việt và các gói chỉ có trên mạng chưa bấm cài được.
 - Nhật ký bảo mật ghi cả lần cài, cập nhật hoặc gỡ gói Store bị từ chối hay thất bại (mã sha256 khác, gói hỏng, không tải được), kèm lý do.
+- Màn xác nhận cài của Eve Store có nút Xem nội dung cạnh mỗi trợ lý, kỹ năng và tệp mã: đọc nguyên văn lời dặn, nội dung kỹ năng và script trước khi bấm Cài đặt (đọc từ gói, không ghi gì).
 
 ## [0.1.23] - 2026-12-19
 

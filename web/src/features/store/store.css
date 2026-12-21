@@ -224,3 +224,18 @@
 .st-head b {
   overflow-wrap: anywhere;
 }
+.st-peek {
+  font-size: var(--fs-sm);
+}
+.st-peek-box pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: var(--sp-1h) 0 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

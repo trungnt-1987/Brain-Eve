@@ -15,6 +15,7 @@ import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import {
+  getContent,
   getPlan,
   getStore,
   installItem,
@@ -302,6 +303,58 @@ export function StorePage() {
   );
 }
 
+/** "Xem nội dung": one file of the pack, fetched when opened, shown as plain text (SEC-01). */
+function Peek({ itemId, path, label }: { itemId: string; path: string; label: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const boxId = useId();
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next && text === null) {
+      setFailed(null);
+      getContent(itemId, path)
+        .then((r) => setText(r.text))
+        .catch((err: unknown) => setFailed(t('store.dialog.peekFailed', { message: message(err) })));
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-link st-peek"
+        aria-expanded={open}
+        aria-controls={boxId}
+        aria-label={t(open ? 'store.dialog.peekHideNamed' : 'store.dialog.peekNamed', { name: label })}
+        onClick={toggle}
+      >
+        {open ? t('store.dialog.peekHide') : t('store.dialog.peek')}
+      </button>
+      {open && (
+        <div id={boxId} className="st-peek-box">
+          {failed ? (
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          ) : text === null ? (
+            <p className="muted" role="status">
+              {t('store.dialog.loading')}
+            </p>
+          ) : (
+            <pre tabIndex={0} aria-label={label}>
+              {text || t('store.dialog.peekEmpty')}
+            </pre>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function InstallDialog({
   item,
   lang,
@@ -339,12 +392,14 @@ function InstallDialog({
           name: a.name,
           state: a.state,
           kind: 'agent' as const,
+          path: `agents/${a.slug}.md`,
         })),
         ...plan.skills.map((s) => ({
           key: `s-${s.slug}`,
           name: s.name,
           state: s.state,
           kind: 'skill' as const,
+          path: `skills/${s.slug}/SKILL.md`,
         })),
       ]
     : [];
@@ -435,7 +490,8 @@ function InstallDialog({
               <ul className="st-list">
                 {entries.slice(0, LIST_MAX).map((e) => (
                   <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
-                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>
+                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                    <Peek itemId={item.id} path={e.path} label={e.name} />
                   </li>
                 ))}
               </ul>
@@ -449,7 +505,8 @@ function InstallDialog({
                   <ul className="st-list">
                     {entries.slice(LIST_MAX).map((e) => (
                       <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
-                        <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>
+                        <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                        <Peek itemId={item.id} path={e.path} label={e.name} />
                       </li>
                     ))}
                   </ul>
@@ -477,7 +534,7 @@ function InstallDialog({
                     <ul className="st-list st-files">
                       {plan.code_files.slice(0, SHOWN_CODE_MAX).map((f) => (
                         <li key={f}>
-                          <code>{f}</code>
+                          <code>{f}</code> <Peek itemId={item.id} path={`skills/${f}`} label={f} />
                         </li>
                       ))}
                       {plan.code_files.length > SHOWN_CODE_MAX && (
