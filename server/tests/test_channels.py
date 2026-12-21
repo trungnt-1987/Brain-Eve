@@ -773,6 +773,10 @@ def test_pairing_needs_a_connected_bot(
     assert response.status_code == 400
     assert "từ chối mã bot" in response.text
     assert "refused" not in response.text  # no English platform text for the owner
+    recorder.handler = lambda _: httpx.Response(502, json={"ok": False})  # Telegram down
+    busy = client.post(url, headers=headers)
+    assert "quá tải" in busy.text
+    assert "mã bot" not in busy.text
     assert "123:abc" not in response.text
     assert client.get("/api/channels/telegram").json()["pairing_active"] is False
     recorder.handler = lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})

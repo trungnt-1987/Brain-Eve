@@ -209,8 +209,10 @@ def _pair_reason(exc: Exception) -> str:
             "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chủ Eve), "
             "chưa cấp mã ghép. Thử lại sau ít phút."
         )
-    if "refused" in text or "not accepted" in text:
+    if "not accepted" in text or re.search(r"HTTP 40[134]\b", text):
         return "nền tảng từ chối mã bot. Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
+    if re.search(r"HTTP (429|5\d\d)\b", text):
+        return "nền tảng đang lỗi hoặc quá tải, chưa cấp mã ghép. Thử lại sau ít phút."
     return "bot chưa kết nối được. Kiểm tra lại mã bot rồi thử lại, chưa cấp mã ghép."
 
 

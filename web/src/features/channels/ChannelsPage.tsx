@@ -104,7 +104,9 @@ function badFormat(typed: Record<string, string>, formats: Record<string, string
 
 /** Why polling fails, in the owner's words: a refused token or a network problem. */
 function pollReason(error: string, t: TFunction): string {
-  if (/refused|not accepted|HTTP 40[134]/.test(error)) return t("channels.pollRefused");
+  // Only 401/403/404 mean the token itself is refused; 429 and 5xx are the platform's trouble.
+  if (/not accepted|HTTP 40[134]\b/.test(error)) return t("channels.pollRefused");
+  if (/HTTP (429|5\d\d)\b/.test(error)) return t("channels.pollBusy");
   if (/cannot reach|timed out|timeout/i.test(error)) return t("channels.pollUnreachable");
   return t("channels.pollError", { error });
 }

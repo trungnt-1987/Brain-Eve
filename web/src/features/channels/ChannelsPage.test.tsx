@@ -276,6 +276,22 @@ describe('ChannelsPage', () => {
     expect(alert).not.toHaveTextContent('cannot reach');
   });
 
+  it('does not blame the token when the platform is busy or down (v0.1.24 QA-09)', async () => {
+    const busy = {
+      ...BASE,
+      enabled: true,
+      polling: true,
+      webhook_url: null,
+      poll_failures: 3,
+      poll_error: 'Telegram: the platform refused the getUpdates (HTTP 429)',
+    };
+    api.queue('GET /api/channels', jsonResponse(200, [busy, WHATSAPP, ZALO]));
+    const { panel } = await openTab('Telegram');
+    const alert = await within(panel).findByRole('alert');
+    expect(alert).toHaveTextContent('đang lỗi hoặc quá tải');
+    expect(alert).not.toHaveTextContent('mã bot');
+  });
+
   it('does not warn after one failed poll (v0.1.24)', async () => {
     const once = {
       ...BASE,

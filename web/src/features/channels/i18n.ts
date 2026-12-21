@@ -20,6 +20,7 @@ const vi = {
       'Nền tảng từ chối mã bot nên kênh chưa nhận được tin. Kiểm tra lại mã bot: mã đúng có dạng 123456789:AAxxxx, gồm cả phần số trước dấu hai chấm.',
     pollUnreachable:
       'Máy chủ Eve chưa kết nối được tới nền tảng nên kênh chưa nhận được tin. Kiểm tra mạng của máy chủ, Eve tự thử lại.',
+    pollBusy: 'Nền tảng đang lỗi hoặc quá tải nên kênh chưa nhận được tin. Eve tự thử lại.',
     status: {
       unavailable: 'Chưa triển khai',
       setup: 'Chưa cấu hình',
@@ -229,6 +230,7 @@ const en = {
       'The platform refuses the bot token, so this channel gets no messages. Check the bot token: a valid one looks like 123456789:AAxxxx and includes the number before the colon.',
     pollUnreachable:
       "The Eve server cannot reach the platform, so this channel gets no messages. Check the server's network; Eve keeps trying.",
+    pollBusy: 'The platform is failing or overloaded, so this channel gets no messages. Eve keeps trying.',
     status: {
       unavailable: 'Not deployed',
       setup: 'Not set up',
