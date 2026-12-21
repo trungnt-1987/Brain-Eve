@@ -11,9 +11,20 @@
 
 - **Eve Store, giao diện:** mỗi trang hiện 20 thẻ (4 cột × 5 hàng; màn hẹp hơn còn 3, 2 hoặc 1 cột) kèm thanh số trang ở cuối. Ba tab Khuyên dùng, Trợ lý, Kỹ năng chuyển thành menu thả "Loại" cạnh ô tìm kiếm (mặc định Khuyên dùng). Các tab bên dưới giờ là các nhóm của loại đã chọn: "Tất cả" đứng đầu, các nhóm xếp theo ABC, mỗi tab kèm số gói. Đổi loại, nhóm hoặc từ khoá thì quay về trang 1.
 
+### Thêm
+
+- **Ảnh và tệp trong Hội thoại của Chatbot (Zalo cá nhân):** ảnh khách gửi hiện thẳng trong khung hội thoại (bấm để mở ảnh lớn) thay cho dòng "[photo] liên kết", tệp hiện thành thẻ có tên và nút Tải về. Ô nhập có nút Đính kèm ảnh hoặc tệp (tối đa 10 tệp mỗi lần, 25 MB mỗi tệp, có thể dán ảnh vào ô nhập); lời gõ đi kèm tệp đầu tiên. Gửi tệp cũng là tiếp quản như gõ tay. Ảnh và tệp chủ gửi từ Zalo hay từ Eve đều hiện lại trong hội thoại. Có sẵn trong Eve, không cần cài gói mở rộng.
+- Ảnh gửi từ Eve đi kèm chiều rộng và chiều cao (trước đó thư viện không có số đo nên Zalo nhận ảnh không rõ kích thước).
+
+### Sửa
+
+- **Trả lời trong nhóm Zalo báo "invalid text":** khi tin cuối của khách là liên kết hay ảnh thì lời trả lời của chủ không gửi được vì Eve trích dẫn tin đó mà Zalo chỉ cho trích tin chữ. Giờ Eve chỉ trích dẫn tin chữ gần nhất của khách, không có thì gửi trơn. Máy phụ trợ Zalo cũng không bỏ cả lời trả lời của chủ hay của bot khi tin cần trích không dùng được.
+
 ### Ghi chú
 
-- Chỉ đổi giao diện trang Eve Store. Không đổi cơ sở dữ liệu, API hay danh mục gói.
+- Ảnh và tệp được lấy lại từ Zalo mỗi lần mở (qua Eve, có phiên đăng nhập của chủ), kiểu ảnh đọc từ chính nội dung tệp và tệp không bao giờ chạy trong trang. Tin cũ hơn thời gian máy phụ trợ giữ lịch sử (mặc định 30 ngày) báo "Không tải được ảnh". Telegram và Messenger chưa có phần gửi tệp (nút ẩn), giọng nói và video chưa hiện trong khung.
+- Trang Eve Store chỉ đổi giao diện: không đổi cơ sở dữ liệu, API hay danh mục gói. Phần ảnh và tệp thêm hai API mới trong Chatbot (xem ảnh hoặc tệp, gửi tệp) và không đổi cơ sở dữ liệu.
+- Bảo mật phần tệp: tên tệp bị bỏ ký tự ẩn và ký tự đảo chiều chữ (tránh giả đuôi tệp), nginx của Docker nhận tệp tới 25 MB riêng cho đường gửi tệp, tải về dùng phần mở rộng đã làm sạch. Thẻ tệp không có viền do thiếu màu đã sửa; ảnh chưa tải giữ chỗ để khung vẫn cuộn xuống tin mới nhất; lỗi tệp không hợp lệ hiện bằng tiếng Việt; gửi tệp xoá bản nháp bot đang chờ.
 - Trang Eve Store: nút Trước và Sau không mất vị trí bàn phím khi tới trang đầu hoặc trang cuối; nhóm đã chọn mà biến mất sau khi làm mới danh mục thì tự về Tất cả; tên nhóm rất dài được cắt bằng dấu ba chấm.
 
 ## [0.1.24] - 2026-12-21

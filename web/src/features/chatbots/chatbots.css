@@ -2233,3 +2233,79 @@ button.ib-advisor-send {
 /* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
    (36px) stretched it into an oval. Touch screens still get their 44px press area. */
 button.ib-pen { min-height: 0; min-width: 0; }
+
+/* Pictures and files in a conversation (v0.1.25). */
+.ib-photo {
+  display: block;
+  max-width: min(320px, 100%);
+  line-height: 0;
+}
+.ib-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  object-fit: contain;
+}
+/* A picture that is not loaded yet keeps room, so the list can scroll to the newest line. */
+.ib-photo img.ib-photo-wait {
+  min-height: 160px;
+  min-width: 160px;
+}
+.ib-photo-failed {
+  font-size: var(--fs-sm);
+}
+.ib-file,
+.ib-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  min-width: 0;
+}
+.ib-file svg,
+.ib-files svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.ib-file {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.ib-file-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1h);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ib-files li {
+  max-width: 100%;
+  padding: var(--sp-hair) var(--sp-1h) var(--sp-hair) var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+.ib-files button.link {
+  display: inline-flex;
+  flex: none;
+  padding: 0 var(--sp-hair);
+}
+.ib-send-row button svg {
+  width: 16px;
+  height: 16px;
+  margin-right: var(--sp-hair);
+  vertical-align: -3px;
+}

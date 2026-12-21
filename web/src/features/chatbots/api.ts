@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client of the Chatbot page (v0.0.3 Đợt 3, 3A). Owner only. A Telegram token goes to the server
 // once (add account) and is never read back.
-import { request } from "../../api";
+import { request, requestBytes } from "../../api";
 
 export type Level = "suggest" | "read_docs" | "auto" | "full";
 export type Audience = "all" | "nhom" | "chon";
@@ -399,11 +399,22 @@ export interface InboxMessage {
   sender_avatar?: string;
   text: string;
   kind: string;
+  /** A picture or a file Eve can show again (Zalo cá nhân); ``src`` is an address in Eve. */
+  media?: InboxMedia | null;
   error: string;
   skip_reason: string;
   skip_label: string;
   pinned: boolean;
   at: string;
+}
+
+export interface InboxMedia {
+  kind: "image" | "file";
+  src: string;
+  /** The file's name ("" for a picture or when Zalo gave none). */
+  name: string;
+  /** The words that came with the picture ("" when there were none). */
+  caption: string;
 }
 
 export interface InboxPage {
@@ -520,6 +531,15 @@ export const setAi = (id: number, on: boolean) =>
   request<ConversationDetail>("POST", `${inbox}/${id}/ai`, { on });
 export const ownerReply = (id: number, text: string) =>
   request<{ taken_over: boolean }>("POST", `${inbox}/${id}/reply`, { text });
+/** Send one picture or file as the raw body (the server never parses multipart forms). */
+export const sendAttachment = (id: number, file: File, caption = "") =>
+  requestBytes<{ taken_over: boolean }>(
+    "POST",
+    `${inbox}/${id}/attachment?name=${encodeURIComponent(file.name)}${
+      caption ? `&caption=${encodeURIComponent(caption)}` : ""
+    }`,
+    file,
+  );
 export const aiReply = (id: number, send: boolean, instruction = "") =>
   request<{ silent: boolean; text: string; draft: boolean }>(
     "POST",

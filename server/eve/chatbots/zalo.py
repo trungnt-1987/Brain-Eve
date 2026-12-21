@@ -184,6 +184,31 @@ class ZaloChatbots:
         )
         return msg_id or ""
 
+    async def send_file(
+        self,
+        account: AccountView,
+        chat_id: str,
+        chat_type: str,
+        name: str,
+        data: bytes,
+        caption: str,
+    ) -> None:
+        """The owner's picture or file from the Hộp thư (v0.1.25). Its echo comes back on the feed
+        as the owner's own message with the picture's address, and is stored from there."""
+        await self.adapter.account_send_file(
+            account.external_id,
+            chat_id,
+            "group" if chat_type == "group" else "user",
+            name,
+            data,
+            caption,
+            owner=True,
+        )
+
+    async def media(self, account: AccountView, chat_id: str, msg_id: str) -> dict[str, Any]:
+        """The bytes of a customer's (or the owner's) picture or file, from the sidecar."""
+        return await self.adapter.account_media(account.external_id, chat_id, msg_id)
+
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
         await self.adapter.account_typing(account.external_id, chat_id, chat_type, bot=True)
 
@@ -676,6 +701,7 @@ class ZaloChatbots:
                     account.bot_id or "", account.id, chat_id, text, chat_type,
                     msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
                     reply_to_sender=str((entry.get("reply_to") or {}).get("sender_id") or ""),
+                    kind=_KIND_NAMES.get(kind, kind),
                 )
             )  # fmt: skip
             return False

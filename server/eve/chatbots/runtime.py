@@ -1052,12 +1052,16 @@ class ChatbotRuntime:
         msg_id: str = "",
         title: str = "",
         reply_to_sender: str = "",
+        kind: str = "text",
     ) -> None:
         """The owner wrote in a chat by hand (same Zalo nick): the bot yields there. Never
         raises (the channel runs it as a task). ``reply_to_sender``: the person the owner
-        quoted (the judge's open question in a group)."""
+        quoted (the judge's open question in a group). ``kind``: image or file when the owner
+        sent a picture or a file (v0.1.25)."""
         try:
-            await self._owner_wrote(bot_id, account_id, chat_id, text, chat_type, msg_id, title)
+            await self._owner_wrote(
+                bot_id, account_id, chat_id, text, chat_type, msg_id, title, kind
+            )
             if self.judge is not None and bot_id and chat_type == "group":
                 await asyncio.to_thread(
                     self.judge.staff_wrote, bot_id, account_id, chat_id, text, reply_to_sender
@@ -1074,6 +1078,7 @@ class ChatbotRuntime:
         chat_type: str,
         msg_id: str,
         title: str,
+        kind: str = "text",
     ) -> None:
         async with self._in_order(account_id, chat_id):
             await asyncio.to_thread(
@@ -1093,6 +1098,7 @@ class ChatbotRuntime:
                     "owner",
                     text,
                     msg_id=msg_id,
+                    kind=kind,
                 )
             )
             key = (bot_id, account_id, chat_id)
@@ -1945,6 +1951,11 @@ class ChatbotRuntime:
             self.store.history, chat.bot_id, chat.account_id, chat.chat_id, limit=5
         )
         last_in = next((m for m in reversed(history) if m.direction == "in"), None)
+        # Only a text message can be quoted: a link or a picture last in the group would make
+        # the sidecar refuse the whole reply.
+        quoted = next(
+            (m for m in reversed(history) if m.direction == "in" and m.kind == "text"), None
+        )
         # Taken over BEFORE sending: a bot turn that checks silence again right before its
         # own send then sees the owner, so the customer never gets both replies.
         taken = bool(chat.bot_id) and chat.mode == "ai"
@@ -1957,7 +1968,7 @@ class ChatbotRuntime:
                 chat.chat_id,
                 chat.chat_type,
                 body,
-                reply_to=last_in.msg_id if last_in and chat.chat_type == "group" else None,
+                reply_to=quoted.msg_id if quoted and chat.chat_type == "group" else None,
                 owner=True,
             )
         except EveError as exc:
@@ -1988,6 +1999,39 @@ class ChatbotRuntime:
                     self.judge.note_takeover, chat.bot_id, chat.account_id, chat.chat_id
                 )
         return {"taken_over": taken}
+
+    async def owner_send_file(
+        self, chat_row_id: int, name: str, data: bytes, caption: str = ""
+    ) -> dict[str, Any]:
+        """The owner sends a picture or a file from the Hộp thư (v0.1.25). Like a typed reply it
+        is "Tiếp quản" in a chat the bot answers by itself. The message is stored when its echo
+        comes back on the channel's feed (with the address of the picture)."""
+        note = caption.strip()
+        if not name or not data or len(note) > MAX_OWNER_TEXT:
+            raise InboxActionError(
+                "the file or its caption is empty or too long", reason="bad_text"
+            )
+        with self._one_at_a_time(chat_row_id):
+            chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+            account = await asyncio.to_thread(self.store.account, chat.account_id)
+            sender = self.senders.get(account.channel)
+            send_file = getattr(sender, "send_file", None)
+            if send_file is None:
+                raise InboxActionError(
+                    "this channel cannot send a file yet", reason="no_file_channel"
+                )
+            taken = bool(chat.bot_id) and chat.mode == "ai"
+            if taken:
+                await asyncio.to_thread(self.store.set_mode, chat.id, "human")
+            self._drop_waiting(chat)
+            try:
+                await send_file(account, chat.chat_id, chat.chat_type, name, data, note)
+            except EveError as exc:
+                if taken:
+                    await asyncio.to_thread(self.store.set_mode, chat.id, "ai")
+                raise InboxActionError(exc.message[:300], reason="send_failed") from exc
+            await asyncio.to_thread(self.store.clear_draft, chat.id)
+            return {"taken_over": taken}
 
     async def send_draft(self, chat_row_id: int, text: str, *, learn: bool) -> dict[str, Any]:
         """Send the bot's waiting draft (maybe edited by the owner) as the bot's reply. The

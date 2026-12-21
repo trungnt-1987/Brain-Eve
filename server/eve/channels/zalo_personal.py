@@ -829,11 +829,21 @@ class ZaloPersonalAdapter(ChannelAdapter):
             raise ChannelSendError("Zalo cá nhân: the sidecar did not react")
 
     async def account_send_file(
-        self, account_id: str, thread_id: str, kind: str, name: str, data: bytes, caption: str
+        self,
+        account_id: str,
+        thread_id: str,
+        kind: str,
+        name: str,
+        data: bytes,
+        caption: str,
+        *,
+        owner: bool = False,
     ) -> None:
+        """Send one file or picture. ``owner``: the owner's own file from the Hộp thư (v0.1.25):
+        to a friend or a chat the account has talked with, not counted in the hourly cap."""
         if not data or len(data) > FILE_MAX_BYTES:
             raise ZaloAccountError("too_large", 413)
-        payload = {
+        payload: dict[str, Any] = {
             "id": self._account_id(account_id),
             "thread_id": self._thread(thread_id),
             "thread_type": "group" if kind == "group" else "user",
@@ -841,6 +851,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "data": base64.b64encode(data).decode("ascii"),
             "caption": caption[:2000],
         }
+        if owner:
+            payload["purpose"] = "owner"
         result = await self._command("/accounts/send_file", payload, timeout=TRANSFER_TIMEOUT)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the file")

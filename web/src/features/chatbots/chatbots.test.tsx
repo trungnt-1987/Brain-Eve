@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Chatbot page (v0.0.3 Đợt 3, 3A + 3B).
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -946,5 +946,147 @@ describe("ChatbotsPage", () => {
         on: true,
       }),
     );
+  });
+});
+
+describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
+  const withZalo = async (run: () => Promise<void>) => {
+    const saved = DETAIL.channel;
+    DETAIL.channel = "zalo_personal";
+    try {
+      await run();
+    } finally {
+      DETAIL.channel = saved;
+    }
+  };
+
+  it("shows a picture inside the bubble and a file as a card with a download link", async () => {
+    const user = userEvent.setup();
+    api.queue(
+      "GET /api/chatbot-inbox/7/messages",
+      jsonResponse(200, [
+        {
+          ...MESSAGE,
+          id: 11,
+          text: "[photo] https://f65-zpg-r.zdn.vn/jpg/1/a.jpg",
+          kind: "image",
+          media: { kind: "image", src: "/api/chatbot-inbox/7/media/11", name: "", caption: "" },
+        },
+        {
+          ...MESSAGE,
+          id: 12,
+          text: "Giá đây ạ",
+          kind: "image",
+          media: { kind: "image", src: "/api/chatbot-inbox/7/media/12", name: "", caption: "Giá đây ạ" },
+        },
+        {
+          ...MESSAGE,
+          id: 13,
+          direction: "owner",
+          text: "bao-gia.pdf",
+          kind: "file",
+          media: { kind: "file", src: "/api/chatbot-inbox/7/media/13", name: "bao-gia.pdf", caption: "" },
+        },
+      ]),
+    );
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const photo = await within(chat).findByRole("img", { name: "Ảnh" });
+    expect(photo.getAttribute("src")).toBe("/api/chatbot-inbox/7/media/11");
+    expect(photo.closest("a")?.getAttribute("target")).toBe("_blank");
+    expect(photo.closest("a")?.getAttribute("rel")).toContain("noopener");
+    // The link line of a picture is not shown; its words are.
+    expect(within(chat).queryByText(/zdn\.vn/)).toBeNull();
+    expect(within(chat).getByRole("img", { name: "Giá đây ạ" })).toBeInTheDocument();
+    expect(within(chat).getByText("Giá đây ạ")).toBeInTheDocument();
+    expect(within(chat).getByText("bao-gia.pdf")).toBeInTheDocument();
+    const download = within(chat).getByRole("link", { name: "Tải về bao-gia.pdf" });
+    expect(download.getAttribute("href")).toBe("/api/chatbot-inbox/7/media/13?download=1");
+    // A picture that cannot be loaded says so instead of a broken icon.
+    fireEvent.error(photo);
+    expect(await within(chat).findByText("Không tải được ảnh")).toBeInTheDocument();
+  });
+
+  it("sends the chosen files one by one, the words go with the first", async () => {
+    await withZalo(async () => {
+      const user = userEvent.setup();
+      api.queue("POST /api/chatbot-inbox/7/attachment", jsonResponse(200, { taken_over: true }));
+      api.queue("POST /api/chatbot-inbox/7/attachment", jsonResponse(200, { taken_over: false }));
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      await within(chat).findByText("Còn hàng size M không?");
+      const input = within(chat).getByTestId("ib-file-input");
+      const picture = new File(["png"], "anh san pham.png", { type: "image/png" });
+      const sheet = new File(["xls"], "bang-gia.xlsx");
+      await user.upload(input, [picture, sheet]);
+      expect(within(chat).getByText("anh san pham.png")).toBeInTheDocument();
+      expect(within(chat).getByText("bang-gia.xlsx")).toBeInTheDocument();
+      // A file can be taken off the list before sending.
+      await user.click(within(chat).getByRole("button", { name: "Bỏ bang-gia.xlsx" }));
+      expect(within(chat).queryByText("bang-gia.xlsx")).toBeNull();
+      await user.upload(input, sheet);
+      await user.type(
+        within(chat).getByRole("textbox", { name: "Nhập tin gửi khách" }),
+        "Giá đây ạ",
+      );
+      await user.click(within(chat).getByRole("button", { name: "Gửi" }));
+      await waitFor(() =>
+        expect(
+          api.fn.mock.calls.filter(([url]) => String(url).includes("/attachment")),
+        ).toHaveLength(2),
+      );
+      const calls = api.fn.mock.calls.filter(([url]) => String(url).includes("/attachment"));
+      const [first, second] = calls;
+      expect(String(first?.[0])).toContain("/api/chatbot-inbox/7/attachment?name=anh%20san%20pham.png&caption=Gi%C3%A1%20%C4%91%C3%A2y%20%E1%BA%A1");
+      expect(String(second?.[0])).toMatch(/attachment\?name=bang-gia\.xlsx$/);
+      expect((first?.[1]?.body as File).name).toBe("anh san pham.png");
+      expect(first?.[1]?.method).toBe("POST");
+      expect(await within(chat).findByText("Đã tiếp quản: bot im ở cuộc chat này.")).toBeInTheDocument();
+      expect(within(chat).queryByText("anh san pham.png")).toBeNull();
+      expect(within(chat).getByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("");
+    });
+  });
+
+  it("takes a pasted picture and refuses a file above 25 MB", async () => {
+    await withZalo(async () => {
+      const user = userEvent.setup();
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      await within(chat).findByText("Còn hàng size M không?");
+      const box = within(chat).getByRole("textbox", { name: "Nhập tin gửi khách" });
+      const shot = new File(["png"], "image.png", { type: "image/png" });
+      fireEvent.paste(box, { clipboardData: { files: [shot], getData: () => "" } });
+      expect(within(chat).getByText("image.png")).toBeInTheDocument();
+      const huge = new File(["x"], "phim.mp4");
+      Object.defineProperty(huge, "size", { value: 26 * 1024 * 1024 });
+      await user.upload(within(chat).getByTestId("ib-file-input"), huge);
+      expect(within(chat).getByText("phim.mp4 lớn hơn 25 MB nên không gửi được.")).toBeInTheDocument();
+      expect(within(chat).queryByText("phim.mp4", { selector: ".ib-file-name" })).toBeNull();
+    });
+  });
+
+  it("refuses a file without a name extension or an empty file before sending", async () => {
+    await withZalo(async () => {
+      const user = userEvent.setup();
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      await within(chat).findByText("Còn hàng size M không?");
+      await user.upload(within(chat).getByTestId("ib-file-input"), new File(["x"], "README"));
+      expect(within(chat).getByText(/cần có tên kèm phần mở rộng/)).toBeInTheDocument();
+      expect(within(chat).queryByText("README")).toBeNull();
+    });
+  });
+
+  it("has no attach button on a channel that cannot send files yet", async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    await within(chat).findByText("Còn hàng size M không?");
+    expect(within(chat).queryByRole("button", { name: "Đính kèm ảnh hoặc tệp" })).toBeNull();
   });
 });
