@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-21
+
+### Đổi
+
+- **Eve Store, giao diện:** mỗi trang hiện 20 thẻ (4 cột × 5 hàng; màn hẹp hơn còn 3, 2 hoặc 1 cột) kèm thanh số trang ở cuối. Ba tab Khuyên dùng, Trợ lý, Kỹ năng chuyển thành menu thả "Loại" cạnh ô tìm kiếm (mặc định Khuyên dùng). Các tab bên dưới giờ là các nhóm của loại đã chọn: "Tất cả" đứng đầu, các nhóm xếp theo ABC, mỗi tab kèm số gói. Đổi loại, nhóm hoặc từ khoá thì quay về trang 1.
+
+### Ghi chú
+
+- Chỉ đổi giao diện trang Eve Store. Không đổi cơ sở dữ liệu, API hay danh mục gói.
+
 ## [0.1.24] - 2026-12-21
 
 ### Thêm
