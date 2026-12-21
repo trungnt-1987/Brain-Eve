@@ -668,7 +668,7 @@ def test_telegram_account_api(brain: AppState, client: TestClient, owner_secret:
     calls_before = len(calls)
     lost_id = client.post(
         "/api/chatbots-accounts",
-        json={"channel": "telegram", "token": "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"},
+        json={"channel": "telegram", "token": "AAAAexampletokenwithoutbotidprefix00"},
         headers=headers,
     )
     assert lost_id.status_code == 422
