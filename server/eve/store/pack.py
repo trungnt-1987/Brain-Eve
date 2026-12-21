@@ -122,7 +122,10 @@ def _text(raw: bytes, name: str) -> str:
         raise PackError(f"{name} is not UTF-8 text") from exc
 
 
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+_CONTROL = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u2028\u2029"  # control characters and line breaks
+    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+"  # hidden and reversing marks
+)
 
 
 def _line(value: Any, limit: int) -> str:

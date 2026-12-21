@@ -131,7 +131,7 @@ def parse_index(raw: bytes, base: str) -> tuple[list[CatalogItem], str]:
     for row in rows[:2000]:
         try:
             item = _item(row, base)
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError):
             logger.warning("a catalog entry was left out", exc_info=True)
             continue
         if item.id not in seen:
@@ -234,7 +234,7 @@ class StoreCatalog:
             items, updated = parse_index(body, self.index_url)
             if not items:
                 raise StoreUnavailableError("the catalog is empty")
-        except (ToolError, StoreUnavailableError, httpx.HTTPError, OSError) as exc:
+        except (ToolError, StoreUnavailableError, httpx.HTTPError, OSError, ValueError) as exc:
             logger.warning("Eve Store catalog not reachable: %s", exc)
             self._failed_at = now
             self._failure = (str(exc) or type(exc).__name__)[:160]
@@ -272,7 +272,7 @@ class StoreCatalog:
     async def _download(self, url: str, item: CatalogItem) -> bytes:
         try:
             _, _, body = await self._fetcher.fetch(url)
-        except (ToolError, httpx.HTTPError, OSError) as exc:
+        except (ToolError, httpx.HTTPError, OSError, ValueError) as exc:
             reason = str(exc) or type(exc).__name__
             raise StoreUnavailableError(f"cannot download {item.id}: {reason}") from exc
         if len(body) > MAX_ZIP_BYTES:

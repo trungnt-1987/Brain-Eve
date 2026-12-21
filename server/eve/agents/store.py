@@ -923,4 +923,7 @@ def read_share(data: bytes) -> SharePackage:
 def parse_share_note(slug: str, text: str) -> tuple[dict[str, Any], str]:
     """Frontmatter and body of a note from a package (re-rendered on import)."""
     note = parse_note(f"x/{slug}.md", text)
-    return dict(note.frontmatter), note.body
+    frontmatter = dict(note.frontmatter)
+    # the Eve Store mark says "installed from the Store" on THIS Brain; it never travels
+    frontmatter.pop("store", None)
+    return frontmatter, note.body

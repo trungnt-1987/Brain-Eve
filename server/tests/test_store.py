@@ -247,6 +247,14 @@ def test_parse_index_keeps_good_entries_only() -> None:
         parse_index(b'{"format": "other"}', "https://example.org/")
 
 
+def test_parse_index_survives_infinite_numbers() -> None:
+    good = index_for({"seo-agent": ("agent", agent_pack())})
+    odd = dict(good["items"][0], id="odd-one", count=float("inf"))
+    good["items"].append(odd)
+    items, _ = parse_index(json.dumps(good).encode(), "https://example.org/store/index.json")
+    assert [i.id for i in items] == ["seo-agent"]
+
+
 def fetcher(handler: Any) -> WebFetcher:
     async def resolver(host: str, port: int) -> list[str]:
         return ["93.184.216.34"]
@@ -676,3 +684,19 @@ async def test_changed_scripts_switch_the_skill_off_again(
     service.skills.set_enabled("seo", True, actor="trung")
     await service.install("seo-skills", plan["sha256"], actor="trung")
     assert service.skills.get("seo").enabled
+
+
+def test_share_import_drops_the_store_mark() -> None:
+    from eve.agents.store import parse_share_note
+
+    text = "---\nname: A\nstore:\n  id: x\n  version: '1'\n---\nbody\n"
+    frontmatter, body = parse_share_note("a", text)
+    assert "store" not in frontmatter
+    assert frontmatter["name"] == "A"
+    assert body.strip() == "body"
+
+
+def test_hidden_direction_characters_are_removed() -> None:
+    from eve.store.pack import _line
+
+    assert _line("A\u202eB\u200bC\ufeffD", 40) == "A B C D"
