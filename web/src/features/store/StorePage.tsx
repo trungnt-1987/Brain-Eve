@@ -4,31 +4,16 @@
 // năng). A card opens a confirm screen that shows what the pack would add, its licence and its
 // digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
 // "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
-import {
-  Package,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Store,
-  X,
-} from "lucide-react";
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
+import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
-import { confirm } from "../../ui/confirm";
-import { useDialogKeys } from "../learning/dialog";
-import "../tasks/i18n";
-import { UndoToasts, useUndo } from "../tasks/UndoToasts";
+import { confirm } from '../../ui/confirm';
+import { useDialogKeys } from '../learning/dialog';
+import '../tasks/i18n';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import {
   getPlan,
   getStore,
@@ -40,12 +25,12 @@ import {
   type StoreItem,
   type StoreListing,
   type StorePlan,
-} from "./api";
-import "./i18n";
-import "./store.css";
+} from './api';
+import './i18n';
+import './store.css';
 
-type TabId = "featured" | "agent" | "skill";
-const TABS: readonly TabId[] = ["featured", "agent", "skill"];
+type TabId = 'featured' | 'agent' | 'skill';
+const TABS: readonly TabId[] = ['featured', 'agent', 'skill'];
 const LIST_MAX = 12;
 const SHOWN_CODE_MAX = 40;
 
@@ -54,21 +39,19 @@ function message(err: unknown): string {
 }
 
 function megabytes(bytes: number): string {
-  return bytes >= 1_000_000
-    ? `${(bytes / 1_000_000).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 export function StorePage() {
   const { t, i18n } = useTranslation();
   const undo = useUndo();
-  const lang: keyof Localized = i18n.language.startsWith("en") ? "en" : "vi";
+  const lang: keyof Localized = i18n.language.startsWith('en') ? 'en' : 'vi';
   const [data, setData] = useState<StoreListing | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>("featured");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
+  const [tab, setTab] = useState<TabId>('featured');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
   const [opening, setOpening] = useState<StoreItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,7 +63,7 @@ export function StorePage() {
         setData(await getStore(refresh));
         setFailed(null);
       } catch (err) {
-        setFailed(t("store.loadFailed", { message: message(err) }));
+        setFailed(t('store.loadFailed', { message: message(err) }));
       } finally {
         setRefreshing(false);
       }
@@ -92,26 +75,16 @@ export function StorePage() {
     let live = true;
     getStore()
       .then((rows) => live && setData(rows))
-      .catch(
-        (err: unknown) =>
-          live && setFailed(t("store.loadFailed", { message: message(err) })),
-      );
+      .catch((err: unknown) => live && setFailed(t('store.loadFailed', { message: message(err) })));
     return () => {
       live = false;
     };
   }, [t]);
 
   const items = useMemo(() => data?.items ?? [], [data]);
-  const inTab = useMemo(
-    () =>
-      items.filter((i) => (tab === "featured" ? i.featured : i.kind === tab)),
-    [items, tab],
-  );
+  const inTab = useMemo(() => items.filter((i) => (tab === 'featured' ? i.featured : i.kind === tab)), [items, tab]);
   const categories = useMemo(
-    () =>
-      [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b, lang),
-      ),
+    () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
     [inTab, lang],
   );
   const shown = useMemo(() => {
@@ -129,24 +102,18 @@ export function StorePage() {
   }, [inTab, category, query, lang]);
 
   function counts(id: TabId): number {
-    return items.filter((i) => (id === "featured" ? i.featured : i.kind === id))
-      .length;
+    return items.filter((i) => (id === 'featured' ? i.featured : i.kind === id)).length;
   }
 
   function done(item: StoreItem, result: InstallResult) {
     setOpening(null);
-    setNotice(
-      result.skipped.length > 0
-        ? t("store.skippedNote", { count: result.skipped.length })
-        : null,
-    );
+    setNotice(result.skipped.length > 0 ? t('store.skippedNote', { count: result.skipped.length }) : null);
     const commit = result.commit;
     undo.push({
       text:
-        t(result.update ? "store.updateDone" : "store.installDone", {
+        t(result.update ? 'store.updateDone' : 'store.installDone', {
           name: item.name[lang],
-        }) +
-        (result.switched_off.length > 0 ? ` ${t("store.switchedOff")}` : ""),
+        }) + (result.switched_off.length > 0 ? ` ${t('store.switchedOff')}` : ''),
       undo: commit ? () => revertCommit(commit).then(() => load()) : undefined,
     });
     void load();
@@ -155,25 +122,23 @@ export function StorePage() {
   async function remove(item: StoreItem) {
     const name = item.name[lang];
     const ok = await confirm({
-      title: t("store.removeConfirmTitle", { name }),
-      body: t("store.removeConfirm"),
-      confirmLabel: t("store.remove"),
-      tone: "danger",
+      title: t('store.removeConfirmTitle', { name }),
+      body: t('store.removeConfirm'),
+      confirmLabel: t('store.remove'),
+      tone: 'danger',
     });
     if (!ok) return;
     setBusy(item.id);
     try {
       const result = await removeItem(item.id);
-      const kept = result.kept.map((k) => k.slug).join(", ");
+      const kept = result.kept.map((k) => k.slug).join(', ');
       undo.push({
-        text: kept
-          ? t("store.removedKept", { name, kept })
-          : t("store.removed", { name }),
+        text: kept ? t('store.removedKept', { name, kept }) : t('store.removed', { name }),
       });
       setNotice(null);
       await load();
     } catch (err) {
-      setNotice(t("store.removeFailed", { message: message(err) }));
+      setNotice(t('store.removeFailed', { message: message(err) }));
     } finally {
       setBusy(null);
     }
@@ -181,27 +146,24 @@ export function StorePage() {
 
   return (
     <section className="st-page" aria-label="Eve Store">
-      <p className="muted st-intro">{t("store.intro")}</p>
+      <p className="muted st-intro">{t('store.intro')}</p>
       <div className="st-bar">
         <label className="st-search">
           <Search aria-hidden="true" />
-          <span className="visually-hidden">{t("store.search")}</span>
+          <span className="visually-hidden">{t('store.search')}</span>
           <input
             type="search"
             value={query}
             maxLength={200}
-            placeholder={t("store.search")}
+            placeholder={t('store.search')}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         {categories.length > 1 && (
           <label className="st-cat">
-            <span className="visually-hidden">{t("store.category")}</span>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">{t("store.allCategories")}</option>
+            <span className="visually-hidden">{t('store.category')}</span>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">{t('store.allCategories')}</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -216,23 +178,23 @@ export function StorePage() {
           className="secondary st-btn"
           disabled={refreshing}
           onClick={() => void load(true)}
-          title={t("store.refresh")}
+          title={t('store.refresh')}
         >
           <RefreshCw aria-hidden="true" />
-          {t("store.refresh")}
+          {t('store.refresh')}
         </button>
       </div>
-      <div className="tabs st-tabs" role="tablist" aria-label={t("store.tabs")}>
+      <div className="tabs st-tabs" role="tablist" aria-label={t('store.tabs')}>
         {TABS.map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
-            className={tab === id ? "on" : ""}
+            className={tab === id ? 'on' : ''}
             onClick={() => {
               setTab(id);
-              setCategory("");
+              setCategory('');
             }}
           >
             {t(`store.tab.${id}`)} <span className="muted">{counts(id)}</span>
@@ -240,11 +202,9 @@ export function StorePage() {
         ))}
       </div>
 
-      {data?.source === "bundled" && (
+      {data?.source === 'bundled' && (
         <p className="muted st-source" role="status">
-          {data.error
-            ? t("store.bundled", { error: data.error })
-            : t("store.bundledNoError")}
+          {data.error ? t('store.bundled', { error: data.error }) : t('store.bundledNoError')}
         </p>
       )}
       {failed && (
@@ -259,15 +219,11 @@ export function StorePage() {
       )}
       {data === null && !failed && (
         <p className="muted" role="status">
-          {t("common.loading")}
+          {t('common.loading')}
         </p>
       )}
-      {data !== null && inTab.length === 0 && (
-        <p className="muted">{t("store.empty")}</p>
-      )}
-      {data !== null && inTab.length > 0 && shown.length === 0 && (
-        <p className="muted">{t("store.noMatch")}</p>
-      )}
+      {data !== null && inTab.length === 0 && <p className="muted">{t('store.empty')}</p>}
+      {data !== null && inTab.length > 0 && shown.length === 0 && <p className="muted">{t('store.noMatch')}</p>}
 
       <ul className="st-grid">
         {shown.map((item) => (
@@ -280,56 +236,43 @@ export function StorePage() {
               {item.description[lang]}
             </p>
             <p className="st-meta">
-              {item.category && (
-                <span className="sbadge plain">{item.category}</span>
-              )}
+              {item.category && <span className="sbadge plain">{item.category}</span>}
               <span className="sbadge plain">{item.license}</span>
-              <span className="muted">
-                {t(`store.count_${item.kind}`, { count: item.count })}
-              </span>
-              {item.tier === "code" && (
-                <span
-                  className="sbadge warn plain"
-                  title={t("store.hasCodeHint")}
-                >
-                  {t("store.hasCode")}
+              <span className="muted">{t(`store.count_${item.kind}`, { count: item.count })}</span>
+              {item.tier === 'code' && (
+                <span className="sbadge warn plain" title={t('store.hasCodeHint')}>
+                  {t('store.hasCode')}
                 </span>
               )}
             </p>
             <div className="st-actions">
               {item.installed ? (
                 <>
-                  <span className="sbadge ok plain">
-                    {t("store.installed")}
-                  </span>
-                  {item.update && (
-                    <span className="sbadge brand plain">
-                      {t("store.newVersion")}
-                    </span>
-                  )}
+                  <span className="sbadge ok plain">{t('store.installed')}</span>
+                  {item.update && <span className="sbadge brand plain">{t('store.newVersion')}</span>}
                   <span className="spacer" />
                   {item.update && (
                     <button
                       type="button"
                       className="st-btn"
-                      aria-label={t("store.updateNamed", {
+                      aria-label={t('store.updateNamed', {
                         name: item.name[lang],
                       })}
                       onClick={() => setOpening(item)}
                     >
-                      {t("store.update")}
+                      {t('store.update')}
                     </button>
                   )}
                   <button
                     type="button"
                     className="secondary st-btn"
                     disabled={busy === item.id}
-                    aria-label={t("store.removeNamed", {
+                    aria-label={t('store.removeNamed', {
                       name: item.name[lang],
                     })}
                     onClick={() => void remove(item)}
                   >
-                    {t("store.remove")}
+                    {t('store.remove')}
                   </button>
                 </>
               ) : (
@@ -338,10 +281,10 @@ export function StorePage() {
                   <button
                     type="button"
                     className="st-btn"
-                    aria-label={t("store.openNamed", { name: item.name[lang] })}
+                    aria-label={t('store.openNamed', { name: item.name[lang] })}
                     onClick={() => setOpening(item)}
                   >
-                    {t("store.open")}
+                    {t('store.open')}
                   </button>
                 </>
               )}
@@ -350,14 +293,7 @@ export function StorePage() {
         ))}
       </ul>
 
-      {opening && (
-        <InstallDialog
-          item={opening}
-          lang={lang}
-          onClose={() => setOpening(null)}
-          onDone={done}
-        />
-      )}
+      {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
       <UndoToasts undo={undo} />
     </section>
   );
@@ -387,10 +323,7 @@ function InstallDialog({
     let live = true;
     getPlan(item.id)
       .then((p) => live && setPlan(p))
-      .catch(
-        (err: unknown) =>
-          live && setError(t("store.dialog.failed", { message: message(err) })),
-      );
+      .catch((err: unknown) => live && setError(t('store.dialog.failed', { message: message(err) })));
     return () => {
       live = false;
     };
@@ -402,17 +335,17 @@ function InstallDialog({
           key: `a-${a.slug}`,
           name: a.name,
           state: a.state,
-          kind: "agent" as const,
+          kind: 'agent' as const,
         })),
         ...plan.skills.map((s) => ({
           key: `s-${s.slug}`,
           name: s.name,
           state: s.state,
-          kind: "skill" as const,
+          kind: 'skill' as const,
         })),
       ]
     : [];
-  const nothing = plan !== null && entries.every((e) => e.state === "conflict");
+  const nothing = plan !== null && entries.every((e) => e.state === 'conflict');
   const updating = plan?.installed_version != null;
 
   async function install() {
@@ -422,16 +355,13 @@ function InstallDialog({
     try {
       onDone(item, await installItem(item.id, plan.sha256));
     } catch (err) {
-      setError(t("store.dialog.installFailed", { message: message(err) }));
+      setError(t('store.dialog.installFailed', { message: message(err) }));
       setSaving(false);
     }
   }
 
   return createPortal(
-    <div
-      className="key-scrim"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
-    >
+    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className="key-dialog st-dialog"
         role="dialog"
@@ -445,12 +375,7 @@ function InstallDialog({
             <Store aria-hidden="true" />
             {item.name[lang]}
           </h2>
-          <button
-            type="button"
-            className="ibtn"
-            onClick={onClose}
-            aria-label={t("store.close")}
-          >
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('store.close')}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -458,7 +383,7 @@ function InstallDialog({
           <p>{item.description[lang]}</p>
           {!plan && !error && (
             <p className="muted" role="status">
-              {t("store.dialog.loading")}
+              {t('store.dialog.loading')}
             </p>
           )}
           {error && (
@@ -469,79 +394,59 @@ function InstallDialog({
           {plan && (
             <>
               <dl className="st-facts">
-                <dt>{t("store.dialog.author")}</dt>
+                <dt>{t('store.dialog.author')}</dt>
                 <dd>
                   {item.author.url ? (
-                    <a
-                      href={item.author.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a href={item.author.url} target="_blank" rel="noopener noreferrer">
                       {item.author.name || item.author.url}
                     </a>
                   ) : (
                     item.author.name
                   )}
                 </dd>
-                <dt>{t("store.dialog.license")}</dt>
+                <dt>{t('store.dialog.license')}</dt>
                 <dd>{plan.license}</dd>
-                <dt>{t("store.dialog.version")}</dt>
+                <dt>{t('store.dialog.version')}</dt>
                 <dd>
                   {updating
-                    ? t("store.dialog.versionUpdate", {
+                    ? t('store.dialog.versionUpdate', {
                         from: plan.installed_version,
                         to: plan.version,
                       })
                     : plan.version}
                 </dd>
-                <dt>{t("store.dialog.size")}</dt>
+                <dt>{t('store.dialog.size')}</dt>
                 <dd>{megabytes(plan.size)}</dd>
-                <dt>{t("store.dialog.digest")}</dt>
+                <dt>{t('store.dialog.digest')}</dt>
                 <dd>
                   <code className="st-digest">{plan.sha256}</code>
-                  <span className="muted st-hint">
-                    {t("store.dialog.digestHint")}
-                  </span>
+                  <span className="muted st-hint">{t('store.dialog.digestHint')}</span>
                 </dd>
               </dl>
 
-              <h3>{t("store.dialog.adds")}</h3>
+              <h3>{t('store.dialog.adds')}</h3>
               <p className="muted">
-                {plan.agents.length > 0 &&
-                  `${t("store.dialog.addsAgents")}: ${plan.agents.length}`}
-                {plan.skills.length > 0 &&
-                  `${t("store.dialog.addsSkills")}: ${plan.skills.length}`}
+                {plan.agents.length > 0 && `${t('store.dialog.addsAgents')}: ${plan.agents.length}`}
+                {plan.skills.length > 0 && `${t('store.dialog.addsSkills')}: ${plan.skills.length}`}
               </p>
               <ul className="st-list">
                 {entries.slice(0, LIST_MAX).map((e) => (
-                  <li
-                    key={e.key}
-                    className={e.state === "conflict" ? "off" : ""}
-                  >
-                    <b>{e.name}</b>{" "}
-                    <span className="muted">
-                      {t(`store.dialog.state.${e.state}`)}
-                    </span>
+                  <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>
                   </li>
                 ))}
               </ul>
               {entries.length > LIST_MAX && (
                 <details>
                   <summary>
-                    {t("store.dialog.moreItems", {
+                    {t('store.dialog.moreItems', {
                       count: entries.length - LIST_MAX,
                     })}
                   </summary>
                   <ul className="st-list">
                     {entries.slice(LIST_MAX).map((e) => (
-                      <li
-                        key={e.key}
-                        className={e.state === "conflict" ? "off" : ""}
-                      >
-                        <b>{e.name}</b>{" "}
-                        <span className="muted">
-                          {t(`store.dialog.state.${e.state}`)}
-                        </span>
+                      <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                        <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>
                       </li>
                     ))}
                   </ul>
@@ -549,23 +454,20 @@ function InstallDialog({
               )}
               {nothing && (
                 <p className="error" role="alert">
-                  {t("store.dialog.allExist")}
+                  {t('store.dialog.allExist')}
                 </p>
               )}
-              {plan.agents.length > 0 && (
-                <p className="muted">{t("store.dialog.agentNote")}</p>
-              )}
+              {plan.agents.length > 0 && <p className="muted">{t('store.dialog.agentNote')}</p>}
 
-              {plan.tier === "code" && (
+              {plan.tier === 'code' && (
                 <div className="st-code" role="note">
                   <b>
-                    <ShieldAlert aria-hidden="true" />{" "}
-                    {t("store.dialog.codeTitle")}
+                    <ShieldAlert aria-hidden="true" /> {t('store.dialog.codeTitle')}
                   </b>
-                  <p>{t("store.dialog.codeBody")}</p>
+                  <p>{t('store.dialog.codeBody')}</p>
                   <details>
                     <summary>
-                      {t("store.dialog.codeCount", {
+                      {t('store.dialog.codeCount', {
                         count: plan.code_files.length,
                       })}
                     </summary>
@@ -577,7 +479,7 @@ function InstallDialog({
                       ))}
                       {plan.code_files.length > SHOWN_CODE_MAX && (
                         <li className="muted">
-                          {t("store.dialog.moreItems", {
+                          {t('store.dialog.moreItems', {
                             count: plan.code_files.length - SHOWN_CODE_MAX,
                           })}
                         </li>
@@ -585,21 +487,17 @@ function InstallDialog({
                     </ul>
                   </details>
                   <p className="muted">
-                    <Link to="/skills">{t("nav.skills")}</Link>
+                    <Link to="/skills">{t('nav.skills')}</Link>
                   </p>
                 </div>
               )}
               {plan.skipped_files > 0 && (
-                <p className="muted">
-                  {t("store.dialog.skipped", { count: plan.skipped_files })}
-                </p>
+                <p className="muted">{t('store.dialog.skipped', { count: plan.skipped_files })}</p>
               )}
-              {updating && (
-                <p className="muted">{t("store.dialog.updateWarn")}</p>
-              )}
+              {updating && <p className="muted">{t('store.dialog.updateWarn')}</p>}
 
               <details className="st-license">
-                <summary>{t("store.dialog.licenseTitle")}</summary>
+                <summary>{t('store.dialog.licenseTitle')}</summary>
                 {plan.notice && <pre>{plan.notice}</pre>}
                 <pre>{plan.license_text}</pre>
               </details>
@@ -607,24 +505,11 @@ function InstallDialog({
           )}
         </div>
         <div className="st-foot">
-          <button
-            type="button"
-            className="secondary"
-            ref={first}
-            onClick={onClose}
-          >
-            {t("store.dialog.cancel")}
+          <button type="button" className="secondary" ref={first} onClick={onClose}>
+            {t('store.dialog.cancel')}
           </button>
-          <button
-            type="button"
-            disabled={!plan || saving || nothing}
-            onClick={() => void install()}
-          >
-            {saving
-              ? t("store.dialog.installing")
-              : updating
-                ? t("store.dialog.updateBtn")
-                : t("store.dialog.install")}
+          <button type="button" disabled={!plan || saving || nothing} onClick={() => void install()}>
+            {saving ? t('store.dialog.installing') : updating ? t('store.dialog.updateBtn') : t('store.dialog.install')}
           </button>
         </div>
       </div>

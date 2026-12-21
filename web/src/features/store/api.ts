@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Eve Store's calls (v0.1.24): /api/store. A pack is opened (a preview that writes nothing)
 // and installed with the digest the preview showed.
-import { request } from "../../api";
+import { request } from '../../api';
 
 export interface Localized {
   vi: string;
@@ -11,13 +11,13 @@ export interface Localized {
 
 export interface StoreItem {
   id: string;
-  kind: "agent" | "skill";
+  kind: 'agent' | 'skill';
   name: Localized;
   description: Localized;
   category: string;
   version: string;
   /** "code": the pack carries scripts (its skills arrive switched off). */
-  tier: "data" | "code";
+  tier: 'data' | 'code';
   license: string;
   author: { name: string; url: string };
   homepage: string;
@@ -30,7 +30,7 @@ export interface StoreItem {
 
 export interface StoreListing {
   /** "online": the project's repository answered; "bundled": the copy inside Eve. */
-  source: "online" | "bundled";
+  source: 'online' | 'bundled';
   updated: string;
   error: string;
   items: StoreItem[];
@@ -40,7 +40,7 @@ export interface PlanAgent {
   slug: string;
   name: string;
   role: string;
-  state: "new" | "mine" | "conflict";
+  state: 'new' | 'mine' | 'conflict';
 }
 
 export interface PlanSkill {
@@ -49,14 +49,14 @@ export interface PlanSkill {
   description: string;
   scripts: string[];
   files: number;
-  state: "new" | "mine" | "conflict";
+  state: 'new' | 'mine' | 'conflict';
 }
 
 export interface StorePlan {
   id: string;
-  kind: "agent" | "skill";
+  kind: 'agent' | 'skill';
   version: string;
-  tier: "data" | "code";
+  tier: 'data' | 'code';
   sha256: string;
   size: number;
   license: string;
@@ -89,15 +89,10 @@ export interface RemoveResult {
 const item = (id: string) => `/api/store/items/${encodeURIComponent(id)}`;
 
 export const getStore = (refresh = false) =>
-  request<StoreListing>(
-    "GET",
-    refresh ? "/api/store?refresh=true" : "/api/store",
-  );
-export const getPlan = (id: string) => request<StorePlan>("GET", item(id));
+  request<StoreListing>('GET', refresh ? '/api/store?refresh=true' : '/api/store');
+export const getPlan = (id: string) => request<StorePlan>('GET', item(id));
 export const installItem = (id: string, sha256: string) =>
-  request<InstallResult>("POST", `${item(id)}/install`, { sha256 });
-export const removeItem = (id: string) =>
-  request<RemoveResult>("DELETE", item(id));
+  request<InstallResult>('POST', `${item(id)}/install`, { sha256 });
+export const removeItem = (id: string) => request<RemoveResult>('DELETE', item(id));
 /** Take back one change by its commit (the same route as the Kỹ năng page). */
-export const revertCommit = (sha: string) =>
-  request<{ commit: string }>("POST", "/api/brain/revert", { sha });
+export const revertCommit = (sha: string) => request<{ commit: string }>('POST', '/api/brain/revert', { sha });
