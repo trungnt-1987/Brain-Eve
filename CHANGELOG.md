@@ -14,6 +14,7 @@
 ### Ghi chú
 
 - Chỉ đổi giao diện trang Eve Store. Không đổi cơ sở dữ liệu, API hay danh mục gói.
+- Trang Eve Store: nút Trước và Sau không mất vị trí bàn phím khi tới trang đầu hoặc trang cuối; nhóm đã chọn mà biến mất sau khi làm mới danh mục thì tự về Tất cả; tên nhóm rất dài được cắt bằng dấu ba chấm.
 
 ## [0.1.24] - 2026-12-21
 

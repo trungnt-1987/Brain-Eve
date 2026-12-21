@@ -91,10 +91,12 @@ export function StorePage() {
     () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
     [inTab, lang],
   );
+  // A group that is gone after a refresh falls back to "Tất cả" instead of leaving an empty grid.
+  const activeGroup = categories.includes(category) ? category : '';
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase(lang);
     return inTab
-      .filter((i) => !category || i.category === category)
+      .filter((i) => !activeGroup || i.category === activeGroup)
       .filter(
         (i) =>
           !q ||
@@ -103,7 +105,7 @@ export function StorePage() {
             .includes(q),
       )
       .sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang));
-  }, [inTab, category, query, lang]);
+  }, [inTab, activeGroup, query, lang]);
 
   function counts(id: TabId): number {
     return items.filter((i) => (id === 'featured' ? i.featured : i.kind === id)).length;
@@ -207,8 +209,8 @@ export function StorePage() {
             key={c || 'all'}
             type="button"
             role="tab"
-            aria-selected={category === c}
-            className={category === c ? 'on' : ''}
+            aria-selected={activeGroup === c}
+            className={activeGroup === c ? 'on' : ''}
             onClick={() => {
               setCategory(c);
               setPage(1);
@@ -336,12 +338,13 @@ function pageList(page: number, pages: number): (number | null)[] {
 function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
   const { t } = useTranslation();
   const go = (n: number) => {
+    if (n < 1 || n > pages) return;
     onPage(n);
     document.querySelector('.st-page')?.scrollIntoView?.({ block: 'start' });
   };
   return (
     <nav className="st-pager" aria-label={t('store.pages')}>
-      <button type="button" className="secondary" disabled={page <= 1} onClick={() => go(page - 1)}>
+      <button type="button" className="secondary" aria-disabled={page <= 1} onClick={() => go(page - 1)}>
         <ChevronLeft aria-hidden="true" />
         {t('store.prev')}
       </button>
@@ -363,7 +366,7 @@ function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (
           </button>
         ),
       )}
-      <button type="button" className="secondary" disabled={page >= pages} onClick={() => go(page + 1)}>
+      <button type="button" className="secondary" aria-disabled={page >= pages} onClick={() => go(page + 1)}>
         {t('store.next')}
         <ChevronRight aria-hidden="true" />
       </button>

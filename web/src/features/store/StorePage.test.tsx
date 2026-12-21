@@ -218,12 +218,12 @@ describe('StorePage', () => {
     expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
     const pager = within(screen.getByRole('navigation', { name: 'Các trang' }));
     expect(pager.getByText('Trang 1/3')).toBeInTheDocument();
-    expect(pager.getByRole('button', { name: /Trước/ })).toBeDisabled();
+    expect(pager.getByRole('button', { name: /Trước/ })).toHaveAttribute('aria-disabled', 'true');
     expect(pager.getByRole('button', { name: 'Trang 1' })).toHaveAttribute('aria-current', 'page');
     await user.click(pager.getByRole('button', { name: 'Trang 3' }));
     expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
     expect(screen.getByText('Tên goi-45')).toBeInTheDocument();
-    expect(pager.getByRole('button', { name: /Sau/ })).toBeDisabled();
+    expect(pager.getByRole('button', { name: /Sau/ })).toHaveAttribute('aria-disabled', 'true');
     await user.click(pager.getByRole('button', { name: /Trước/ }));
     expect(screen.getByText('Tên goi-21')).toBeInTheDocument();
     expect(screen.queryByText('Tên goi-45')).toBeNull();
@@ -231,6 +231,61 @@ describe('StorePage', () => {
     await user.type(screen.getByRole('searchbox'), 'goi-0');
     expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(9);
     expect(screen.queryByRole('navigation', { name: 'Các trang' })).toBeNull();
+  });
+
+  it('keeps the keyboard focus on Sau at the last page and goes back to page 1 on a new kind or group', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({
+      ...item(`goi-${String(i + 1).padStart(2, '0')}`),
+      category: i < 25 ? 'Nhóm A' : 'Nhóm B',
+    }));
+    api = routedFetch({
+      'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: many }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('combobox', { name: 'Loại' });
+    await kind(user, 'agent');
+    const pager = within(screen.getByRole('navigation', { name: 'Các trang' }));
+    const next = pager.getByRole('button', { name: /Sau/ });
+    next.focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(pager.getByText('Trang 3/3')).toBeInTheDocument();
+    expect(next).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(pager.getByText('Trang 3/3')).toBeInTheDocument();
+    // A group tab starts again from page 1.
+    await user.click(screen.getByRole('tab', { name: /^Nhóm A/ }));
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
+    await user.click(within(screen.getByRole('navigation', { name: 'Các trang' })).getByRole('button', { name: 'Trang 2' }));
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
+    // A new kind does too.
+    await kind(user, 'skill');
+    expect(screen.queryByRole('navigation', { name: 'Các trang' })).toBeNull();
+    await kind(user, 'agent');
+    expect(within(screen.getByRole('navigation', { name: 'Các trang' })).getByText('Trang 1/3')).toBeInTheDocument();
+  });
+
+  it('falls back to Tất cả when the chosen group is gone after a refresh', async () => {
+    const withGroups = [
+      { ...item('a1'), category: 'Nhóm A' },
+      { ...item('b1'), category: 'Nhóm B' },
+    ];
+    let rows = withGroups;
+    api = routedFetch({
+      'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: rows }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('combobox', { name: 'Loại' });
+    await kind(user, 'agent');
+    await user.click(screen.getByRole('tab', { name: /^Nhóm B/ }));
+    expect(screen.queryByText('Tên a1')).toBeNull();
+    rows = withGroups.slice(0, 1);
+    await user.click(screen.getByRole('button', { name: /Làm mới danh mục/ }));
+    expect(await screen.findByText('Tên a1')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Tất cả/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows what a pack adds with its digest and installs with that digest', async () => {

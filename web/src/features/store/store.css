@@ -258,6 +258,12 @@
 .st-tabs {
   flex-wrap: wrap;
 }
+/* A very long group name must not widen the bar: cut it with an ellipsis. */
+.st-tabs > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .st-pager {
   display: flex;
   flex-wrap: wrap;
@@ -272,6 +278,10 @@
   gap: var(--sp-hair);
   min-width: var(--ctl-md);
   justify-content: center;
+}
+.st-pager button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .st-pager svg {
   width: 16px;
