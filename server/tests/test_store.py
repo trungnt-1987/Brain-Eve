@@ -548,6 +548,11 @@ def test_store_api(client: TestClient, owner_secret: str, state: AppState) -> No
     )
     assert stale.status_code == 409
     assert stale.json()["error"]["code"] == "pack_changed"
+    # SEC-02: a refused install leaves a line in the security log, with the reason.
+    failed = next(e for e in state.audit.recent(20) if e.action == "store.install")
+    assert (failed.outcome, failed.target) == ("failure", agent["id"])
+    assert failed.details is not None
+    assert failed.details["error"] == "pack_changed"
     done = client.post(
         f"/api/store/items/{agent['id']}/install", json={"sha256": plan["sha256"]}, headers=headers
     )
@@ -559,6 +564,10 @@ def test_store_api(client: TestClient, owner_secret: str, state: AppState) -> No
     gone = client.delete(f"/api/store/items/{agent['id']}", headers=headers)
     assert gone.status_code == 200
     assert gone.json()["removed"]
+    again = client.delete(f"/api/store/items/{agent['id']}", headers=headers)
+    assert again.status_code == 404
+    missed = next(e for e in state.audit.recent(20) if e.action == "store.remove")
+    assert missed.outcome == "failure"
 
 
 # ----------------------------------------------- findings of the independent QA (round 1)

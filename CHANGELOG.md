@@ -22,6 +22,7 @@
 - Trợ lý hoặc kỹ năng cài từ Store mà bạn sửa tên, vai trò hay nội dung trong form trở thành của bạn: Gỡ giữ lại và Cập nhật không ghi đè.
 - Kênh nhắn tin: mã bot Telegram sai dạng được báo ngay khi bấm Lưu (trước khi hỏi mật khẩu) với hướng dẫn định dạng. Thẻ kênh chỉ báo lỗi sau 3 lần lấy tin hỏng liên tiếp và phân biệt mã bị từ chối với lỗi mạng. Chỉ Telegram kiểm tra bot trước khi cấp mã ghép.
 - Khi danh mục trên mạng chưa mở được, Store báo bằng một câu tiếng Việt và các gói chỉ có trên mạng chưa bấm cài được.
+- Nhật ký bảo mật ghi cả lần cài, cập nhật hoặc gỡ gói Store bị từ chối hay thất bại (mã sha256 khác, gói hỏng, không tải được), kèm lý do.
 
 ## [0.1.23] - 2026-12-19
 

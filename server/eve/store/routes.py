@@ -29,13 +29,29 @@ class InstallIn(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
 
 
-def _audit(state: AppState, request: Request, user: str, action: str, target: str) -> None:
+def _audit(
+    state: AppState,
+    request: Request,
+    user: str,
+    action: str,
+    target: str,
+    *,
+    failed: Exception | None = None,
+) -> None:
+    """One line of the security log; a failure also says why (SEC-02, v0.1.24)."""
+    details = None
+    if failed is not None:
+        details = {
+            "error": str(getattr(failed, "code", "") or type(failed).__name__)[:60],
+            "reason": (str(failed) or type(failed).__name__)[:200],
+        }
     state.audit.record(
         action,
-        "success",
+        "failure" if failed is not None else "success",
         actor=user,
         target=target,
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+        details=details,
     )
 
 
@@ -55,8 +71,13 @@ async def preview(item_id: ItemPath, state: StateDep, _: SessionDep) -> dict[str
 async def install(
     item_id: ItemPath, body: InstallIn, request: Request, state: StateDep, info: SessionDep
 ) -> dict[str, Any]:
-    """Install or update a pack (one commit)."""
-    result = await state.store.install(item_id, body.sha256, actor=info.username)
+    """Install or update a pack (one commit). A refused or failed install is logged too
+    (a digest that differs, a damaged pack, an unreachable catalog: SEC-02)."""
+    try:
+        result = await state.store.install(item_id, body.sha256, actor=info.username)
+    except Exception as exc:
+        _audit(state, request, info.username, "store.install", item_id, failed=exc)
+        raise
     _audit(
         state,
         request,
@@ -72,6 +93,10 @@ def remove(
     item_id: ItemPath, request: Request, state: StateDep, info: SessionDep
 ) -> dict[str, Any]:
     """Delete what the pack installed (each deletion is a commit that "Hoàn tác" restores)."""
-    result = state.store.remove(item_id, actor=info.username)
+    try:
+        result = state.store.remove(item_id, actor=info.username)
+    except Exception as exc:
+        _audit(state, request, info.username, "store.remove", item_id, failed=exc)
+        raise
     _audit(state, request, info.username, "store.remove", item_id)
     return result
