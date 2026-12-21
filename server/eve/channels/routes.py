@@ -70,7 +70,9 @@ class ChannelOut(BaseModel):
     rejected_count: int
     last_received_at: datetime | None
     poll_failures: int = 0
+    poll_error: str | None = None
     agent_slug: str | None = None
+    formats: dict[str, str] = {}
 
     @classmethod
     def of(cls, view: ChannelView) -> ChannelOut:
@@ -133,10 +135,11 @@ def set_agent(channel_id: str, body: AgentIn, state: StateDep, info: SessionDep)
 
 
 @router.post("/api/channels/{channel_id}/pairing", status_code=201)
-def start_pairing(channel_id: str, state: StateDep, info: SessionDep) -> PairingOut:
+async def start_pairing(channel_id: str, state: StateDep, info: SessionDep) -> PairingOut:
     """New one-time pairing code (10 minutes, single use). The owner chose no TOTP here (M11,
-    26/11): the signed-in session and CSRF guard it, and every pairing is audited."""
-    code = state.channels.start_pairing(channel_id, actor=info.username)
+    26/11): the signed-in session and CSRF guard it, and every pairing is audited. Since v0.1.24
+    a bot that does not answer the platform gets no code."""
+    code = await state.channels.begin_pairing(channel_id, actor=info.username)
     return PairingOut(channel=code.channel, code=code.code, expires_at=code.expires_at)
 
 

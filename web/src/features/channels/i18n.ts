@@ -15,6 +15,12 @@ const vi = {
       'Kênh này cần địa chỉ Internet công khai để nhận tin: bật Cài đặt > Truy cập từ xa. Telegram và Zalo Bot không cần, Eve tự lấy tin.',
     noPolling:
       'Máy chủ đang tắt chế độ tự lấy tin (EVE_CHANNEL_POLLING=false) nên kênh này chưa nhận được tin. Bật lại chế độ đó, hoặc bật Cài đặt > Truy cập từ xa.',
+    pollError: 'Bot chưa kết nối được nên kênh chưa nhận được tin ({{error}}).',
+    pollRefused:
+      'Nền tảng từ chối mã bot nên kênh chưa nhận được tin. Kiểm tra lại mã bot: mã đúng có dạng 123456789:AAxxxx, gồm cả phần số trước dấu hai chấm.',
+    pollUnreachable:
+      'Máy chủ Eve chưa kết nối được tới nền tảng nên kênh chưa nhận được tin. Kiểm tra mạng của máy chủ, Eve tự thử lại.',
+    pollBusy: 'Nền tảng đang lỗi hoặc quá tải nên kênh chưa nhận được tin. Eve tự thử lại.',
     status: {
       unavailable: 'Chưa triển khai',
       setup: 'Chưa cấu hình',
@@ -110,6 +116,8 @@ const vi = {
       refused: 'Nền tảng từ chối: token sai, hết hạn hoặc đã bị thu hồi.',
       unreachable: 'Không kết nối được tới nền tảng. Kiểm tra mạng của máy chủ.',
       empty: 'Giá trị chỉ được gồm chữ, số và ký hiệu ASCII, không có dấu cách hay xuống dòng.',
+      botFormat:
+        'Mã bot Telegram có dạng 123456789:AAxxxxxxxx (số, dấu hai chấm, rồi chuỗi ký tự). Hãy sao chép đủ cả phần số đứng trước dấu hai chấm.',
       rate: 'Thao tác hơi nhanh, thử lại sau ít phút.',
       testFailed: 'Không gửi được tin thử. Kiểm tra token và thử lại.',
     },
@@ -217,6 +225,12 @@ const en = {
       'This channel needs a public Internet address to receive messages: turn on Settings > Remote access. Telegram and Zalo Bot do not need it; Eve fetches their messages itself.',
     noPolling:
       'The server has fetching turned off (EVE_CHANNEL_POLLING=false), so this channel gets no messages yet. Turn fetching back on, or turn on Settings > Remote access.',
+    pollError: 'The bot is not connected, so this channel gets no messages ({{error}}).',
+    pollRefused:
+      'The platform refuses the bot token, so this channel gets no messages. Check the bot token: a valid one looks like 123456789:AAxxxx and includes the number before the colon.',
+    pollUnreachable:
+      "The Eve server cannot reach the platform, so this channel gets no messages. Check the server's network; Eve keeps trying.",
+    pollBusy: 'The platform is failing or overloaded, so this channel gets no messages. Eve keeps trying.',
     status: {
       unavailable: 'Not deployed',
       setup: 'Not set up',
@@ -311,6 +325,8 @@ const en = {
       refused: 'The platform refused: the token is wrong, expired or revoked.',
       unreachable: "Cannot reach the platform. Check the server's network.",
       empty: 'The value may only hold ASCII letters, digits and symbols, with no spaces or line breaks.',
+      botFormat:
+        'A Telegram bot token looks like 123456789:AAxxxxxxxx (digits, a colon, then letters). Copy the whole token, including the digits before the colon.',
       rate: 'Too many changes in a short time, try again in a few minutes.',
       testFailed: 'The test message could not be sent. Check the token and try again.',
     },

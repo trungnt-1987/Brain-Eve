@@ -250,6 +250,7 @@ describe('AppShell', () => {
       'Kết nối MCP',
       'Kênh nhắn tin',
       'Webhook',
+      'Eve Store',
     ]);
     // Nothing that is not built yet is in the menu (G5).
     expect(within(navEl).queryByText('Sắp có')).toBeNull();

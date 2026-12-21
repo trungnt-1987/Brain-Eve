@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Eve Store (v0.1.24): ready-made assistants and skills. Three tabs (Khuyên dùng, Trợ lý, Kỹ
+// năng). A card opens a confirm screen that shows what the pack would add, its licence and its
+// digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
+// "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
+import { Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
+import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import { confirm } from '../../ui/confirm';
+import { useDialogKeys } from '../learning/dialog';
+import '../tasks/i18n';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import {
+  getContent,
+  getPlan,
+  getStore,
+  installItem,
+  type InstallResult,
+  type Localized,
+  removeItem,
+  revertCommit,
+  type StoreItem,
+  type StoreListing,
+  type StorePlan,
+} from './api';
+import './i18n';
+import './store.css';
+
+type TabId = 'featured' | 'agent' | 'skill';
+const TABS: readonly TabId[] = ['featured', 'agent', 'skill'];
+const LIST_MAX = 12;
+const SHOWN_CODE_MAX = 40;
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function megabytes(bytes: number): string {
+  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+}
+
+export function StorePage() {
+  const { t, i18n } = useTranslation();
+  const undo = useUndo();
+  const lang: keyof Localized = i18n.language.startsWith('en') ? 'en' : 'vi';
+  const [data, setData] = useState<StoreListing | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>('featured');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [opening, setOpening] = useState<StoreItem | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(
+    async (refresh = false) => {
+      setRefreshing(refresh);
+      try {
+        setData(await getStore(refresh));
+        setFailed(null);
+      } catch (err) {
+        setFailed(t('store.loadFailed', { message: message(err) }));
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    let live = true;
+    getStore()
+      .then((rows) => live && setData(rows))
+      .catch((err: unknown) => live && setFailed(t('store.loadFailed', { message: message(err) })));
+    return () => {
+      live = false;
+    };
+  }, [t]);
+
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const inTab = useMemo(() => items.filter((i) => (tab === 'featured' ? i.featured : i.kind === tab)), [items, tab]);
+  const categories = useMemo(
+    () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
+    [inTab, lang],
+  );
+  const shown = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase(lang);
+    return inTab
+      .filter((i) => !category || i.category === category)
+      .filter(
+        (i) =>
+          !q ||
+          `${i.name.vi} ${i.name.en} ${i.description.vi} ${i.description.en} ${i.category}`
+            .toLocaleLowerCase(lang)
+            .includes(q),
+      )
+      .sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang));
+  }, [inTab, category, query, lang]);
+
+  function counts(id: TabId): number {
+    return items.filter((i) => (id === 'featured' ? i.featured : i.kind === id)).length;
+  }
+
+  function done(item: StoreItem, result: InstallResult) {
+    setOpening(null);
+    setNotice(result.skipped.length > 0 ? t('store.skippedNote', { count: result.skipped.length }) : null);
+    const commit = result.commit;
+    undo.push({
+      text:
+        t(result.update ? 'store.updateDone' : 'store.installDone', {
+          name: item.name[lang],
+        }) + (result.switched_off.length > 0 ? ` ${t('store.switchedOff')}` : ''),
+      undo: commit ? () => revertCommit(commit).then(() => load()) : undefined,
+    });
+    void load();
+  }
+
+  async function remove(item: StoreItem) {
+    const name = item.name[lang];
+    const ok = await confirm({
+      title: t('store.removeConfirmTitle', { name }),
+      body: t('store.removeConfirm'),
+      confirmLabel: t('store.remove'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(item.id);
+    try {
+      const result = await removeItem(item.id);
+      const kept = result.kept.map((k) => k.slug).join(', ');
+      undo.push({
+        text: kept ? t('store.removedKept', { name, kept }) : t('store.removed', { name }),
+      });
+      setNotice(null);
+      await load();
+    } catch (err) {
+      setNotice(t('store.removeFailed', { message: message(err) }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="st-page" aria-label="Eve Store">
+      <p className="muted st-intro">{t('store.intro')}</p>
+      <div className="st-bar">
+        <label className="st-search">
+          <Search aria-hidden="true" />
+          <span className="visually-hidden">{t('store.search')}</span>
+          <input
+            type="search"
+            value={query}
+            maxLength={200}
+            placeholder={t('store.search')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {categories.length > 1 && (
+          <label className="st-cat">
+            <span className="visually-hidden">{t('store.category')}</span>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">{t('store.allCategories')}</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="spacer" />
+        <button
+          type="button"
+          className="secondary st-btn"
+          disabled={refreshing}
+          onClick={() => void load(true)}
+          title={t('store.refresh')}
+        >
+          <RefreshCw aria-hidden="true" />
+          {t('store.refresh')}
+        </button>
+      </div>
+      <div className="tabs st-tabs" role="tablist" aria-label={t('store.tabs')}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'on' : ''}
+            onClick={() => {
+              setTab(id);
+              setCategory('');
+            }}
+          >
+            {t(`store.tab.${id}`)} <span className="muted">{counts(id)}</span>
+          </button>
+        ))}
+      </div>
+
+      {data?.source === 'bundled' && (
+        <p className="muted st-source" role="status">
+          {/* The raw reason (often English network text) stays in the tooltip for support. */}
+          <span title={data.error || undefined}>{data.error ? t('store.bundled') : t('store.bundledNoError')}</span>
+        </p>
+      )}
+      {failed && (
+        <p className="error" role="alert">
+          {failed}
+        </p>
+      )}
+      {notice && (
+        <p className="error" role="alert">
+          {notice}
+        </p>
+      )}
+      {data === null && !failed && (
+        <p className="muted" role="status">
+          {t('common.loading')}
+        </p>
+      )}
+      {data !== null && inTab.length === 0 && <p className="muted">{t('store.empty')}</p>}
+      {data !== null && inTab.length > 0 && shown.length === 0 && <p className="muted">{t('store.noMatch')}</p>}
+
+      <ul className="st-grid">
+        {shown.map((item) => (
+          <li key={item.id} className="st-card">
+            <div className="st-head">
+              <Package aria-hidden="true" />
+              <b title={item.name[lang]}>{item.name[lang]}</b>
+            </div>
+            <p className="st-desc" title={item.description[lang]}>
+              {item.description[lang]}
+            </p>
+            <p className="st-meta">
+              {item.category && <span className="sbadge plain">{item.category}</span>}
+              <span className="sbadge plain">{item.license}</span>
+              <span className="muted">{t(`store.count_${item.kind}`, { count: item.count })}</span>
+              {item.tier === 'code' && (
+                <span className="sbadge warn plain" title={t('store.hasCodeHint')}>
+                  {t('store.hasCode')}
+                </span>
+              )}
+            </p>
+            <div className="st-actions">
+              {item.installed ? (
+                <>
+                  <span className="sbadge ok plain">{t('store.installed')}</span>
+                  {item.update && <span className="sbadge brand plain">{t('store.newVersion')}</span>}
+                  <span className="spacer" />
+                  {item.update && (
+                    <button
+                      type="button"
+                      className="st-btn"
+                      aria-label={t('store.updateNamed', {
+                        name: item.name[lang],
+                      })}
+                      onClick={() => setOpening(item)}
+                    >
+                      {t('store.update')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary st-btn"
+                    disabled={busy === item.id}
+                    aria-label={t('store.removeNamed', {
+                      name: item.name[lang],
+                    })}
+                    onClick={() => void remove(item)}
+                  >
+                    {t('store.remove')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {item.online_only && <span className="muted">{t('store.onlineOnly')}</span>}
+                  <span className="spacer" />
+                  <button
+                    type="button"
+                    className="st-btn"
+                    disabled={item.online_only}
+                    aria-label={t('store.openNamed', { name: item.name[lang] })}
+                    onClick={() => setOpening(item)}
+                  >
+                    {t('store.open')}
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
+      <UndoToasts undo={undo} />
+    </section>
+  );
+}
+
+/** Characters a reader cannot see (zero-width, direction marks, Unicode tags). */
+const HIDDEN = /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
+
+/** Shows hidden characters as \u{...} so a script cannot hide anything from the reader. */
+function visible(text: string): string {
+  return text.replace(HIDDEN, (ch) => `\\u{${(ch.codePointAt(0) ?? 0).toString(16)}}`);
+}
+
+/** "Xem nội dung": one file of the pack, fetched when opened, shown as plain text (SEC-01). */
+function Peek({ itemId, path, label }: { itemId: string; path: string; label: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const boxId = useId();
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next && text === null) {
+      setFailed(null);
+      getContent(itemId, path)
+        .then((r) => setText(r.text))
+        .catch((err: unknown) => setFailed(t('store.dialog.peekFailed', { message: message(err) })));
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-link st-peek"
+        aria-expanded={open}
+        aria-controls={boxId}
+        aria-label={t(open ? 'store.dialog.peekHideNamed' : 'store.dialog.peekNamed', { name: label })}
+        onClick={toggle}
+      >
+        {open ? t('store.dialog.peekHide') : t('store.dialog.peek')}
+      </button>
+      {open && (
+        <div id={boxId} className="st-peek-box">
+          {failed ? (
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          ) : text === null ? (
+            <p className="muted" role="status">
+              {t('store.dialog.loading')}
+            </p>
+          ) : (
+            <pre tabIndex={0} aria-label={label}>
+              {text ? visible(text) : t('store.dialog.peekEmpty')}
+            </pre>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function InstallDialog({
+  item,
+  lang,
+  onClose,
+  onDone,
+}: {
+  item: StoreItem;
+  lang: keyof Localized;
+  onClose: () => void;
+  onDone: (item: StoreItem, result: InstallResult) => void;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const [plan, setPlan] = useState<StorePlan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useDialogKeys(box, first as RefObject<HTMLElement | null>, onClose);
+
+  useEffect(() => {
+    let live = true;
+    getPlan(item.id)
+      .then((p) => live && setPlan(p))
+      .catch((err: unknown) => live && setError(t('store.dialog.failed', { message: message(err) })));
+    return () => {
+      live = false;
+    };
+  }, [item.id, t]);
+
+  const entries = plan
+    ? [
+        ...plan.agents.map((a) => ({
+          key: `a-${a.slug}`,
+          name: a.name,
+          state: a.state,
+          kind: 'agent' as const,
+          path: `agents/${a.slug}.md`,
+        })),
+        ...plan.skills.map((s) => ({
+          key: `s-${s.slug}`,
+          name: s.name,
+          state: s.state,
+          kind: 'skill' as const,
+          path: `skills/${s.slug}/SKILL.md`,
+        })),
+      ]
+    : [];
+  const nothing = plan !== null && entries.every((e) => e.state === 'conflict');
+  const updating = plan?.installed_version != null;
+
+  async function install() {
+    if (!plan) return;
+    setSaving(true);
+    setError(null);
+    try {
+      onDone(item, await installItem(item.id, plan.sha256));
+    } catch (err) {
+      setError(t('store.dialog.installFailed', { message: message(err) }));
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="key-dialog st-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={box}
+        tabIndex={-1}
+      >
+        <div className="key-dialog-head">
+          <h2 id={titleId}>
+            <Store aria-hidden="true" />
+            {item.name[lang]}
+          </h2>
+          <button type="button" className="ibtn" onClick={onClose} aria-label={t('store.close')}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div className="key-dialog-body st-body">
+          <p>{item.description[lang]}</p>
+          {!plan && !error && (
+            <p className="muted" role="status">
+              {t('store.dialog.loading')}
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {plan && (
+            <>
+              <dl className="st-facts">
+                <dt>{t('store.dialog.author')}</dt>
+                <dd>
+                  {item.author.url ? (
+                    <a href={item.author.url} target="_blank" rel="noopener noreferrer">
+                      {item.author.name || item.author.url}
+                    </a>
+                  ) : (
+                    item.author.name
+                  )}
+                </dd>
+                <dt>{t('store.dialog.license')}</dt>
+                <dd>{plan.license}</dd>
+                <dt>{t('store.dialog.version')}</dt>
+                <dd>
+                  {updating
+                    ? t('store.dialog.versionUpdate', {
+                        from: plan.installed_version,
+                        to: plan.version,
+                      })
+                    : plan.version}
+                </dd>
+                <dt>{t('store.dialog.size')}</dt>
+                <dd>{megabytes(plan.size)}</dd>
+                <dt>{t('store.dialog.digest')}</dt>
+                <dd>
+                  <code className="st-digest">{plan.sha256}</code>
+                  <span className="muted st-hint">{t('store.dialog.digestHint')}</span>
+                </dd>
+              </dl>
+
+              <h3>{t('store.dialog.adds')}</h3>
+              <p className="muted">
+                {plan.agents.length > 0 && `${t('store.dialog.addsAgents')}: ${plan.agents.length}`}
+                {plan.skills.length > 0 && `${t('store.dialog.addsSkills')}: ${plan.skills.length}`}
+              </p>
+              <ul className="st-list">
+                {entries.slice(0, LIST_MAX).map((e) => (
+                  <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                    <Peek itemId={item.id} path={e.path} label={e.name} />
+                  </li>
+                ))}
+              </ul>
+              {entries.length > LIST_MAX && (
+                <details>
+                  <summary>
+                    {t('store.dialog.moreItems', {
+                      count: entries.length - LIST_MAX,
+                    })}
+                  </summary>
+                  <ul className="st-list">
+                    {entries.slice(LIST_MAX).map((e) => (
+                      <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                        <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                        <Peek itemId={item.id} path={e.path} label={e.name} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {nothing && (
+                <p className="error" role="alert">
+                  {t('store.dialog.allExist')}
+                </p>
+              )}
+              {plan.agents.length > 0 && <p className="muted">{t('store.dialog.agentNote')}</p>}
+
+              {plan.tier === 'code' && (
+                <div className="st-code" role="note">
+                  <b>
+                    <ShieldAlert aria-hidden="true" /> {t('store.dialog.codeTitle')}
+                  </b>
+                  <p>{t('store.dialog.codeBody')}</p>
+                  <details>
+                    <summary>
+                      {t('store.dialog.codeCount', {
+                        count: plan.code_files.length,
+                      })}
+                    </summary>
+                    <ul className="st-list st-files">
+                      {plan.code_files.slice(0, SHOWN_CODE_MAX).map((f) => (
+                        <li key={f}>
+                          <code>{f}</code> <Peek itemId={item.id} path={`skills/${f}`} label={f} />
+                        </li>
+                      ))}
+                      {plan.code_files.length > SHOWN_CODE_MAX && (
+                        <li className="muted">
+                          {t('store.dialog.moreItems', {
+                            count: plan.code_files.length - SHOWN_CODE_MAX,
+                          })}
+                        </li>
+                      )}
+                    </ul>
+                  </details>
+                  <p className="muted">
+                    <Link to="/skills">{t('nav.skills')}</Link>
+                  </p>
+                </div>
+              )}
+              {plan.skipped_files > 0 && (
+                <p className="muted">{t('store.dialog.skipped', { count: plan.skipped_files })}</p>
+              )}
+              {updating && <p className="muted">{t('store.dialog.updateWarn')}</p>}
+
+              <details className="st-license">
+                <summary>{t('store.dialog.licenseTitle')}</summary>
+                {plan.notice && <pre>{plan.notice}</pre>}
+                <pre>{plan.license_text}</pre>
+              </details>
+            </>
+          )}
+        </div>
+        <div className="st-foot">
+          <button type="button" className="secondary" ref={first} onClick={onClose}>
+            {t('store.dialog.cancel')}
+          </button>
+          <button type="button" disabled={!plan || saving || nothing} onClick={() => void install()}>
+            {saving ? t('store.dialog.installing') : updating ? t('store.dialog.updateBtn') : t('store.dialog.install')}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

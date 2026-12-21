@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   Sparkles,
   SquareKanban,
+  Store,
   Users,
   UsersRound,
   Wand2,
@@ -55,6 +56,7 @@ export type ScreenId =
   | 'connections'
   | 'channels'
   | 'webhooks'
+  | 'store'
   | 'settings'
   | 'notifications'
   | 'approvals';
@@ -82,6 +84,8 @@ export const SCREENS: readonly Screen[] = [
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: MessagesSquare },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
+  // Eve Store (v0.1.24): packs of assistants and skills, the last row of the Kết nối group.
+  { id: 'store', path: '/store', icon: Store },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },
   // Behind the "Phê duyệt" button next to the bell (v0.0.3 Đợt 3, 3A), not in the sidebar.
@@ -109,7 +113,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   // Phê duyệt and Thông báo sit in the top bar, the admin screens in Settings.
   { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.recurring] },
   { id: 'ai', icon: Bot, items: [BY_ID.partners, BY_ID.teams, BY_ID.chatbots, BY_ID.skills, BY_ID.learning] },
-  { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
+  { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks, BY_ID.store] },
 ];
 
 /** Addresses from before the regrouping, and where they go now (G2, G3): saved links, bell

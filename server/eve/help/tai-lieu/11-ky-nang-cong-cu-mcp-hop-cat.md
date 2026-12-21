@@ -1,6 +1,6 @@
 # 11. Kỹ năng, Công cụ, MCP, tìm kiếm web, hộp cát và Kiểm tra bảo mật mã nguồn
 
-Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.23. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
+Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ Eve được dùng (đọc ghi chú, tìm web, tạo việc...), máy chủ MCP, plugin, hộp cát cho mã không tin cậy và kỹ năng Kiểm tra bảo mật mã nguồn. Phiên bản áp dụng: v0.1.24. Từ khoá: Kỹ năng, skill, SKILL.md, Tạo bằng lời, Công cụ, tool, MCP, plugin, web_search, DuckDuckGo, hộp cát, eve-sandbox, Kiểm tra bảo mật mã nguồn, security-audit, Mã cần kiểm tra.
 
 ## Kỹ năng
 
@@ -11,6 +11,16 @@ Kỹ năng là một trang hướng dẫn cách làm một việc theo ý ngư�
 ### Thêm, nhập, tắt, xoá kỹ năng thế nào?
 Từ khoá: Thêm kỹ năng, Tạo bằng lời, Nhập từ tệp, .skill, .zip, tắt kỹ năng, xoá kỹ năng, Xuất .zip, mô tả kỹ năng.
 Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo bằng lời: tả việc cần làm, Eve viết và lưu kỹ năng (có Hoàn tác). Nhập từ tệp (.zip, .skill hoặc SKILL.md): xem trước rồi Thêm vào bộ não. Tắt: gạt công tắc, kỹ năng tắt không được gợi ý. Xoá: nút Xoá rồi xác nhận; lỡ xoá thì lấy lại ở lịch sử ghi chú. Mô tả tối đa 1.024 ký tự, nói thẳng kỹ năng làm gì và khi nào dùng. Có thể gọi kỹ năng bằng /mã-kỹ-năng trong ô chat. Chỉ nhập kỹ năng từ nguồn tin cậy vì kỹ năng là lời dặn Eve làm theo; kỹ năng nhập về ở trạng thái tắt.
+
+## Eve Store
+
+### Eve Store là gì, cài một gói thế nào?
+Từ khoá: Eve Store, cửa hàng, cài trợ lý, cài kỹ năng, gói, Khuyên dùng, Có bản mới, Cập nhật, Gỡ, mã kiểm tra, sha256, giấy phép.
+Eve Store (menu Kết nối > Eve Store, địa chỉ /store) là nơi lấy trợ lý và kỹ năng làm sẵn, mỗi gói chép nguyên văn từ công trình gốc có giấy phép MIT hoặc Apache-2.0 và giữ tên tác giả cùng giấy phép của họ. Có ba tab: Khuyên dùng (danh sách Eve chọn), Trợ lý và Kỹ năng. Bấm Xem và cài ở một thẻ: màn xác nhận hiện gói sẽ thêm những gì, giấy phép, nguồn và mã kiểm tra (sha256). Bấm Xem nội dung cạnh mỗi trợ lý, kỹ năng hoặc tệp mã để đọc nguyên văn trước khi cài. Bấm Cài đặt thì Eve tải gói, so mã kiểm tra với danh mục rồi mới ghi, tất cả trong một lần ghi của Bộ não nên Hoàn tác được. Gói đã cài có nhãn Đã cài. Khi danh mục có bản cao hơn thì thẻ hiện Có bản mới và nút Cập nhật (không có chuông thông báo). Nút Gỡ chỉ xoá những gì gói đã cài.
+
+### Eve Store có an toàn không, tên trùng và gói có mã thì sao?
+Từ khoá: Eve Store an toàn, tên trùng, gói có mã chạy, script, kỹ năng bị tắt, trợ lý bên thứ ba, danh mục kèm theo Eve, không có mạng.
+Eve lấy danh mục từ một tệp JSON công khai trên GitHub của dự án (qua HTTPS, chặn địa chỉ nội bộ, lưu tạm 6 giờ) và có sẵn một bản sao trong Eve để mở được khi mất mạng (gói lớn trong bản sao đó cần mạng). Không có gì chạy khi cài, gói chỉ là văn bản. Tên trợ lý hoặc kỹ năng đã có trong Bộ não do bạn tạo thì được giữ nguyên và bị bỏ qua, Eve không ghi đè hay xoá đồ của bạn. Kỹ năng đi kèm tệp mã (script) được cài ở trạng thái TẮT, màn xác nhận liệt kê các tệp mã và cho đọc nội dung từng tệp, rồi bạn tự bật ở trang Kỹ năng. Trợ lý cài từ Store được đánh dấu là nội dung bên thứ ba nên cuộc trò chuyện với nó có thêm bảo vệ cho đến khi bạn lưu lại từ form. Đổi địa chỉ danh mục bằng biến EVE_STORE_INDEX_URL (để trống thì chỉ dùng bản sao trong Eve).
 
 ## Công cụ và quyền
 

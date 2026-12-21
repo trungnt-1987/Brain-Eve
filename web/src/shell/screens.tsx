@@ -17,6 +17,7 @@ export const LearningPage = lazy(() => import('../features/learning/LearningPage
 export const PartnersPage = lazy(() => import('../features/partners/PartnersPage').then((m) => ({ default: m.PartnersPage })));
 export const ChatbotsPage = lazy(() => import('../features/chatbots/ChatbotsPage').then((m) => ({ default: m.ChatbotsPage })));
 export const TeamsPage = lazy(() => import('../features/teams/TeamsPage').then((m) => ({ default: m.TeamsPage })));
+export const StorePage = lazy(() => import('../features/store/StorePage').then((m) => ({ default: m.StorePage })));
 export const SkillsPage = lazy(() => import('../features/skills/SkillsPage').then((m) => ({ default: m.SkillsPage })));
 export const RecurringPage = lazy(() => import('../features/recurring/RecurringPage').then((m) => ({ default: m.RecurringPage })));
 export const ProjectsPage = lazy(() => import('../features/projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));

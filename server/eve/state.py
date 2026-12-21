@@ -132,6 +132,8 @@ from eve.security.web import RateLimiter
 from eve.skills.finder import SkillFinder
 from eve.skills.store import SkillStore
 from eve.skills.tools import SkillTools
+from eve.store.catalog import StoreCatalog
+from eve.store.service import StoreService
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
 from eve.teams.docs import TeamDocs
@@ -194,8 +196,13 @@ class CoreState:
     image_settings: ImageSettingsStore = field(init=False)
     #: Cài đặt > Truy cập từ xa (v0.1.0): the Cloudflare Tunnel run by the tunnel container.
     remote: RemoteAccess = field(init=False)
+    #: Eve Store (v0.1.24): the catalog of packs, fetched once for every Brain.
+    store_catalog: StoreCatalog = field(init=False)
 
     def __post_init__(self) -> None:
+        self.store_catalog = StoreCatalog(
+            self.settings.store_index_url, cache_hours=self.settings.store_cache_hours
+        )
         self.notify_policy = NotifyPolicy(
             self.auth.owner_notify_state,
             self.auth.save_owner_notify_state,
@@ -597,6 +604,8 @@ class AppState:
     improvement: Improvement = field(init=False)
     #: "Cập nhật dự án EveOne" (v0.1.2): copies eveone.vn into the wiki when switched on.
     eveone: EveOneSync = field(init=False)
+    #: Eve Store (v0.1.24): what this Brain installed from the catalog.
+    store: StoreService = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry.metered("background"))
@@ -646,6 +655,13 @@ class AppState:
             audit=lambda path: self.learning.audit_wiki(path, actor="eve"),
         )
         self.jobs.jobs.site_sync = self.eveone.run
+        self.store = StoreService(
+            self.core.store_catalog,
+            self.brain,
+            self.skills,
+            self.agents,
+            on_skill_removed=lambda slug: self.improvement.skills.suspend_source(slug),
+        )
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)

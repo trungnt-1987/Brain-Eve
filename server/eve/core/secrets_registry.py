@@ -36,12 +36,24 @@ class SecretSpec:
     label: str
     group: str
     clears: tuple[str, ...] = ()
+    #: Optional shape of a valid value (``fullmatch``), with the message shown when it does not
+    #: match, so a token pasted without its first part is refused at once (v0.1.24).
+    pattern: re.Pattern[str] | None = None
+    pattern_message: str = ""
 
 
 _REGISTRY: dict[str, SecretSpec] = {}
 
 
-def register(name: str, label: str, group: str, *, clears: tuple[str, ...] = ()) -> SecretSpec:
+def register(
+    name: str,
+    label: str,
+    group: str,
+    *,
+    clears: tuple[str, ...] = (),
+    pattern: str | None = None,
+    pattern_message: str = "",
+) -> SecretSpec:
     """Allow the owner to set ``name`` from the UI. A name can be registered only once."""
     if not _NAME.fullmatch(name):
         raise ValueError(f"invalid secret name {name!r}")
@@ -51,7 +63,15 @@ def register(name: str, label: str, group: str, *, clears: tuple[str, ...] = ())
         raise ValueError("a secret needs a label")
     if name in _REGISTRY:
         raise ValueError(f"secret {name!r} is already registered")
-    spec = SecretSpec(name=name, label=label, group=group, clears=tuple(clears))
+    compiled = re.compile(pattern) if pattern else None
+    spec = SecretSpec(
+        name=name,
+        label=label,
+        group=group,
+        clears=tuple(clears),
+        pattern=compiled,
+        pattern_message=pattern_message,
+    )
     _REGISTRY[name] = spec
     return spec
 

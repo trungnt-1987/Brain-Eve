@@ -98,7 +98,12 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await expect(telegram.getByText('not set up')).toBeVisible();
   await expect(telegram.getByRole('switch', { name: 'Turn Telegram on or off' })).toBeDisabled();
   // A token is write-only and needs the password or PIN (no TOTP since M12): never sent without it.
-  await telegram.getByLabel('Bot token').fill('123:fake-token');
+  // v0.1.24: a token without its bot id is refused before the password is asked.
+  await telegram.getByLabel('Bot token').fill('a'.repeat(35));
+  await telegram.getByRole('button', { name: 'Save and turn on' }).click();
+  await expect(telegram.getByText(/including the digits before the colon/)).toBeVisible();
+  await expect(telegram.getByRole('form', { name: 'Confirm' })).toHaveCount(0);
+  await telegram.getByLabel('Bot token').fill(`123456789:${'a'.repeat(30)}`);
   await telegram.getByRole('button', { name: 'Save and turn on' }).click();
   const confirm = telegram.getByRole('form', { name: 'Confirm' });
   await expect(confirm).toBeVisible();

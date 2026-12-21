@@ -451,7 +451,16 @@ class AgentStore:
         if exists:
             if create_only:
                 raise ConflictError("an assistant with this name already exists", slug=slug)
-            frontmatter = dict(self.brain.read(path).frontmatter)
+            before = self.brain.read(path)
+            frontmatter = dict(before.frontmatter)
+            if (
+                str(frontmatter.get("name") or "") != name
+                or str(frontmatter.get("role") or "") != (role or "").strip()
+                or before.body.strip() != (prompt or "").strip()
+            ):
+                # The owner changed the text of an assistant installed from Eve Store: it is
+                # theirs now, so Gỡ keeps it and Cập nhật does not overwrite it (v0.1.24).
+                frontmatter.pop("store", None)
         elif tags:
             frontmatter["tags"] = list(clean_tags(tags))
         frontmatter.pop("model_provider", None)
@@ -923,4 +932,7 @@ def read_share(data: bytes) -> SharePackage:
 def parse_share_note(slug: str, text: str) -> tuple[dict[str, Any], str]:
     """Frontmatter and body of a note from a package (re-rendered on import)."""
     note = parse_note(f"x/{slug}.md", text)
-    return dict(note.frontmatter), note.body
+    frontmatter = dict(note.frontmatter)
+    # the Eve Store mark says "installed from the Store" on THIS Brain; it never travels
+    frontmatter.pop("store", None)
+    return frontmatter, note.body

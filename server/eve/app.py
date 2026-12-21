@@ -56,6 +56,7 @@ from eve.security.vault import Vault
 from eve.security.web import client_ip, install_web_security
 from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
+from eve.store.routes import router as store_router
 from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
 from eve.usage.routes import router as usage_router
@@ -174,6 +175,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(github_router)
     app.include_router(google_router)
     app.include_router(meta_router)
+    app.include_router(store_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

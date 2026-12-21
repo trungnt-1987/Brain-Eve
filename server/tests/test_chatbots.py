@@ -659,12 +659,22 @@ def test_telegram_account_api(brain: AppState, client: TestClient, owner_secret:
     headers = {"X-CSRF-Token": csrf}
     bad = client.post(
         "/api/chatbots-accounts",
-        json={"channel": "telegram", "token": "1:BAD"},
+        json={"channel": "telegram", "token": "100001:BADBADBADBADBADBADBADBAD"},
         headers=headers,
     )
     assert bad.status_code == 502
     assert "BAD" not in bad.text
-    token = "123456:SECRET-token"
+    # v0.1.24: a token pasted without its bot id is refused before any call to Telegram.
+    calls_before = len(calls)
+    lost_id = client.post(
+        "/api/chatbots-accounts",
+        json={"channel": "telegram", "token": "AAAAexampletokenwithoutbotidprefix00"},
+        headers=headers,
+    )
+    assert lost_id.status_code == 422
+    assert "dấu hai chấm" in lost_id.text
+    assert len(calls) == calls_before
+    token = "123456:SECRET-token-0123456789abc"
     added = client.post(
         "/api/chatbots-accounts", json={"channel": "telegram", "token": token}, headers=headers
     )
@@ -674,9 +684,11 @@ def test_telegram_account_api(brain: AppState, client: TestClient, owner_secret:
     assert token not in json.dumps(account)
     assert brain.secrets.get(f"chatbot.{account['id']}.token") == token
     # The owner's own Eve bot cannot be a customer bot.
-    brain.secrets.set("channel.telegram.bot_token", "777:owner", actor="t")
+    brain.secrets.set("channel.telegram.bot_token", "777000:owner", actor="t")
     clash = client.post(
-        "/api/chatbots-accounts", json={"channel": "telegram", "token": "777:x"}, headers=headers
+        "/api/chatbots-accounts",
+        json={"channel": "telegram", "token": "777000:owner-other-token-abcdef"},
+        headers=headers,
     )
     assert clash.status_code == 409
     listed = client.get("/api/chatbots").json()

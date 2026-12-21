@@ -1,0 +1,959 @@
+{
+ "note": "Selection of the sample store packs Trung kept (21/12/2026). T001 (the whole agency-agents bundle) is left out: it duplicates the single agents.",
+ "items": [
+  {
+   "table_id": "T002",
+   "pack": "javis.ecc-business-agents",
+   "category": "Gói nhiều trợ lý",
+   "featured": true
+  },
+  {
+   "table_id": "T003",
+   "pack": "javis.ecc-engineering-team",
+   "category": "Gói nhiều trợ lý",
+   "featured": false
+  },
+  {
+   "table_id": "T007",
+   "pack": "javis.agency.support-analytics-reporter",
+   "category": "Văn phòng",
+   "featured": false
+  },
+  {
+   "table_id": "T008",
+   "pack": "javis.agency.support-infrastructure-maintainer",
+   "category": "Văn phòng",
+   "featured": false
+  },
+  {
+   "table_id": "T009",
+   "pack": "javis.agency.support-legal-compliance-checker",
+   "category": "Văn phòng",
+   "featured": false
+  },
+  {
+   "table_id": "T011",
+   "pack": "javis.agency.support-support-responder",
+   "category": "Văn phòng",
+   "featured": true
+  },
+  {
+   "table_id": "T012",
+   "pack": "javis.agency.support-executive-summary-generator",
+   "category": "Văn phòng",
+   "featured": false
+  },
+  {
+   "table_id": "T014",
+   "pack": "javis.agency.supply-chain-strategist",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T015",
+   "pack": "javis.agency.business-strategist",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T020",
+   "pack": "javis.agency.recruitment-specialist",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T023",
+   "pack": "javis.agency.specialized-chief-of-staff",
+   "category": "Chuyên gia ngành",
+   "featured": true
+  },
+  {
+   "table_id": "T024",
+   "pack": "javis.agency.customer-service",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T026",
+   "pack": "javis.agency.data-privacy-officer",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T032",
+   "pack": "javis.agency.chief-financial-officer",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T033",
+   "pack": "javis.agency.agentic-identity-trust",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T034",
+   "pack": "javis.agency.specialized-master-plan-architect",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T036",
+   "pack": "javis.agency.specialized-workflow-architect",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T037",
+   "pack": "javis.agency.automation-governance-architect",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T043",
+   "pack": "javis.agency.specialized-mcp-builder",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T046",
+   "pack": "javis.agency.language-translator",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T048",
+   "pack": "javis.agency.specialized-document-generator",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T051",
+   "pack": "javis.agency.agents-orchestrator",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T052",
+   "pack": "javis.agency.specialized-codebase-archaeologist",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T055",
+   "pack": "javis.agency.hr-onboarding",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T058",
+   "pack": "javis.agency.operations-manager",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T059",
+   "pack": "javis.agency.legal-document-review",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T060",
+   "pack": "javis.agency.sales-outreach",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T068",
+   "pack": "javis.agency.report-distribution-agent",
+   "category": "Chuyên gia ngành",
+   "featured": false
+  },
+  {
+   "table_id": "T080",
+   "pack": "javis.agency.engineering-rust-refactoring-specialist",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T081",
+   "pack": "javis.agency.terminal-integration-specialist",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T087",
+   "pack": "javis.agency.engineering-incident-response-commander",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T088",
+   "pack": "javis.agency.engineering-backend-architect",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T089",
+   "pack": "javis.agency.engineering-pdf-engine-architect",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T091",
+   "pack": "javis.agency.engineering-multi-agent-systems-architect",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T093",
+   "pack": "javis.agency.engineering-software-architect",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T094",
+   "pack": "javis.agency.engineering-autonomous-optimization-architect",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T096",
+   "pack": "javis.agency.engineering-ai-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T097",
+   "pack": "javis.agency.engineering-developer-tooling-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T099",
+   "pack": "javis.agency.engineering-identity-access-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T100",
+   "pack": "javis.agency.engineering-codebase-onboarding-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T101",
+   "pack": "javis.agency.engineering-data-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T103",
+   "pack": "javis.agency.engineering-finops-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T104",
+   "pack": "javis.agency.engineering-embedded-firmware-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T108",
+   "pack": "javis.agency.engineering-wordpress-shopping-cart",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T110",
+   "pack": "javis.agency.engineering-wordpress-performance",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T115",
+   "pack": "javis.agency.macos-spatial-metal-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T116",
+   "pack": "javis.agency.engineering-network-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T117",
+   "pack": "javis.agency.engineering-china-network-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T118",
+   "pack": "javis.agency.engineering-platform-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T119",
+   "pack": "javis.agency.engineering-api-platform-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T121",
+   "pack": "javis.agency.engineering-mobile-release-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T122",
+   "pack": "javis.agency.engineering-video-streaming-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T123",
+   "pack": "javis.agency.engineering-email-intelligence-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T124",
+   "pack": "javis.agency.engineering-prompt-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T125",
+   "pack": "javis.agency.engineering-privacy-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T127",
+   "pack": "javis.agency.engineering-minimal-change-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T130",
+   "pack": "javis.agency.engineering-voice-ai-integration-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T131",
+   "pack": "javis.agency.engineering-devops-automator",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T132",
+   "pack": "javis.agency.testing-test-automation-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T133",
+   "pack": "javis.agency.engineering-webassembly-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T134",
+   "pack": "javis.agency.engineering-i18n-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T135",
+   "pack": "javis.agency.engineering-electrical-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T136",
+   "pack": "javis.agency.engineering-rag-pipeline-engineer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T140",
+   "pack": "javis.agency.engineering-sre",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T143",
+   "pack": "javis.agency.gis-3d-scene-developer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T144",
+   "pack": "javis.agency.engineering-cms-developer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T145",
+   "pack": "javis.agency.engineering-senior-developer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T146",
+   "pack": "javis.agency.engineering-frontend-developer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T153",
+   "pack": "javis.agency.engineering-mobile-app-builder",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T154",
+   "pack": "javis.agency.testing-api-tester",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T155",
+   "pack": "javis.agency.engineering-rapid-prototyper",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T156",
+   "pack": "javis.agency.testing-test-results-analyzer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T157",
+   "pack": "javis.agency.engineering-code-reviewer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T160",
+   "pack": "javis.agency.engineering-database-optimizer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T161",
+   "pack": "javis.agency.testing-workflow-optimizer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T162",
+   "pack": "javis.agency.engineering-technical-writer",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T163",
+   "pack": "javis.agency.testing-performance-benchmarker",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T167",
+   "pack": "javis.agency.engineering-it-service-manager",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "T169",
+   "pack": "javis.agency.security-penetration-tester",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T170",
+   "pack": "javis.agency.security-threat-intelligence-analyst",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T171",
+   "pack": "javis.agency.security-architect",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T172",
+   "pack": "javis.agency.security-cloud-security-architect",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T173",
+   "pack": "javis.agency.security-blockchain-security-auditor",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T174",
+   "pack": "javis.agency.security-ai-generated-code-auditor",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T175",
+   "pack": "javis.agency.security-compliance-auditor",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T176",
+   "pack": "javis.agency.security-appsec-engineer",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T177",
+   "pack": "javis.agency.security-threat-detection-engineer",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T178",
+   "pack": "javis.agency.security-secrets-credential-engineer",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T179",
+   "pack": "javis.agency.security-senior-secops",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T180",
+   "pack": "javis.agency.security-incident-responder",
+   "category": "Bảo mật",
+   "featured": false
+  },
+  {
+   "table_id": "T182",
+   "pack": "javis.agency.project-management-meeting-notes-specialist",
+   "category": "Quản lý",
+   "featured": true
+  },
+  {
+   "table_id": "T184",
+   "pack": "javis.agency.project-management-project-shepherd",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T186",
+   "pack": "javis.agency.project-management-experiment-tracker",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T187",
+   "pack": "javis.agency.product-feedback-synthesizer",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T190",
+   "pack": "javis.agency.project-management-studio-producer",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T191",
+   "pack": "javis.agency.project-manager-senior",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T193",
+   "pack": "javis.agency.project-management-studio-operations",
+   "category": "Quản lý",
+   "featured": false
+  },
+  {
+   "table_id": "T196",
+   "pack": "javis.agency.marketing-email-strategist",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T198",
+   "pack": "javis.agency.marketing-social-media-strategist",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T202",
+   "pack": "javis.agency.marketing-tiktok-strategist",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T205",
+   "pack": "javis.agency.marketing-ai-citation-strategist",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T206",
+   "pack": "javis.agency.marketing-growth-hacker",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T207",
+   "pack": "javis.agency.marketing-seo-specialist",
+   "category": "Marketing",
+   "featured": true
+  },
+  {
+   "table_id": "T210",
+   "pack": "javis.agency.marketing-video-optimization-specialist",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T214",
+   "pack": "javis.agency.marketing-short-video-editing-coach",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T217",
+   "pack": "javis.agency.marketing-instagram-curator",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T218",
+   "pack": "javis.agency.marketing-content-creator",
+   "category": "Marketing",
+   "featured": true
+  },
+  {
+   "table_id": "T224",
+   "pack": "javis.agency.marketing-pr-communications-manager",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T227",
+   "pack": "javis.agency.marketing-agentic-search-optimizer",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "T247",
+   "pack": "javis.agency.design-ux-architect",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T249",
+   "pack": "javis.agency.design-ui-finish-gate-reviewer",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T250",
+   "pack": "javis.agency.design-brand-guardian",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T251",
+   "pack": "javis.agency.design-visual-storyteller",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T253",
+   "pack": "javis.agency.design-ux-researcher",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T254",
+   "pack": "javis.agency.design-ui-designer",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "T255",
+   "pack": "javis.agency.paid-media-ppc-strategist",
+   "category": "Quảng cáo",
+   "featured": false
+  },
+  {
+   "table_id": "T256",
+   "pack": "javis.agency.paid-media-creative-strategist",
+   "category": "Quảng cáo",
+   "featured": false
+  },
+  {
+   "table_id": "T257",
+   "pack": "javis.agency.paid-media-paid-social-strategist",
+   "category": "Quảng cáo",
+   "featured": false
+  },
+  {
+   "table_id": "T259",
+   "pack": "javis.agency.paid-media-search-query-analyst",
+   "category": "Quảng cáo",
+   "featured": false
+  },
+  {
+   "table_id": "S03",
+   "pack": "javis.anthropic-sales",
+   "category": "Bán hàng",
+   "featured": true
+  },
+  {
+   "table_id": "S04",
+   "pack": "javis.anthropic-small-business",
+   "category": "Bán hàng",
+   "featured": true
+  },
+  {
+   "table_id": "S05",
+   "pack": "javis.ecc-business",
+   "category": "Bán hàng",
+   "featured": false
+  },
+  {
+   "table_id": "S06",
+   "pack": "javis.founder",
+   "category": "Bán hàng",
+   "featured": false
+  },
+  {
+   "table_id": "S07",
+   "pack": "javis.anthropic-mcp-dev",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S08",
+   "pack": "javis.anthropic-plugin-dev",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S09",
+   "pack": "javis.deepseek-review",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S10",
+   "pack": "javis.ecc-backend-web",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S11",
+   "pack": "javis.ecc-code-quality",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S12",
+   "pack": "javis.hermes-debug",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S13",
+   "pack": "javis.hermes-dev",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S14",
+   "pack": "javis.mattpocock",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S15",
+   "pack": "javis.rea",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S16",
+   "pack": "javis.scrapling-skill",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S17",
+   "pack": "javis.superpowers",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S18",
+   "pack": "javis.vercel-skills",
+   "category": "Lập trình",
+   "featured": false
+  },
+  {
+   "table_id": "S19",
+   "pack": "javis.anthropic-marketing",
+   "category": "Marketing",
+   "featured": true
+  },
+  {
+   "table_id": "S20",
+   "pack": "javis.claude-seo",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "S21",
+   "pack": "javis.ecc-marketing",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "S22",
+   "pack": "javis.humanizer",
+   "category": "Marketing",
+   "featured": true
+  },
+  {
+   "table_id": "S23",
+   "pack": "javis.marketingskills",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "S24",
+   "pack": "javis.claude-ads",
+   "category": "Marketing",
+   "featured": false
+  },
+  {
+   "table_id": "S26",
+   "pack": "javis.ecc-research",
+   "category": "Nghiên cứu",
+   "featured": false
+  },
+  {
+   "table_id": "S27",
+   "pack": "javis.hermes-research",
+   "category": "Nghiên cứu",
+   "featured": false
+  },
+  {
+   "table_id": "S29",
+   "pack": "javis.hermes-inbox-web",
+   "category": "Nhắn tin",
+   "featured": false
+  },
+  {
+   "table_id": "S30",
+   "pack": "javis.anthropic-ui-report",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S31",
+   "pack": "javis.flowkit",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S32",
+   "pack": "javis.hermes-creative",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S33",
+   "pack": "javis.hermes-media",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S34",
+   "pack": "javis.hyperframes",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S35",
+   "pack": "javis.lemo-opuscar",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S36",
+   "pack": "javis.video-use",
+   "category": "Sáng tạo",
+   "featured": false
+  },
+  {
+   "table_id": "S37",
+   "pack": "javis.anthropic-skills",
+   "category": "Trợ lý AI",
+   "featured": false
+  },
+  {
+   "table_id": "S38",
+   "pack": "javis.anthropic-claude-setup",
+   "category": "Trợ lý AI",
+   "featured": false
+  },
+  {
+   "table_id": "S39",
+   "pack": "javis.ecc-ai-agents",
+   "category": "Trợ lý AI",
+   "featured": false
+  },
+  {
+   "table_id": "S40",
+   "pack": "javis.hermes-ai-agents",
+   "category": "Trợ lý AI",
+   "featured": false
+  },
+  {
+   "table_id": "S41",
+   "pack": "javis.planning-with-files",
+   "category": "Trợ lý AI",
+   "featured": false
+  },
+  {
+   "table_id": "S43",
+   "pack": "javis.hermes-productivity",
+   "category": "Văn phòng",
+   "featured": true
+  },
+  {
+   "table_id": "S44",
+   "pack": "javis.hermes-office",
+   "category": "Văn phòng",
+   "featured": true
+  },
+  {
+   "table_id": "S45",
+   "pack": "javis.ui-ux-pro-max",
+   "category": "Website",
+   "featured": false
+  }
+ ]
+}

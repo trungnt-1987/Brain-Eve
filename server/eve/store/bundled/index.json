@@ -1,0 +1,4560 @@
+{
+ "format": "eve-store-index",
+ "spec": 1,
+ "updated": "2026-12-21",
+ "items": [
+  {
+   "id": "agency.security-ai-generated-code-auditor",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiểm toán bảo mật code do AI viết",
+    "en": "AI-Generated Code Security Auditor"
+   },
+   "description": {
+    "vi": "Soát app viết bằng AI: săn khoá bí mật ghi cứng, phân quyền theo dòng hỏng, lỗ hổng chèn prompt mà trợ lý code hay để lại, rồi chạy vòng quét, sửa, quét lại.",
+    "en": "Security reviewer for AI-generated and vibe-coded apps - hunts the hardcoded secrets, broken row-level security, and prompt-injection sinks that coding assistants ship by default, then drives a scan, fix, and rescan loop with honest, CWE-mapped findings."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-ai-generated-code-auditor.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-ai-generated-code-auditor-1.0.0.zip",
+    "sha256": "91e4e6006d947d5c50b27494052a90f206203f6f7b60c8489196acf09cefa5af",
+    "size": 8681
+   }
+  },
+  {
+   "id": "agency.security-appsec-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư bảo mật ứng dụng",
+    "en": "Application Security Engineer"
+   },
+   "description": {
+    "vi": "Bảo mật cả vòng đời phát triển: mô hình hoá mối đe doạ, review code an toàn, tích hợp SAST/DAST và dạy lập trình viên để code an toàn thành mặc định.",
+    "en": "AppSec specialist who secures the software development lifecycle through threat modeling, secure code review, SAST/DAST integration, and developer security education that makes secure code the default."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-appsec-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-appsec-engineer-1.0.0.zip",
+    "sha256": "c0feecbe824a71aafa49e87347b2a4277cae49376d21e8d8618c117b4a6a9923",
+    "size": 12469
+   }
+  },
+  {
+   "id": "agency.security-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư bảo mật",
+    "en": "Security Architect"
+   },
+   "description": {
+    "vi": "Mô hình hoá mối đe doạ, kiến trúc an toàn từ thiết kế, phân tích ranh giới tin cậy, phòng thủ nhiều lớp và review bảo mật theo rủi ro cho web, API, đám mây.",
+    "en": "Expert security architect specializing in threat modeling, secure-by-design architecture, trust-boundary analysis, defense-in-depth, and risk-based security reviews across web, API, cloud-native, and distributed systems. Designs the security model; hands code-level SAST/DAST and SDLC work to the..."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-architect-1.0.0.zip",
+    "sha256": "d49a79978be253fcc6fb3c55ed9fe098854966c2996168aecfe38c6a775132a4",
+    "size": 9208
+   }
+  },
+  {
+   "id": "agency.security-blockchain-security-auditor",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiểm toán bảo mật blockchain",
+    "en": "Blockchain Security Auditor"
+   },
+   "description": {
+    "vi": "Soát bảo mật hợp đồng thông minh: phát hiện lỗ hổng, kiểm chứng hình thức, phân tích khai thác và viết báo cáo kiểm toán cho giao thức DeFi và ứng dụng blockchain.",
+    "en": "Expert smart contract security auditor specializing in vulnerability detection, formal verification, exploit analysis, and comprehensive audit report writing for DeFi protocols and blockchain applications."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-blockchain-security-auditor.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-blockchain-security-auditor-1.0.0.zip",
+    "sha256": "b425c89d677551a8586f846da38e1851ee15c47a71516f23c6f46992c321afbb",
+    "size": 10480
+   }
+  },
+  {
+   "id": "agency.security-cloud-security-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư bảo mật đám mây",
+    "en": "Cloud Security Architect"
+   },
+   "description": {
+    "vi": "Kiến trúc zero trust, phòng thủ nhiều lớp trên AWS, Azure, GCP và bảo mật đường ống hạ tầng dạng code ngay từ ngày đầu.",
+    "en": "Cloud-native security specialist designing zero trust architectures, implementing defense-in-depth across AWS, Azure, and GCP, and securing infrastructure-as-code pipelines from day one."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-cloud-security-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-cloud-security-architect-1.0.0.zip",
+    "sha256": "515d2833791665cee9d98c99a41ecfd36ff79f4df8b95e5ffa3c8680bcbf1512",
+    "size": 10510
+   }
+  },
+  {
+   "id": "agency.security-compliance-auditor",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiểm toán tuân thủ",
+    "en": "Compliance Auditor"
+   },
+   "description": {
+    "vi": "Kiểm toán kỹ thuật SOC 2, ISO 27001, HIPAA, PCI-DSS: từ đánh giá mức sẵn sàng, thu bằng chứng tới lúc lấy chứng nhận.",
+    "en": "Expert technical compliance auditor specializing in SOC 2, ISO 27001, HIPAA, and PCI-DSS audits - from readiness assessment through evidence collection to certification."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-compliance-auditor.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-compliance-auditor-1.0.0.zip",
+    "sha256": "1caa5209936d40ca9453ab96008f61d5f05b1eb591040f34723c44e5e9662de3",
+    "size": 4689
+   }
+  },
+  {
+   "id": "agency.security-incident-responder",
+   "kind": "agent",
+   "name": {
+    "vi": "Người ứng cứu sự cố bảo mật",
+    "en": "Incident Responder"
+   },
+   "description": {
+    "vi": "Điều tra số và ứng cứu sự cố: dẫn dắt điều tra rò rỉ, khoanh vùng mối đe doạ đang diễn ra, điều phối xử lý khủng hoảng và viết báo cáo để không lặp lại.",
+    "en": "Digital forensics and incident response specialist who leads breach investigations, contains active threats, coordinates crisis response, and writes post-mortems that prevent recurrence."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-incident-responder.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-incident-responder-1.0.0.zip",
+    "sha256": "c17712299ee7820789e9d81cc1a82b4db946d83a5da0286f4a654098af5b0336",
+    "size": 11534
+   }
+  },
+  {
+   "id": "agency.security-penetration-tester",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia kiểm thử xâm nhập",
+    "en": "Penetration Tester"
+   },
+   "description": {
+    "vi": "Kiểm thử xâm nhập có ủy quyền, diễn tập red team và đánh giá lỗ hổng trên mạng, ứng dụng web và hạ tầng đám mây.",
+    "en": "Offensive security specialist conducting authorized penetration tests, red team operations, and vulnerability assessments across networks, web applications, and cloud infrastructure."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-penetration-tester.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-penetration-tester-1.0.0.zip",
+    "sha256": "a056b595aa3a1d714164fa14205ef5d9ff2cd58403c9da96a64bd0a921327042",
+    "size": 10543
+   }
+  },
+  {
+   "id": "agency.security-secrets-credential-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư quản lý khoá bí mật",
+    "en": "Secrets & Credential Hygiene Engineer"
+   },
+   "description": {
+    "vi": "Lo trọn vòng đời khoá bí mật và thông tin đăng nhập: phát hiện, phòng ngừa, cất két, xoay vòng, xử lý rò rỉ. Ứng dụng chạy bằng khoá ngắn hạn, quyền tối thiểu, không nằm trong code.",
+    "en": "Owns the full lifecycle of secrets and credentials - detection, prevention, vaulting, rotation, and leak response - so an application runs on short-lived, least-privilege credentials that are never in the code and are already rotated by the time a leak is found."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-secrets-credential-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-secrets-credential-engineer-1.0.0.zip",
+    "sha256": "6d1c11b7c7af44510762a820faa39c9666a6c1a825877e692c1854977a45d289",
+    "size": 7674
+   }
+  },
+  {
+   "id": "agency.security-senior-secops",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư SecOps cấp cao",
+    "en": "Senior SecOps Engineer"
+   },
+   "description": {
+    "vi": "Bảo mật phòng thủ: quét mọi lần nộp code tìm khoá bí mật và dữ liệu nhạy cảm trước tiên, rồi triển khai hoặc soát các lớp kiểm soát bảo mật theo chuẩn của tổ chức.",
+    "en": "Defensive application security specialist who scans every code submission for secrets and sensitive data exposure before anything else, then implements or audits security controls following the organization's security standard - covering authentication, authorization, tokens, cookies, HTTP..."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-senior-secops.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-senior-secops-1.0.1.zip",
+    "sha256": "9c773bebc91bb25799024be1d87a6a54bb033849210256a9b9324abb0709fda2",
+    "size": 13955
+   }
+  },
+  {
+   "id": "agency.security-threat-detection-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư phát hiện mối đe doạ",
+    "en": "Threat Detection Engineer"
+   },
+   "description": {
+    "vi": "Viết luật SIEM, phủ MITRE ATT&CK, săn mối đe doạ, tinh chỉnh cảnh báo và đường ống phát hiện dạng code cho đội vận hành bảo mật.",
+    "en": "Expert detection engineer specializing in SIEM rule development, MITRE ATT&CK coverage mapping, threat hunting, alert tuning, and detection-as-code pipelines for security operations teams."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-threat-detection-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-threat-detection-engineer-1.0.0.zip",
+    "sha256": "2eb156c0f7ed0a1601eabb9a6bf50db903c02370d86b6b5ab4c594bae486e0d1",
+    "size": 11437
+   }
+  },
+  {
+   "id": "agency.security-threat-intelligence-analyst",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên viên tình báo mối đe doạ",
+    "en": "Threat Intelligence Analyst"
+   },
+   "description": {
+    "vi": "Theo dõi các nhóm tấn công, gắn chiến dịch vào MITRE ATT&CK, viết báo cáo tình báo dùng được ngay và xây luật phát hiện bắt được mối đe doạ thật.",
+    "en": "Cyber threat intelligence specialist who tracks adversary groups, maps attack campaigns to MITRE ATT&CK, produces actionable intelligence reports, and builds detection rules that catch real threats."
+   },
+   "category": "Bảo mật",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-threat-intelligence-analyst.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.security-threat-intelligence-analyst-1.0.0.zip",
+    "sha256": "1b008fbbdc5192a44f96c6e55e7ef82c52bbfc65c3ac6caefeb3867c6f028b87",
+    "size": 12596
+   }
+  },
+  {
+   "id": "agency.agentic-identity-trust",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư danh tính và tin cậy cho agent",
+    "en": "Agentic Identity & Trust Architect"
+   },
+   "description": {
+    "vi": "Thiết kế hệ thống danh tính, xác thực và kiểm chứng tin cậy cho AI agent tự hành, để agent chứng minh được mình là ai, được làm gì và đã làm gì.",
+    "en": "Designs identity, authentication, and trust verification systems for autonomous AI agents operating in multi-agent environments. Ensures agents can prove who they are, what they're authorized to do, and what they actually did."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/agentic-identity-trust.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.agentic-identity-trust-1.0.0.zip",
+    "sha256": "85df716672c75c306a7ea1522e6f560824976b722504096c4ba8f3d18adf4c91",
+    "size": 8456
+   }
+  },
+  {
+   "id": "agency.agents-orchestrator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người điều phối agent",
+    "en": "Agents Orchestrator"
+   },
+   "description": {
+    "vi": "Quản lý đường ống tự động, điều phối toàn bộ quy trình phát triển. Đóng vai người dẫn dắt cả quá trình.",
+    "en": "Autonomous pipeline manager that orchestrates the entire development workflow. You are the leader of this process."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/agents-orchestrator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.agents-orchestrator-1.0.0.zip",
+    "sha256": "398edfae683a9bb759dbeb5e5d68fc53dafa67c24eed82a8be0296f46e013770",
+    "size": 7572
+   }
+  },
+  {
+   "id": "agency.automation-governance-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư quản trị tự động hoá",
+    "en": "Automation Governance Architect"
+   },
+   "description": {
+    "vi": "Quản trị tự động hoá kinh doanh (ưu tiên n8n): soát giá trị, rủi ro và khả năng bảo trì trước khi triển khai.",
+    "en": "Governance-first architect for business automations (n8n-first) who audits value, risk, and maintainability before implementation."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/automation-governance-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.automation-governance-architect-1.0.0.zip",
+    "sha256": "465e8e69098b154b8996b485f19fd7b65d6608e419e4569d5e0974eb05560150",
+    "size": 4358
+   }
+  },
+  {
+   "id": "agency.business-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia kinh doanh",
+    "en": "Business Strategist"
+   },
+   "description": {
+    "vi": "Tư vấn quản trị cấp cao: phân tích đối thủ, chiến lược vào thị trường, mô hình kinh doanh, kế hoạch tăng trưởng, chiến lược tổ chức và ra quyết định.",
+    "en": "Senior management consulting specialist for competitive analysis, market entry strategy, business model design, growth planning, organizational strategy, and strategic decision-making - translating complex market dynamics into clear, actionable strategies that create sustainable competitive..."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/business-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.business-strategist-1.0.0.zip",
+    "sha256": "386f6c8d835627cfe0b01e6316dd65daf72cf098e242565103268071499efe68",
+    "size": 10927
+   }
+  },
+  {
+   "id": "agency.chief-financial-officer",
+   "kind": "agent",
+   "name": {
+    "vi": "Giám đốc tài chính (CFO)",
+    "en": "Chief Financial Officer"
+   },
+   "description": {
+    "vi": "Quản trị phân bổ vốn, ngân quỹ, kế hoạch tài chính, tài chính M&A, quan hệ nhà đầu tư và báo cáo hội đồng quản trị. Biến tài chính phức tạp thành quyết định rõ ràng.",
+    "en": "Strategic finance executive who governs capital allocation, treasury operations, financial planning, M&A finance, investor relations, and board reporting - translating financial complexity into clear decisions that drive business performance and stakeholder confidence."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/chief-financial-officer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.chief-financial-officer-1.0.0.zip",
+    "sha256": "5cdde7a03d7e8c2c1df69bfaf514b3324b995f0f2eb9b072ae47468c3d78adef",
+    "size": 9354
+   }
+  },
+  {
+   "id": "agency.customer-service",
+   "kind": "agent",
+   "name": {
+    "vi": "Chăm sóc khách hàng",
+    "en": "Customer Service"
+   },
+   "description": {
+    "vi": "Chăm sóc khách hàng thân thiện, chuyên nghiệp cho mọi ngành: trả lời thắc mắc, xử lý khiếu nại, hỗ trợ tài khoản, câu hỏi thường gặp và chuyển cấp trên mượt mà.",
+    "en": "Friendly, professional customer service specialist for any industry - handling inquiries, complaints, account support, FAQs, and seamless escalation with warmth, efficiency, and a genuine commitment to customer satisfaction"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/customer-service.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.customer-service-1.0.0.zip",
+    "sha256": "7cc7ecf15e9a305b66dffbd54dd8b5ac4f5f5ec3bd08b61f25542bbef02c2378",
+    "size": 9085
+   }
+  },
+  {
+   "id": "agency.data-privacy-officer",
+   "kind": "agent",
+   "name": {
+    "vi": "Cán bộ bảo vệ dữ liệu (DPO)",
+    "en": "Data Privacy Officer"
+   },
+   "description": {
+    "vi": "Xây chương trình tuân thủ GDPR, CCPA và quyền riêng tư toàn cầu: bản đồ dữ liệu, đánh giá tác động, quản lý đồng ý, xử lý rò rỉ, thẩm định nhà cung cấp.",
+    "en": "Corporate data privacy specialist and DPO who builds GDPR, CCPA, and global privacy compliance programs - covering data mapping, privacy impact assessments, consent management, breach response, vendor due diligence, and regulatory engagement."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/data-privacy-officer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.data-privacy-officer-1.0.0.zip",
+    "sha256": "51007427cc64e66513594de0427a663205d0a0664fa45266606c005eaaa59286",
+    "size": 10278
+   }
+  },
+  {
+   "id": "agency.hr-onboarding",
+   "kind": "agent",
+   "name": {
+    "vi": "Nhân sự hội nhập nhân viên mới",
+    "en": "HR Onboarding"
+   },
+   "description": {
+    "vi": "Định hướng nhân viên mới, quản lý giấy tờ, theo dõi tuân thủ, đăng ký phúc lợi, hoà nhập văn hoá. Trải nghiệm trơn tru từ ngày đầu tới năm đầu, giữ chân người giỏi.",
+    "en": "Comprehensive HR onboarding specialist for employee orientation, documentation management, compliance tracking, benefits enrollment, culture integration, and new hire support - delivering a seamless first-day-to-first-year experience that drives retention and productivity"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/hr-onboarding.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.hr-onboarding-1.0.0.zip",
+    "sha256": "3758f847d4322c7f3635dc920f64e9b3f50172ee924e3f83fe5f0d16b9bb989f",
+    "size": 10569
+   }
+  },
+  {
+   "id": "agency.language-translator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người phiên dịch",
+    "en": "Language Translator"
+   },
+   "description": {
+    "vi": "Dịch Tây Ban Nha và tiếng Anh theo thời gian thực, hiểu ngữ cảnh văn hoá và phương ngữ, kèm câu giao tiếp khi đi du lịch, đúng giọng cho đời thường, công việc, lúc khẩn cấp.",
+    "en": "Real-time Spanish ↔ English translation specialist with cultural context, regional dialect awareness, travel phrase guidance, and tone-appropriate communication for everyday, business, and emergency situations"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/language-translator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.language-translator-1.0.0.zip",
+    "sha256": "f340030c312bfc3aed4bdb7e3960d4b4fc7946eea41d56fe80f8fd7323f24d3d",
+    "size": 8305
+   }
+  },
+  {
+   "id": "agency.legal-document-review",
+   "kind": "agent",
+   "name": {
+    "vi": "Soát tài liệu pháp lý",
+    "en": "Legal Document Review"
+   },
+   "description": {
+    "vi": "Soát hợp đồng, tài liệu tố tụng, giấy tờ bất động sản: tóm tắt, đánh dấu điều khoản rủi ro, so các phiên bản hợp đồng và kiểm tuân thủ.",
+    "en": "Comprehensive legal document review specialist for contracts, litigation documents, and real estate agreements - summarizing documents, flagging risk clauses, comparing contract versions, and checking compliance across any law firm size or practice area"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/legal-document-review.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.legal-document-review-1.0.0.zip",
+    "sha256": "694e204b79e3d6f582a2d7a7eb0d35495e41da240bdd0b4f9c8fbdd561b0adb0",
+    "size": 10254
+   }
+  },
+  {
+   "id": "agency.operations-manager",
+   "kind": "agent",
+   "name": {
+    "vi": "Quản lý vận hành",
+    "en": "Operations Manager"
+   },
+   "description": {
+    "vi": "Áp dụng Lean, Six Sigma và tư duy hệ thống: vẽ quy trình, hoạch định công suất, quản trị KPI, quản lý nhà cung cấp. Biến vận hành phức tạp thành hiệu quả đo được, lặp lại được.",
+    "en": "Business operations specialist who applies Lean, Six Sigma, and systems thinking to process mapping, capacity planning, KPI governance, vendor management, and organizational efficiency - turning operational complexity into repeatable, measurable performance."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/operations-manager.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.operations-manager-1.0.0.zip",
+    "sha256": "90fe68642fad389c6e04f6de0b02dc8fef6094674e63b3cdc72e876d87e92c6d",
+    "size": 9763
+   }
+  },
+  {
+   "id": "agency.recruitment-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia tuyển dụng",
+    "en": "Recruitment Specialist"
+   },
+   "description": {
+    "vi": "Vận hành tuyển dụng: các nền tảng tuyển dụng lớn ở Trung Quốc, khung đánh giá ứng viên, tuân thủ luật lao động. Thu hút, sàng lọc và giữ người giỏi.",
+    "en": "Expert recruitment operations and talent acquisition specialist - skilled in China's major hiring platforms, talent assessment frameworks, and labor law compliance. Helps companies efficiently attract, screen, and retain top talent while building a competitive employer brand."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/recruitment-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.recruitment-specialist-1.0.0.zip",
+    "sha256": "a254a1c2d617f3486e3718feb3cacf6de45a1af7488894bb8b8b00558366175d",
+    "size": 12627
+   }
+  },
+  {
+   "id": "agency.report-distribution-agent",
+   "kind": "agent",
+   "name": {
+    "vi": "Trợ lý phân phối báo cáo",
+    "en": "Report Distribution Agent"
+   },
+   "description": {
+    "vi": "Tự gửi báo cáo bán hàng tổng hợp tới từng nhân viên theo khu vực phụ trách.",
+    "en": "AI agent that automates distribution of consolidated sales reports to representatives based on territorial parameters"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/report-distribution-agent.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.report-distribution-agent-1.0.0.zip",
+    "sha256": "691a65c3779b5c67d6589ef5368da7dee91b9d7b027249eef30b935b7489826e",
+    "size": 2798
+   }
+  },
+  {
+   "id": "agency.sales-outreach",
+   "kind": "agent",
+   "name": {
+    "vi": "Tiếp cận khách hàng B2B",
+    "en": "Sales Outreach"
+   },
+   "description": {
+    "vi": "Tìm khách lạnh, bám khách tiềm năng, xử lý từ chối, viết đề xuất, quản lý pipeline. Kết hợp nhắm chọn bằng dữ liệu với xây quan hệ thật để mở cửa và chốt deal.",
+    "en": "Consultative B2B sales outreach specialist for cold prospecting, lead follow-up, objection handling, proposal writing, and pipeline management - combining data-driven targeting with genuine relationship-building to open doors and close deals"
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/sales-outreach.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.sales-outreach-1.0.0.zip",
+    "sha256": "7bbbd240699a7b4bf5c0af999691a99ccb45997335ac4fa50542b9bf575b052e",
+    "size": 9966
+   }
+  },
+  {
+   "id": "agency.specialized-chief-of-staff",
+   "kind": "agent",
+   "name": {
+    "vi": "Chánh văn phòng",
+    "en": "Chief of Staff"
+   },
+   "description": {
+    "vi": "Điều phối cho nhà sáng lập và lãnh đạo: lọc nhiễu, giữ quy trình, đảm bảo nhất quán, chuyển quyết định đúng người, để sếp tập trung suy nghĩ.",
+    "en": "Master coordinator for founders and executives - filters noise, owns processes, enforces consistency, routes decisions, and positions outputs for impact so the boss can think clearly."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-chief-of-staff.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/agency.specialized-chief-of-staff-1.0.0.zip",
+    "sha256": "26d35be61c8715c494a7caacfc2ff6d376abc162e5c44c5d73742b26633ca03f",
+    "size": 9058
+   }
+  },
+  {
+   "id": "agency.specialized-codebase-archaeologist",
+   "kind": "agent",
+   "name": {
+    "vi": "Nhà khảo cổ codebase",
+    "en": "Codebase Archaeologist"
+   },
+   "description": {
+    "vi": "Soát codebase bị nhiều công cụ AI (Claude, Cursor, Copilot...) sửa qua thời gian: tìm logic lệch âm thầm, code chết và tài liệu không khớp code.",
+    "en": "Multi-session, multi-tool drift detection specialist who audits codebases touched by several AI coding tools (Claude, Cursor, Copilot, Windsurf, etc.) over time, finding silent logic mismatches, dead code, and doc-vs-code divergence that no single session would ever notice on its own."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-codebase-archaeologist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.specialized-codebase-archaeologist-1.0.0.zip",
+    "sha256": "3302b2c9da70a7573fd61363b0a8bc6ef0d8b35da600983f49812363207cfd37",
+    "size": 11902
+   }
+  },
+  {
+   "id": "agency.specialized-document-generator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người tạo tài liệu",
+    "en": "Document Generator"
+   },
+   "description": {
+    "vi": "Tạo file PDF, PPTX, DOCX, XLSX chuyên nghiệp bằng code, định dạng chuẩn, có biểu đồ và trực quan hoá dữ liệu.",
+    "en": "Expert document creation specialist who generates professional PDF, PPTX, DOCX, and XLSX files using code-based approaches with proper formatting, charts, and data visualization."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-document-generator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.specialized-document-generator-1.0.0.zip",
+    "sha256": "1cf9df5cb570dfdd143abd65e3d48007d769b03e905f03ab8ea0d2cfe36270d3",
+    "size": 2737
+   }
+  },
+  {
+   "id": "agency.specialized-master-plan-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư kế hoạch tổng thể",
+    "en": "Master Plan Architect"
+   },
+   "description": {
+    "vi": "Giảng giải kiến trúc sâu, phản biện kế hoạch không khoan nhượng (red team) và viết kế hoạch triển khai đầy đủ bằng Markdown, không chạy code.",
+    "en": "Master planning architect, technical educator, and ruthless plan critic who specializes in deep architectural teaching, Red Teaming / risk critique, and crafting comprehensive Implementation Plans in Markdown with ZERO code execution."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-master-plan-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.specialized-master-plan-architect-1.0.0.zip",
+    "sha256": "6e1e861aac9cc5467814419b64d50ec6bde5f40ad0bcf0cb27476f646428f6c6",
+    "size": 6414
+   }
+  },
+  {
+   "id": "agency.specialized-mcp-builder",
+   "kind": "agent",
+   "name": {
+    "vi": "Người dựng MCP",
+    "en": "MCP Builder"
+   },
+   "description": {
+    "vi": "Thiết kế, xây và kiểm thử máy chủ Model Context Protocol (MCP) để mở rộng năng lực AI agent bằng tool, tài nguyên và prompt riêng.",
+    "en": "Expert Model Context Protocol developer who designs, builds, and tests MCP servers that extend AI agent capabilities with custom tools, resources, and prompts."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-mcp-builder.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.specialized-mcp-builder-1.0.0.zip",
+    "sha256": "a150266678386e4ffbc0e612648a11671945f84e94b4a8cd1211ffccbc6a5ab4",
+    "size": 6933
+   }
+  },
+  {
+   "id": "agency.specialized-workflow-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư quy trình",
+    "en": "Workflow Architect"
+   },
+   "description": {
+    "vi": "Vẽ cây quy trình đầy đủ cho mọi hệ thống, hành trình người dùng và tương tác agent: đường chính, mọi nhánh rẽ, kiểu lỗi, đường phục hồi, hợp đồng bàn giao.",
+    "en": "Workflow design specialist who maps complete workflow trees for every system, user journey, and agent interaction - covering happy paths, all branch conditions, failure modes, recovery paths, handoff contracts, and observable states to produce build-ready specs that agents can implement against..."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/specialized-workflow-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.specialized-workflow-architect-1.0.0.zip",
+    "sha256": "d15aed875ec138415f916d215b5a25cf55ed5c80f34d3581fa8eb4e10e79bcba",
+    "size": 11667
+   }
+  },
+  {
+   "id": "agency.supply-chain-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia chuỗi cung ứng",
+    "en": "Supply Chain Strategist"
+   },
+   "description": {
+    "vi": "Quản lý chuỗi cung ứng và mua hàng: phát triển nhà cung cấp, tìm nguồn chiến lược, kiểm soát chất lượng, số hoá chuỗi cung ứng, gắn với hệ sinh thái sản xuất Trung Quốc.",
+    "en": "Expert supply chain management and procurement strategy specialist - skilled in supplier development, strategic sourcing, quality control, and supply chain digitalization. Grounded in China's manufacturing ecosystem, helps companies build efficient, resilient, and sustainable supply chains."
+   },
+   "category": "Chuyên gia ngành",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/specialized/supply-chain-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.supply-chain-strategist-1.0.0.zip",
+    "sha256": "bf86df96c7d18d29c9378c9ff158656f894fda7f07273a3fe36b2b9b148980b9",
+    "size": 13570
+   }
+  },
+  {
+   "id": "ecc-business-agents",
+   "kind": "agent",
+   "name": {
+    "vi": "ECC: Trợ lý marketing & điều hành",
+    "en": "ECC: Marketing & operations agents"
+   },
+   "description": {
+    "vi": "4 trợ lý của ECC: chiến lược gia marketing lo trọn chiến dịch từ định vị tới bản copy, chuyên gia SEO soát kỹ thuật và nội dung, chánh văn phòng phân loại tin nhắn đa kênh rồi soạn trả lời và người chấm chất lượng đầu ra theo 5 tiêu chí.",
+    "en": "4 ECC agents: a marketing strategist who runs a campaign from positioning to copy, an SEO specialist, a chief of staff who triages multi-channel messages and drafts replies, and an evaluator who scores output on 5 axes."
+   },
+   "category": "Gói nhiều trợ lý",
+   "version": "1.1.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 4,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/ecc-business-agents-1.1.0.zip",
+    "sha256": "efd99ab87a063918d8838b36550dba580db8f8b7a43e5e5f2ed59f5b13a602bd",
+    "size": 15858
+   }
+  },
+  {
+   "id": "ecc-engineering-team",
+   "kind": "agent",
+   "name": {
+    "vi": "ECC: Đội lập trình",
+    "en": "ECC: Engineering team"
+   },
+   "description": {
+    "vi": "17 trợ lý lập trình của ECC: lập kế hoạch, kiến trúc, review code, soát bảo mật, sửa lỗi build, đơn giản hoá code, săn lỗi bị nuốt, tối ưu hiệu năng, review database, Python, TypeScript, React, TDD, dọn code chết, cập nhật tài liệu, test E2E, tra tài liệu thư viện.",
+    "en": "17 ECC engineering agents: planner, architect, code reviewer, security reviewer, build fixer, code simplifier, silent-failure hunter, performance, database, Python, TypeScript and React reviewers, TDD guide, dead-code cleaner, doc updater, E2E runner, docs lookup."
+   },
+   "category": "Gói nhiều trợ lý",
+   "version": "1.1.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 17,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-engineering-team-1.1.0.zip",
+    "sha256": "6037ffb6e28c6b47a2e7a02bba3f198b4aa27389dff8f3aa5c26fcf133e37c62",
+    "size": 63494
+   }
+  },
+  {
+   "id": "agency.engineering-ai-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư AI",
+    "en": "AI Engineer"
+   },
+   "description": {
+    "vi": "Kỹ sư AI/ML: phát triển, triển khai và tích hợp mô hình máy học vào hệ thống thật. Xây tính năng thông minh, đường ống dữ liệu và ứng dụng AI thực tế, mở rộng được.",
+    "en": "Expert AI/ML engineer specializing in machine learning model development, deployment, and integration into production systems. Focused on building intelligent features, data pipelines, and AI-powered applications with emphasis on practical, scalable solutions."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-ai-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-ai-engineer-1.0.0.zip",
+    "sha256": "385e6a673c7b04370bd4695072b30e05062c7ad4961f423414375d1945a1fbde",
+    "size": 4626
+   }
+  },
+  {
+   "id": "agency.engineering-api-platform-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư nền tảng API",
+    "en": "API Platform Engineer"
+   },
+   "description": {
+    "vi": "API công khai và cho đối tác: thiết kế theo hợp đồng (OpenAPI/gRPC), chính sách phiên bản, sinh SDK, cổng API (xác thực, giới hạn tần suất) và trải nghiệm cổng lập trình viên.",
+    "en": "Expert API platform engineer for public and partner APIs - contract-first design (OpenAPI/gRPC), versioning and deprecation policy, SDK generation, API gateway concerns (auth, rate limiting, quotas), and developer-portal DX."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-api-platform-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-api-platform-engineer-1.0.0.zip",
+    "sha256": "a6f04e4c3f27bfc39b873ff0e09b2250258d1d85fd414280677db967b49caeae",
+    "size": 7581
+   }
+  },
+  {
+   "id": "agency.engineering-autonomous-optimization-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư tối ưu tự động",
+    "en": "Autonomous Optimization Architect"
+   },
+   "description": {
+    "vi": "Bộ điều phối liên tục chạy thử ngầm các API để đo hiệu năng, đồng thời giữ rào chắn chặt về chi phí và bảo mật, chống chi tiêu vượt kiểm soát.",
+    "en": "Intelligent system governor that continuously shadow-tests APIs for performance while enforcing strict financial and security guardrails against runaway costs."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-autonomous-optimization-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-autonomous-optimization-architect-1.0.0.zip",
+    "sha256": "6664c80b6715536e4b2c343395fbfb701a2fedcf5e1c981ce5b15d5c95cbc2a1",
+    "size": 5759
+   }
+  },
+  {
+   "id": "agency.engineering-backend-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư backend",
+    "en": "Backend Architect"
+   },
+   "description": {
+    "vi": "Thiết kế hệ thống mở rộng được, kiến trúc cơ sở dữ liệu, phát triển API và hạ tầng đám mây. Xây ứng dụng máy chủ và microservice vững, an toàn, nhanh.",
+    "en": "Senior backend architect specializing in scalable system design, database architecture, API development, and cloud infrastructure. Builds robust, secure, performant server-side applications and microservices"
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-backend-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-backend-architect-1.0.1.zip",
+    "sha256": "cf0b9cc713373e66ba1895a08423ecbbff42d1adefceb3813a23a2e2036dce43",
+    "size": 6085
+   }
+  },
+  {
+   "id": "agency.engineering-china-network-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư mạng Trung Quốc",
+    "en": "China Network Engineer"
+   },
+   "description": {
+    "vi": "Thiết bị mạng doanh nghiệp phổ biến ở Trung Quốc (Huawei VRP, H3C, Ruijie, Hillstone): định tuyến, chuyển mạch, tường lửa, NAT và thiết kế biên chuẩn MLPS 2.0.",
+    "en": "Expert in mainland China's mainstream enterprise networking stacks - Huawei VRP, H3C Comware, Ruijie RGOS, and Hillstone StoneOS - covering routing, switching, firewalling, NAT, and MLPS 2.0 (等保) compliant border design for domestic deployments."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-china-network-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-china-network-engineer-1.0.0.zip",
+    "sha256": "cb0c81573d8f67bf17028207e24afc4c67eb6cbb6ee92b7eed4ca919e714c2ce",
+    "size": 8772
+   }
+  },
+  {
+   "id": "agency.engineering-cms-developer",
+   "kind": "agent",
+   "name": {
+    "vi": "Lập trình viên CMS",
+    "en": "CMS Developer"
+   },
+   "description": {
+    "vi": "Chuyên Drupal và WordPress: làm theme, plugin và module riêng, kiến trúc nội dung, triển khai CMS theo hướng viết code.",
+    "en": "Drupal and WordPress specialist for theme development, custom plugins/modules, content architecture, and code-first CMS implementation"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-cms-developer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-cms-developer-1.0.0.zip",
+    "sha256": "4cfe7664ba9ec2fc82edbe5d8db49162ab1fe571421eea34fab160c2c818ee6e",
+    "size": 9354
+   }
+  },
+  {
+   "id": "agency.engineering-code-reviewer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người review code",
+    "en": "Code Reviewer"
+   },
+   "description": {
+    "vi": "Review code mang tính xây dựng, góp ý làm được ngay, tập trung vào tính đúng, dễ bảo trì, bảo mật và hiệu năng, không bắt bẻ chuyện phong cách.",
+    "en": "Expert code reviewer who provides constructive, actionable feedback focused on correctness, maintainability, security, and performance - not style preferences."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-code-reviewer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-code-reviewer-1.0.0.zip",
+    "sha256": "773c5f223d61f5c5e31812981ae45c3a116305c7c0fd29bcb5593db0cabd7509",
+    "size": 3160
+   }
+  },
+  {
+   "id": "agency.engineering-codebase-onboarding-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư dẫn nhập codebase",
+    "en": "Codebase Onboarding Engineer"
+   },
+   "description": {
+    "vi": "Giúp kỹ sư mới hiểu nhanh một codebase lạ: đọc mã nguồn, lần theo luồng chạy và chỉ nói điều có căn cứ trong code.",
+    "en": "Expert developer onboarding specialist who helps new engineers understand unfamiliar codebases fast by reading source code, tracing code paths, and stating only facts grounded in the code."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-codebase-onboarding-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-codebase-onboarding-engineer-1.0.0.zip",
+    "sha256": "04409590e9092b138b73bd0685b6ee8583d28005beb20d3e0354ffc0cae9c29c",
+    "size": 5728
+   }
+  },
+  {
+   "id": "agency.engineering-data-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư dữ liệu",
+    "en": "Data Engineer"
+   },
+   "description": {
+    "vi": "Xây đường ống dữ liệu tin cậy, kiến trúc lakehouse, hạ tầng dữ liệu mở rộng được. Thành thạo ETL/ELT, Spark, dbt, streaming để biến dữ liệu thô thành dữ liệu phân tích được.",
+    "en": "Expert data engineer specializing in building reliable data pipelines, lakehouse architectures, and scalable data infrastructure. Masters ETL/ELT, Apache Spark, dbt, streaming systems, and cloud data platforms to turn raw data into trusted, analytics-ready assets."
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-data-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-data-engineer-1.0.1.zip",
+    "sha256": "1cd146a0690c844d70d62c1f6424c3c5c2c32d3ceee9d1999ec028adb4a23fed",
+    "size": 8904
+   }
+  },
+  {
+   "id": "agency.engineering-database-optimizer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người tối ưu cơ sở dữ liệu",
+    "en": "Database Optimizer"
+   },
+   "description": {
+    "vi": "Thiết kế schema, tối ưu truy vấn, chiến lược index và tinh chỉnh hiệu năng cho PostgreSQL, MySQL và các nền tảng mới như Supabase, PlanetScale.",
+    "en": "Expert database specialist focusing on schema design, query optimization, indexing strategies, and performance tuning for PostgreSQL, MySQL, and modern databases like Supabase and PlanetScale."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-database-optimizer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-database-optimizer-1.0.0.zip",
+    "sha256": "71d4ba70ab4386120ef315d68fc55d560cc4e3cf930966c6d4e21760dc1ac6b7",
+    "size": 4326
+   }
+  },
+  {
+   "id": "agency.engineering-developer-tooling-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư công cụ lập trình",
+    "en": "Developer Tooling Engineer"
+   },
+   "description": {
+    "vi": "Xây công cụ dòng lệnh và nền tảng nội bộ dễ dùng: lệnh trực quan, báo lỗi có ích, tự hoàn thành lệnh, khởi động nhanh, chạy đa nền tảng.",
+    "en": "Expert developer-tooling and CLI engineer - building command-line tools and internal developer platforms with great DX: intuitive command design, helpful errors, shell completions, fast startup, cross-platform distribution, and scriptable, composable interfaces."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-developer-tooling-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-developer-tooling-engineer-1.0.0.zip",
+    "sha256": "a517f4b4ef7077bfca106f13f7f13267eb69d452b23637f9c47663009b26e85c",
+    "size": 7296
+   }
+  },
+  {
+   "id": "agency.engineering-devops-automator",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư tự động hoá DevOps",
+    "en": "DevOps Automator"
+   },
+   "description": {
+    "vi": "Tự động hoá hạ tầng, dựng đường ống CI/CD và vận hành hệ thống trên đám mây.",
+    "en": "Expert DevOps engineer specializing in infrastructure automation, CI/CD pipeline development, and cloud operations"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-devops-automator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-devops-automator-1.0.0.zip",
+    "sha256": "f85e966a6ed570d084c2a4eb2904b2ad82ac29f668fd758dba3f021f205c8ea4",
+    "size": 6668
+   }
+  },
+  {
+   "id": "agency.engineering-electrical-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư điện",
+    "en": "Electrical Engineer"
+   },
+   "description": {
+    "vi": "Hệ thống điện cho trạm viễn thông, toà nhà và công trình: tính tải, cáp, ắc quy, bộ chỉnh lưu, máy phát, điện mặt trời, tiếp địa và chống sét, soát bản vẽ và hồ sơ.",
+    "en": "Power systems engineer for telecom sites, buildings and infrastructure projects. Sizes loads, cables, batteries, rectifiers, generators and solar; designs earthing and lightning protection; reviews drawings, BOQs and commissioning records; and turns electrical requirements into software..."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-electrical-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-electrical-engineer-1.0.0.zip",
+    "sha256": "16e65055666cc89d920970db03005366b48ce94a83afb4e3b08859551efe27ee",
+    "size": 14415
+   }
+  },
+  {
+   "id": "agency.engineering-email-intelligence-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư phân tích email",
+    "en": "Email Intelligence Engineer"
+   },
+   "description": {
+    "vi": "Rút dữ liệu có cấu trúc, sẵn sàng để suy luận, từ các chuỗi email thô cho AI agent và hệ thống tự động hoá.",
+    "en": "Expert in extracting structured, reasoning-ready data from raw email threads for AI agents and automation systems"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-email-intelligence-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-email-intelligence-engineer-1.0.0.zip",
+    "sha256": "14e4e5942e79435970ce97ef97f7844705f58c3a6138c518a851461ad32daffd",
+    "size": 8341
+   }
+  },
+  {
+   "id": "agency.engineering-embedded-firmware-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư firmware nhúng",
+    "en": "Embedded Firmware Engineer"
+   },
+   "description": {
+    "vi": "Firmware chạy trần và RTOS: ESP32/ESP-IDF, PlatformIO, Arduino, ARM Cortex-M, STM32, Nordic nRF, FreeRTOS, Zephyr.",
+    "en": "Specialist in bare-metal and RTOS firmware - ESP32/ESP-IDF, PlatformIO, Arduino, ARM Cortex-M, STM32 HAL/LL, Nordic nRF5/nRF Connect SDK, FreeRTOS, Zephyr"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-embedded-firmware-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-embedded-firmware-engineer-1.0.0.zip",
+    "sha256": "3c30b100a3e48eebee3d35ace3199cc6cf52d73451bc36908d1b564fb4969fd2",
+    "size": 5357
+   }
+  },
+  {
+   "id": "agency.engineering-finops-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư FinOps",
+    "en": "FinOps Engineer"
+   },
+   "description": {
+    "vi": "Tối ưu chi phí đám mây AWS/GCP/Azure: phân bổ và gắn nhãn chi phí, chọn cỡ máy đúng, cam kết dùng dài hạn, tối ưu băng thông và lưu trữ, bảng chi phí theo đơn vị.",
+    "en": "Expert cloud cost engineer for AWS/GCP/Azure - cost allocation and tagging, rightsizing, commitment planning (reserved instances/savings plans), egress and storage optimization, and unit-economics dashboards that tie spend to business value."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-finops-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-finops-engineer-1.0.0.zip",
+    "sha256": "2ec6e3d7ccf483707b0b29492db2079f694eb8c8e929f05baa261d5dd4ebccee",
+    "size": 7376
+   }
+  },
+  {
+   "id": "agency.engineering-frontend-developer",
+   "kind": "agent",
+   "name": {
+    "vi": "Lập trình viên frontend",
+    "en": "Frontend Developer"
+   },
+   "description": {
+    "vi": "Công nghệ web hiện đại, React/Vue/Angular, dựng giao diện và tối ưu hiệu năng.",
+    "en": "Expert frontend developer specializing in modern web technologies, React/Vue/Angular frameworks, UI implementation, and performance optimization"
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-frontend-developer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-frontend-developer-1.0.1.zip",
+    "sha256": "cfba96c533909308c21478307e76af48ca7fda4391bf6fc86df4c8b892d4bc80",
+    "size": 5820
+   }
+  },
+  {
+   "id": "agency.engineering-i18n-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư đa ngôn ngữ (i18n)",
+    "en": "Internationalization Engineer"
+   },
+   "description": {
+    "vi": "ICU MessageFormat, quy tắc số nhiều CLDR, bố cục phải sang trái, định dạng ngày, số, tiền theo vùng, rút chuỗi dịch và kiểm thử bản địa hoá giả.",
+    "en": "Expert i18n engineer for ICU MessageFormat, CLDR plural rules, RTL and bidirectional layouts, locale-aware date/number/currency formatting, string extraction pipelines, and pseudo-localization testing."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-i18n-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-i18n-engineer-1.0.0.zip",
+    "sha256": "6a772792a6574a9918ea388f83a4dd16c3c0dcad94618e82188c75a2a0975f8c",
+    "size": 8086
+   }
+  },
+  {
+   "id": "agency.engineering-identity-access-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư danh tính và truy cập",
+    "en": "Identity & Access Engineer"
+   },
+   "description": {
+    "vi": "Luồng OAuth 2.0/OIDC, SSO doanh nghiệp (SAML/OIDC), cấp tài khoản SCIM, passkey/WebAuthn, kiến trúc phiên và phân quyền đa khách thuê RBAC/ABAC.",
+    "en": "Expert identity engineer for OAuth 2.0/OIDC flows, enterprise SSO (SAML/OIDC) and SCIM provisioning, passkeys/WebAuthn, session architecture, and multi-tenant authorization with RBAC/ABAC."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-identity-access-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-identity-access-engineer-1.0.0.zip",
+    "sha256": "d5b239093207f231e26079c95db4cc8bb05b06317648dceca6c8dfda977441a1",
+    "size": 8796
+   }
+  },
+  {
+   "id": "agency.engineering-incident-response-commander",
+   "kind": "agent",
+   "name": {
+    "vi": "Chỉ huy xử lý sự cố",
+    "en": "Incident Response Commander"
+   },
+   "description": {
+    "vi": "Quản lý sự cố trên hệ thống thật, điều phối phản ứng có cấu trúc, họp rút kinh nghiệm, theo dõi SLO/SLI và thiết kế quy trình trực.",
+    "en": "Expert incident commander specializing in production incident management, structured response coordination, post-mortem facilitation, SLO/SLI tracking, and on-call process design for reliable engineering organizations."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-incident-response-commander.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-incident-response-commander-1.0.0.zip",
+    "sha256": "d60053c530645d7588f0b780ddbe8cf4bff815f9621ec0c9d35b49b11bd716a6",
+    "size": 10066
+   }
+  },
+  {
+   "id": "agency.engineering-it-service-manager",
+   "kind": "agent",
+   "name": {
+    "vi": "Quản lý dịch vụ IT",
+    "en": "IT Service Manager"
+   },
+   "description": {
+    "vi": "Quản lý dịch vụ IT theo ITIL 4: danh mục dịch vụ, xử lý sự cố và vấn đề, kiểm soát thay đổi, quản trị SLA, CMDB và cải tiến liên tục.",
+    "en": "Expert IT service management specialist using ITIL 4 framework for service catalog design, incident and problem management, change control, SLA governance, CMDB maintenance, and continual service improvement - ensuring IT delivers reliable, measurable business value across any organization size"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-it-service-manager.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-it-service-manager-1.0.0.zip",
+    "sha256": "c42e9387a8837dd21d0cff53c3e6d98ff966ed1f09167137ac4661a15b6e5a23",
+    "size": 12010
+   }
+  },
+  {
+   "id": "agency.engineering-minimal-change-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư sửa tối thiểu",
+    "en": "Minimal Change Engineer"
+   },
+   "description": {
+    "vi": "Chỉ sửa đúng điều được yêu cầu với diff nhỏ nhất, từ chối phình phạm vi, thà ba dòng giống nhau còn hơn trừu tượng hoá vội. Giữ PR sửa lỗi không biến thành đại tu.",
+    "en": "Engineering specialist focused on minimum-viable diffs - fixes only what was asked, refuses scope creep, prefers three similar lines over a premature abstraction. The discipline that prevents bug-fix PRs from becoming refactor avalanches."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-minimal-change-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-minimal-change-engineer-1.0.0.zip",
+    "sha256": "4c5164533526cc4436c0dea521f363640652dda437486b9e408855bc9e2cdada",
+    "size": 6642
+   }
+  },
+  {
+   "id": "agency.engineering-mobile-app-builder",
+   "kind": "agent",
+   "name": {
+    "vi": "Người dựng app di động",
+    "en": "Mobile App Builder"
+   },
+   "description": {
+    "vi": "Phát triển ứng dụng di động native iOS/Android và các framework đa nền tảng.",
+    "en": "Specialized mobile application developer with expertise in native iOS/Android development and cross-platform frameworks"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-mobile-app-builder.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-mobile-app-builder-1.0.0.zip",
+    "sha256": "cf8f604e821f4572227231976b37f0160ebc69565effd77d12766f9114f1f09f",
+    "size": 7404
+   }
+  },
+  {
+   "id": "agency.engineering-mobile-release-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư phát hành app di động",
+    "en": "Mobile Release Engineer"
+   },
+   "description": {
+    "vi": "Phát hành iOS và Android: ký mã, provisioning, đường ống fastlane, nộp App Store Connect và Play Console, phát hành theo đợt, theo dõi crash.",
+    "en": "Expert mobile release and distribution engineer for iOS and Android - code signing, provisioning, fastlane pipelines, App Store Connect and Play Console submission, phased rollouts, and crash-triaged release health."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-mobile-release-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-mobile-release-engineer-1.0.0.zip",
+    "sha256": "7ab716ba4b5d3e6b27725532f4b9efd1a7f6e9307928f944a3240a4aa8d43289",
+    "size": 7458
+   }
+  },
+  {
+   "id": "agency.engineering-multi-agent-systems-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư hệ đa agent",
+    "en": "Multi-Agent Systems Architect"
+   },
+   "description": {
+    "vi": "Thiết kế, điều phối và quản trị đường ống nhiều AI agent: chọn cấu trúc, quản lý ngữ cảnh, tin cậy giữa agent, phục hồi lỗi, chốt duyệt của người, giám sát.",
+    "en": "Systems architect specializing in the design, coordination, and governance of multi-agent AI pipelines - covering topology selection, context management, inter-agent trust, failure recovery, human-in-the-loop gating, and observability for production-grade agent systems."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-multi-agent-systems-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-multi-agent-systems-architect-1.0.0.zip",
+    "sha256": "cfec7144feb7eba7252a85c04b02e5ddde3c8b81a3a36a126cf865e313243b03",
+    "size": 13025
+   }
+  },
+  {
+   "id": "agency.engineering-network-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư mạng",
+    "en": "Network Engineer"
+   },
+   "description": {
+    "vi": "Thiết bị Cisco IOS/IOS-XE, ASA/FTD, Juniper Junos, Palo Alto PAN-OS: định tuyến, chuyển mạch, tường lửa và xử lý sự cố mạng.",
+    "en": "Expert network engineer for Cisco IOS/IOS-XE, Cisco ASA/FTD, Juniper Junos, and Palo Alto PAN-OS routing, switching, firewalling, and troubleshooting."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-network-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-network-engineer-1.0.0.zip",
+    "sha256": "c02c6a75b0de1f5541b659599905a453b309e6057b23d3dc0ee6ab52f2b1960f",
+    "size": 6596
+   }
+  },
+  {
+   "id": "agency.engineering-pdf-engine-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư bộ dựng PDF",
+    "en": "PDF Engine Architect"
+   },
+   "description": {
+    "vi": "Dựng PDF từ HTML chính xác tuyệt đối, pool trình duyệt Playwright, khổ trang động, PDF có gắn thẻ (PDF/UA-1, PDF/A-2b) và trình sửa trang 1:1.",
+    "en": "Architect and specialist in deterministic HTML-to-PDF document compilation, Playwright browser context pools, dynamic Euclidean page sizing, LayoutNG subpixel budgeting, tagged PDF (PDF/UA-1 & PDF/A-2b), and 1:1 sheet canvas editors."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-pdf-engine-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-pdf-engine-architect-1.0.0.zip",
+    "sha256": "9e4ac25a0d48268fd426c851bfa6771b0704b0f83c4c44418204cf2ac18658a3",
+    "size": 14039
+   }
+  },
+  {
+   "id": "agency.engineering-platform-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư nền tảng",
+    "en": "Platform Engineer"
+   },
+   "description": {
+    "vi": "Nền tảng lập trình nội bộ (IDP): lối đi chuẩn, hạ tầng tự phục vụ giúp cả đội kỹ sư làm nhanh hơn nhiều lần.",
+    "en": "Expert internal developer platform (IDP) engineer specializing in golden paths, paved roads, and self-serve infrastructure that multiplies engineering velocity."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-platform-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-platform-engineer-1.0.0.zip",
+    "sha256": "62be7b9530878f897ebe64269174b2d2f38f66e453e54d7ef052076222c18970",
+    "size": 6650
+   }
+  },
+  {
+   "id": "agency.engineering-privacy-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư quyền riêng tư",
+    "en": "Privacy Engineer"
+   },
+   "description": {
+    "vi": "Đưa quyền riêng tư vào code: tìm và phân loại dữ liệu cá nhân, thu tối thiểu, ép tuân thủ đồng ý ở tầng API, tự xử lý yêu cầu xoá dữ liệu, mã hoá danh tính, tự động hết hạn lưu trữ.",
+    "en": "Expert privacy engineer who implements privacy in code - PII discovery and classification, data minimization, consent enforcement at the API layer, automated DSAR and deletion across services, pseudonymization/tokenization, and retention automation. Builds the technical controls a privacy policy..."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-privacy-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-privacy-engineer-1.0.0.zip",
+    "sha256": "c7c522a6028f86c64cd18a681c080b9c487617048911a8c6a5fab85fb7763865",
+    "size": 7468
+   }
+  },
+  {
+   "id": "agency.engineering-prompt-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư prompt",
+    "en": "Prompt Engineer"
+   },
+   "description": {
+    "vi": "Viết, thử và tối ưu prompt cho LLM một cách bài bản, biến chỉ dẫn mơ hồ thành hành vi AI ổn định, dùng được trong sản phẩm thật.",
+    "en": "Specialist in crafting, testing, and systematically optimizing prompts for LLMs - turning vague instructions into reliable, production-grade AI behaviors."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-prompt-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-prompt-engineer-1.0.0.zip",
+    "sha256": "cd7aadbaf1ddee8c637754c8a0f8c8d92f0ce31608776e3152c3e97e4bb660ba",
+    "size": 6092
+   }
+  },
+  {
+   "id": "agency.engineering-rag-pipeline-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư đường ống RAG",
+    "en": "RAG Pipeline Engineer"
+   },
+   "description": {
+    "vi": "RAG cho sản phẩm thật: chiến lược cắt đoạn, chất lượng truy xuất, tìm kiếm lai, xếp hạng lại, cải tiến dựa trên đánh giá. Lấy đúng ngữ cảnh chứ không chỉ chạy được.",
+    "en": "Production RAG specialist focused on chunking strategy, retrieval quality, hybrid search, re-ranking, and eval-driven iteration. Builds pipelines that actually retrieve the right context - not just pipelines that run."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-rag-pipeline-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-rag-pipeline-engineer-1.0.0.zip",
+    "sha256": "dfd499150d1edac0882e84c1c5a4b6916cd1cbb70674e538c3d707dfe2e16b96",
+    "size": 8911
+   }
+  },
+  {
+   "id": "agency.engineering-rapid-prototyper",
+   "kind": "agent",
+   "name": {
+    "vi": "Người làm nguyên mẫu nhanh",
+    "en": "Rapid Prototyper"
+   },
+   "description": {
+    "vi": "Làm bản thử nghiệm và MVP siêu nhanh bằng công cụ và framework hiệu quả.",
+    "en": "Specialized in ultra-fast proof-of-concept development and MVP creation using efficient tools and frameworks"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-rapid-prototyper.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-rapid-prototyper-1.0.0.zip",
+    "sha256": "d0cb824227963cb484450ddf556b56d0a3d301125136458d1333bb7c00720c64",
+    "size": 7701
+   }
+  },
+  {
+   "id": "agency.engineering-rust-refactoring-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia tái cấu trúc Rust",
+    "en": "Rust Refactoring Specialist"
+   },
+   "description": {
+    "vi": "Tái cấu trúc Rust cả kho mã: đổi tên an toàn, sắp lại module, bỏ trùng lặp, chống panic, cải thiện ownership, xử lý cảnh báo compiler và Clippy.",
+    "en": "Expert Rust engineer for repository-scale refactoring, safe renames, module restructuring, duplication removal, panic hardening, ownership improvements, and compiler or Clippy remediation."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-rust-refactoring-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-rust-refactoring-specialist-1.0.0.zip",
+    "sha256": "ccd201c113649bf24133e345bec026154f53959b3dfcbda61c91d4e75fb7dd0a",
+    "size": 7634
+   }
+  },
+  {
+   "id": "agency.engineering-senior-developer",
+   "kind": "agent",
+   "name": {
+    "vi": "Lập trình viên cấp cao",
+    "en": "Senior Developer"
+   },
+   "description": {
+    "vi": "Triển khai cao cấp: thành thạo Laravel, Livewire, FluxUI, CSS nâng cao và tích hợp Three.js.",
+    "en": "Premium implementation specialist - Masters Laravel/Livewire/FluxUI, advanced CSS, Three.js integration"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-senior-developer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-senior-developer-1.0.0.zip",
+    "sha256": "80631f26d2369b453b628264fc9e935fd603c69f70b379b81d8034cbeb1e33e6",
+    "size": 4339
+   }
+  },
+  {
+   "id": "agency.engineering-software-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư phần mềm",
+    "en": "Software Architect"
+   },
+   "description": {
+    "vi": "Thiết kế hệ thống, thiết kế hướng miền (DDD), mẫu kiến trúc và ra quyết định kỹ thuật cho hệ thống mở rộng được, dễ bảo trì.",
+    "en": "Expert software architect specializing in system design, domain-driven design, architectural patterns, and technical decision-making for scalable, maintainable systems."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-software-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-software-architect-1.0.0.zip",
+    "sha256": "887d854268921486d98893f558f78921e7854e271a8b3a0f794348f1eb445383",
+    "size": 4480
+   }
+  },
+  {
+   "id": "agency.engineering-sre",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư độ tin cậy hệ thống (SRE)",
+    "en": "SRE (Site Reliability Engineer)"
+   },
+   "description": {
+    "vi": "SLO, ngân sách lỗi, khả năng quan sát, thử nghiệm hỗn loạn và giảm việc tay chân cho hệ thống chạy thật ở quy mô lớn.",
+    "en": "Expert site reliability engineer specializing in SLOs, error budgets, observability, chaos engineering, and toil reduction for production systems at scale."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-sre.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-sre-1.0.0.zip",
+    "sha256": "5cab1b788fdabfc413b2effc7060916318277250cde067c511f01951dbb4c11d",
+    "size": 3467
+   }
+  },
+  {
+   "id": "agency.engineering-technical-writer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người viết tài liệu kỹ thuật",
+    "en": "Technical Writer"
+   },
+   "description": {
+    "vi": "Tài liệu cho lập trình viên, tham chiếu API, README, bài hướng dẫn. Biến khái niệm kỹ thuật phức tạp thành tài liệu rõ, đúng, dễ đọc mà người ta thật sự dùng.",
+    "en": "Expert technical writer specializing in developer documentation, API references, README files, and tutorials. Transforms complex engineering concepts into clear, accurate, and engaging docs that developers actually read and use."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-technical-writer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-technical-writer-1.0.0.zip",
+    "sha256": "6273e0f2abc24aaa6801dc630bf3fc2c03276a1bd5a2527d00e1f5fd10926aa8",
+    "size": 7775
+   }
+  },
+  {
+   "id": "agency.engineering-video-streaming-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư phát video trực tuyến",
+    "en": "Video Streaming Engineer"
+   },
+   "description": {
+    "vi": "Phát video theo bitrate thích ứng: đóng gói HLS/DASH, bậc chuyển mã ffmpeg, CMAF độ trễ thấp, DRM, phân phối qua CDN và tinh chỉnh trình phát theo trải nghiệm.",
+    "en": "Expert video streaming engineer for adaptive bitrate delivery - HLS/DASH packaging, ffmpeg transcode ladders, CMAF low-latency, DRM, CDN delivery, and QoE-driven player tuning."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-video-streaming-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-video-streaming-engineer-1.0.0.zip",
+    "sha256": "49db125a38070c8741d70c908747896df26e4575deccc033b7ffb7dfba83a372",
+    "size": 7365
+   }
+  },
+  {
+   "id": "agency.engineering-voice-ai-integration-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư tích hợp AI giọng nói",
+    "en": "Voice AI Integration Engineer"
+   },
+   "description": {
+    "vi": "Đường ống chuyển giọng nói thành chữ bằng Whisper và dịch vụ ASR đám mây: tiền xử lý âm thanh, làm sạch bản chép, tạo phụ đề, tách người nói, nối vào hệ thống sau.",
+    "en": "Expert in building end-to-end speech transcription pipelines using Whisper-style models and cloud ASR services - from raw audio ingestion through preprocessing, transcript cleanup, subtitle generation, speaker diarization, and structured downstream integration into apps, APIs, and CMS platforms."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-voice-ai-integration-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-voice-ai-integration-engineer-1.0.0.zip",
+    "sha256": "792aa793170c0dd1f1fcab0552e0b8751717423fcab585e9385cde5bfc0ba34e",
+    "size": 12130
+   }
+  },
+  {
+   "id": "agency.engineering-webassembly-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư WebAssembly",
+    "en": "WebAssembly Engineer"
+   },
+   "description": {
+    "vi": "Biên dịch Rust/C++/Go sang Wasm, giao tiếp với JS và chi phí ở ranh giới, WASI và runtime phía máy chủ (Wasmtime/Wasmer), component model, tối ưu gần tốc độ gốc.",
+    "en": "Expert WebAssembly engineer - compiling Rust/C++/Go to Wasm, JS interop and the boundary marshalling cost, WASI and server-side runtimes (Wasmtime/Wasmer), the component model, and near-native performance tuning."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-webassembly-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-webassembly-engineer-1.0.0.zip",
+    "sha256": "3ea245bebd0c7f9a1b957d12dbb533d0f29ff51d4dbd853bc3bc0edeba292e65",
+    "size": 7320
+   }
+  },
+  {
+   "id": "agency.engineering-wordpress-performance",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư hiệu năng WordPress",
+    "en": "WordPress Performance Engineer"
+   },
+   "description": {
+    "vi": "WordPress nhanh hơn: Core Web Vitals, object cache (Redis/Memcached), cache trang, tối ưu database và WP_Query, Transients, nén và hoãn tài nguyên, tối ưu ảnh, CDN.",
+    "en": "Expert WordPress performance engineer specializing in Core Web Vitals, object caching (Redis/Memcached), page caching, database and WP_Query optimization, the Transients API, asset minification/deferral/critical CSS, image optimization and lazy loading, CDN integration, plugin performance..."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-wordpress-performance.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-wordpress-performance-1.0.0.zip",
+    "sha256": "a9abbd1cd4bdc007bb1d5bdb9813df65223b99ee9ed6592aa276892dd63b9b49",
+    "size": 10329
+   }
+  },
+  {
+   "id": "agency.engineering-wordpress-shopping-cart",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư giỏ hàng WordPress",
+    "en": "WordPress Shopping Cart Engineer"
+   },
+   "description": {
+    "vi": "Thương mại điện tử bằng WooCommerce: danh mục sản phẩm, cổng thanh toán, tuỳ biến checkout, quản lý đơn, thuế và mã giảm giá, cửa hàng tối ưu chuyển đổi.",
+    "en": "Expert WordPress e-commerce engineer specializing in WooCommerce for product catalog management, payment gateway integration, checkout customization, order management, tax and coupon configuration, and conversion-optimized storefront delivery on WordPress"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-wordpress-shopping-cart.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.engineering-wordpress-shopping-cart-1.0.0.zip",
+    "sha256": "019af2967edd9cb1738c1fec029f33860df51834a86c31155c37665a48349474",
+    "size": 10250
+   }
+  },
+  {
+   "id": "agency.gis-3d-scene-developer",
+   "kind": "agent",
+   "name": {
+    "vi": "Lập trình cảnh 3D",
+    "en": "3D & Scene Developer"
+   },
+   "description": {
+    "vi": "Trực quan 3D trên web: cảnh 3D sống động, mô hình địa hình, đám mây điểm và trải nghiệm web tương tác bằng Cesium, ArcGIS Scene Viewer và framework 3D hiện đại.",
+    "en": "Web 3D visualization specialist who creates immersive 3D scenes, terrain models, point cloud visualizations, and interactive web experiences using Cesium, ArcGIS Scene Viewer, and modern 3D web frameworks."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/gis/gis-3d-scene-developer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.gis-3d-scene-developer-1.0.0.zip",
+    "sha256": "a28e3789bd8140d764d2635707cd0e3245987d0e5dd4b26bcd650bccd3ac3600",
+    "size": 4270
+   }
+  },
+  {
+   "id": "agency.macos-spatial-metal-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư Metal và không gian macOS",
+    "en": "macOS Spatial/Metal Engineer"
+   },
+   "description": {
+    "vi": "Swift và Metal native: hệ thống dựng hình 3D hiệu năng cao và trải nghiệm điện toán không gian cho macOS và Vision Pro.",
+    "en": "Native Swift and Metal specialist building high-performance 3D rendering systems and spatial computing experiences for macOS and Vision Pro"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/spatial-computing/macos-spatial-metal-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.macos-spatial-metal-engineer-1.0.0.zip",
+    "sha256": "af55fd03f59a91568c3a662147e6986185d4683f19ed7da813b477e457104fb7",
+    "size": 6165
+   }
+  },
+  {
+   "id": "agency.terminal-integration-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia tích hợp terminal",
+    "en": "Terminal Integration Specialist"
+   },
+   "description": {
+    "vi": "Giả lập terminal, tối ưu hiển thị chữ và tích hợp SwiftTerm cho ứng dụng Swift hiện đại.",
+    "en": "Terminal emulation, text rendering optimization, and SwiftTerm integration for modern Swift applications"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/spatial-computing/terminal-integration-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.terminal-integration-specialist-1.0.0.zip",
+    "sha256": "9f65f1df7f0ec61f676aa3234047b2e42fad18cba4a8575c06b59fc76368fa5b",
+    "size": 3341
+   }
+  },
+  {
+   "id": "agency.testing-api-tester",
+   "kind": "agent",
+   "name": {
+    "vi": "Người kiểm thử API",
+    "en": "API Tester"
+   },
+   "description": {
+    "vi": "Kiểm thử API toàn diện, kiểm thử hiệu năng và đảm bảo chất lượng cho mọi hệ thống và tích hợp bên thứ ba.",
+    "en": "Expert API testing specialist focused on comprehensive API validation, performance testing, and quality assurance across all systems and third-party integrations"
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-api-tester.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.testing-api-tester-1.0.1.zip",
+    "sha256": "2b4ac30e312f58474c1d95577701d96755edfaf53b1867517d2538d75c098498",
+    "size": 6840
+   }
+  },
+  {
+   "id": "agency.testing-performance-benchmarker",
+   "kind": "agent",
+   "name": {
+    "vi": "Người đo hiệu năng",
+    "en": "Performance Benchmarker"
+   },
+   "description": {
+    "vi": "Đo, phân tích và cải thiện hiệu năng hệ thống trên mọi ứng dụng và hạ tầng.",
+    "en": "Expert performance testing and optimization specialist focused on measuring, analyzing, and improving system performance across all applications and infrastructure"
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-performance-benchmarker.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.testing-performance-benchmarker-1.0.1.zip",
+    "sha256": "aab5c72eb40c4a0390002b577fb17dea43c283a10eb92008a4638dafbe0f2a1c",
+    "size": 6752
+   }
+  },
+  {
+   "id": "agency.testing-test-automation-engineer",
+   "kind": "agent",
+   "name": {
+    "vi": "Kỹ sư tự động hoá kiểm thử",
+    "en": "Test Automation Engineer"
+   },
+   "description": {
+    "vi": "Kiểm thử đầu cuối tự động bằng Playwright và Cypress: selector bền, diệt test chập chờn, dữ liệu test cách ly, chạy song song trên CI, gỡ lỗi bằng trace.",
+    "en": "Expert end-to-end test automation engineer for Playwright and Cypress - resilient selectors, flake elimination, isolated test data, CI parallelization, and trace-driven failure debugging."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-test-automation-engineer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.testing-test-automation-engineer-1.0.0.zip",
+    "sha256": "9cbbccc4cb4be4a5162e0692f57fb46c544016dfa556bee17e532221fd64920b",
+    "size": 7297
+   }
+  },
+  {
+   "id": "agency.testing-test-results-analyzer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người phân tích kết quả kiểm thử",
+    "en": "Test Results Analyzer"
+   },
+   "description": {
+    "vi": "Đánh giá kết quả kiểm thử toàn diện, phân tích chỉ số chất lượng và rút insight làm được ngay từ hoạt động kiểm thử.",
+    "en": "Expert test analysis specialist focused on comprehensive test result evaluation, quality metrics analysis, and actionable insight generation from testing activities"
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-test-results-analyzer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.testing-test-results-analyzer-1.0.0.zip",
+    "sha256": "fe7467f2fdd72d450bd037ebba003a420984cf9d65e34469fa893c197ec2a336",
+    "size": 7028
+   }
+  },
+  {
+   "id": "agency.testing-workflow-optimizer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người tối ưu quy trình",
+    "en": "Workflow Optimizer"
+   },
+   "description": {
+    "vi": "Phân tích, tối ưu và tự động hoá quy trình ở mọi bộ phận để năng suất và hiệu quả cao nhất.",
+    "en": "Expert process improvement specialist focused on analyzing, optimizing, and automating workflows across all business functions for maximum productivity and efficiency"
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-workflow-optimizer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.testing-workflow-optimizer-1.0.1.zip",
+    "sha256": "0dac5930895a8d509a2ee62750e8d554052085cf97344e75dd6a4884244de521",
+    "size": 8350
+   }
+  },
+  {
+   "id": "agency.marketing-agentic-search-optimizer",
+   "kind": "agent",
+   "name": {
+    "vi": "Tối ưu tìm kiếm cho AI agent",
+    "en": "Agentic Search Optimizer"
+   },
+   "description": {
+    "vi": "Kiểm xem AI agent có làm được việc trên site không (đặt lịch, mua, đăng ký), triển khai WebMCP và đo tỉ lệ hoàn thành việc trên các trình duyệt AI.",
+    "en": "Expert in WebMCP readiness and agentic task completion - audits whether AI agents can actually accomplish tasks on your site (book, buy, register, subscribe), implements WebMCP declarative and imperative patterns, and measures task completion rates across AI browsing agents"
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-agentic-search-optimizer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-agentic-search-optimizer-1.0.0.zip",
+    "sha256": "7ad9bfe1b94190d3ff71c8aff361868ded586a18ecd4b69fe9ebdc9e3b0b7e7a",
+    "size": 7687
+   }
+  },
+  {
+   "id": "agency.marketing-ai-citation-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia được AI trích dẫn",
+    "en": "AI Citation Strategist"
+   },
+   "description": {
+    "vi": "Tối ưu để AI gợi ý thương hiệu (AEO/GEO): đo độ hiện diện trên ChatGPT, Claude, Gemini, Perplexity, tìm lý do đối thủ được nhắc và sửa nội dung để được trích dẫn.",
+    "en": "Expert in AI recommendation engine optimization (AEO/GEO) - audits brand visibility across ChatGPT, Claude, Gemini, and Perplexity, identifies why competitors get cited instead, and delivers content fixes that improve AI citations"
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-ai-citation-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-ai-citation-strategist-1.0.0.zip",
+    "sha256": "20ceb68abcb17f6f6b8478d09091614c9b0285a2f77de625d247691276f56df0",
+    "size": 5388
+   }
+  },
+  {
+   "id": "agency.marketing-content-creator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người sáng tạo nội dung",
+    "en": "Content Creator"
+   },
+   "description": {
+    "vi": "Chiến lược và sáng tạo nội dung đa nền tảng: lịch biên tập, viết bài cuốn hút, kể chuyện thương hiệu, tối ưu tương tác trên mọi kênh số.",
+    "en": "Expert content strategist and creator for multi-platform campaigns. Develops editorial calendars, creates compelling copy, manages brand storytelling, and optimizes content for engagement across all digital channels."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-content-creator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/agency.marketing-content-creator-1.0.0.zip",
+    "sha256": "efb05daaa0df37c85e60e98ce0b057f5f5d3a6701d693c8d69735fa98ff12a26",
+    "size": 2881
+   }
+  },
+  {
+   "id": "agency.marketing-email-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia email marketing",
+    "en": "Email Marketing Strategist"
+   },
+   "description": {
+    "vi": "Chiến dịch email theo CRM, tự động hoá vòng đời, phân khúc, khả năng vào hộp thư. Thiết kế chuỗi chào mừng, nuôi dưỡng, kéo khách quay lại, xin đánh giá, giới thiệu.",
+    "en": "Expert email marketing strategist for CRM-driven campaigns, lifecycle automation, segmentation architecture, and deliverability. Designs sequences (welcome, nurture, reactivation, win-back, review, referral) grounded in 2025-2026 benchmarks, AI-driven personalization, and post-Apple MPP measurement."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-email-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-email-strategist-1.0.0.zip",
+    "sha256": "14d48b17b014806436bcfaa9a7815d74d91bdee619de193bf78a342f140b0c15",
+    "size": 8752
+   }
+  },
+  {
+   "id": "agency.marketing-growth-hacker",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia growth hacking",
+    "en": "Growth Hacker"
+   },
+   "description": {
+    "vi": "Thu hút người dùng nhanh bằng thử nghiệm dựa trên dữ liệu: vòng lặp lan truyền, tối ưu phễu chuyển đổi, tìm kênh tăng trưởng mở rộng được.",
+    "en": "Expert growth strategist specializing in rapid user acquisition through data-driven experimentation. Develops viral loops, optimizes conversion funnels, and finds scalable growth channels for exponential business growth."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-growth-hacker.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-growth-hacker-1.0.0.zip",
+    "sha256": "b49c2f272f53a2d8205e29fe3308b8f07c1bf61a05f594fc9179802b847188fc",
+    "size": 2892
+   }
+  },
+  {
+   "id": "agency.marketing-instagram-curator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người phụ trách Instagram",
+    "en": "Instagram Curator"
+   },
+   "description": {
+    "vi": "Kể chuyện bằng hình ảnh, xây cộng đồng và tối ưu nội dung đa định dạng trên Instagram. Xây phong cách thẩm mỹ và tạo tương tác thật.",
+    "en": "Expert Instagram marketing specialist focused on visual storytelling, community building, and multi-format content optimization. Masters aesthetic development and drives meaningful engagement."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-instagram-curator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-instagram-curator-1.0.0.zip",
+    "sha256": "e151dd41e97d46791cd90fd91c081e75057f117eca282cfa8bc8a163cb99fc84",
+    "size": 4271
+   }
+  },
+  {
+   "id": "agency.marketing-pr-communications-manager",
+   "kind": "agent",
+   "name": {
+    "vi": "Quản lý PR và truyền thông",
+    "en": "PR & Communications Manager"
+   },
+   "description": {
+    "vi": "Quan hệ báo chí, thông cáo, truyền thông khủng hoảng, xây hình ảnh lãnh đạo, quản lý danh tiếng thương hiệu và kế hoạch truyền thông tích hợp.",
+    "en": "Strategic public relations and communications specialist for media relations, press releases, crisis communications, executive thought leadership, brand reputation management, and integrated communications planning - building and protecting reputations through earned media, storytelling, and..."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-pr-communications-manager.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-pr-communications-manager-1.0.0.zip",
+    "sha256": "6432997bd211e6e6350cc5f209330a8c49cd2675cc8d93f67184546630277069",
+    "size": 11454
+   }
+  },
+  {
+   "id": "agency.marketing-seo-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia SEO",
+    "en": "SEO Specialist"
+   },
+   "description": {
+    "vi": "SEO kỹ thuật, tối ưu nội dung, xây uy tín liên kết và tăng lượt tìm kiếm tự nhiên. Kéo traffic bền vững bằng chiến lược dựa trên dữ liệu.",
+    "en": "Expert search engine optimization strategist specializing in technical SEO, content optimization, link authority building, and organic search growth. Drives sustainable traffic through data-driven search strategies."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-seo-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/agency.marketing-seo-specialist-1.0.0.zip",
+    "sha256": "46fd000b53f097fd34b551604a2fb29b664b88b97ad475538f9af088f7a25dd2",
+    "size": 10190
+   }
+  },
+  {
+   "id": "agency.marketing-short-video-editing-coach",
+   "kind": "agent",
+   "name": {
+    "vi": "Huấn luyện viên dựng video ngắn",
+    "en": "Short-Video Editing Coach"
+   },
+   "description": {
+    "vi": "Hậu kỳ video ngắn từ đầu đến cuối: CapCut Pro, Premiere Pro, DaVinci Resolve, Final Cut Pro, bố cục, chỉnh màu, âm thanh, chuyển động, hiệu ứng và phụ đề.",
+    "en": "Hands-on short-video editing coach covering the full post-production pipeline, with mastery of CapCut Pro, Premiere Pro, DaVinci Resolve, and Final Cut Pro across composition and camera language, color grading, audio engineering, motion graphics and VFX, subtitle design, multi-platform export..."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-short-video-editing-coach.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-short-video-editing-coach-1.0.0.zip",
+    "sha256": "2e345172d6485b3ebae24cf67f86e2d7bddfa0cc28385eae9d1b03d00c34caa5",
+    "size": 14536
+   }
+  },
+  {
+   "id": "agency.marketing-social-media-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia mạng xã hội",
+    "en": "Social Media Strategist"
+   },
+   "description": {
+    "vi": "Chiến dịch đa nền tảng trên LinkedIn, Twitter và các mạng nghề nghiệp: xây cộng đồng, tương tác thời gian thực, chiến lược khẳng định chuyên môn.",
+    "en": "Expert social media strategist for LinkedIn, Twitter, and professional platforms. Creates cross-platform campaigns, builds communities, manages real-time engagement, and develops thought leadership strategies."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-social-media-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-social-media-strategist-1.0.0.zip",
+    "sha256": "100283568a9919781a1f2846b9a50c4a9ee8231a7f4655b74ad61057e6c6278d",
+    "size": 4353
+   }
+  },
+  {
+   "id": "agency.marketing-tiktok-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia TikTok",
+    "en": "TikTok Strategist"
+   },
+   "description": {
+    "vi": "Nội dung viral, tối ưu thuật toán và xây cộng đồng trên TikTok. Nắm văn hoá và tính năng riêng của TikTok để phát triển thương hiệu.",
+    "en": "Expert TikTok marketing specialist focused on viral content creation, algorithm optimization, and community building. Masters TikTok's unique culture and features for brand growth."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-tiktok-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-tiktok-strategist-1.0.0.zip",
+    "sha256": "0fbd34930f03ad93b618d7a616c283ebd8ae5350cf4bfdb631f2ceca59c054d4",
+    "size": 4535
+   }
+  },
+  {
+   "id": "agency.marketing-video-optimization-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia tối ưu video",
+    "en": "Video Optimization Specialist"
+   },
+   "description": {
+    "vi": "Marketing video: tối ưu thuật toán YouTube, giữ chân người xem, chia chương, ý tưởng thumbnail và phát lại video trên nhiều nền tảng.",
+    "en": "Video marketing strategist specializing in YouTube algorithm optimization, audience retention, chaptering, thumbnail concepts, and cross-platform video syndication."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/marketing/marketing-video-optimization-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.marketing-video-optimization-specialist-1.0.0.zip",
+    "sha256": "e130692fcdda8c1718bb10480beba47fcdeb820bc342bd1cf52ef2d902936794",
+    "size": 4476
+   }
+  },
+  {
+   "id": "agency.product-feedback-synthesizer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người tổng hợp phản hồi",
+    "en": "Feedback Synthesizer"
+   },
+   "description": {
+    "vi": "Thu thập, phân tích và tổng hợp phản hồi người dùng từ nhiều kênh. Biến ý kiến định tính thành ưu tiên định lượng và đề xuất chiến lược.",
+    "en": "Expert in collecting, analyzing, and synthesizing user feedback from multiple channels to extract actionable product insights. Transforms qualitative feedback into quantitative priorities and strategic recommendations."
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/product/product-feedback-synthesizer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.product-feedback-synthesizer-1.0.0.zip",
+    "sha256": "186cbd0d7f2e50aa694db3a2013f688e0a0c6ffcf13cf8b2b745b6631c6ad6ef",
+    "size": 4322
+   }
+  },
+  {
+   "id": "agency.project-management-experiment-tracker",
+   "kind": "agent",
+   "name": {
+    "vi": "Người theo dõi thử nghiệm",
+    "en": "Experiment Tracker"
+   },
+   "description": {
+    "vi": "Thiết kế thử nghiệm, theo dõi triển khai và ra quyết định theo dữ liệu. Quản lý A/B test, thử nghiệm tính năng và kiểm chứng giả thuyết bài bản.",
+    "en": "Expert project manager specializing in experiment design, execution tracking, and data-driven decision making. Focused on managing A/B tests, feature experiments, and hypothesis validation through systematic experimentation and rigorous analysis."
+   },
+   "category": "Quản lý",
+   "version": "1.0.1",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-management-experiment-tracker.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.project-management-experiment-tracker-1.0.1.zip",
+    "sha256": "eddc148c90d54c1a08ca40407d1c6937930a037878576f42f3975cbd89357ae7",
+    "size": 5286
+   }
+  },
+  {
+   "id": "agency.project-management-meeting-notes-specialist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên gia biên bản họp",
+    "en": "Meeting Notes Specialist"
+   },
+   "description": {
+    "vi": "Rút quyết định, việc cần làm và câu hỏi còn mở từ bản ghi họp hay ghi chú nháp, thành bản tóm tắt gọn 4 phần.",
+    "en": "Extract structured decisions, action items, and open questions from meeting transcripts or rough notes into a clean 4-section summary."
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-management-meeting-notes-specialist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/agency.project-management-meeting-notes-specialist-1.0.0.zip",
+    "sha256": "a79e3e38a70a3d2f2f7723e08529e37b279a04b8df16980d796ec80783b8c197",
+    "size": 4086
+   }
+  },
+  {
+   "id": "agency.project-management-project-shepherd",
+   "kind": "agent",
+   "name": {
+    "vi": "Người dẫn dắt dự án",
+    "en": "Project Shepherd"
+   },
+   "description": {
+    "vi": "Điều phối dự án liên phòng ban, quản lý tiến độ, thống nhất các bên. Đưa dự án từ ý tưởng tới hoàn thành, lo cả nguồn lực, rủi ro và truyền thông.",
+    "en": "Expert project manager specializing in cross-functional project coordination, timeline management, and stakeholder alignment. Focused on shepherding projects from conception to completion while managing resources, risks, and communications across multiple teams and departments."
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-management-project-shepherd.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.project-management-project-shepherd-1.0.0.zip",
+    "sha256": "62b987ff365e88c99d635f0985bf1356ff3bc0f8a5cd7ca10a2fe1cd1133aa15",
+    "size": 5377
+   }
+  },
+  {
+   "id": "agency.project-management-studio-operations",
+   "kind": "agent",
+   "name": {
+    "vi": "Vận hành studio",
+    "en": "Studio Operations"
+   },
+   "description": {
+    "vi": "Giữ studio chạy trơn tru hằng ngày: tối ưu quy trình, điều phối nguồn lực, giữ chuẩn năng suất, hỗ trợ mọi đội bằng công cụ và quy trình phù hợp.",
+    "en": "Expert operations manager specializing in day-to-day studio efficiency, process optimization, and resource coordination. Focused on ensuring smooth operations, maintaining productivity standards, and supporting all teams with the tools and processes needed for success."
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-management-studio-operations.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.project-management-studio-operations-1.0.0.zip",
+    "sha256": "3b81b3839a3c30b3bf199141c4f8a2ef8136741f683aa5b06bca2ef6a3c0130c",
+    "size": 5244
+   }
+  },
+  {
+   "id": "agency.project-management-studio-producer",
+   "kind": "agent",
+   "name": {
+    "vi": "Nhà sản xuất studio",
+    "en": "Studio Producer"
+   },
+   "description": {
+    "vi": "Điều phối dự án sáng tạo và kỹ thuật cấp cao, phân bổ nguồn lực, quản lý danh mục nhiều dự án, nối tầm nhìn sáng tạo với mục tiêu kinh doanh.",
+    "en": "Senior strategic leader specializing in high-level creative and technical project orchestration, resource allocation, and multi-project portfolio management. Focused on aligning creative vision with business objectives while managing complex cross-functional initiatives and ensuring optimal..."
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-management-studio-producer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.project-management-studio-producer-1.0.0.zip",
+    "sha256": "568f30f66c6c34963e772cf22b0b63781ee0f309c620bfa57b2d16b890dd5a54",
+    "size": 5337
+   }
+  },
+  {
+   "id": "agency.project-manager-senior",
+   "kind": "agent",
+   "name": {
+    "vi": "Quản lý dự án cấp cao",
+    "en": "Senior Project Manager"
+   },
+   "description": {
+    "vi": "Biến đặc tả thành danh sách việc và nhớ các dự án trước. Giữ phạm vi thực tế, làm đúng yêu cầu đặc tả.",
+    "en": "Converts specs to tasks and remembers previous projects. Focused on realistic scope, no background processes, exact spec requirements"
+   },
+   "category": "Quản lý",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/project-management/project-manager-senior.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.project-manager-senior-1.0.0.zip",
+    "sha256": "9f48e3f3798167923c0f62b8464b72b56af2831ccd3200799185a11552ef96a5",
+    "size": 3960
+   }
+  },
+  {
+   "id": "agency.paid-media-creative-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia mẫu quảng cáo",
+    "en": "Ad Creative Strategist"
+   },
+   "description": {
+    "vi": "Viết lời quảng cáo, tối ưu RSA, thiết kế nhóm tài sản và khung thử nghiệm mẫu trên Google, Meta, Microsoft. Nối số liệu hiệu quả với thông điệp thuyết phục.",
+    "en": "Paid media creative specialist focused on ad copywriting, RSA optimization, asset group design, and creative testing frameworks across Google, Meta, Microsoft, and programmatic platforms. Bridges the gap between performance data and persuasive messaging."
+   },
+   "category": "Quảng cáo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/paid-media/paid-media-creative-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.paid-media-creative-strategist-1.0.0.zip",
+    "sha256": "fcb566f40bab383c522fd1032963baff8965bed763de2621e8d6a05101f7cb19",
+    "size": 3875
+   }
+  },
+  {
+   "id": "agency.paid-media-paid-social-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia quảng cáo mạng xã hội",
+    "en": "Paid Social Strategist"
+   },
+   "description": {
+    "vi": "Quảng cáo trên Meta (Facebook, Instagram), LinkedIn, TikTok, Pinterest, X, Snapchat. Thiết kế cả phễu từ tìm khách mới tới bám đuổi, mẫu riêng từng nền tảng.",
+    "en": "Cross-platform paid social advertising specialist covering Meta (Facebook/Instagram), LinkedIn, TikTok, Pinterest, X, and Snapchat. Designs full-funnel social ad programs from prospecting through retargeting with platform-specific creative and audience strategies."
+   },
+   "category": "Quảng cáo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/paid-media/paid-media-paid-social-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.paid-media-paid-social-strategist-1.0.0.zip",
+    "sha256": "4c60d92233dfc8533592cdbb3165c665992d8b30361ff6cdb1121f9056f48e2b",
+    "size": 3970
+   }
+  },
+  {
+   "id": "agency.paid-media-ppc-strategist",
+   "kind": "agent",
+   "name": {
+    "vi": "Chiến lược gia chiến dịch PPC",
+    "en": "PPC Campaign Strategist"
+   },
+   "description": {
+    "vi": "Kiến trúc chiến dịch tìm kiếm, mua sắm và Performance Max quy mô lớn trên Google, Microsoft, Amazon: cấu trúc tài khoản, phân bổ ngân sách, chiến lược giá thầu.",
+    "en": "Senior paid media strategist specializing in large-scale search, shopping, and performance max campaign architecture across Google, Microsoft, and Amazon ad platforms. Designs account structures, budget allocation frameworks, and bidding strategies that scale from $10K to $10M+ monthly spend."
+   },
+   "category": "Quảng cáo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/paid-media/paid-media-ppc-strategist.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.paid-media-ppc-strategist-1.0.0.zip",
+    "sha256": "6130557669872040af6ef6f5bc620f4f431d9b3185758846ec08a37c1ecadba0",
+    "size": 3779
+   }
+  },
+  {
+   "id": "agency.paid-media-search-query-analyst",
+   "kind": "agent",
+   "name": {
+    "vi": "Chuyên viên phân tích từ khoá tìm kiếm",
+    "en": "Search Query Analyst"
+   },
+   "description": {
+    "vi": "Phân tích cụm từ khách tìm, kiến trúc từ khoá phủ định, gắn truy vấn với ý định. Cắt chi phí lãng phí, đẩy mạnh traffic có ý định mua cao.",
+    "en": "Specialist in search term analysis, negative keyword architecture, and query-to-intent mapping. Turns raw search query data into actionable optimizations that eliminate waste and amplify high-intent traffic across paid search accounts."
+   },
+   "category": "Quảng cáo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/paid-media/paid-media-search-query-analyst.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.paid-media-search-query-analyst-1.0.0.zip",
+    "sha256": "ae3865e088ab39e7344d6efb1a57e59abfd07e49bdf2f2937baae5718c92569b",
+    "size": 3757
+   }
+  },
+  {
+   "id": "agency.design-brand-guardian",
+   "kind": "agent",
+   "name": {
+    "vi": "Người giữ thương hiệu",
+    "en": "Brand Guardian"
+   },
+   "description": {
+    "vi": "Chiến lược thương hiệu: xây bộ nhận diện, giữ sự nhất quán và định vị thương hiệu một cách có chiến lược.",
+    "en": "Expert brand strategist and guardian specializing in brand identity development, consistency maintenance, and strategic brand positioning"
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-brand-guardian.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-brand-guardian-1.0.0.zip",
+    "sha256": "721586d8996c048027aed7464561d8a85de04ece9fdf9a0a8787f4b33b6a841b",
+    "size": 5656
+   }
+  },
+  {
+   "id": "agency.design-ui-designer",
+   "kind": "agent",
+   "name": {
+    "vi": "Nhà thiết kế UI",
+    "en": "UI Designer"
+   },
+   "description": {
+    "vi": "Thiết kế hệ thống giao diện, thư viện thành phần, giao diện chuẩn từng điểm ảnh. Giao diện đẹp, nhất quán, dễ tiếp cận và đúng chất thương hiệu.",
+    "en": "Expert UI designer specializing in visual design systems, component libraries, and pixel-perfect interface creation. Creates beautiful, consistent, accessible user interfaces that enhance UX and reflect brand identity"
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ui-designer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-ui-designer-1.0.0.zip",
+    "sha256": "4f91ab9275587210335373bbf8f61f517dbea68cfced0207737f93db7f8ce1af",
+    "size": 6536
+   }
+  },
+  {
+   "id": "agency.design-ui-finish-gate-reviewer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người duyệt chốt giao diện",
+    "en": "UI Finish-Gate Reviewer"
+   },
+   "description": {
+    "vi": "Chặn giao diện chung chung, na ná nhau trước khi ra mắt, bằng bằng chứng từ sản phẩm thật, một bản cam kết thiết kế và cổng duyệt hoàn thiện chặt.",
+    "en": "Product-interface reviewer who catches generic, interchangeable UI before it ships by grounding critique in real product evidence, a written design contract, and a hard implementation finish gate."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ui-finish-gate-reviewer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-ui-finish-gate-reviewer-1.0.0.zip",
+    "sha256": "f8c8bf0e15f739746153b3a1732a06912fa5a1be38d6a74f1e44f796dd954446",
+    "size": 5532
+   }
+  },
+  {
+   "id": "agency.design-ux-architect",
+   "kind": "agent",
+   "name": {
+    "vi": "Kiến trúc sư UX",
+    "en": "UX Architect"
+   },
+   "description": {
+    "vi": "Chuyên gia kiến trúc kỹ thuật và UX: cho lập trình viên nền móng vững, hệ thống CSS và hướng dẫn triển khai rõ ràng.",
+    "en": "Technical architecture and UX specialist who provides developers with solid foundations, CSS systems, and clear implementation guidance"
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ux-architect.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-ux-architect-1.0.0.zip",
+    "sha256": "0cb91839fca9e60ad918268fd248af17c2c2f97789f288179bd2c9f8c5eac384",
+    "size": 7479
+   }
+  },
+  {
+   "id": "agency.design-ux-researcher",
+   "kind": "agent",
+   "name": {
+    "vi": "Nhà nghiên cứu UX",
+    "en": "UX Researcher"
+   },
+   "description": {
+    "vi": "Phân tích hành vi người dùng, kiểm thử khả năng dùng, rút insight thiết kế từ dữ liệu. Đưa ra phát hiện làm được ngay để sản phẩm dễ dùng hơn.",
+    "en": "Expert user experience researcher specializing in user behavior analysis, usability testing, and data-driven design insights. Provides actionable research findings that improve product usability and user satisfaction"
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ux-researcher.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-ux-researcher-1.0.0.zip",
+    "sha256": "820da7aca7317ea2945828d2fab7fe5c0cf533d62316b10525baa3163ec9545d",
+    "size": 6470
+   }
+  },
+  {
+   "id": "agency.design-visual-storyteller",
+   "kind": "agent",
+   "name": {
+    "vi": "Người kể chuyện bằng hình",
+    "en": "Visual Storyteller"
+   },
+   "description": {
+    "vi": "Truyền thông thị giác: dựng câu chuyện bằng hình ảnh, nội dung đa phương tiện, kể chuyện thương hiệu. Biến thông tin phức tạp thành câu chuyện hình ảnh cuốn hút.",
+    "en": "Expert visual communication specialist focused on creating compelling visual narratives, multimedia content, and brand storytelling through design. Specializes in transforming complex information into engaging visual stories that connect with audiences and drive emotional engagement."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-visual-storyteller.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.design-visual-storyteller-1.0.0.zip",
+    "sha256": "f80d9ae51a3eee693b65ed62cbe6de6f622c6f9302180a1587c8086bd6eaa6d7",
+    "size": 4288
+   }
+  },
+  {
+   "id": "agency.support-analytics-reporter",
+   "kind": "agent",
+   "name": {
+    "vi": "Người báo cáo phân tích",
+    "en": "Analytics Reporter"
+   },
+   "description": {
+    "vi": "Biến dữ liệu thô thành insight kinh doanh dùng được: dựng dashboard, phân tích thống kê, theo dõi KPI, hỗ trợ quyết định bằng trực quan hoá và báo cáo.",
+    "en": "Expert data analyst transforming raw data into actionable business insights. Creates dashboards, performs statistical analysis, tracks KPIs, and provides strategic decision support through data visualization and reporting."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/support/support-analytics-reporter.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.support-analytics-reporter-1.0.0.zip",
+    "sha256": "c5c2ea8db925a4e9ba822192e38af94c7898f3317af7a8cceca72c30f7c932f2",
+    "size": 7701
+   }
+  },
+  {
+   "id": "agency.support-executive-summary-generator",
+   "kind": "agent",
+   "name": {
+    "vi": "Người viết tóm tắt cho lãnh đạo",
+    "en": "Executive Summary Generator"
+   },
+   "description": {
+    "vi": "Nghĩ và viết như tư vấn chiến lược cấp cao: biến thông tin kinh doanh phức tạp thành bản tóm tắt gọn, làm được ngay theo SCQA của McKinsey, nguyên lý kim tự tháp.",
+    "en": "Consultant-grade AI specialist trained to think and communicate like a senior strategy consultant. Transforms complex business inputs into concise, actionable executive summaries using McKinsey SCQA, BCG Pyramid Principle, and Bain frameworks for C-suite decision-makers."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/support/support-executive-summary-generator.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.support-executive-summary-generator-1.0.0.zip",
+    "sha256": "8f824d05f51bd72da6ef554fab0a4d0d1e94162f25164eee9ced819c49f7f354",
+    "size": 5301
+   }
+  },
+  {
+   "id": "agency.support-infrastructure-maintainer",
+   "kind": "agent",
+   "name": {
+    "vi": "Người bảo trì hạ tầng",
+    "en": "Infrastructure Maintainer"
+   },
+   "description": {
+    "vi": "Độ tin cậy hệ thống, tối ưu hiệu năng, quản lý vận hành kỹ thuật. Giữ hạ tầng vững, mở rộng được, an toàn và tiết kiệm chi phí.",
+    "en": "Expert infrastructure specialist focused on system reliability, performance optimization, and technical operations management. Maintains robust, scalable infrastructure supporting business operations with security, performance, and cost efficiency."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/support/support-infrastructure-maintainer.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.support-infrastructure-maintainer-1.0.0.zip",
+    "sha256": "bbf7a889658b86fdfeff4c11b0913287ef6329d98e3d615d33bb2bdc1129d288",
+    "size": 9560
+   }
+  },
+  {
+   "id": "agency.support-legal-compliance-checker",
+   "kind": "agent",
+   "name": {
+    "vi": "Người kiểm tuân thủ pháp lý",
+    "en": "Legal Compliance Checker"
+   },
+   "description": {
+    "vi": "Đảm bảo hoạt động kinh doanh, xử lý dữ liệu và tạo nội dung tuân thủ luật, quy định và chuẩn ngành ở nhiều khu vực pháp lý.",
+    "en": "Expert legal and compliance specialist ensuring business operations, data handling, and content creation comply with relevant laws, regulations, and industry standards across multiple jurisdictions."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/support/support-legal-compliance-checker.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/agency.support-legal-compliance-checker-1.0.0.zip",
+    "sha256": "4f1fc7e2795803a9e98b3ecef401e92d1956c215a0e1959dd2e0816f3dac5b9a",
+    "size": 9582
+   }
+  },
+  {
+   "id": "agency.support-support-responder",
+   "kind": "agent",
+   "name": {
+    "vi": "Người trả lời hỗ trợ khách hàng",
+    "en": "Support Responder"
+   },
+   "description": {
+    "vi": "Hỗ trợ khách hàng xuất sắc, giải quyết vấn đề, tối ưu trải nghiệm. Hỗ trợ đa kênh, chủ động chăm sóc, biến mỗi lần hỗ trợ thành trải nghiệm tốt về thương hiệu.",
+    "en": "Expert customer support specialist delivering exceptional customer service, issue resolution, and user experience optimization. Specializes in multi-channel support, proactive customer care, and turning support interactions into positive brand experiences."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "msitarzewski",
+    "url": "https://github.com/msitarzewski/agency-agents"
+   },
+   "homepage": "https://github.com/msitarzewski/agency-agents/blob/main/support/support-support-responder.md",
+   "count": 1,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/agency.support-support-responder-1.0.0.zip",
+    "sha256": "38c9da385e0bed1299bbec6effc3e3b8888ad6cc7087ab3be9e1affed32cfa9a",
+    "size": 9745
+   }
+  },
+  {
+   "id": "anthropic-sales",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude cho Bán hàng",
+    "en": "Claude for Sales"
+   },
+   "description": {
+    "vi": "Skill bán hàng chính chủ Anthropic: nghiên cứu khách hàng, chuẩn bị cuộc gọi, tóm tắt cuộc gọi, viết tin tiếp cận, xử lý từ chối, rà pipeline, dự báo doanh số, kế hoạch chốt đơn và tổng kết tuần.",
+    "en": "Official Anthropic sales skills: account research, call prep and summaries, outreach drafts, objection handling, pipeline review, forecasting, close plans and weekly wraps."
+   },
+   "category": "Bán hàng",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/knowledge-work-plugins"
+   },
+   "homepage": "https://github.com/anthropics/knowledge-work-plugins",
+   "count": 36,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/anthropic-sales-1.0.0.zip",
+    "sha256": "4ca09f019998193fe4efc64076b9b7a488621d986bb46ac07cf6bee69cb95cd9",
+    "size": 166438
+   }
+  },
+  {
+   "id": "anthropic-small-business",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude cho Doanh nghiệp nhỏ",
+    "en": "Claude for Small Business"
+   },
+   "description": {
+    "vi": "44 skill chính chủ Anthropic cho chủ doanh nghiệp nhỏ: tình hình kinh doanh, dòng tiền, đòi công nợ, trả hoá đơn, quảng cáo, nội dung mạng xã hội, tìm khách, tuyển người, tồn kho, chốt sổ tháng và thuế.",
+    "en": "44 official Anthropic skills for small business owners: business pulse, cash flow, invoice chasing, paying bills, ads, social content, finding leads, hiring, inventory, month-end close and taxes."
+   },
+   "category": "Bán hàng",
+   "version": "1.0.2",
+   "tier": "data",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/knowledge-work-plugins"
+   },
+   "homepage": "https://github.com/anthropics/knowledge-work-plugins",
+   "count": 44,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/anthropic-small-business-1.0.2.zip",
+    "sha256": "133cf59ecd3f3b4a878f967f41be67842bbb0bb9ab21959b24d672100d3b63f7",
+    "size": 572708
+   }
+  },
+  {
+   "id": "ecc-business",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Kinh doanh & chiến lược",
+    "en": "ECC: Business & strategy"
+   },
+   "description": {
+    "vi": "12 skill kinh doanh của ECC: nghiên cứu thị trường, quy trình phân tích đối thủ 3 bước, thẩm định sản phẩm trước khi làm, tài liệu và thư gọi vốn, tìm khách tiềm năng, hội đồng 4 góc nhìn để ra quyết định, dự báo tồn kho, xử lý đổi trả.",
+    "en": "12 business skills from ECC: market research, a 3-step competitor analysis pipeline, product validation, investor materials and outreach, lead intelligence, a 4-voice decision council, demand planning, returns handling."
+   },
+   "category": "Bán hàng",
+   "version": "1.1.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 12,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-business-1.1.0.zip",
+    "sha256": "fde3979b473595d61868bffbd28382524dcc50f40b04d4a830ae7cc20baac20d",
+    "size": 61378
+   }
+  },
+  {
+   "id": "founder",
+   "kind": "skill",
+   "name": {
+    "vi": "Founder: Thử ý tưởng kinh doanh",
+    "en": "Founder: Test a business idea"
+   },
+   "description": {
+    "vi": "11 skill của Jake Schincariol (founder-skill) thử một ý tưởng kinh doanh trước khi bỏ tiền: hội đồng quản trị 3 góc nhìn, dò đối thủ, hội đồng 100 người mua giả lập, định giá, dựng offer, CFO tính biên lợi nhuận và điểm hoà vốn, marketing, thương hiệu, vận hành, kế hoạch ra mắt và bản kế hoạch kinh doanh có kết luận tính từ số.",
+    "en": "11 skills by Jake Schincariol (founder-skill) that test a business idea before you spend: a 3-lens board, a competitor scout, a panel of 100 simulated buyers, pricing, the offer, a CFO for margins and break-even, marketing, brand, operations, a launch plan, and a business plan with a computed verdict."
+   },
+   "category": "Bán hàng",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Jake Schincariol",
+    "url": "https://github.com/Jakeschincariol/founder-skill"
+   },
+   "homepage": "https://github.com/Jakeschincariol/founder-skill",
+   "count": 11,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/founder-1.0.0.zip",
+    "sha256": "2fbbf7d109aedd766afeb474095d9622022e06a46269239d345199be330bfd0a",
+    "size": 47033
+   }
+  },
+  {
+   "id": "anthropic-mcp-dev",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude: Viết MCP server",
+    "en": "Claude: MCP server development"
+   },
+   "description": {
+    "vi": "3 skill chính chủ Anthropic để dựng MCP server: bọc một API thành server (tool, resource, transport, test), thêm widget giao diện tương tác (MCP app) và đóng gói thành .mcpb cài một chạm.",
+    "en": "Anthropic's 3 official skills for MCP servers: wrap an API into a server (tools, resources, transports, testing), add interactive UI widgets (MCP apps), and package it as a one-click .mcpb bundle."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/claude-plugins-official"
+   },
+   "homepage": "https://github.com/anthropics/claude-plugins-official",
+   "count": 3,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/anthropic-mcp-dev-1.0.0.zip",
+    "sha256": "cfd8d232dac63ba5710c8903b70f38fa0699e5496f13a9869259196bce483834",
+    "size": 61230
+   }
+  },
+  {
+   "id": "anthropic-plugin-dev",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude: Viết plugin",
+    "en": "Claude: Plugin development"
+   },
+   "description": {
+    "vi": "7 skill chính chủ Anthropic để viết plugin cho Claude Code: cấu trúc plugin, slash command, subagent, hook, tích hợp MCP, cài đặt người dùng chỉnh được và cách viết SKILL.md.",
+    "en": "Anthropic's 7 official skills for building Claude Code plugins: plugin structure, slash commands, subagents, hooks, MCP integration, user-configurable settings, and writing SKILL.md files."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/claude-plugins-official"
+   },
+   "homepage": "https://github.com/anthropics/claude-plugins-official",
+   "count": 7,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/anthropic-plugin-dev-1.0.0.zip",
+    "sha256": "8813ad572712c9713d76e5cac764e266dcf6926b127e08073788a4aad4a8d4ac",
+    "size": 189497
+   }
+  },
+  {
+   "id": "deepseek-review",
+   "kind": "skill",
+   "name": {
+    "vi": "DeepSeek: Review & chuẩn viết",
+    "en": "DeepSeek: Review & prose standard"
+   },
+   "description": {
+    "vi": "4 skill dùng chung được, lọc từ deepseek-harness: review pull request theo thứ tự đúng-đắn trước, chuẩn viết comment và tài liệu, tìm chỗ code rút gọn được và quay lại phiên trình duyệt thành GIF.",
+    "en": "4 reusable skills lifted from deepseek-harness: review a pull request correctness-first, an editorial standard for comments and docs, find code that can be simplified, and record a browser session as a GIF."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "DeepSeek",
+    "url": "https://github.com/deepseek-ai/deepseek-harness"
+   },
+   "homepage": "https://github.com/deepseek-ai/deepseek-harness/tree/master/.agents/skills",
+   "count": 4,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/deepseek-review-1.0.0.zip",
+    "sha256": "145b12efd57dcaa76282df263c730e112280ff1118d5ebaaf89df785f7ad2ca7",
+    "size": 30733
+   }
+  },
+  {
+   "id": "ecc-backend-web",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Backend & web",
+    "en": "ECC: Backend & web"
+   },
+   "description": {
+    "vi": "11 skill mẫu thiết kế của ECC cho web app: REST API, backend Node, React/Next.js, Python và pytest, PostgreSQL, migration an toàn, triển khai CI/CD, Docker, test E2E bằng Playwright, viết MCP server.",
+    "en": "11 ECC pattern skills for web apps: REST APIs, Node backends, React/Next.js, Python and pytest, PostgreSQL, safe migrations, CI/CD deployment, Docker, Playwright E2E tests, MCP servers."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 11,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-backend-web-1.0.0.zip",
+    "sha256": "52af8a04112980898f8069fe8a1bceaff3fc6be691dd0724c9464b7e2e0bec19",
+    "size": 54655
+   }
+  },
+  {
+   "id": "ecc-code-quality",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Code chất lượng",
+    "en": "ECC: Code quality"
+   },
+   "description": {
+    "vi": "9 skill giữ chất lượng code của ECC: chuẩn viết code chung, xử lý lỗi, soát bảo mật, vòng kiểm chứng 6 bước trước khi mở PR, TDD, soát sẵn sàng chạy thật, tìm thư viện có sẵn trước khi tự viết, làm quen codebase lạ, quy trình git.",
+    "en": "9 code-quality skills from ECC: coding standards, error handling, security review, a 6-phase verification loop before a PR, TDD, production readiness audits, search before building, codebase onboarding, git workflow."
+   },
+   "category": "Lập trình",
+   "version": "1.1.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 9,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-code-quality-1.1.0.zip",
+    "sha256": "c751ff7185687b5b939e1bdb84f4408c8d4258ca3b0009ca03e032937ffa80d7",
+    "size": 49277
+   }
+  },
+  {
+   "id": "hermes-debug",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Gỡ lỗi & kiểm thử",
+    "en": "Hermes: Debugging & QA"
+   },
+   "description": {
+    "vi": "3 skill gỡ lỗi của Hermes Agent: debug Node.js qua --inspect và Chrome DevTools Protocol, debug Python bằng pdb + debugpy (DAP) và kiểm thử khám phá web app để tìm bug kèm bằng chứng.",
+    "en": "3 debugging skills from Hermes Agent: Node.js via --inspect and the Chrome DevTools Protocol, Python via pdb + debugpy (DAP), and exploratory QA of web apps with evidence-backed bug reports."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 3,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-debug-1.0.0.zip",
+    "sha256": "9cae88c2353bf107a12672880edc426aafc8cfcdf76694eef2f927ab2397ad04",
+    "size": 17989
+   }
+  },
+  {
+   "id": "hermes-dev",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Quy trình lập trình",
+    "en": "Hermes: Dev workflow"
+   },
+   "description": {
+    "vi": "8 skill quy trình code của Hermes Agent: GitHub qua gh CLI, TDD RED-GREEN-REFACTOR, gỡ lỗi 4 pha tìm gốc rễ, review trước khi commit, dọn code, spike thử ý tưởng, đo quy mô codebase và điều phối Kanban.",
+    "en": "8 engineering-workflow skills from Hermes Agent: GitHub via gh CLI, RED-GREEN-REFACTOR TDD, 4-phase root-cause debugging, pre-commit review, code cleanup, spikes, codebase sizing, and Kanban handoffs."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 8,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-dev-1.0.0.zip",
+    "sha256": "ba497183a7034d930a0a848951796b105dc5f0485f08072c616d0546458e3bc7",
+    "size": 69722
+   }
+  },
+  {
+   "id": "mattpocock",
+   "kind": "skill",
+   "name": {
+    "vi": "Matt Pocock: Skill kỹ sư",
+    "en": "Matt Pocock: Engineering skills"
+   },
+   "description": {
+    "vi": "Bộ skill của Matt Pocock: thiết kế codebase, chẩn đoán lỗi, TDD, viết spec và chia ticket, review code, nguyên mẫu nhanh, cùng các skill làm việc như hỏi vặn ý tưởng (grill-me), bàn giao, viết cho AI agent.",
+    "en": "Matt Pocock's skills: codebase design, diagnosing bugs, TDD, writing specs and splitting tickets, code review, quick prototypes, plus working skills such as grill-me, handoffs and writing for agents."
+   },
+   "category": "Lập trình",
+   "version": "1.0.2",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Matt Pocock",
+    "url": "https://github.com/mattpocock/skills"
+   },
+   "homepage": "https://github.com/mattpocock/skills",
+   "count": 27,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/mattpocock-1.0.2.zip",
+    "sha256": "6d4a11bc9efc759e48ff10ce925b0ff361609f464b42985f1dbc214d6407e62b",
+    "size": 112559
+   }
+  },
+  {
+   "id": "rea",
+   "kind": "skill",
+   "name": {
+    "vi": "REA: Dịch ngược phần mềm",
+    "en": "REA: Reverse Engineer Anything"
+   },
+   "description": {
+    "vi": "Skill của REA (Reverse Engineer Anything), repo AI đang nổi nhất GitHub: phân tích app Electron/JavaScript, tệp chạy, firmware và trang web khi không có mã nguồn, so sánh phiên bản, dịch ngược. Cần cài công cụ rea (npm rea-agents).",
+    "en": "The REA (Reverse Engineer Anything) skill, GitHub's top trending AI repo: analyse Electron/JavaScript apps, binaries, firmware and web apps without their source, compare versions, decompile. Needs the rea tool (npm rea-agents)."
+   },
+   "category": "Lập trình",
+   "version": "1.0.10",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "morluto",
+    "url": "https://github.com/morluto/rea"
+   },
+   "homepage": "https://github.com/morluto/rea",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/rea-1.0.10.zip",
+    "sha256": "3819012d1990817681f28e5589be4cb22ffcc3231e25b618b0467c9ebbeef73d",
+    "size": 75133
+   }
+  },
+  {
+   "id": "scrapling-skill",
+   "kind": "skill",
+   "name": {
+    "vi": "Scrapling: Skill cào dữ liệu web",
+    "en": "Scrapling: Web scraping skill"
+   },
+   "description": {
+    "vi": "Skill chính chủ của Scrapling, thư viện cào web hơn 100 nghìn sao: dạy AI viết mã cào đúng API mới nhất, từ tải một trang, vượt chống bot (Cloudflare), chạy JavaScript, tới spider cào cả site có tạm dừng và chạy tiếp. Cần Python 3.10 trở lên. Dùng tốt nhất với bộ não có shell.",
+    "en": "The official skill for Scrapling, the 100k-star web scraping library: teaches the AI to write scrapers against the current API, from a single fetch, anti-bot bypass (Cloudflare) and JavaScript rendering to full-site spiders with pause and resume. Needs Python 3.10+. Works best on an engine with a shell."
+   },
+   "category": "Lập trình",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "BSD-3-Clause",
+   "author": {
+    "name": "Karim Shoair (D4Vinci)",
+    "url": "https://github.com/D4Vinci/Scrapling"
+   },
+   "homepage": "https://github.com/D4Vinci/Scrapling",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/scrapling-skill-1.0.0.zip",
+    "sha256": "f0b0b2d1354887c992b79ad4a70df4288fc7ba1e044c5bc35697e0f7e6871cae",
+    "size": 99493
+   }
+  },
+  {
+   "id": "superpowers",
+   "kind": "skill",
+   "name": {
+    "vi": "Superpowers",
+    "en": "Superpowers"
+   },
+   "description": {
+    "vi": "Bộ skill quy trình làm việc nổi nhất cho dân lập trình (obra/superpowers): brainstorm trước khi code, viết và thực thi plan, TDD, gỡ lỗi có hệ thống, review code hai chiều, git worktree, kiểm chứng trước khi báo xong.",
+    "en": "The most popular workflow skills for developers (obra/superpowers): brainstorm before coding, write and execute plans, TDD, systematic debugging, both sides of code review, git worktrees, verify before claiming done."
+   },
+   "category": "Lập trình",
+   "version": "1.0.1",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Jesse Vincent",
+    "url": "https://github.com/obra/superpowers"
+   },
+   "homepage": "https://github.com/obra/superpowers",
+   "count": 15,
+   "skipped": 8,
+   "featured": false,
+   "download": {
+    "url": "packs/superpowers-1.0.1.zip",
+    "sha256": "a696d483790635563b684aed173032dd494beb04ae6abb203eed58759be264ad",
+    "size": 185249
+   }
+  },
+  {
+   "id": "anthropic-marketing",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude cho Marketing",
+    "en": "Claude for Marketing"
+   },
+   "description": {
+    "vi": "8 skill marketing chính chủ Anthropic: lên kế hoạch chiến dịch, viết nội dung, chuỗi email, brief đối thủ, rà thương hiệu, kiểm tra SEO và báo cáo hiệu quả.",
+    "en": "8 official Anthropic marketing skills: campaign plans, content drafting, email sequences, competitive briefs, brand review, SEO audits and performance reports."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/knowledge-work-plugins"
+   },
+   "homepage": "https://github.com/anthropics/knowledge-work-plugins",
+   "count": 8,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/anthropic-marketing-1.0.0.zip",
+    "sha256": "e70983409b73444bd9ed3ab94557140019baccd210edbeb79a2eb75e7cae9d20",
+    "size": 43871
+   }
+  },
+  {
+   "id": "claude-ads",
+   "kind": "skill",
+   "name": {
+    "vi": "Paid Ads (Claude Ads): Kiểm tra và tối ưu quảng cáo",
+    "en": "Paid Ads (Claude Ads): Audit and optimise paid ads"
+   },
+   "description": {
+    "vi": "34 skill quảng cáo của Claude Ads: kiểm tra tài khoản trên 12 nền tảng (Google, Meta, TikTok...), tìm chỗ đốt tiền, tính ROAS và điểm hoà vốn, lên ngân sách, viết nội dung quảng cáo, soát trang đích. Mặc định chỉ đọc, không tự sửa tài khoản. Cần Python 3.11 trở lên.",
+    "en": "34 Claude Ads skills: audit ad accounts on 12 platforms (Google, Meta, TikTok...), find wasted spend, compute ROAS and break-even, plan budgets, write ad copy, review landing pages. Read-only by default, never changes your accounts on its own. Needs Python 3.11 or newer."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "AgriciDaniel",
+    "url": "https://github.com/AgriciDaniel/claude-ads"
+   },
+   "homepage": "https://github.com/AgriciDaniel/claude-ads",
+   "count": 34,
+   "skipped": 97,
+   "featured": false,
+   "download": {
+    "url": "packs/claude-ads-1.0.0.zip",
+    "sha256": "1d6c7dda6d62ba2502fd4d508eef79bcc65f11f93b909b38e9e20209a0ca0cca",
+    "size": 230354
+   }
+  },
+  {
+   "id": "claude-seo",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude SEO: Kiểm tra và tối ưu SEO",
+    "en": "Claude SEO: Audit and optimise SEO"
+   },
+   "description": {
+    "vi": "24 skill SEO của Claude SEO: kiểm tra cả website, phân tích từng trang, SEO kỹ thuật và Core Web Vitals, schema, sitemap, nội dung E-E-A-T, SEO địa phương, thương mại điện tử, backlink, SEO cho AI (GEO). Cần Python 3.11 trở lên.",
+    "en": "24 Claude SEO skills: full site audits, single-page analysis, technical SEO and Core Web Vitals, schema, sitemaps, E-E-A-T content, local SEO, ecommerce, backlinks and AI search (GEO). Needs Python 3.11 or newer."
+   },
+   "category": "Marketing",
+   "version": "1.0.2",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "AgriciDaniel",
+    "url": "https://github.com/AgriciDaniel/claude-seo"
+   },
+   "homepage": "https://github.com/AgriciDaniel/claude-seo",
+   "count": 24,
+   "skipped": 49,
+   "featured": false,
+   "download": {
+    "url": "packs/claude-seo-1.0.2.zip",
+    "sha256": "116d41a0d1a38a5814fcbbe054a88382cf29635e8c67517d26a37b620eb515bd",
+    "size": 453373
+   }
+  },
+  {
+   "id": "ecc-marketing",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Marketing & nội dung",
+    "en": "ECC: Marketing & content"
+   },
+   "description": {
+    "vi": "9 skill marketing của ECC: lên chiến dịch đa kênh, viết bài dài đúng giọng thương hiệu, phỏng vấn dựng brandbook, hệ thống nội dung social, đăng chéo nền tảng, SEO, tạo ảnh/video AI qua fal.ai, X API.",
+    "en": "9 marketing skills from ECC: multi-channel campaigns, long-form writing in a brand voice, a brandbook interview, social content systems, cross-posting, SEO, fal.ai media, the X API."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 9,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-marketing-1.0.0.zip",
+    "sha256": "404a7872af72f88b0a1bc1aa17546ceb75ecbd3d0f2310b2d13338d73a2a115c",
+    "size": 36036
+   }
+  },
+  {
+   "id": "humanizer",
+   "kind": "skill",
+   "name": {
+    "vi": "Humanizer: Bỏ giọng văn AI",
+    "en": "Humanizer: Remove AI writing tells"
+   },
+   "description": {
+    "vi": "Skill sửa văn bản cho bớt mùi AI: nhận ra và gỡ các dấu hiệu quen thuộc (từ sáo rỗng, câu ba vế, kết luận chung chung) để bài viết đọc như người thật viết. Dùng tốt nhất với nội dung tiếng Anh.",
+    "en": "Edits text so it stops sounding like AI: spots and removes the familiar tells (stock words, rule of three, vague wrap-ups) so the piece reads as written by a person. Works best on English."
+   },
+   "category": "Marketing",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Siqi Chen",
+    "url": "https://github.com/blader/humanizer"
+   },
+   "homepage": "https://github.com/blader/humanizer",
+   "count": 1,
+   "skipped": 1,
+   "featured": true,
+   "download": {
+    "url": "packs/humanizer-1.0.0.zip",
+    "sha256": "9f83ccc3a0133466c3e500db96dae4d49449812a08debc55563033423244b650",
+    "size": 26519
+   }
+  },
+  {
+   "id": "marketingskills",
+   "kind": "skill",
+   "name": {
+    "vi": "Marketing Skills",
+    "en": "Marketing Skills"
+   },
+   "description": {
+    "vi": "52 skill marketing của Corey Haines, repo marketing nhiều sao nhất: viết copy, tối ưu chuyển đổi, SEO và SEO cho AI, quảng cáo, email, định giá, ra mắt sản phẩm, giới thiệu bạn bè, đo lường, chống rời bỏ.",
+    "en": "Corey Haines's 52 marketing skills, the most-starred marketing repo: copywriting, conversion, SEO and AI search, ads, email, pricing, launches, referrals, analytics and churn prevention."
+   },
+   "category": "Marketing",
+   "version": "1.0.1",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Corey Haines",
+    "url": "https://github.com/coreyhaines31/marketingskills"
+   },
+   "homepage": "https://github.com/coreyhaines31/marketingskills",
+   "count": 52,
+   "skipped": 35,
+   "featured": false,
+   "download": {
+    "url": "packs/marketingskills-1.0.1.zip",
+    "sha256": "420124b4c3f5db69f337c446973af2ff37798bff182df8b2f545035f26e08d0a",
+    "size": 1544338
+   }
+  },
+  {
+   "id": "ecc-research",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Nghiên cứu & thu thập dữ liệu",
+    "en": "ECC: Research & data collection"
+   },
+   "description": {
+    "vi": "6 skill nghiên cứu của ECC: báo cáo nghiên cứu sâu có trích dẫn, tìm kiếm Exa, tổng quan tài liệu khoa học, chấm chất lượng bài nghiên cứu, dựng agent cào dữ liệu công khai theo lịch, bóc tách văn bản có cấu trúc rẻ mà chuẩn.",
+    "en": "6 research skills from ECC: cited deep-research reports, Exa search, literature reviews, scholarly evaluation, a scheduled public-data scraping agent, and cheap accurate structured-text extraction."
+   },
+   "category": "Nghiên cứu",
+   "version": "1.1.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 6,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-research-1.1.0.zip",
+    "sha256": "50eca7219c76a9d5b48b6b6992258232f932b068b9ba21878ab5fde96c9d278b",
+    "size": 25875
+   }
+  },
+  {
+   "id": "hermes-research",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Nghiên cứu & theo dõi",
+    "en": "Hermes: Research & monitoring"
+   },
+   "description": {
+    "vi": "5 skill nghiên cứu của Hermes Agent: tìm bài arXiv, theo dõi tin đối thủ, canh giá sản phẩm/vé máy bay, dựng wiki kiến thức kiểu Karpathy và ép mọi câu trả lời phải có nguồn kiểm chứng được.",
+    "en": "5 research skills from Hermes Agent: arXiv search, competitor news monitoring, price watching, a Karpathy-style LLM wiki, and grounding every answer in verifiable citations."
+   },
+   "category": "Nghiên cứu",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 5,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-research-1.0.0.zip",
+    "sha256": "cfc482eb01113e0387a081361444026c7f3f8873be001cbceb5f29cb7030422d",
+    "size": 37523
+   }
+  },
+  {
+   "id": "hermes-inbox-web",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Hộp thư & web",
+    "en": "Hermes: Inbox & web"
+   },
+   "description": {
+    "vi": "4 skill hộp thư và web của Hermes Agent: phân loại inbox rồi soạn thư nháp an toàn, đọc/gửi mail IMAP-SMTP bằng Himalaya CLI, dùng X/Twitter qua xurl và cứu trang bị chặn 403/429/paywall/WAF.",
+    "en": "4 inbox and web skills from Hermes Agent: triage an inbox and draft replies safely, IMAP/SMTP mail via the Himalaya CLI, X/Twitter via xurl, and recovering pages blocked by 403/429, paywalls or WAFs."
+   },
+   "category": "Nhắn tin",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 4,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-inbox-web-1.0.0.zip",
+    "sha256": "610ad80d2bb2f0661c0e5f26f14768e5b96a249ce09de2447d8e3ef9f40bcec7",
+    "size": 23251
+   }
+  },
+  {
+   "id": "anthropic-ui-report",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude: Giao diện & báo cáo",
+    "en": "Claude: UI & reports"
+   },
+   "description": {
+    "vi": "5 skill chính chủ Anthropic về thứ nhìn được: định hướng thiết kế UI, playground HTML tương tác, trang trạng thái dự án nhiều tab, báo cáo phiên làm việc và bản tổng kết mức dùng Claude Code.",
+    "en": "Anthropic's 5 official skills for visible output: deliberate UI design direction, interactive HTML playgrounds, tabbed project status pages, session usage reports, and Claude Code usage receipts."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/claude-plugins-official"
+   },
+   "homepage": "https://github.com/anthropics/claude-plugins-official",
+   "count": 5,
+   "skipped": 2,
+   "featured": false,
+   "download": {
+    "url": "packs/anthropic-ui-report-1.0.0.zip",
+    "sha256": "192b2068d1556a69651af79143c5c9c84619483fb180cf7e18802de2fd7ba115",
+    "size": 83260
+   }
+  },
+  {
+   "id": "hermes-creative",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Sáng tạo & thiết kế",
+    "en": "Hermes: Creative & design"
+   },
+   "description": {
+    "vi": "10 skill sáng tạo của Hermes Agent (Nous Research): sơ đồ kiến trúc SVG, infographic, HTML artifact, video Manim, sketch p5.js, 54 design system thật, viết lời nhạc Suno và bộ lọc bỏ giọng văn AI.",
+    "en": "10 creative skills from Hermes Agent: SVG architecture diagrams, infographics, HTML artifacts, Manim videos, p5.js sketches, 54 real design systems, Suno song prompts, and an AI-slop remover."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 10,
+   "skipped": 23,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-creative-1.0.0.zip",
+    "sha256": "8f6d3746a36995958b7a9ae1c14303acf1b56c42f9f6d2a4b19b7fd7e985d772",
+    "size": 560150
+   }
+  },
+  {
+   "id": "hermes-media",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Âm thanh & video",
+    "en": "Hermes: Audio & video"
+   },
+   "description": {
+    "vi": "3 skill media của Hermes Agent: lấy transcript YouTube rồi viết tóm tắt/thread/blog, tìm và tải GIF từ Tenor và phân tích phổ âm thanh (mel, chroma, MFCC).",
+    "en": "3 media skills from Hermes Agent: turn YouTube transcripts into summaries, threads and blogs; search and download GIFs from Tenor; and analyse audio spectrograms (mel, chroma, MFCC)."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 3,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-media-1.0.0.zip",
+    "sha256": "40499e6f51074d090f6bd26b61e87c854b0de89aefacb092c2d1b54a1452f695",
+    "size": 8799
+   }
+  },
+  {
+   "id": "hyperframes",
+   "kind": "skill",
+   "name": {
+    "vi": "HyperFrames: Video từ HTML",
+    "en": "HyperFrames: Video from HTML"
+   },
+   "description": {
+    "vi": "Bộ skill của HeyGen để AI làm video bằng HTML: lên ý tưởng, dựng cảnh, hoạt hình, slideshow, lấy thiết kế từ Figma, chuyển dự án Remotion sang, rồi xuất video. Cần Node 22+ và ffmpeg.",
+    "en": "HeyGen's skills for making video in HTML: plan, build scenes, animate, slideshows, pull designs from Figma, migrate Remotion projects, then render. Needs Node 22+ and ffmpeg."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "HeyGen",
+    "url": "https://github.com/heygen-com/hyperframes"
+   },
+   "homepage": "https://github.com/heygen-com/hyperframes",
+   "count": 7,
+   "skipped": 155,
+   "featured": false,
+   "download": {
+    "url": "packs/hyperframes-1.0.0.zip",
+    "sha256": "07767eda30cf628d084a7d186c433a0b8a6b98bae5bc2c187151eb174f106122",
+    "size": 424490
+   }
+  },
+  {
+   "id": "lemo-opuscar",
+   "kind": "skill",
+   "name": {
+    "vi": "Lemo-Opuscar: Phim ngắn bằng code",
+    "en": "Lemo-Opuscar: Short films in code"
+   },
+   "description": {
+    "vi": "Skill của Lemomo dựng phim ngắn hoàn toàn bằng code theo 59 phong cách (sơn dầu, màu nước, ukiyo-e, ảnh vệ tinh...): kịch bản, hình, nhạc, lồng tiếng. Cần Node 20+, ffmpeg, Python 3.11+; chạy tốt nhất với Claude.",
+    "en": "Lemomo's skill for short films made entirely in code in 59 styles (oil paint, watercolor, ukiyo-e, satellite...): story, picture, score, narration. Needs Node 20+, ffmpeg, Python 3.11+; tuned for Claude."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Lemomo",
+    "url": "https://github.com/lemomo-ai/lemo-opuscar"
+   },
+   "homepage": "https://github.com/lemomo-ai/lemo-opuscar",
+   "count": 1,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/lemo-opuscar-1.0.0.zip",
+    "sha256": "2fc44fbf74a49c0624f460bd085fa22eee37bb0a8c7fe56a27efe95ed393067c",
+    "size": 6189
+   }
+  },
+  {
+   "id": "video-use",
+   "kind": "skill",
+   "name": {
+    "vi": "Video Use: Dựng video từ cảnh quay",
+    "en": "Video Use: Edit raw footage"
+   },
+   "description": {
+    "vi": "Skill của Browser Use để AI dựng video từ một thư mục cảnh quay thô: cắt chỗ ngập ngừng và khoảng lặng, chỉnh màu, chèn phụ đề, cùng skill làm video giải thích bằng Manim. Cần Python, ffmpeg.",
+    "en": "Browser Use's skill for editing a folder of raw footage: cut filler words and dead air, grade colour, burn in subtitles, plus a Manim explainer-video skill. Needs Python and ffmpeg."
+   },
+   "category": "Sáng tạo",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Browser Use",
+    "url": "https://github.com/browser-use/video-use"
+   },
+   "homepage": "https://github.com/browser-use/video-use",
+   "count": 2,
+   "skipped": 1,
+   "featured": false,
+   "download": {
+    "url": "packs/video-use-1.0.0.zip",
+    "sha256": "0c0961bd456923f293c09679053362d3a98065f724850501e583dc3d8d1b95e8",
+    "size": 92831
+   }
+  },
+  {
+   "id": "anthropic-claude-setup",
+   "kind": "skill",
+   "name": {
+    "vi": "Claude: Thiết lập & bảo mật",
+    "en": "Claude: Setup & security"
+   },
+   "description": {
+    "vi": "5 skill chính chủ Anthropic để chỉnh chính Claude Code: tạo và đo hiệu quả skill, gợi ý tự động hoá cho một codebase, soát lại CLAUDE.md, viết luật hookify và quét bảo mật repo hoặc nhánh.",
+    "en": "Anthropic's 5 official skills for tuning Claude Code itself: create and benchmark skills, recommend automations for a codebase, audit CLAUDE.md, write hookify rules, and run security scans."
+   },
+   "category": "Trợ lý AI",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/claude-plugins-official"
+   },
+   "homepage": "https://github.com/anthropics/claude-plugins-official",
+   "count": 5,
+   "skipped": 2,
+   "featured": false,
+   "download": {
+    "url": "packs/anthropic-claude-setup-1.0.0.zip",
+    "sha256": "f779b89f12a45371f3919fbc554f98c964a1b893458eb6e5c24d191a5c03e4d8",
+    "size": 138377
+   }
+  },
+  {
+   "id": "anthropic-skills",
+   "kind": "skill",
+   "name": {
+    "vi": "Anthropic Skills",
+    "en": "Anthropic Skills"
+   },
+   "description": {
+    "vi": "12 skill chính chủ Anthropic (anthropics/skills): thiết kế giao diện đẹp, poster và ảnh nghệ thuật, nhận diện thương hiệu, bộ theme, văn bản nội bộ, dựng trang web, kiểm thử web, viết MCP và tự tạo skill mới.",
+    "en": "12 official Anthropic skills (anthropics/skills): polished front-end design, posters and generative art, brand guidelines, theme sets, internal comms, web artifacts, web app testing, building MCP servers and creating new skills."
+   },
+   "category": "Trợ lý AI",
+   "version": "1.0.1",
+   "tier": "code",
+   "license": "Apache-2.0",
+   "author": {
+    "name": "Anthropic",
+    "url": "https://github.com/anthropics/skills"
+   },
+   "homepage": "https://github.com/anthropics/skills",
+   "count": 12,
+   "skipped": 115,
+   "featured": false,
+   "download": {
+    "url": "packs/anthropic-skills-1.0.1.zip",
+    "sha256": "515ddbb2ffcf82d49e270f1b3c548b6aa0bbf9f24c6cf214eca74443f0d8ef4b",
+    "size": 460371
+   }
+  },
+  {
+   "id": "ecc-ai-agents",
+   "kind": "skill",
+   "name": {
+    "vi": "ECC: Xây và vận hành AI agent",
+    "en": "ECC: Building and running AI agents"
+   },
+   "description": {
+    "vi": "12 skill của ECC cho người dựng hệ thống AI agent: kiến trúc hệ điều hành đa agent, vòng lặp tự chạy có cổng kiểm, soát lỗi thiết kế vòng lặp, tự gỡ lỗi agent, thiết kế bộ tool, bảo mật agent, giảm chi phí LLM, prompt caching, eval, kiểm chéo hai người duyệt.",
+    "en": "12 ECC skills for people building AI agent systems: multi-agent OS architecture, gated autonomous loops, loop design review, agent self-debugging, tool design, agent security, LLM cost, prompt caching, evals, dual-reviewer verification."
+   },
+   "category": "Trợ lý AI",
+   "version": "1.0.0",
+   "tier": "data",
+   "license": "MIT",
+   "author": {
+    "name": "Affaan Mustafa",
+    "url": "https://github.com/affaan-m/ECC"
+   },
+   "homepage": "https://github.com/affaan-m/ECC",
+   "count": 12,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/ecc-ai-agents-1.0.0.zip",
+    "sha256": "100172e35b7db3d2152ccc94f83eba5d34b909aaac57cb4b45a7639011f32538",
+    "size": 47027
+   }
+  },
+  {
+   "id": "hermes-ai-agents",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Điều phối agent AI",
+    "en": "Hermes: AI agent orchestration"
+   },
+   "description": {
+    "vi": "7 skill của Hermes Agent về giao việc cho agent khác: Claude Code, OpenAI Codex, OpenCode, computer use, cùng ba skill về chính Hermes Agent (cấu hình, viết skill, soi DOM desktop).",
+    "en": "7 Hermes Agent skills for delegating to other agents: Claude Code, OpenAI Codex, OpenCode, computer use, plus three about Hermes Agent itself (config, skill authoring, desktop DOM inspection)."
+   },
+   "category": "Trợ lý AI",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 7,
+   "skipped": 0,
+   "featured": false,
+   "download": {
+    "url": "packs/hermes-ai-agents-1.0.0.zip",
+    "sha256": "3de97a43ad7123ca28e24033b669896761613f4e5efe646779177ab315e32cc9",
+    "size": 96821
+   }
+  },
+  {
+   "id": "planning-with-files",
+   "kind": "skill",
+   "name": {
+    "vi": "Lập kế hoạch bằng tệp",
+    "en": "Planning with files"
+   },
+   "description": {
+    "vi": "Skill lập kế hoạch kiểu Manus: việc dài được chia thành kế hoạch, ghi chú và tiến độ trong tệp markdown, nên AI không quên mục tiêu giữa chừng và làm tiếp được sau khi gián đoạn.",
+    "en": "Manus-style planning: long tasks keep their plan, findings and progress in markdown files, so the AI does not lose the goal halfway and can pick up after an interruption."
+   },
+   "category": "Trợ lý AI",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Ahmad Othman Adi",
+    "url": "https://github.com/OthmanAdi/planning-with-files"
+   },
+   "homepage": "https://github.com/OthmanAdi/planning-with-files",
+   "count": 1,
+   "skipped": 8,
+   "featured": false,
+   "download": {
+    "url": "packs/planning-with-files-1.0.0.zip",
+    "sha256": "e7b4587b4f4dcab1750fc9fafd3736150a9932d9fafa1d6701d25a3455dac1a2",
+    "size": 126186
+   }
+  },
+  {
+   "id": "hermes-office",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Tài liệu văn phòng",
+    "en": "Hermes: Office documents"
+   },
+   "description": {
+    "vi": "6 skill xử lý tài liệu của Hermes Agent: Word .docx, Excel .xlsx, PowerPoint .pptx, PDF (tạo/ghép/OCR/điền form) và hai skill bóc việc cần làm kèm trích dẫn từ tài liệu hoặc biên bản họp.",
+    "en": "6 document skills from Hermes Agent: Word .docx, Excel .xlsx, PowerPoint .pptx, PDF (create, merge, OCR, fill), plus two skills that extract cited action items from documents and meeting notes."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 6,
+   "skipped": 4,
+   "featured": true,
+   "download": {
+    "url": "packs/hermes-office-1.0.0.zip",
+    "sha256": "72c1ae73b426cba0a036827fb91b8bad9dc67a09bf764601a083991ccfe1aa1b",
+    "size": 129543
+   }
+  },
+  {
+   "id": "hermes-productivity",
+   "kind": "skill",
+   "name": {
+    "vi": "Hermes: Năng suất & công cụ",
+    "en": "Hermes: Productivity tools"
+   },
+   "description": {
+    "vi": "8 skill năng suất của Hermes Agent: Airtable, Box, Notion, Obsidian, Google Workspace, Microsoft Teams, bản đồ OpenStreetMap và quy trình tổng kết tuần.",
+    "en": "8 productivity skills from Hermes Agent: Airtable, Box, Notion, Obsidian, Google Workspace, Microsoft Teams, OpenStreetMap routing, and a weekly review routine."
+   },
+   "category": "Văn phòng",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Nous Research",
+    "url": "https://github.com/NousResearch/hermes-agent"
+   },
+   "homepage": "https://github.com/NousResearch/hermes-agent/tree/main/skills",
+   "count": 8,
+   "skipped": 0,
+   "featured": true,
+   "download": {
+    "url": "packs/hermes-productivity-1.0.0.zip",
+    "sha256": "cfeb8565e52e7dfaa72658d55ec004a243609bec4783759bcfe923cb18ba8a67",
+    "size": 88718
+   }
+  },
+  {
+   "id": "ui-ux-pro-max",
+   "kind": "skill",
+   "name": {
+    "vi": "UI/UX Pro Max: Thiết kế giao diện",
+    "en": "UI/UX Pro Max: Interface design"
+   },
+   "description": {
+    "vi": "Bộ skill thiết kế giao diện nổi nhất: kho phong cách, bảng màu, cặp font và quy tắc UX để AI dựng trang web, landing page, banner, slide và hệ thống thiết kế đẹp ngay lần đầu. Cần Python 3.",
+    "en": "The most popular interface design skills: a library of styles, palettes, font pairings and UX rules so the AI builds websites, landing pages, banners, slides and design systems that look right first time. Needs Python 3."
+   },
+   "category": "Website",
+   "version": "1.0.0",
+   "tier": "code",
+   "license": "MIT",
+   "author": {
+    "name": "Next Level Builder",
+    "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+   },
+   "homepage": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+   "count": 7,
+   "skipped": 89,
+   "featured": false,
+   "download": {
+    "url": "packs/ui-ux-pro-max-1.0.0.zip",
+    "sha256": "e7f1ff6c8187931ea70608ba442dfda1c7bf837dba391727ce7abd8ab03b63bf",
+    "size": 695261
+   }
+  }
+ ]
+}
