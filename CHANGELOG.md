@@ -20,6 +20,10 @@
 
 - **Chatbot > Hội thoại:** bỏ nút lọc "Bạn xử lý". Các cuộc chat đã tiếp quản vẫn nằm trong "Tất cả" và vẫn có nhãn "Bạn xử lý" trên từng dòng.
 
+### Sửa
+
+- **Chatbot > Hội thoại:** trên màn hình thấp, khi có câu A.I. soạn đang chờ duyệt thì nút Gửi của ô nhập không còn bị đẩy ra ngoài khung. Tên tệp dài được cắt gọn, nhiều tệp thì danh sách tự cuộn.
+
 ### Ghi chú
 
 - Chỉ đổi giao diện, không đổi cơ sở dữ liệu hay API.
