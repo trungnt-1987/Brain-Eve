@@ -86,6 +86,10 @@ const vi = {
       empty: 'Chưa có webhook nào.',
       secretOnce: 'Khoá bí mật (chỉ hiện một lần, hãy lưu vào trình quản lý mật khẩu):',
       url: 'Đường dẫn',
+      copy: 'Chép',
+      copied: 'Đã chép',
+      copySecret: 'Chép khoá bí mật',
+      copyUrl: 'Chép đường dẫn',
       received: 'Đã nhận {{count}} lần',
       rotate: 'Đổi khoá',
       enable: 'Bật',
@@ -134,6 +138,7 @@ const vi = {
       untick: 'Làm lại: {{title}}',
       markDone: 'Đánh dấu xong',
       delete: 'Xoá',
+      confirmDelete: 'Xoá {{count}} nhiệm vụ đã chọn?',
     },
     phone: {
       back: 'Quay lại các danh sách',
@@ -160,7 +165,7 @@ const vi = {
       eveDone: 'Eve đã làm xong',
       eveFailed: 'Eve làm chưa được',
       subtasks: '{{done}}/{{total}} việc con',
-      dragHint: 'Kéo thả hoặc dùng các nút để đổi cột và thứ tự.',
+      dragHint: 'Kéo thả để đổi cột và thứ tự. Bằng bàn phím: giữ Alt rồi bấm mũi tên trái, phải để đổi cột, mũi tên lên, xuống để đổi thứ tự.',
     },
     drawer: {
       title: 'Chi tiết việc',
@@ -250,6 +255,7 @@ const vi = {
     undo: {
       action: 'Hoàn tác',
       deleted: 'Đã xoá "{{title}}".',
+      deletedMany: 'Đã xoá {{count}} nhiệm vụ.',
       moved: 'Đã chuyển "{{title}}" sang {{column}}.',
       done: 'Đã xong "{{title}}".',
       jobDeleted: 'Đã xoá "{{name}}".',
@@ -464,7 +470,11 @@ const en: typeof vi = {
       cancel: 'Cancel',
       empty: 'No webhooks yet.',
       secretOnce: 'Secret (shown once, store it in a password manager):',
-      url: 'Path',
+      url: 'Address',
+      copy: 'Copy',
+      copied: 'Copied',
+      copySecret: 'Copy the secret',
+      copyUrl: 'Copy the address',
       received: 'Received {{count}} time(s)',
       rotate: 'Rotate key',
       enable: 'Enable',
@@ -513,6 +523,7 @@ const en: typeof vi = {
       untick: 'Reopen: {{title}}',
       markDone: 'Mark done',
       delete: 'Delete',
+      confirmDelete: 'Delete the {{count}} selected tasks?',
     },
     phone: {
       back: 'Back to the lists',
@@ -539,7 +550,7 @@ const en: typeof vi = {
       eveDone: 'Eve finished',
       eveFailed: 'Eve could not finish',
       subtasks: '{{done}}/{{total}} subtasks',
-      dragHint: 'Drag and drop, or use the buttons to change column and order.',
+      dragHint: 'Drag and drop to change column and order. With the keyboard: hold Alt and press the left or right arrow to change column, the up or down arrow to change order.',
     },
     drawer: {
       title: 'Task details',
@@ -629,6 +640,7 @@ const en: typeof vi = {
     undo: {
       action: 'Undo',
       deleted: 'Deleted "{{title}}".',
+      deletedMany: 'Deleted {{count}} tasks.',
       moved: 'Moved "{{title}}" to {{column}}.',
       done: 'Done: "{{title}}".',
       jobDeleted: 'Deleted "{{name}}".',

@@ -83,6 +83,10 @@ describe('overview data', () => {
       { path: 'a.md', title: 'A', folder: '', tags: [], modified_at: '2026-11-20T00:00:00Z' },
       { path: 'b.md', title: 'B', folder: '', tags: [], modified_at: '2026-11-26T00:00:00Z' },
       { path: 'c.md', title: 'C', folder: '', tags: [], modified_at: null },
+      // QA7-018: what Eve runs on is not the owner's recent writing.
+      { path: 'skills/ban-hang/SKILL.md', title: 'Win-Loss Review', folder: 'skills', tags: [], modified_at: '2026-11-27T00:00:00Z' },
+      { path: 'agents/tro-ly.md', title: 'Trợ lý', folder: 'agents', tags: [], modified_at: '2026-11-27T00:00:00Z' },
+      { path: 'workflows/quy-trinh.md', title: 'Quy trình', folder: 'workflows', tags: [], modified_at: '2026-11-27T00:00:00Z' },
     ]);
     expect(notes.map((n) => n.path)).toEqual(['b.md', 'a.md']);
   });

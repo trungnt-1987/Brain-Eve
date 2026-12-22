@@ -42,7 +42,7 @@ from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.jobs.inbox import InboxKind, InboxService, Level
+from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
 from eve.mcp.background import BackgroundTools, unattended_confirm
@@ -829,6 +829,7 @@ class JobsService:
                     output,
                     source_ref=ref,
                     untrusted=untrusted,
+                    repeat=True,  # every run the owner scheduled reports (QA3-001)
                 )
             elif job.action == JobAction.SITE_SYNC:
                 if self.site_sync is None:
@@ -847,6 +848,7 @@ class JobsService:
                     job.payload,
                     source_ref=ref,
                     untrusted=untrusted,
+                    repeat=True,  # a reminder rings every time it is due (QA3-001)
                 )
         except asyncio.CancelledError:
             if job_id not in self._stopping:
@@ -860,7 +862,7 @@ class JobsService:
                     self._inbox.add,
                     InboxKind.JOB,
                     f"Lỗi: {job.name}",
-                    error,
+                    error_text(error),
                     level=Level.ERROR,
                     source_ref=ref,
                     untrusted=untrusted,

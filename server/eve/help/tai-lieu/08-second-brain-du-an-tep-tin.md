@@ -10,15 +10,15 @@ Second Brain là kho ghi chú Markdown của bộ não đang mở, tương thíc
 
 ### Tạo, soạn và liên kết ghi chú thế nào?
 Từ khoá: tạo ghi chú, Ghi chú mới, Nhật ký hôm nay, liên kết wiki, [[ ]], tự lưu, Ctrl S.
-Bấm Ghi chú mới > đặt tên, thư mục > Tạo; hoặc Nhật ký hôm nay. Chọn ghi chú > Soạn: Eve tự lưu ("Đang chờ lưu…", "Đã lưu"); Ctrl+S lưu ngay, Ctrl+B đậm, Ctrl+I nghiêng, Ctrl+K liên kết. Gõ [[Tên ghi chú]] để liên kết; liên kết tới ghi chú chưa có thì bấm để tạo. Khi hai nơi cùng sửa (Eve, máy khác hoặc Obsidian), Eve báo "Ghi chú vừa được sửa ở nơi khác" và cho chọn Dùng bản mới trên máy chủ hoặc Giữ bản bạn đang gõ.
+Bấm Ghi chú mới > đặt tên, thư mục > Tạo; hoặc Nhật ký hôm nay. Chọn ghi chú > Soạn: Eve tự lưu ("Đang chờ lưu…", "Đã lưu"); Ctrl+S lưu ngay, Ctrl+B đậm, Ctrl+I nghiêng, Ctrl+K liên kết. Gõ [[Tên ghi chú]] để liên kết (tên hiện trên ghi chú hoặc tên tệp đều được); liên kết tới ghi chú chưa có thì bấm để tạo. Ảnh nhúng kiểu Obsidian ![[ảnh.png]] hiện ngay trong ghi chú khi tệp ảnh nằm trong bộ não. Khi hai nơi cùng sửa (Eve, máy khác hoặc Obsidian), Eve báo "Ghi chú vừa được sửa ở nơi khác" và cho chọn Dùng bản mới trên máy chủ hoặc Giữ bản bạn đang gõ.
 
 ### Lấy lại bản cũ hoặc ghi chú đã xoá bằng cách nào?
 Từ khoá: Lịch sử ghi chú, Khôi phục bản này, xoá nhầm ghi chú, git history, quay lại bản cũ ghi chú.
-Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này (lưu thành một lần sửa mới, không mất bản hiện tại). Ghi chú đã xoá vẫn khôi phục được từ lịch sử git. Nên tránh ghi mật khẩu hoặc khoá API vào ghi chú vì Eve đọc ghi chú làm ngữ cảnh và gửi cho Model.
+Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này (lưu thành một lần sửa mới, không mất bản hiện tại). Xoá ghi chú xong, dòng báo có nút Hoàn tác để lấy lại ngay; nút còn đó cho tới khi mở ghi chú khác hoặc rời trang. Sau đó ghi chú đã xoá vẫn nằm trong lịch sử git của bộ não. Nên tránh ghi mật khẩu hoặc khoá API vào ghi chú vì Eve đọc ghi chú làm ngữ cảnh và gửi cho Model.
 
 ### Đồ thị của Second Brain xem thế nào?
 Từ khoá: Đồ thị, graph, Quả cầu 3D, Phẳng 2D, nhãn thư mục, Dự án trên đồ thị, tắt đồ thị, đồng hồ.
-Cách xem Đồ thị có hai kiểu: Quả cầu 3D hoặc Phẳng 2D, kèm Phóng to, Thu nhỏ, Vừa khung; hoặc chuyển sang Danh sách. Có thể lọc theo nhóm (Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác). Góc trái hiện tối đa 8 thư mục lớn nhất và nhãn màu cho từng dự án đang hoạt động; bấm nhãn để rọi sáng cụm tương ứng. Nút con mắt ẩn hiện nhãn; nút đồng hồ chiếu lại quá trình bộ não lớn lên. Máy yếu có thể tắt tại Cài đặt chung > Hiển thị > Đồ thị bộ não > Tắt đồ thị.
+Cách xem Đồ thị có hai kiểu: Quả cầu 3D hoặc Phẳng 2D, kèm Phóng to, Thu nhỏ, Vừa khung; hoặc chuyển sang Danh sách. Có thể lọc theo nhóm (Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác). Mặc định hiện nhóm Ghi chú và Eve đã học; bộ não chưa có gì trong hai nhóm này (kho nhập từ Obsidian hoặc thư mục mở từ ngoài) thì hiện sẵn nhóm Khác. Góc trái hiện tối đa 8 thư mục lớn nhất và nhãn màu cho từng dự án đang hoạt động; bấm nhãn để rọi sáng cụm tương ứng. Nút con mắt ẩn hiện nhãn; nút đồng hồ chiếu lại quá trình bộ não lớn lên. Máy yếu có thể tắt tại Cài đặt chung > Hiển thị > Đồ thị bộ não > Tắt đồ thị.
 
 ### Việc cần làm (Task) và truy vấn kiểu Dataview trong ghi chú?
 Từ khoá: Task, việc cần làm, Dataview, tasks, TASK LIST TABLE, Bullet Journal, Dashboard, Task Inbox.
@@ -34,11 +34,15 @@ Mỗi bộ não là một không gian tách biệt: ghi chú, trò chuyện, d�
 Từ khoá: xuất bộ não, .eve-brain, .zip, mật khẩu tệp, nhập bộ não, chuyển bộ não.
 Cài đặt > Hệ thống > Bộ não > Xuất, hai kiểu: Chỉ tri thức (.zip) hoặc Toàn bộ (.eve-brain, mã hoá). Kiểu Toàn bộ chứa khoá của bộ não (đã mã hoá bằng mật khẩu tệp), cần mật khẩu tệp và mã xác thực; tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp nơi an toàn, không gửi qua chat hoặc email. Chuyển cả hệ thống sang máy mới thì dùng Khôi phục từ bản sao lưu (tệp 16).
 
+### Tải lên bộ não (.zip) và Mở thư mục ngoài dùng thế nào?
+Từ khoá: Tải lên bộ não, zip Obsidian, Mở thư mục ngoài, EVE_BRAIN_OPEN_ROOTS, kho Obsidian có sẵn, dùng tại chỗ.
+Nút bộ não trên thanh trên cùng có Tạo bộ não, Tải lên bộ não (.zip), Mở thư mục ngoài và Quản lý. Tải lên bộ não (.zip) nhận tệp do Eve xuất hoặc một thư mục Markdown nén lại (ví dụ kho Obsidian) và luôn tạo bộ não mới. Mở thư mục ngoài dùng một thư mục có sẵn trên máy chủ làm ghi chú của bộ não mới, dùng tại chỗ: sửa trong Eve hay bằng Obsidian, Syncthing đều thấy nhau. Tính năng này chỉ có khi người quản trị đặt EVE_BRAIN_OPEN_ROOTS; chưa đặt thì nút báo "Chưa bật". Khi mở, Eve thêm vào thư mục những thư mục và tệp cần để chạy nếu chưa có (memory, skills, agents, workflows, notes, sources, wiki, năm thư mục nhật ký từ "00 - Dashboard" đến "04 - Future Log", README.md và .gitignore), giữ nguyên tệp có sẵn và không đổi quyền truy cập của thư mục. Lịch sử git nằm ở thư mục dữ liệu của Eve, không nằm trong thư mục đó. Xoá bộ não này không xoá thư mục.
+
 ## Dự án
 
 ### Dự án trong Eve dùng để làm gì?
 Từ khoá: Dự án, Project, Hướng dẫn dự án, Tài liệu dự án, Ghi nhớ, nguồn trích dẫn, Dự án mới.
-Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Nguồn:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng. Từ v0.1.16, dưới ô chat của một hội thoại trong dự án có nút chọn Model, Mức suy nghĩ (Effort) và vòng tròn mức dùng ngữ cảnh như ở Trò chuyện cùng Eve; lựa chọn chỉ áp dụng cho hội thoại đang mở, hội thoại mới bắt đầu từ cài đặt của dự án. Hội thoại của Trợ lý cũng xếp được vào dự án (xem tệp 12); trang Dự án không liệt kê các hội thoại này nhưng số hội thoại của dự án có tính.
+Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Tài liệu đã đưa cho Eve tham khảo:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng. Từ v0.1.16, dưới ô chat của một hội thoại trong dự án có nút chọn Model, Mức suy nghĩ (Effort) và vòng tròn mức dùng ngữ cảnh như ở Trò chuyện cùng Eve; lựa chọn chỉ áp dụng cho hội thoại đang mở, hội thoại mới bắt đầu từ cài đặt của dự án. Hội thoại của Trợ lý cũng xếp được vào dự án (xem tệp 12); trang Dự án không liệt kê các hội thoại này nhưng số hội thoại của dự án có tính.
 
 ### Tạo dự án và nạp tài liệu thế nào?
 Từ khoá: tạo dự án, tải tài liệu lên dự án, Hướng dẫn, Ghi nhớ, Thêm ghi chú từ Second Brain, Lưu trữ, Thùng rác dự án.
@@ -48,4 +52,4 @@ Dự án mới > đặt tên, biểu tượng, màu > Tạo dự án. Thẻ Hư�
 
 ### Trang Tệp tin dùng để làm gì và có an toàn không?
 Từ khoá: Tệp tin, quản lý tệp, tải lên, tải về, Zip, đổi tên, xoá tệp, Hoàn tác tệp, giới hạn 100 MB.
-Trang Tệp tin (dưới Second Brain) xem và quản lý mọi tệp trong bộ não đang mở: ảnh, PDF, tệp chữ, tệp đính kèm dự án. Chỉ chủ sở hữu dùng được và không đi ra ngoài thư mục bộ não được. Có tìm theo Tên hoặc Nội dung, + Thư mục, + Tệp, Tải lên (tối đa 100 MB mỗi tệp mặc định), Tải thư mục (zip), đổi tên, xoá. Mỗi thay đổi là một lần ghi git nên Hoàn tác được ngay sau khi xoá; riêng tệp đính kèm dự án không vào git, xoá là mất và Eve hỏi xác nhận trước. Tệp ẩn như .git không hiện ra.
+Trang Tệp tin (dưới Second Brain) xem và quản lý mọi tệp trong bộ não đang mở: ảnh, PDF, tệp chữ, tệp đính kèm dự án. Chỉ chủ sở hữu dùng được và không đi ra ngoài thư mục bộ não được. Có tìm theo Tên hoặc Nội dung, + Thư mục, + Tệp, Tải lên (tối đa 100 MB mỗi tệp mặc định), Tải thư mục (zip), đổi tên, xoá. Mỗi thay đổi là một lần ghi git nên Hoàn tác được ngay sau khi xoá; riêng tệp lớn hơn 25 MB, tệp đính kèm dự án và các thư mục không ghi lịch sử thì không vào git, xoá là mất hẳn: hộp xác nhận nói rõ điều này trước khi xoá. Tên tệp giữ được chữ tiếng Việt và emoji; các ký tự / \ : * ? " < > | được đổi thành dấu gạch dưới. Tệp ẩn như .git không hiện ra.

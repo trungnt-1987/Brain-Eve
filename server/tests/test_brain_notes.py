@@ -41,7 +41,12 @@ def test_wikilinks_variants_and_code_ignored() -> None:
         "See [[Alpha]], [[beta|Beta alias]], [[gamma#Part]], ![[img.png]], [[Alpha]].\n"
         "`[[inline-code]]`\n```\n[[fenced]]\n```\n"
     )
-    assert extract_wikilinks(body) == ["Alpha", "beta", "gamma", "img.png"]
+    # An embedded picture or file is not a link to a note (QA3-006); an embedded note is.
+    assert extract_wikilinks(body) == ["Alpha", "beta", "gamma"]
+    assert extract_wikilinks("![[ảnh/pixel.PNG]] ![[Ghi chú khác]] [[so-do.png]]") == [
+        "Ghi chú khác",
+        "so-do.png",
+    ]
 
 
 def test_tags_string_and_bad_types() -> None:
@@ -74,7 +79,7 @@ def test_wikilinks_stay_fast_on_many_brackets() -> None:
     started = time.monotonic()
     assert extract_wikilinks("[[" * 50_000) == []
     links = extract_wikilinks("x [[Note A]] [[b#h|alias]] ![[img.png]] [[[[c]]")
-    assert links == ["Note A", "b", "img.png", "c"]
+    assert links == ["Note A", "b", "c"]
     answer_line("[[" * 50_000)
     answer_line("[a](" * 20_000)
     speakable("![" * 4_000)

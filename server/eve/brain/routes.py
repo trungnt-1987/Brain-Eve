@@ -162,11 +162,12 @@ def write_note(
     return SavedNote(note=_out(result.note), commit=result.commit, merged=result.merged)
 
 
-@router.delete("/notes/{path:path}", status_code=204)
+@router.delete("/notes/{path:path}")
 def delete_note(
     path: str, request: Request, store: StoreDep, state: StateDep, info: SessionDep
-) -> None:
-    """Delete a note (recoverable from git history)."""
+) -> dict[str, str | None]:
+    """Delete a note. The answer names the commit, so the page can offer "Hoàn tác" through
+    ``POST /brain/revert`` (QA3-004)."""
     commit = store.delete(path, actor=info.username)
     state.audit.record(
         "brain.note.delete",
@@ -176,6 +177,7 @@ def delete_note(
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
         details={"commit": commit},
     )
+    return {"commit": commit}
 
 
 @router.get("/search")

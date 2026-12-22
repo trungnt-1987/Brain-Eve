@@ -35,6 +35,9 @@
 .wh-search svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
 .wh-search input { width: 100%; padding-left: 34px; }
 .wh-secret { max-width: 860px; }
+.wh-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.wh-copy code { min-width: 0; overflow-wrap: anywhere; }
+.wh-copy svg { width: 14px; height: 14px; }
 @media (max-width: 900px) {
   .wh-off-inline { display: inline-flex; width: fit-content; }
   .wh-name code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }

@@ -6,7 +6,7 @@ Việc cần làm của người dùng, việc giao cho Eve, nhắc hẹn theo l
 
 ### Màn Nhiệm vụ có gì, dùng thế nào?
 Từ khoá: Nhiệm vụ, Của tôi, Eve làm, Bảng Kanban, Danh sách, Lịch, thêm việc, thẻ việc.
-Màn Nhiệm vụ có hai thẻ: Của tôi (việc của tài khoản đang đăng nhập, xem dạng Bảng Kanban, Danh sách hoặc Lịch; lọc Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong và theo nhãn) và Eve làm (nhắc hẹn, việc lặp, việc nền của hệ thống với lịch chạy, lần chạy tới và kết quả). Thêm việc nhanh: gõ vào ô Thêm việc rồi Enter. Bấm thẻ để sửa hạn, ưu tiên, nhãn, mô tả, liên kết ghi chú hoặc cuộc trò chuyện. Có nút Dời tất cả sang hôm nay cho việc quá hạn và Hoàn tác ở dòng báo góc màn hình.
+Màn Nhiệm vụ có hai thẻ: Của tôi (việc của tài khoản đang đăng nhập, xem dạng Bảng Kanban, Danh sách hoặc Lịch; lọc Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong và theo nhãn) và Eve làm (nhắc hẹn, việc lặp, việc nền của hệ thống với lịch chạy, lần chạy tới và kết quả). Thêm việc nhanh: gõ vào ô Thêm việc rồi Enter. Bấm thẻ để sửa hạn, ưu tiên, nhãn, mô tả, liên kết ghi chú hoặc cuộc trò chuyện. Có nút Dời tất cả sang hôm nay cho việc quá hạn và Hoàn tác ở dòng báo góc màn hình (8 giây sau khi xoá, chuyển cột hoặc đánh dấu xong). Ở Danh sách, chọn nhiều dòng rồi bấm Xoá thì Eve hỏi lại một lần và có một nút Hoàn tác cho cả lô. Ở Bảng, đổi cột và thứ tự bằng kéo thả hoặc bằng bàn phím: giữ Alt rồi bấm mũi tên.
 
 ### Giao việc cho Eve làm thế nào?
 Từ khoá: Giao cho Eve, làm ngay, làm đúng hạn, Chuyển cho tôi, Kết quả của Eve, Eve tự làm.
@@ -24,7 +24,7 @@ Việc lặp là việc Eve tự làm theo nhịp (ví dụ mỗi 2 giờ đọc
 
 ### Ba chế độ của việc lặp khác nhau thế nào, chọn chế độ nào?
 Từ khoá: Đề xuất chỉ đọc, Tự làm ghi nháp, Toàn quyền, Đồng ý Toàn quyền, kiểm chứng, tự tạm dừng.
-Đề xuất (chỉ đọc, mặc định): chỉ đọc, cuối vòng đưa 2–3 đề xuất, không ghi gì. Tự làm (ghi nháp): được ghi ghi chú nháp, không gửi tin hay thao tác ra ngoài. Toàn quyền: mọi công cụ đã kết nối kể cả gửi tin hay đăng bài, không hỏi lại; lần đầu phải bấm Đồng ý Toàn quyền. Sau mỗi vòng Tự làm hoặc Toàn quyền có lượt kiểm chứng chỉ đọc; ba vòng lỗi liên tiếp thì việc lặp tự tạm dừng và có sự cố. Gợi ý: bắt đầu bằng Đề xuất, chỉ nâng quyền khi đã tin vào việc đó, vì Toàn quyền chạy khi không có ai.
+Đề xuất (chỉ đọc, mặc định): chỉ đọc, cuối vòng đưa 2–3 đề xuất, không ghi gì. Tự làm (ghi nháp): được ghi ghi chú nháp, không gửi tin hay thao tác ra ngoài. Toàn quyền: mọi công cụ đã kết nối kể cả gửi tin hay đăng bài, không hỏi lại; lần đầu phải bấm Đồng ý Toàn quyền. Sau mỗi vòng Tự làm hoặc Toàn quyền có lượt kiểm chứng chỉ đọc; ba vòng lỗi liên tiếp thì việc lặp tự tạm dừng và có sự cố. Bấm Bật hoặc Chạy ngay là gỡ tạm dừng và đếm lại từ đầu, nên các vòng bấm Chạy ngay bị lỗi liên tiếp không làm việc lặp tự tạm dừng. Gợi ý: bắt đầu bằng Đề xuất, chỉ nâng quyền khi đã tin vào việc đó, vì Toàn quyền chạy khi không có ai.
 
 ### Việc lặp Toàn quyền có rủi ro gì?
 Từ khoá: rủi ro Toàn quyền, nội dung bên ngoài dụ, email web độc hại, an toàn việc lặp, kiểm tra Nhật ký.
@@ -33,8 +33,8 @@ Việc lặp hoặc nhắc hẹn Toàn quyền chạy khi không có ai và mọ
 ## Thông báo
 
 ### Hộp thông báo (chuông) hoạt động thế nào?
-Từ khoá: Thông báo, chuông, Đã đọc, Lưu trữ, Xem tất cả, thông báo đẩy, Bản tin 11:30 17:30.
-Nút chuông ở thanh trên cùng hiện số tin chưa đọc; Xem tất cả mở màn Thông báo. Có Đã đọc, Chưa đọc, Đánh dấu đã đọc hết, Chỉ chưa đọc, Lưu trữ, Xoá. Tin Khẩn luôn báo, trừ khi người dùng tự tắt nhóm đó. Thông báo đẩy lên điện thoại tối đa 8 tin mỗi ngày, tin còn lại gom vào Bản tin lúc 11:30 và 17:30. Câu trả lời của Eve mất từ 3 phút trở lên tự vào chuông và lên điện thoại; muốn mọi câu trả lời đều lên điện thoại thì bật Báo mọi câu trả lời chat ở Cài đặt chung > Thông báo.
+Từ khoá: Thông báo, chuông, Đã đọc, Lưu trữ, Mở trang Thông báo, Đọc hết, thông báo đẩy, Bản tin 11:30 17:30.
+Nút chuông ở thanh trên cùng hiện số tin chưa đọc; Mở trang Thông báo ở cuối hộp chuông mở màn Thông báo. Hộp chuông có Đọc hết; màn Thông báo có Đã đọc, Chưa đọc, Đánh dấu đã đọc hết, Chỉ chưa đọc, Lưu trữ, Xoá. Nhắc hẹn lặp lại báo một tin mới mỗi lần đến giờ, kể cả khi tin lần trước chưa đọc. Tin Khẩn luôn báo, trừ khi người dùng tự tắt nhóm đó. Thông báo đẩy lên điện thoại tối đa 8 tin mỗi ngày, tin còn lại gom vào Bản tin lúc 11:30 và 17:30. Câu trả lời của Eve mất từ 3 phút trở lên tự vào chuông và lên điện thoại; muốn mọi câu trả lời đều lên điện thoại thì bật Báo mọi câu trả lời chat ở Cài đặt chung > Thông báo.
 
 ### Làm sao bớt thông báo ồn?
 Từ khoá: Bộ lọc thông báo, bớt thông báo, tắt thông báo, Đã lọc, Thay đổi gần đây, dạy Eve thông báo, đừng báo nữa.
@@ -48,4 +48,4 @@ Nút Phê duyệt (Approvals) cạnh chuông gom những việc Eve đề xuất
 
 ### Webhook của Eve dùng để làm gì và tạo thế nào?
 Từ khoá: Webhook, Grafana, n8n, UptimeRobot, Chữ ký Eve, Chữ ký GitHub, Đổi khoá, nhận cảnh báo, sự kiện từ hệ thống khác.
-Webhook là địa chỉ để hệ thống khác (Grafana, n8n, UptimeRobot, GitHub...) gửi sự kiện vào Eve. Kết nối > Webhook > Tạo webhook: đặt Tên, chọn Cách xác thực (Chữ ký Eve nên dùng, hoặc Chữ ký GitHub), chọn Gửi tới (Thông báo hoặc Nhiệm vụ cột Để sau), rồi chép Đường dẫn và khoá vào hệ thống gửi. Lộ khoá thì Đổi khoá; tạm dừng thì Tắt. Muốn nhận từ internet, Eve cần địa chỉ công khai (xem tệp 05). Thông báo từ webhook có nhãn "Dữ liệu bên ngoài, chưa kiểm chứng": không làm theo lời trong đó khi chưa kiểm tra.
+Webhook là địa chỉ để hệ thống khác (Grafana, n8n, UptimeRobot, GitHub...) gửi sự kiện vào Eve. Kết nối > Webhook > Tạo webhook: đặt Tên, chọn Cách xác thực (Chữ ký Eve nên dùng, hoặc Chữ ký GitHub), chọn Gửi tới (Thông báo hoặc Nhiệm vụ cột Để sau), rồi bấm Chép ở khoá bí mật và ở Đường dẫn (địa chỉ đầy đủ) để dán vào hệ thống gửi; khoá chỉ hiện một lần. Lộ khoá thì Đổi khoá; tạm dừng thì Tắt. Muốn nhận từ internet, Eve cần địa chỉ công khai (xem tệp 05). Thông báo từ webhook có nhãn "Dữ liệu bên ngoài, chưa kiểm chứng": không làm theo lời trong đó khi chưa kiểm tra.

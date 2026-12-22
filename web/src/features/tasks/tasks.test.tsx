@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Nhiệm vụ page (M9 PR6, round 10): filters, list view, the card drawer, "Hoàn tác", the
 // "Eve làm" tab and its "..." menu, "Tạo việc" in a chat and "Công việc liên quan".
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +12,11 @@ import { setCsrfToken } from '../../api';
 import { MessageView } from '../../chat/MessageView';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
+import { setConfirmHandler } from '../../ui/confirm';
 import './i18n';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
-import { UNDO_MS } from './UndoToasts';
+import { UNDO_MS, useUndo } from './UndoToasts';
 
 const CARD = {
   id: 'k1',
@@ -223,6 +224,82 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     });
     await waitFor(() => expect(callsTo('DELETE /api/kanban/cards/k1')).toHaveLength(1));
     expect(urlOf(callsTo('DELETE /api/kanban/cards/k1')[0] as number)).toBe('/api/kanban/cards/k1?version=1');
+  });
+
+  it('deletes several ticked rows after one question, and one "Hoàn tác" brings all back (QA3-002)', async () => {
+    const cards = [1, 2, 3, 4, 5].map((n) => ({ ...CARD, id: `b${n}`, title: `Việc hàng loạt ${n}`, position: n }));
+    const routes: Record<string, () => Response> = {
+      'GET /api/kanban': () => jsonResponse(200, { backlog: cards, todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+    };
+    for (const c of cards) {
+      routes[`GET /api/kanban/cards/${c.id}`] = () => jsonResponse(200, c);
+      routes[`DELETE /api/kanban/cards/${c.id}`] = () => new Response(null, { status: 204 });
+    }
+    api = routedFetch(routes);
+    vi.stubGlobal('fetch', api.fn);
+    const asked: string[] = [];
+    let answer = false;
+    setConfirmHandler((options) => {
+      asked.push(options.body);
+      return Promise.resolve(answer);
+    });
+    try {
+      const user = setup();
+      renderAt('/tasks');
+      await screen.findByRole('button', { name: 'Mở thẻ Việc hàng loạt 1' });
+      await user.click(screen.getByRole('button', { name: 'Danh sách' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Chọn tất cả dòng trên trang này' }));
+      const bulk = screen.getByRole('region', { name: 'Thao tác với các dòng đã chọn' });
+      // "Huỷ" at the question: nothing goes, the rows stay ticked.
+      await user.click(within(bulk).getByRole('button', { name: 'Xoá' }));
+      expect(asked).toEqual(['Xoá 5 nhiệm vụ đã chọn?']);
+      expect(screen.getByRole('button', { name: 'Mở thẻ Việc hàng loạt 1' })).toBeInTheDocument();
+      // Agreed: one note for all five, and its "Hoàn tác" brings every one back.
+      answer = true;
+      await user.click(within(screen.getByRole('region', { name: 'Thao tác với các dòng đã chọn' })).getByRole('button', { name: 'Xoá' }));
+      expect(await screen.findByText('Đã xoá 5 nhiệm vụ.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mở thẻ Việc hàng loạt 1' })).toBeNull();
+      expect(screen.getAllByRole('button', { name: 'Hoàn tác' })).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+      for (const c of cards) expect(await screen.findByRole('button', { name: `Mở thẻ ${c.title}` })).toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(UNDO_MS + 100);
+      });
+      expect(api.fn.mock.calls.filter((c) => c[1]?.method === 'DELETE')).toHaveLength(0);
+      // Not undone: all five are deleted when the 8 seconds are over.
+      await user.click(screen.getByRole('checkbox', { name: 'Chọn tất cả dòng trên trang này' }));
+      await user.click(within(screen.getByRole('region', { name: 'Thao tác với các dòng đã chọn' })).getByRole('button', { name: 'Xoá' }));
+      await screen.findByText('Đã xoá 5 nhiệm vụ.');
+      await act(async () => {
+        vi.advanceTimersByTime(UNDO_MS + 100);
+      });
+      await waitFor(() => expect(api.fn.mock.calls.filter((c) => c[1]?.method === 'DELETE')).toHaveLength(5));
+    } finally {
+      setConfirmHandler(null);
+    }
+  });
+
+  it('keeps the "Hoàn tác" of every waiting delete in reach, however many (QA3-002)', async () => {
+    const sent: number[] = [];
+    const back: number[] = [];
+    const { result } = renderHook(() => useUndo());
+    act(() => {
+      result.current.push({ text: 'Đã chuyển', undo: () => undefined });
+      for (let n = 1; n <= 6; n += 1) {
+        result.current.push({ text: `Đã xoá ${n}`, undo: () => back.push(n), commit: () => void sent.push(n) });
+      }
+    });
+    // The note of the move (already sent) made room; no waiting delete lost its note.
+    expect(result.current.entries.map((e) => e.text)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Đã xoá ${n}`));
+    const first = result.current.entries[0];
+    act(() => result.current.undo(first?.id ?? 0));
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS + 100);
+    });
+    expect(back).toEqual([1]);
+    expect(sent).toEqual([2, 3, 4, 5, 6]);
   });
 
   it('adds a subtask in the drawer and says when Eve has no provider', async () => {

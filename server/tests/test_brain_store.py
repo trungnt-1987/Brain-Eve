@@ -142,6 +142,35 @@ def test_graph_resolution(store: BrainStore) -> None:
     assert graph.backlinks("notes/Alpha.md") == ["skills/beta.md"]
 
 
+def test_links_find_a_note_by_its_title(store: BrainStore) -> None:
+    """QA3-003: "Ghi chú mới" stores "Dự án Alpha" as notes/du-an-alpha.md with the name as the
+    title; [[Dự án Alpha]] is that note, not a missing one. A file name still wins a title."""
+    store.write("notes/du-an-alpha.md", "x", {"title": "Dự án Alpha"}, actor="t")
+    store.write("notes/Thư mục/hop-nhom.md", "x", {"title": "😀 họp nhóm"}, actor="t")
+    store.write(
+        "notes/bien-ban.md", "[[Dự án Alpha]] [[😀 Họp nhóm]] ![[ảnh/pixel.png]]", actor="t"
+    )
+    store.write("notes/khac.md", "x", {"title": "bien-ban"}, actor="t")
+    store.write("notes/tro.md", "[[bien-ban]]", actor="t")
+    graph = build_graph(store.notes())
+    edges = {(e.source, e.target) for e in graph.edges}
+    assert ("notes/bien-ban.md", "notes/du-an-alpha.md") in edges
+    assert ("notes/bien-ban.md", "notes/Thư mục/hop-nhom.md") in edges
+    assert ("notes/tro.md", "notes/bien-ban.md") in edges
+    assert not [n for n in graph.nodes if n.missing]
+
+
+def test_search_finds_a_word_typed_half_way(store: BrainStore) -> None:
+    """QA3-014: "Nguy" finds "Đường Nguyễn Huệ"; the whole word still ranks first."""
+    store.write("notes/dia-chi.md", "Văn phòng ở Đường Nguyễn Huệ", actor="t")
+    store.write("notes/nguy.md", "Mức nguy hiểm: nguy cơ cháy", actor="t")
+    store.write("notes/khac.md", "Không liên quan", actor="t")
+    hits = search(store.notes(), "Nguy")
+    assert [h.path for h in hits] == ["notes/nguy.md", "notes/dia-chi.md"]
+    assert "Nguyễn" in hits[1].snippet
+    assert search(store.notes(), "ng") == []
+
+
 def test_search_ranks_and_folds(store: BrainStore) -> None:
     store.write("notes/backup.md", "Quy trình sao lưu Synology hằng ngày", {"title": "Sao lưu"},
                 actor="t")  # fmt: skip

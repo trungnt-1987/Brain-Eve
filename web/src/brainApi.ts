@@ -50,8 +50,10 @@ export const searchNotes = (q: string) =>
 export const getGraph = () => request<GraphData>('GET', '/api/brain/graph');
 /** When each note came into the brain (unix seconds), for the graph timelapse. */
 export const getGraphTimeline = () => request<Record<string, number>>('GET', '/api/brain/graph/timeline');
+/** Deletes a note; ``commit`` is what "Hoàn tác" undoes (null: the Brain keeps no history). */
 export const deleteNote = (path: string) =>
-  request<undefined>('DELETE', `/api/brain/notes/${enc(path)}`);
+  request<{ commit: string | null } | undefined>('DELETE', `/api/brain/notes/${enc(path)}`);
+export const revertCommit = (sha: string) => request<{ commit: string }>('POST', '/api/brain/revert', { sha });
 export interface SaveOptions {
   /** A save from the note editor: the server folds an editing session into one commit. */
   session?: boolean;

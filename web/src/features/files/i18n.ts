@@ -61,6 +61,20 @@ const vi = {
     whereHint: 'Mở thư mục chứa tệp này',
     confirmDelete: 'Xoá "{{name}}"?',
     confirmDeleteDir: 'Xoá thư mục "{{name}}" cùng mọi thứ bên trong?',
+    confirmDeleteLost:
+      'Xoá "{{name}}"? Tệp này không nằm trong lịch sử bộ não (tệp lớn hơn 25 MB hoặc thuộc thư mục không ghi lịch sử) nên xoá là mất hẳn, không Hoàn tác được.',
+    confirmDeleteDirLost_one:
+      'Xoá thư mục "{{name}}" cùng mọi thứ bên trong? Trong đó có {{count}} tệp không nằm trong lịch sử bộ não (tệp lớn hơn 25 MB hoặc thuộc thư mục không ghi lịch sử): tệp đó xoá là mất hẳn, không Hoàn tác được.',
+    confirmDeleteDirLost_other:
+      'Xoá thư mục "{{name}}" cùng mọi thứ bên trong? Trong đó có {{count}} tệp không nằm trong lịch sử bộ não (tệp lớn hơn 25 MB hoặc thuộc thư mục không ghi lịch sử): các tệp đó xoá là mất hẳn, không Hoàn tác được.',
+    errors: {
+      name_exists: 'Đã có tệp hoặc thư mục mang tên này. Hãy chọn tên khác.',
+      invalid_name: 'Tên này không dùng được. Tên không được để trống, không bắt đầu bằng dấu chấm và không chứa các ký tự / \\ : * ? " < > |.',
+      path_too_long: 'Đường dẫn quá dài.',
+      symlink: 'Eve không mở lối tắt (symlink) trong bộ não.',
+      system_folder: 'Đây là thư mục Eve dùng để chạy nên không xoá hay đổi tên được.',
+      not_found: 'Không tìm thấy tệp hoặc thư mục này (đã xoá hoặc đổi tên).',
+    },
     deleted: 'Đã xoá "{{name}}".',
     deletedNoUndo: 'Đã xoá "{{name}}". Tệp này không có trong lịch sử bộ não nên không hoàn tác được.',
     renamed: 'Đã đổi tên thành "{{name}}".',
@@ -91,6 +105,7 @@ const vi = {
       countsHint: '{{count}} ký tự không tính khoảng trắng',
       label: 'Nội dung của {{name}}',
       binary: 'Tệp này không phải tệp chữ hoặc lớn hơn 2 MB. Bấm Tải để lấy về máy.',
+      gone: 'Tệp này không còn (đã xoá hoặc đổi tên).',
       openPdf: 'Mở PDF trong tab mới',
     },
   },
@@ -154,6 +169,20 @@ const en = {
     whereHint: 'Open the folder that holds this file',
     confirmDelete: 'Delete "{{name}}"?',
     confirmDeleteDir: 'Delete the folder "{{name}}" and everything in it?',
+    confirmDeleteLost:
+      'Delete "{{name}}"? This file is not in the Brain history (it is larger than 25 MB, or its folder is kept out of the history), so deleting it is final: it cannot be undone.',
+    confirmDeleteDirLost_one:
+      'Delete the folder "{{name}}" and everything in it? {{count}} file in it is not in the Brain history (larger than 25 MB, or in a folder kept out of the history): deleting it is final, it cannot be undone.',
+    confirmDeleteDirLost_other:
+      'Delete the folder "{{name}}" and everything in it? {{count}} files in it are not in the Brain history (larger than 25 MB, or in a folder kept out of the history): deleting them is final, they cannot be undone.',
+    errors: {
+      name_exists: 'A file or folder with this name already exists. Choose another name.',
+      invalid_name: 'This name cannot be used. A name cannot be empty, start with a dot or contain / \\ : * ? " < > |.',
+      path_too_long: 'The path is too long.',
+      symlink: 'Eve does not open shortcuts (symlinks) in the Brain.',
+      system_folder: 'Eve runs on this folder, so it cannot be deleted or renamed.',
+      not_found: 'This file or folder was not found (deleted or renamed).',
+    },
     deleted: 'Deleted "{{name}}".',
     deletedNoUndo: 'Deleted "{{name}}". It was not in the Brain history, so it cannot be undone.',
     renamed: 'Renamed to "{{name}}".',
@@ -184,6 +213,7 @@ const en = {
       countsHint: '{{count}} characters without spaces',
       label: 'Text of {{name}}',
       binary: 'This is not a text file, or it is larger than 2 MB. Use Download to get it.',
+      gone: 'This file is gone (deleted or renamed).',
       openPdf: 'Open the PDF in a new tab',
     },
   },

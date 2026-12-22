@@ -46,14 +46,20 @@ class Graph:
 
 
 class LinkResolver:
-    """Map a wikilink target to a vault path."""
+    """Map a wikilink target to a vault path: by path, by file name, then by the title the
+    note shows. "Ghi chú mới" names the file without accents (``du-an-alpha.md``) and keeps the
+    typed name as the title, so ``[[Dự án Alpha]]`` must find it (QA3-003)."""
 
-    def __init__(self, paths: list[str]) -> None:
+    def __init__(self, paths: list[str], titles: dict[str, str] | None = None) -> None:
         self._exact = {p.lower(): p for p in paths}
         self._by_name: dict[str, str] = {}
+        self._by_title: dict[str, str] = {}
         for path in sorted(paths, key=lambda p: (p.count("/"), p)):
             name = path.rsplit("/", 1)[-1].removesuffix(".md").lower()
             self._by_name.setdefault(name, path)
+            title = (titles or {}).get(path, "").strip().lower()
+            if title:
+                self._by_title.setdefault(title, path)
 
     def resolve(self, target: str) -> str | None:
         """Vault path for ``target`` or ``None``."""
@@ -62,12 +68,13 @@ class LinkResolver:
             return self._exact[f"{key}.md"]
         if key in self._exact:
             return self._exact[key]
-        return self._by_name.get(key.rsplit("/", 1)[-1].removesuffix(".md"))
+        found = self._by_name.get(key.rsplit("/", 1)[-1].removesuffix(".md"))
+        return found or self._by_title.get(key)
 
 
 def build_graph(notes: list[Note]) -> Graph:
     """Build the graph for a list of notes."""
-    resolver = LinkResolver([n.path for n in notes])
+    resolver = LinkResolver([n.path for n in notes], {n.path: n.title for n in notes})
     nodes = {
         n.path: GraphNode(id=n.path, title=n.title, folder=n.folder, tags=n.tags) for n in notes
     }

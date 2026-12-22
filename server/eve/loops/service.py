@@ -31,7 +31,7 @@ from sqlalchemy import delete, func, select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.jobs.inbox import InboxKind, InboxService, Level
+from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.loops.models import LoopRun, LoopState
 from eve.loops.store import Loop, LoopMode, LoopStore, in_quiet
 from eve.mcp.background import BackgroundTools, unattended_confirm
@@ -683,7 +683,7 @@ class LoopService:
         if not loop.notify:
             return
         if run.status == "error":
-            title, body, level = f"⚠ Việc lặp '{loop.name}' lỗi", run.error, Level.ERROR
+            title, body, level = f"⚠ Việc lặp '{loop.name}' lỗi", error_text(run.error), Level.ERROR
         else:
             if run.summary.lstrip().startswith(NOTHING_NEW):
                 return  # nothing new: no notice (the log still has the round)
@@ -694,7 +694,17 @@ class LoopService:
             elif run.verify == "fail":
                 body += f"\n\nKiểm chứng: ✗ Chưa đạt. {run.verify_reason}"
                 level = Level.WARNING
-        self._inbox.add(InboxKind.LOOP, title, body, level=level, source_ref=ref, untrusted=tainted)
+        self._inbox.add(
+            InboxKind.LOOP,
+            title,
+            body,
+            level=level,
+            source_ref=ref,
+            untrusted=tainted,
+            # A round's report is new each time; the same error or failed check again is one
+            # alarm (QA3-001).
+            repeat=run.status != "error" and run.verify != "fail",
+        )
 
 
 def clean_name(name: str) -> str:

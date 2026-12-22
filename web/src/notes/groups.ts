@@ -31,6 +31,25 @@ export const DEFAULT_SHOWN: readonly GroupId[] = ['notes', 'memory'];
 
 const SHOWN_KEY = 'eve.brain.groups';
 
+/** True once the owner picked groups in this browser: the page then shows exactly those. */
+export function hasSavedShown(): boolean {
+  try {
+    return Array.isArray(JSON.parse(localStorage.getItem(SHOWN_KEY) ?? 'null'));
+  } catch {
+    return false;
+  }
+}
+
+/** The groups to show while the owner has not picked any: the default ones, and "Khác" too
+ * when the default ones are empty in this Brain. A vault imported from Obsidian or opened in
+ * place keeps its notes at the top or in its own folders, which all count as "Khác": without
+ * this its graph came up empty, "0 ghi chú" (QA3-005). */
+export function defaultShown(counts: ReadonlyMap<GroupId, number>): Set<GroupId> {
+  const shown = new Set(DEFAULT_SHOWN);
+  if (DEFAULT_SHOWN.every((g) => (counts.get(g) ?? 0) === 0) && (counts.get('other') ?? 0) > 0) shown.add('other');
+  return shown;
+}
+
 /** Groups the graph shows, remembered in this browser. */
 export function loadShown(): Set<GroupId> {
   try {

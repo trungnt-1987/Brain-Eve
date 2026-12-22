@@ -370,8 +370,9 @@ describe('BrainPage', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent(`/chat?note=${encodeURIComponent(A.path)}`);
   });
 
-  it('deletes a note only after the owner confirms', async () => {
-    api.queue(`DELETE /api/brain/notes/${A.path}`, jsonResponse(204, null));
+  it('deletes a note only after the owner confirms, and "Hoàn tác" brings it back (QA3-004)', async () => {
+    api.queue(`DELETE /api/brain/notes/${A.path}`, jsonResponse(200, { commit: 'abc1234' }));
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'def5678' }));
     renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
@@ -379,8 +380,13 @@ describe('BrainPage', () => {
     await user.click(screen.getByRole('button', { name: 'Xoá ghi chú' }));
     expect(calls('DELETE', '/api/brain/notes/')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Xoá ghi chú' }));
-    expect(await screen.findByText(/Đã xoá ghi chú/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã xoá ghi chú "Ngưỡng cảnh báo"\./)).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST', '/api/brain/revert')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
+    expect(await screen.findByText('Đã khôi phục ghi chú.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' })).toBeInTheDocument();
   });
 
   it('closes and opens the note panel and remembers it', async () => {

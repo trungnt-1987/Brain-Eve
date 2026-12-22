@@ -140,6 +140,16 @@ def test_suggest_round_logs_and_notifies(brain: AppState) -> None:
     assert [lp.slug for lp in brain.loops.store.all()] == [slug]
 
 
+def test_every_round_with_a_report_notifies(brain: AppState) -> None:
+    """QA3-001: two rounds with the same report give two notices while the first is unread."""
+    brain.chat.registry.override("fake", lambda: Script(["Có 1 thư mới."] * 2))
+    slug = make_loop(brain)
+    run(brain, slug)
+    run(brain, slug)
+    items = [i for i in brain.jobs.inbox.items() if i.source_ref == f"loop:{slug}"]
+    assert len(items) == 2
+
+
 def test_nothing_new_sends_no_notice(brain: AppState) -> None:
     brain.chat.registry.override("fake", lambda: Script([f"{NOTHING_NEW}\nKhông có gì."]))
     slug = make_loop(brain, mode=LoopMode.DRAFT)
@@ -395,6 +405,9 @@ def test_passing_error_is_retried_once(brain: AppState) -> None:
     brain.incidents.retry = retry
     first = asyncio.run(brain.incidents.report("job", "j1", "Nhắc", "connection reset"))
     assert first.decision == "retry"
+    # The model really decided (QA3-007: a wrong tier name made every triage fall back to rules).
+    assert first.by_model
+    assert first.note == "mạng chập chờn"
     assert retried == [("job", "j1")]
     second = asyncio.run(brain.incidents.report("job", "j1", "Nhắc", "connection reset"))
     assert second.decision == "notify"

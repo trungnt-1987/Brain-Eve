@@ -213,6 +213,20 @@ def rename(body: RenameIn, request: Request, state: StateDep, info: SessionDep) 
     return ChangeOut.of(change)
 
 
+class DeleteCheck(BaseModel):
+    """What a delete cannot give back: files that are not in the vault history."""
+
+    unrecoverable: int
+
+
+@router.get("/delete/check")
+def delete_check(
+    state: StateDep, _: SessionDep, path: Annotated[str, Query(min_length=1, max_length=600)]
+) -> DeleteCheck:
+    """Before "Xoá?": how many of the files would be gone for good (QA3-009)."""
+    return DeleteCheck(unrecoverable=_area(state).unrecoverable(path))
+
+
 @router.post("/delete")
 def delete(body: PathIn, request: Request, state: StateDep, info: SessionDep) -> ChangeOut:
     """Delete a file or a folder with everything in it."""
