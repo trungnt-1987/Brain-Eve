@@ -1587,6 +1587,7 @@
       "notes": "{{count}}{{more}} notes",
       "chosen": "Chosen {{path}} ({{count}}{{more}} notes)",
       "inPlace": "Eve keeps the change history (git) in the brain's own folder on the server; it never makes or uses a .git in this folder.",
+      "adds": "Eve adds the folders and files it needs to this folder where they are missing: memory, skills, agents, workflows, notes, sources, wiki, the five journal folders from \"00 - Dashboard\" to \"04 - Future Log\", README.md and .gitignore. What is already there is kept, and the permissions of the folder do not change.",
       "open": "Open as a new brain"
     },
     "trash": {
@@ -1718,13 +1719,16 @@
       "edit": "Edit",
       "ask": "Ask Eve about this note",
       "delete": "Delete note",
+      "restore": "The note could not be restored. Try again later.",
       "close": "Close note panel",
       "body": "Markdown content",
       "emptyBody": "This note is empty. Press Edit to write.",
       "backlinks": "Linked from",
       "noBacklinks": "No note links here yet.",
-      "confirmDelete": "Delete note \"{{title}}\"? It can still be restored from git history.",
-      "deleted": "Note deleted (recoverable from git history)."
+      "confirmDelete": "Delete note \"{{title}}\"? Right after, Undo brings it back.",
+      "deleted": "Deleted note \"{{title}}\".",
+      "undo": "Undo",
+      "restored": "Note restored."
     },
     "tags": {
       "label": "Tags",

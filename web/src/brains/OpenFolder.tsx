@@ -135,6 +135,7 @@ export function OpenFolder({ full, maxBrains, onCreated }: OpenFolderProps) {
             />
           </label>
           <p className="muted">{t('brains.fold.inPlace')}</p>
+          <p className="muted">{t('brains.fold.adds')}</p>
         </>
       )}
       {error && (

@@ -75,12 +75,26 @@ def strip_code(body: str) -> str:
     return _INLINE_CODE.sub("", _FENCE.sub("", body))
 
 
+#: What Obsidian embeds as a file, not as a note: ``![[ảnh/pixel.png]]`` (QA3-006).
+ATTACHMENT_EXTS = frozenset(
+    {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif", "ico", "pdf"}
+    | {"mp3", "wav", "m4a", "ogg", "flac", "mp4", "webm", "mov", "mkv"}
+)
+
+
+def is_attachment(target: str) -> bool:
+    """True for the target of an embed that names a picture or another attached file."""
+    _, dot, ext = target.strip().rpartition(".")
+    return bool(dot) and ext.lower() in ATTACHMENT_EXTS
+
+
 def extract_wikilinks(body: str) -> list[str]:
-    """Unique link targets in order of appearance, without alias or heading."""
+    """Unique link targets in order of appearance, without alias or heading. An embedded
+    picture or file (``![[a.png]]``) is not a link to a note and is left out."""
     seen: dict[str, None] = {}
     for match in _WIKILINK.finditer(strip_code(body)):
         target = match.group(1).strip()
-        if target:
+        if target and not (match.group(0).startswith("!") and is_attachment(target)):
             seen.setdefault(target, None)
     return list(seen)
 

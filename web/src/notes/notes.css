@@ -232,6 +232,9 @@ button.sb-list-open:hover span { text-decoration: underline; }
 .sb-conflict,
 .sb-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .sb-view { min-width: 0; overflow-wrap: anywhere; }
+/* A table keeps its words whole and scrolls sideways instead (QA7-016: seven columns in a
+   380 px panel broke every word after three letters). */
+.sb-view .md-table table { overflow-wrap: normal; word-break: normal; }
 .sb-version { padding: var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-sm); }
 .sb-history { display: grid; gap: var(--sp-2); }
 .sb-history-list { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }

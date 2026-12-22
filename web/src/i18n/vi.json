@@ -1587,6 +1587,7 @@
       "notes": "{{count}}{{more}} ghi chú",
       "chosen": "Chọn {{path}} ({{count}}{{more}} ghi chú)",
       "inPlace": "Eve ghi lịch sử thay đổi (git) vào thư mục riêng của bộ não trên máy chủ, không tạo hay dùng .git trong thư mục này.",
+      "adds": "Eve thêm vào thư mục này những thư mục và tệp cần để chạy nếu chưa có: memory, skills, agents, workflows, notes, sources, wiki, năm thư mục nhật ký từ \"00 - Dashboard\" đến \"04 - Future Log\", README.md và .gitignore. Tệp và thư mục có sẵn được giữ nguyên, quyền truy cập của thư mục không đổi.",
       "open": "Mở làm bộ não mới"
     },
     "trash": {
@@ -1723,8 +1724,10 @@
       "emptyBody": "Ghi chú còn trống. Bấm Soạn để viết.",
       "backlinks": "Liên kết tới ghi chú này",
       "noBacklinks": "Chưa có ghi chú nào liên kết tới đây.",
-      "confirmDelete": "Xoá ghi chú \"{{title}}\"? Vẫn khôi phục được từ lịch sử git.",
-      "deleted": "Đã xoá ghi chú (khôi phục được từ lịch sử git)."
+      "confirmDelete": "Xoá ghi chú \"{{title}}\"? Ngay sau khi xoá có nút Hoàn tác để lấy lại.",
+      "deleted": "Đã xoá ghi chú \"{{title}}\".",
+      "undo": "Hoàn tác",
+      "restored": "Đã khôi phục ghi chú."
     },
     "tags": {
       "label": "Thẻ",
@@ -1796,6 +1799,7 @@
       "open": "Không mở được ghi chú.",
       "gone": "Ghi chú này không còn (đã xoá hoặc đổi tên).",
       "delete": "Không xoá được ghi chú.",
+      "restore": "Không khôi phục được ghi chú. Thử lại sau.",
       "search": "Không tìm được trong nội dung."
     }
   },

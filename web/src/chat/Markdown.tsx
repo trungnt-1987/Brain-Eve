@@ -30,7 +30,8 @@ import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
 import { DataviewBlock } from '../notes/DataviewBlock';
-import { remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
+import { VaultEmbed } from '../notes/VaultEmbed';
+import { EMBED_HREF, remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
 import { copyText } from './copy';
 import './markdown.css';
 
@@ -210,6 +211,10 @@ export const Markdown = memo(function Markdown({ text, wiki, tasks }: { text: st
     if (wiki) {
       function NoteLink(props: ComponentPropsWithoutRef<'a'>) {
         const href = props.href ?? '';
+        if (href.startsWith(EMBED_HREF)) {
+          const file = decodeWiki(href.slice(EMBED_HREF.length));
+          return file === null ? <span>{props.children}</span> : <VaultEmbed key={file} target={file} label={textOf(props.children)} />;
+        }
         if (!href.startsWith(WIKI_HREF)) return <SafeLink {...props} />;
         const target = decodeWiki(href.slice(WIKI_HREF.length));
         if (target === null) return <span>{props.children}</span>;

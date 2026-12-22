@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { forgetBrainData, loadDraft, saveDraft } from './drafts';
-import { categoryColors, categoryOf, DEFAULT_SHOWN, groupOf, loadShown, saveShown } from './groups';
+import { categoryColors, categoryOf, DEFAULT_SHOWN, defaultShown, groupOf, hasSavedShown, loadShown, saveShown } from './groups';
 import { computeLayout, loadPositions, savePositions } from './layout';
 import { cleanFolder, foldersOf, freePath, linkStem, slugOf } from './paths';
 import { fold, parseQuery, rank } from './search';
@@ -24,6 +24,18 @@ describe('groups and colours', () => {
     // The biggest folder gets the first colour; every folder gets one, wrapping after nine.
     expect(colors.get('notes')).toBe(0);
     expect(new Set(colors.values()).size).toBe(3);
+  });
+
+  it('shows "Khác" by default only where the default groups are empty (QA3-005)', () => {
+    // An imported Obsidian vault: nothing under notes/ or memory/, everything is "Khác".
+    expect([...defaultShown(new Map([['other', 8]]))]).toEqual([...DEFAULT_SHOWN, 'other']);
+    expect([...defaultShown(new Map([['notes', 1], ['other', 8]]))]).toEqual([...DEFAULT_SHOWN]);
+    expect([...defaultShown(new Map())]).toEqual([...DEFAULT_SHOWN]);
+    localStorage.removeItem('eve.brain.groups');
+    expect(hasSavedShown()).toBe(false);
+    saveShown(new Set(['notes']));
+    expect(hasSavedShown()).toBe(true);
+    localStorage.removeItem('eve.brain.groups');
   });
 
   it('remembers the shown groups and ignores junk in storage', () => {

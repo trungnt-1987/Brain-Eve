@@ -524,8 +524,11 @@ def test_open_folder(api: TestClient, state: AppState, code: Any, tmp_path: Path
     data_rel = state.settings.data_dir.resolve().relative_to(tmp_path.resolve()).as_posix()
     assert err(opening(1, data_rel)) == "folder_refused"
 
+    (roots / "obsidian").chmod(0o755)
     made = opening(0, "obsidian")
     assert made.status_code == 201, made.text
+    # QA3-008: the owner's own folder keeps its permissions (it used to become 700).
+    assert (roots / "obsidian").stat().st_mode & 0o777 == 0o755
     assert made.json()["external_folder"] is True
     brain_id = made.json()["id"]
     note = api.get(f"/api/b/{brain_id}/brain/notes/a.md")
