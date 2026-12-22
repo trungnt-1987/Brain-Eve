@@ -140,6 +140,16 @@ def test_suggest_round_logs_and_notifies(brain: AppState) -> None:
     assert [lp.slug for lp in brain.loops.store.all()] == [slug]
 
 
+def test_every_round_with_a_report_notifies(brain: AppState) -> None:
+    """QA3-001: two rounds with the same report give two notices while the first is unread."""
+    brain.chat.registry.override("fake", lambda: Script(["Có 1 thư mới."] * 2))
+    slug = make_loop(brain)
+    run(brain, slug)
+    run(brain, slug)
+    items = [i for i in brain.jobs.inbox.items() if i.source_ref == f"loop:{slug}"]
+    assert len(items) == 2
+
+
 def test_nothing_new_sends_no_notice(brain: AppState) -> None:
     brain.chat.registry.override("fake", lambda: Script([f"{NOTHING_NEW}\nKhông có gì."]))
     slug = make_loop(brain, mode=LoopMode.DRAFT)

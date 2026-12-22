@@ -829,6 +829,7 @@ class JobsService:
                     output,
                     source_ref=ref,
                     untrusted=untrusted,
+                    repeat=True,  # every run the owner scheduled reports (QA3-001)
                 )
             elif job.action == JobAction.SITE_SYNC:
                 if self.site_sync is None:
@@ -847,6 +848,7 @@ class JobsService:
                     job.payload,
                     source_ref=ref,
                     untrusted=untrusted,
+                    repeat=True,  # a reminder rings every time it is due (QA3-001)
                 )
         except asyncio.CancelledError:
             if job_id not in self._stopping:

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from eve.core.errors import NotFoundError
-from eve.jobs.inbox import InboxView
+from eve.jobs.inbox import InboxKind, InboxView, Level
 from eve.jobs.schedule import Schedule
 from eve.jobs.service import (
     MAX_PAYLOAD,
@@ -92,6 +92,25 @@ def test_reminder_lands_in_inbox_and_notifies(state: AppState) -> None:
     assert (item.kind, item.title, item.body) == ("reminder", "Họp", "Họp lúc 9h")
     assert seen
     assert seen[0].id == item.id
+
+
+def test_repeating_reminder_rings_every_time_it_is_due(state: AppState) -> None:
+    """QA3-001: the second and third run of a repeating reminder notify even though the first
+    notice (same name, same text) is still unread."""
+    jobs = state.jobs.jobs
+    rung: list[int] = []
+    state.jobs.inbox.listeners.append(lambda view: rung.append(view.id))
+    view = jobs.create("Uống thuốc", cron("* * * * *"), JobAction.REMIND, "Uống thuốc sau ăn")
+    for _ in range(3):
+        asyncio.run(jobs.run_job(view.id))
+    items = [i for i in state.jobs.inbox.items() if i.source_ref == f"job:{view.id}"]
+    assert len(items) == 3
+    assert len(rung) == 3
+    assert state.jobs.inbox.unread_count() == 3
+    # A repeated alarm (the same error from the same source) is still kept once.
+    state.jobs.inbox.add(InboxKind.JOB, "Lỗi: X", "hỏng", level=Level.ERROR, source_ref="job:x")
+    state.jobs.inbox.add(InboxKind.JOB, "Lỗi: X", "hỏng", level=Level.ERROR, source_ref="job:x")
+    assert state.jobs.inbox.unread_count() == 4
 
 
 def test_prompt_offers_only_readonly_tools(state: AppState) -> None:

@@ -694,7 +694,17 @@ class LoopService:
             elif run.verify == "fail":
                 body += f"\n\nKiểm chứng: ✗ Chưa đạt. {run.verify_reason}"
                 level = Level.WARNING
-        self._inbox.add(InboxKind.LOOP, title, body, level=level, source_ref=ref, untrusted=tainted)
+        self._inbox.add(
+            InboxKind.LOOP,
+            title,
+            body,
+            level=level,
+            source_ref=ref,
+            untrusted=tainted,
+            # A round's report is new each time; the same error or failed check again is one
+            # alarm (QA3-001).
+            repeat=run.status != "error" and run.verify != "fail",
+        )
 
 
 def clean_name(name: str) -> str:
