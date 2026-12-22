@@ -346,13 +346,19 @@ function ChatPane({
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     let width = el.clientWidth;
+    let frame = 0;
     const watch = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      fitBox();
+      // The next frame: changing the height inside the observer makes the browser report a loop.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fitBox);
     });
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   }, [fitBox, ready]);
 
   // The newest message is shown: the thread opens at its end and follows a new message.

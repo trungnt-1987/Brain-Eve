@@ -1663,12 +1663,24 @@ button.danger {
   border-color: transparent;
   background: var(--teal-soft);
 }
+/* On a low window the waiting draft shrinks and scrolls, so the reply box and "Gửi" stay in view. */
 .ib-foot {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
   gap: var(--sp-1h);
   padding: var(--sp-2) var(--sp-3) var(--sp-2h);
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+.ib-foot > * {
+  flex: none;
+}
+.ib-foot > .ib-draft {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
 }
 .ib-main > .cb-muted {
   margin: 0;
