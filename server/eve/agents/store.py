@@ -673,7 +673,7 @@ class AgentStore:
         agent = self.get(slug)
         users = self.blocked_by(slug)
         if users:
-            raise ConflictError("this assistant is used by a chatbot", used_by=users)
+            raise ConflictError("this assistant is used by a chatbot or a team", used_by=users)
         commit = self.brain.delete(agent.path, actor=actor)
         self._cache = None
         for hook in list(self.on_deleted):

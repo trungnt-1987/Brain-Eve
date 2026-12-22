@@ -18,7 +18,7 @@ Cột phải > Tài liệu & link > Gắn ghi chú hoặc dán link https:// > G
 
 ### Chia sẻ, xuất, nhập Trợ lý và Quy trình thế nào?
 Từ khoá: Xuất .zip, Nhập .zip, chia sẻ trợ lý, gắn tag, Xoá trợ lý, nhập từ người khác an toàn.
-Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team (file 13): không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Trợ lý đang được chatbot dùng thì chưa xoá được; bộ nhớ riêng vẫn còn sau khi xoá.
+Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team (file 13): không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Trợ lý đang được Chatbot hoặc Team dùng thì chưa xoá được (Eve báo đang dùng ở đâu, gỡ trợ lý khỏi nơi đó rồi xoá lại); bộ nhớ riêng vẫn còn sau khi xoá.
 
 ### Menu lệnh "/" trong ô chat dùng thế nào?
 Từ khoá: lệnh /, /help, /status, /model, /brain, /retry, /usage, /compact, /new, /export, slash command.

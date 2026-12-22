@@ -293,15 +293,21 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     );
   }, [workflows, filter, q]);
 
-  async function act(run: () => Promise<unknown>) {
+  async function act(run: () => Promise<unknown>, name = '') {
     setMenu(null);
+    let problem: string | null = null;
     try {
       await run();
-      onError(null);
     } catch (err) {
-      onError(err instanceof ApiError && err.status === 409 ? t('partners.blocked', { message: err.message }) : String(err));
+      const users = err instanceof ApiError && Array.isArray(err.details.used_by) ? err.details.used_by.map(String) : [];
+      if (users.length > 0) problem = t('partners.blockedUsed', { name, list: users.join(', ') });
+      else if (err instanceof ApiError && err.status === 409) problem = t('partners.blocked', { message: err.message });
+      else problem = err instanceof Error ? err.message : String(err);
     }
+    // The list is read again first: reading it clears the error line, so the reason of a
+    // refusal is set after it (QA5-003: it used to vanish at once).
     await onChanged();
+    onError(problem);
   }
 
   async function pick(file: File) {
@@ -370,7 +376,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
                   await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
                   onToast(t('partners.deleted', { name: row.name }));
                   if (persona === row.key) onSelect('core');
-                });
+                }, row.name);
               });
             }}
           >
