@@ -544,9 +544,12 @@ def test_chat_moves_to_the_next_card_before_the_answer_starts(
     assert stored.provider == "second"
     assert stored.meta
     assert stored.meta["reroute"]
-    # Resting now: the next question goes straight to the spare card.
+    # Resting now: the next question goes straight to the spare card, and says so (v0.1.28,
+    # QA2-005: never silently, also in a chat that follows the order of use).
     events = _reply(state, owner_id, "Lần nữa", conversation_id=conv)
-    assert "reroute" not in [e["type"] for e in events]
+    notices = [e for e in events if e["type"] == "reroute"]
+    assert [(n["from"], n["to"], n["reason"]) for n in notices] == [("first", "second", "resting")]
+    assert events[-1]["provider"] == "second"
 
 
 def test_no_switch_once_text_has_reached_the_owner(state: AppState, owner_id: int) -> None:
@@ -1306,3 +1309,26 @@ def test_a_missing_model_does_not_rest_the_whole_key(models: ModelsService) -> N
     limit = ProviderError("rate limit", kind="limit", status=429)
     models.note_failure("gemini", "main", limit, model="gemini-3.5-flash-lite")
     assert models.usable_keys("gemini")[0][1] > 0
+
+
+def test_a_pinned_model_is_never_replaced_silently(state: AppState) -> None:
+    """QA5-001: the order of use still takes over, with a line that says who answered."""
+    registry = state.chat.registry
+    registry.override(
+        "first", lambda: FakeProvider(chunks=[], fail=True, kind="down", name="first")
+    )
+    registry.override("second", lambda: FakeProvider(chunks=["xong"], name="second"))
+    steps = registry.background("mid", pin="first", model="m-own")
+    request = ProviderRequest(messages=[Message(Role.USER, "việc của trợ lý")])
+    done, step = asyncio.run(registry.complete(request, steps))
+    assert step.provider == "second"
+    note = registry.stand_in_note("first", step, done.model)
+    assert "first" in note
+    assert "second" in note
+    assert "đang tạm nghỉ" in note
+    assert "," + " và" not in note
+    # The pinned card answered, or nothing was pinned: no line.
+    assert registry.stand_in_note("second", step, done.model) == ""
+    assert registry.stand_in_note(None, step, done.model) == ""
+    # A pinned card that is not connected any more.
+    assert "chưa kết nối" in registry.stand_in_note("openai", step, done.model)

@@ -245,8 +245,25 @@ def test_conversation_crud_and_ownership(
 
 
 def test_fts_query_is_safe() -> None:
-    assert fts_query('nhà OR "x" NEAR(a) *') == '"nhà"* "OR"* "x"* "NEAR"* "a"*'
+    assert fts_query('nhà OR "x" NEAR(a) *') == '"nhà"* AND "OR"* AND "x"* AND "NEAR"* AND "a"*'
     assert fts_query("!!!") is None
+    # A plain "d" also looks for "đ" (QA2-010); the typed words stay quoted.
+    assert fts_query("doan") == '("doan"* OR "đoan"*)'
+    assert fts_query("Da dd") == '("Da"* OR "Đa"*) AND ("dd"* OR "đd"* OR "đđ"*)'
+
+
+def test_search_finds_d_with_stroke_typed_without_it(
+    state: AppState, owner_id: int, fake: FakeProvider
+) -> None:
+    """QA2-010: "doan", "duong dan", "da sua" found nothing although "hien thi" worked."""
+    reply(state, owner_id, "Xem đoạn 3 của đường dẫn, chữ đậm, mục ĐÃ SỬA", provider="fake")
+    reply(state, owner_id, "Danh sách dự án cần hiển thị", provider="fake")
+    for typed in ("doan", "duong dan", "dam", "da sua", "đoạn", "Đường Dẫn"):
+        hits = state.chat.search(owner_id, typed)
+        assert len(hits) == 1, typed
+        assert "đoạn 3" in "".join(text for text, _ in hits[0].snippet)
+    assert len(state.chat.search(owner_id, "danh sach du an")) == 1
+    assert state.chat.search(owner_id, "doan khong co") == []
 
 
 def test_split_snippet() -> None:

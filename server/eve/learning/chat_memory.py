@@ -115,7 +115,15 @@ class ChatMemory:
 
     # ------------------------------------------------------------------ entry
     def run(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
-        op = str(args.get("op") or "list").strip().lower()
+        # No default: a call that leaves ``op`` out (some Models do, with the fields of
+        # "remember") used to list and answer "ok", and Eve then said it had remembered
+        # (v0.1.28, QA2-006).
+        op = str(args.get("op") or "").strip().lower()
+        if not op:
+            raise ToolError(
+                f"op is required (one of {', '.join(OPS)}): nothing was read or saved. "
+                'To save a memory call again with op="remember".'
+            )
         if op not in OPS:
             raise ToolError(f"op must be one of {', '.join(OPS)}")
         actor = ctx.actor or ""

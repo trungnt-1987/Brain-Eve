@@ -104,6 +104,11 @@ def verdict(text: str) -> tuple[bool, str, str]:
     return False, "Trợ lý kiểm chứng không trả kết luận đọc được (cần JSON có trường pass).", ""
 
 
+def _with_note(text: str, note: str) -> str:
+    """The step's output with the line saying another Model answered (QA5-001)."""
+    return f"{text}\n\n{note}".strip() if note else text
+
+
 @dataclass
 class StepRecord:
     i: int
@@ -257,8 +262,9 @@ class WorkflowRunner:
             max_tokens=self._max_tokens() if self._max_tokens else STEP_TOKENS,
         )
         if self.tools is None or mode is Mode.OFF:
-            completion, _ = await self.registry.complete(request, steps, cancel)
-            return str(completion.text).strip()
+            completion, used = await self.registry.complete(request, steps, cancel)
+            note = self.registry.stand_in_note(turn.provider, used, completion.model)
+            return _with_note(str(completion.text).strip(), note)
 
         async def approve(req: ConfirmRequest) -> ConfirmDecision:
             if req.untrusted or req.owner_only:
@@ -300,7 +306,10 @@ class WorkflowRunner:
         receipts.extend(result.receipts)
         # A tool read third-party text in this turn: the rest of the run is guarded too.
         await self._taint_if(guard, await asyncio.to_thread(self.tools.hub.tainted, guard.ctx))
-        return result.text.strip()
+        note = await asyncio.to_thread(
+            self.registry.stand_in_note, turn.provider, result.step, result.model
+        )
+        return _with_note(result.text.strip(), note)
 
     async def _taint_if(self, guard: RunGuard, untrusted: bool) -> None:
         if not untrusted or guard.ctx.untrusted:
