@@ -827,7 +827,8 @@ describe("ChatbotsPage", () => {
     expect(pill.closest(".ib-whorow")).toBe(filter.closest(".ib-whorow"));
     expect(pill.closest(".ib-whorow")).not.toBeNull();
     expect(screen.queryByRole("combobox", { name: "Mọi thẻ" })).toBeNull();
-    expect(screen.getByRole("tab", { name: /Bạn xử lý/ })).toBeInTheDocument();
+    // chats the owner took over stay in "Tất cả": no filter of their own (owner 22/12)
+    expect(screen.queryByRole("tab", { name: /Bạn xử lý/ })).toBeNull();
     expect(
       screen.getByRole("tab", { name: /A\.I\. xử lý/ }),
     ).toBeInTheDocument();

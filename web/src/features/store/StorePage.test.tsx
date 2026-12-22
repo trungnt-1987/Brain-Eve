@@ -149,12 +149,12 @@ function show() {
   );
 }
 
-async function kind(user: ReturnType<typeof userEvent.setup>, value: 'featured' | 'agent' | 'skill') {
+async function kind(user: ReturnType<typeof userEvent.setup>, value: 'all' | 'featured' | 'agent' | 'skill') {
   await user.selectOptions(screen.getByRole('combobox', { name: 'Loại' }), value);
 }
 
 describe('StorePage', () => {
-  it('opens on Khuyên dùng and moves between the three kinds in the Loại menu', async () => {
+  it('opens on Khuyên dùng and moves between the kinds in the Loại menu', async () => {
     show();
     const user = userEvent.setup();
     expect(await screen.findByText('Tên seo')).toBeInTheDocument();
@@ -164,13 +164,19 @@ describe('StorePage', () => {
       within(menu)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Khuyên dùng (1)', 'Trợ lý (4)', 'Kỹ năng (1)']);
+    ).toEqual(['Tất cả (5)', 'Khuyên dùng (1)', 'Trợ lý (4)', 'Kỹ năng (1)']);
+    expect(menu).toHaveValue('featured');
     await user.selectOptions(menu, 'agent');
     expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
     expect(screen.queryByText('Tên ky-nang-ma')).toBeNull();
     await user.selectOptions(menu, 'skill');
     expect(screen.getByText('Tên ky-nang-ma')).toBeInTheDocument();
     expect(screen.getByText('Có mã chạy')).toBeInTheDocument();
+    // Tất cả holds both the assistants and the skills.
+    await user.selectOptions(menu, 'all');
+    expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
+    expect(screen.getByText('Tên ky-nang-ma')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
   });
 
   it('shows one tab per group of the chosen kind, with Tất cả first', async () => {
@@ -205,7 +211,7 @@ describe('StorePage', () => {
     expect(await screen.findByText('Name van-phong')).toBeInTheDocument();
   });
 
-  it('shows 20 cards a page and moves between pages', async () => {
+  it('shows 16 cards a page and moves between pages', async () => {
     const many = Array.from({ length: 45 }, (_, i) => item(`goi-${String(i + 1).padStart(2, '0')}`));
     api = routedFetch({
       'GET /api/store': () => jsonResponse(200, { source: 'online', updated: '', error: '', items: many }),
@@ -215,17 +221,17 @@ describe('StorePage', () => {
     const user = userEvent.setup();
     await screen.findByRole('combobox', { name: 'Loại' });
     await kind(user, 'agent');
-    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(16);
     const pager = within(screen.getByRole('navigation', { name: 'Các trang' }));
     expect(pager.getByText('Trang 1/3')).toBeInTheDocument();
     expect(pager.getByRole('button', { name: /Trước/ })).toHaveAttribute('aria-disabled', 'true');
     expect(pager.getByRole('button', { name: 'Trang 1' })).toHaveAttribute('aria-current', 'page');
     await user.click(pager.getByRole('button', { name: 'Trang 3' }));
-    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(13);
     expect(screen.getByText('Tên goi-45')).toBeInTheDocument();
     expect(pager.getByRole('button', { name: /Sau/ })).toHaveAttribute('aria-disabled', 'true');
     await user.click(pager.getByRole('button', { name: /Trước/ }));
-    expect(screen.getByText('Tên goi-21')).toBeInTheDocument();
+    expect(screen.getByText('Tên goi-17')).toBeInTheDocument();
     expect(screen.queryByText('Tên goi-45')).toBeNull();
     // A search starts again from page 1 and hides the pager when one page is enough.
     await user.type(screen.getByRole('searchbox'), 'goi-0');
@@ -256,9 +262,9 @@ describe('StorePage', () => {
     expect(pager.getByText('Trang 3/3')).toBeInTheDocument();
     // A group tab starts again from page 1.
     await user.click(screen.getByRole('tab', { name: /^Nhóm A/ }));
-    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(20);
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(16);
     await user.click(within(screen.getByRole('navigation', { name: 'Các trang' })).getByRole('button', { name: 'Trang 2' }));
-    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(5);
+    expect(screen.getAllByRole('button', { name: /^Xem và cài/ })).toHaveLength(9);
     // A new kind does too.
     await kind(user, 'skill');
     expect(screen.queryByRole('navigation', { name: 'Các trang' })).toBeNull();

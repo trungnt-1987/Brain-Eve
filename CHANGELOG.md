@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-12-22
+
+### Đổi
+
+- **Chatbot > Hội thoại, ô soạn tin gửi khách:** thiết kế lại gọn trong một khung giống ô nhập của Trò chuyện. Nút đính kèm (kẹp giấy) nằm bên trái, "A.I. soạn nội dung" và nút Gửi tròn nằm bên phải cùng một hàng. Ô nhập cao một dòng rồi tự cao theo nội dung (khoảng sáu dòng thì cuộn). Tệp đã chọn hiện ngay trong khung. Dòng nhắc về tiếp quản viết ngắn lại. Màn hẹp thì "A.I. soạn nội dung" chỉ còn biểu tượng.
+- **Eve Store:** mỗi trang hiện 16 thẻ (4 cột × 4 hàng) thay cho 20 thẻ.
+
+### Thêm
+
+- **Eve Store:** menu thả "Loại" có thêm mục "Tất cả" đứng đầu, gồm cả trợ lý lẫn kỹ năng. Mặc định vẫn là Khuyên dùng.
+
+### Bỏ
+
+- **Chatbot > Hội thoại:** bỏ nút lọc "Bạn xử lý". Các cuộc chat đã tiếp quản vẫn nằm trong "Tất cả" và vẫn có nhãn "Bạn xử lý" trên từng dòng.
+
+### Ghi chú
+
+- Chỉ đổi giao diện, không đổi cơ sở dữ liệu hay API.
+
 ## [0.1.26] - 2026-12-21
 
 ### Thêm

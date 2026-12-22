@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Eve Store (v0.1.24): ready-made assistants and skills. Three tabs (Khuyên dùng, Trợ lý, Kỹ
-// năng). A card opens a confirm screen that shows what the pack would add, its licence and its
+// Eve Store (v0.1.24): ready-made assistants and skills. A "Loại" menu (Tất cả, Khuyên dùng,
+// Trợ lý, Kỹ năng) and one tab per group. A card opens a confirm screen that shows what the pack would add, its licence and its
 // digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
 // "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
 import { ChevronLeft, ChevronRight, Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
@@ -30,12 +30,17 @@ import {
 import './i18n';
 import './store.css';
 
-type TabId = 'featured' | 'agent' | 'skill';
-const TABS: readonly TabId[] = ['featured', 'agent', 'skill'];
+type TabId = 'all' | 'featured' | 'agent' | 'skill';
+const TABS: readonly TabId[] = ['all', 'featured', 'agent', 'skill'];
 const LIST_MAX = 12;
-/** Cards per page: 5 rows of 4 on a wide screen (owner 21/12). */
-const PAGE_SIZE = 20;
+/** Cards per page: 4 rows of 4 on a wide screen (owner 22/12). */
+const PAGE_SIZE = 16;
 const SHOWN_CODE_MAX = 40;
+
+function inKind(item: StoreItem, tab: TabId): boolean {
+  if (tab === 'all') return true;
+  return tab === 'featured' ? item.featured : item.kind === tab;
+}
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -86,7 +91,7 @@ export function StorePage() {
   }, [t]);
 
   const items = useMemo(() => data?.items ?? [], [data]);
-  const inTab = useMemo(() => items.filter((i) => (tab === 'featured' ? i.featured : i.kind === tab)), [items, tab]);
+  const inTab = useMemo(() => items.filter((i) => inKind(i, tab)), [items, tab]);
   const categories = useMemo(
     () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
     [inTab, lang],
@@ -108,7 +113,7 @@ export function StorePage() {
   }, [inTab, activeGroup, query, lang]);
 
   function counts(id: TabId): number {
-    return items.filter((i) => (id === 'featured' ? i.featured : i.kind === id)).length;
+    return items.filter((i) => inKind(i, id)).length;
   }
 
   const groupCount = (c: string) => inTab.filter((i) => !c || i.category === c).length;

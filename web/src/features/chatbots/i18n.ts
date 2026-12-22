@@ -86,8 +86,9 @@ const vi = {
       errBusy: "Đang gửi quá nhiều tệp cùng lúc. Chờ một lát rồi thử lại.",
       send: "Gửi",
       sendHint:
-        "Gửi tay ở cuộc chat bot đang tự trả lời là tiếp quản: bot im ở đây cho tới khi bạn chọn lại A.I.",
+        "Bạn gửi thì bot ngừng trả lời ở đây cho tới khi bạn chọn lại A.I.",
       draftFromOrder: "A.I. soạn nội dung",
+      draftHint: "Gõ ý chính vào ô nhập, A.I. viết thành câu trả lời để bạn duyệt trước khi gửi.",
       takenOver: "Đã tiếp quản: bot im ở cuộc chat này.",
       silentResult: "A.I. chọn không trả lời tin này.",
       draft: {
@@ -566,8 +567,9 @@ const en = {
       errBusy: "Too many files are being sent at once. Wait a moment and try again.",
       send: "Send",
       sendHint:
-        "Sending by hand in a chat the bot answers takes it over: the bot stays quiet here until you pick the A.I. again.",
+        "When you send, the bot stops answering here until you pick the A.I. again.",
       draftFromOrder: "A.I. writes the text",
+      draftHint: "Type the main idea in the box; the A.I. turns it into a reply you approve before it is sent.",
       takenOver: "Taken over: the bot is quiet in this chat.",
       silentResult: "The A.I. chose not to answer this message.",
       draft: {
