@@ -8,7 +8,9 @@ Rules taken from ma_nguon-mau (``conversations.py``, ``inbox_state.py``), rewrit
 * one state per conversation, worked out here and never in the browser, so two places on the
   screen cannot disagree: ``you`` "Cần bạn" (a customer waits with nobody on it, the bot asks
   to be allowed, or a draft waits), ``ai`` "A.I. đang xử lý", ``owner`` "Bạn đang xử lý",
-  ``log`` "Chỉ ghi lại";
+  ``log`` "Chỉ ghi lại". A customer who waits in a chat the bot answers is "Cần bạn" as soon as
+  no answer is coming (v0.1.28): the bot skipped the message (it was off, outside Giờ trực...),
+  its reply could not be sent, or the customer has waited longer than ``ANSWER_GRACE_S``;
 * a hidden conversation stays out of the list unless asked for, but a search finds it;
 * "Cần bạn" per account and in all count the whole Hộp thư, whatever the filters.
 
@@ -96,12 +98,25 @@ AGENT_NOTE_MAX = 4000
 AGENT_NOTES_KEEP = 200
 #: Rows the Thống kê tab reads for one period (a busy month stays bounded).
 STATS_ROWS_MAX = 50_000
+#: How long a customer may wait in a chat the bot answers before the chat becomes "Cần bạn"
+#: (v0.1.28): a bot that answers does so well within this time (the quiet wait is 60 s at most).
+ANSWER_GRACE_S = 120
+#: The bot holds its answer on purpose and gives it afterwards: not yet "nobody answers".
+HOLD_REASONS = frozenset({"owner_yield"})
 
 
 def who_state(
-    chat: ChatView, bot: BotView | None, running: bool, *, no_bot_wanted: bool = False
+    chat: ChatView,
+    bot: BotView | None,
+    running: bool,
+    *,
+    no_bot_wanted: bool = False,
+    unanswered: bool = False,
 ) -> tuple[str, str]:
-    """``(who, who_code)`` of one conversation (ma_nguon-mau ``inbox_state.state``)."""
+    """``(who, who_code)`` of one conversation (ma_nguon-mau ``inbox_state.state``).
+
+    ``unanswered``: the customer waits in a chat the bot answers and no answer is coming (see
+    ``Inbox._unanswered``)."""
     if chat.blocked:
         return "log", "blocked"
     allowed = bot is not None and chat_allowed(bot, chat.chat_type, chat.chat_id)
@@ -117,10 +132,14 @@ def who_state(
         return "log", "no_bot_wanted" if no_bot_wanted else "no_bot"
     if chat.mode == "human":
         return ("you", "waiting_you") if chat.waiting else ("owner", "you")
+    if not running:
+        if chat.waiting:
+            return "you", "bot_off_waiting"
+        return ("ai", "draft_mode") if chat.mode == "draft" else ("log", "bot_off")
+    if chat.waiting and unanswered:
+        return "you", "no_answer"
     if chat.mode == "draft":
         return "ai", "draft_mode"
-    if not running:
-        return ("you", "bot_off_waiting") if chat.waiting else ("log", "bot_off")
     return "ai", "ai"
 
 
@@ -195,15 +214,46 @@ class Inbox:
             no_bot = {r.id: r.no_bot for r in session.scalars(select(ChatbotAccount)).all()}
         return bots, accounts, no_bot
 
+    def _unanswered(self, session: Any, chat: ChatView) -> bool:
+        """A customer waits in a chat the bot answers and no answer is coming: the wait is past
+        ``ANSWER_GRACE_S``, or the newest message of the chat says so already (the reply could
+        not be sent, or the bot skipped the customer's message: off, outside Giờ trực...)."""
+        if not chat.waiting or not chat.bot_id or chat.mode == "human":
+            return False
+        if chat.last_at is None or (utcnow() - chat.last_at).total_seconds() > ANSWER_GRACE_S:
+            return True
+        newest = session.execute(
+            select(ChatbotMessage.error, ChatbotMessage.skip_reason)
+            .where(
+                ChatbotMessage.bot_id == chat.bot_id,
+                ChatbotMessage.account_id == chat.account_id,
+                ChatbotMessage.chat_id == chat.chat_id,
+            )
+            .order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc())
+            .limit(1)
+        ).first()
+        if newest is None:
+            return False
+        return bool(newest.error) or bool(
+            newest.skip_reason and newest.skip_reason not in HOLD_REASONS
+        )
+
     def _state(
         self,
+        session: Any,
         chat: ChatView,
         bots: dict[str, BotView],
         no_bot: dict[str, bool],
     ) -> tuple[str, str]:
         bot = bots.get(chat.bot_id) if chat.bot_id else None
         running = bot is not None and bot.enabled and not self.paused()
-        return who_state(chat, bot, running, no_bot_wanted=no_bot.get(chat.account_id, False))
+        return who_state(
+            chat,
+            bot,
+            running,
+            no_bot_wanted=no_bot.get(chat.account_id, False),
+            unanswered=running and self._unanswered(session, chat),
+        )
 
     def _chat_row(self, session: Any, chat_row_id: int) -> ChatbotChat:
         row: ChatbotChat | None = session.get(ChatbotChat, chat_row_id)
@@ -245,8 +295,9 @@ class Inbox:
         no_bot: dict[str, bool],
         tags: dict[int, list[dict[str, Any]]],
         avatars: dict[int, int],
+        state: tuple[str, str],
     ) -> dict[str, Any]:
-        who, code = self._state(chat, bots, no_bot)
+        who, code = state
         bot = bots.get(chat.bot_id)
         account = accounts.get(chat.account_id)
         profile = self._profile(chat)
@@ -351,7 +402,7 @@ class Inbox:
                         continue
                     kept.append((view, raw))
                 views = kept
-            states = {v.id: self._state(v, bots, no_bot) for v, _ in views}
+            states = {v.id: self._state(session, v, bots, no_bot) for v, _ in views}
             who_counts = dict.fromkeys(WHO, 0)
             for w, _ in states.values():
                 who_counts[w] += 1
@@ -371,7 +422,10 @@ class Inbox:
             ids = [v.id for v, _ in page]
             tags = self._tags_of(session, ids)
             avatars = self.store.avatar_versions(session, ids)
-            items = [self._row(v, r, bots, accounts, no_bot, tags, avatars) for v, r in page]
+            items = [
+                self._row(v, r, bots, accounts, no_bot, tags, avatars, states[v.id])
+                for v, r in page
+            ]
             you_by_account: dict[str, int] = {}
             you_total = 0
             for row in session.scalars(
@@ -380,7 +434,9 @@ class Inbox:
                 )
             ).all():
                 view = _chat_view(row)
-                if self._state(view, bots, no_bot)[0] == "you":
+                # The state worked out above is used again: one answer per conversation.
+                state = states.get(view.id) or self._state(session, view, bots, no_bot)
+                if state[0] == "you":
                     you_total += 1
                     you_by_account[view.account_id] = you_by_account.get(view.account_id, 0) + 1
         return {
@@ -403,7 +459,8 @@ class Inbox:
             view = _chat_view(raw)
             tags = self._tags_of(session, [view.id])
             avatars = self.store.avatar_versions(session, [view.id])
-            out = self._row(view, raw, bots, accounts, no_bot, tags, avatars)
+            state = self._state(session, view, bots, no_bot)
+            out = self._row(view, raw, bots, accounts, no_bot, tags, avatars, state)
             note = self.store._dec(raw.note_enc)
             pins = session.scalars(
                 select(ChatbotMessage)

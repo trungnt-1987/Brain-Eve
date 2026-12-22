@@ -35,7 +35,7 @@ from typing import Any
 import yaml
 
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
-from eve.chatbots.store import redact_contacts
+from eve.chatbots.store import DOCS_ROOT, redact_contacts
 from eve.providers.base import ToolSpec
 
 TEXT_EXT = {"md", "markdown", "txt", "csv"}
@@ -159,6 +159,14 @@ def _frontmatter_scope(text: str) -> tuple[bool, frozenset[str]]:
     return True, frozenset(str(x).strip() for x in items if str(x or "").strip())
 
 
+def in_other_bot_folder(rel: str, folder: str) -> bool:
+    """A file inside ``chatbot/<another bot>/``. That folder belongs to its own bot only, also
+    when two bots share one Trợ lý: the Tài liệu of the Trợ lý lists the README of every bot made
+    with it, and one bot must not tell its customers what was written for the other (v0.1.28)."""
+    parts = Path(rel).parts
+    return len(parts) >= 3 and parts[0] == DOCS_ROOT and f"{parts[0]}/{parts[1]}" != folder
+
+
 class BotDocs:
     """The documents of one bot, read from the Brain on demand (cached by file stamps)."""
 
@@ -179,6 +187,8 @@ class BotDocs:
             try:
                 clean = normalize_path(rel, notes_only=False)
             except InvalidPathError:
+                continue
+            if in_other_bot_folder(clean, folder):
                 continue
             if clean not in found:
                 found.append(clean)

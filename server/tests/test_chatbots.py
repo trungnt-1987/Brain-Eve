@@ -331,6 +331,45 @@ def test_chat_scoped_documents(brain: AppState) -> None:
     assert docs.open([], "chatbot/nhi", "ghi-chu-rieng.md", "555") is None
 
 
+def test_two_bots_of_one_tro_ly_never_read_each_others_folder(brain: AppState) -> None:
+    """QA6-003: the Tài liệu of a Trợ lý lists the README of every bot made with it; a bot reads
+    its own folder only, never the folder of the other bot."""
+    bot_1, _, _ = make_bot(brain)
+    store = brain.chatbots.store
+    other = store.add_account(
+        "telegram", "Đại lý", external_id="daily_bot", external_uid="998", actor="trung"
+    )
+    second = store.create(
+        {"name": "Nhi", "agent_slug": "tu-van", "account_ids": [other.id], "quiet_wait_s": 0},
+        actor="trung",
+    )
+    first = store.bot(bot_1)
+    assert first.folder != second.folder
+    secret = "Bánh chưng xanh Tết: giá sỉ 87.500đ, mã đại lý DL-QA6-7731."
+    brain.brain.write(f"{second.folder}/README.md", secret, {}, actor="t")
+    brain.brain.write(f"{first.folder}/README.md", "Bánh chưng xanh Tết 120.000đ.", {}, actor="t")
+    runtime = brain.chatbots.runtime
+    files = runtime._agent_files(first)
+    assert f"{second.folder}/README.md" in files  # both READMEs hang on the shared Trợ lý
+    docs = brain.chatbots.docs
+    for bot, own, foreign in (
+        (first, "120.000", "DL-QA6-7731"),
+        (second, "DL-QA6-7731", "120.000"),
+    ):
+        seen = {f.path for f in docs.files(files, bot.folder, "555")}
+        assert f"{bot.folder}/README.md" in seen
+        assert all(p.startswith(f"{bot.folder}/") or not p.startswith("chatbot/") for p in seen)
+        text = " ".join(
+            c.text for c in docs.search(files, bot.folder, "mã đại lý bánh chưng", "555")
+        )
+        assert own in text
+        assert foreign not in text
+    assert docs.open(files, first.folder, f"{second.folder}/README.md", "555") is None
+    passages = runtime._passages(first, incoming(bot_1, "a", "mã đại lý bánh chưng"))
+    assert passages
+    assert all("DL-QA6-7731" not in c.text for c in passages)
+
+
 # -- tools and approvals --------------------------------------------------------------------
 
 

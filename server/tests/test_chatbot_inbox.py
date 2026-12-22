@@ -62,6 +62,84 @@ def test_who_state_rules(brain: AppState) -> None:
     assert who_state(group, bot, True) == ("you", "pending")
     assert who_state(base, None, True, no_bot_wanted=True) == ("log", "no_bot_wanted")
     assert who_state(ChatView(**{**base.__dict__, "blocked": True}), bot, True)[1] == "blocked"
+    # v0.1.28 (QA6-002): a customer who waits and gets no answer needs the owner.
+    assert who_state(waiting, bot, True) == ("ai", "ai")
+    assert who_state(waiting, bot, True, unanswered=True) == ("you", "no_answer")
+    assert who_state(base, bot, True, unanswered=True) == ("ai", "ai")
+    draft_mode = ChatView(**{**base.__dict__, "mode": "draft"})
+    assert who_state(draft_mode, bot, True) == ("ai", "draft_mode")
+    assert who_state(draft_mode, bot, False) == ("ai", "draft_mode")
+    draft_waiting = ChatView(**{**draft_mode.__dict__, "waiting": True})
+    assert who_state(draft_waiting, bot, False) == ("you", "bot_off_waiting")
+    assert who_state(draft_waiting, bot, True, unanswered=True) == ("you", "no_answer")
+
+
+def test_waiting_customer_without_an_answer_needs_the_owner(brain: AppState) -> None:
+    """QA6-002: a customer who waits in a chat the bot answers is "Cần bạn" once no answer is
+    coming: the bot skipped the message (off, outside Giờ trực), its reply could not be sent, or
+    the wait is longer than the grace time."""
+    from datetime import timedelta
+
+    from eve.chatbots.inbox import ANSWER_GRACE_S
+    from eve.core.db import utcnow
+    from eve.core.errors import EveError
+
+    brain.chat.registry.override("fake", lambda: Script(["Dạ em chào chị"] * 9))
+    bot_id, account_id, sender = make_bot(brain)
+    store, inbox = brain.chatbots.store, brain.chatbots.inbox
+
+    def state_of(chat_id: str) -> tuple[str, str, bool]:
+        row = next(r for r in inbox.conversations()["items"] if r["chat_id"] == chat_id)
+        assert inbox.detail(row["id"])["who_code"] == row["who_code"]  # one answer everywhere
+        return row["who"], row["who_code"], row["waiting"]
+
+    # a) the bot was off when the customer wrote, then it is switched on again
+    store.set_enabled(bot_id, False, actor="trung")
+    receive(brain, incoming(bot_id, account_id, "Shop ơi", chat_id="601", sender_id="601"))
+    assert state_of("601") == ("you", "bot_off_waiting", True)
+    store.set_enabled(bot_id, True, actor="trung")
+    assert state_of("601") == ("you", "no_answer", True)
+    page = inbox.conversations()
+    assert page["who_counts"]["you"] == 1
+    assert page["who_counts"]["ai"] == 0
+    assert page["you_total"] == 1
+    assert inbox.needs_you() == 1
+    assert inbox.conversations(who="you")["total"] == 1
+    assert inbox.conversations(who="ai")["total"] == 0
+
+    # b) outside Giờ trực: the bot stays silent, the customer still waits
+    other_day = (utcnow().weekday() + 3) % 7  # a day that is not today in any time zone
+    store.update(
+        bot_id, {"hours": {"from": "08:00", "to": "17:30", "days": [other_day]}}, actor="trung"
+    )
+    receive(brain, incoming(bot_id, account_id, "Còn mở không", chat_id="602", sender_id="602"))
+    assert sender.sent == []
+    assert state_of("602") == ("you", "no_answer", True)
+    store.update(bot_id, {"hours": {}}, actor="trung")
+
+    # c) the reply could not be sent
+    async def broken(*_a: Any, **_k: Any) -> str:
+        raise EveError("cannot reach the platform")
+
+    good = sender.send
+    sender.send = broken  # type: ignore[method-assign]
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu", chat_id="603", sender_id="603"))
+    assert state_of("603") == ("you", "no_answer", True)
+    sender.send = good  # type: ignore[method-assign]
+
+    # an answered chat stays "A.I. xử lý"; one that only just started waiting does too
+    receive(brain, incoming(bot_id, account_id, "Alo", chat_id="604", sender_id="604"))
+    assert state_of("604") == ("ai", "ai", False)
+    with brain.db.session() as session:
+        chat = session.query(ChatbotChat).filter_by(chat_id="604").one()
+        chat.waiting = True
+        chat.last_at = utcnow()
+    assert state_of("604") == ("ai", "ai", True)
+    # ... until the wait is longer than the grace time
+    with brain.db.session() as session:
+        chat = session.query(ChatbotChat).filter_by(chat_id="604").one()
+        chat.last_at = utcnow() - timedelta(seconds=ANSWER_GRACE_S + 5)
+    assert state_of("604") == ("you", "no_answer", True)
 
 
 def test_inbox_lists_counts_and_reads(brain: AppState) -> None:
@@ -288,6 +366,14 @@ def test_inbox_api(brain: AppState, client: TestClient, owner_secret: str) -> No
     page = client.get("/api/chatbot-inbox").json()
     row = page["items"][0]["id"]
     assert page["who_counts"]["ai"] == 1
+    # QA6-010: the filter "Bạn xử lý" is gone from the API too (v0.1.27 removed the chip).
+    assert client.get("/api/chatbot-inbox?who=ai").json()["total"] == 1
+    assert client.get("/api/chatbot-inbox?who=owner").status_code == 422
+    # QA6-001: the list is read page by page; every page carries the same total and counts.
+    paged = client.get("/api/chatbot-inbox?limit=1&offset=1").json()
+    assert paged["items"] == []
+    assert paged["total"] == 1
+    assert paged["who_counts"]["ai"] == 1
     assert client.get(f"/api/chatbot-inbox/{row}").json()["title"] == "Lan"
     msgs = client.get(f"/api/chatbot-inbox/{row}/messages").json()
     assert msgs[0]["text"] == "Alo"
