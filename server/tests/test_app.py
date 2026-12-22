@@ -37,10 +37,22 @@ def test_unexpected_errors_do_not_leak(state: AppState) -> None:
         assert client.get("/api/gone").json()["error"]["message"] == "thing not found"
 
 
-def test_docs_hidden_in_prod(state: AppState) -> None:
+def test_api_docs_are_served_only_when_switched_on(state: AppState) -> None:
+    """SEC1-001: no API reference and no OpenAPI schema unless EVE_API_DOCS is set, in every
+    environment (a default install runs with EVE_ENV=test)."""
     from eve.core.config import Environment
 
-    state.settings = state.settings.model_copy(update={"env": Environment.PROD})
-    app = create_fastapi(state.core)
+    paths = ("/api/docs", "/api/redoc", "/api/openapi.json")
+    core = state.core
+    assert core.settings.api_docs is False
+    for env in Environment:
+        core.settings = core.settings.model_copy(update={"env": env, "api_docs": False})
+        with TestClient(create_fastapi(core)) as client:
+            assert [client.get(p).status_code for p in paths] == [404, 404, 404], env
+    core.settings = core.settings.model_copy(update={"env": Environment.TEST, "api_docs": True})
+    app = create_fastapi(core)
     with TestClient(app) as client:
-        assert client.get("/api/docs").status_code == 404
+        assert [client.get(p).status_code for p in paths] == [200, 404, 200]
+    # Scripts and tests that need the schema build it in-process, with the setting off too.
+    core.settings = core.settings.model_copy(update={"api_docs": False})
+    assert "/api/health" in create_fastapi(core).openapi()["paths"]

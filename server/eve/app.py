@@ -33,7 +33,7 @@ from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
 from eve.chatbots.inbox_routes import router as chatbot_inbox_router
 from eve.chatbots.routes import router as chatbots_router
-from eve.core.config import Environment, Settings, get_settings, legacy_env_in_use
+from eve.core.config import Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
@@ -79,6 +79,14 @@ def create_fastapi(core: CoreState) -> FastAPI:
                 "brains": len(core.brains.infos()),
             },
         )
+        # Names of failed sign-ins that no account has, stored as typed by older versions,
+        # keep only their first character and length (SEC1-004).
+        try:
+            masked = await asyncio.to_thread(core.auth.mask_unknown_names)
+            if masked:
+                logger.info("audit: masked old sign-in names", extra={"count": masked})
+        except Exception:
+            logger.exception("audit: could not mask old sign-in names")
         # Each Brain runs its own schedules, self-learning, project trash, channel polling and
         # MCP connections; a paused Brain runs none of them (ADR 0012, round 7 B6).
         await core.brains.start_all()
@@ -116,7 +124,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.shutdown()
         core.db.dispose()
 
-    docs = settings.env is not Environment.PROD
+    # The API reference is opt-in (EVE_API_DOCS), whatever the environment: a default install
+    # copies .env.example, so "not prod" would publish it on every install (SEC1-001).
+    docs = settings.api_docs
     app = FastAPI(
         title="Eve",
         version=__version__,

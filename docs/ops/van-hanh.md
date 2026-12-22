@@ -44,6 +44,7 @@
 | Tín hiệu | Cách lấy | Ghi chú |
 |---|---|---|
 | Sống/chết | `curl -s http://127.0.0.1:8080/api/health` (nếu `.env` đặt `EVE_WEB_BIND`, thay `127.0.0.1` bằng địa chỉ đó, ví dụ `192.168.116.15`) | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
+| Tài liệu API cho người phát triển | Mặc định tắt. Thêm `EVE_API_DOCS=true` vào `deploy/.env` rồi khởi động lại `eve-server` | Khi bật, `/api/docs` và `/api/openapi.json` mở cho mọi người tới được cổng web, không cần đăng nhập; khi tắt cả hai trả 404 |
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |

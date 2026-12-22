@@ -168,6 +168,13 @@ class Settings(BaseSettings):
     cookie_secure: bool | None = Field(
         default=None, description="Secure cookies. Defaults to true in prod."
     )
+    api_docs: bool = Field(
+        default=False,
+        description=(
+            "Serve the interactive API reference (/api/docs) and the OpenAPI schema"
+            " (/api/openapi.json). Off by default in every environment (SEC1-001)."
+        ),
+    )
     session_idle_minutes: int = Field(
         default=60,
         ge=5,
