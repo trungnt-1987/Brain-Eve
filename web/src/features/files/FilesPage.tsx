@@ -268,13 +268,16 @@ export function FilesPage() {
   }, [filePath]);
 
   // On a narrow screen the viewer sits under the whole list: bring it into view when a file
-  // opens, or the tap looks like nothing happened (QA7-005). Side by side there is nothing to do.
+  // opens, or the tap looks like nothing happened (QA7-005). Once more when its text has come:
+  // the empty viewer is short, so the page could not scroll far enough the first time. Side by
+  // side there is nothing to do.
+  const shownPath = open?.file.path;
   useEffect(() => {
     const view = viewRef.current;
     if (!filePath || !view || !window.matchMedia?.('(max-width: 1199px)').matches) return;
     view.scrollIntoView({ block: 'start' });
     view.focus({ preventScroll: true });
-  }, [filePath]);
+  }, [filePath, shownPath, binary, gone]);
 
   async function openFile(path: string, record = true) {
     // Leaving a file with unsaved text saves it first (ma_nguon-mau autosaves on switch).

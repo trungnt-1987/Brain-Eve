@@ -235,6 +235,8 @@ button.sb-list-open:hover span { text-decoration: underline; }
 /* A table keeps its words whole and scrolls sideways instead (QA7-016: seven columns in a
    380 px panel broke every word after three letters). */
 .sb-view .md-table table { overflow-wrap: normal; word-break: normal; }
+.sb-view .md-table th { white-space: nowrap; }
+.sb-view .md-table td { min-width: 7em; }
 .sb-version { padding: var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-sm); }
 .sb-history { display: grid; gap: var(--sp-2); }
 .sb-history-list { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }

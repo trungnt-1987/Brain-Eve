@@ -161,7 +161,8 @@ describe('Tệp tin', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'ghi-chu.txt' }));
     await screen.findByRole('textbox', { name: 'Nội dung của ghi-chu.txt' });
-    expect(scrolled).toHaveBeenCalledTimes(1);
+    // When the file opens, and again when its text has come.
+    expect(scrolled).toHaveBeenCalledTimes(2);
     expect(document.activeElement).toBe(screen.getByRole('article', { name: 'ghi-chu.txt' }));
   });
 
