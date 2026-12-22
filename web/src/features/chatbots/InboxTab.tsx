@@ -61,6 +61,8 @@ import {
 const WHO: Who[] = ["you", "ai"];
 /** What one send may hold: 10 files, 25 MB each (Zalo's limit). */
 const FILES_MAX = 10;
+/** The tallest the reply box grows (px), the same as max-height in chatbots.css. */
+const BOX_H_MAX = 160;
 const FILE_BYTES_MAX = 25 * 1024 * 1024;
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
@@ -331,12 +333,27 @@ function ChatPane({
   }, [load, refreshKey]);
 
   // The reply box grows with its text from one line up to about six, then scrolls.
-  useLayoutEffect(() => {
+  const ready = detail !== null;
+  const fitBox = useCallback(() => {
     const el = box.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text]);
+    el.style.height = `${Math.min(el.scrollHeight, BOX_H_MAX)}px`;
+  }, []);
+  useLayoutEffect(fitBox, [fitBox, text, ready]);
+  // Another width wraps the text differently (window resized, a side column dragged or hidden).
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitBox();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [fitBox, ready]);
 
   // The newest message is shown: the thread opens at its end and follows a new message.
   const listEnd = useRef<HTMLOListElement>(null);

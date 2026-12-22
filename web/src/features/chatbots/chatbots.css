@@ -1517,6 +1517,8 @@ button.danger {
 }
 .ib-box {
   display: grid;
+  /* a long file name is cut, it never widens the box */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-1h);
   padding: var(--sp-1h);
   border: 1px solid var(--line);
@@ -1544,6 +1546,16 @@ button.danger {
   background: transparent;
   line-height: var(--lh-normal);
   resize: none;
+  overflow-y: auto;
+}
+.ib-box textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Many files: about two rows, then the list scrolls, so the chat and "Gửi" stay in view. */
+.ib-box .ib-files {
+  max-height: 84px;
   overflow-y: auto;
 }
 .ib-tool,
@@ -1587,6 +1599,10 @@ button.danger {
 }
 .ib-send:disabled {
   opacity: 0.45;
+}
+.ib-send:focus-visible:not(:disabled) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 .ib-tool svg,
 .ib-send svg {
@@ -1920,12 +1936,15 @@ button.ib-pinned-more:hover {
   .ib-chat-title .ib-switch { white-space: normal; }
   .ib-switch .switch { flex: none; }
 }
+/* A narrow chat: "A.I. soạn nội dung" is its icon alone, so the text keeps the room. */
+@container ib-chat (max-width: 560px) {
+  .ib-tool-ai { padding: 0; }
+  .ib-tool-ai span { display: none; }
+}
 /* A phone: the way back is the arrow alone, so the name keeps the room (UI-041). */
 @container ib-chat (max-width: 480px) {
   .ib-back { padding-inline: var(--sp-2h); }
   .ib-back .ib-back-text { display: none; }
-  .ib-tool-ai { padding: 0; }
-  .ib-tool-ai span { display: none; }
   .ib-chat-head { column-gap: var(--sp-2); }
 }
 /* A phone: the pills scroll sideways on one line beside "Phân loại"; the search box has its own
