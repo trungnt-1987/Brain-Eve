@@ -110,8 +110,18 @@
 .proj-chat .composer .proj-composer-bar button { min-height: 0; }
 .proj-picker { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3); background: var(--surface-2); display: grid; gap: var(--sp-2); }
 .proj-picker p { margin: 0; }
-.proj-picker ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1h); max-height: 260px; overflow: auto; }
-.proj-picker li { display: flex; align-items: center; gap: var(--sp-2); }
+/* One column no wider than the box: a long title is cut with "…" and "Chuyển vào" stays in view. */
+.proj-picker ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1h); max-height: 260px; overflow: auto; }
+.proj-picker li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.proj-picker li > .muted, .proj-picker li > button { flex: none; white-space: nowrap; }
+/* A phone: the title takes the first line, the date and "Chuyển vào" the second. */
+@media (max-width: 600px) {
+  .proj-picker li { flex-wrap: wrap; row-gap: var(--sp-hair); }
+  .proj-picker li > span:first-child { flex: 1 1 100%; }
+  .proj-picker li > .muted { margin-right: auto; }
+}
+.proj-picker:focus { outline: none; }
+.proj-picker:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 2px; }
 .proj-picker li > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .proj-sources { margin: var(--sp-2) 0 0; display: flex; flex-wrap: wrap; gap: var(--sp-1h); align-items: center; font-size: var(--fs-sm); color: var(--muted); }

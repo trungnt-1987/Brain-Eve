@@ -15,3 +15,6 @@
 .usage-bars small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .usage-est { color: var(--muted); }
 .usage-notes p { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); }
+/* On a phone the four number columns (500 px) left nothing for the name: the table keeps a
+   readable name column and scrolls sideways as one piece inside its frame (QA7-003). */
+.usage-page .dt table { min-width: 680px; }

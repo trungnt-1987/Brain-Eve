@@ -248,7 +248,14 @@ export function ActivityTab({ status, onSettings }: Props) {
           </div>
           <div>
             <dt>harness2</dt>
-            <dd>{status.harness2.note}</dd>
+            <dd>
+              {/* Said by the page (the server's note is an English line for developers). */}
+              {!status.harness2.vendored
+                ? t('learn.activity.harness.missing')
+                : status.harness2.license_present
+                  ? t('learn.activity.harness.ready')
+                  : t('learn.activity.harness.noLicense')}
+            </dd>
           </div>
         </dl>
       </details>
