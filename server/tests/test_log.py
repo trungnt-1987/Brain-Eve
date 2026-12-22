@@ -49,6 +49,17 @@ def test_redact_nested() -> None:
     }
 
 
+def test_redact_keeps_a_yes_or_no() -> None:
+    """QA1-004: ``generated_password: false`` is a flag, not a secret; a value still is."""
+    data = {"generated_password": False, "token": True, "password": "hunter2", "secret": None}
+    assert redact(data) == {
+        "generated_password": False,
+        "token": True,
+        "password": REDACTED,
+        "secret": REDACTED,
+    }
+
+
 def _record(msg: str, **extra: object) -> logging.LogRecord:
     record = logging.LogRecord("eve.test", logging.INFO, __file__, 1, msg, None, None)
     for key, value in extra.items():

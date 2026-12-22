@@ -33,8 +33,22 @@ const LOG_FIRST = 10;
 /** Detail keys shown in other words: the device as "Chrome trên Windows", the flags as labels. */
 const WORDED_KEYS = new Set(['browser', 'os', 'kind', 'new_device', 'with_code', 'device_ip', 'signed_in', 'reason']);
 
+/** Flags said as a few words when true and left out when false ("this device is locked"). */
+const FLAG_KEYS = new Set(['client_locked', 'account_locked', 'pin_disabled', 'session_ended']);
+/** Keys whose values are code words of the server ("password", "client"): shown in words. */
+const VALUE_KEYS = new Set(['by', 'scope']);
+
+/** One detail value as the page says it: yes/no, a code word in words, or the value itself. */
+function valueText(key: string, value: unknown, t: TFunction): string {
+  if (typeof value === 'boolean') return t(`settings.log.detailValues.${value ? 'yes' : 'no'}`);
+  if (typeof value === 'string' && VALUE_KEYS.has(key)) {
+    return t(`settings.log.detailValues.${value}`, { defaultValue: value });
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
 /** Short text of an event's details (already redacted by the server): the device in words,
- * then "key: value" for the rest. */
+ * then "label: value" for the rest, in the language of the page (QA1-004, QA7-015). */
 function detailText(details: Record<string, unknown> | null, t: TFunction): string {
   if (!details) return '';
   const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
@@ -52,8 +66,14 @@ function detailText(details: Record<string, unknown> | null, t: TFunction): stri
   if (details.reason === 'code_needed') parts.push(t('settings.log.codeNeeded'));
   for (const [key, value] of Object.entries(details)) {
     if (WORDED_KEYS.has(key) || value === null || value === undefined || value === '') continue;
+    // Rows written before v0.1.28 hid this yes/no as if it were a secret: nothing to show.
+    if (key === 'generated_password' && typeof value !== 'boolean') continue;
+    if (FLAG_KEYS.has(key)) {
+      if (value === true) parts.push(t(`settings.log.detailFlags.${key}`));
+      continue;
+    }
     const word = t(`settings.log.detailKeys.${key}`, { defaultValue: key });
-    parts.push(`${word}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
+    parts.push(`${word}: ${valueText(key, value, t)}`);
   }
   if (details.with_code === true) parts.push(t('settings.log.withCode'));
   return parts.join(' · ').slice(0, 300);
@@ -188,12 +208,15 @@ export function SecurityLog() {
           {shown.map((entry) => {
             const fresh = newDevice(entry);
             const Icon = fresh ? ShieldAlert : entry.ok ? ShieldCheck : ShieldX;
-            const who = entry.actor ?? entry.target;
+            // Without an actor (a failed sign-in, a key Eve saved by itself) the target is
+            // what the event is about, never "who did it" (QA7-015).
+            const about = entry.actor ? null : entry.target;
             const where = entry.brain_id ? (entry.brain ?? entry.brain_id) : null;
             // [label, value]; on a phone the labels are only read out, so the values fit.
             const facts = (
               [
-                [t('settings.log.who'), who],
+                [t('settings.log.who'), entry.actor],
+                [t('settings.log.about'), about],
                 [t('settings.log.where'), entry.ip],
                 [t('settings.log.brain'), where],
                 ['', detailText(entry.details, t)],

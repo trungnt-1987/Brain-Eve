@@ -436,10 +436,51 @@ describe('Nhật ký bảo mật', () => {
     render(<SecurityLog />);
     const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
     const [limit, refused] = within(list).getAllByRole('listitem') as HTMLElement[];
-    expect(limit).toHaveTextContent(/Edge trên Windows · IP máy đó: 10\.0\.0\.7 · đăng nhập lúc 20\/11\/2026 \d\d:00 · limit: 5/);
+    expect(limit).toHaveTextContent(/Edge trên Windows · IP máy đó: 10\.0\.0\.7 · đăng nhập lúc 20\/11\/2026 \d\d:00 · giới hạn thiết bị: 5/);
     expect(limit).not.toHaveTextContent('device_ip');
     expect(refused).toHaveTextContent('Safari trên iOS · thiếu mã 2 lớp');
     expect(refused).not.toHaveTextContent('code_needed');
+  });
+
+  it('words the details in the language of the page and never calls a target "who did it"', async () => {
+    // QA1-004 and QA7-015: no raw keys ("by: password", "client_locked: false"), a yes/no is
+    // not hidden as a secret, and the name of a saved key is what the event is about.
+    const base = ENTRIES[0] as (typeof ENTRIES)[number];
+    const entries = [
+      { ...base, id: 31, action: 'auth.login', details: { browser: 'Chrome', os: 'Linux', kind: 'desktop', new_device: false, by: 'password' } },
+      { ...base, id: 30, action: 'user.create', actor: 'installer', details: { two_factor: false, generated_password: true } },
+      { ...base, id: 29, action: 'user.create', actor: 'installer', details: { two_factor: true, generated_password: '[REDACTED]' } },
+      {
+        ...base,
+        id: 28,
+        action: 'auth.login',
+        outcome: 'failure',
+        ok: false,
+        actor: null,
+        target: 'trung',
+        details: { reason: 'bad_password', client_locked: true, account_locked: false },
+      },
+      { ...base, id: 27, action: 'auth.login', outcome: 'locked', ok: false, actor: null, target: 'm…(21)', details: { scope: 'client' } },
+      { ...base, id: 26, action: 'secret.set', actor: null, target: 'meta.hook_token', ip: null, details: null },
+    ];
+    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries, next_before: null }));
+    render(<SecurityLog />);
+    const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
+    const [signIn, created, old, failed, locked, secret] = within(list).getAllByRole('listitem') as HTMLElement[];
+    expect(signIn).toHaveTextContent('Chrome trên Linux · bằng: mật khẩu');
+    expect(created).toHaveTextContent('Người làm: installer · Từ: 192.168.116.1 · xác thực 2 lớp: không · mật khẩu do Eve gợi ý: có');
+    expect(old).toHaveTextContent('xác thực 2 lớp: có');
+    expect(old).not.toHaveTextContent('REDACTED');
+    expect(old).not.toHaveTextContent('mật khẩu do Eve gợi ý');
+    expect(failed).toHaveTextContent('Đối tượng: trung · Từ: 192.168.116.1 · thiết bị này bị tạm khoá');
+    expect(failed).not.toHaveTextContent('Người làm');
+    expect(failed).not.toHaveTextContent('tài khoản bị tạm khoá');
+    expect(locked).toHaveTextContent('Đối tượng: m…(21) · Từ: 192.168.116.1 · khoá theo: thiết bị');
+    expect(secret).toHaveTextContent('Đối tượng: meta.hook_token');
+    expect(secret).not.toHaveTextContent('Người làm');
+    for (const row of [signIn, created, old, failed, locked, secret]) {
+      expect(row).not.toHaveTextContent(/by:|two_factor|generated_password|client_locked|account_locked|scope/);
+    }
   });
 
   it('shows each event in two lines and filters', async () => {
@@ -449,13 +490,13 @@ describe('Nhật ký bảo mật', () => {
     const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
     const rows = within(list).getAllByRole('listitem');
     expect(within(rows[0] as HTMLElement).getByText('Đổi mật khẩu')).toHaveAttribute('title', 'account.password');
-    expect(rows[0]).toHaveTextContent('Người làm: trung · Từ: 192.168.116.1 · sessions_ended: 2');
+    expect(rows[0]).toHaveTextContent('Người làm: trung · Từ: 192.168.116.1 · số thiết bị bị đăng xuất: 2');
     expect(rows[3]).toHaveTextContent('Đăng nhập trên thiết bị lạ');
     expect(rows[3]).toHaveTextContent('Safari trên iOS');
     expect(rows[3]).not.toHaveTextContent('new_device');
     expect(rows[3]).toHaveClass('warn');
     expect(within(rows[1] as HTMLElement).getByText('Bị từ chối')).toBeInTheDocument();
-    expect(rows[1]).toHaveTextContent('Người làm: trung · Từ: 203.0.113.9');
+    expect(rows[1]).toHaveTextContent('Đối tượng: trung · Từ: 203.0.113.9');
     // An action without a label shows its code as it is.
     expect(within(rows[2] as HTMLElement).getByText('brain.something_new')).not.toHaveAttribute('title');
     expect(rows[2]).toHaveTextContent('Bộ não: Brain chính');
