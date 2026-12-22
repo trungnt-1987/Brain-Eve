@@ -17,6 +17,11 @@ button.fl-link { padding: 0; border: 0; background: transparent; color: var(--br
 .fl-split { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: var(--sp-3); align-items: start; }
 @media (max-width: 1199px) { .fl-split { grid-template-columns: 1fr; } }
 .fl-listwrap { min-width: 0; }
+/* Beside an open file the list is narrow: size and date step aside so the name keeps its room
+   (QA7-001: the three fixed columns left the name 0 to 75 px). */
+@media (min-width: 1200px) {
+  .fl-split .fl-listwrap .dt-secondary { display: none; }
+}
 .fl-cell { display: grid; gap: var(--sp-hair); min-width: 0; }
 button.fl-name {
   display: inline-flex;
@@ -40,7 +45,8 @@ button.fl-name:hover, button.fl-name:focus-visible { text-decoration: underline;
 .fl-kind { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .fl-kind.dir { color: var(--brand); }
 .fl-match { overflow-wrap: anywhere; white-space: normal; font-size: var(--fs-xs); }
-.fl-view { display: grid; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-3); min-width: 0; }
+.fl-view { scroll-margin-top: var(--sp-3); display: grid; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-3); min-width: 0; }
+.fl-view:focus { outline: none; }
 .fl-viewhead { display: flex; gap: var(--sp-2); align-items: center; }
 .fl-title { flex: 1; overflow-wrap: anywhere; }
 .fl-editor { display: grid; gap: var(--sp-2); }

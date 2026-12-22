@@ -9,6 +9,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { setConfirmHandler } from '../../ui/confirm';
 import { countText, formatSize, openKind } from './api';
 import { FilesPage } from './FilesPage';
 
@@ -32,6 +33,7 @@ beforeEach(async () => {
     'PUT /api/files/text': () => jsonResponse(200, { path: 'ghi-chu.txt', commit: 'abc1234' }),
     'POST /api/files/create': () => jsonResponse(201, { path: 'notes', commit: 'c0ffee1' }),
     'POST /api/files/delete': () => jsonResponse(200, { path: 'ghi-chu.txt', commit: 'dead123' }),
+    'GET /api/files/delete/check': () => jsonResponse(200, { unrecoverable: 0 }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'beef456' }),
     'GET /api/files/search': () =>
       jsonResponse(200, [
@@ -102,6 +104,65 @@ describe('Tệp tin', () => {
     await waitFor(() => expect(bodyOf('POST', '/api/files/delete')).toEqual([{ path: 'ghi-chu.txt' }]));
     await user.click(await screen.findByRole('button', { name: 'Hoàn tác' }));
     await waitFor(() => expect(bodyOf('POST', '/api/brain/revert')).toEqual([{ sha: 'dead123' }]));
+  });
+
+  it('warns before deleting a file that is not in the history (QA3-009)', async () => {
+    const asked: string[] = [];
+    setConfirmHandler((options) => {
+      asked.push(options.body);
+      return Promise.resolve(false);
+    });
+    try {
+      fetchApi.queue('GET /api/files/delete/check', jsonResponse(200, { unrecoverable: 1 }));
+      fetchApi.queue('GET /api/files/delete/check', jsonResponse(200, { unrecoverable: 3 }));
+      renderPage();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Xoá ghi-chu.txt' }));
+      await waitFor(() => expect(asked).toHaveLength(1));
+      expect(asked[0]).toContain('xoá là mất hẳn, không Hoàn tác được');
+      expect(asked[0]).toContain('25 MB');
+      await user.click(screen.getByRole('button', { name: 'Xoá notes' }));
+      await waitFor(() => expect(asked).toHaveLength(2));
+      expect(asked[1]).toContain('có 3 tệp không nằm trong lịch sử bộ não');
+      // "Huỷ" both times: nothing was deleted.
+      expect(callsTo('POST', '/api/files/delete')).toHaveLength(0);
+    } finally {
+      setConfirmHandler(null);
+    }
+  });
+
+  it('says a refusal in the language of the page (QA3-010)', async () => {
+    fetchApi.queue(
+      'POST /api/files/create',
+      jsonResponse(409, { error: { code: 'conflict', message: 'a file or folder with this name already exists', details: { reason: 'name_exists' } } }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'ghi-chu.txt' });
+    await user.click(screen.getByRole('button', { name: /Thư mục/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Tên thư mục mới' }), 'notes');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đã có tệp hoặc thư mục mang tên này. Hãy chọn tên khác.');
+  });
+
+  it('says a linked file is gone, without a download link (QA7-006)', async () => {
+    fetchApi.queue('GET /api/files/text', jsonResponse(404, { error: { code: 'not_found', message: 'file not found' } }));
+    renderPage('/files?file=khong-co-that.txt');
+    expect(await screen.findByText('Tệp này không còn (đã xoá hoặc đổi tên).')).toBeInTheDocument();
+    expect(screen.queryByText(/không phải tệp chữ/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Tải' })).toBeNull();
+  });
+
+  it('brings the viewer into view on a narrow screen (QA7-005)', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 1199px'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'ghi-chu.txt' }));
+    await screen.findByRole('textbox', { name: 'Nội dung của ghi-chu.txt' });
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole('article', { name: 'ghi-chu.txt' }));
   });
 
   it('searches inside files and jumps to the folder of a result', async () => {

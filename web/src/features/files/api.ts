@@ -54,6 +54,8 @@ export const createEntry = (folder: string, name: string, kind: 'dir' | 'file') 
 export const renameEntry = (path: string, name: string) => request<Change>('POST', '/api/files/rename', { path, name });
 export const deleteEntry = (path: string) => request<Change>('POST', '/api/files/delete', { path });
 export const folderSize = (path: string) => request<FolderSize>('GET', `/api/files/zip/size?path=${q(path)}`);
+/** How many files under ``path`` a delete removes for good (they are not in the history). */
+export const deleteCheck = (path: string) => request<{ unrecoverable: number }>('GET', `/api/files/delete/check?path=${q(path)}`);
 export const undoChange = (sha: string) => request<{ commit: string }>('POST', '/api/brain/revert', { sha });
 export const uploadFile = (folder: string, file: File) =>
   requestBytes<Change>('POST', `/api/files/upload?folder=${q(folder)}&name=${q(file.name)}`, file);
