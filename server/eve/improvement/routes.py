@@ -15,7 +15,9 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import NotFoundError
+from eve.core.errors import EveError, NotFoundError
+from eve.improvement.models import ImprovementExperiment
+from eve.state import AppState
 
 #: What this server can do (like ma_nguon-mau's improvement_api.CAPABILITIES; table 5H I1).
 CAPABILITIES = {"capture": True, "trial": False, "activation": False, "manual_apply": True}
@@ -639,9 +641,32 @@ def transfer(body: TransferIn, state: StateDep, info: SessionDep) -> dict[str, A
 
 
 # --------------------------------------------------------------------- M8 library
+def _need_label(state: AppState, family: str) -> str:
+    """The name the owner knows a need by (QA4-011): the title of an experiment, the name of
+    a skill, an assistant or a workflow. "" when there is none: the page shows the code."""
+    kind, _, key = family.partition(":")
+    try:
+        if kind == "experiment":
+            with state.improvement.core.read() as session:
+                row = session.get(ImprovementExperiment, key)
+                return str(row.title or "") if row is not None else ""
+        if kind == "skill":
+            return state.skills.get(key).name
+        if kind == "agent":
+            return state.agents.get(key).name
+        if kind == "workflow":
+            return state.workflows.get(key).name
+    except EveError:
+        return ""
+    return ""
+
+
 @router.get("/needs")
 def needs(state: StateDep, _: SessionDep) -> list[dict[str, Any]]:
-    return state.improvement.library.needs()
+    return [
+        {**need, "label": _need_label(state, need["family"])}
+        for need in state.improvement.library.needs()
+    ]
 
 
 @router.get("/governance")

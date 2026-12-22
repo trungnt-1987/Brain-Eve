@@ -40,7 +40,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError
 from eve.mcp.background import BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
-from eve.providers.base import CancelToken, Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import CancelToken, Message, ProviderError, ProviderRequest, Role, ToolCall
 from eve.workflows.store import Step, Workflow
 
 logger = logging.getLogger("eve.workflows")
@@ -153,6 +153,26 @@ class RunResult:
     error: str = ""
     failed_step: int | None = None
     receipts: list[dict[str, Any]] = field(default_factory=list)
+
+
+#: A Model's failure by its kind, for the Vietnamese sentences written here and by the team
+#: runner (QA5-006, v0.1.28): the provider's own message is English and is not shown.
+_PROVIDER_VI = {
+    "limit": "Model đã hết lượt dùng (giới hạn của gói hoặc của khoá)",
+    "auth": "Model từ chối đăng nhập hoặc khoá (xem Cài đặt > Models)",
+    "down": "không kết nối được tới Model (mạng hoặc máy chủ của nhà cung cấp)",
+    "model": "tài khoản này không được dùng Model đã chọn",
+    "request": "Model từ chối yêu cầu",
+    "other": "Model báo lỗi",
+}
+
+
+def error_text(exc: EveError) -> str:
+    """How a step's failure reads in a sentence shown to the owner."""
+    if isinstance(exc, ProviderError):
+        text = _PROVIDER_VI.get(exc.kind, _PROVIDER_VI["other"])
+        return f"{text}: {exc.detail}" if exc.detail else text
+    return exc.message
 
 
 class WorkflowRunner:
@@ -424,8 +444,8 @@ class WorkflowRunner:
                         step, record, input_text, prev, mode, guard, cancel, receipts, run_id
                     )
                 except EveError as exc:
-                    record.status, record.error = "error", exc.message
-                    status, error, failed = "error", exc.message, record.i
+                    record.status, record.error = "error", error_text(exc)
+                    status, error, failed = "error", record.error, record.i
                 if record.status == "error":
                     yield {
                         "type": "workflow",
@@ -534,7 +554,7 @@ class WorkflowRunner:
                 )
             except EveError as exc:
                 record.verified = False
-                record.status, record.error = "error", f"Trợ lý kiểm chứng lỗi: {exc.message}"
+                record.status, record.error = "error", f"Trợ lý kiểm chứng lỗi: {error_text(exc)}"
                 return output
             await asyncio.to_thread(
                 self.persona.agents.log_run, step.verify_agent, f"Kiểm chứng: {task}", answer

@@ -314,7 +314,11 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     try {
       setPlan({ file, plan: await previewShare(file) });
     } catch (err) {
-      onError(t('partners.share.failed', { message: err instanceof Error ? err.message : String(err) }));
+      // The reader's own words are English: the usual refusals have a sentence (QA5-006).
+      const text = err instanceof Error ? err.message : String(err);
+      if (/not a \.zip file/.test(text)) onError(t('partners.share.notZip'));
+      else if (/larger than 2 MB|too large/.test(text)) onError(t('partners.share.tooLarge'));
+      else onError(t('partners.share.failed', { message: text }));
     }
   }
 

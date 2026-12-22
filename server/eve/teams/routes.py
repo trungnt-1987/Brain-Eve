@@ -14,14 +14,13 @@ from pydantic import BaseModel, Field
 
 from eve.agents.store import IMPORT_MAX_BYTES, read_share
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
-from eve.brain.notes import render_note
+from eve.brain.notes import render_note, tokens
 from eve.core.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
     RateLimitedError,
 )
-from eve.learning.extract import tokens
 from eve.state import AppState
 from eve.teams import share
 from eve.teams.docs import MAX_DOCS, TeamDocError

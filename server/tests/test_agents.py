@@ -891,3 +891,18 @@ def test_a_workflow_run_outlives_its_page_and_dung_still_stops_it(
     last = state.chat.messages(owner, chat.id)[-1]
     assert not (last.role == "assistant" and last.status == "complete")
     assert len(last.content) < 200
+
+
+def test_a_model_failure_reads_in_vietnamese_in_a_run() -> None:
+    """QA5-006 (v0.1.28): the sentences of a run say a Model's failure by its kind, never
+    with the provider's own English message."""
+    from eve.providers.base import ProviderError
+    from eve.workflows.runner import error_text
+
+    down = error_text(ProviderError("could not reach Ollama (Local)", kind="down"))
+    assert down.startswith("không kết nối được tới Model")
+    assert "could not reach" not in down
+    assert "HTTP 400" not in error_text(
+        ProviderError("the provider returned HTTP 400", kind="request")
+    )
+    assert error_text(ConflictError("x")) == "x"

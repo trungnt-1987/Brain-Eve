@@ -328,17 +328,22 @@ def test_an_import_arrives_switched_off(store: SkillStore) -> None:
     # The owner read the code and switched it on: importing the SAME scripts over it keeps
     # the switch; a changed script switches it off again.
     store.set_enabled("tinh-doanh-thu", True, actor="t")
-    same = {
-        "name": "tinh-doanh-thu",
-        "description": "Tính doanh thu quý từ bảng CSV (bản 2).",
-        "body": "Chạy scripts/tinh.py.\n",
-        "group": "Kế toán",
-        "actor": "t",
-        "replace": True,
-    }
-    store.import_skill("tinh-doanh-thu", references={"scripts/tinh.py": "print(1)\n"}, **same)
+
+    def again(code: str) -> None:
+        store.import_skill(
+            "tinh-doanh-thu",
+            name="tinh-doanh-thu",
+            description="Tính doanh thu quý từ bảng CSV (bản 2).",
+            body="Chạy scripts/tinh.py.\n",
+            group="Kế toán",
+            references={"scripts/tinh.py": code},
+            actor="t",
+            replace=True,
+        )
+
+    again("print(1)\n")
     assert store.get("tinh-doanh-thu").enabled is True
-    store.import_skill("tinh-doanh-thu", references={"scripts/tinh.py": "print(2)\n"}, **same)
+    again("print(2)\n")
     assert store.get("tinh-doanh-thu").enabled is False
 
 
@@ -347,14 +352,12 @@ def test_a_system_skill_is_never_written_over(
 ) -> None:
     """QA4-008 (v0.1.28): no path puts a new Brain skill over a system skill: not ``slug`` on
     create, not an import, not an approved improvement proposal."""
-    for call in (
-        lambda: store.save("ghi-chu", name="x", description="Đè hệ thống.", body="x", actor="t"),
-        lambda: store.import_skill(
+    with pytest.raises(InvalidSkillError):
+        store.save("ghi-chu", name="x", description="Đè hệ thống.", body="x", actor="t")
+    with pytest.raises(InvalidSkillError):
+        store.import_skill(
             "ghi-chu", name="x", description="Đè.", body="x", group="g", references={}, actor="t"
-        ),
-    ):
-        with pytest.raises(InvalidSkillError):
-            call()
+        )
     assert store.get("ghi-chu").readonly
 
     headers = {"X-CSRF-Token": login(client, owner_secret)}
