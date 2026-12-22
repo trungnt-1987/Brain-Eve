@@ -53,6 +53,22 @@ def test_level_and_refused_callers(state: AppState, owner: int) -> None:
     assert "owner" in out.text
 
 
+def test_a_call_without_op_is_an_error_not_a_silent_list(state: AppState, owner: int) -> None:
+    """QA2-006: "remember" fields without ``op`` listed, answered ok and saved nothing."""
+    before = call(state, {"op": "list"}).text
+    for args in (
+        {"name": "so-thich-ca-phe", "hook": "Chủ thích cà phê sữa đá", "why": "chủ nói"},
+        {"title": "Thích phở", "text": "Chủ thích phở bò tái", "kind": "preference"},
+        {},
+        {"op": ""},
+    ):
+        out = call(state, args)
+        assert out.status == "error", args
+        assert "op is required" in out.text
+        assert "remember" in out.text
+    assert call(state, {"op": "list"}).text == before
+
+
 def test_remember_writes_learned_with_index_and_undo(
     client: TestClient, owner_secret: str, state: AppState
 ) -> None:

@@ -96,6 +96,13 @@ export function agentToolMode(persona: string, agents: AgentSummary[]): ToolMode
   return mode === 'off' || mode === 'readonly' || mode === 'safe' || mode === 'full' ? mode : undefined;
 }
 
+/** An assistant's own Model ("Model riêng"), undefined when it follows the order of use. */
+export function agentModel(persona: string, agents: AgentSummary[]): { provider: string; model: string } | undefined {
+  if (!persona.startsWith('agent:')) return undefined;
+  const agent = agents.find((a) => `agent:${a.slug}` === persona);
+  return agent?.provider ? { provider: agent.provider, model: agent.model ?? '' } : undefined;
+}
+
 export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -178,6 +185,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
       <ChatPage
         persona={persona}
         personaToolMode={agentToolMode(persona, agents)}
+        personaModel={agentModel(persona, agents)}
         look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}

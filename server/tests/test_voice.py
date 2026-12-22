@@ -52,11 +52,17 @@ SAID = "Nhắc tôi gọi cho anh Nam lúc 3 giờ chiều"
 class FakeModels:
     """Only what :class:`Ears` asks of the Models page."""
 
-    def __init__(self, cards: dict[str, dict[str, str]]) -> None:
+    def __init__(
+        self, cards: dict[str, dict[str, str]], card_models: dict[str, str] | None = None
+    ) -> None:
         self.cards = cards
+        self.card_models = card_models or {}
 
-    def usable(self, card: str) -> list[tuple[str | None, float]]:
+    def usable_keys(self, card: str) -> list[tuple[str | None, float]]:
         return [(account, 0.0) for account in self.cards.get(card, {})]
+
+    def default_for(self, card: str) -> str:
+        return self.card_models.get(card, "")
 
     def credential(self, card: str, account: str | None) -> str | None:
         return self.cards[card][account or ""]
@@ -165,6 +171,34 @@ async def test_a_card_turned_off_is_skipped_and_gemini_reads_inline_audio() -> N
     )
     assert heard.card == "gemini"
     assert heard.text == SAID
+
+
+@sync
+async def test_gemini_hears_with_the_model_of_the_card() -> None:
+    """QA2-004: the built-in name was always asked, and Google answers 404 for it with a new
+    key, so the microphone never worked on a Gemini-only install."""
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path.rsplit("/", 1)[-1])
+        if "gemini-of-the-card" in request.url.path:
+            return httpx.Response(404, json={"error": {"message": "no longer available"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": SAID}]}}]})
+
+    picked = FakeModels({"gemini": {"main": "AIza"}}, {"gemini": "gemini-3.5-flash-lite"})
+    heard = await _ears(picked, handler).transcribe(
+        AUDIO, "audio/ogg", VoiceSettings(ears=["gemini"])
+    )
+    assert heard.text == SAID
+    assert asked == ["gemini-3.5-flash-lite:generateContent"]
+    # A card model that is not there for the key: the built-in name is asked next.
+    asked.clear()
+    gone = FakeModels({"gemini": {"main": "AIza"}}, {"gemini": "gemini-of-the-card"})
+    heard = await _ears(gone, handler).transcribe(
+        AUDIO, "audio/ogg", VoiceSettings(ears=["gemini"])
+    )
+    assert heard.text == SAID
+    assert asked == ["gemini-of-the-card:generateContent", "gemini-test:generateContent"]
 
 
 @sync

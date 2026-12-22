@@ -1815,6 +1815,12 @@ class GoalService:
         text = (work.text or "").strip()[:PRODUCT_MAX]
         if not text:
             raise EveError("the assistant returned nothing")
+        # Never silently another Model than the assistant's own (QA5-001).
+        note = await asyncio.to_thread(
+            self.providers.stand_in_note, agent.provider or None, work.step, work.model
+        )
+        if note:
+            text = f"{text}\n\n{note}"
         return text, conversation_id
 
     def _code_results(

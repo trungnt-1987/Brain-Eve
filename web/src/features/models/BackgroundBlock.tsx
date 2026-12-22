@@ -82,8 +82,11 @@ export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) 
             <>
               <p className="muted small">{t('models.background.autoHelp')}</p>
               <p className="small">
-                {bg.picks
-                  ? t('models.background.picks', { light: bg.picks.light, mid: bg.picks.mid })
+                {bg.picks && (bg.picks.light || bg.picks.mid)
+                  ? t('models.background.picks', {
+                      light: bg.picks.light || t('models.background.pickNone'),
+                      mid: bg.picks.mid || t('models.background.pickNone'),
+                    })
                   : t('models.background.picksNone')}
               </p>
             </>
@@ -128,7 +131,9 @@ export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) 
           </div>
           {bg.running_provider && (
             <p className="md-running small">
-              {t('models.background.running', { name: label(bg.running_provider), model: bg.running_model ?? '' })}
+              {bg.running_model
+                ? t('models.background.running', { name: label(bg.running_provider), model: bg.running_model })
+                : t('models.background.runningCard', { name: label(bg.running_provider) })}
             </p>
           )}
         </div>

@@ -367,6 +367,9 @@ async def add_account(
         ack=body.ack,
         actor=info.username,
     )
+    # A new key may not have the built-in default model (QA2-003): the card then gets one
+    # the account really has, before the first chat finds out.
+    await _models(state).settle_default(card, view.id)
     return AccountOut.of(view)
 
 
@@ -595,6 +598,7 @@ async def retest_card(card: CardId, state: StateDep, info: SessionDep) -> TestOu
         session_dir=await asyncio.to_thread(service.session_dir, card, account),
     )
     service.rest.wake(card, account)
+    await service.settle_default(card, account)
     return TestOut(ok=True, models=len(listed))
 
 

@@ -44,6 +44,10 @@ class BackgroundResult:
     refused: list[str] = field(default_factory=list)
     #: Changes the tools made that the owner can take back (receipts), in order.
     receipts: list[dict[str, Any]] = field(default_factory=list)
+    #: The step (card, account) that gave the last answer and the model it named, so the
+    #: caller can say when it was not the pinned Model (QA5-001).
+    step: Any = None
+    model: str = ""
 
 
 class BackgroundTools:
@@ -105,7 +109,8 @@ class BackgroundTools:
                 tool_runner=run,
                 max_tool_rounds=self.rounds,
             )
-            completion, _ = await providers.complete(attempt, steps)
+            completion, result.step = await providers.complete(attempt, steps)
+            result.model = completion.model
             if completion.text.strip():
                 texts.append(completion.text.strip())
             if not completion.tool_calls:

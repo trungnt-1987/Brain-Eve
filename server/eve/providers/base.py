@@ -50,6 +50,9 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any]
+    #: Opaque token some providers attach to a call (Gemini's ``thoughtSignature``) and want
+    #: back, unchanged, with the call when its result is sent. Never shown or stored.
+    signature: str | None = None
 
 
 @dataclass(frozen=True)

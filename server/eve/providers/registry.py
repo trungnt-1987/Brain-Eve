@@ -10,6 +10,7 @@ Brain's own Claude Code sandbox and the providers set up in code (tests, plugins
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -62,6 +63,9 @@ def _card_effort(doc: RoutingDoc, provider_id: str) -> str | None:
     """The Effort set on a card on the Models page, or None."""
     mine = doc.profiles.get(provider_id)
     return mine.effort if mine is not None else None
+
+
+logger = logging.getLogger("eve.providers")
 
 
 class ProviderRegistry:
@@ -246,6 +250,24 @@ class ProviderRegistry:
             return []
         return provider_route(doc, provider_id, accounts, model=model, effort=effort)
 
+    def stand_in_note(self, pin: str | None, step: Step | None, model: str | None = None) -> str:
+        """One line for the owner when another card than the pinned one (an assistant's own
+        Model) gave the answer, "" otherwise (v0.1.28, QA5-001: the order of use still takes
+        over while the pinned card rests or is not connected, but never silently)."""
+        if not pin or step is None or step.provider == pin:
+            return ""
+        wanted = catalog.card(pin)
+        used = catalog.card(step.provider)
+        why = "đang tạm nghỉ" if pin in self.connected() else "chưa kết nối"
+        name = f"{used.label if used else step.provider}"
+        ran = model or step.model or self.default_model(step.provider)
+        if ran:
+            name += f" · {ran}"
+        return (
+            f"_Lưu ý: Model riêng của trợ lý ({wanted.label if wanted else pin}) {why}, "
+            f"lượt này do {name} trả lời thay._"
+        )
+
     def build(self, step: Step) -> Provider:
         """The provider for one step."""
         if step.provider in self._overrides:
@@ -286,6 +308,17 @@ class ProviderRegistry:
                     effort=effort,
                 )
                 done = await provider.complete(attempt, cancel)
+                wanted = next((s for s in steps if s.role == "pin"), None)
+                if wanted is not None and wanted.provider != step.provider:
+                    # Recorded every time; what the owner sees is stand_in_note().
+                    logger.info(
+                        "pinned model replaced",
+                        extra={
+                            "pinned": wanted.provider,
+                            "provider": step.provider,
+                            "model": done.model or step.model,
+                        },
+                    )
                 if self.ledger is not None and self._source is not None:
                     self.ledger.record(
                         self._source,

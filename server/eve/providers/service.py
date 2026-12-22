@@ -118,6 +118,43 @@ _BLOCKED_IPS = frozenset(
     {ipaddress.ip_address("fd00:ec2::254"), ipaddress.ip_address("100.100.100.200")}
 )
 TEST_PROMPT = "Reply with the single word OK."
+#: How many names of the live list are tried when the built-in default is not there.
+DEFAULT_PROBES = 3
+#: Seconds one such try may take (a busy model must not hold the Models page).
+DEFAULT_PROBE_S = 15.0
+
+
+def _names_model(text: str, model: str) -> bool:
+    """Whether ``text`` (a provider's error body) names ``model`` as a whole name."""
+    return re.search(rf"(?<![\w.-]){re.escape(model)}(?![\w-]|\.\w)", text or "") is not None
+
+
+def _name_parts(model: str) -> tuple[frozenset[str], tuple[float, ...]]:
+    """``(words, version)`` of a model name: ``gemini-3.5-flash`` -> ({gemini, flash}, (3.5,))."""
+    words: set[str] = set()
+    version: list[float] = []
+    for piece in re.split(r"[-_:/@ ]+", model.lower()):
+        if re.fullmatch(r"\d+(\.\d+)?", piece):
+            version.append(float(piece))
+        elif piece:
+            words.add(piece)
+    return frozenset(words), tuple(version)
+
+
+def nearest_models(default: str, listed: Sequence[str]) -> list[str]:
+    """Names of ``listed`` that belong to the family of ``default`` (they have all its words),
+    nearest first: the provider's own "-latest" name, then names without another word, then
+    the others; the newest version first among equals. ``default`` itself is left out."""
+    words, _ = _name_parts(default)
+    ranked: list[tuple[int, tuple[float, ...], int, str]] = []
+    for position, name in enumerate(listed):
+        mine, version = _name_parts(name)
+        if name == default or not words or not words <= mine:
+            continue
+        extra = mine - words
+        rank = 0 if extra == {"latest"} else 1 if not extra else 1 + len(extra)
+        ranked.append((rank, tuple(-v for v in version), position, name))
+    return [name for *_, name in sorted(ranked)]
 
 
 class ModelsSettingError(EveError):
@@ -501,6 +538,17 @@ class ModelsService:
             if a.enabled and (spec.secret_for(a.id) in names or self._signed_in(spec, a))
         ]
 
+    def usable_keys(self, provider: str) -> list[tuple[str | None, float]]:
+        """Like :meth:`usable`, for work that does not run the card's chat model (speech to
+        text): a chat model that is not there (kind ``model``) says nothing about the key, so
+        its rest does not count."""
+        key = self.model_key(provider, None)
+        out: list[tuple[str | None, float]] = []
+        for account, until in self.usable(provider):
+            rest = self.rest.resting(provider, account or "-", key) if until else None
+            out.append((account, 0.0 if rest is not None and rest.kind == "model" else until))
+        return out
+
     def _signed_in(self, spec: catalog.CardSpec, account: Account) -> bool:
         """A Claude Code account with its claude.ai session on disk (M12 D2-17)."""
         return (
@@ -569,6 +617,12 @@ class ModelsService:
                 with contextlib.suppress(Exception):
                     hint = _hint(self._secrets.get(secret))
             rest = self.rest.resting(provider, account.id)
+            if rest is not None and rest.kind == "model":
+                # A model that is not there says nothing about the key (QA2-003): the account
+                # shows it only while it is the model the card runs now.
+                rest = self.rest.resting(provider, account.id, self.model_key(provider, None))
+                if rest is None:
+                    rest = self.rest.resting(provider, account.id, kinds_but="model")
             signed = self._signed_in(spec, account)
             out.append(
                 AccountView(
@@ -904,6 +958,88 @@ class ModelsService:
         return await asyncio.to_thread(
             self._save_account, provider, value, label, expires_at, ack, actor
         )
+
+    async def settle_default(self, provider: str, account: str | None) -> str | None:
+        """Make sure a key card with nothing picked on it runs a model its account really
+        has (v0.1.28, QA2-003: Google answers 404 for the built-in default with a new key,
+        although its model list still names it).
+
+        One short answer is asked of the built-in default. Only when the provider says that
+        model is not there (kind ``model``) other names of the live list are tried: the one
+        the provider's answer names instead, then the nearest names, at most
+        :data:`DEFAULT_PROBES`. The first that answers becomes the card's model.
+        Returns that model, or None when nothing changed. Never raises: the key itself was
+        tested before."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.live_list or spec.oauth or spec.endpoint:
+            return None
+        doc = await asyncio.to_thread(self.doc)
+        if card_setting(doc, provider).model:
+            return None
+        default = catalog.default_model(self._settings, provider)
+        if not default:
+            return None
+        try:
+            failed = await self._answers_on(provider, account, default)
+            if failed is None or failed.kind != "model":
+                return None
+            listing = await self.models(provider, refresh=True)
+            if not listing.live:
+                return None
+            names = [row["id"] for row in listing.models if row.get("id")]
+            # The provider's own word first: Google's 404 names the model to use instead.
+            named = [n for n in names if n != default and _names_model(failed.body, n)]
+            named.sort(key=len, reverse=True)  # "x-flash-lite" before the "x-flash" inside it
+            tries = list(dict.fromkeys([*named, *nearest_models(default, names)]))
+            for candidate in tries[:DEFAULT_PROBES]:
+                got = await self._answers_on(provider, account, candidate)
+                # A name the provider itself gave is taken even when it is busy right now.
+                if got is None or (candidate in named and got.kind in {"down", "limit"}):
+                    break
+            else:
+                return None
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("default model check failed", extra={"provider": provider})
+            return None
+
+        def apply(doc: RoutingDoc) -> None:
+            mine = doc.profiles.get(provider) or Profile()
+            if not mine.model:
+                doc.profiles[provider] = mine.model_copy(update={"model": candidate})
+
+        await asyncio.to_thread(self._change, apply, "eve:auto")
+        self.rest.wake(provider, account)
+        self._record("models.default", "eve:auto", provider, model=candidate, instead_of=default)
+        logger.info(
+            "models default replaced",
+            extra={"provider": provider, "model": candidate, "instead_of": default},
+        )
+        return candidate
+
+    async def _answers_on(
+        self, provider: str, account: str | None, model: str
+    ) -> ProviderError | None:
+        """None when ``model`` gives one short answer on this account in time, else why not."""
+        try:
+            built = await asyncio.to_thread(self.build, provider, account, model=model)
+            await asyncio.wait_for(
+                built.complete(
+                    ProviderRequest(
+                        messages=[Message(Role.USER, TEST_PROMPT)],
+                        model=model,
+                        max_tokens=16,
+                        effort="off",
+                    )
+                ),
+                DEFAULT_PROBE_S,
+            )
+        except ProviderError as exc:
+            return exc
+        except (EveError, TimeoutError, httpx.HTTPError, OSError):
+            return ProviderError("the model did not answer", kind="down")
+        return None
 
     def _save_account(
         self,

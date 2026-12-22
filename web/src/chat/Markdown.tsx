@@ -81,11 +81,18 @@ function textOf(node: ReactNode): string {
   return '';
 }
 
-// ``node`` is the parser's own object for the block: it is taken out so it never lands on the
-// <pre> as an attribute. The block scrolls sideways, so the keyboard can reach it (tabIndex).
-function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'> & { node?: unknown }) {
-  const rest: ComponentPropsWithoutRef<'pre'> & { node?: unknown } = { ...props };
+/** react-markdown hands every component the syntax-tree ``node``: it must not reach the DOM
+ * (it showed as ``node="[object Object]"``, QA2-017). */
+type FromMarkdown<T extends 'pre' | 'table'> = ComponentPropsWithoutRef<T> & { node?: unknown };
+
+function domProps<P extends { node?: unknown }>(props: P): Omit<P, 'node'> {
+  const rest = { ...props };
   delete rest.node;
+  return rest;
+}
+
+function CodeBlock(props: FromMarkdown<'pre'>) {
+  const { children, ...rest } = domProps(props);
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const child = Array.isArray(children) ? children[0] : children;
@@ -172,10 +179,10 @@ function NoImage({ alt }: ComponentPropsWithoutRef<'img'>) {
   );
 }
 
-function Table(props: ComponentPropsWithoutRef<'table'>) {
+function Table(props: FromMarkdown<'table'>) {
   return (
     <div className="md-table">
-      <table {...props} />
+      <table {...domProps(props)} />
     </div>
   );
 }

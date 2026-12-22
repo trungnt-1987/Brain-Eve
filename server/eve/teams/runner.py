@@ -823,11 +823,23 @@ class TeamRunner:
         )
         async with self._lock(team_id, agent.slug), self._slot(provider):
             await asyncio.to_thread(self._spent, turn_id, job_id)
+            answered: list[tuple[Any, str]] = []
             if gate is None:
-                completion, _ = await self.providers.complete(request, steps)
+                completion, used = await self.providers.complete(request, steps)
+                answered.append((used, completion.model))
                 await asyncio.to_thread(self._usage, turn_id, completion.usage)
-                return str(completion.text or "")
-            return await self._with_tools(request, steps, gate, turn_id)
+                text = str(completion.text or "")
+            else:
+                text = await self._with_tools(request, steps, gate, turn_id, answered)
+            # Never silently another Model than the assistant's own (QA5-001).
+            note = (
+                await asyncio.to_thread(
+                    self.providers.stand_in_note, agent.provider or None, *answered[-1]
+                )
+                if answered and text.strip()
+                else ""
+            )
+            return f"{text.rstrip()}\n\n{note}" if note else text
 
     def _usage(self, turn_id: int, usage: Any) -> None:
         """Count one Model call of a turn and its tokens (4E usage view)."""
@@ -842,7 +854,12 @@ class TeamRunner:
                 turn.estimated = True
 
     async def _with_tools(
-        self, request: ProviderRequest, steps: list[Any], gate: _Gate, turn_id: int | None = None
+        self,
+        request: ProviderRequest,
+        steps: list[Any],
+        gate: _Gate,
+        turn_id: int | None = None,
+        answered: list[tuple[Any, str]] | None = None,
     ) -> str:
         """``providers.complete`` in a loop with Eve's tools, every call through the gate."""
         hub = self.hub
@@ -904,7 +921,9 @@ class TeamRunner:
                 tool_runner=run,
                 max_tool_rounds=WORK_ROUNDS,
             )
-            completion, _ = await self.providers.complete(attempt, steps)
+            completion, used = await self.providers.complete(attempt, steps)
+            if answered is not None:
+                answered.append((used, completion.model))
             if turn_id is not None:
                 await asyncio.to_thread(self._usage, turn_id, completion.usage)
             if completion.text.strip():

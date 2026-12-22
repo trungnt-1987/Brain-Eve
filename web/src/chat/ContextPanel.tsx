@@ -170,7 +170,7 @@ export function ContextPanel({
               <dt>{t('chat.provider')}</dt>
               <dd>
                 {chat.provider === null
-                  ? `${t('chat.model.followOrder')}${provider ? ` (MAIN: ${provider.label})` : ''}`
+                  ? `${t('chat.model.followOrder')}${provider?.configured ? ` (MAIN: ${provider.label})` : ''}`
                   : provider
                     ? `${provider.label} · ${chat.model ?? provider.default_model}`
                     : chat.provider}
