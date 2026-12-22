@@ -57,7 +57,9 @@
     },
     "screenError": {
       "body": "Màn hình này gặp lỗi khi hiển thị. Bạn mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
-      "reload": "Tải lại trang"
+      "reload": "Tải lại trang",
+      "offline": "Chưa tải được màn hình này vì mất kết nối tới máy chủ Eve. Khi có kết nối lại, màn hình sẽ tự mở.",
+      "retry": "Thử lại ngay"
     },
     "loading": "Đang tải…",
     "language": "Ngôn ngữ",
@@ -645,7 +647,7 @@
       "manage": "Quản lý",
       "limit": "Đã đủ {{max}} bộ não (EVE_MAX_BRAINS).",
       "upload": "Tải lên bộ não (.zip)",
-      "graph": "{{nodes}} Node · {{links}} Link",
+      "graph": "{{nodes}} ghi chú · {{links}} liên kết",
       "sort": "Sắp xếp",
       "done": "Xong",
       "export": "Tải về {{name}} (.zip)",
@@ -1000,7 +1002,7 @@
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
     "partners": "Trợ lý và quy trình làm việc riêng, Eve Core điều phối",
-    "chatbots": "Bot trả lời khách trên Telegram và Zalo bằng giọng một Trợ lý",
+    "chatbots": "Bot trả lời khách trên Telegram, Zalo cá nhân, Messenger, Instagram và Threads bằng giọng một Trợ lý",
     "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
@@ -1159,7 +1161,7 @@
     "signIn": "Đăng nhập Facebook",
     "formTitle": "Kết nối Meta",
     "steps": [
-      "Mở trang ứng dụng của Meta, bấm Create App và chọn các trường hợp sử dụng: Messenger, quản lý Trang, và Instagram nếu cần.",
+      "Mở trang ứng dụng của Meta, bấm Create App và chọn các trường hợp sử dụng: Messenger, quản lý Trang và Instagram nếu cần.",
       "Vào App settings > Basic: chép App ID và App secret vào hai ô bên dưới, dán địa chỉ chính sách quyền riêng tư.",
       "Vào Facebook Login > Settings: dán địa chỉ chuyển về vào ô Valid OAuth Redirect URIs rồi lưu.",
       "Bấm Đăng nhập Facebook, chọn Trang và giữ nguyên các quyền. Eve tự đăng ký webhook, không cần nhập tay."

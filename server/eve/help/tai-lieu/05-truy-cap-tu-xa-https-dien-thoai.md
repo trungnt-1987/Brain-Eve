@@ -41,7 +41,7 @@ Vào Cài đặt > Hệ thống > Truy cập từ xa và bấm Tắt truy cập 
 
 ### Đưa Eve ra internet có an toàn không, cần lưu ý gì?
 Từ khoá: an toàn khi ra internet, bảo mật truy cập từ xa, xác thực 2 lớp, mật khẩu mạnh, lộ Eve.
-Eve luôn yêu cầu đăng nhập, nhưng khi mở ra internet nên: đặt mật khẩu dài, có thể bật Xác thực 2 lớp (tuỳ chọn, ở Cài đặt chung > Tài khoản và bảo mật), cất mã khôi phục, đặt PIN riêng, bật Tự động khoá và xem Nhật ký bảo mật định kỳ. Khi chạy ở chế độ có địa chỉ ngoài loopback, Eve buộc phải đăng nhập. Không dùng chung địa chỉ cho người lạ. Cách chỉ mở webhook (không mở giao diện web) là cấu hình thủ công ở phần Phụ lục quản trị / tài liệu Cloudflare Tunnel; chỉ nên dùng khi người quản trị hiểu rõ.
+Eve luôn yêu cầu đăng nhập, nhưng khi mở ra internet nên: đặt mật khẩu dài, có thể bật Xác thực 2 lớp (tuỳ chọn, ở Cài đặt hệ thống > Tài khoản và bảo mật), cất mã khôi phục, đặt PIN riêng, bật Tự động khoá và xem Nhật ký bảo mật định kỳ. Khi chạy ở chế độ có địa chỉ ngoài loopback, Eve buộc phải đăng nhập. Không dùng chung địa chỉ cho người lạ. Cách chỉ mở webhook (không mở giao diện web) là cấu hình thủ công ở phần Phụ lục quản trị / tài liệu Cloudflare Tunnel; chỉ nên dùng khi người quản trị hiểu rõ.
 
 ### Cách cũ: tự cấu hình Cloudflare Tunnel bằng .env còn dùng được không?
 Từ khoá: cloudflared.env, profile tunnel, cách cũ, EVE_COOKIE_SECURE, EVE_ENV prod, cấu hình thủ công.
@@ -63,8 +63,8 @@ Khi mất kết nối với máy chủ, Eve hiện dải "Mất kết nối vớ
 
 ### Bật thông báo đẩy trên điện thoại hoặc trình duyệt thế nào?
 Từ khoá: thông báo đẩy, push notification, Gửi thử, bật thông báo trình duyệt, nhắc hẹn tới điện thoại.
-Cần HTTPS. Vào Cài đặt chung > Thông báo, mục thiết bị này, chọn "Bật thông báo trình duyệt", cho phép khi trình duyệt hỏi, rồi bấm Gửi thử. Bật riêng từng trình duyệt hoặc thiết bị. Tắt bằng "Tắt thông báo trên trình duyệt này". Nhắc hẹn và thông báo của Eve sẽ hiện trên thiết bị đó. Mức báo từng nhóm chỉnh ở Bộ lọc thông báo.
+Cần HTTPS. Vào Cài đặt hệ thống > Thông báo, mục thiết bị này, chọn "Bật thông báo trình duyệt", cho phép khi trình duyệt hỏi, rồi bấm Gửi thử. Bật riêng từng trình duyệt hoặc thiết bị. Tắt bằng "Tắt thông báo trên trình duyệt này". Nhắc hẹn và thông báo của Eve sẽ hiện trên thiết bị đó. Mức báo từng nhóm chỉnh ở Bộ lọc thông báo.
 
 ### Mất điện thoại hoặc cần đăng xuất một thiết bị thì làm gì?
 Từ khoá: mất điện thoại, đăng xuất thiết bị, thiết bị đang đăng nhập, khoá Eve, bảo vệ tài khoản.
-Từ máy khác vào Cài đặt chung > Tài khoản và bảo mật > Thiết bị đang đăng nhập, đăng xuất thiết bị đó, rồi Đổi mật khẩu. Trên điện thoại còn có nút Khoá (mở lại bằng PIN) và nút Ẩn nội dung ở thanh trên để che màn hình khi cần.
+Từ máy khác vào Cài đặt hệ thống > Tài khoản và bảo mật > Thiết bị đang đăng nhập, đăng xuất thiết bị đó, rồi Đổi mật khẩu. Trên điện thoại còn có nút Khoá (mở lại bằng PIN) và nút Ẩn nội dung ở thanh trên để che màn hình khi cần.

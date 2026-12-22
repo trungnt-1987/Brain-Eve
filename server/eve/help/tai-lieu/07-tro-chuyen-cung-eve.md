@@ -28,11 +28,11 @@ Gửi kèm tệp và viết rõ "lưu vào nguồn" (hoặc "ghi vào bộ não"
 
 ### Tạo ảnh bằng Eve làm thế nào?
 Từ khoá: tạo ảnh, vẽ ảnh, Khung ảnh, Chất lượng, 30 ảnh mỗi ngày, ChatGPT tạo ảnh.
-Bấm "+" > Tạo ảnh > mô tả ảnh, chọn Khung ảnh (Vuông, Ngang, Dọc) và Chất lượng (Thấp, Vừa, Cao) > Tạo ảnh; hoặc nói trong chat "vẽ giúp…". Cần tài khoản ChatGPT đã đăng nhập ở Models AI; gói Free có thể bị từ chối. Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày (đổi ở Cài đặt chung > Tạo ảnh, 0 là tắt). Ảnh lưu trong bộ não ở attachments/ và có trong bản sao lưu; ảnh cũ hơn 30 ngày hoặc khi vượt 300 MB mỗi bộ não có thể bị dọn.
+Bấm "+" > Tạo ảnh > mô tả ảnh, chọn Khung ảnh (Vuông, Ngang, Dọc) và Chất lượng (Thấp, Vừa, Cao) > Tạo ảnh; hoặc nói trong chat "vẽ giúp…". Cần tài khoản ChatGPT đã đăng nhập ở Models AI; gói Free có thể bị từ chối. Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày (đổi ở Cài đặt hệ thống > Tạo ảnh, 0 là tắt). Ảnh lưu trong bộ não ở attachments/ và có trong bản sao lưu; ảnh cũ hơn 30 ngày hoặc khi vượt 300 MB mỗi bộ não có thể bị dọn.
 
 ### Nói bằng micro và nghe Eve đọc to thế nào?
 Từ khoá: micro, nói thành chữ, đọc to, giọng đọc, FPT.AI, Piper, HTTPS micro.
-Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt chung > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
+Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt hệ thống > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
 
 ## Công cụ và quyền
 

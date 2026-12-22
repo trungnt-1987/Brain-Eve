@@ -57,7 +57,7 @@ GOAL_NOTE = (
 STOP_TEXT = {
     "done": "Mục tiêu đã đạt.",
     "blocked": "Eve không làm tiếp được.",
-    "ask": "Eve cần anh/chị quyết một điều.",
+    "ask": "Eve cần bạn quyết một điều.",
     "max_rounds": "Đã chạy hết số vòng mà chưa đạt.",
     "no_progress": "Hai vòng liền còn thiếu y hệt nhau.",
     "unclear": "Eve không báo được mục tiêu đã đạt hay chưa.",

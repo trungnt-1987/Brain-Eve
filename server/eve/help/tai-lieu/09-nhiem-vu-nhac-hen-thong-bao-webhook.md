@@ -20,7 +20,7 @@ Thẻ Eve làm > tạo nhắc hẹn: một lần (chọn thời điểm), lặp 
 
 ### Việc định kỳ là gì và khác nhắc hẹn thế nào?
 Từ khoá: Việc định kỳ, việc lặp, loops, mỗi 2 giờ, tự chạy, vòng, Chạy ngay, Dừng vòng đang chạy.
-Việc lặp là việc Eve tự làm theo nhịp (ví dụ mỗi 2 giờ đọc đơn hàng mới rồi ghi tóm tắt). Mỗi việc lặp là một ghi chú loops/<mã>.md trong bộ não. Mở ở thanh bên > Công việc & học tập > Việc định kỳ. Có ba thẻ: Việc (danh sách, Thêm việc lặp, Chạy ngay, Sửa, Chuyển bộ não), Sự cố (lỗi các việc nền) và Nhật ký (từng vòng đã chạy). Nhịp tối thiểu 5 phút; có giờ im lặng (ví dụ 23-07) và số vòng tối đa mỗi ngày. Việc mới luôn ở trạng thái tắt cho tới khi người dùng đọc lại và bật công tắc.
+Việc lặp là việc Eve tự làm theo nhịp (ví dụ mỗi 2 giờ đọc đơn hàng mới rồi ghi tóm tắt). Mỗi việc lặp là một ghi chú loops/<mã>.md trong bộ não. Mở ở thanh bên > Công việc > Việc định kỳ. Có ba thẻ: Việc (danh sách, Thêm việc lặp, Chạy ngay, Sửa, Chuyển bộ não), Sự cố (lỗi các việc nền) và Nhật ký (từng vòng đã chạy). Nhịp tối thiểu 5 phút; có giờ im lặng (ví dụ 23-07) và số vòng tối đa mỗi ngày. Việc mới luôn ở trạng thái tắt cho tới khi người dùng đọc lại và bật công tắc.
 
 ### Ba chế độ của việc lặp khác nhau thế nào, chọn chế độ nào?
 Từ khoá: Đề xuất chỉ đọc, Tự làm ghi nháp, Toàn quyền, Đồng ý Toàn quyền, kiểm chứng, tự tạm dừng.
@@ -34,7 +34,7 @@ Việc lặp hoặc nhắc hẹn Toàn quyền chạy khi không có ai và mọ
 
 ### Hộp thông báo (chuông) hoạt động thế nào?
 Từ khoá: Thông báo, chuông, Đã đọc, Lưu trữ, Xem tất cả, thông báo đẩy, Bản tin 11:30 17:30.
-Nút chuông ở thanh trên cùng hiện số tin chưa đọc; Xem tất cả mở màn Thông báo. Có Đã đọc, Chưa đọc, Đánh dấu đã đọc hết, Chỉ chưa đọc, Lưu trữ, Xoá. Tin Khẩn luôn báo, trừ khi người dùng tự tắt nhóm đó. Thông báo đẩy lên điện thoại tối đa 8 tin mỗi ngày, tin còn lại gom vào Bản tin lúc 11:30 và 17:30. Câu trả lời của Eve mất từ 3 phút trở lên tự vào chuông và lên điện thoại; muốn mọi câu trả lời đều lên điện thoại thì bật Báo mọi câu trả lời chat ở Cài đặt chung > Thông báo.
+Nút chuông ở thanh trên cùng hiện số tin chưa đọc; Xem tất cả mở màn Thông báo. Có Đã đọc, Chưa đọc, Đánh dấu đã đọc hết, Chỉ chưa đọc, Lưu trữ, Xoá. Tin Khẩn luôn báo, trừ khi người dùng tự tắt nhóm đó. Thông báo đẩy lên điện thoại tối đa 8 tin mỗi ngày, tin còn lại gom vào Bản tin lúc 11:30 và 17:30. Câu trả lời của Eve mất từ 3 phút trở lên tự vào chuông và lên điện thoại; muốn mọi câu trả lời đều lên điện thoại thì bật Báo mọi câu trả lời chat ở Cài đặt hệ thống > Thông báo.
 
 ### Làm sao bớt thông báo ồn?
 Từ khoá: Bộ lọc thông báo, bớt thông báo, tắt thông báo, Đã lọc, Thay đổi gần đây, dạy Eve thông báo, đừng báo nữa.

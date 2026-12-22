@@ -22,7 +22,7 @@ Eve tự kiểm tra bản mới mỗi ngày lúc 03:00 và hiện chấm báo �
 
 ### Làm sao biết đang chạy phiên bản nào?
 Từ khoá: phiên bản đang chạy, version, kiểm tra phiên bản, mã commit.
-Nhìn dòng phiên bản ở chân thanh bên (dạng "Eve v0.1.0 · mã commit"), hoặc Cài đặt hệ thống > Giới thiệu (mục đầu tiên, từ v0.1.16: phiên bản, ngày phát hành, website và thông tin bản quyền), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
+Nhìn dòng phiên bản ở chân thanh bên (dạng "vX.Y.Z"), hoặc Cài đặt hệ thống > Giới thiệu (mục đầu tiên, từ v0.1.16: phiên bản, ngày phát hành, website và thông tin bản quyền), hoặc Cài đặt hệ thống > Cập nhật. Trên máy chủ: curl -s http://127.0.0.1:<cổng>/api/health trả trường "version".
 
 ### Lịch sử phiên bản xem ở đâu?
 Từ khoá: lịch sử phiên bản, version history, changelog, có gì mới.

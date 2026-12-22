@@ -6,7 +6,7 @@ Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại
 
 ### Trợ lý là gì và dùng để làm gì?
 Từ khoá: Trợ lý là gì, trợ lý riêng, assistant, Eve Core, vai trò, System prompt, Người viết, Kiểm chứng viên.
-Trợ lý là những trợ lý bạn tạo cho từng loại việc, ví dụ "Người viết", "Kiểm chứng viên", "Trợ lý bán hàng". Mỗi Trợ lý có Tên, Vai trò, System prompt (lời dặn nền), Skills, Model riêng, tài liệu gắn kèm và bộ nhớ riêng. Eve Core là trợ lý điều phối: biết mọi Trợ lý và Quy trình, có thể tạo hoặc sửa chúng bằng lời. Trợ lý cũng là "nhân vật" để chatbot trả lời khách và để Team làm việc. Mở ở thanh bên > Công việc & học tập > Trợ lý (tiếng Anh: Assistants).
+Trợ lý là những trợ lý bạn tạo cho từng loại việc, ví dụ "Người viết", "Kiểm chứng viên", "Trợ lý bán hàng". Mỗi Trợ lý có Tên, Vai trò, System prompt (lời dặn nền), Skills, Model riêng, tài liệu gắn kèm và bộ nhớ riêng. Eve Core là trợ lý điều phối: biết mọi Trợ lý và Quy trình, có thể tạo hoặc sửa chúng bằng lời. Trợ lý cũng là "nhân vật" để chatbot trả lời khách và để Team làm việc. Mở ở thanh bên > Trợ lý AI > Trợ lý (tiếng Anh: AI assistants > Assistants).
 
 ### Tạo Trợ lý thế nào?
 Từ khoá: Tạo trợ lý, Tạo Trợ lý, nhờ Eve Core tạo, Model riêng, Skills, Ctrl S.

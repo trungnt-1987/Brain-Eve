@@ -18,7 +18,7 @@ Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này 
 
 ### Đồ thị của Second Brain xem thế nào?
 Từ khoá: Đồ thị, graph, Quả cầu 3D, Phẳng 2D, nhãn thư mục, Dự án trên đồ thị, tắt đồ thị, đồng hồ.
-Cách xem Đồ thị có hai kiểu: Quả cầu 3D hoặc Phẳng 2D, kèm Phóng to, Thu nhỏ, Vừa khung; hoặc chuyển sang Danh sách. Có thể lọc theo nhóm (Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác). Góc trái hiện tối đa 8 thư mục lớn nhất và nhãn màu cho từng dự án đang hoạt động; bấm nhãn để rọi sáng cụm tương ứng. Nút con mắt ẩn hiện nhãn; nút đồng hồ chiếu lại quá trình bộ não lớn lên. Máy yếu có thể tắt tại Cài đặt chung > Hiển thị > Đồ thị bộ não > Tắt đồ thị.
+Cách xem Đồ thị có hai kiểu: Quả cầu 3D hoặc Phẳng 2D, kèm Phóng to, Thu nhỏ, Vừa khung; hoặc chuyển sang Danh sách. Có thể lọc theo nhóm (Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác). Góc trái hiện tối đa 8 thư mục lớn nhất và nhãn màu cho từng dự án đang hoạt động; bấm nhãn để rọi sáng cụm tương ứng. Nút con mắt ẩn hiện nhãn; nút đồng hồ chiếu lại quá trình bộ não lớn lên. Máy yếu có thể tắt tại Cài đặt hệ thống > Hiển thị > Đồ thị bộ não > Tắt đồ thị.
 
 ### Việc cần làm (Task) và truy vấn kiểu Dataview trong ghi chú?
 Từ khoá: Task, việc cần làm, Dataview, tasks, TASK LIST TABLE, Bullet Journal, Dashboard, Task Inbox.

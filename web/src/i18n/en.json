@@ -57,7 +57,9 @@
     },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
-      "reload": "Reload the page"
+      "reload": "Reload the page",
+      "offline": "This screen could not be loaded because the connection to the Eve server is lost. It opens by itself when the connection is back.",
+      "retry": "Try again now"
     },
     "loading": "Loading…",
     "language": "Language",
@@ -481,7 +483,7 @@
       "title": "Commands and skills",
       "group": {
         "commands": "Commands",
-        "agents": "Trợ lý",
+        "agents": "Assistants",
         "workflows": "Workflows",
         "skills": "Skills"
       },
@@ -645,7 +647,7 @@
       "manage": "Manage",
       "limit": "{{max}} brains already (EVE_MAX_BRAINS).",
       "upload": "Upload a Brain (.zip)",
-      "graph": "{{nodes}} Nodes · {{links}} Links",
+      "graph": "{{nodes}} notes · {{links}} links",
       "sort": "Sort",
       "done": "Done",
       "export": "Download {{name}} (.zip)",
@@ -702,7 +704,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "partners": "Trợ lý",
+    "partners": "Assistants",
     "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",
@@ -1000,7 +1002,7 @@
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
     "partners": "Your own assistants and workflows, coordinated by Eve Core",
-    "chatbots": "Bots that answer customers on Telegram and Zalo as one assistant",
+    "chatbots": "Bots that answer customers on Telegram, personal Zalo, Messenger, Instagram and Threads as one assistant",
     "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
