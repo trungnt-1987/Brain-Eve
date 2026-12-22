@@ -13,6 +13,7 @@ import getpass
 import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from eve import __version__
@@ -62,9 +63,26 @@ def _brain(brain_id: str | None = None) -> Iterator[AppState]:
         core.db.dispose()
 
 
+def _ask_hidden(prompt: str) -> str:
+    """Ask on the terminal without echo. Without a terminal (``docker compose exec -T``, a
+    pipe) this ends with one clear line instead of a traceback or a silent wait (QA1-006)."""
+    import warnings
+
+    try:
+        with warnings.catch_warnings():
+            # getpass warns right before it would read from a pipe with the echo on.
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(prompt)
+    except (EOFError, getpass.GetPassWarning):
+        raise SystemExit(
+            "no terminal to type the password on: run the command in a terminal, or pipe the "
+            "password in with --password-stdin"
+        ) from None
+
+
 def _read_password(prompt: str) -> str:
-    first = getpass.getpass(prompt)
-    if first != getpass.getpass("Repeat: "):
+    first = _ask_hidden(prompt)
+    if first != _ask_hidden("Repeat: "):
         raise SystemExit("passwords do not match")
     return first
 
@@ -295,7 +313,10 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
         print(f"Valid until {expires:%Y-%m-%d %H:%M} UTC, once. Any earlier code no longer works.")
         print("Open Eve in a browser and choose 'Thiết lập lần đầu' (first setup).")
     elif args.action == "reset-password":
-        state.auth.reset_password(args.username, _read_password("New password: "))
+        password = (
+            _read_password_stdin() if args.password_stdin else _read_password("New password: ")
+        )
+        state.auth.reset_password(args.username, password)
         print("password changed; all sessions ended")
     elif args.action == "reset-totp":
         if args.off:
@@ -516,6 +537,11 @@ def _cloud_push(service: BackupService) -> list[PushResult] | None:
         core.db.dispose()
 
 
+def _json_text(value: object) -> str:
+    """Times as ISO 8601, anything else JSON does not know as its text."""
+    return value.isoformat() if isinstance(value, datetime | date) else str(value)
+
+
 def cmd_learn(args: argparse.Namespace) -> int:
     """Self-learning maintenance: status, one sweep now, evidence retention."""
     import asyncio
@@ -523,7 +549,9 @@ def cmd_learn(args: argparse.Namespace) -> int:
 
     with _brain(args.brain) as state:
         if args.action == "status":
-            print(json.dumps(state.learning.status(), indent=2, ensure_ascii=False))
+            # The status holds times (``last_run_at`` once Eve has learned): written as text.
+            status = state.learning.status()
+            print(json.dumps(status, indent=2, ensure_ascii=False, default=_json_text))
         elif args.action == "sweep":
             for result in asyncio.run(state.learning.sweep()):
                 print(f"{result.conversation_id}  {result.status}  wrote {len(result.written)}")
@@ -580,7 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
     owner.add_argument(
         "--password-stdin",
         action="store_true",
-        help="create: read the password from one line of standard input",
+        help="create, reset-password: read the password from one line of standard input",
     )
     owner.add_argument(
         "--2fa",

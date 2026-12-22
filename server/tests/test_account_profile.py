@@ -85,6 +85,31 @@ def test_check_png() -> None:
 # ---- API ---------------------------------------------------------------------------------
 
 
+def test_clean_name_keeps_emoji_made_of_several_pictures() -> None:
+    """QA1-005: the zero-width joiner inside one emoji is not hidden text; anywhere else it
+    is still refused, like every other format character."""
+    for name in (
+        "Bình \U0001f469\u200d\U0001f4bb",  # woman technologist
+        "\U0001f469\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466 Gia đình",  # family
+        "Bình \U0001f469\U0001f3fd\u200d\U0001f4bb",  # with a skin tone
+        "Cờ \U0001f3f3\ufe0f\u200d\U0001f308",  # rainbow flag
+        "Bình \U0001f1fb\U0001f1f3",  # flag of Việt Nam
+        "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",  # England
+    ):
+        assert clean_name(name) == name
+    for name in (
+        "a\u200db",  # joiner between letters
+        "Bình\u200d",  # at the end
+        "\u200dBình",  # at the start
+        "Bình \U0001f469\u200dx",  # joins a picture to a letter
+        "Trung\u202eevil",  # bidi override
+        "a\U000e0067b",  # tag letters outside a flag
+        "\U0001f3f4\U000e0067\U000e0062",  # flag tags without their end
+    ):
+        with pytest.raises(InvalidDisplayNameError):
+            clean_name(name)
+
+
 def test_display_name_round_trip(client: TestClient, state: AppState, owner_secret: str) -> None:
     csrf = login(client, owner_secret)
     assert client.get("/api/auth/session").json()["display_name"] == ""
