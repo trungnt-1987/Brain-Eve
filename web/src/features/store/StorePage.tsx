@@ -98,25 +98,31 @@ export function StorePage() {
   );
   // A group that is gone after a refresh falls back to "Tất cả" instead of leaving an empty grid.
   const activeGroup = categories.includes(category) ? category : '';
-  const shown = useMemo(() => {
+  // What the search words match in the chosen kind, over every group: the numbers on the
+  // group tabs follow it, so a search made on one group shows where its results are (QA4-012).
+  const matched = useMemo(() => {
     const q = query.trim().toLocaleLowerCase(lang);
-    return inTab
-      .filter((i) => !activeGroup || i.category === activeGroup)
-      .filter(
-        (i) =>
-          !q ||
-          `${i.name.vi} ${i.name.en} ${i.description.vi} ${i.description.en} ${i.category}`
-            .toLocaleLowerCase(lang)
-            .includes(q),
-      )
-      .sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang));
-  }, [inTab, activeGroup, query, lang]);
+    return inTab.filter(
+      (i) =>
+        !q ||
+        `${i.name.vi} ${i.name.en} ${i.description.vi} ${i.description.en} ${i.category}`
+          .toLocaleLowerCase(lang)
+          .includes(q),
+    );
+  }, [inTab, query, lang]);
+  const shown = useMemo(
+    () =>
+      matched
+        .filter((i) => !activeGroup || i.category === activeGroup)
+        .sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang)),
+    [matched, activeGroup, lang],
+  );
 
   function counts(id: TabId): number {
     return items.filter((i) => inKind(i, id)).length;
   }
 
-  const groupCount = (c: string) => inTab.filter((i) => !c || i.category === c).length;
+  const groupCount = (c: string) => matched.filter((i) => !c || i.category === c).length;
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const onPage = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -248,7 +254,24 @@ export function StorePage() {
         </p>
       )}
       {data !== null && inTab.length === 0 && <p className="muted">{t('store.empty')}</p>}
-      {data !== null && inTab.length > 0 && shown.length === 0 && <p className="muted">{t('store.noMatch')}</p>}
+      {data !== null && inTab.length > 0 && shown.length === 0 && matched.length === 0 && (
+        <p className="muted">{t('store.noMatch')}</p>
+      )}
+      {data !== null && shown.length === 0 && matched.length > 0 && (
+        <p className="muted" role="status">
+          {t('store.noMatchHere', { count: matched.length })}{' '}
+          <button
+            type="button"
+            className="secondary st-btn"
+            onClick={() => {
+              setCategory('');
+              setPage(1);
+            }}
+          >
+            {t('store.showAllGroups')}
+          </button>
+        </p>
+      )}
 
       <ul className="st-grid">
         {onPage.map((item) => (

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from eve.agents.store import IMPORT_MAX_BYTES, read_share
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
-from eve.brain.notes import render_note
+from eve.brain.notes import render_note, tokens
 from eve.core.errors import (
     ConflictError,
     NotFoundError,
@@ -341,7 +341,9 @@ def export_team_file(
     state.audit.record(
         "team.export", "success", actor=info.username, target=team_id, details={"bytes": len(data)}
     )
-    name = re.sub(r"[^a-z0-9]+", "-", team.name.lower()).strip("-")[:40] or "team"
+    # Accents are folded, not dropped ("Tàu cướp biển" -> tau-cuop-bien), as an assistant's
+    # export does (QA5-012).
+    name = re.sub(r"[^a-z0-9]+", "-", "-".join(tokens(team.name)))[:40].strip("-") or "team"
     return Response(
         data,
         media_type="application/zip",

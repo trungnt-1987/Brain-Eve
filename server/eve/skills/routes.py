@@ -61,6 +61,9 @@ class SkillDetail(SkillOut):
 
     body: str
     content_hash: str | None
+    #: Installed from Eve Store and not changed since: saving another text from the form
+    #: makes it the owner's own (the Store no longer updates or removes it; QA4-007).
+    from_store: bool = False
 
 
 class SkillIn(BaseModel):
@@ -132,8 +135,13 @@ def list_skills(state: StateDep, _: SessionDep) -> list[SkillOut]:
 def get_skill(slug: SlugPath, state: StateDep, _: SessionDep) -> SkillDetail:
     """One skill with its instructions."""
     skill = state.skills.get(slug)
-    content_hash = None if skill.readonly else state.brain.read(skill.path).content_hash
-    return SkillDetail(**_out(state, skill), body=skill.body, content_hash=content_hash)
+    note = None if skill.readonly else state.brain.read(skill.path)
+    return SkillDetail(
+        **_out(state, skill),
+        body=skill.body,
+        content_hash=note.content_hash if note else None,
+        from_store=bool(note and isinstance(note.frontmatter.get("store"), dict)),
+    )
 
 
 @router.post("", status_code=201)
@@ -259,7 +267,7 @@ async def preview_import(
 @router.post("/import", status_code=201)
 def import_skill(
     body: ImportIn, request: Request, state: StateDep, info: SessionDep
-) -> dict[str, str | None]:
+) -> dict[str, Any]:
     """Save a previewed skill as a new skill of this Brain (one commit)."""
     if sum(len(v) for v in body.references.values()) > IMPORT_MAX_BYTES:
         raise TooLargeError("the reference files are larger than 2 MB")
@@ -289,4 +297,5 @@ def import_skill(
         replace=body.replace,
     )
     _audit(state, request, info.username, "skill.import", slug)
-    return {"slug": slug, "commit": commit}
+    # ``enabled``: False when the import carries scripts (it arrives OFF, QA4-004).
+    return {"slug": slug, "commit": commit, "enabled": state.skills.get(slug).enabled}

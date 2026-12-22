@@ -481,7 +481,7 @@
       "title": "Commands and skills",
       "group": {
         "commands": "Commands",
-        "agents": "Trợ lý",
+        "agents": "Assistants",
         "workflows": "Workflows",
         "skills": "Skills"
       },
@@ -680,7 +680,15 @@
       "parses": "Frontmatter parses",
       "no_secrets": "No secrets",
       "no_injection": "No injected instructions",
-      "no_regression": "No evaluation regressions"
+      "no_regression": "No evaluation regressions",
+      "not_system_skill": "Does not replace a system skill"
+    },
+    "checkDetail": {
+      "base_unchanged": "The note changed since this proposal was made",
+      "no_injection": "The text holds a sentence that reads like an injected instruction"
+    },
+    "warning": {
+      "no_cases": "There are no evaluation cases in evals/ yet, so this test only checked the conditions above."
     },
     "form": {
       "title": "Proposal title",
@@ -702,7 +710,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "partners": "Trợ lý",
+    "partners": "Assistants",
     "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",
@@ -1334,6 +1342,16 @@
     "loadFailed": "Could not load the connections.",
     "failed": "Could not save. Please try again.",
     "idTaken": "This connection id is taken. Choose another one.",
+    "problem": {
+      "timeout": "The server did not answer in time. Check the command or the address, then press Connect again.",
+      "command_not_found": "The command that starts this server was not found on the machine Eve runs on. Check the path of the command.",
+      "command_not_allowed": "Eve is not allowed to run this server's command. Check that the file may be executed.",
+      "unreachable": "The server's address cannot be reached. Check the address, the network and that the server is running.",
+      "http_status": "The server refused the request. Check the address and the token, or sign in again.",
+      "closed": "The server closed the connection right after it opened. The command may have exited early, or this is not an MCP server.",
+      "no_authorization": "The server did not ask for a sign-in. Press Connect again to retry.",
+      "failed": "Could not connect to the server. Check its settings, then press Connect again."
+    },
     "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
     "required": "Paste the token before adding.",
     "status": {

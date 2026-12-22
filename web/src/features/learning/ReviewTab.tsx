@@ -19,6 +19,8 @@ import { EmptyState } from '../../ui/EmptyState';
 import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
 
+/** The server's one fixed warning of a test report (learning/sandbox.py); shown translated. */
+const NO_CASES = 'no evaluation cases in evals/';
 export const isPending = (p: Proposal) => p.status === 'draft' || p.status === 'passed' || p.status === 'failed';
 
 function useErrorText() {
@@ -134,13 +136,15 @@ function ProposalCard({ proposal, focused, working, busy, onAct, onApprove }: Ca
                   <span aria-hidden="true">{check.ok ? '✓' : '✗'}</span>
                   <span className="visually-hidden">{check.ok ? t('learn.review.pass') : t('learn.review.fail')}: </span>
                   {t(`learning.check.${check.name}`, { defaultValue: check.name })}
-                  {check.detail && <small> ({check.detail})</small>}
+                  {check.detail && (
+                    <small> ({t(`learning.checkDetail.${check.name}`, { defaultValue: check.detail })})</small>
+                  )}
                 </li>
               ))}
             </ul>
             {report.warnings.map((w) => (
               <p key={w} className="lrn-meta">
-                {w}
+                {w === NO_CASES ? t('learning.warning.no_cases') : w}
               </p>
             ))}
           </>

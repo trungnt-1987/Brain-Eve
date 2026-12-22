@@ -45,7 +45,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.chat.modes import PLAN_NOTE, GoalTurn, decide, split_goal
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.finder import unwrap
@@ -1748,6 +1748,12 @@ class ChatService:
             if tool_mode is not None:  # never from the server default alone
                 confirm = _confirmer(mode, confirm)
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
+            if self.workflows.running_in(conv.id):
+                # A run goes on after its page is closed (QA5-002): one at a time per chat.
+                raise ConflictError(
+                    "lần chạy trước trong cuộc trò chuyện này còn đang chạy. Đợi nó xong "
+                    "hoặc bấm Dừng ở Lịch sử chạy rồi gửi lại."
+                )
             result: Any = None
             async for event in self.workflows.run(
                 wf,

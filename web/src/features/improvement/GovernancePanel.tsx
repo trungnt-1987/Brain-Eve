@@ -4,13 +4,22 @@
 // the policy switch, what is applied now and "pause everything", what to improve first, and
 // exporting or importing reviewed procedures.
 import { confirm } from '../../ui/confirm';
+import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { listAgents } from '../partners/api';
 import * as api from './api';
 import './i18n';
 import './improvement.css';
 import { NoteLine, PointerLine, useAct } from './VerifiedDialog';
+
+/** A need by the name the owner knows: "Thử nghiệm: <tiêu đề>", "Kỹ năng: <tên>" (QA4-011). */
+function needName(need: api.Need, t: TFunction): string {
+  const [kind = '', ...rest] = need.family.split(':');
+  const name = need.label || rest.join(':') || need.family;
+  return ['experiment', 'skill', 'agent', 'workflow'].includes(kind) ? `${t(`imp.gov.needKind.${kind}`)}: ${name}` : name;
+}
 
 export function GovernancePanel() {
   const { t } = useTranslation();
@@ -19,12 +28,17 @@ export function GovernancePanel() {
   const [procs, setProcs] = useState<api.Procedure[]>([]);
   const [imports, setImports] = useState<api.Procedure[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, setNote, act } = useAct(reload);
 
   useEffect(() => {
     let live = true;
+    // The assistants' names, for the list of procedures (their slugs are internal codes).
+    listAgents()
+      .then((a) => live && setNames(Object.fromEntries(a.agents.map((x) => [x.slug, x.name]))))
+      .catch(() => undefined);
     Promise.all([api.getGovernance(), api.getNeeds(), api.listProcedures(), api.listImports()])
       .then(([g, n, p, i]) => {
         if (!live) return;
@@ -121,7 +135,7 @@ export function GovernancePanel() {
         <ol className="imp-list">
           {needs.slice(0, 10).map((n) => (
             <li key={n.family}>
-              {n.family} <small className="muted">· {n.score.toFixed(1)}</small>
+              {needName(n, t)} <small className="muted">· {t('imp.gov.needScore', { score: Math.round(n.score) })}</small>
             </li>
           ))}
         </ol>
@@ -138,7 +152,7 @@ export function GovernancePanel() {
                   checked={picked.includes(p.procedure_id)}
                   onChange={(e) => setPicked(e.target.checked ? [...picked, p.procedure_id] : picked.filter((x) => x !== p.procedure_id))}
                 />
-                {p.agent_slug}: {p.text.slice(0, 80)}
+                {names[p.agent_slug] ?? p.agent_slug}: {p.text.slice(0, 80)}
               </label>
             </li>
           ))}

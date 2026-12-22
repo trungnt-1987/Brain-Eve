@@ -33,7 +33,11 @@ beforeEach(async () => {
     'GET /api/improvement/targets': () => jsonResponse(200, []),
     'POST /api/improvement/targets/capture': () => jsonResponse(200, { target_id: TARGET.target_id, generation: 1 }),
     'GET /api/improvement/governance': () => jsonResponse(200, { live: [], count: 0, grants: 0, policy: POLICY }),
-    'GET /api/improvement/needs': () => jsonResponse(200, [{ family: 'skill:bao-gia', score: 21.5, sources: ['repeated_failure'] }]),
+    'GET /api/improvement/needs': () =>
+      jsonResponse(200, [
+        { family: 'skill:bao-gia', score: 21.5, sources: ['repeated_failure'], label: 'Báo giá' },
+        { family: 'experiment:ime_55318b7192f75a10c5b3351d', score: 121, sources: ['owner_request'], label: 'Thử cải tiến kỹ năng tính doanh thu' },
+      ]),
     'GET /api/improvement/procedures': () =>
       jsonResponse(200, {
         procedures: [
@@ -98,7 +102,12 @@ describe('Cải tiến có kiểm chứng', () => {
 
   it('shows the policy and what to improve first', async () => {
     render(<GovernancePanel />);
-    expect(await screen.findByText('skill:bao-gia')).toBeInTheDocument();
+    // QA4-011: names, not internal codes; the number says what it is.
+    expect(await screen.findByText(/Kỹ năng: Báo giá/)).toBeInTheDocument();
+    expect(screen.getByText(/Thử nghiệm: Thử cải tiến kỹ năng tính doanh thu/)).toBeInTheDocument();
+    expect(screen.getByText('· điểm ưu tiên 121')).toBeInTheDocument();
+    expect(screen.queryByText(/ime_55318b/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Kỹ năng: Báo giá/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Bật (gợi ý, mọi thay đổi chờ duyệt)' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Tạm dừng tất cả' })).toBeDisabled();
   });

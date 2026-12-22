@@ -35,6 +35,7 @@ import { type ReactNode, type RefObject, type SyntheticEvent, useCallback, useEf
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { ApiError } from '../../api';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { formatDateTime } from '../../ui/datetime';
@@ -324,9 +325,12 @@ function TeamPane({
       setDecisions(detail.decisions);
       setFailed(null);
     } catch (err) {
-      setFailed(message(err));
+      // A link to a team that is gone, or of another Brain (404), or that is no team id at
+      // all (422): one sentence in the page's language, not the server's words (QA7-007).
+      const gone = err instanceof ApiError && (err.status === 404 || err.status === 422);
+      setFailed(gone ? t('teams.notFound') : message(err));
     }
-  }, [teamId]);
+  }, [teamId, t]);
 
   usePoll(reload, 10000);
 
@@ -2140,11 +2144,16 @@ function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; 
 function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Approval[] | null>(null);
+  /** Jobs that wait for the lead's acceptance: they wait for a decision too (QA5-007). */
+  const [review, setReview] = useState<Job[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setRows(await listApprovals(team.id));
+      // The cards never wait for the job list: without it only the acceptance part is missing.
+      const [cards, jobs] = await Promise.all([listApprovals(team.id), listJobs(team.id).catch(() => [] as Job[])]);
+      setRows(cards);
+      setReview(jobs.filter((j) => j.status === 'blocked' && j.blocked === 'acceptance_review'));
     } catch (err) {
       setError(message(err));
     }
@@ -2157,7 +2166,22 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
     <div className="tm-pane">
       {error ? <p className="error">{error}</p> : null}
       <p className="muted">{t('teams.approval.shared')}</p>
-      {rows.length === 0 ? <p className="muted">{t('teams.approval.empty')}</p> : null}
+      {rows.length === 0 && review.length === 0 ? <p className="muted">{t('teams.approval.empty')}</p> : null}
+      {review.length > 0 ? (
+        <section aria-label={t('teams.approval.acceptance')}>
+          <h3>{t('teams.approval.acceptance')}</h3>
+          <ul className="sk-list">
+            {review.map((job) => (
+              <li key={job.id} className="sk-card">
+                <strong>
+                  {t('teams.approval.job', { id: job.id })}: {job.title}
+                </strong>
+                <AcceptancePanel team={team} job={job} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ul className="sk-list">
         {rows.map((row) => (
           <ApprovalCard

@@ -680,7 +680,15 @@
       "parses": "Đọc được frontmatter",
       "no_secrets": "Không chứa bí mật",
       "no_injection": "Không có câu lệnh chèn",
-      "no_regression": "Không làm hỏng ca đánh giá"
+      "no_regression": "Không làm hỏng ca đánh giá",
+      "not_system_skill": "Không đè lên kỹ năng hệ thống"
+    },
+    "checkDetail": {
+      "base_unchanged": "Ghi chú đã đổi từ lúc có đề xuất này",
+      "no_injection": "Nội dung có câu giống lệnh chèn cho Model"
+    },
+    "warning": {
+      "no_cases": "Chưa có ca đánh giá nào trong thư mục evals/ nên lần chạy thử chỉ kiểm các điều kiện ở trên."
     },
     "form": {
       "title": "Tên đề xuất",
@@ -1334,6 +1342,16 @@
     "loadFailed": "Không tải được danh sách kết nối.",
     "failed": "Không lưu được. Vui lòng thử lại.",
     "idTaken": "Mã kết nối này đã có. Bạn đổi mã khác.",
+    "problem": {
+      "timeout": "Máy chủ không trả lời trong thời gian chờ. Kiểm tra lệnh hoặc địa chỉ rồi bấm Kết nối lại.",
+      "command_not_found": "Không tìm thấy lệnh để chạy máy chủ này trên máy cài Eve. Kiểm tra lại đường dẫn của lệnh.",
+      "command_not_allowed": "Eve không được phép chạy lệnh của máy chủ này. Kiểm tra quyền chạy của tệp lệnh.",
+      "unreachable": "Không tới được địa chỉ của máy chủ. Kiểm tra địa chỉ, mạng và xem máy chủ có đang chạy không.",
+      "http_status": "Máy chủ từ chối yêu cầu. Kiểm tra địa chỉ và token hoặc đăng nhập lại.",
+      "closed": "Máy chủ đóng kết nối ngay sau khi mở. Lệnh có thể đã thoát sớm hoặc đây không phải máy chủ MCP.",
+      "no_authorization": "Máy chủ không yêu cầu đăng nhập. Bấm Kết nối lại để thử.",
+      "failed": "Không kết nối được với máy chủ. Kiểm tra cấu hình rồi bấm Kết nối lại."
+    },
     "reenter": "Địa chỉ hoặc lệnh đã đổi nên giá trị bí mật cũ không được giữ: bạn nhập lại {{key}}.",
     "required": "Bạn dán token trước khi thêm.",
     "status": {

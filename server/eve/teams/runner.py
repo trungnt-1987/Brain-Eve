@@ -78,6 +78,7 @@ from eve.teams.service import (
     fold,
     rows_of,
 )
+from eve.workflows.runner import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -2236,7 +2237,9 @@ class TeamRunner:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                message = exc.message if isinstance(exc, EveError) else (str(exc) or "lỗi")
+                # A Model's failure is said by its kind; an unexpected error keeps its text
+                # in the server log only (QA5-006: no raw English in the team's chat).
+                message = error_text(exc) if isinstance(exc, EveError) else "lỗi nội bộ"
                 if not isinstance(exc, EveError):
                     logger.warning("team step failed", exc_info=True)
                 await asyncio.to_thread(self._step_failed, step.id, turn_id, message)

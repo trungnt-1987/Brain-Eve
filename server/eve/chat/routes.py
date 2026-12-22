@@ -657,6 +657,8 @@ def search(
 
 #: "Eve đã trả lời xong" notices being filed (2E N4); kept so they are not collected mid-way.
 _ANSWER_TASKS: set[asyncio.Task[None]] = set()
+#: Workflow runs whose page went away (QA5-002, v0.1.28): kept here so they run to their end.
+_DETACHED_RUNS: set[asyncio.Task[None]] = set()
 
 
 class _Socket:
@@ -674,8 +676,14 @@ class _Socket:
         self.steer_conv = ""
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
+        #: The running turn is a workflow run: background work that outlives this socket.
+        self.workflow_run = False
+        #: The browser is gone; a run that goes on sends nothing and asks nothing.
+        self.closed = False
 
     async def send(self, payload: dict[str, Any]) -> None:
+        if self.closed:
+            return
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await self.ws.send_text(json.dumps(payload, ensure_ascii=False))
 
@@ -684,6 +692,9 @@ class _Socket:
 
     async def confirm(self, request: ConfirmRequest) -> ConfirmDecision:
         """Ask the browser to approve a ``full`` tool call and wait for the answer."""
+        if self.closed:
+            # Nobody is there to answer (a workflow run going on after its page closed).
+            return ConfirmDecision(approved=False)
         future: asyncio.Future[ConfirmDecision] = asyncio.get_running_loop().create_future()
         self.pending[request.id] = future
         try:
@@ -767,6 +778,8 @@ class _Socket:
                 if event.get("type") == "start":
                     # Words added mid-answer must name this chat (the page may show another).
                     self.steer_conv = str(event.get("conversation_id") or "")
+                if event.get("type") == "workflow":
+                    self.workflow_run = True
                 if event.get("type") == "delta":
                     parts.append(str(event.get("text") or ""))
                 elif event.get("type") == "done":
@@ -884,6 +897,7 @@ class _Socket:
         self.cancel = CancelToken()
         self.steer = SteerBox()
         self.steer_conv = ""
+        self.workflow_run = False
         self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
         return True
 
@@ -909,8 +923,18 @@ class _Socket:
         return True
 
     async def shutdown(self) -> None:
+        """The socket closed. A chat answer stops with it (ADR-0005: the answer belongs to
+        the connection). A workflow run does not (QA5-002, v0.1.28): it is background work
+        with its own history, so closing the tab, leaving the page or reloading lets it run
+        to its end; "Dừng" (the ``cancel`` frame, or the run's stop call) still stops it. A
+        tool call waiting for the owner's answer is refused: nobody is there to give it."""
+        self.closed = True
         self.deny_pending()
         if self.task is not None and not self.task.done():
+            if self.workflow_run:
+                _DETACHED_RUNS.add(self.task)
+                self.task.add_done_callback(_DETACHED_RUNS.discard)
+                return
             if self.cancel is not None:
                 self.cancel.cancel()
             with contextlib.suppress(Exception, asyncio.CancelledError):

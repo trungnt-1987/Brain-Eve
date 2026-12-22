@@ -380,6 +380,7 @@ def create_goal(body: GoalIn, state: StateDep, info: SessionDep) -> GoalOut:
             allow_write=body.allow_write,
             actor=info.username,
             proposal=body.frame.plain() if body.frame else None,
+            once=True,  # a double press of "Giao" is one goal (QA5-004)
         )
     )
 

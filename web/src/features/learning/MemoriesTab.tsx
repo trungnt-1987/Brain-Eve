@@ -62,6 +62,8 @@ function sortNewest(list: LearnedMemory[]): LearnedMemory[] {
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error';
+/** Marks the one refusal that has its own sentence (server code ``secret_in_memory``). */
+const SECRET = '\u0000secret';
 
 interface DrawerProps {
   memory: LearnedMemory;
@@ -107,7 +109,8 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
           setState('conflict');
         } else {
           setState('error');
-          setProblem(err instanceof Error ? err.message : String(err));
+          if (err instanceof ApiError && err.code === 'secret_in_memory') setProblem(SECRET);
+          else setProblem(err instanceof Error ? err.message : String(err));
         }
       }
     });
@@ -146,7 +149,7 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
     dirty: t('learn.drawer.dirty'),
     saving: t('learn.drawer.saving'),
     conflict: t('learn.drawer.conflict'),
-    error: t('learn.drawer.error', { message: problem ?? '' }),
+    error: problem === SECRET ? t('learn.drawer.secret') : t('learn.drawer.error', { message: problem ?? '' }),
   };
   return (
     <aside className="tk-drawer lrn-drawer" aria-label={t('learn.drawer.title')}>

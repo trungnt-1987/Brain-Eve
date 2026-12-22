@@ -65,6 +65,8 @@ export interface AgentDetail extends AgentSummary {
   memory_path: string;
   /** Workflows that use this assistant: it cannot be deleted while they do. */
   workflows: string[];
+  /** Installed from Eve Store and not changed since (QA4-007). */
+  from_store?: boolean;
 }
 
 export interface CoreState extends Omit<PersonaListState, 'pinned'> {
@@ -261,6 +263,9 @@ export const deleteWorkflow = (slug: string) => request<Changed>('DELETE', workf
 export const setWorkflowActive = (slug: string, active: boolean) =>
   request<Changed>('POST', `${workflow(slug)}/active`, { active });
 export const listRuns = (slug: string) => request<WorkflowRun[]>('GET', `${workflow(slug)}/runs`);
+/** "Dừng" for a run that goes on in the background (its page was closed or reloaded). */
+export const stopRun = (id: string) =>
+  request<{ stopped: boolean }>('POST', `${wfBase}/runs/${encodeURIComponent(id)}/stop`);
 export const getRun = (id: string) => request<WorkflowRun>('GET', `${wfBase}/runs/${encodeURIComponent(id)}`);
 export const workflowExportUrl = (slug: string) => brainPath(`${workflow(slug)}/export`);
 
