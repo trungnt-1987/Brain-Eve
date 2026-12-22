@@ -28,7 +28,7 @@ Hiện chưa nên dựa vào hai đích này. OneDrive: code có sẵn nhưng d�
 
 ### Mã hoá bản sao lưu là gì, tắt được không?
 Từ khoá: mã hoá sao lưu, Tệp khoá khôi phục, mất tệp khoá, tắt mã hoá, Tôi hiểu rủi ro, Google không đọc được.
-Mặc định bật: bản sao lưu được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ, nên Google chỉ lưu tệp đã mã hoá, tên tệp cũng được xáo. Mất Tệp khoá khôi phục (và mã) thì không khôi phục được bản mã hoá; đây là rủi ro lớn nhất, nên cất ở nhiều nơi an toàn. Có thể xem lại mã hoặc tải lại tệp ở Cài đặt chung > Tài khoản và bảo mật > Khoá khôi phục sao lưu (cần mật khẩu hoặc PIN và mã 6 số). Tắt mã hoá cần mã 6 số và tích "Tôi hiểu rủi ro" (không khuyến khích), việc tắt được ghi vào Nhật ký bảo mật.
+Mặc định bật: bản sao lưu được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ, nên Google chỉ lưu tệp đã mã hoá, tên tệp cũng được xáo. Mất Tệp khoá khôi phục (và mã) thì không khôi phục được bản mã hoá; đây là rủi ro lớn nhất, nên cất ở nhiều nơi an toàn. Có thể xem lại mã hoặc tải lại tệp ở Cài đặt hệ thống > Tài khoản và bảo mật > Khoá khôi phục sao lưu (cần mật khẩu hoặc PIN và mã 6 số). Tắt mã hoá cần mã 6 số và tích "Tôi hiểu rủi ro" (không khuyến khích), việc tắt được ghi vào Nhật ký bảo mật.
 
 ## Khôi phục
 

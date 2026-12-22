@@ -288,6 +288,11 @@ const vi = {
       vault: 'Kho ghi chú là kho git',
       provider: 'Model dùng để học',
       sameProvider: 'Model của chính cuộc trò chuyện',
+      harness: {
+        missing: 'Chưa kèm trong bản cài này (chỉ cần cho cải tiến mức 2 và 3)',
+        noLicense: 'Đã kèm nhưng thiếu tệp giấy phép nên chưa được dùng',
+        ready: 'Đã kèm, dùng cho cải tiến mức 2 và 3',
+      },
       yes: 'Có',
       no: 'Không',
     },
@@ -619,6 +624,11 @@ const en: typeof vi = {
       vault: 'The notes vault is a git repository',
       provider: 'Model used to learn',
       sameProvider: 'The chat’s own model',
+      harness: {
+        missing: 'Not included in this install (only needed for improvement levels 2 and 3)',
+        noLicense: 'Included without its licence file, so it is not used',
+        ready: 'Included, used by improvement levels 2 and 3',
+      },
       yes: 'Yes',
       no: 'No',
     },

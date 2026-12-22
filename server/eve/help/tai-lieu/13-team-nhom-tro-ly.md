@@ -6,7 +6,7 @@ Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, 
 
 ### Team là gì, khác Trợ lý và Quy trình ở đâu?
 Từ khoá: Team là gì, nhóm trợ lý, Điều phối, Trưởng nhóm, khác Quy trình, khác Trợ lý.
-Team là một nhóm chat giữa bạn (Trưởng nhóm) và các Trợ lý. Một Trợ lý làm Điều phối: trả lời khi không ai được gọi, lập kế hoạch, chia phần và tổng hợp kết quả. Nhắn để trò chuyện; bật Giao việc để cả team làm một việc thật qua nhiều bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp). Khác Quy trình: Quy trình là dây chuyền cố định, Team linh hoạt hơn, có chat nhóm, phê duyệt và nghiệm thu. Mở ở thanh bên > Công việc & học tập > Team.
+Team là một nhóm chat giữa bạn (Trưởng nhóm) và các Trợ lý. Một Trợ lý làm Điều phối: trả lời khi không ai được gọi, lập kế hoạch, chia phần và tổng hợp kết quả. Nhắn để trò chuyện; bật Giao việc để cả team làm một việc thật qua nhiều bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp). Khác Quy trình: Quy trình là dây chuyền cố định, Team linh hoạt hơn, có chat nhóm, phê duyệt và nghiệm thu. Mở ở thanh bên > Trợ lý AI > Team.
 
 ### Tạo team và trò chuyện với team thế nào?
 Từ khoá: Tạo team, thành viên tối đa 12, @Tên, @all, trợ lý lên tiếng, máy chủ quá tải.

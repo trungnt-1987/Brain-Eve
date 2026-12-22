@@ -32,6 +32,7 @@ import {
   type SavedMemory,
   type SourceRef,
 } from './api';
+import { useDialogKeys } from '../learning/dialog';
 import { formatWhen, projectError } from './common';
 
 interface ToolActivity {
@@ -450,24 +451,7 @@ export function ProjectChat({
       </div>
 
       {picking && (
-        <div className="proj-picker" role="dialog" aria-label={t('projects.chat.pickChat')}>
-          <p className="muted">{t('projects.chat.pickChat')}</p>
-          {picking.length === 0 && <p className="muted">{t('projects.chat.noOutside')}</p>}
-          <ul>
-            {picking.slice(0, 30).map((c) => (
-              <li key={c.id}>
-                <span>{c.title || t('chat.untitled')}</span>
-                <span className="muted">{formatWhen(c.updated_at)}</span>
-                <button type="button" className="secondary" onClick={() => void moveIn(c)}>
-                  {t('projects.chat.move')}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn-link" onClick={() => setPicking(null)}>
-            {t('projects.create.cancel')}
-          </button>
-        </div>
+        <ChatPicker chats={picking} onMove={(c) => void moveIn(c)} onClose={() => setPicking(null)} />
       )}
 
       {!activeId && !pending ? (
@@ -597,5 +581,42 @@ export function ProjectChat({
         )}
       </form>
     </section>
+  );
+}
+
+/** "Đưa hội thoại có sẵn vào dự án": the chats outside every project. The box takes the focus
+ *  when it opens, Tab stays inside, Esc closes it and the focus goes back to the button that
+ *  opened it (QA7-002). */
+function ChatPicker({
+  chats,
+  onMove,
+  onClose,
+}: {
+  chats: Conversation[];
+  onMove: (chat: Conversation) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+  useDialogKeys(box, box, onClose);
+  return (
+    <div ref={box} tabIndex={-1} className="proj-picker" role="dialog" aria-label={t('projects.chat.pickChat')}>
+      <p className="muted">{t('projects.chat.pickChat')}</p>
+      {chats.length === 0 && <p className="muted">{t('projects.chat.noOutside')}</p>}
+      <ul>
+        {chats.slice(0, 30).map((c) => (
+          <li key={c.id}>
+            <span title={c.title || undefined}>{c.title || t('chat.untitled')}</span>
+            <span className="muted">{formatWhen(c.updated_at)}</span>
+            <button type="button" className="secondary" onClick={() => onMove(c)}>
+              {t('projects.chat.move')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn-link" onClick={onClose}>
+        {t('projects.create.cancel')}
+      </button>
+    </div>
   );
 }

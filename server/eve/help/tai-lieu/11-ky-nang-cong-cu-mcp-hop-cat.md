@@ -6,7 +6,7 @@ Kỹ năng (hướng dẫn làm một việc theo ý người dùng), Công cụ
 
 ### Kỹ năng là gì, Eve dùng chúng ra sao?
 Từ khoá: Kỹ năng là gì, skill, SKILL.md, nhóm Hệ thống, Eve chọn kỹ năng, tạo kỹ năng.
-Kỹ năng là một trang hướng dẫn cách làm một việc theo ý người dùng (ví dụ "Viết báo cáo tuần", "Soạn email xin nghỉ"). Eve đọc tên và mô tả của mọi kỹ năng đang bật, chọn kỹ năng hợp với câu hỏi rồi nạp nội dung khi cần; kỹ năng đang dùng hiện ở khung phải của chat. Mở ở thanh bên > Công việc & học tập > Kỹ năng. Kỹ năng nằm ở skills/<mã>/SKILL.md trong bộ não; nhóm Hệ thống đi kèm Eve và không sửa trực tiếp được (dùng Tạo bản sao để sửa).
+Kỹ năng là một trang hướng dẫn cách làm một việc theo ý người dùng (ví dụ "Viết báo cáo tuần", "Soạn email xin nghỉ"). Eve đọc tên và mô tả của mọi kỹ năng đang bật, chọn kỹ năng hợp với câu hỏi rồi nạp nội dung khi cần; kỹ năng đang dùng hiện ở khung phải của chat. Mở ở thanh bên > Trợ lý AI > Kỹ năng. Kỹ năng nằm ở skills/<mã>/SKILL.md trong bộ não; nhóm Hệ thống đi kèm Eve và không sửa trực tiếp được (dùng Tạo bản sao để sửa).
 
 ### Thêm, nhập, tắt, xoá kỹ năng thế nào?
 Từ khoá: Thêm kỹ năng, Tạo bằng lời, Nhập từ tệp, .skill, .zip, tắt kỹ năng, xoá kỹ năng, Xuất .zip, mô tả kỹ năng.

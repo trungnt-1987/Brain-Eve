@@ -10,6 +10,7 @@ import { ChannelLogo } from "../channels/ChannelLogo";
 
 import { DataTable } from "../../ui/DataTable";
 import { type Account, getInsights, type Insights } from "./api";
+import { channelName as channelLabel } from "./errors";
 
 type BotRow = { id: string; name: string; ai: number; owner: number };
 type ChannelRow = BotRow & { customer: number };
@@ -145,7 +146,7 @@ export function StatsTab({ accounts }: { accounts: Account[] }) {
   const now = data?.now;
   const before = data?.before;
   const channelName = (id: string) =>
-    accounts.find((a) => a.channel === id)?.channel_name ?? id;
+    channelLabel(id, accounts.find((a) => a.channel === id)?.channel_name ?? id);
   const botName = (id: string) =>
     (id && data?.bot_names[id]) || t("chatbots.stats.noBot");
   const empty = !now || (now.customer === 0 && now.ai === 0 && now.owner === 0);
@@ -174,7 +175,7 @@ export function StatsTab({ accounts }: { accounts: Account[] }) {
           <option value="">{t("chatbots.stats.allAccounts")}</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.label} ({a.channel_name})
+              {a.label} ({channelLabel(a.channel, a.channel_name)})
             </option>
           ))}
         </select>

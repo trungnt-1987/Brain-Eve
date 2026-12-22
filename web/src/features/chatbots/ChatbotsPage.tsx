@@ -59,6 +59,7 @@ import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
 import { type LabelOption, LabelList, TagManager } from "./TagMenus";
+import { channelName, plainError, plainMessage } from "./errors";
 import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
@@ -69,9 +70,8 @@ const LEVELS: Level[] = ["suggest", "read_docs", "auto", "full"];
 const AUDIENCES: Audience[] = ["nhom", "chon", "all"];
 const REPLY: ReplyWhen[] = ["mention", "always", "auto"];
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+// Said in the owner's language, without the server's internal names (errors.ts).
+const errorText = plainError;
 
 // ------------------------------------------------------------------------------------ form
 interface FormProps {
@@ -295,7 +295,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
                   )
                 }
               />
-              {a.channel_name} · {a.label}
+              {channelName(a.channel, a.channel_name)} · {a.label}
               {taken && (
                 <span className="cb-muted"> ({t("chatbots.form.usedBy")})</span>
               )}
@@ -767,7 +767,11 @@ function BotsTab({
               <span className={`sbadge ${b.enabled ? "ok" : ""}`}>
                 {b.enabled ? t("chatbots.on") : t("chatbots.off")}
               </span>
-              <span className="sbadge plain">{b.level_name}</span>
+              <span className="sbadge plain">
+                {t(`chatbots.form.lvName.${b.level}`, {
+                  defaultValue: b.level_name,
+                })}
+              </span>
             </div>
             <p className="cb-muted">
               {t("chatbots.agent")}:{" "}
@@ -782,7 +786,7 @@ function BotsTab({
                     list: b.account_ids
                       .map(
                         (id) =>
-                          `${label(id)?.channel_name ?? ""} ${label(id)?.label ?? id}`,
+                          `${channelName(label(id)?.channel ?? "", label(id)?.channel_name ?? "")} ${label(id)?.label ?? id}`,
                       )
                       .join(", "),
                   })}
@@ -977,7 +981,7 @@ function ChannelsTab({
           const row = rows[a.id];
           return (
             <li key={a.id} className="cb-acct">
-              <span className="cb-acct-logowrap" role="img" aria-label={a.channel_name} title={a.channel_name}>
+              <span className="cb-acct-logowrap" role="img" aria-label={channelName(a.channel, a.channel_name)} title={channelName(a.channel, a.channel_name)}>
                 <ChannelLogo id={a.channel} className="cb-acct-logo" />
               </span>
               <div className="cb-acct-main">
@@ -989,7 +993,7 @@ function ChannelsTab({
                   <span
                     className={`cb-state ${a.last_error ? "bad" : a.last_ok_at ? "ok" : ""}`}
                     title={
-                      a.last_error ||
+                      plainMessage(a.last_error) ||
                       (a.last_ok_at
                         ? t("chatbots.channels.ok", {
                             when: formatDateTime(a.last_ok_at),
@@ -1035,13 +1039,13 @@ function ChannelsTab({
                     </label>
                   )}
                   {a.last_error && (
-                    <span className="cb-acct-err" title={a.last_error}>
-                      {a.last_error}
+                    <span className="cb-acct-err" title={plainMessage(a.last_error)}>
+                      {plainMessage(a.last_error)}
                     </span>
                   )}
                   {a.note && (
-                    <span className="cb-acct-note" title={a.note}>
-                      {t("chatbots.channels.pictureNote", { why: a.note })}
+                    <span className="cb-acct-note" title={plainMessage(a.note)}>
+                      {t("chatbots.channels.pictureNote", { why: plainMessage(a.note) })}
                     </span>
                   )}
                 </div>

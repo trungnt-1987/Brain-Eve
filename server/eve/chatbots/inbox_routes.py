@@ -44,7 +44,8 @@ def _csv(value: str, limit: int = 50) -> list[str]:
 def conversations(
     state: StateDep,
     info: SessionDep,
-    who: Literal["", "you", "ai", "owner", "log"] = "",
+    # No "owner": the filter "Bạn xử lý" was removed in v0.1.27 (a row still carries that state).
+    who: Literal["", "you", "ai", "log"] = "",
     accounts: Annotated[str, Query(max_length=2000)] = "",
     bot_id: Annotated[str, Query(max_length=20)] = "",
     q: Annotated[str, Query(max_length=100)] = "",

@@ -81,7 +81,11 @@ function textOf(node: ReactNode): string {
   return '';
 }
 
-function CodeBlock({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
+// ``node`` is the parser's own object for the block: it is taken out so it never lands on the
+// <pre> as an attribute. The block scrolls sideways, so the keyboard can reach it (tabIndex).
+function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'> & { node?: unknown }) {
+  const rest: ComponentPropsWithoutRef<'pre'> & { node?: unknown } = { ...props };
+  delete rest.node;
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const child = Array.isArray(children) ? children[0] : children;
@@ -107,7 +111,9 @@ function CodeBlock({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
           {copied ? t('chat.copied') : t('chat.copy')}
         </button>
       </div>
-      <pre {...rest}>{children}</pre>
+      <pre {...rest} tabIndex={0}>
+        {children}
+      </pre>
     </div>
   );
 }
