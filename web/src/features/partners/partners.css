@@ -103,6 +103,7 @@
 .pt-chat-list .pt-chat-open[aria-current='true'] { background: var(--brand-soft); }
 .pt-chat-list .pt-chat-open:hover, .pt-runs > li > button:hover { background: var(--surface-2); }
 .pt-runs svg { width: 14px; height: 14px; flex: none; }
+.pt-run-stop { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-1) var(--sp-4); font-size: var(--fs-sm); }
 .pt-runs > li > button span { flex: 1; }
 .pt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
 .pt-lessons li { display: grid; gap: var(--sp-hair); padding: var(--sp-1h) 0; border-bottom: 1px solid var(--line); }

@@ -761,6 +761,24 @@ def get_run(
     return _run_out(row)
 
 
+@router.post("/api/workflows/runs/{run_id}/stop")
+def stop_run(
+    run_id: Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")],
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+) -> dict[str, bool]:
+    """ "Dừng" for a run that goes on in the background (after its page was closed or
+    reloaded, QA5-002): the step in hand is cut and the run ends as "stopped"."""
+    row = state.workflow_runner.run_of(run_id)
+    if row is None:
+        raise NotFoundError("run not found")
+    stopped = state.workflow_runner.stop(run_id)
+    if stopped:
+        _audit(state, request, info.username, "workflow.run.stop", row.slug)
+    return {"stopped": stopped}
+
+
 @router.get("/api/workflows/{slug}")
 def get_workflow(slug: SlugPath, state: StateDep, info: SessionDep) -> WorkflowOut:
     return _workflow_out(state, state.workflows.get(slug), state.persona.summary(info.user_id))

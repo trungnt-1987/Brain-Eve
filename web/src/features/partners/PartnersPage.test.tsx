@@ -252,6 +252,22 @@ describe('PartnersPage', () => {
     expect(within(progress).getByText('Xong')).toBeInTheDocument();
   });
 
+  it('follows a run that goes on in the background and can stop it (QA5-002)', async () => {
+    const run = {
+      id: 'a'.repeat(32), slug: 'blog', name: 'Viết blog', number: 4, source: 'chat', status: 'running', input: 'x',
+      output: '', error: '', steps: [], seconds: 0, conversation_id: 'w1', started_at: '2026-12-22T10:00:00Z', finished_at: null,
+    }; // prettier-ignore
+    fetchApi.queue('GET /api/workflows/blog/runs', jsonResponse(200, [run]));
+    fetchApi.queue(`POST /api/workflows/runs/${run.id}/stop`, jsonResponse(200, { stopped: true }));
+    fetchApi.queue('GET /api/workflows/blog/runs', jsonResponse(200, [{ ...run, status: 'stopped', seconds: 6 }]));
+    page('/partners?p=workflow:blog');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Đang chạy nền, không cần giữ trang mở.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dừng lần chạy #4' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Dừng lần chạy #4' })).not.toBeInTheDocument());
+    expect(screen.getByText(/Đã dừng/)).toBeInTheDocument();
+  });
+
   it('shows the jobs of the assistant with a filter, and the number that wait for the owner', async () => {
     page('/partners?p=agent:viet-bai');
     const user = userEvent.setup();

@@ -28,7 +28,7 @@ Gõ / ở đầu ô chat hoặc sau một dấu cách để hiện menu (mũi t�
 
 ### Quy trình (workflow) là gì và tạo thế nào?
 Từ khoá: Quy trình, workflow, dây chuyền, {{input}}, {{prev}}, Kiểm chứng, Số lần sửa, Lịch sử chạy.
-Quy trình nối nhiều Trợ lý thành dây chuyền, ví dụ nghiên cứu rồi viết rồi soát lỗi. Tab Quy trình > Tạo quy trình > Tên, Mô tả, Nhóm > thêm từng bước: chọn Trợ lý, viết Nhiệm vụ (dùng {{input}} là tin người dùng gửi và {{prev}} là kết quả bước trước), tuỳ chọn Kiểm chứng bằng Trợ lý khác và Số lần sửa (0 đến 5) > Lưu. Chạy: chọn quy trình, gửi một tin làm {{input}}; cột phải hiện tiến độ từng bước, Lịch sử chạy cho xem đầu vào, kết quả từng bước và công cụ đã gọi. Bước Kiểm chứng chỉ đọc, không ghi.
+Quy trình nối nhiều Trợ lý thành dây chuyền, ví dụ nghiên cứu rồi viết rồi soát lỗi. Tab Quy trình > Tạo quy trình > Tên, Mô tả, Nhóm > thêm từng bước: chọn Trợ lý, viết Nhiệm vụ (dùng {{input}} là tin người dùng gửi và {{prev}} là kết quả bước trước), tuỳ chọn Kiểm chứng bằng Trợ lý khác và Số lần sửa (0 đến 5) > Lưu. Chạy: chọn quy trình, gửi một tin làm {{input}}; cột phải hiện tiến độ từng bước, Lịch sử chạy cho xem đầu vào, kết quả từng bước và công cụ đã gọi. Lần chạy là việc chạy nền: đóng tab, sang trang khác hay tải lại trang thì nó vẫn chạy tới hết, kết quả nằm trong cuộc trò chuyện và Lịch sử chạy. Muốn dừng: bấm Dừng ở ô chat, hoặc nút Dừng cạnh lần chạy đang chạy trong Lịch sử chạy nếu đã rời trang rồi quay lại. Khi không còn ai ở trang, công cụ cần hỏi ý kiến sẽ bị từ chối. Mỗi cuộc trò chuyện chạy một lần một lúc. Bước Kiểm chứng chỉ đọc, không ghi.
 
 ### Quy trình đã duyệt là gì?
 Từ khoá: Quy trình đã duyệt, Lưu bản nháp, Áp dụng, Đã đọc và đối chiếu, Hoàn tác quy trình, Đề xuất cho Trợ lý khác.

@@ -49,6 +49,7 @@ import {
   listAgentJobs,
   listLessons,
   listRuns,
+  stopRun,
   removeAgentAvatar,
   restoreLesson,
   revokeLesson,
@@ -912,6 +913,38 @@ function WorkflowPanel({
     };
   }, [flow.slug, finished]);
 
+  // A run is background work (QA5-002, v0.1.28): it goes on after its page was closed, left
+  // or reloaded. Such a run is not on this page's socket, so the history is read again every
+  // few seconds while one is running, and "Dừng" for it is a call of its own.
+  const liveHere = run !== null && !run.finished;
+  const background = !liveHere && (runs ?? []).some((r) => r.status === 'running');
+  const wasRunning = useRef<Set<string>>(new Set());
+  const activeId = view?.activeId ?? null;
+  const reopen = () => {
+    const chat = view?.chats.find((c) => c.id === activeId);
+    if (chat && !view?.busy) view?.open(chat);
+  };
+  const reopenRef = useRef(reopen);
+  useEffect(() => {
+    reopenRef.current = reopen;
+  });
+  useEffect(() => {
+    const now = new Set((runs ?? []).filter((r) => r.status === 'running').map((r) => r.id));
+    const ended = (runs ?? []).filter((r) => wasRunning.current.has(r.id) && !now.has(r.id));
+    wasRunning.current = now;
+    // The run of the chat on screen ended in the background: show its answer.
+    if (!liveHere && ended.some((r) => r.conversation_id !== null && r.conversation_id === activeId)) reopenRef.current();
+  }, [runs, liveHere, activeId]);
+  useEffect(() => {
+    if (!background) return undefined;
+    const timer = window.setInterval(() => {
+      listRuns(flow.slug)
+        .then(setRuns)
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [background, flow.slug]);
+
   if (editing)
     return (
       <WorkflowEditor
@@ -974,6 +1007,25 @@ function WorkflowPanel({
                         {formatDateTime(r.started_at)}
                       </small>
                     </button>
+                    {r.status === 'running' && !liveHere && (
+                      <p className="pt-run-stop">
+                        <span className="muted">{t('partners.workflow.background')}</span>
+                        <button
+                          type="button"
+                          className="cx-ghost pt-small"
+                          aria-label={t('partners.workflow.stopRun', { number: r.number })}
+                          onClick={() => {
+                            void stopRun(r.id)
+                              .catch(() => undefined)
+                              .then(() => listRuns(flow.slug))
+                              .then(setRuns)
+                              .catch(() => undefined);
+                          }}
+                        >
+                          {t('partners.workflow.stop')}
+                        </button>
+                      </p>
+                    )}
                     {open?.id === r.id && <RunDetail run={open} view={view} />}
                   </li>
                 ))}
