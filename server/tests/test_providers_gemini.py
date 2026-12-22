@@ -15,8 +15,8 @@ from typing import Any
 
 import httpx
 
-from eve.chat.service import MEMORY_TOOL, MEMORY_TOOL_PARAMETERS
 from eve.mcp.finder import FIND_PARAMETERS, FIND_TOOL, RUN_PARAMETERS, RUN_TOOL
+from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_PARAMETERS
 from eve.providers.base import (
     Done,
     Message,

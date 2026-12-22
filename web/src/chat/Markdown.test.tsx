@@ -25,6 +25,13 @@ describe('Markdown', () => {
     expect(container.querySelector('strong')?.textContent).toBe('một');
   });
 
+  it('does not pass the syntax-tree node down to the table and the code block (QA2-017)', () => {
+    const { container } = render(<Markdown text={'| A | B |\n|---|---|\n| 1 | 2 |\n\n```js\nlet a = 1;\n```'} />);
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(container.querySelector('pre')).not.toBeNull();
+    expect(container.querySelector('[node]')).toBeNull();
+  });
+
   it('shows raw HTML from the answer as text, never as elements', () => {
     const { container } = render(
       <Markdown text={'Xin chào <script>alert(1)</script><img src=x onerror="alert(2)"> <b>đậm</b>\n\n<iframe src="https://evil.example"></iframe>'} />,

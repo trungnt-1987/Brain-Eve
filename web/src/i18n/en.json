@@ -259,6 +259,7 @@
       "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
       "none": "No Model is connected yet. Connect one on the Models page.",
+      "notConnected": "No Model connected",
       "followOrder": "Follow the Models order",
       "followOrderHint": "MAIN answers; when it runs out a fallback takes over. Change the order on the Models page.",
       "mainIs": "MAIN: {{name}} · {{model}}"

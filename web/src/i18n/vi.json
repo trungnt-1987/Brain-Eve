@@ -259,6 +259,7 @@
       "defaultProvider": "MAIN: trả lời trước theo Thứ tự dùng",
       "noMatch": "Không có model khớp.",
       "none": "Chưa có Model nào được kết nối. Kết nối ở trang Models.",
+      "notConnected": "Chưa kết nối Model",
       "followOrder": "Theo thứ tự Models",
       "followOrderHint": "MAIN trả lời, hết lượt thì chuyển sang dự phòng. Đổi thứ tự ở trang Models.",
       "mainIs": "MAIN: {{name}} · {{model}}"

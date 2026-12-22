@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
@@ -88,7 +88,7 @@ def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
     return contents
 
 
-def to_gemini_tools(tools: tuple[ToolSpec, ...]) -> list[dict[str, Any]]:
+def to_gemini_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
     """Eve's tools as Gemini ``functionDeclarations``.
 
     The schema goes in ``parametersJsonSchema``, which takes JSON Schema as it is. The older

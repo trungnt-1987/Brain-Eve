@@ -146,6 +146,25 @@ describe('ComposerTools', () => {
     expect(onPick).toHaveBeenLastCalledWith('', '');
   });
 
+  it("names an assistant's own Model while the chat picked none (QA5-005)", () => {
+    // MAIN is Anthropic, the assistant runs gpt-5-mini on OpenAI: that Model answers.
+    setup({ provider: '', own: { provider: 'openai', model: 'gpt-5-mini' } });
+    expect(screen.getByRole('button', { name: 'Model: GPT-5 mini' })).toBeInTheDocument();
+    cleanup();
+    // The chat's own pick wins over the assistant's Model.
+    setup({ provider: 'anthropic', model: 'claude-haiku-5-5', own: { provider: 'openai', model: 'gpt-5-mini' } });
+    expect(screen.getByRole('button', { name: /Model: Haiku 5.5/ })).toBeInTheDocument();
+    cleanup();
+    // An assistant whose card is not connected: the order of use answers, so MAIN shows.
+    setup({ provider: '', own: { provider: 'ollama', model: 'qwen3:4b' } });
+    expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
+  });
+
+  it('names no Model while none is connected (QA2-015)', () => {
+    setup({ provider: '', providers: [{ ...anthropic, configured: false }, ollama] });
+    expect(screen.getByRole('button', { name: 'Model: Chưa kết nối Model' })).toBeInTheDocument();
+  });
+
   it("starts the Effort chip at the card's level and can go back to it", async () => {
     const user = userEvent.setup();
     const { onEffort } = setup({ provider: '', effort: null, providers: [{ ...anthropic, card_effort: 'high' }, openai] });
