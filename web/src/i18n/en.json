@@ -680,7 +680,15 @@
       "parses": "Frontmatter parses",
       "no_secrets": "No secrets",
       "no_injection": "No injected instructions",
-      "no_regression": "No evaluation regressions"
+      "no_regression": "No evaluation regressions",
+      "not_system_skill": "Does not replace a system skill"
+    },
+    "checkDetail": {
+      "base_unchanged": "The note changed since this proposal was made",
+      "no_injection": "The text holds a sentence that reads like an injected instruction"
+    },
+    "warning": {
+      "no_cases": "There are no evaluation cases in evals/ yet, so this test only checked the conditions above."
     },
     "form": {
       "title": "Proposal title",

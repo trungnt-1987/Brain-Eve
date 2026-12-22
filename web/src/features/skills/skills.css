@@ -22,6 +22,7 @@
 .sk-stale { font-style: italic; }
 .sk-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .sk-replace { display: flex; align-items: center; gap: var(--sp-2); color: var(--ink); }
+.sk-import-code { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); overflow-wrap: anywhere; }
 .sk-group { margin: var(--sp-4) 0; }
 .sk-group h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
 .sk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }

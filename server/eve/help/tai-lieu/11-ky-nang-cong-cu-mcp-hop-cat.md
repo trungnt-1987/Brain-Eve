@@ -10,7 +10,7 @@ Kỹ năng là một trang hướng dẫn cách làm một việc theo ý ngư�
 
 ### Thêm, nhập, tắt, xoá kỹ năng thế nào?
 Từ khoá: Thêm kỹ năng, Tạo bằng lời, Nhập từ tệp, .skill, .zip, tắt kỹ năng, xoá kỹ năng, Xuất .zip, mô tả kỹ năng.
-Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo bằng lời: tả việc cần làm, Eve viết và lưu kỹ năng (có Hoàn tác). Nhập từ tệp (.zip, .skill hoặc SKILL.md): xem trước rồi Thêm vào bộ não. Tắt: gạt công tắc, kỹ năng tắt không được gợi ý. Xoá: nút Xoá rồi xác nhận; lỡ xoá thì lấy lại ở lịch sử ghi chú. Mô tả tối đa 1.024 ký tự, nói thẳng kỹ năng làm gì và khi nào dùng. Có thể gọi kỹ năng bằng /mã-kỹ-năng trong ô chat. Chỉ nhập kỹ năng từ nguồn tin cậy vì kỹ năng là lời dặn Eve làm theo; kỹ năng nhập về ở trạng thái tắt.
+Thêm kỹ năng: điền Tên, Nhóm, Mô tả, Nội dung rồi Lưu. Tạo bằng lời: tả việc cần làm, Eve viết và lưu kỹ năng (có Hoàn tác). Nhập từ tệp (.zip, .skill hoặc SKILL.md): xem trước rồi Thêm vào bộ não. Tắt: gạt công tắc, kỹ năng tắt không được gợi ý. Xoá: nút Xoá rồi xác nhận; lỡ xoá thì lấy lại ở lịch sử ghi chú. Mô tả tối đa 1.024 ký tự, nói thẳng kỹ năng làm gì và khi nào dùng. Có thể gọi kỹ năng bằng /mã-kỹ-năng trong ô chat. Chỉ nhập kỹ năng từ nguồn tin cậy vì kỹ năng là lời dặn Eve làm theo; kỹ năng nhập về ở trạng thái tắt: đọc lại nội dung (màn xem trước nêu tên các tệp mã nếu có) rồi gạt công tắc để bật. Ghi đè một kỹ năng đã có thì công tắc giữ nguyên, trừ khi tệp mã thay đổi.
 
 ## Eve Store
 

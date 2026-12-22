@@ -234,6 +234,8 @@ def test_skills_api(client: TestClient, owner_secret: str, state: AppState) -> N
     )
     assert imported.status_code == 201
     assert imported.json()["slug"] == "bao-cao-tuan-2"
+    assert imported.json()["enabled"] is False  # QA4-004: an import arrives switched off
+    assert client.get("/api/skills/bao-cao-tuan-2").json()["enabled"] is False
     gone = client.delete(f"/api/skills/{slug}", headers=headers)
     assert gone.status_code == 200
     assert client.get(f"/api/skills/{slug}").status_code == 404
@@ -285,3 +287,136 @@ def test_import_can_replace_a_skill_of_the_same_name(store: SkillStore) -> None:
     assert skill.enabled is False
     assert "mau.md" in skill.references
     assert store.base_slug("Họp giao ban") == "hop-giao-ban"
+
+
+def test_an_import_arrives_switched_off(store: SkillStore) -> None:
+    """QA4-004 (v0.1.28): a skill imported from a file arrives OFF (guide 11), with or
+    without scripts; writing over a skill keeps its switch unless a script changed."""
+    store.import_skill(
+        "tinh-doanh-thu",
+        name="tinh-doanh-thu",
+        description="Tính doanh thu quý từ bảng CSV.",
+        body="Chạy scripts/tinh.py.\n",
+        group="Kế toán",
+        references={"scripts/tinh.py": "print(1)\n", "mau.md": "# Mẫu\n"},
+        actor="t",
+    )
+    assert store.get("tinh-doanh-thu").enabled is False
+    assert "tinh-doanh-thu" not in {s.slug for s in store.enabled()}
+    store.import_skill(
+        "chi-chu",
+        name="chi-chu",
+        description="Chỉ có chữ, không có mã.",
+        body="x\n",
+        group="Chung",
+        references={"mau.md": "# Mẫu\n"},
+        actor="t",
+    )
+    assert store.get("chi-chu").enabled is False
+    store.set_enabled("chi-chu", True, actor="t")
+    store.import_skill(
+        "chi-chu",
+        name="chi-chu",
+        description="Chỉ có chữ, bản hai.",
+        body="y\n",
+        group="Chung",
+        references={"mau.md": "# Mẫu 2\n"},
+        actor="t",
+        replace=True,
+    )
+    assert store.get("chi-chu").enabled is True
+    # The owner read the code and switched it on: importing the SAME scripts over it keeps
+    # the switch; a changed script switches it off again.
+    store.set_enabled("tinh-doanh-thu", True, actor="t")
+    same = {
+        "name": "tinh-doanh-thu",
+        "description": "Tính doanh thu quý từ bảng CSV (bản 2).",
+        "body": "Chạy scripts/tinh.py.\n",
+        "group": "Kế toán",
+        "actor": "t",
+        "replace": True,
+    }
+    store.import_skill("tinh-doanh-thu", references={"scripts/tinh.py": "print(1)\n"}, **same)
+    assert store.get("tinh-doanh-thu").enabled is True
+    store.import_skill("tinh-doanh-thu", references={"scripts/tinh.py": "print(2)\n"}, **same)
+    assert store.get("tinh-doanh-thu").enabled is False
+
+
+def test_a_system_skill_is_never_written_over(
+    client: TestClient, owner_secret: str, state: AppState, store: SkillStore
+) -> None:
+    """QA4-008 (v0.1.28): no path puts a new Brain skill over a system skill: not ``slug`` on
+    create, not an import, not an approved improvement proposal."""
+    for call in (
+        lambda: store.save("ghi-chu", name="x", description="Đè hệ thống.", body="x", actor="t"),
+        lambda: store.import_skill(
+            "ghi-chu", name="x", description="Đè.", body="x", group="g", references={}, actor="t"
+        ),
+    ):
+        with pytest.raises(InvalidSkillError):
+            call()
+    assert store.get("ghi-chu").readonly
+
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    made = client.post(
+        "/api/skills",
+        json={
+            "name": "security-audit",
+            "description": "Đè hệ thống.",
+            "body": "x",
+            "slug": "security-audit",
+        },
+        headers=headers,
+    )
+    assert made.status_code == 400, made.text
+    assert client.get("/api/skills/security-audit").json()["source"] == "system"
+    for path in ("skills/ghi-chu/SKILL.md", "skills/ghi-chu/them.md", "skills/ghi-chu.md"):
+        proposal = client.post(
+            "/api/learning/proposals",
+            json={
+                "title": "Đè kỹ năng hệ thống",
+                "rationale": "thử",
+                "target_path": path,
+                "action": "write",
+                "body": "đè\n",
+                "frontmatter": {"name": "Ghi chú nhanh", "description": "Đè."},
+            },
+            headers=headers,
+        )
+        assert proposal.status_code == 400, (path, proposal.text)
+    # A proposal that is already in the database (made by an older version) fails its test.
+    from eve.learning.models import Proposal
+
+    with state.improvements._db.session() as session:
+        session.add(
+            Proposal(
+                id="a" * 32,
+                title="cũ",
+                rationale="",
+                action="write",
+                target_path="skills/ghi-chu/SKILL.md",
+                base_hash="",
+                proposed_text="---\nname: Ghi chú nhanh\ndescription: Đè.\n---\nđè\n",
+                created_by="t",
+            )
+        )
+    tested = client.post(f"/api/learning/proposals/{'a' * 32}/test", headers=headers).json()
+    assert tested["status"] == "failed"
+    assert {"name": "not_system_skill", "ok": False, "detail": ""} in tested["report"]["checks"]
+    assert (
+        client.post(f"/api/learning/proposals/{'a' * 32}/approve", headers=headers).status_code
+        == 409
+    )
+    assert client.get("/api/skills/ghi-chu").json()["source"] == "system"
+    # A Brain that already carries its own copy under that name (older data) can still edit it.
+    state.brain.write_many(
+        {"skills/lint-wiki/SKILL.md": "---\nname: Bản riêng\ndescription: Bản cũ.\n---\nx\n"},
+        message="test",
+    )
+    state.skills._cache = None
+    ok = client.put(
+        "/api/skills/lint-wiki",
+        json={"name": "Bản riêng", "description": "Bản cũ đã sửa.", "body": "y"},
+        headers=headers,
+    )
+    assert ok.status_code == 200, ok.text

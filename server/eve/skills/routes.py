@@ -259,7 +259,7 @@ async def preview_import(
 @router.post("/import", status_code=201)
 def import_skill(
     body: ImportIn, request: Request, state: StateDep, info: SessionDep
-) -> dict[str, str | None]:
+) -> dict[str, Any]:
     """Save a previewed skill as a new skill of this Brain (one commit)."""
     if sum(len(v) for v in body.references.values()) > IMPORT_MAX_BYTES:
         raise TooLargeError("the reference files are larger than 2 MB")
@@ -289,4 +289,5 @@ def import_skill(
         replace=body.replace,
     )
     _audit(state, request, info.username, "skill.import", slug)
-    return {"slug": slug, "commit": commit}
+    # ``enabled``: False when the import carries scripts (it arrives OFF, QA4-004).
+    return {"slug": slug, "commit": commit, "enabled": state.skills.get(slug).enabled}

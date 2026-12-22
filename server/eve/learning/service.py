@@ -42,7 +42,7 @@ from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate, WikiItem
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
-from eve.learning.safety import screen
+from eve.learning.safety import screen, secret_findings
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -181,6 +181,13 @@ class LearningDisabledError(EveError):
 
     status_code = 409
     code = "learning_unavailable"
+
+
+class SecretInMemoryError(EveError):
+    """The owner's edit of a memory holds something that reads like a secret (QA4-009)."""
+
+    status_code = 422
+    code = "secret_in_memory"
 
 
 class PreviewGoneError(EveError):
@@ -2738,7 +2745,24 @@ class LearningService:
         return self._view(row, titles.get(row.conversation_id or ""))
 
     def edit(self, memory_id: int, body: str, base_hash: str, *, actor: str) -> MemoryView:
-        """Owner correction; keeps frontmatter, records positive evidence."""
+        """Owner correction; keeps frontmatter, records positive evidence.
+
+        The text passes the same secret check as everything else learning writes to the
+        notes (QA4-009, v0.1.28): a memory is a note in git, it may travel with a sync, so
+        a password or a token is refused here too. Only the pattern names go back, never the
+        text."""
+        found = secret_findings(body)
+        if found:
+            self._audit.record(
+                "learning.memory.edit",
+                "failure",
+                actor=actor,
+                target=str(memory_id),
+                details={"reason": "secret", "found": found},
+            )
+            raise SecretInMemoryError(
+                "the text looks like it holds a secret; never store one in a memory", found=found
+            )
         with self._db.session() as session:
             row = self._row(session, memory_id)
             note = self.brain.read(row.path)

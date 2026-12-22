@@ -680,7 +680,15 @@
       "parses": "Đọc được frontmatter",
       "no_secrets": "Không chứa bí mật",
       "no_injection": "Không có câu lệnh chèn",
-      "no_regression": "Không làm hỏng ca đánh giá"
+      "no_regression": "Không làm hỏng ca đánh giá",
+      "not_system_skill": "Không đè lên kỹ năng hệ thống"
+    },
+    "checkDetail": {
+      "base_unchanged": "Ghi chú đã đổi từ lúc có đề xuất này",
+      "no_injection": "Nội dung có câu giống lệnh chèn cho Model"
+    },
+    "warning": {
+      "no_cases": "Chưa có ca đánh giá nào trong thư mục evals/ nên lần chạy thử chỉ kiểm các điều kiện ở trên."
     },
     "form": {
       "title": "Tên đề xuất",

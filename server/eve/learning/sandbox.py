@@ -52,6 +52,7 @@ from eve.learning.models import Proposal
 from eve.learning.runtime import ContextRuntime
 from eve.learning.safety import injection_findings, secret_findings
 from eve.security.audit import AuditLog
+from eve.skills.store import shadows_system_skill
 
 logger = logging.getLogger("eve.learning.sandbox")
 
@@ -272,6 +273,8 @@ class ImprovementService:
         rel = _check_path(target_path)
         if action not in ("write", "delete"):
             raise ProposalError("action must be write or delete")
+        if shadows_system_skill(self.brain.root, rel):
+            raise ProposalError("system skills cannot be changed; make a copy and change that")
         found = secret_findings(f"{title}\n{rationale}")
         if found:
             raise ProposalError(
@@ -444,6 +447,10 @@ class ImprovementService:
         )
         text = row.proposed_text or ""
         if row.action == "write":
+            # Checked again here: a proposal made by an older version, or by code that does
+            # not pass through create(), never puts a Brain file over a system skill.
+            if shadows_system_skill(self.brain.root, row.target_path):
+                checks.append({"name": "not_system_skill", "ok": False, "detail": ""})
             parsed, detail = _parses(row.target_path, text)
             checks.append({"name": "parses", "ok": parsed, "detail": detail})
             secrets = secret_findings(text)

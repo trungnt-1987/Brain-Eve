@@ -72,8 +72,8 @@ export function previewImport(file: File): Promise<ImportPreview> {
 }
 
 /** Save a previewed skill; ``replace`` writes over this Brain's skill of the same name. */
-export function confirmImport(preview: ImportPreview, replace = false): Promise<Changed> {
-  return request<Changed>('POST', `${base}/import`, {
+export function confirmImport(preview: ImportPreview, replace = false): Promise<Changed & { enabled?: boolean }> {
+  return request<Changed & { enabled?: boolean }>('POST', `${base}/import`, {
     name: preview.name,
     description: preview.description,
     group: preview.group,
