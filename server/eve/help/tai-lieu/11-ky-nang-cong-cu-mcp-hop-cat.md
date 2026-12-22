@@ -42,7 +42,7 @@ Mở Kết nối > Kết nối MCP. Tab Thư viện MCP liệt kê các dịch v
 
 ### Máy chủ MCP và plugin là gì, khi nào cần?
 Từ khoá: MCP, Thêm máy chủ MCP, stdio, HTTP, OAuth 2.1, plugin, n8n, mở rộng công cụ.
-MCP là chuẩn để nối Eve với công cụ bên ngoài (ví dụ n8n, kho dữ liệu). Công cụ > Thêm máy chủ MCP: kiểu stdio (lệnh chạy trong container Eve) hoặc HTTP (địa chỉ dạng https://…/mcp, HTTP thường chỉ dùng trong LAN). Có OAuth 2.1 cho dịch vụ yêu cầu đăng nhập; cần địa chỉ công khai (Truy cập từ xa, xem tệp 05), từ v0.1.0 không phải đặt thêm gì. Nên để mức quyền mặc định Toàn quyền (hỏi trước khi chạy, trừ cuộc trò chuyện đặt quyền Toàn quyền) rồi hạ từng công cụ chỉ đọc. Plugin là mã Python chạy trên máy chủ ở tiến trình riêng: mặc định tắt, phải đọc cảnh báo và đồng ý bật, chỉ bật plugin do mình viết hoặc đã đọc mã; sửa tệp nào của plugin cũng phải duyệt lại. Đây là tính năng nâng cao cho người quản trị.
+MCP là chuẩn để nối Eve với công cụ bên ngoài (ví dụ n8n, kho dữ liệu). Công cụ > Thêm máy chủ MCP: kiểu stdio (lệnh chạy trong container Eve) hoặc HTTP (địa chỉ dạng https://…/mcp, HTTP thường chỉ dùng trong LAN). Có OAuth 2.1 cho dịch vụ yêu cầu đăng nhập; cần địa chỉ công khai (Truy cập từ xa, xem tệp 05), từ v0.1.0 không phải đặt thêm gì. Nên để mức quyền mặc định Toàn quyền rồi hạ từng công cụ chỉ đọc. Công cụ mức Toàn quyền chỉ hỏi trước khi chạy ở cuộc trò chuyện đặt quyền An toàn; cuộc trò chuyện mới mặc định là quyền Toàn quyền nên công cụ chạy ngay, không hỏi. Plugin là mã Python chạy trên máy chủ ở tiến trình riêng: mặc định tắt, phải đọc cảnh báo và đồng ý bật, chỉ bật plugin do mình viết hoặc đã đọc mã; sửa tệp nào của plugin cũng phải duyệt lại. Đây là tính năng nâng cao cho người quản trị.
 
 ## Hộp cát và Kiểm tra bảo mật mã nguồn
 
