@@ -181,6 +181,8 @@ interface ChatPageProps {
   persona?: string;
   /** An assistant's own tool use: a chat with it starts from this (v0.1.16 #14). */
   personaToolMode?: ToolMode;
+  /** An assistant's own Model, shown under the chat box while the chat picked none (QA5-005). */
+  personaModel?: { provider: string; model: string };
   /** The left column in place of the chat list (the Trợ lý list); reads usePersonaView(). */
   list?: ReactNode;
   /** The right column in place of "what Eve is using" (settings, chats, runs). */
@@ -268,7 +270,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, personaToolMode, personaModel, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -1257,8 +1259,10 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
         .then((att) => setFiles((rows) => rows.map((f) => (f.key === key ? { ...f, att } : f))))
         .catch((err: unknown) => {
           const reason = err instanceof ApiError ? String(err.details.reason ?? '') : '';
+          // 413 comes from the proxy in front of Eve (no JSON reason): the file is too big.
+          const tooBig = reason === 'too_large' || (err instanceof ApiError && err.status === 413);
           const why =
-            reason === 'too_large'
+            tooBig
               ? t('chat.files.tooLarge')
               : reason === 'unsupported_type'
                 ? t('chat.files.badType')
@@ -1839,6 +1843,8 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
 
   const chat = currentChat();
   const pick = chosen();
+  // Connected again: the "not connected yet" line has nothing left to say (QA2-013).
+  const shownError = connection === 'open' && error === t('chat.error.offline') ? null : error;
   // The chat on screen counts as read, unless the owner marked it unread.
   const readOnScreen = (rows: Conversation[]) =>
     rows.map((c) => (c.unread && c.id === activeId && c.id !== heldUnread ? { ...c, unread: false } : c));
@@ -2247,9 +2253,9 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
             />
           )}
 
-          {error && (
+          {shownError && (
             <p className="error cx-error" role="alert">
-              {error}
+              {shownError}
             </p>
           )}
 
@@ -2448,6 +2454,7 @@ export function ChatPage({ persona, personaToolMode, list, side, sideRequest = 0
                   defaultProvider={defaultProvider}
                   provider={pick.provider}
                   model={pick.model}
+                  own={personaModel}
                   onPick={(id, chosen) => {
                     setProvider(id);
                     setModel(chosen);
