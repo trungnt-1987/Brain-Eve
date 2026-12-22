@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field
 from eve.auth.setup_code import OwnerSetup
 from eve.backup import restore
 from eve.backup.cloud import PROVIDERS, CloudError, Flow
-from eve.backup.cloud_routes import RESTART, ensure_quiet
+from eve.backup.cloud_routes import ensure_quiet, restart_or_unstage
 from eve.core.errors import ConflictError, NotFoundError, RateLimitedError
 from eve.security.web import client_ip
 from eve.state import CoreState, get_core
@@ -228,6 +228,7 @@ async def restore_start(
             actor=f"setup:{ip}",
             source=item.source,
         )
+        restart_or_unstage(core, action="backup.restore", actor=f"setup:{ip}")
         core.audit.record(
             "backup.restore",
             "success",
@@ -238,7 +239,6 @@ async def restore_start(
             _SESSIONS.pop(session, None)
         if item.flow_id:
             _cancel(core, item.flow_id)
-        RESTART["fn"]()
         return {"restarting": True, **staged}
     finally:
         _START.release()

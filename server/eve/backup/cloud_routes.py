@@ -15,6 +15,7 @@ import base64
 import logging
 import os
 import signal
+import threading
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -53,13 +54,38 @@ def _brain_ids(core: CoreState) -> list[str]:
 
 def restart_server() -> None:
     """Stop the server; Docker (restart: unless-stopped) starts it again, and the entrypoint
-    swaps the restored data in before anything opens it."""
-    loop = asyncio.get_running_loop()
+    swaps the restored data in before anything opens it.
+
+    Works from a coroutine and from a worker thread alike (QA1-002: a plain ``def`` route runs
+    in a thread, where there is no running event loop)."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        timer = threading.Timer(RESTART_DELAY, os.kill, (os.getpid(), signal.SIGTERM))
+        timer.daemon = True
+        timer.start()
+        return
     loop.call_later(RESTART_DELAY, os.kill, os.getpid(), signal.SIGTERM)
 
 
 #: Tests replace this.
 RESTART = {"fn": restart_server}
+
+
+def restart_or_unstage(core: CoreState, *, action: str, actor: str) -> None:
+    """Ask for the restart; when that fails, take the staged swap back before answering.
+
+    A restore or an undo left staged after an error would be applied at some later start,
+    long after the owner was told that nothing happened (QA1-002)."""
+    try:
+        RESTART["fn"]()
+    except Exception as exc:
+        restore.unstage(core.settings)
+        logger.exception("restore: could not ask for the restart, nothing stays staged")
+        core.audit.record(action, "failure", actor=actor, details={"reason": "restart_failed"})
+        raise restore.RestoreError(
+            "Eve chưa tự khởi động lại được nên chưa có gì thay đổi. Thử lại sau ít phút."
+        ) from exc
 
 
 def ensure_quiet(core: CoreState) -> None:
@@ -264,24 +290,36 @@ async def start_restore(
     if body.source == "local":
         path = core.backup.archive_path(body.name)
     else:
+        if body.source not in {p.key for p in core.cloud.connected()}:
+            raise CloudError(
+                "Đám mây này chưa được kết nối nên chưa khôi phục được từ đó. "
+                "Kết nối lại ở trang Sao lưu rồi thử lại."
+            )
         code = recovery.code if recovery else None
-        path = await asyncio.to_thread(
-            core.cloud.fetch,
-            body.source,
-            body.name,
-            core.settings.resolved_backup_dir,
-            code=code,
-        )
+        try:
+            path = await asyncio.to_thread(
+                core.cloud.fetch,
+                body.source,
+                body.name,
+                core.settings.resolved_backup_dir,
+                code=code,
+            )
+        except CloudError:
+            raise
+        except Exception as exc:
+            # Never the raw rclone output (QA1-003).
+            logger.warning("restore: could not fetch the archive from the cloud", exc_info=True)
+            raise CloudError("Không tải được bản sao lưu từ đám mây.") from exc
     staged = await asyncio.to_thread(
         restore.stage, core.settings, path, recovery, actor=info.username, source=body.source
     )
+    restart_or_unstage(core, action="backup.restore", actor=info.username)
     core.audit.record(
         "backup.restore",
         "success",
         actor=info.username,
         details={"archive": staged["archive"], "source": body.source, "keys": staged["keys"]},
     )
-    RESTART["fn"]()
     return {"restarting": True, **staged}
 
 
@@ -291,11 +329,11 @@ def undo_restore(body: TotpIn, request: Request, core: CoreDep, info: SessionDep
     ensure_quiet(core)
     confirm_with_totp(core, request, info.user_id, body.totp)
     staged = restore.ask_undo(core.settings, actor=info.username)
+    restart_or_unstage(core, action="backup.restore_undo", actor=info.username)
     core.audit.record(
         "backup.restore_undo",
         "success",
         actor=info.username,
         details={"archive": staged["archive"]},
     )
-    RESTART["fn"]()
     return {"restarting": True}
