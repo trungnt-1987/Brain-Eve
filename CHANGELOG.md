@@ -5,6 +5,54 @@
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-12-23
+
+Bản sửa lỗi sau đợt kiểm thử QA và bảo mật toàn bộ Eve v0.1.27 (102 phát hiện: 0 Critical, 12 High, 32 Medium, 58 Low). Chi tiết ở [docs/release/v0.1.28.md](docs/release/v0.1.28.md).
+
+### Đổi
+
+- **Tài liệu API mặc định tắt:** `/api/docs`, `/api/redoc` và `/api/openapi.json` không còn mở cho người chưa đăng nhập trên bản cài mặc định. Bật lại bằng `EVE_API_DOCS=true` khi cần.
+- **Kỹ năng nhập từ tệp về ở trạng thái tắt** như tài liệu đã ghi. Hộp Nhập liệt kê các tệp mã kèm theo để đọc trước khi bật.
+- **Quy trình chạy nền:** lần chạy tiếp tục tới hết khi đóng tab, rời trang hay tải lại. Nút Dừng ở Lịch sử chạy dừng được lần chạy nền. Mỗi cuộc trò chuyện chạy một quy trình tại một thời điểm.
+- **Chatbot > Hội thoại:** khách đang chờ mà bot không trả lời (bot vừa bật lại, ngoài Giờ trực, câu trả lời gửi không được hoặc chờ quá 2 phút) nay nằm trong "Cần bạn".
+- **Nhiệm vụ:** xoá nhiều nhiệm vụ cùng lúc có hỏi xác nhận, một nút Hoàn tác khôi phục cả lô.
+- **Mã thiết lập lần đầu:** nhập sai không còn huỷ mã. Thiết bị nhập sai nhiều lần phải chờ, các lần sai được ghi vào nhật ký bảo mật (cập nhật ADR 0015).
+- **Trò chuyện:** khi MAIN đang nghỉ, câu trả lời của thẻ dự phòng luôn kèm dòng nói rõ thẻ nào trả lời thay. Team, Mục tiêu và Quy trình cũng ghi rõ khi Model riêng của trợ lý không dùng được và Model khác trả lời thay.
+- **Kết nối MCP:** máy chủ không trả lời bị ngắt sau khoảng 20 giây thay vì hơn một phút.
+- **API:** xoá ghi chú trả về mã 200 kèm mã lần ghi để hoàn tác (trước là 204); bộ lọc `who=owner` của Hội thoại bị từ chối (nút lọc đã bỏ từ v0.1.27).
+
+### Sửa
+
+- **Google Gemini:** thẻ Gemini dùng được mọi công cụ ở mức An toàn và Toàn quyền, kể cả công cụ từ kỹ năng và máy chủ MCP (trước đây mọi lượt chat có công cụ lỗi HTTP 400). Gemini gọi công cụ xong viết được câu trả lời. Thẻ mới kết nối tự chọn Model mặc định mà tài khoản thật sự dùng được; một Model không còn tồn tại không làm cả key bị ghi là đang nghỉ 6 giờ.
+- **Giọng nói:** nói thành chữ bằng Gemini chạy với Model đang chọn trên thẻ, không bị tắt khi Model chat của thẻ đang nghỉ.
+- **Trò chuyện:** công cụ ghi nhớ báo lỗi khi lời gọi thiếu thao tác, không còn lặng lẽ liệt kê rồi để Eve nói đã nhớ. Đính kèm được tệp tới 20 MB, tệp quá lớn được báo đúng lý do. Ảnh vừa đính kèm hiện ngay trong ô soạn và trong tin đã gửi. Tìm trong lịch sử gõ "d" tìm được chữ "đ". Ô Model dưới khung chat của trợ lý ghi đúng Model riêng của trợ lý. Dòng báo chưa kết nối tự mất khi đã kết nối lại. Chưa kết nối Model nào thì khung chat không còn nêu tên một Model chưa có. Dòng Model việc nền ở trang Models không còn để trống tên Model.
+- **Sao lưu và khôi phục:** nút "Quay lại dữ liệu trước khi khôi phục" chạy được (trước đây báo lỗi rồi âm thầm áp dụng ở lần khởi động sau). Yêu cầu hoàn tác bị treo do bản cũ để lại được bỏ đi khi cập nhật. Khôi phục từ đám mây chưa kết nối báo lỗi rõ ràng thay vì lỗi máy chủ.
+- **Tài khoản và dòng lệnh:** `eve owner unlock` có hiệu lực ngay trên Eve đang chạy. `eve learn status` chạy được sau khi Eve đã tự học. `eve owner reset-password` nhận `--password-stdin`, báo lỗi rõ khi chạy không có terminal. Tên hiển thị nhận emoji ghép. Lời chào ở Tổng quan và màn khoá dùng tên hiển thị khi đã đặt. Nhật ký bảo mật viết chi tiết bằng ngôn ngữ giao diện.
+- **Nhắc hẹn và việc định kỳ:** nhắc hẹn lặp lại và việc chạy theo lịch báo một tin mới mỗi lần đến giờ, kể cả khi tin lần trước chưa đọc. Phân loại sự cố việc nền bằng Model chạy lại được. Dòng "Hoàn tác" của thao tác xoá không còn bị đẩy mất khi xoá liên tiếp.
+- **Second Brain:** gõ `[[Tên ghi chú]]` trỏ đúng tới ghi chú có tên đó, kể cả tên có dấu hoặc emoji. Xoá ghi chú có nút Hoàn tác. Kho nhập từ Obsidian hoặc mở từ thư mục ngoài hiện ngay trên đồ thị. Ảnh nhúng kiểu Obsidian `![[ảnh.png]]` hiện trong ghi chú. "Mở thư mục ngoài" không còn đổi quyền truy cập của thư mục, hộp thoại nói trước những thư mục và tệp Eve sẽ thêm. Tìm trong nội dung ra kết quả cả khi mới gõ một phần của từ. Bảng nhiều cột trong ghi chú không còn bị ngắt từng vài chữ.
+- **Tệp tin:** trước khi xoá tệp không hoàn tác được (lớn hơn 25 MB hoặc không nằm trong lịch sử), hộp xác nhận nói rõ là mất hẳn. Mở một tệp không còn che mất cột tên của danh sách. Trên điện thoại, bấm vào tệp là khung xem hiện ngay trong tầm nhìn. Tên tệp giữ được emoji. Liên kết tới tệp đã xoá báo đúng là tệp không còn.
+- **Nhiệm vụ, Webhook, Tổng quan:** màn Webhook có nút chép khoá bí mật và hiện địa chỉ đầy đủ. Lời gợi ý của bảng Kanban nêu đúng phím tắt Alt + mũi tên. "Ghi chú gần đây" ở Tổng quan không còn bị tệp kỹ năng lấp kín.
+- **Kỹ năng, MCP, Eve Store, Tự học:** lỗi kết nối máy chủ MCP hiện bằng câu dễ hiểu. Eve Store nói đúng điều xảy ra với mục đã sửa bằng form; tìm kiếm khi đang ở một nhóm cho biết kết quả ở nhóm khác. Tab Cải tiến hiện tên kỹ năng và trợ lý thay cho mã nội bộ. Cảnh báo ở Tự học > Chờ duyệt hiện theo ngôn ngữ giao diện.
+- **Trợ lý, Quy trình, Mục tiêu, Team:** xoá trợ lý đang ở trong Team hoặc Chatbot báo rõ vì sao chưa xoá được. Bấm đúp nút Giao chỉ tạo một Mục tiêu. Lỗi Model trong Quy trình và Team hiện bằng câu tiếng Việt dễ hiểu. Tab duyệt của Team hiện cả việc đang chờ Trưởng nhóm nghiệm thu. "Sửa yêu cầu" của một việc Team đổi luôn tiêu đề việc. Tên tệp Xuất team giữ được chữ có dấu (bỏ dấu). Lưu Quy trình chưa có tên báo đúng lý do. Chọn tệp không phải ảnh làm hình đại diện báo lỗi bằng câu đầy đủ. Liên kết tới team không còn tồn tại hiện câu báo dễ hiểu.
+- **Chatbot và Hội thoại:** danh sách Hội thoại không còn dừng ở 50 cuộc chat, cuối danh sách có nút Xem thêm để tới mọi cuộc chat. Các lỗi kết nối và lỗi gửi tin hiện bằng câu dễ hiểu. Tệp có tên dài quá 120 ký tự được báo đúng lý do. Phụ đề trang nêu đủ các kênh đang hỗ trợ. Thẻ WhatsApp không còn hiện "✓" ở chỗ tên tài khoản chủ.
+- **Giao diện trên điện thoại:** trang Chatbot bản tiếng Anh không còn tràn ngang; ô nhập của Hội thoại thấp hơn để còn thấy tin gần nhất; menu Phân loại nằm gọn trong màn hình; bảng Mức dùng hiện lại cột Tên; tiêu đề thẻ ở Tự học > Hoạt động không còn bị ép thành cột một chữ.
+- **Giao diện chung:** hộp "Đưa hội thoại có sẵn vào dự án" cắt gọn tiêu đề dài, đóng được bằng Esc. Hộp Tạo dự án giữ tiêu điểm bàn phím. Khối mã cuộn ngang dùng được bằng bàn phím. Mở một màn hình lúc mất mạng thì Eve nói rõ là mất kết nối rồi tự mở khi có mạng lại. Giao diện tiếng Anh gọi mục Trợ lý là "Assistants", tên mức quyền của bot và tên kênh hiện bằng tiếng Anh. Bỏ cách gọi người dùng là "anh", "anh chị" ở các chỗ còn sót.
+- **Tài liệu hướng dẫn:** ghi đúng quyền công cụ mặc định là Toàn quyền; tên menu, tên nhóm ở thanh bên cùng đường dẫn Cài đặt khớp với giao diện hiện tại.
+
+### Bảo mật
+
+- **Hộp cát:** không còn bị hỏng một slot (báo "Cannot fork") khi một tập lệnh để lại tiến trình con sau khi kết thúc.
+- **Đăng nhập:** gửi nhiều lần đăng nhập sai cùng lúc không còn vượt được giới hạn 5 lần thử, cũng không làm thời gian khoá tăng gấp đôi. Thông báo "tài khoản tạm khoá" không còn cho biết tên đăng nhập nào có thật.
+- **Nhật ký:** tên đăng nhập gõ sai (có thể là mật khẩu gõ nhầm ô) không còn được lưu nguyên văn; các dòng cũ được che khi cập nhật.
+- **Kỹ năng hệ thống** không còn bị đè bằng bản trong Bộ não qua tạo mới, nhập tệp hay đề xuất cải tiến.
+- **Eve đã nhớ:** sửa một ký ức nay qua cùng bước kiểm bí mật như khi thêm; mật khẩu và token bị từ chối.
+- **Chatbot:** hai bot dùng chung một Trợ lý không còn đọc tệp trong thư mục riêng của nhau.
+
+### Ghi chú
+
+- Không đổi cơ sở dữ liệu. Không thêm thư viện bên thứ ba.
+- Hình ảnh hộp cát (`eve-sandbox`) được dựng lại khi cập nhật.
+
 ## [0.1.27] - 2026-12-22
 
 ### Đổi
