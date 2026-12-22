@@ -33,7 +33,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from eve.auth.setup_code import OwnerSetup
+from eve.auth.setup_routes import check_setup_code
 from eve.backup import restore
 from eve.backup.cloud import PROVIDERS, CloudError, Flow
 from eve.backup.cloud_routes import ensure_quiet, restart_or_unstage
@@ -140,7 +140,7 @@ def _view(core: CoreState, key: str, item: _Session) -> dict[str, Any]:
 @router.post("/begin")
 async def restore_begin(body: BeginIn, request: Request, core: CoreDep) -> dict[str, Any]:
     _guard(request, core)
-    OwnerSetup(core.settings.data_dir).check(body.code)
+    check_setup_code(core, request, body.code)
     try:
         raw = base64.b64decode(body.recovery, validate=True)
     except ValueError as exc:
@@ -195,7 +195,7 @@ async def restore_start(
 ) -> dict[str, Any]:
     _guard(request, core)
     item = _session(core, session)
-    OwnerSetup(core.settings.data_dir).check(body.code)
+    check_setup_code(core, request, body.code)
     ensure_quiet(core)
     if not _START.acquire(blocking=False):
         raise ConflictError("a restore is already starting")

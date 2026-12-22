@@ -29,11 +29,12 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from eve.auth import totp
-from eve.auth.service import WrongCodeError
+from eve.auth.service import AccountLockedError, WrongCodeError
 from eve.auth.setup_code import OwnerSetup, WrongSetupCodeError
+from eve.core.db import utcnow
 from eve.core.errors import ConflictError, RateLimitedError
 from eve.security.web import client_ip
-from eve.state import AppState, get_state
+from eve.state import AppState, CoreState, get_state
 
 router = APIRouter(prefix="/api/auth/setup", tags=["auth"])
 StateDep = Annotated[AppState, Depends(get_state)]
@@ -93,6 +94,40 @@ def _guard(request: Request, state: AppState) -> None:
         raise ConflictError("an owner account already exists")
 
 
+def check_setup_code(core: CoreState, request: Request, code: str) -> None:
+    """The setup code that is waiting, or :class:`WrongSetupCodeError`.
+
+    A wrong code counts against the address it comes from, with the lockout of a wrong password
+    at sign-in, and is written to the security log; it never ends the code, so a stranger cannot
+    stop the owner from setting Eve up (SEC1-002). A new code from ``eve owner setup-code``
+    starts every address from zero again."""
+    ip = client_ip(request.scope, core.settings.trusted_proxy_header)
+    setup = OwnerSetup(core.settings.data_dir)
+    key = f"setup:{ip}:{setup.fingerprint()}"
+    now = utcnow()
+    throttle = core.auth.throttle
+    wait = throttle.reserve(key, now)
+    if wait:
+        core.audit.record("auth.setup_code", "locked", actor=f"setup:{ip}", ip=ip)
+        raise AccountLockedError("too many wrong setup codes", retry_after=wait)
+    try:
+        setup.check(code)
+    except WrongSetupCodeError:
+        locked = throttle.fail(key, now)
+        core.audit.record(
+            "auth.setup_code",
+            "failure",
+            actor=f"setup:{ip}",
+            ip=ip,
+            details={"client_locked": locked},
+        )
+        raise
+    except BaseException:
+        throttle.release(key)
+        raise
+    throttle.success(key)
+
+
 def qr_data_url(uri: str) -> str:
     """The URI as an SVG QR code in a ``data:`` URL, drawn on the server so the secret goes
     through no extra library in the browser."""
@@ -126,7 +161,7 @@ def setup_status(state: StateDep) -> SetupStatusOut:
 @router.post("/begin")
 def setup_begin(body: BeginIn, request: Request, state: StateDep) -> BeginOut:
     _guard(request, state)
-    _setup(state).check(body.code)
+    check_setup_code(state.core, request, body.code)
     username = state.auth.clean_username(body.username)
     secret = totp.new_secret()
     uri = totp.provisioning_uri(secret, username)
@@ -138,7 +173,7 @@ def setup_finish(body: FinishIn, request: Request, state: StateDep) -> FinishOut
     _guard(request, state)
     setup = _setup(state)
     with _FINISH:
-        setup.check(body.code)
+        check_setup_code(state.core, request, body.code)
         username = state.auth.clean_username(body.username)
         step: int | None = None
         if body.secret is not None:
