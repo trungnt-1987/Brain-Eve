@@ -66,7 +66,7 @@
 }
 .st-grid {
   display: grid;
-  /* 4 cards a row on a wide screen (5 rows = one page of 20), fewer when narrower. */
+  /* 4 cards a row on a wide screen (4 rows = one page of 16), fewer when narrower. */
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3);
   margin: 0;

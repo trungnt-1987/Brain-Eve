@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, MessageSquareText, PanelRight, Paperclip, X } from "lucide-react";
+import { ArrowLeft, MessageSquareText, PanelRight, Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api";
 import i18n from "../../i18n";
@@ -57,10 +57,12 @@ import {
   TagPicker,
 } from "./TagMenus";
 
-// The "Chỉ ghi lại" filter button is gone: those chats stay in "Tất cả".
-const WHO: Who[] = ["you", "ai", "owner"];
+// "Chỉ ghi lại" and "Bạn xử lý" have no filter button: those chats stay in "Tất cả".
+const WHO: Who[] = ["you", "ai"];
 /** What one send may hold: 10 files, 25 MB each (Zalo's limit). */
 const FILES_MAX = 10;
+/** The tallest the reply box grows (px), the same as max-height in chatbots.css. */
+const BOX_H_MAX = 160;
 const FILE_BYTES_MAX = 25 * 1024 * 1024;
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
@@ -68,7 +70,7 @@ const REFRESH_MS = 5000;
 // The width of the conversation list, set by dragging the bar beside it and kept per browser.
 const LIST_W_KEY = "eve.chatbots.listWidth";
 const INFO_KEY = "eve.chatbots.info";
-// Wide enough for the four filter buttons on one row.
+// Wide enough for the filter buttons and "Phân loại" on one row.
 const LIST_W_DEFAULT = 450;
 const LIST_W_MIN = 240;
 const LIST_W_MAX = 720;
@@ -276,6 +278,7 @@ function ChatPane({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const [draftText, setDraftText] = useState("");
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -328,6 +331,35 @@ function ChatPane({
     const timer = window.setInterval(() => load(true), REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [load, refreshKey]);
+
+  // The reply box grows with its text from one line up to about six, then scrolls.
+  const ready = detail !== null;
+  const fitBox = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, BOX_H_MAX)}px`;
+  }, []);
+  useLayoutEffect(fitBox, [fitBox, text, ready]);
+  // Another width wraps the text differently (window resized, a side column dragged or hidden).
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      // The next frame: changing the height inside the observer makes the browser report a loop.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fitBox);
+    });
+    watch.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
+  }, [fitBox, ready]);
 
   // The newest message is shown: the thread opens at its end and follows a new message.
   const listEnd = useRef<HTMLOListElement>(null);
@@ -722,92 +754,99 @@ function ChatPane({
                   });
                 }}
               >
-                <textarea
-                  value={text}
-                  rows={2}
-                  maxLength={8000}
-                  placeholder={t("chatbots.inbox.composer")}
-                  aria-label={t("chatbots.inbox.composer")}
-                  onChange={(e) => setText(e.target.value)}
-                  onPaste={(e) => {
-                    // A picture copied from anywhere goes into the list instead of the box.
-                    const pictures = [...e.clipboardData.files].filter((f) =>
-                      f.type.startsWith("image/"),
-                    );
-                    if (canAttach && pictures.length > 0) {
-                      e.preventDefault();
-                      addFiles(pictures);
-                    }
-                  }}
-                />
-                {files.length > 0 && (
-                  <ul className="ib-files">
-                    {files.map((f, i) => (
-                      <li key={`${f.name}-${i}`}>
-                        <Paperclip aria-hidden="true" />
-                        <span className="ib-file-name">{f.name}</span>
+                <div className="ib-box">
+                  {files.length > 0 && (
+                    <ul className="ib-files">
+                      {files.map((f, i) => (
+                        <li key={`${f.name}-${i}`}>
+                          <Paperclip aria-hidden="true" />
+                          <span className="ib-file-name">{f.name}</span>
+                          <button
+                            type="button"
+                            className="link"
+                            disabled={busy}
+                            aria-label={t("chatbots.inbox.removeFile", { name: f.name })}
+                            onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                          >
+                            <X aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="ib-box-row">
+                    {canAttach && (
+                      <>
+                        <input
+                          ref={fileInput}
+                          type="file"
+                          multiple
+                          hidden
+                          data-testid="ib-file-input"
+                          onChange={(e) => {
+                            addFiles([...(e.target.files ?? [])]);
+                            e.target.value = "";
+                          }}
+                        />
                         <button
                           type="button"
-                          className="link"
+                          className="ib-tool"
                           disabled={busy}
-                          aria-label={t("chatbots.inbox.removeFile", { name: f.name })}
-                          onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                          title={t("chatbots.inbox.attachHint")}
+                          aria-label={t("chatbots.inbox.attach")}
+                          onClick={() => fileInput.current?.click()}
                         >
-                          <X aria-hidden="true" />
+                          <Paperclip aria-hidden="true" />
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="cb-actions ib-send-row">
-                  {canAttach && (
-                    <>
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        multiple
-                        hidden
-                        data-testid="ib-file-input"
-                        onChange={(e) => {
-                          addFiles([...(e.target.files ?? [])]);
-                          e.target.value = "";
-                        }}
-                      />
+                      </>
+                    )}
+                    <textarea
+                      ref={box}
+                      value={text}
+                      rows={1}
+                      maxLength={8000}
+                      placeholder={t("chatbots.inbox.composer")}
+                      aria-label={t("chatbots.inbox.composer")}
+                      onChange={(e) => setText(e.target.value)}
+                      onPaste={(e) => {
+                        // A picture copied from anywhere goes into the list instead of the box.
+                        const pictures = [...e.clipboardData.files].filter((f) =>
+                          f.type.startsWith("image/"),
+                        );
+                        if (canAttach && pictures.length > 0) {
+                          e.preventDefault();
+                          addFiles(pictures);
+                        }
+                      }}
+                    />
+                    {detail.bot_id && (
                       <button
                         type="button"
-                        className="secondary"
-                        disabled={busy}
-                        title={t("chatbots.inbox.attachHint")}
-                        aria-label={t("chatbots.inbox.attach")}
-                        onClick={() => fileInput.current?.click()}
+                        className="ib-tool ib-tool-ai"
+                        disabled={busy || !text.trim()}
+                        title={t("chatbots.inbox.draftHint")}
+                        aria-label={t("chatbots.inbox.draftFromOrder")}
+                        onClick={() =>
+                          void act(async () => {
+                            await aiReply(id, false, text.trim());
+                            setText("");
+                          })
+                        }
                       >
-                        <Paperclip aria-hidden="true" />
-                        {t("chatbots.inbox.attach")}
+                        <Sparkles aria-hidden="true" />
+                        <span>{t("chatbots.inbox.draftFromOrder")}</span>
                       </button>
-                    </>
-                  )}
-                  {detail.bot_id && (
+                    )}
                     <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy || !text.trim()}
-                      onClick={() =>
-                        void act(async () => {
-                          await aiReply(id, false, text.trim());
-                          setText("");
-                        })
-                      }
+                      type="submit"
+                      className="ib-send"
+                      disabled={busy || (!text.trim() && files.length === 0)}
+                      title={t("chatbots.inbox.send")}
+                      aria-label={t("chatbots.inbox.send")}
                     >
-                      {t("chatbots.inbox.draftFromOrder")}
+                      <SendHorizontal aria-hidden="true" />
                     </button>
-                  )}
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={busy || (!text.trim() && files.length === 0)}
-                  >
-                    {t("chatbots.inbox.send")}
-                  </button>
+                  </div>
                 </div>
                 {detail.bot_id && detail.mode === "ai" && (
                   <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>

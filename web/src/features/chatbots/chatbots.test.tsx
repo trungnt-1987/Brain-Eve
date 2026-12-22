@@ -827,7 +827,8 @@ describe("ChatbotsPage", () => {
     expect(pill.closest(".ib-whorow")).toBe(filter.closest(".ib-whorow"));
     expect(pill.closest(".ib-whorow")).not.toBeNull();
     expect(screen.queryByRole("combobox", { name: "Mọi thẻ" })).toBeNull();
-    expect(screen.getByRole("tab", { name: /Bạn xử lý/ })).toBeInTheDocument();
+    // chats the owner took over stay in "Tất cả": no filter of their own (owner 22/12)
+    expect(screen.queryByRole("tab", { name: /Bạn xử lý/ })).toBeNull();
     expect(
       screen.getByRole("tab", { name: /A\.I\. xử lý/ }),
     ).toBeInTheDocument();
@@ -1079,6 +1080,36 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
       expect(within(chat).getByText(/cần có tên kèm phần mở rộng/)).toBeInTheDocument();
       expect(within(chat).queryByText("README")).toBeNull();
     });
+  });
+
+  it("grows the reply box with its text up to 160 px and shrinks it after sending", async () => {
+    const tall = vi
+      .spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLTextAreaElement) {
+        return this.value.length > 100 ? 400 : this.value ? 60 : 36;
+      });
+    try {
+      const user = userEvent.setup();
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      const box = await within(chat).findByRole("textbox", { name: "Nhập tin gửi khách" });
+      const send = within(chat).getByRole("button", { name: "Gửi" });
+      const draft = within(chat).getByRole("button", { name: "A.I. soạn nội dung" });
+      expect(box).toHaveStyle({ height: "36px" });
+      expect(send).toBeDisabled();
+      expect(draft).toBeDisabled();
+      fireEvent.change(box, { target: { value: "Dạ còn ạ" } });
+      expect(box).toHaveStyle({ height: "60px" });
+      expect(draft).toBeEnabled();
+      fireEvent.change(box, { target: { value: "a".repeat(200) } });
+      expect(box).toHaveStyle({ height: "160px" });
+      await user.click(send);
+      await waitFor(() => expect(box).toHaveValue(""));
+      expect(box).toHaveStyle({ height: "36px" });
+    } finally {
+      tall.mockRestore();
+    }
   });
 
   it("has no attach button on a channel that cannot send files yet", async () => {

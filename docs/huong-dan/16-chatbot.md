@@ -96,6 +96,8 @@ Mọi cuộc chat của các kênh, kể cả kênh chưa gắn bot (chỉ ghi l
 | **Bạn đang xử lý** | Bạn đã tiếp quản, bot im ở chat này |
 | **Chỉ ghi lại** | Kênh không có bot, bot tắt, chat chưa được cho phép hoặc đã chặn |
 
+Trên danh sách có nút lọc **Tất cả**, **Cần bạn** và **A.I. xử lý**. Chat thuộc hai nhóm còn lại xem trong **Tất cả**.
+
 Lọc theo tài khoản, thẻ, trạng thái (chưa đọc, khách đang chờ, đã ghim, đã ẩn/chặn), loại chat; tìm
 theo tên, số điện thoại, email hoặc chữ trong tin cuối của cuộc chat.
 
@@ -104,8 +106,8 @@ Trong một cuộc chat:
 | Việc | Cách làm |
 |---|---|
 | Chọn ai trả lời | **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (A.I. viết sẵn, bạn bấm Gửi, Bỏ hoặc Viết lại theo ý), **Tôi trả lời** |
-| Tự trả lời | Gõ vào ô **Nhập tin gửi khách**, bấm **Gửi**. Gửi tay ở chat bot đang tự trả lời là **tiếp quản**: bot im ở đây tới khi bạn chọn lại A.I. Trong nhóm Zalo, tin được gắn tên người vừa nhắn |
-| Nhờ A.I. | **Nhờ A.I. trả lời tin này** dưới tin cuối của khách; hoặc gõ ý rồi bấm **A.I. soạn nội dung** |
+| Tự trả lời | Gõ vào ô **Nhập tin gửi khách**, bấm nút **Gửi** (biểu tượng tròn bên phải). Gửi tay ở chat bot đang tự trả lời là **tiếp quản**: bot im ở đây tới khi bạn chọn lại A.I. Trong nhóm Zalo, tin được gắn tên người vừa nhắn |
+| Nhờ A.I. | **Nhờ A.I. trả lời tin này** dưới tin cuối của khách; hoặc gõ ý rồi bấm **A.I. soạn nội dung** trong ô nhập (màn hẹp chỉ còn biểu tượng) |
 | Bot học câu bạn duyệt | Khi gửi câu A.I. soạn, để dấu **Bot học câu này**: câu hỏi và câu đã gửi được lưu vào `chatbot/<tên-bot>/da-xac-nhan.md` (giữ 300 câu mới nhất) và bot dùng làm tài liệu |
 | Thông tin | **Tên** (lấy từ Zalo, không sửa), **Xưng hô**, số điện thoại, email và **Hồ sơ** (bot tự nhận và tự viết; rê chuột vào vùng này, bấm biểu tượng **bút** để mở bảng sửa rồi bấm **Lưu**; bot đọc đúng nội dung bạn sửa; Xưng hô do bạn đặt thì bot không ghi đè; chỉ với chat riêng), **Ghi chú của bạn** (chỉ bạn thấy), **Thẻ**, **Tin đã ghim**, **Chỉ dặn cho khách này** (tối đa 10 câu, bot luôn làm theo với khách này) |
 | Bàn với Trợ lý | Hỏi riêng Trợ lý của bot về khách này (ví dụ "nên trả lời thế nào?"). Không gì ở đây gửi cho khách. Câu gợi ý có thể **Đưa vào ô soạn**; bài học có thể **Lưu cho mọi khách** (bài học "khách hàng" của Trợ lý) hoặc **Chỉ cho khách này** |
