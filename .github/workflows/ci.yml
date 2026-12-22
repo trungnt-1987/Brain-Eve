@@ -110,7 +110,12 @@ jobs:
           /tmp/rt/bin/pip install --upgrade pip
           /tmp/rt/bin/pip install ./server pip-audit pip-licenses
       - name: Known vulnerabilities (pip-audit)
-        run: /tmp/rt/bin/pip-audit --skip-editable --progress-spinner off
+        # One exception, approved by the owner on 2026-12-22: CVE-2026-137940 (pillow 13.0.0, no fixed
+        # release yet) crashes only through ImageMath, which Eve does not use; the grep keeps it so.
+        # Remove both lines once Pillow has a fixed release.
+        run: |
+          if grep -rn "ImageMath" server/eve; then echo "::error::ImageMath is not allowed (CVE-2026-137940)"; exit 1; fi
+          /tmp/rt/bin/pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940
       - name: License policy (pip-licenses)
         run: |
           /tmp/rt/bin/pip-licenses --format=markdown --with-urls
