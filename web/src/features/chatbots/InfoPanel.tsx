@@ -23,6 +23,7 @@ import {
   saveNote,
   saveRules,
 } from "./api";
+import { plainError } from "./errors";
 import { Toggletip } from "../../ui/Toggletip";
 
 /** How long the profile waits after the last key before it saves itself. */
@@ -45,9 +46,8 @@ export function nameNote(name: Partial<NameState>, t: (key: string) => string): 
   return t("chatbots.inbox.info.nameSync.local");
 }
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+// Said in the owner's language, without the server's internal names (errors.ts).
+const errorText = plainError;
 
 type FactKey = "xungHo" | "phone" | "email";
 const FACT_FIELDS: Record<FactKey, { field: "xung_ho" | "phone" | "email"; max: number }> = {

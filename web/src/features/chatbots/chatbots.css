@@ -27,8 +27,19 @@
   display: flex;
   gap: var(--sp-1);
   border-bottom: 1px solid var(--line);
+  /* longer names (English) on a phone: the row scrolls by itself, the page never grows wider */
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.cb-tabs::-webkit-scrollbar {
+  display: none;
 }
 .cb-tabs button {
+  flex: none;
+  white-space: nowrap;
   height: var(--ctl-md);
   padding: 0 var(--sp-3h);
   border: 0;
@@ -1417,6 +1428,15 @@ button.danger {
     left: 0;
   }
 }
+/* The "Phân loại" filter stands at the right edge of the list on a phone too: its menu opens
+   leftwards, inside the screen (QA7-009). */
+@media (max-width: 720px) {
+  .ib-tagfilter .ib-pop-right {
+    left: auto;
+    right: 0;
+    max-width: min(320px, calc(100vw - 2 * var(--sp-3)));
+  }
+}
 
 /* Focus on a field of Hội thoại: no thick ring outside the field; the pale border itself turns
    dark (the theme's strong blue). */
@@ -1649,6 +1669,36 @@ button.danger {
 }
 .ib-older {
   justify-self: center;
+}
+/* Under the last conversation: how many are shown, and the button that brings the next ones. */
+.ib-loadmore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-1);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.ib-loadmore-btn {
+  min-height: var(--ctl-sm);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ib-loadmore-btn:hover:not(:disabled) {
+  border-color: var(--brand);
+}
+.ib-loadmore-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 .ib-msg {
   border: 1px solid var(--line);
@@ -2412,4 +2462,36 @@ button.ib-pen { min-height: 0; min-width: 0; }
   min-width: 28px;
   min-height: 28px;
   padding: 0;
+}
+
+/* A phone (QA6-009): the reply box and the chosen files stay low enough to leave the last
+   messages in view, and the line "account · bot · state" under the name gets its own row
+   instead of being squeezed to one letter. */
+@media (max-width: 720px) {
+  .ib-box textarea {
+    max-height: 96px;
+  }
+  .ib-box .ib-files {
+    max-height: 44px;
+  }
+  .ib-chat-sub {
+    flex-wrap: wrap;
+  }
+  .ib-chat-sub p {
+    order: 9;
+    flex: 1 1 100%;
+    /* the whole line is read: it wraps instead of ending in "…" */
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* The four tab names fit a phone in English too; the row still scrolls if a name grows. */
+@media (max-width: 480px) {
+  .cb-tabs {
+    gap: 0;
+  }
+  .cb-tabs button {
+    padding: 0 var(--sp-1h);
+    font-size: var(--fs-sm);
+  }
 }

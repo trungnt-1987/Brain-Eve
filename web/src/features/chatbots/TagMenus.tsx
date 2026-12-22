@@ -23,10 +23,10 @@ import {
   type Tag,
   updateTag,
 } from "./api";
+import { plainError } from "./errors";
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+// Said in the owner's language, without the server's internal names (errors.ts).
+const errorText = plainError;
 
 /** A coloured tag shape: filled when it stands for a tag, an outline when there is none. */
 export function TagIcon({

@@ -15,6 +15,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -156,9 +157,23 @@ function saveTab(id: string) {
   }
 }
 
+/** "Đã ghép: <tên>", or a sentence without a name when the channel gives none (WhatsApp). */
+function pairedText(t: TFunction, owner: string | null | undefined): string {
+  return owner ? t("channels.pairedWith", { owner }) : t("channels.pairedNoName");
+}
+
 export function ChannelsPage() {
   const { t } = useTranslation();
-  const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const [loaded, setChannels] = useState<ChannelInfo[] | null>(null);
+  // The name of a channel in the page's language (the server sends the Vietnamese one).
+  const channels = useMemo(
+    () =>
+      loaded?.map((c) => ({
+        ...c,
+        label: t(`channels.name.${c.id}`, { defaultValue: c.label }),
+      })) ?? null,
+    [loaded, t],
+  );
   const [secrets, setSecretsState] = useState<Record<string, SecretInfo>>({});
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -476,13 +491,9 @@ function ChannelPanel({
               <ShieldCheck aria-hidden="true" />{" "}
               <span
                 className="ch-owner-name"
-                title={t("channels.pairedWith", {
-                  owner: ch.owner_label ?? "✓",
-                })}
+                title={pairedText(t, ch.owner_label)}
               >
-                {t("channels.pairedWith", {
-                  owner: ch.owner_label ?? "✓",
-                })}
+                {pairedText(t, ch.owner_label)}
               </span>
             </span>
             <button
@@ -564,7 +575,9 @@ function ChannelPanel({
   if (status === "ok") {
     line = (
       <>
-        {t("channels.line.ok", { owner: ch.owner_label ?? "✓" })}{" "}
+        {ch.owner_label
+          ? t("channels.line.ok", { owner: ch.owner_label })
+          : t("channels.line.okNoName")}{" "}
         <span
           className="muted"
           title={t("channels.stats", {
@@ -978,7 +991,9 @@ function ChannelPanel({
               onClick={() =>
                 void run(
                   () => sendTest(ch.id),
-                  t("channels.testSent", { owner: ch.owner_label ?? "" }),
+                  ch.owner_label
+                    ? t("channels.testSent", { owner: ch.owner_label })
+                    : t("channels.testSentNoName"),
                 )
               }
             >
