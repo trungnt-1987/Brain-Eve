@@ -340,7 +340,11 @@ def models(state: AppState, monkeypatch: pytest.MonkeyPatch) -> ModelsService:
             raise KeyTestFailedError("the API key was rejected", kind="auth")
         return [{"id": "m-1", "description": ""}]
 
+    async def answers(self: ModelsService, provider: str, account: Any, model: str) -> None:
+        return None  # the default model is there: no test asks a real provider
+
     monkeypatch.setattr(ModelsService, "check", ok)
+    monkeypatch.setattr(ModelsService, "_answers_on", answers)
     return service
 
 
@@ -1184,3 +1188,121 @@ def test_follow_the_order_runs_the_chatgpt_account_default(
     models.build("chatgpt", "main", model="gpt-5.6-luna")  # a pick is kept
     models.build("openai", "main")  # API-key cards keep their own default
     assert seen == ["gpt-6-luna", "gpt-5.6-luna", None]
+
+
+# -- v0.1.28: a default model the account really has, a missing model is not a resting key ------
+
+
+def test_nearest_models_of_a_default() -> None:
+    from eve.providers.service import _names_model, nearest_models
+
+    listed = [
+        "gemma-4-31b-it",
+        "gemini-flash-latest",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "lyria-4",
+    ]
+    assert nearest_models("gemini-2.5-flash", listed) == [
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+    ]
+    assert nearest_models("", listed) == []
+    body = "models/gemini-2.5-flash is no longer available. Use models/gemini-3.5-flash-lite for"
+    assert _names_model(body, "gemini-3.5-flash-lite")
+    assert not _names_model(body, "gemini-3.5-flash")
+    assert not _names_model(body, "gemini-3.5")
+
+
+def _gemini_with_live_list(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]
+) -> list[str]:
+    """A connected Gemini card whose models answer as ``answers`` says (None: fine)."""
+    from eve.providers.service import ModelList
+
+    asked: list[str] = []
+    rows = [
+        {"id": i, "description": ""}
+        for i in ("gemini-flash-latest", "gemini-2.5-flash", "gemini-3.5-flash-lite")
+    ]
+
+    async def listing(self: ModelsService, provider: str, *, refresh: bool = False) -> Any:
+        return ModelList(rows, live=True)
+
+    async def answers_on(self: ModelsService, provider: str, account: Any, model: str) -> Any:
+        asked.append(model)
+        return answers.get(model)
+
+    monkeypatch.setattr(ModelsService, "models", listing)
+    monkeypatch.setattr(ModelsService, "_answers_on", answers_on)
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    return asked
+
+
+def _gone(body: str = "") -> ProviderError:
+    error = ProviderError("the model or endpoint was not found", kind="model", status=404)
+    error.body = body
+    return error
+
+
+def test_a_new_card_gets_a_default_model_its_account_really_has(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA2-003: Google answers 404 for the built-in default with a new key."""
+    said = "models/gemini-2.5-flash is no longer available. Use models/gemini-3.5-flash-lite."
+    asked = _gemini_with_live_list(models, monkeypatch, {"gemini-2.5-flash": _gone(said)})
+    assert asyncio.run(models.settle_default("gemini", "main")) == "gemini-3.5-flash-lite"
+    # The built-in default first, then the name the provider gave instead.
+    assert asked == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    assert models.default_for("gemini") == "gemini-3.5-flash-lite"
+    # Nothing more to settle once the card has a model.
+    assert asyncio.run(models.settle_default("gemini", "main")) is None
+    assert len(asked) == 2
+
+
+def test_the_default_stays_when_it_answers_or_when_the_failure_is_not_about_the_model(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    busy = ProviderError("the provider is overloaded", kind="down", status=503)
+    answers: dict[str, Any] = {}
+    asked = _gemini_with_live_list(models, monkeypatch, answers)
+    assert asyncio.run(models.settle_default("gemini", "main")) is None
+    answers["gemini-2.5-flash"] = busy
+    assert asyncio.run(models.settle_default("gemini", "main")) is None
+    assert asked == ["gemini-2.5-flash", "gemini-2.5-flash"]
+    assert models.doc().profiles.get("gemini") is None
+    # Not there and nothing named: the nearest names are tried, the first that answers wins.
+    answers.update({"gemini-2.5-flash": _gone(), "gemini-flash-latest": busy})
+    assert asyncio.run(models.settle_default("gemini", "main")) == "gemini-3.5-flash-lite"
+    assert asked[2:] == ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]
+    # The owner's own pick is never replaced.
+    models.set_card("gemini", model="gemini-2.5-flash", effort=None, actor="trung")
+    assert asyncio.run(models.settle_default("gemini", "main")) is None
+
+
+def test_a_missing_model_does_not_rest_the_whole_key(models: ModelsService) -> None:
+    """QA2-003/QA2-009: 404 for one model rests that model on the key, nothing else."""
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    models.set_card("gemini", model="gemini-3.5-flash-lite", effort=None, actor="trung")
+    models.note_failure("gemini", "main", _gone(), model="gemini-2.5-flash")
+    view = models.account_views("gemini")[0]
+    assert (view.resting_until, view.resting_kind) == (None, None)
+    assert [until for _, until in models.usable("gemini")] == [0.0]
+    # The card's own model is not there: the page says so, speech to text still has the key.
+    models.note_failure("gemini", "main", _gone(), model="gemini-3.5-flash-lite")
+    view = models.account_views("gemini")[0]
+    assert view.resting_kind == "model"
+    assert models.usable("gemini")[0][1] > 0
+    assert models.usable_keys("gemini") == [("main", 0.0)]
+    # A key out of quota rests for speech to text too (ADR 0022).
+    models.rest.wake("gemini")
+    limit = ProviderError("rate limit", kind="limit", status=429)
+    models.note_failure("gemini", "main", limit, model="gemini-3.5-flash-lite")
+    assert models.usable_keys("gemini")[0][1] > 0
