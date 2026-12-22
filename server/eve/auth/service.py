@@ -20,7 +20,7 @@ import re
 import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -45,6 +45,7 @@ from eve.core.errors import (
     PermissionDeniedError,
 )
 from eve.security.audit import AuditLog
+from eve.security.audit_view import mask
 from eve.security.models import AuditEvent
 from eve.security.vault import Vault, VaultError
 
@@ -167,6 +168,12 @@ class CurrentSessionError(ConflictError):
     """The device list cannot end the session it is shown in; use Đăng xuất for that."""
 
     code = "current_session"
+
+
+def _ghost_key(name: str) -> str:
+    """What the lockout of a name nobody has is kept under: never the name itself, which may be
+    a password typed into the wrong box."""
+    return hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()
 
 
 def hash_token(token: str) -> str:
@@ -341,6 +348,11 @@ class AuthService:
         self._audit = audit
         self._settings = settings
         self.throttle = LoginThrottle(settings.login_max_failures, settings.login_lockout_minutes)
+        #: Sign-in names nobody has get the account-wide lockout of a real account, so the
+        #: "account temporarily locked" answer does not tell which names exist (SEC1-005).
+        self._ghosts = LoginThrottle(
+            settings.login_account_max_failures, settings.login_lockout_minutes
+        )
         #: Puts a security notice on the bell: (title, body, warning). Set by the core state.
         self.alert: Callable[[str, str, bool], None] | None = None
 
@@ -468,7 +480,11 @@ class AuthService:
         )
 
     def unlock(self, username: str) -> None:
-        """Clear a lockout."""
+        """Clear a lockout: the account's (database) and every client's.
+
+        The client locks live in the memory of the running server, and this command runs in
+        another process: the server sees the ``user.unlock`` event written here the next time
+        a locked client tries, and lets it in (QA1-001, :meth:`_reserve_try`)."""
         with self._db.session() as session:
             user = self._user_by_name(session, username)
             user.failed_logins = 0
@@ -476,6 +492,28 @@ class AuthService:
             user.locked_until = None
         self.throttle.reset()
         self._audit.record("user.unlock", "success", actor="cli", target=username)
+
+    def mask_unknown_names(self) -> int:
+        """Clean-up at every start (SEC1-004): versions up to v0.1.27 stored the name of a
+        failed sign-in as typed, also when no account has it. Such a name may be a password
+        typed into the wrong box, so only its first character and length stay. Returns how
+        many events were changed."""
+        changed = 0
+        with self._db.session() as session:
+            names = set(session.scalars(select(User.username)))
+            rows = session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.action.in_(("auth.login", "auth.password_recovery")),
+                    AuditEvent.outcome != "success",
+                    AuditEvent.target.is_not(None),
+                    AuditEvent.target.not_like("%…(%)"),
+                )
+            )
+            for row in rows:
+                if row.target and row.target not in names:
+                    row.target = mask(row.target)
+                    changed += 1
+        return changed
 
     def reencrypt_totp(self) -> int:
         """Re-encrypt TOTP secrets under the newest master key."""
@@ -618,22 +656,31 @@ class AuthService:
         :class:`TotpRequiredError` (the sign-in page then asks for the code). That is not
         counted as a failure: nothing wrong was typed yet (as ma_nguon-mau ``needs_2fa``).
         """
-        wait = self.throttle.wait_seconds(ip or "unknown", now)
-        if wait:
-            passwords.burn_time(password)
-            self._audit.record(action, "locked", target=name, ip=ip, details={"scope": "client"})
-            raise AccountLockedError("too many failed attempts", retry_after=wait)
-
+        client = ip or "unknown"
         with self._db.session() as session:
             user = session.scalar(select(User).where(User.username == name))
             if user is not None:
                 session.expunge(user)
+        known = user is not None and user.is_active
+        wait = self._reserve_try(client, now)
+        if wait:
+            passwords.burn_time(password)
+            self._audit.record(
+                action,
+                "locked",
+                target=name if known else mask(name),
+                ip=ip,
+                details={"scope": "client"},
+            )
+            raise AccountLockedError("too many failed attempts", retry_after=wait)
         if user is None or not user.is_active:
             passwords.burn_time(password)
+            self._ghost_locked(name, client, now, action, ip)
             self._fail(None, name, ip, "unknown_user", now, action)
             raise AuthenticationError(GENERIC_LOGIN_ERROR)
         if user.locked_until and user.locked_until > now:
             passwords.burn_time(password)
+            self.throttle.release(client)
             wait = math.ceil((user.locked_until - now).total_seconds())
             self._audit.record(action, "locked", target=name, ip=ip, details={"scope": "account"})
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
@@ -646,6 +693,7 @@ class AuthService:
             return user, _Proof()
         given = (code or "").strip()
         if not given:
+            self.throttle.release(client)
             raise TotpRequiredError("this account signs in with a code from the authenticator app")
         proof = self._second_factor(user, given)
         if proof is None:
@@ -823,6 +871,48 @@ class AuthService:
             )
             return True
 
+    def _reserve_try(self, client: str, now: datetime) -> int:
+        """Take one of the client's tries before anything is checked (SEC1-003). Returns 0, or
+        the seconds to wait. Every path after a 0 settles the try: :meth:`_fail`,
+        ``throttle.success`` or ``throttle.release``.
+
+        A client that is locked gets in again once the administrator ran ``eve owner unlock``
+        (or ``reset-password``) after the lock was made: the command runs in another process
+        and leaves an audit event, which is looked up only here, for a client that would
+        otherwise be turned away (QA1-001)."""
+        wait = self.throttle.reserve(client, now)
+        if not wait:
+            return 0
+        with self._db.session() as session:
+            unlocked = session.scalar(
+                select(AuditEvent.ts)
+                .where(
+                    # A password set from the command line unlocks too (``reset_password``).
+                    AuditEvent.action.in_(("user.unlock", "user.password_reset")),
+                    AuditEvent.outcome == "success",
+                )
+                .order_by(AuditEvent.id.desc())
+                .limit(1)
+            )
+        if unlocked is None:
+            return wait
+        if unlocked.tzinfo is None:
+            unlocked = unlocked.replace(tzinfo=UTC)
+        self.throttle.forgive(unlocked)
+        return self.throttle.reserve(client, now)
+
+    def _ghost_locked(
+        self, name: str, client: str, now: datetime, action: str, ip: str | None
+    ) -> None:
+        """Raise the answer of a locked account for a name nobody has that failed as often as
+        locks a real account (SEC1-005). The reserved try goes back, as for a real account."""
+        wait = self._ghosts.wait_seconds(_ghost_key(name), now)
+        if not wait:
+            return
+        self.throttle.release(client)
+        self._audit.record(action, "locked", target=mask(name), ip=ip, details={"scope": "account"})
+        raise AccountLockedError("account temporarily locked", retry_after=wait)
+
     def _fail(
         self,
         user_id: int | None,
@@ -833,13 +923,17 @@ class AuthService:
         action: str = "auth.login",
     ) -> None:
         client_locked = self.throttle.fail(ip or "unknown", now)
-        account_locked = (
-            self._register_account_failure(user_id, now) if user_id is not None else False
-        )
+        if user_id is not None:
+            account_locked = self._register_account_failure(user_id, now)
+        else:
+            account_locked = self._ghosts.fail(_ghost_key(name), now)
         self._audit.record(
             action,
             "failure",
-            target=name,
+            # A name nobody has may be a password typed into the wrong box: only its first
+            # character and its length reach the database, the backups and the server log
+            # (SEC1-004).
+            target=name if user_id is not None else mask(name),
             ip=ip,
             details={
                 "reason": reason,
@@ -1183,7 +1277,8 @@ class AuthService:
             if row is None or row.revoked_at is not None or row.expires_at <= now:
                 raise AuthenticationError("session expired")
             name = row.user.username
-        wait = self.throttle.wait_seconds(ip or "unknown", now)
+        client = ip or "unknown"
+        wait = self._reserve_try(client, now)
         if wait:
             passwords.burn_time(password)
             raise AccountLockedError("too many failed attempts", retry_after=wait)
@@ -1193,9 +1288,11 @@ class AuthService:
                 session.expunge(user)
         if user is None or not user.is_active:
             passwords.burn_time(password)
+            self.throttle.release(client)
             raise AuthenticationError("session expired")
         if user.locked_until and user.locked_until > now:
             passwords.burn_time(password)
+            self.throttle.release(client)
             wait = math.ceil((user.locked_until - now).total_seconds())
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
         if not passwords.verify_password(user.password_hash, password):
@@ -1214,8 +1311,9 @@ class AuthService:
                 token, fresh = self._reissue(session, row, now, ip, full=False)
                 result = UnlockResult(self._info(fresh), token, fresh.expires_at)
         if result is None:
+            self.throttle.release(client)
             raise AuthenticationError("session expired")
-        self.throttle.success(ip or "unknown")
+        self.throttle.success(client)
         self._audit.record("auth.unlock", "success", actor=name, ip=ip, details={"by": "password"})
         return result
 
@@ -1664,29 +1762,47 @@ class AuthService:
         now = utcnow()
         username = username.strip().lower()
         action = "auth.password_recovery"
-        wait = self.throttle.wait_seconds(ip or "unknown", now)
-        if wait:
-            passwords.burn_time(new)
-            self._audit.record(
-                action, "locked", target=username, ip=ip, details={"scope": "client"}
-            )
-            raise AccountLockedError("too many failed attempts", retry_after=wait)
-        passwords.check_policy(new, username)
+        client = ip or "unknown"
         with self._db.session() as session:
             user = session.scalar(select(User).where(User.username == username))
             if user is not None:
                 session.expunge(user)
-        if user is None or not user.is_active or not user.totp_recovery:
+        known = user is not None and user.is_active
+        wait = self._reserve_try(client, now)
+        if wait:
             passwords.burn_time(new)
+            self._audit.record(
+                action,
+                "locked",
+                target=username if known else mask(username),
+                ip=ip,
+                details={"scope": "client"},
+            )
+            raise AccountLockedError("too many failed attempts", retry_after=wait)
+        try:
+            passwords.check_policy(new, username)
+        except passwords.WeakPasswordError:
+            self.throttle.release(client)
+            raise
+        if user is None or not user.is_active:
+            passwords.burn_time(new)
+            self._ghost_locked(username, client, now, action, ip)
             self._fail(None, username, ip, "unknown_or_no_codes", now, action)
             raise RecoveryResetError(GENERIC_LOGIN_ERROR)
         if user.locked_until and user.locked_until > now:
             passwords.burn_time(new)
+            self.throttle.release(client)
             wait = math.ceil((user.locked_until - now).total_seconds())
             self._audit.record(
                 action, "locked", target=username, ip=ip, details={"scope": "account"}
             )
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        if not user.totp_recovery:
+            # Counted on the account like a wrong code, so that an account without codes and
+            # a name nobody has lock after the same number of tries (SEC1-005).
+            passwords.burn_time(new)
+            self._fail(user.id, username, ip, "unknown_or_no_codes", now, action)
+            raise RecoveryResetError(GENERIC_LOGIN_ERROR)
         after = totp.use_recovery(user.totp_recovery, (code or "").strip())
         if after is None:
             passwords.burn_time(new)

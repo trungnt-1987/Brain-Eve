@@ -474,7 +474,7 @@ def test_undo_restore_really_asks_for_the_restart(
         calls.append((pid, sig))
         killed.set()
 
-    monkeypatch.setattr(cloud_routes.os, "kill", fake_kill)
+    monkeypatch.setattr(os, "kill", fake_kill)
     monkeypatch.setattr(cloud_routes, "RESTART_DELAY", 0.01)
     client.headers["X-CSRF-Token"] = login(client, owner_secret)
     _fake_done(state)
