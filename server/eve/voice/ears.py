@@ -23,6 +23,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -152,12 +153,22 @@ class Ears:
         return [card for card in EARS if self._accounts(card)]
 
     def _accounts(self, card: str) -> list[str]:
+        # A resting key (out of quota, refused) is skipped; the rest of a chat model that is
+        # not there says nothing about the key and does not switch hearing off (QA2-009).
         now = self._clock()
         return [
             account
-            for account, until in self._models.usable(card)
+            for account, until in self._models.usable_keys(card)
             if account is not None and until <= now
         ]
+
+    def _gemini_models(self) -> list[str]:
+        """The model the Gemini card runs now (the owner's pick or a default the account
+        really has), then the built-in name (QA2-004: only the built-in name was asked, and
+        Google answers 404 for it with a new key)."""
+        return list(
+            dict.fromkeys(m for m in (self._models.default_for("gemini"), self._gemini_model) if m)
+        )
 
     async def transcribe(self, audio: bytes, content_type: str, settings: VoiceSettings) -> Heard:
         ext = audio_kind(content_type)
@@ -178,7 +189,11 @@ class Ears:
                     last = card
                     logger.warning(
                         "speech to text failed",
-                        extra={"card": card, "error": type(exc).__name__},
+                        extra={
+                            "card": card,
+                            "error": type(exc).__name__,
+                            "status": getattr(exc, "details", {}).get("status"),
+                        },
                     )
                     continue
                 return Heard(text=clean_heard(text), card=card)
@@ -267,11 +282,20 @@ class Ears:
             ],
             "generationConfig": {"temperature": 0},
         }
-        url = f"{GEMINI_URL}/models/{self._gemini_model}:generateContent"
+        response: httpx.Response | None = None
         async with make_client(TIMEOUT, self._transport) as client:
-            response = await client.post(url, headers={"x-goog-api-key": key}, json=body)
-        if response.status_code >= 400:
-            raise ProviderError("gemini speech to text failed", provider="gemini", kind="other")
+            for model in self._gemini_models():
+                url = f"{GEMINI_URL}/models/{quote(model, safe='-._')}:generateContent"
+                response = await client.post(url, headers={"x-goog-api-key": key}, json=body)
+                if response.status_code != 404:
+                    break  # 404: this model is not there for the key, the next name may be
+        if response is None or response.status_code >= 400:
+            raise ProviderError(
+                "gemini speech to text failed",
+                provider="gemini",
+                kind="other",
+                status=response.status_code if response is not None else None,
+            )
         payload = response.json()
         candidates = payload.get("candidates") if isinstance(payload, dict) else None
         first = candidates[0] if isinstance(candidates, list) and candidates else {}
