@@ -214,7 +214,7 @@ const vi = {
       toolDefaultHelp: 'Hội thoại mới với trợ lý này dùng mức này. Lưu cùng nút Lưu thay đổi.',
       learned: 'Đã học',
       learnedHelp:
-        'Bài học trợ lý tự rút ra và luật chủ dặn. Mỗi lượt nạp tối đa 12 bài học của đúng nơi đang trò chuyện. Thu hồi: bài học không được nạp nữa và trợ lý không tự học lại đúng câu đó.',
+        'Bài học trợ lý tự rút ra và luật bạn dặn. Mỗi lượt nạp tối đa 12 bài học của đúng nơi đang trò chuyện. Thu hồi: bài học không được nạp nữa và trợ lý không tự học lại đúng câu đó.',
       noLessons: 'Chưa có bài học nào.',
       addRule: 'Thêm luật (áp dụng mọi nơi)',
       addRuleButton: 'Thêm',
