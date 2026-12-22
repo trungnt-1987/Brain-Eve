@@ -405,6 +405,9 @@ def test_passing_error_is_retried_once(brain: AppState) -> None:
     brain.incidents.retry = retry
     first = asyncio.run(brain.incidents.report("job", "j1", "Nhắc", "connection reset"))
     assert first.decision == "retry"
+    # The model really decided (QA3-007: a wrong tier name made every triage fall back to rules).
+    assert first.by_model
+    assert first.note == "mạng chập chờn"
     assert retried == [("job", "j1")]
     second = asyncio.run(brain.incidents.report("job", "j1", "Nhắc", "connection reset"))
     assert second.decision == "notify"
