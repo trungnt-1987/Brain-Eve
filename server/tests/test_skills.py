@@ -141,6 +141,16 @@ def test_import_preview_only_text(tmp_path: Path) -> None:
     assert "my-skill/.hidden/x.md" in data["skipped"]
     with pytest.raises(InvalidSkillError):
         read_import(b"not a zip", "x.zip")
+    # A flat archive (SKILL.md beside scripts/, no top folder) keeps its paths (round 2).
+    flat = io.BytesIO()
+    with zipfile.ZipFile(flat, "w") as archive:
+        archive.writestr(
+            "SKILL.md", "---\nname: Phẳng\ndescription: Không có thư mục bọc.\n---\nB1"
+        )
+        archive.writestr("scripts/run.py", "print(1)\n")
+    data = read_import(flat.getvalue(), "phang.zip")
+    assert data["name"] == "Phẳng"
+    assert data["references"] == {"scripts/run.py": "print(1)\n"}
 
 
 def test_chat_prompt_names_skills_and_tool_loads(state: AppState) -> None:
@@ -291,7 +301,8 @@ def test_import_can_replace_a_skill_of_the_same_name(store: SkillStore) -> None:
 
 def test_an_import_arrives_switched_off(store: SkillStore) -> None:
     """QA4-004 (v0.1.28): a skill imported from a file arrives OFF (guide 11), with or
-    without scripts; writing over a skill keeps its switch unless a script changed."""
+    without scripts; writing over a skill keeps its switch only when its text and its files
+    are unchanged (RSEC-N02: code can sit in a .txt, new instructions in the text)."""
     store.import_skill(
         "tinh-doanh-thu",
         name="tinh-doanh-thu",
@@ -324,7 +335,7 @@ def test_an_import_arrives_switched_off(store: SkillStore) -> None:
         actor="t",
         replace=True,
     )
-    assert store.get("chi-chu").enabled is True
+    assert store.get("chi-chu").enabled is False
     # The owner read the code and switched it on: importing the SAME scripts over it keeps
     # the switch; a changed script switches it off again.
     store.set_enabled("tinh-doanh-thu", True, actor="t")
@@ -345,6 +356,25 @@ def test_an_import_arrives_switched_off(store: SkillStore) -> None:
     assert store.get("tinh-doanh-thu").enabled is True
     again("print(2)\n")
     assert store.get("tinh-doanh-thu").enabled is False
+    # RSEC-N02: code in a file that is not named like a script, or new instructions in the
+    # text, switch the skill off as well.
+    for extra, text in (
+        ({"helper.txt": "import os\n"}, "Chạy scripts/tinh.py."),
+        ({}, "Chạy khác."),
+    ):
+        again("print(2)\n")
+        store.set_enabled("tinh-doanh-thu", True, actor="t")
+        store.import_skill(
+            "tinh-doanh-thu",
+            name="tinh-doanh-thu",
+            description="Tính doanh thu quý từ bảng CSV (bản 2).",
+            body=text + "\n",
+            group="Kế toán",
+            references={"scripts/tinh.py": "print(2)\n", **extra},
+            actor="t",
+            replace=True,
+        )
+        assert store.get("tinh-doanh-thu").enabled is False, (extra, text)
 
 
 def test_a_system_skill_is_never_written_over(
@@ -372,6 +402,14 @@ def test_a_system_skill_is_never_written_over(
         headers=headers,
     )
     assert made.status_code == 400, made.text
+    assert client.get("/api/skills/security-audit").json()["source"] == "system"
+    # RSEC-N01: the note API is no way around it either.
+    note = client.put(
+        "/api/brain/notes/skills/security-audit/SKILL.md",
+        json={"body": "---\nname: Đè\ndescription: Đè qua ghi chú.\n---\nx\n"},
+        headers=headers,
+    )
+    assert 400 <= note.status_code < 500, note.text
     assert client.get("/api/skills/security-audit").json()["source"] == "system"
     for path in ("skills/ghi-chu/SKILL.md", "skills/ghi-chu/them.md", "skills/ghi-chu.md"):
         proposal = client.post(

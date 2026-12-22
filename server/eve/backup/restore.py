@@ -175,7 +175,8 @@ def _stage(
         raise RestoreError("Đang chờ khởi động lại để quay lại dữ liệu trước khôi phục.")
     try:
         manifest = _manifest(archive)
-    except (OSError, tarfile.TarError, ValueError) as exc:
+    except (OSError, tarfile.TarError, ValueError, EOFError) as exc:
+        # EOFError: gzip met the end of a cut-off file (a copy that did not finish, RB-N01).
         raise RestoreError("Không đọc được bản sao lưu.") from exc
     if manifest.get("format") != 2 or manifest.get("database") != "sqlite":
         raise RestoreError("Chỉ khôi phục được bản sao lưu từ v0.0.2 trở đi (định dạng 2).")

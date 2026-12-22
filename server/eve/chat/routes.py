@@ -589,6 +589,11 @@ def _undo(
     )
 
 
+# How much of an oversize upload is read and dropped before answering (the proxy stops a
+# body at 101 MB, so behind it the whole upload is always read).
+_DRAIN_BYTES = 128 * 1024 * 1024
+
+
 @router.post("/api/chat/attachments", status_code=201)
 async def upload_attachment(
     request: Request,
@@ -607,9 +612,15 @@ async def upload_attachment(
         with upload.open("wb") as handle:
             async for chunk in request.stream():
                 size += len(chunk)
-                if size > store.max_bytes:
-                    raise AttachmentError("tệp quá lớn", reason="too_large")
-                handle.write(chunk)
+                if size <= store.max_bytes:
+                    handle.write(chunk)
+                elif size > store.max_bytes + _DRAIN_BYTES:
+                    break
+                # Past the limit nothing more is kept, but the rest is still read: an answer
+                # sent while the proxy is mid-upload gets lost and the browser sees 502
+                # instead of the reason (QA2-007).
+        if size > store.max_bytes:
+            raise AttachmentError("tệp quá lớn", reason="too_large")
         item = await asyncio.to_thread(store.add, upload, name)
     finally:
         upload.unlink(missing_ok=True)

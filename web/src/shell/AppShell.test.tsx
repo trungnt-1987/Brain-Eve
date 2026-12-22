@@ -530,7 +530,7 @@ describe('AppShell', () => {
     await user.type(screen.getByLabelText('Tên'), 'Grafana');
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
-    expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();
+    expect(screen.getByText(`${window.location.origin}/webhooks/in/w1`)).toBeInTheDocument();
   });
 
   it('sends old reminder links to "Eve làm" and uses the zone of Settings › Display (M9.2)', async () => {

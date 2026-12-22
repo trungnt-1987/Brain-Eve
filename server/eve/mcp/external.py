@@ -149,13 +149,16 @@ class ServerView:
 
 def check_url(url: str) -> None:
     """HTTPS required, except for loopback and private LAN addresses (owner's own servers)."""
-    parts = urlsplit(url)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError as exc:  # e.g. an unclosed "[" of an IPv6 address
+        raise McpServerError("MCP URL must be http(s)://host/...") from exc
+    if parts.scheme not in {"http", "https"} or not host:
         raise McpServerError("MCP URL must be http(s)://host/...")
     if parts.username or parts.password:
         raise McpServerError("put credentials in headers, not in the URL")
     if parts.scheme == "http":
-        host = parts.hostname
         try:
             local = not ipaddress.ip_address(host).is_global
         except ValueError:

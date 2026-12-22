@@ -1740,7 +1740,6 @@
       "edit": "Edit",
       "ask": "Ask Eve about this note",
       "delete": "Delete note",
-      "restore": "The note could not be restored. Try again later.",
       "close": "Close note panel",
       "body": "Markdown content",
       "emptyBody": "This note is empty. Press Edit to write.",
@@ -1821,6 +1820,7 @@
       "open": "Could not open the note.",
       "gone": "This note is gone (deleted or renamed).",
       "delete": "Could not delete the note.",
+      "restore": "The note could not be restored. Try again later.",
       "search": "Could not search the content."
     }
   },

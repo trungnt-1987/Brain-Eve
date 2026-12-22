@@ -17,8 +17,9 @@ from eve.brain import tasks
 from eve.brain.graph import build_graph
 from eve.brain.notes import Note
 from eve.brain.search import search
-from eve.brain.store import BrainStore, normalize_path
+from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.security.web import client_ip
+from eve.skills.store import shadows_system_skill
 from eve.state import AppState, get_state
 
 router = APIRouter(prefix="/api/brain", tags=["brain"])
@@ -132,6 +133,9 @@ def write_note(
     path: str, body: NoteIn, request: Request, store: StoreDep, state: StateDep, info: SessionDep
 ) -> SavedNote:
     """Create or replace a note; each save is a git commit."""
+    if shadows_system_skill(store.root, normalize_path(path)):
+        # The last way to put a Brain skill over a system skill (QA4-008, RSEC-N01).
+        raise InvalidPathError("system skills cannot be replaced; make a copy under a new name")
     if body.restored_from:
         store.read_at(path, body.restored_from)  # 404 unless that version of the note exists
     result = store.write(

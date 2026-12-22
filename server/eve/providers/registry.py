@@ -264,8 +264,8 @@ class ProviderRegistry:
         if ran:
             name += f" · {ran}"
         return (
-            f"_Lưu ý: Model riêng của trợ lý ({wanted.label if wanted else pin}) {why}, "
-            f"lượt này do {name} trả lời thay._"
+            f"Lưu ý: Model riêng của trợ lý ({wanted.label if wanted else pin}) {why}, "
+            f"lượt này do {name} trả lời thay."
         )
 
     def build(self, step: Step) -> Provider:

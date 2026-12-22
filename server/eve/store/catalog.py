@@ -280,8 +280,10 @@ class StoreCatalog:
         try:
             _, _, body = await self._fetcher.fetch(url)
         except (ToolError, httpx.HTTPError, OSError, ValueError) as exc:
-            reason = str(exc) or type(exc).__name__
-            raise StoreUnavailableError(f"cannot download {item.id}: {reason}") from exc
+            # The reason stays in the server log: the answer never carries exception text
+            # (RSEC-N04).
+            logger.warning("store download failed: %s: %s", item.id, str(exc) or type(exc).__name__)
+            raise StoreUnavailableError(f"cannot download {item.id}") from exc
         if len(body) > MAX_ZIP_BYTES:
             raise StoreUnavailableError("the pack is too large")
         return body

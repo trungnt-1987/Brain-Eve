@@ -853,3 +853,14 @@ def test_client_routes_need_the_password_and_never_return_it(
     audit = [e.action for e in state.audit.recent()]
     assert "cloud.client_set" in audit
     assert "cloud.client_cleared" in audit
+
+
+def test_a_cut_off_archive_is_refused_with_the_reason(state: AppState) -> None:
+    """RB-N01: a copy that did not finish made gzip raise EOFError (HTTP 500 at restore)."""
+    core = state.core
+    backup, _ = core.backup.service.create(actor="t")
+    cut = backup.path.with_name("eve-backup-20261223T000000Z.tar.gz")
+    cut.write_bytes(backup.path.read_bytes()[:3000])
+    with pytest.raises(restore.RestoreError, match="Không đọc được bản sao lưu"):
+        restore.stage(core.settings, cut, None, actor="t", source="local")
+    assert restore.pending(core.settings) is None

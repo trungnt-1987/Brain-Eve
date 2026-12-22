@@ -63,7 +63,15 @@ def _brain(brain_id: str | None = None) -> Iterator[AppState]:
         core.db.dispose()
 
 
-def _ask_hidden(prompt: str) -> str:
+def _ask_line(prompt: str) -> str:
+    """Ask for one visible line; without a terminal this ends with one clear line (RB-N03)."""
+    try:
+        return input(prompt)
+    except EOFError:
+        raise SystemExit("no terminal to type the answer on: give it on the command line") from None
+
+
+def _ask_hidden(prompt: str, *, instead: str = "--password-stdin") -> str:
     """Ask on the terminal without echo. Without a terminal (``docker compose exec -T``, a
     pipe) this ends with one clear line instead of a traceback or a silent wait (QA1-006)."""
     import warnings
@@ -76,7 +84,7 @@ def _ask_hidden(prompt: str) -> str:
     except (EOFError, getpass.GetPassWarning):
         raise SystemExit(
             "no terminal to type the password on: run the command in a terminal, or pipe the "
-            "password in with --password-stdin"
+            f"value in with {instead}"
         ) from None
 
 
@@ -283,7 +291,7 @@ def cmd_owner(args: argparse.Namespace) -> int:
 
 def _owner_action(state: AppState, args: argparse.Namespace) -> None:
     if args.action == "create":
-        username = args.username or input("Username: ")
+        username = args.username or _ask_line("Username: ")
         password = (
             _read_password_stdin()
             if args.password_stdin
@@ -345,7 +353,7 @@ def cmd_secret(args: argparse.Namespace) -> int:
                 # never on the command line where ``ps`` and shell history would see it.
                 value = sys.stdin.readline().strip()
             else:
-                value = getpass.getpass(f"Value for {args.name} (hidden): ").strip()
+                value = _ask_hidden(f"Value for {args.name} (hidden): ", instead="--stdin").strip()
             if not value:
                 print("empty value, nothing saved", file=sys.stderr)
                 return 1
@@ -443,6 +451,17 @@ def _backup_service() -> BackupService:
 
 
 def cmd_backup(args: argparse.Namespace) -> int:
+    import tarfile
+
+    try:
+        return _backup_action(args)
+    except (EOFError, tarfile.TarError) as exc:
+        # A cut-off or damaged archive: one line, like a missing file (RB-N01).
+        print(f"FAILED: cannot read the backup archive ({exc})", file=sys.stderr)
+        return 2
+
+
+def _backup_action(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from eve.backup import archive

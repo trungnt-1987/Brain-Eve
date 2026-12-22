@@ -217,12 +217,15 @@ function ModelPicker({ providers, defaultProvider, current, following, model, ow
   // Only connected providers are listed (D2, as in ma_nguon-mau).
   const ready = providers.filter((e) => e.configured);
   // Nothing connected: no Model is named, as nothing can answer yet (QA2-015).
+  // An empty list is a list still loading: "not connected" is said only once it is known (RA-N02).
   const name =
-    ready.length === 0
-      ? t('chat.model.notConnected')
-      : chosen
-        ? prettyModel(chosen)
-        : (current?.label ?? t('chat.model.label'));
+    providers.length === 0
+      ? t('chat.model.label')
+      : ready.length === 0
+        ? t('chat.model.notConnected')
+        : chosen
+          ? prettyModel(chosen)
+          : (current?.label ?? t('chat.model.label'));
   const main = providers.find((e) => e.id === defaultProvider && e.configured);
   const showOrder = !filter.trim() || t('chat.model.followOrder').toLowerCase().includes(filter.trim().toLowerCase());
 

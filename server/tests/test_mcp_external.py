@@ -245,6 +245,12 @@ def test_lan_http_allowed() -> None:
     check_url("http://n8n.lan/mcp")
 
 
+def test_a_malformed_address_is_refused_not_a_crash() -> None:
+    """Round 2: an unclosed IPv6 bracket made ``urlsplit`` raise (HTTP 500)."""
+    with pytest.raises(McpServerError):
+        check_url("http://[::1/mcp")
+
+
 def test_render_result() -> None:
     class Part:
         def __init__(self, kind: str, **kw: Any) -> None:
