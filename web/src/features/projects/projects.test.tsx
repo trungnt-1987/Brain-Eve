@@ -153,6 +153,26 @@ describe('ProjectsPage', () => {
     expect((post.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
   });
 
+  it('keeps the focus inside "Tạo dự án" and gives it back to the button that opened it (QA7-010)', async () => {
+    const user = userEvent.setup();
+    renderAt('/projects');
+    await screen.findByRole('link', { name: /^Mạng văn phòng/ });
+    const opener = screen.getByRole('button', { name: 'Dự án mới' });
+    opener.focus();
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', { name: 'Tạo dự án' });
+    expect(within(dialog).getByLabelText('Tên dự án')).toHaveFocus();
+    for (let i = 0; i < 45; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Tạo dự án' })).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
   it('restores a project from the trash', async () => {
     const user = userEvent.setup();
     renderAt('/projects');

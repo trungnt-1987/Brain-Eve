@@ -55,6 +55,16 @@ describe('ScreenBoundary', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('knows what the build says when the style sheet of a screen cannot be fetched', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.reject(new TypeError('Failed to fetch'))));
+    render(
+      <ScreenBoundary resetKey="/recurring">
+        <Broken error={new Error('Unable to preload CSS for http://x/assets/DataTable-D2RNWe0s.css')} />
+      </ScreenBoundary>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('mất kết nối tới máy chủ Eve');
+  });
+
   it('keeps the general message for an error of the screen itself', async () => {
     vi.stubGlobal('fetch', vi.fn());
     render(

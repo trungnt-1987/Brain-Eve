@@ -25,6 +25,13 @@ describe('Markdown', () => {
     expect(container.querySelector('strong')?.textContent).toBe('một');
   });
 
+  it('lets the keyboard reach a code block that scrolls sideways, without stray attributes (QA7-020)', () => {
+    const { container } = render(<Markdown text={'```bash\ndocker compose up -d --build --remove-orphans\n```'} />);
+    const pre = container.querySelector('pre');
+    expect(pre).toHaveAttribute('tabindex', '0');
+    expect(pre?.hasAttribute('node')).toBe(false);
+  });
+
   it('shows raw HTML from the answer as text, never as elements', () => {
     const { container } = render(
       <Markdown text={'Xin chào <script>alert(1)</script><img src=x onerror="alert(2)"> <b>đậm</b>\n\n<iframe src="https://evil.example"></iframe>'} />,

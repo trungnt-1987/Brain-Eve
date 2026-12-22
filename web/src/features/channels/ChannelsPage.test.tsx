@@ -387,6 +387,23 @@ describe('ChannelsPage', () => {
     expect(within(panel).getByRole('alert')).toHaveTextContent('Còn thiếu: Verify token.');
   });
 
+  it('says the owner account is paired without a "✓" when the channel gives no name (QA6-011)', async () => {
+    const paired = { ...WHATSAPP, enabled: true, missing_secrets: [], owner_bound: true, owner_label: null };
+    api.queue('GET /api/channels', jsonResponse(200, [BASE, paired, ZALO]));
+    const { panel } = await openTab('WhatsApp');
+    expect(within(panel).getByText('Đã ghép tài khoản chủ')).toBeInTheDocument();
+    expect(within(panel).getByText(/Đang nhận tin từ tài khoản chủ đã ghép\./)).toBeInTheDocument();
+    expect(panel.textContent).not.toContain('✓');
+  });
+
+  it('names Zalo cá nhân in English on the English page (QA6-008)', async () => {
+    await i18n.changeLanguage('en');
+    renderPage();
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Telegram', 'WhatsApp', 'Personal Zalo']);
+    await i18n.changeLanguage('vi');
+  });
+
   it('checks the token, pairs with a code and sends a test', async () => {
     const on = { ...BASE, enabled: true };
     const paired = { ...on, owner_bound: true, owner_label: '@trung' };

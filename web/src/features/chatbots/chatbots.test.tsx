@@ -375,6 +375,14 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the permission level of a bot in the page's language (QA6-008)", async () => {
+    await i18n.changeLanguage("en");
+    page("/chatbots?tab=bots");
+    expect(await screen.findByText("Read only")).toBeInTheDocument();
+    expect(screen.queryByText("Chỉ đọc")).toBeNull();
+    await i18n.changeLanguage("vi");
+  });
+
   it("opens the Bộ phán xử, labels a silence and makes a bot owner", async () => {
     const user = userEvent.setup();
     page("/chatbots?tab=bots");

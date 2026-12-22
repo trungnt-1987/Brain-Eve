@@ -19,7 +19,8 @@ interface State {
 }
 
 // What browsers say when the file of a screen opened for the first time cannot be fetched.
-const NOT_LOADED = /dynamically imported module|importing a module script failed|module script|failed to fetch|load failed|chunk/i;
+// (The build's own loader reports the style sheet of the screen first: "Unable to preload CSS for …".)
+const NOT_LOADED = /unable to preload|dynamically imported module|importing a module script failed|module script|failed to fetch|load failed|chunk/i;
 const RELOADED_KEY = 'eve.screen.reloaded';
 const PROBE_MS = 5000;
 /** A second automatic reload of the same screen within this time is left to the user. */
