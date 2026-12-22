@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export const UNDO_MS = 8000;
+const MAX_TOASTS = 3;
 
 export interface UndoEntry {
   id: number;
@@ -60,7 +61,19 @@ export function useUndo(): Undo {
       next.current += 1;
       const full = { ...entry, id };
       live.current.set(id, full);
-      setEntries((list) => [...list.slice(-2), full]);
+      setEntries((list) => {
+        // At most MAX_TOASTS notes show, but only a note whose change is already sent (a move,
+        // a tick) may leave early. A delete that still waits is only sent when its Undo is
+        // over, so its note stays until then: nothing is purged while its Undo is out of
+        // reach (QA3-002).
+        let extra = list.length + 1 - MAX_TOASTS;
+        const kept = list.filter((e) => {
+          if (extra <= 0 || e.commit) return true;
+          extra -= 1;
+          return false;
+        });
+        return [...kept, full];
+      });
       timers.current.set(
         id,
         window.setTimeout(() => finish(id), UNDO_MS),

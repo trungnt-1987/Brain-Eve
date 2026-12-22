@@ -134,6 +134,7 @@ const vi = {
       untick: 'Làm lại: {{title}}',
       markDone: 'Đánh dấu xong',
       delete: 'Xoá',
+      confirmDelete: 'Xoá {{count}} nhiệm vụ đã chọn?',
     },
     phone: {
       back: 'Quay lại các danh sách',
@@ -250,6 +251,7 @@ const vi = {
     undo: {
       action: 'Hoàn tác',
       deleted: 'Đã xoá "{{title}}".',
+      deletedMany: 'Đã xoá {{count}} nhiệm vụ.',
       moved: 'Đã chuyển "{{title}}" sang {{column}}.',
       done: 'Đã xong "{{title}}".',
       jobDeleted: 'Đã xoá "{{name}}".',
@@ -513,6 +515,7 @@ const en: typeof vi = {
       untick: 'Reopen: {{title}}',
       markDone: 'Mark done',
       delete: 'Delete',
+      confirmDelete: 'Delete the {{count}} selected tasks?',
     },
     phone: {
       back: 'Back to the lists',
@@ -629,6 +632,7 @@ const en: typeof vi = {
     undo: {
       action: 'Undo',
       deleted: 'Deleted "{{title}}".',
+      deletedMany: 'Deleted {{count}} tasks.',
       moved: 'Moved "{{title}}" to {{column}}.',
       done: 'Done: "{{title}}".',
       jobDeleted: 'Deleted "{{name}}".',

@@ -12,6 +12,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import { currentOptions } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps } from '../../ui/FieldError';
+import { confirm } from '../../ui/confirm';
 import { useDisplay } from '../../ui/display';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
@@ -255,6 +256,61 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           if (!(err instanceof ApiError && err.status === 404)) throw err;
         }
         reload();
+      },
+    });
+  }
+
+  /** "Xoá" on several ticked rows: one question, then one "Hoàn tác" for the whole batch
+   * (QA3-002: one note per card pushed all but the last three out of reach). */
+  async function removeMany(cards: Card[], done: () => void) {
+    const [only] = cards;
+    if (!only) return;
+    if (cards.length === 1) {
+      done();
+      remove(only);
+      return;
+    }
+    const ok = await confirm({
+      body: t('tasks.table.confirmDelete', { count: cards.length }),
+      confirmLabel: t('tasks.table.delete'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    done();
+    const ids = cards.map((c) => c.id);
+    setHidden((h) => new Set([...h, ...ids]));
+    if (openId && ids.includes(openId)) open(null);
+    undo.push({
+      text: t('tasks.undo.deletedMany', { count: cards.length }),
+      undo: () =>
+        setHidden((h) => {
+          const next = new Set(h);
+          for (const id of ids) next.delete(id);
+          return next;
+        }),
+      commit: async () => {
+        // Together, not one after another: the page may be closing.
+        const results = await Promise.allSettled(
+          ids.map(async (id) => {
+            try {
+              const latest = await getCard(id);
+              await deleteCard(id, latest.version);
+            } catch (err) {
+              if (!(err instanceof ApiError && err.status === 404)) throw err;
+            }
+          }),
+        );
+        reload();
+        const failed = results.find((r) => r.status === 'rejected');
+        if (failed) {
+          // What could not be deleted comes back into view.
+          setHidden((h) => {
+            const next = new Set(h);
+            for (const id of ids) next.delete(id);
+            return next;
+          });
+          throw failed.reason;
+        }
       },
     });
   }
@@ -532,7 +588,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
             onOpen={open}
             onKey={keyMove}
             onTick={tick}
-            onDelete={remove}
+            onDeleteMany={(picked, done) => void removeMany(picked, done)}
           />
         )}
 
