@@ -42,7 +42,7 @@ from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.jobs.inbox import InboxKind, InboxService, Level
+from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
 from eve.mcp.background import BackgroundTools, unattended_confirm
@@ -862,7 +862,7 @@ class JobsService:
                     self._inbox.add,
                     InboxKind.JOB,
                     f"Lỗi: {job.name}",
-                    error,
+                    error_text(error),
                     level=Level.ERROR,
                     source_ref=ref,
                     untrusted=untrusted,

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -163,6 +164,30 @@ class InboxHub:
 def _offer(queue: asyncio.Queue[InboxView], item: InboxView) -> None:
     with contextlib.suppress(asyncio.QueueFull):
         queue.put_nowait(item)
+
+
+#: What a model card answers when a call fails (eve/providers), said for the owner (QA3-010: the
+#: English sentence went into the notice as it was).
+_PROVIDER_ERRORS = {
+    "the API key was rejected": "Khoá API bị từ chối.",
+    "the account has no credit left": "Tài khoản của Model đã hết số dư.",
+    "the API key is not allowed to use this model": "Khoá API không được phép dùng Model này.",
+    "the model or endpoint was not found": "Không tìm thấy Model hoặc địa chỉ gọi.",
+    "the provider rate limit was reached; try again later": (
+        "Model đã chạm giới hạn số lần gọi. Thử lại sau."
+    ),
+    "the provider is overloaded; try again later": "Model đang quá tải. Thử lại sau.",
+}
+_PROVIDER_HTTP = re.compile(r"the provider returned HTTP (\d{3})")
+
+
+def error_text(error: str | None) -> str:
+    """The error of a failed run as a notice shows it: the known sentences of a model card in
+    Vietnamese, anything else (the words of another system) as it is."""
+    text = (error or "").strip()
+    for english, vietnamese in _PROVIDER_ERRORS.items():
+        text = text.replace(english, vietnamese)
+    return _PROVIDER_HTTP.sub(r"Model trả về lỗi HTTP \1.", text)
 
 
 class InboxService:

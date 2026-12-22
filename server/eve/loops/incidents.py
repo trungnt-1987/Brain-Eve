@@ -31,7 +31,7 @@ from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
-from eve.jobs.inbox import InboxKind, InboxService, Level
+from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.loops.models import Incident
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -300,7 +300,7 @@ class IncidentService:
         self._inbox.add(
             InboxKind.SYSTEM,
             f"Sự cố: {view.title}",
-            f"{body}\nLỗi: {view.error[:300]}",
+            f"{body}\nLỗi: {error_text(view.error[:300])}",
             level=Level.ERROR,
             source_ref=f"incident:{view.id}",
         )
