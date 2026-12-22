@@ -8,6 +8,7 @@ const vi = {
   teams: {
     help: 'Team là nhóm chat của các trợ lý: nhắn để trò chuyện, bật "Giao việc" để cả team lập kế hoạch, chia phần và làm. Hành động ra ngoài chờ bạn duyệt.',
     loadFailed: 'Không tải được team: {{message}}',
+    notFound: 'Không tìm thấy team này (có thể đã bị xoá hoặc thuộc bộ não khác).',
     add: 'Tạo team',
     archived: 'Đã lưu trữ',
     scope: 'Team đang dùng hoặc đã lưu trữ',
@@ -467,6 +468,7 @@ const en = {
   teams: {
     help: 'A team is a group chat of assistants: message it to talk, switch on "Hand over a job" for the team to plan, split and do the work. Outside actions wait for your approval.',
     loadFailed: 'Could not load teams: {{message}}',
+    notFound: 'This team was not found (it may have been deleted, or it belongs to another Brain).',
     add: 'New team',
     archived: 'Archived',
     scope: 'Teams in use or archived',

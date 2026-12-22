@@ -214,7 +214,7 @@ const vi = {
       toolDefaultHelp: 'Hội thoại mới với trợ lý này dùng mức này. Lưu cùng nút Lưu thay đổi.',
       learned: 'Đã học',
       learnedHelp:
-        'Bài học trợ lý tự rút ra và luật anh chị dặn. Mỗi lượt nạp tối đa 12 bài học của đúng nơi đang trò chuyện. Thu hồi: bài học không được nạp nữa và trợ lý không tự học lại đúng câu đó.',
+        'Bài học trợ lý tự rút ra và luật chủ dặn. Mỗi lượt nạp tối đa 12 bài học của đúng nơi đang trò chuyện. Thu hồi: bài học không được nạp nữa và trợ lý không tự học lại đúng câu đó.',
       noLessons: 'Chưa có bài học nào.',
       addRule: 'Thêm luật (áp dụng mọi nơi)',
       addRuleButton: 'Thêm',
@@ -277,6 +277,7 @@ const vi = {
         down: 'Xuống',
         removeStep: 'Xoá bước',
         needAgent: 'Tạo ít nhất một trợ lý trước khi tạo quy trình.',
+        needName: 'Chưa nhập tên quy trình.',
         needTask: 'Bước {{n}} chưa có nhiệm vụ.',
         save: 'Lưu',
         cancel: 'Huỷ',
@@ -299,7 +300,7 @@ const vi = {
 
 const en: typeof vi = {
   partners: {
-    title: 'Trợ lý',
+    title: 'Assistants',
     side: {
       label: 'Details',
       history: 'History',
@@ -571,6 +572,7 @@ const en: typeof vi = {
         down: 'Down',
         removeStep: 'Remove step',
         needAgent: 'Create at least one assistant before a workflow.',
+        needName: 'Workflow name is missing.',
         needTask: 'Step {{n}} has no task.',
         save: 'Save',
         cancel: 'Cancel',

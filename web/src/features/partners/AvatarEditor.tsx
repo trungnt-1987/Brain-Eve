@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, ImageUp, Trash2 } from 'lucide-react';
 import { type CSSProperties, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { AVATAR_TYPES, toAvatarPng } from '../settings/avatarImage';
+import { AvatarFileError, AVATAR_TYPES, toAvatarPng } from '../settings/avatarImage';
+import '../settings/i18n';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
 import { defaultMascot, MASCOT_EYES, MASCOT_PALETTES, MASCOT_SETS, type MascotSpec, mascotString, parseMascot } from '../../ui/mascots';
 
@@ -39,7 +40,8 @@ export function AvatarEditor({ slug, avatar, imageUrl, onMascot, onPicture }: Pr
         reader.onload = () => onPicture(png, typeof reader.result === 'string' ? reader.result : null);
         reader.readAsDataURL(png);
       },
-      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
+      // The reason is a code ('type', 'size', 'read'), never shown as it is (QA5-008).
+      (err: unknown) => setError(t(`settings.profile.error.${err instanceof AvatarFileError ? err.reason : 'read'}`)),
     );
   }
 

@@ -1173,7 +1173,7 @@ function WorkflowEditor({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form.name.trim()) return setError(t('partners.agent.needName'));
+    if (!form.name.trim()) return setError(t('partners.workflow.editor.needName'));
     const empty = form.steps.findIndex((s) => !s.task.trim());
     if (empty >= 0) return setError(t('partners.workflow.editor.needTask', { n: empty + 1 }));
     setSaving(true);

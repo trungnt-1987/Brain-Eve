@@ -481,7 +481,7 @@
       "title": "Commands and skills",
       "group": {
         "commands": "Commands",
-        "agents": "Trợ lý",
+        "agents": "Assistants",
         "workflows": "Workflows",
         "skills": "Skills"
       },
@@ -710,7 +710,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "partners": "Trợ lý",
+    "partners": "Assistants",
     "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",

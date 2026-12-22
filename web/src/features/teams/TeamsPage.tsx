@@ -35,6 +35,7 @@ import { type ReactNode, type RefObject, type SyntheticEvent, useCallback, useEf
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { ApiError } from '../../api';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { formatDateTime } from '../../ui/datetime';
@@ -324,9 +325,12 @@ function TeamPane({
       setDecisions(detail.decisions);
       setFailed(null);
     } catch (err) {
-      setFailed(message(err));
+      // A link to a team that is gone, or of another Brain (404), or that is no team id at
+      // all (422): one sentence in the page's language, not the server's words (QA7-007).
+      const gone = err instanceof ApiError && (err.status === 404 || err.status === 422);
+      setFailed(gone ? t('teams.notFound') : message(err));
     }
-  }, [teamId]);
+  }, [teamId, t]);
 
   usePoll(reload, 10000);
 
