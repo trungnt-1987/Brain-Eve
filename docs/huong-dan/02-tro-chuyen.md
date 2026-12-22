@@ -44,7 +44,7 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | **Đính kèm file**, **Tạo ảnh**, **Chọn ghi chú**, **Lệnh và kỹ năng**, **Kết nối**, **Gọi trợ lý** | Như tên gọi |
 | **Gợi ý câu tiếp theo** | Bật thì Eve gợi ý câu bạn có thể gõ tiếp (Tab để dùng). Chỉ dùng Model nhẹ; lựa chọn nhớ theo trình duyệt |
 | **Kế hoạch việc dài** | Eve chia việc dài thành các bước và hiện thành danh sách đánh dấu dần |
-| **Ghim thư mục làm việc** | Chọn một thư mục để Eve liệt kê, đọc, tạo và sửa tệp văn bản trong đó (tối đa 1 MB mỗi tệp, không chạy lệnh). Có sẵn thư mục chung của Eve (bộ cài và trình cập nhật tạo sẵn `volumes/work`, không phải cấu hình gì); bấm **Thư mục mới** trong hộp chọn để tạo thư mục con. Muốn dùng thư mục khác thì quản trị viên đặt `EVE_WORK_ROOTS` (rỗng = tắt). Mọi lần ghi đều ghi nhận để hoàn tác |
+| **Ghim thư mục làm việc** | Chọn một thư mục để Eve liệt kê, đọc, tạo và sửa tệp văn bản trong đó (tối đa 1 MB mỗi tệp, không chạy lệnh). Có sẵn thư mục chung của Eve (bộ cài và trình cập nhật tạo sẵn `volumes/work`, không phải cấu hình gì; bản cài máy cá nhân Linux dùng thư mục `~/Eve` thay cho nó); bấm **Thư mục mới** trong hộp chọn để tạo thư mục con. Muốn dùng thư mục khác thì quản trị viên đặt `EVE_WORK_ROOTS` (rỗng = tắt). Mọi lần ghi đều ghi nhận để hoàn tác |
 | **Hoàn tác thay đổi của Eve** | Xem các tệp Eve đã sửa trong cuộc trò chuyện này và trả từng tệp về như cũ; không trả được nếu tệp đã bị sửa sau đó |
 | **Repository GitHub** | Chọn một repository (và nhánh) của bạn để Eve đọc bản sao chỉ-đọc: xem cây thư mục, đọc tệp, tìm chữ. Cần kết nối GitHub ở trang Kết nối. Không ghi gì lên GitHub |
 

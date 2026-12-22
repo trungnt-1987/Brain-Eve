@@ -20,6 +20,9 @@
 # Chạy lại không hỏng gì: bước nào đã xong thì bỏ qua. `--go` gỡ Eve khỏi máy, giữ dữ liệu.
 # Nhật ký: /var/log/eve/eve-cai-dat.log (K6), không chứa mật khẩu, khoá bí mật hay mã thiết lập.
 # Hướng dẫn: docs/deploy/cai-dat-mot-lenh.md.
+# Máy Linux cá nhân có giao diện (v0.1.26): thêm --may-ca-nhan. Eve chỉ mở trên máy này, thư mục làm
+# việc là ~/Eve, có biểu tượng "Eve Brain" trong menu ứng dụng và trên Desktop (mở thành cửa sổ
+# riêng), tài khoản chủ tạo ngay. Hướng dẫn: docs/deploy/cai-dat-may-ca-nhan-linux.md.
 set -Eeuo pipefail
 umask 022
 
@@ -54,6 +57,12 @@ FOR_OTHER=0
 UPGRADE=0
 PREVIEW=0
 DIR_GIVEN=0
+DESKTOP=0
+DESKTOP_DONE=0
+# Nơi bộ cài đặt biểu tượng ứng dụng (chủ root, như trình cập nhật: một bản phát hành không thay được).
+DESKTOP_LIB=/usr/local/lib/eve-desktop
+DESKTOP_FILE=/usr/share/applications/eve-brain.desktop
+DESKTOP_ICON=/usr/share/icons/hicolor/512x512/apps/eve-brain.png
 
 usage() {
   cat <<'EOF'
@@ -70,6 +79,9 @@ Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
   --tu-dong            Không hỏi gì; dùng mặc định cho mọi câu hỏi (tài khoản "admin", mật khẩu tự tạo)
   --cho-nguoi-khac     Cài cho người khác: không tạo tài khoản, in mã thiết lập dùng một lần để
                        người dùng tự tạo tài khoản của họ trên trình duyệt
+  --may-ca-nhan        Máy Linux cá nhân có giao diện: chỉ mở Eve trên máy này, thư mục làm việc ~/Eve,
+                       biểu tượng "Eve Brain" trong menu ứng dụng và trên Desktop, tạo tài khoản chủ ngay.
+                       Chạy lại lệnh này trên máy đã cài Eve để thêm biểu tượng
   --chi-cap-nhat       Máy đã cài Eve từ trước (không qua bộ cài): chỉ cài hoặc nâng trình cập nhật lên
                        bản phát hành đã ký mới nhất, KHÔNG build, KHÔNG khởi động lại Eve, không đụng .env và dữ liệu
   --xem-truoc          Dùng kèm --chi-cap-nhat: chỉ cho biết tệp nào sẽ đổi, không ghi gì
@@ -89,6 +101,7 @@ while [ $# -gt 0 ]; do
     --van-tay) EXPECT_FP="${2:?}"; shift 2 ;;
     --tu-dong) AUTO=1; shift ;;
     --cho-nguoi-khac) FOR_OTHER=1; shift ;;
+    --may-ca-nhan) DESKTOP=1; shift ;;
     --go) ACTION=uninstall; shift ;;
     --chi-cap-nhat) UPGRADE=1; shift ;;
     --xem-truoc) PREVIEW=1; shift ;;
@@ -141,6 +154,23 @@ valid_port() { [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 655
 [ -z "$EXPECT_FP" ] || [[ "$EXPECT_FP" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { echo "--van-tay phải có dạng SHA256:… (43 ký tự)." >&2; exit 2; }
 [ "$UPGRADE" = 0 ] || [ "$ACTION" = install ] || { echo "--chi-cap-nhat không dùng chung với --go." >&2; exit 2; }
 [ "$PREVIEW" = 0 ] || [ "$UPGRADE" = 1 ] || { echo "--xem-truoc chỉ dùng kèm --chi-cap-nhat." >&2; exit 2; }
+if [ "$DESKTOP" = 1 ] && [ "$ACTION" = install ]; then
+  [ "$UPGRADE" = 0 ] || { echo "--may-ca-nhan không dùng chung với --chi-cap-nhat." >&2; exit 2; }
+  [ "$FOR_OTHER" = 0 ] || { echo "--may-ca-nhan không dùng chung với --cho-nguoi-khac: máy cá nhân tạo tài khoản chủ ngay." >&2; exit 2; }
+  # Máy cá nhân: chỉ mở trên máy này (127.0.0.1). Muốn mở cho máy khác thì dùng --mang lan.
+  [ -n "$NET" ] || NET=may-nay
+  # Từ chối sớm, trước khi cài gói hay Docker, nếu không có tài khoản thường của người dùng máy.
+  early_owner="${OWNER:-${SUDO_USER:-}}"
+  if [ -z "$early_owner" ] && [ -d "$DIR/.git" ]; then early_owner="$(stat -c %U "$DIR/.git" 2>/dev/null || true)"; fi
+  if [ -z "$early_owner" ] || [ "$early_owner" = root ]; then
+    echo "--may-ca-nhan cần chạy từ tài khoản thường của người dùng máy này: đăng nhập bằng tài khoản đó rồi chạy lại bằng sudo (không đăng nhập root)." >&2
+    exit 2
+  fi
+  if id "$early_owner" >/dev/null 2>&1 && [ "$(id -u "$early_owner")" -lt 1000 ]; then
+    echo "--may-ca-nhan cần tài khoản của người dùng máy (uid từ 1000), không phải tài khoản hệ thống $early_owner." >&2
+    exit 2
+  fi
+fi
 if [ "$UPGRADE" = 1 ] && [ "$DIR_GIVEN" = 0 ]; then
   # Máy cài từ trước: tìm kho mã từ unit đã cài (--repo của trình cập nhật, hoặc thư mục của eve-compose).
   for u in eve-updater-apply.service eve-updater-check.service; do
@@ -153,6 +183,88 @@ if [ "$UPGRADE" = 1 ] && [ "$DIR_GIVEN" = 0 ]; then
   fi
 fi
 log "---- eve-cai-dat.sh $ACTION, thư mục $DIR"
+
+# ------------------------------------------------------------------------------- biểu tượng ứng dụng (--may-ca-nhan)
+# Cho menu ứng dụng và bộ nhớ biểu tượng thấy thay đổi ngay (nếu máy có các công cụ này).
+refresh_desktop_caches() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications >>"$LOG" 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >>"$LOG" 2>&1 || true
+  fi
+}
+
+# Gỡ biểu tượng đã cài: mục menu, biểu tượng, bộ mở và các lối tắt Desktop ghi trong shortcuts.txt.
+# Không đụng ~/Eve (tệp của người dùng) và dữ liệu Eve.
+remove_desktop() {
+  local list="$DESKTOP_LIB/shortcuts.txt" f found=0
+  if [ -f "$list" ]; then
+    while IFS= read -r f; do
+      # Chỉ xoá đúng tệp lối tắt do bộ cài tạo: tệp thường, tên eve-brain.desktop hoặc "Eve Brain.desktop".
+      case "$f" in */"Eve Brain.desktop") ;; *) continue ;; esac
+      if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; found=1; fi
+    done <"$list"
+  fi
+  for f in "$DESKTOP_FILE" "$DESKTOP_ICON"; do
+    if [ -e "$f" ]; then rm -f "$f"; found=1; fi
+  done
+  if [ -d "$DESKTOP_LIB" ]; then rm -rf "$DESKTOP_LIB"; found=1; fi
+  if [ "$found" = 1 ]; then
+    refresh_desktop_caches
+    ok "Đã gỡ biểu tượng Eve Brain (giữ nguyên thư mục ~/Eve)"
+  fi
+}
+
+# Cài biểu tượng "Eve Brain": mục trong menu ứng dụng, biểu tượng, bộ mở (eve-mo) và lối tắt
+# trên Desktop của tài khoản chủ. Bộ mở và biểu tượng lấy từ mã Eve ở $DIR (tệp do chính tài khoản chủ quản lý, như mọi tệp trong thư mục cài).
+install_desktop() {
+  local src="$DIR/deploy/desktop" ddir shortcut="" real home_real list="$DESKTOP_LIB/shortcuts.txt"
+  DESKTOP_DONE=0
+  if [ ! -f "$src/eve-mo.sh" ] || [ ! -f "$src/eve-brain.desktop" ] || [ ! -f "$DIR/web/public/app-icons/icon-512.png" ]; then
+    warn "Bản Eve đang cài ở $DIR chưa có tệp biểu tượng (bản trước v0.1.26): bấm Cập nhật ngay trong Eve rồi chạy lại lệnh cài này để có biểu tượng. Eve vẫn mở được ở http://localhost:$PORT."
+    return 0
+  fi
+  case "$DIR" in
+    ""|*[!A-Za-z0-9/_.-]*) warn "Thư mục cài ($DIR) có ký tự lạ: bỏ qua biểu tượng ứng dụng (Eve vẫn mở được ở http://localhost:$PORT)."; return 0 ;;
+  esac
+  install -d -o root -g root -m 755 "$DESKTOP_LIB"
+  sed "s|^EVE_DIR=.*|EVE_DIR=\"$DIR\"|" "$src/eve-mo.sh" >"$DESKTOP_LIB/eve-mo"
+  grep -qx "EVE_DIR=\"$DIR\"" "$DESKTOP_LIB/eve-mo" || die "Không ghi được đường dẫn cài vào bộ mở $DESKTOP_LIB/eve-mo."
+  chown root:root "$DESKTOP_LIB/eve-mo"; chmod 755 "$DESKTOP_LIB/eve-mo"
+  install -D -o root -g root -m 644 "$DIR/web/public/app-icons/icon-512.png" "$DESKTOP_ICON"
+  install -D -o root -g root -m 644 "$src/eve-brain.desktop" "$DESKTOP_FILE"
+  [ -f "$list" ] || install -o root -g root -m 644 /dev/null "$list"
+  # Desktop của tài khoản chủ (thư mục theo ngôn ngữ nếu hỏi được). Mọi thao tác trong thư mục của
+  # người dùng chạy bằng chính tài khoản đó, không bằng root: đường dẫn do người dùng đặt được
+  # (user-dirs.dirs, liên kết) không dẫn root ghi ra ngoài thư mục nhà. Đường dẫn phải nằm trong
+  # thư mục nhà sau khi đã giải liên kết và bỏ "..".
+  ddir="$(as_owner xdg-user-dir DESKTOP 2>/dev/null || true)"
+  [ -n "$ddir" ] || ddir="$OWNER_HOME/Desktop"
+  home_real="$(as_owner realpath -e -- "$OWNER_HOME" 2>/dev/null || true)"
+  [ -n "$home_real" ] || home_real="$OWNER_HOME"
+  real="$(as_owner realpath -e -- "$ddir" 2>/dev/null || true)"
+  case "$real" in "$home_real"/*) ;; *) real="$(as_owner realpath -e -- "$OWNER_HOME/Desktop" 2>/dev/null || true)" ;; esac
+  case "$real" in
+    "$home_real"/*)
+      shortcut="$real/Eve Brain.desktop"
+      if { [ ! -e "$shortcut" ] || [ -f "$shortcut" ]; } && [ ! -L "$shortcut" ] \
+         && as_owner install -m 755 "$src/eve-brain.desktop" "$shortcut" >>"$LOG" 2>&1; then
+        grep -qxF "$shortcut" "$list" || printf '%s\n' "$shortcut" >>"$list"
+        # GNOME chỉ cho chạy lối tắt trên Desktop khi nó được đánh dấu tin cậy; cần phiên đồ hoạ nên
+        # có thể không làm được từ đây: khi đó bấm chuột phải > Allow Launching (Cho phép chạy).
+        as_owner gio set "$shortcut" metadata::trusted true >>"$LOG" 2>&1 || true
+      else
+        warn "Không tạo được lối tắt trên Desktop ($real): dùng biểu tượng trong menu ứng dụng."
+        shortcut=""
+      fi
+      ;;
+    *) warn "Không thấy thư mục Desktop trong thư mục nhà: chỉ có biểu tượng trong menu ứng dụng." ;;
+  esac
+  refresh_desktop_caches
+  DESKTOP_DONE=1
+  ok "Đã cài biểu tượng Eve Brain (menu ứng dụng${shortcut:+ và Desktop})"
+}
 
 # ------------------------------------------------------------------------------- gỡ cài (--go)
 uninstall() {
@@ -175,6 +287,7 @@ uninstall() {
   fi
   rm -rf /usr/local/lib/eve-updater
   ok "Đã gỡ trình cập nhật"
+  remove_desktop
   say ""
   say "Muốn xoá hẳn: sudo rm -rf $DIR /var/lib/eve-updater /var/backups/eve-updater /etc/eve-updater"
   say "(mất toàn bộ dữ liệu Eve trên máy)."
@@ -272,6 +385,10 @@ else warn "Không cài được buildx: Eve vẫn build bằng trình build cũ,
 step "3/9 Tài khoản sở hữu mã Eve"
 if [ -d "$DIR/.git" ] && [ -z "$OWNER" ]; then OWNER="$(stat -c %U "$DIR/.git")"; fi
 [ -n "$OWNER" ] || OWNER="${SUDO_USER:-}"
+if [ "$DESKTOP" = 1 ] && { [ -z "$OWNER" ] || [ "$OWNER" = root ]; }; then
+  # Máy cá nhân: biểu tượng, thư mục ~/Eve và tài khoản chủ đều thuộc người đang dùng máy.
+  die "--may-ca-nhan cần chạy từ tài khoản thường của người dùng máy này: đăng nhập bằng tài khoản đó rồi chạy lại bằng sudo (không đăng nhập root)."
+fi
 if [ -z "$OWNER" ] || [ "$OWNER" = root ]; then
   OWNER=evehost
   if ! id evehost >/dev/null 2>&1; then
@@ -281,6 +398,9 @@ if [ -z "$OWNER" ] || [ "$OWNER" = root ]; then
 fi
 id "$OWNER" >/dev/null 2>&1 || die "Không có tài khoản $OWNER."
 [ "$(id -u "$OWNER")" != 0 ] || die "Mã Eve không được thuộc root (trình cập nhật không chạy git bằng root)."
+if [ "$DESKTOP" = 1 ] && [ "$(id -u "$OWNER")" -lt 1000 ]; then
+  die "--may-ca-nhan cần tài khoản của người dùng máy (uid từ 1000), không phải tài khoản hệ thống $OWNER. Chạy lại bằng sudo từ tài khoản của bạn, hoặc thêm --tai-khoan TÊN."
+fi
 OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
 OWNER_GROUP="$(id -gn "$OWNER")"
 ok "Tài khoản $OWNER"
@@ -488,6 +608,17 @@ if [ -f "$ENV" ]; then
   PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV" | tail -1)"; PORT="${PORT:-8080}"
   case "$(sed -n 's/^EVE_WEB_BIND=//p' "$ENV" | tail -1)" in 127.0.0.1|"") NET=may-nay ;; *) NET=lan ;; esac
   ok "Giữ .env đã có (cổng $PORT)"
+  if [ "$DESKTOP" = 1 ]; then
+    if [ "$NET" = lan ]; then
+      warn "Eve đang mở cho mạng LAN theo .env đã có: --may-ca-nhan không đổi. Muốn chỉ mở trên máy này thì đặt EVE_WEB_BIND=127.0.0.1 trong $ENV rồi khởi động lại Eve."
+    fi
+    if ! grep -q '^EVE_WORK_PATH=' "$ENV"; then
+      case "$OWNER_HOME" in
+        ""|*[!A-Za-z0-9/_.-]*) warn "Đường dẫn thư mục nhà ($OWNER_HOME) có ký tự lạ: giữ thư mục làm việc mặc định." ;;
+        *) printf '\nEVE_WORK_PATH=%s\n' "$OWNER_HOME/Eve" >>"$ENV"; ok "Thêm EVE_WORK_PATH=$OWNER_HOME/Eve vào .env (thư mục làm việc trong thư mục nhà)" ;;
+      esac
+    fi
+  fi
 elif [ "$UPGRADE" = 1 ]; then
   die "Không thấy $ENV: máy này chưa chạy Eve ở $DIR. Bỏ --chi-cap-nhat để cài mới."
 else
@@ -523,6 +654,13 @@ else
     setenv EVE_WEB_BIND 127.0.0.1
   fi
   setenv EVE_WEB_PORT "$PORT"
+  if [ "$DESKTOP" = 1 ]; then
+    # Thư mục làm việc chung ("Ghim thư mục làm việc") nằm trong thư mục nhà để người dùng thấy ngay.
+    case "$OWNER_HOME" in
+      ""|*[!A-Za-z0-9/_.-]*) warn "Đường dẫn thư mục nhà ($OWNER_HOME) có ký tự lạ: giữ thư mục làm việc mặc định trong $DIR/deploy/volumes/work." ;;
+      *) setenv EVE_WORK_PATH "$OWNER_HOME/Eve" ;;
+    esac
+  fi
   # Máy ít RAM (khoảng 4 GB, hay chạy chung dịch vụ khác): hộp cát nhỏ hơn và một việc mỗi lần.
   # Máy đủ RAM giữ mặc định. Tiến trình Codex giữ sẵn tự co theo RAM trống (không cần đặt).
   if [ "$RAM_MB" -lt 5000 ]; then
@@ -565,6 +703,21 @@ install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater" "$V/updater/state"
 install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
 install -d -m 2770 -o "$OWNER" -g 10001 "$V/work"
 ok "Thư mục dữ liệu, thư mục làm việc và trình cập nhật đúng quyền"
+if [ "$DESKTOP" = 1 ]; then
+  WORK_HOST="$(sed -n 's/^EVE_WORK_PATH=//p' "$ENV" | tail -1)"
+  if [ "$WORK_HOST" = "$OWNER_HOME/Eve" ]; then
+    [ ! -L "$WORK_HOST" ] || die "$WORK_HOST là liên kết: không dùng. Đổi tên rồi chạy lại bộ cài."
+    as_owner mkdir -p "$WORK_HOST"
+    # Container chạy bằng uid 10001, người dùng máy là chủ thư mục: cấp quyền đọc ghi cho cả hai bằng
+    # ACL (mặc định cho tệp mới), để người dùng mở và sửa được tệp do Eve tạo mà không phải đổi nhóm
+    # hay mở quyền cho người khác. Hệ tệp không hỗ trợ ACL thì chỉ tắt phần ghi của tính năng.
+    if setfacl -P -R -m "u:10001:rwX,u:$OWNER:rwX,o::---,d:u:10001:rwX,d:u:$OWNER:rwX,d:o::---" "$WORK_HOST" >>"$LOG" 2>&1; then
+      ok "Thư mục làm việc $WORK_HOST (Eve và bạn đều đọc, ghi được)"
+    else
+      warn "Không đặt được quyền cho $WORK_HOST (hệ tệp không hỗ trợ ACL?): \"Ghim thư mục làm việc\" có thể không ghi được ở đó."
+    fi
+  fi
+fi
 fi
 
 # ------------------------------------------------------------------------------- 7. build, khoá chủ, CSDL, chạy
@@ -653,6 +806,11 @@ run systemctl enable eve-updater-apply.service
 run systemctl enable --now eve-updater-apply.path
 ok "Trình cập nhật: kiểm tra mỗi ngày 03:00, nút Cập nhật ngay dùng được"
 
+if [ "$DESKTOP" = 1 ]; then
+  step "Biểu tượng ứng dụng Eve Brain"
+  install_desktop
+fi
+
 if [ "$UPGRADE" = 1 ]; then
   say ""
   say "${B}Đã nâng trình cập nhật lên bản của $TAG.${N} Eve không bị build hay khởi động lại, .env và dữ liệu giữ nguyên."
@@ -687,7 +845,7 @@ read_secret() {  # read_secret "câu hỏi" -> REPLY, không hiện ra màn hìn
 }
 if owner_exists; then
   ok "Eve đã có tài khoản chủ"
-elif [ "$FOR_OTHER" = 0 ] && [ "$AUTO" = 0 ] && [ -r /dev/tty ]; then
+elif [ "$FOR_OTHER" = 0 ] && [ "$AUTO" = 0 ] && [ "$DESKTOP" = 0 ] && [ -r /dev/tty ]; then
   ask "Cài Eve để tự dùng (1) hay cài cho người khác (2)?" "1"
   [ "$REPLY" = 2 ] && FOR_OTHER=1
 fi
@@ -743,7 +901,15 @@ fi
 say ""
 say "${B}Cài xong Eve ($TAG).${N}"
 say "  Mở: $URL"
-[ "$NET" = lan ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
+if [ "$DESKTOP" = 1 ]; then
+  if [ "$DESKTOP_DONE" = 1 ]; then
+    say "  Hoặc bấm biểu tượng Eve Brain trong menu ứng dụng (Desktop: chuột phải > Allow Launching nếu lối tắt chưa chạy)."
+  fi
+  if [ "$(sed -n 's/^EVE_WORK_PATH=//p' "$ENV" | tail -1)" = "$OWNER_HOME/Eve" ]; then
+    say "  Thư mục làm việc của Eve: $OWNER_HOME/Eve"
+  fi
+fi
+[ "$NET" = lan ] || [ "$DESKTOP" = 1 ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
 if [ "$CREATED" = 1 ]; then
   say ""
   say "  Tên đăng nhập: $NEW_OWNER"
