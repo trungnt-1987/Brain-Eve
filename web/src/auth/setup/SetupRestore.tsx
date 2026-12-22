@@ -28,7 +28,7 @@ import './i18n';
 import './setup.css';
 
 const POLL_MS = 2000;
-const KNOWN = ['wrong_setup_code', 'conflict', 'rate_limited'];
+const KNOWN = ['wrong_setup_code', 'account_locked', 'conflict', 'rate_limited'];
 const SOURCES: SetupRestoreSource[] = ['google', 'microsoft', 'local'];
 
 /** The choices shown: the clouds the server has an app for (`clouds` from the setup status), then

@@ -48,11 +48,39 @@ class InvalidDisplayNameError(EveError):
     status_code = 422
 
 
+_ZWJ = "\u200d"
+_BLACK_FLAG = "\U0001f3f4"
+_TAG_END = "\U000e007f"
+
+
+def _emoji_glue(name: str, index: int) -> bool:
+    """Whether the format character at ``index`` only builds one emoji out of several
+    (QA1-005): a zero-width joiner between two pictures ("👩‍💻", "👨‍👩‍👧", "🏳️‍🌈"), or the
+    tag letters of a flag such as England's, which follow the black flag and end with the
+    cancel tag. Anywhere else (between letters, at either end) it stays refused."""
+    ch = name[index]
+    if ch == _ZWJ:
+        if index == 0 or index == len(name) - 1:
+            return False
+        before = unicodedata.category(name[index - 1])
+        return before in {"So", "Sk", "Mn"} and unicodedata.category(name[index + 1]) == "So"
+    if "\U000e0020" <= ch <= _TAG_END:
+        start = index
+        while start > 0 and "\U000e0020" <= name[start - 1] <= _TAG_END:
+            start -= 1
+        end = index
+        while end < len(name) - 1 and "\U000e0020" <= name[end + 1] <= _TAG_END:
+            end += 1
+        return start > 0 and name[start - 1] == _BLACK_FLAG and name[end] == _TAG_END
+    return False
+
+
 def clean_name(value: str | None) -> str | None:
     """The display name to keep: spaces trimmed and runs folded, ``None`` when empty.
 
     Control and format characters (bidi overrides, zero-width marks) are refused, so the
-    name cannot reorder or hide text where it is shown."""
+    name cannot reorder or hide text where it is shown. The one exception is the glue inside
+    an emoji made of several pictures (:func:`_emoji_glue`)."""
     if value is None:
         return None
     name = " ".join(unicodedata.normalize("NFC", value).split())
@@ -60,8 +88,10 @@ def clean_name(value: str | None) -> str | None:
         return None
     if len(name) > MAX_NAME:
         raise InvalidDisplayNameError(f"display name must be at most {MAX_NAME} characters")
-    if any(unicodedata.category(ch) in {"Cc", "Cf", "Co", "Cs", "Cn"} for ch in name):
-        raise InvalidDisplayNameError("display name holds characters that cannot be shown")
+    for index, ch in enumerate(name):
+        kind = unicodedata.category(ch)
+        if kind in {"Cc", "Co", "Cs", "Cn"} or (kind == "Cf" and not _emoji_glue(name, index)):
+            raise InvalidDisplayNameError("display name holds characters that cannot be shown")
     return name
 
 

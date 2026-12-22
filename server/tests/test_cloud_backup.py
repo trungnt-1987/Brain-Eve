@@ -9,8 +9,11 @@ import asyncio
 import base64
 import configparser
 import json
+import os
 import shutil
+import signal
 import subprocess
+import threading
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -448,6 +451,110 @@ def test_routes_ask_for_totp_and_password(
     assert started.status_code == 202, started.text
     assert restarted == [True]
     assert client.get("/api/backup/cloud").json()["restore_pending"]["archive"] == backup.path.name
+
+
+def _fake_done(state: AppState) -> None:
+    """As after a finished restore: the data from before is kept and can be gone back to."""
+    settings = state.core.settings
+    (settings.data_dir / f"{restore.BEFORE}20260101T000000Z").mkdir()
+    done = {"archive": "eve-backup-x.tar.gz", "old_data": f"{restore.BEFORE}20260101T000000Z"}
+    settings.resolved_backup_dir.mkdir(parents=True, exist_ok=True)
+    (settings.resolved_backup_dir / restore.DONE).write_text(json.dumps(done), encoding="utf-8")
+
+
+def test_undo_restore_really_asks_for_the_restart(
+    client: TestClient, state: AppState, owner_secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA1-002: the route is a plain ``def`` (worker thread, no event loop); the real
+    ``restart_server`` must still stop the server, not answer 500 with the undo left staged."""
+    killed = threading.Event()
+    calls: list[tuple[int, int]] = []
+
+    def fake_kill(pid: int, sig: int) -> None:
+        calls.append((pid, sig))
+        killed.set()
+
+    monkeypatch.setattr(os, "kill", fake_kill)
+    monkeypatch.setattr(cloud_routes, "RESTART_DELAY", 0.01)
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    _fake_done(state)
+    answer = client.post("/api/backup/restore/undo", json={"totp": fresh(state, owner_secret)})
+    assert answer.status_code == 202, answer.text
+    assert answer.json() == {"restarting": True}
+    assert killed.wait(5)
+    assert calls == [(os.getpid(), signal.SIGTERM)]
+    assert (state.core.settings.resolved_backup_dir / restore.UNDO).is_file()
+
+
+def test_a_restart_that_cannot_be_asked_leaves_nothing_staged(
+    client: TestClient, state: AppState, owner_secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA1-002: an error answer must mean that nothing happens at a later start either."""
+
+    def broken() -> None:
+        raise RuntimeError("no restart today")
+
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", broken)
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    settings = state.core.settings
+    _fake_done(state)
+    undo = client.post("/api/backup/restore/undo", json={"totp": fresh(state, owner_secret)})
+    assert undo.status_code == 422, undo.text
+    assert undo.json()["error"]["code"] == "restore_error"
+    assert "no restart today" not in undo.text
+    assert not (settings.resolved_backup_dir / restore.UNDO).exists()
+    assert restore.done(settings) is not None  # the undo can be asked again
+
+    backup, _ = state.core.backup.service.create(actor="t")
+    started = client.post(
+        "/api/backup/restore",
+        json={"source": "local", "name": backup.path.name, "totp": fresh(state, owner_secret)},
+    )
+    assert started.status_code == 422, started.text
+    assert restore.pending(settings) is None
+    assert not (settings.resolved_backup_dir / restore.STAGING).exists()
+    failed = [
+        e
+        for e in state.core.audit.recent(20)
+        if e.outcome == "failure" and e.action in {"backup.restore", "backup.restore_undo"}
+    ]
+    assert len(failed) == 2
+
+
+def test_an_undo_request_left_by_an_older_version_is_not_applied(state: AppState) -> None:
+    """QA1-002: v0.1.27 answered HTTP 500 and left ``restore-undo.json`` behind. The first start
+    of the fixed version (the update itself) must not swap data the owner was told is untouched."""
+    settings = state.core.settings
+    _fake_done(state)
+    old = settings.data_dir / f"{restore.BEFORE}20260101T000000Z"
+    (old / "core.db").write_bytes(b"old")
+    stale = {**(restore.done(settings) or {}), "undo_actor": "t"}
+    (settings.resolved_backup_dir / restore.UNDO).write_text(json.dumps(stale), encoding="utf-8")
+    live = (settings.data_dir / "core.db").read_bytes()
+    assert restore.apply_pending(settings) is None
+    assert (settings.data_dir / "core.db").read_bytes() == live
+    assert not (settings.resolved_backup_dir / restore.UNDO).exists()
+    assert (old / "core.db").read_bytes() == b"old"
+    assert restore.done(settings) is not None  # going back can still be asked, and now works
+
+
+def test_restore_from_a_cloud_that_is_not_connected_is_a_clean_error(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """QA1-003: no HTTP 500 with raw rclone stderr."""
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    answer = client.post(
+        "/api/backup/restore",
+        json={
+            "source": "google",
+            "name": "eve-backup-20260101T010000Z.tar.gz",
+            "totp": fresh(state, owner_secret),
+        },
+    )
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["error"]["code"] == "cloud_backup_error"
+    assert "rclone" not in answer.text
+    assert "stderr" not in answer.text
 
 
 # ------------------------------------------------------------------------------- fresh install

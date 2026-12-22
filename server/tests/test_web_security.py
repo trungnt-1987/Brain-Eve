@@ -8,8 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
+from eve.app import build_app
 from eve.core.config import Environment, Settings
+from eve.core.db import Database
 from eve.security import web
+from eve.security.vault import Vault
 from eve.security.web import (
     ProxyHeaderGuardMiddleware,
     RateLimiter,
@@ -154,12 +157,16 @@ def test_websocket_checks(client: TestClient) -> None:
         pass
 
 
-def test_docs_get_their_own_csp(client: TestClient) -> None:
-    docs = client.get("/api/docs")
-    assert "https://cdn.jsdelivr.net" in docs.headers["content-security-policy"]
-    assert "frame-ancestors 'none'" in docs.headers["content-security-policy"]
-    api = client.get("/api/health")
-    assert "cdn.jsdelivr.net" not in api.headers["content-security-policy"]
+def test_docs_get_their_own_csp(settings: Settings, db: Database, vault: Vault) -> None:
+    # The API reference is opt-in since v0.1.28 (EVE_API_DOCS, SEC1-001).
+    app, _ = build_app(settings.model_copy(update={"api_docs": True}), db, vault)
+    with TestClient(app, base_url="http://localhost") as client:
+        docs = client.get("/api/docs")
+        assert docs.status_code == 200
+        assert "https://cdn.jsdelivr.net" in docs.headers["content-security-policy"]
+        assert "frame-ancestors 'none'" in docs.headers["content-security-policy"]
+        api = client.get("/api/health")
+        assert "cdn.jsdelivr.net" not in api.headers["content-security-policy"]
 
 
 def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:

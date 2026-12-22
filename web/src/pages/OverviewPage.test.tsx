@@ -99,6 +99,23 @@ function renderPage() {
 const card = (name: string) => screen.getByRole('region', { name });
 
 describe('OverviewPage', () => {
+  it('greets with the display name when one is set, else with the sign-in name', async () => {
+    // Known bug of v0.1.27: the greeting kept the sign-in name ("Tester") after a display name
+    // was saved, while the sidebar showed the display name.
+    const first = renderPage();
+    expect(await screen.findByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), Trung$/ })).toBeInTheDocument();
+    first.unmount();
+    render(
+      <MemoryRouter initialEntries={['/overview']}>
+        <Routes>
+          <Route path="/overview" element={<OverviewPage session={{ ...SESSION, display_name: ' Trần Thị Bình 🌸 ' }} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), Trần Thị Bình 🌸$/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Trung/ })).not.toBeInTheDocument();
+  });
+
   it('shows what needs attention, reminders, chatbots and the system', async () => {
     renderPage();
     const todo = card('Việc cần xử lý');

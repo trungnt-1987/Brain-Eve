@@ -18,14 +18,15 @@ export EVE_DATA_DIR=./data          # core.db and one folder per Brain go here
 eve keys init                       # writes ./keys/master.key (mode 600); back it up separately
 eve db upgrade                      # Alembic migrations: core.db, then every Brain
 eve owner create trung              # prints the TOTP secret once
-eve serve                           # http://127.0.0.1:8000, API docs at /api/docs (not in prod)
+eve serve                           # http://127.0.0.1:8000 (API docs at /api/docs with EVE_API_DOCS=true)
 ```
 
 ## Settings (`EVE_*` environment variables or `.env`)
 
 | Variable | Default | Notes |
 |---|---|---|
-| `EVE_ENV` | `dev` | `dev`, `test`, `prod`. `prod` forces Secure cookies, hides API docs, forbids `*` hosts |
+| `EVE_ENV` | `dev` | `dev`, `test`, `prod`. `prod` forces Secure cookies, forbids `*` hosts |
+| `EVE_API_DOCS` | `false` | `true` serves the API reference (`/api/docs`) and the OpenAPI schema (`/api/openapi.json`) |
 | `EVE_DATA_DIR` | `./data` | Holds `core.db` (account, sessions, audit, Brain list) and `brains/<id>/` (each Brain's `brain.db`, notes, logs), ADR 0012 |
 | `EVE_DATABASE_URL` | `core.db` in data dir | URL of the shared core database (PostgreSQL planned for v0.3) |
 | `EVE_MAX_BRAINS` | `10` | How many Brains the owner may have (1-100) |

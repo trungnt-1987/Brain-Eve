@@ -131,7 +131,12 @@ function greetingKey(hour: number): 'morning' | 'afternoon' | 'evening' {
   return 'evening';
 }
 
-function displayName(username: string): string {
+/** The name the greeting uses: the display name ("Tên hiển thị") when one is set, as the
+ * sidebar shows it; else the sign-in name with a capital. */
+function greetingName(session: SessionInfo): string {
+  const shown = session.display_name?.trim();
+  if (shown) return shown;
+  const username = session.username;
   return username ? username.charAt(0).toUpperCase() + username.slice(1) : username;
 }
 
@@ -439,7 +444,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           <div className="ov-hello">
             <h2>
               {t(`overview.greet.${greetingKey(hourOf(now))}`, {
-                name: displayName(session.username),
+                name: greetingName(session),
               })}
             </h2>
             <p className="muted">{formatLongDate(now)}</p>

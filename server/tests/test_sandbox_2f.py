@@ -522,3 +522,140 @@ def test_routes_upload_list_delete_owner_only(
     status = client.get("/api/sandbox/status").json()
     assert status["ok"] is False
     assert status["network"] is False
+
+
+# ---------------------------------------------------- SEC3-001: processes a job leaves behind
+def _agent_module() -> Any:
+    import importlib.util
+
+    if not AGENT.is_file():
+        pytest.skip("sandbox/ is not in this checkout")
+    spec = importlib.util.spec_from_file_location("eve_sandbox_agent_under_test", AGENT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_FAKE_INIT = """
+import ctypes, importlib.util, os, signal, sys, time
+spec = importlib.util.spec_from_file_location("agent", sys.argv[1])
+agent = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(agent)
+# PR_SET_CHILD_SUBREAPER: processes whose parent has gone come to this process, as they come
+# to process 1 of a container.
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    print("no subreaper", flush=True)
+    os._exit(0)
+agent.become_init()
+# From here on this is the agent, a child of the stand-in for process 1.
+init = os.getppid()
+if sys.argv[2] == "wait-for-signal":
+    print("ready", flush=True)
+    time.sleep(30)
+    os._exit(0)
+if os.fork() == 0:  # a job ...
+    for _ in range(5):
+        if os.fork() == 0:  # ... that leaves children behind when it ends
+            time.sleep(0.3)
+            os._exit(0)
+    os._exit(5)
+_, status = os.wait()  # the agent still collects its own job, exit code included
+time.sleep(1.2)
+ended = 0
+for pid in os.listdir("/proc"):
+    if pid.isdigit():
+        try:
+            fields = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+        except OSError:
+            continue
+        ended += fields[0] == "Z" and fields[1] == str(init)
+print("job", os.waitstatus_to_exitcode(status), "uncollected", ended, flush=True)
+os._exit(7)
+"""
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs Linux process rules")
+def test_process_one_collects_what_jobs_leave_behind() -> None:
+    """SEC3-001: as process 1 the agent splits in two; process 1 collects every ended process
+    handed to it, the agent keeps the exit codes of its own jobs, and the agent's exit code
+    (3 asks Docker for a restart) is the container's."""
+    if not AGENT.is_file():
+        pytest.skip("sandbox/ is not in this checkout")
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-I", "-c", _FAKE_INIT, str(AGENT), "orphans"],
+        capture_output=True,
+        timeout=30,
+        check=False,
+        text=True,
+    )
+    if "no subreaper" in done.stdout:
+        pytest.skip("this kernel has no child subreaper")
+    assert done.stdout.strip() == "job 5 uncollected 0", done.stderr
+    assert done.returncode == 7
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs Linux process rules")
+def test_process_one_passes_the_stop_signal_on() -> None:
+    """``docker stop`` signals process 1: the agent must get it and the container must end."""
+    import signal
+
+    if not AGENT.is_file():
+        pytest.skip("sandbox/ is not in this checkout")
+    proc = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-I", "-c", _FAKE_INIT, str(AGENT), "wait-for-signal"],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None
+        first = proc.stdout.readline().strip()
+        if first == "no subreaper":
+            pytest.skip("this kernel has no child subreaper")
+        assert first == "ready"
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=10) == 128 + signal.SIGTERM
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_uid_processes_counts_ended_ones_too(tmp_path: Path) -> None:
+    agent = _agent_module()
+    for pid, uid, state in ((1, 0, "S"), (40, 20001, "Z"), (41, 20001, "R"), (42, 20002, "Z")):
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "status").write_text(
+            f"Name:\tx\nState:\t{state}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\nGid:\t1\t1\t1\t1\n",
+            encoding="ascii",
+        )
+    (tmp_path / "self").mkdir()
+    (tmp_path / "43").mkdir()  # ended between the listing and the read
+    assert agent.uid_processes(20001, str(tmp_path)) == 2
+    assert agent.uid_processes(20002, str(tmp_path)) == 1
+    assert agent.uid_processes(2000, str(tmp_path)) == 0
+    assert agent.uid_processes(20001, str(tmp_path / "missing")) == 0
+
+
+def test_a_slot_whose_processes_stay_is_not_used_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SEC3-001: after a job nothing of the slot's user may be left in the process table; if
+    something stays, the slot is retired (the container then restarts) instead of failing
+    every later job with "Cannot fork"."""
+    agent = _agent_module()
+    kills: list[int] = []
+    monkeypatch.setattr(agent, "kill_all", lambda uid, same, group: kills.append(uid))
+    left = iter([3, 1, 0])
+    monkeypatch.setattr(agent, "uid_processes", lambda uid: next(left))
+    assert agent.settle(20001, False, None, wait=5.0) is True
+    assert kills == [20001]
+    monkeypatch.setattr(agent, "uid_processes", lambda uid: 2)
+    started = time.monotonic()
+    assert agent.settle(20001, False, None, wait=0.3) is False
+    assert time.monotonic() - started < 3
+    # In the test mode the user is the agent's own: only the job's process group is killed.
+    assert agent.settle(os.getuid(), True, None) is True
+
+    slots = agent.Slots(2, 20001, False)
+    with slots.take() as slot:
+        slots.retire(slot)
+    assert slots.restart_due() is True

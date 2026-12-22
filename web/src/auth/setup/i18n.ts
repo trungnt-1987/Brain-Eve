@@ -66,7 +66,8 @@ const vi = {
       back: 'Quay lại thiết lập lần đầu',
     },
     error: {
-      wrong_setup_code: 'Mã thiết lập không đúng hoặc đã hết hiệu lực. Nhập sai 5 lần thì mã bị huỷ, cần tạo mã mới.',
+      wrong_setup_code: 'Mã thiết lập không đúng hoặc đã hết hiệu lực. Nhập sai nhiều lần thì thiết bị này phải chờ rồi mới thử lại được.',
+      account_locked: 'Nhập sai mã thiết lập quá nhiều lần. Thử lại sau {{minutes}} phút, hoặc tạo mã mới trên máy chủ.',
       invalid_username: 'Tên đăng nhập cần 3–64 ký tự: chữ thường không dấu, số, dấu chấm hoặc gạch dưới.',
       mismatch: 'Hai lần nhập mật khẩu không khớp.',
       length: 'Mật khẩu cần từ 12 đến 256 ký tự.',
@@ -144,7 +145,8 @@ const en = {
       back: 'Back to first setup',
     },
     error: {
-      wrong_setup_code: 'The setup code is wrong or no longer valid. After 5 wrong tries the code ends and a new one is needed.',
+      wrong_setup_code: 'The setup code is wrong or no longer valid. After several wrong tries this device has to wait before trying again.',
+      account_locked: 'Too many wrong setup codes. Try again in {{minutes}} minutes, or make a new code on the server.',
       invalid_username: 'The sign-in name needs 3–64 characters: lower-case letters without accents, digits, dot or underscore.',
       mismatch: 'The two passwords do not match.',
       length: 'The password needs 12 to 256 characters.',

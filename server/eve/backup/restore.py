@@ -247,6 +247,13 @@ def apply_pending(settings: Settings) -> str | None:
     backups = settings.resolved_backup_dir
     undo = _read(backups / UNDO)
     if undo is not None:
+        if not undo.get("asked_at"):
+            # Written by v0.1.27 or older, where asking always ended in an error answer and
+            # left this file behind (QA1-002). The owner was told that nothing happened, so
+            # nothing is swapped now; the Backup screen still offers going back.
+            (backups / UNDO).unlink(missing_ok=True)
+            logger.warning("restore undo: dropped a request left by an older version")
+            return None
         return _undo(settings, undo)
     info = pending(settings)
     if info is None:
@@ -305,8 +312,20 @@ def ask_undo(settings: Settings, *, actor: str) -> dict[str, Any]:
     info = done(settings)
     if info is None or not (settings.data_dir / str(info.get("old_data", "-"))).is_dir():
         raise RestoreError("Không còn dữ liệu trước lần khôi phục để quay lại.")
-    _write(settings.resolved_backup_dir / UNDO, {**info, "undo_actor": actor})
+    asked = datetime.now(UTC).isoformat(timespec="seconds")
+    _write(settings.resolved_backup_dir / UNDO, {**info, "undo_actor": actor, "asked_at": asked})
     return info
+
+
+def unstage(settings: Settings) -> None:
+    """Forget a restore or an undo that waits for a restart which is not coming: nothing may
+    be swapped at some later start without the owner knowing (QA1-002). Live data is untouched;
+    the data from before a finished restore stays where it is, so the undo can be asked again."""
+    backups = settings.resolved_backup_dir
+    (backups / UNDO).unlink(missing_ok=True)
+    if (backups / PENDING).is_file():
+        (backups / PENDING).unlink(missing_ok=True)
+        shutil.rmtree(backups / STAGING, ignore_errors=True)
 
 
 def _undo(settings: Settings, info: dict[str, Any]) -> str | None:
