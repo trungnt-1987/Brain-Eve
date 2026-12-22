@@ -504,6 +504,11 @@ function AgentForm({
           {t('partners.untrusted')}
         </p>
       )}
+      {agent?.from_store && (
+        <p className="muted" role="note">
+          {t('partners.fromStore')}
+        </p>
+      )}
       <AvatarEditor
         slug={agent?.slug ?? firstMascot}
         avatar={form.avatar ?? ''}

@@ -23,6 +23,8 @@ export interface SkillSummary {
 export interface SkillDetail extends SkillSummary {
   body: string;
   content_hash: string | null;
+  /** Installed from Eve Store and not changed since (QA4-007). */
+  from_store?: boolean;
 }
 
 export interface SkillInput {

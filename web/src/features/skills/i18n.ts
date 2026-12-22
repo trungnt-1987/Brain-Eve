@@ -75,6 +75,8 @@ const vi = {
     },
     newTitle: 'Thêm kỹ năng',
     editTitle: 'Sửa kỹ năng «{{name}}»',
+    fromStore:
+      'Kỹ năng này cài từ Eve Store. Khi sửa tên, mô tả hoặc nội dung rồi Lưu, nó thành bản của bạn: Eve Store không cập nhật và không gỡ nó nữa (muốn bỏ thì xoá ở trang này).',
     save: 'Lưu',
     saving: 'Đang lưu…',
     defaultGroup: 'Chung',
@@ -181,6 +183,8 @@ const en = {
     },
     newTitle: 'Add skill',
     editTitle: 'Edit skill "{{name}}"',
+    fromStore:
+      'This skill was installed from Eve Store. Once you change its name, description or text and save, it is yours: Eve Store no longer updates or removes it (delete it on this page when you no longer want it).',
     save: 'Save',
     saving: 'Saving…',
     defaultGroup: 'Chung',

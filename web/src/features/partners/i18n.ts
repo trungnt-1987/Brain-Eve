@@ -167,6 +167,8 @@ const vi = {
     saving: 'Đang lưu…',
     saveFailed: 'Không lưu được: {{message}}',
     changed: 'Bản này vừa được sửa ở nơi khác. Mở lại để xem bản mới rồi sửa tiếp.',
+    fromStore:
+      'Trợ lý này cài từ Eve Store. Khi sửa tên, vai trò hoặc hướng dẫn rồi Lưu, nó thành bản của bạn: Eve Store không cập nhật và không gỡ nó nữa (muốn bỏ thì xoá ở trang này).',
     untrusted:
       'Nội dung này đến từ bên ngoài (nhập từ gói chia sẻ, hoặc viết trong một cuộc trò chuyện có nội dung lạ). Hội thoại dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài. Đọc lại rồi bấm Lưu để tin cậy.',
     trust: 'Lưu và tin cậy',
@@ -459,6 +461,8 @@ const en: typeof vi = {
     saving: 'Saving…',
     saveFailed: 'Cannot save: {{message}}',
     changed: 'This was just changed elsewhere. Open it again to see the new version, then edit.',
+    fromStore:
+      'This assistant was installed from Eve Store. Once you change its name, role or instructions and save, it is yours: Eve Store no longer updates or removes it (delete it on this page when you no longer want it).',
     untrusted:
       'This came from outside (a share package, or a chat with third-party text). Chats using it ask before sending data out. Read it, then save to trust it.',
     trust: 'Save and trust',

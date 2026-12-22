@@ -627,6 +627,11 @@ function SkillEditor({
           void save();
         }}
       >
+        {start?.from_store && (
+          <p className="muted" role="note">
+            {t('skills.fromStore')}
+          </p>
+        )}
         <div className="field-wrap">
           <label>
             <span>

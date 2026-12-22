@@ -47,7 +47,7 @@ const vi = {
     installDone: 'Đã cài "{{name}}"',
     updateDone: 'Đã cập nhật "{{name}}"',
     switchedOff: 'Kỹ năng đang tắt. Đọc mã rồi bật ở trang Kỹ năng.',
-    skippedNote: 'Bỏ qua {{count}} mục vì Bộ não đã có tên trùng.',
+    skippedNote: 'Bỏ qua {{count}} mục vì Bộ não đã có tên trùng (bạn tự tạo, hoặc đã sửa bản cài từ Store).',
     close: 'Đóng',
     dialog: {
       loading: 'Đang đọc gói và kiểm tra mã kiểm tra…',
@@ -66,9 +66,10 @@ const vi = {
       state: {
         new: 'mới',
         mine: 'sẽ được cập nhật',
-        conflict: 'đã có tên này, giữ bản của bạn, bỏ qua',
+        conflict: 'Bộ não đã có tên này (bạn tự tạo, hoặc đã sửa bản cài từ Store): giữ bản của bạn, bỏ qua',
       },
-      allExist: 'Bộ não đã có mọi tên trong gói này do bạn tự tạo, nên không có gì để cài.',
+      allExist:
+        'Bộ não đã có mọi tên trong gói này: bạn tự tạo, hoặc bạn đã sửa bản cài từ Store nên nó thành bản của bạn. Eve giữ bản của bạn nên không có gì để cài. Muốn cài lại bản gốc thì xoá hoặc đổi tên bản của bạn trước.',
       agentNote:
         'Trợ lý cài từ Eve Store được đánh dấu là nội dung của bên thứ ba: cuộc trò chuyện với trợ lý đó có thêm bảo vệ cho đến khi bạn tự lưu lại từ form.',
       codeTitle: 'Gói có tệp mã',
@@ -77,7 +78,7 @@ const vi = {
       codeCount: '{{count}} tệp mã',
       skipped: '{{count}} tệp không phải văn bản (ảnh, phông chữ, PDF) đã bỏ khỏi gói.',
       updateWarn:
-        'Cập nhật ghi đè nội dung bạn đã sửa trong các mục của gói này (thẻ nhóm, ảnh đại diện và tài liệu của trợ lý được giữ). Hoàn tác được.',
+        'Cập nhật thay nội dung các mục của gói bằng bản mới (thẻ nhóm, ảnh đại diện và tài liệu của trợ lý được giữ). Mục bạn đã sửa bằng form rồi Lưu là bản của bạn: Eve giữ nguyên và bỏ qua mục đó. Chỗ sửa thẳng trong ghi chú thì bị ghi đè. Hoàn tác được.',
       licenseTitle: 'Giấy phép và nguồn',
       peek: 'Xem nội dung',
       peekHide: 'Ẩn nội dung',
@@ -139,7 +140,7 @@ const en = {
     installDone: 'Installed "{{name}}"',
     updateDone: 'Updated "{{name}}"',
     switchedOff: 'Skills are switched off. Read the code and switch them on in Skills.',
-    skippedNote: 'Skipped {{count}} items because the Brain already has that name.',
+    skippedNote: 'Skipped {{count}} items because the Brain already has that name (made by you, or a Store item you edited).',
     close: 'Close',
     dialog: {
       loading: 'Reading the pack and checking its digest…',
@@ -159,9 +160,10 @@ const en = {
       state: {
         new: 'new',
         mine: 'will be updated',
-        conflict: 'name already exists, your version is kept, skipped',
+        conflict: 'this Brain already has this name (made by you, or a Store item you edited): yours is kept, skipped',
       },
-      allExist: 'This Brain already has every name in this pack, made by you, so there is nothing to install.',
+      allExist:
+        'This Brain already has every name in this pack: you made it, or you edited the Store item so it became yours. Eve keeps yours, so there is nothing to install. To install the original again, delete or rename yours first.',
       agentNote:
         'Assistants installed from Eve Store are marked as third-party text: chats with them get extra protection until you save them again from the form.',
       codeTitle: 'This pack has code files',
@@ -170,7 +172,7 @@ const en = {
       codeCount: '{{count}} code files',
       skipped: '{{count}} files that are not text (images, fonts, PDF) were left out of the pack.',
       updateWarn:
-        "Updating writes over what you edited in this pack's items (tags, avatar and documents of an assistant are kept). It can be undone.",
+        "Updating replaces the text of this pack's items with the new version (tags, avatar and documents of an assistant are kept). An item you edited in its form and saved is yours: Eve keeps it and skips it. Edits made straight in the note are written over. It can be undone.",
       licenseTitle: 'Licence and source',
       peek: 'Show content',
       peekHide: 'Hide content',

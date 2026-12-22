@@ -108,6 +108,8 @@ class AgentDetail(AgentOut):
     memory: str
     memory_path: str
     workflows: list[str]
+    #: Installed from Eve Store and not changed since (see ``SkillDetail.from_store``).
+    from_store: bool = False
 
 
 class CoreOut(BaseModel):
@@ -410,6 +412,7 @@ def get_agent(slug: SlugPath, state: StateDep, info: SessionDep) -> AgentDetail:
         ],
         link_list=[AssetLinkOut(url=x.url, label=x.label, pinned=x.pinned) for x in agent.links],
         repo_list=[AssetRepoOut(repo=r.repo, ref=r.ref) for r in agent.repos],
+        from_store=isinstance(agent.frontmatter.get("store"), dict),
         memory=state.agents.memory(slug),
         memory_path=state.agents.memory_path(slug),
         workflows=state.workflows.using(slug),

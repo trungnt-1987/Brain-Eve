@@ -65,6 +65,8 @@ export interface AgentDetail extends AgentSummary {
   memory_path: string;
   /** Workflows that use this assistant: it cannot be deleted while they do. */
   workflows: string[];
+  /** Installed from Eve Store and not changed since (QA4-007). */
+  from_store?: boolean;
 }
 
 export interface CoreState extends Omit<PersonaListState, 'pinned'> {
