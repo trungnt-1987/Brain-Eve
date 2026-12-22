@@ -21,6 +21,14 @@ A request is one JSON line followed by a tar archive of the input files. For eac
 5. kills every process left under the slot's user id, reads the files the request named (as
    that user, never following links, regular files within a byte limit) and removes the folder.
 
+A job may leave processes behind whose parent is gone. In a container they are handed to
+process 1, and a process that has ended stays in the process table (and counts against the
+user's and the container's process limits) until its parent collects it. So when the agent is
+started as process 1 it splits in two (:func:`become_init`): process 1 only collects ended
+processes and passes signals on, and the agent itself runs as its child. After each job the
+agent also checks that the slot's user has no process left, ended or not; a slot for which that
+does not hold is retired, which restarts the container (SEC3-001).
+
 Only the Python standard library is used, so the image needs nothing from PyPI.
 """
 
@@ -66,6 +74,8 @@ COLLECT_FILES = 16
 COLLECT_FILE_MAX = 2 * 1024 * 1024
 COLLECT_TOTAL = 8 * 1024 * 1024
 QUEUE_WAIT = 60.0
+#: How long a job's leftover processes get to disappear after they were killed.
+SETTLE_WAIT = 5.0
 #: Exit code that asks Docker for a restart (a fresh /scratch tmpfs): a job left files that
 #: could not be removed (security review 2F, finding 3).
 EXIT_RESTART = 3
@@ -90,7 +100,8 @@ class Slots:
         self.cond = threading.Condition()
         self.first_uid = first_uid
         self.busy = 0
-        #: Slots whose folder could not be emptied: never used again until the restart.
+        #: Slots whose folder could not be emptied, or whose user still has processes: never
+        #: used again until the restart.
         self.retired: set[int] = set()
 
     def uid(self, slot: int) -> int:
@@ -153,6 +164,47 @@ def kill_all(uid: int, same_uid: bool, group: int | None) -> None:
         return  # test mode: only the process group, never the agent's own user
     for _ in range(3):
         _as_user(uid, same_uid, [str(HERE / "helpers.py"), "killall"], timeout=20)
+
+
+def uid_processes(uid: int, proc: str = "/proc") -> int:
+    """How many processes the user has, counting those that have ended but were not collected
+    by their parent yet: they still take one of the user's process places."""
+    count = 0
+    try:
+        entries = [entry.name for entry in os.scandir(proc) if entry.name.isdigit()]
+    except OSError:
+        return 0
+    for pid in entries:
+        try:
+            with open(os.path.join(proc, pid, "status"), encoding="ascii", errors="replace") as fh:
+                for line in fh:
+                    if line.startswith("Uid:"):
+                        if str(uid) in line.split()[1:]:
+                            count += 1
+                        break
+        except OSError:
+            continue  # gone meanwhile
+    return count
+
+
+def settle(uid: int, same_uid: bool, group: int | None, wait: float = SETTLE_WAIT) -> bool:
+    """Kill what the slot's user still runs and wait until nothing of it is left in the process
+    table. False when something stays: the next job of this slot could not start its own
+    processes then, so the slot must not be used again (SEC3-001)."""
+    kill_all(uid, same_uid, group)
+    if same_uid:
+        return True  # test mode: the user is the agent's own
+    deadline = time.monotonic() + wait
+    again = time.monotonic() + 1.0
+    while uid_processes(uid):
+        now = time.monotonic()
+        if now >= deadline:
+            return False
+        if now >= again:
+            kill_all(uid, same_uid, group)
+            again = now + 1.0
+        time.sleep(0.02)
+    return True
 
 
 def unpack(blob: io.BufferedIOBase, dest: Path) -> int:
@@ -319,8 +371,11 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
                 "files": files,
             }
         finally:
-            kill_all(uid, slots.same_uid, group)
-            if not clean(uid, slots.same_uid, job):
+            quiet = settle(uid, slots.same_uid, group)
+            if not quiet:
+                print(f"eve-sandbox: processes of slot {slot} did not go away; the slot is retired",
+                      file=sys.stderr, flush=True)
+            if not clean(uid, slots.same_uid, job) or not quiet:
                 slots.retire(slot)
 
 
@@ -476,6 +531,36 @@ def prepare(same_uid: bool) -> None:
             grp.getgrgid(CLIENT_GID)
 
 
+def become_init() -> None:
+    """Split into process 1 and the agent (SEC3-001). Returns in the agent, a child of process 1.
+
+    Process 1 of a container inherits every process whose parent has gone, and nobody else can
+    collect those when they end. The agent cannot do it itself: collecting "any child" would
+    also take the exit codes of the jobs it is waiting for. So process 1 does nothing but
+    collect, pass SIGTERM and SIGINT on to the agent, and end with the agent's exit code (3
+    still asks Docker for a restart). Standard library only: no init program in the image and
+    no ``init: true`` in the compose file is needed, so an install updated in place gets the
+    fix with the new image alone."""
+    agent = os.fork()
+    if agent == 0:
+        return
+
+    def forward(signum: int, _frame: Any) -> None:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(agent, signum)
+
+    signal.signal(signal.SIGTERM, forward)
+    signal.signal(signal.SIGINT, forward)
+    while True:
+        try:
+            pid, status = os.wait()
+        except ChildProcessError:
+            os._exit(1)
+        if pid == agent:
+            code = os.waitstatus_to_exitcode(status)
+            os._exit(code if code >= 0 else 128 - code)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eve-sandbox")
     parser.add_argument("command", choices=["serve", "status"], nargs="?", default="serve")
@@ -499,6 +584,8 @@ def main(argv: list[str] | None = None) -> int:
     if os.getuid() == 0 and args.insecure_same_uid:
         print("--insecure-same-uid is for tests and never runs as root", file=sys.stderr)
         return 2
+    if os.getpid() == 1:
+        become_init()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     prepare(args.insecure_same_uid)
     Server(SOCKET, Slots(SLOTS, FIRST_UID, args.insecure_same_uid)).serve()
