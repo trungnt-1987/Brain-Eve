@@ -29,7 +29,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -72,6 +72,7 @@ from eve.teams.service import (
     LEVEL2_CEILINGS,
     OWNER,
     SYSTEM,
+    HearsJob,
     TeamService,
     _caps_of,
     _clip,
@@ -673,20 +674,46 @@ class TeamRunner:
                 .order_by(TeamJob.id.desc())
                 .limit(SAME_PROJECT_JOBS)
             ).all()
-        views: dict[str | None, ProjectView] = {}
+        view_of = self._views()
         for other, origin in rows:
-            ref = work_ref(origin)
-            if ref not in views:
-                views[ref] = self.scope.of_work(origin)
-            if not views[ref].everything and view.shares(views[ref].project_id):
+            given = view_of(origin)
+            if not given.everything and view.shares(given.project_id):
                 kept.add(int(other))
         return kept
 
-    def _context(self, team_id: str, jobs_of: set[int] | None = None) -> tuple[str, bool]:
+    def _hears(self, view: ProjectView, job_id: int) -> HearsJob | None:
+        """Whose decisions a step of ``job_id`` follows: those of its own project and of the
+        jobs given outside every project, never those of another project; None: all (H5)."""
+        if view.everything:
+            return None
+        view_of = self._views()
+
+        def hears(job: int, origin: Mapping[str, Any] | None) -> bool:
+            given = view_of(origin)
+            return job == job_id or given.everything or view.shares(given.project_id)
+
+        return hears
+
+    def _views(self) -> Callable[[Mapping[str, Any] | None], ProjectView]:
+        """What each job may see, by its origin; every place is looked up once."""
+        views: dict[str | None, ProjectView] = {}
+
+        def view_of(origin: Mapping[str, Any] | None) -> ProjectView:
+            ref = work_ref(origin)
+            if ref not in views:
+                views[ref] = self.scope.of_work(origin)
+            return views[ref]
+
+        return view_of
+
+    def _context(
+        self, team_id: str, jobs_of: set[int] | None = None, hears: HearsJob | None = None
+    ) -> tuple[str, bool]:
         """The team block every turn reads, and whether the chat holds third-party text.
 
         ``jobs_of``: a step of a job given from a project reads the messages and the titles of
-        these jobs only, never what the team did for another project (H5)."""
+        these jobs only, never what the team did for another project (H5). ``hears``: whose
+        pinned decisions it follows."""
         with self._db.session() as session:
             team = session.get(Team, team_id)
             if team is None:
@@ -704,7 +731,7 @@ class TeamRunner:
             name, purpose, leader = team.name, team.purpose, team.leader
             msg_rows = [(m.id, m.author, m.kind, m.text, dict(m.meta or {})) for m in msgs]
             job_rows = [(j.id, j.status, j.title) for j in jobs]
-        decisions = self.teams.decisions(team_id, jobs_of)
+        decisions = self.teams.decisions(team_id, hears)
         lines = [f'\n\n# TEAM "{name}"']
         if purpose:
             lines.append(f"Mục tiêu: {purpose}")
@@ -2394,7 +2421,9 @@ class TeamRunner:
         )
         jobs_of = await asyncio.to_thread(self._same_project, team_id, view, job_id)
         system, untrusted = await self._system(agent, team_id, view, jobs_of)
-        block, tainted = await asyncio.to_thread(self._context, team_id, jobs_of)
+        block, tainted = await asyncio.to_thread(
+            self._context, team_id, jobs_of, self._hears(view, job_id)
+        )
         untrusted = untrusted or tainted or bool(state.get("untrusted"))
         system += INTERNAL_NOTE + block
         system += await asyncio.to_thread(self.skills_for, state.get("skill_source", ""))

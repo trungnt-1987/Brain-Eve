@@ -37,7 +37,8 @@ from eve.providers.base import (
 )
 from eve.resonance.models import AgentCheckback, Goal, GoalSubmission
 from eve.state import AppState
-from eve.teams.models import TeamMessage, TeamPeerFeedback
+from eve.teams.models import TeamJob, TeamMessage, TeamPeerFeedback
+from eve.teams.runner import SAME_PROJECT_JOBS
 from eve.workflows.store import Step
 from tests.fakes import FakeProvider
 from tests.test_agents import make_agent
@@ -376,6 +377,62 @@ def test_a_decision_pinned_from_another_projects_answer_is_not_told(two: Two, mo
     assert len(state.teams.decisions(tid)) == 2
 
 
+def _pin(two: Two, tid: str, words: str) -> None:
+    with two.state.db.session() as session:
+        said = session.scalars(select(TeamMessage).where(TeamMessage.team_id == tid)).all()
+        pinned = next(m.id for m in said if words in m.text)
+    two.state.teams.pin(tid, message_id=pinned, actor="t")
+
+
+def test_a_decision_pinned_from_an_answer_to_another_projects_message_is_not_told(
+    two: Two, model: Seq
+) -> None:
+    """A member who speaks up about a job answers in a message that carries no job number."""
+    state = two.state
+    tid = _team(two)
+    model.answers = ["ok", f"Giá: {SECRET}", "Tổng kết"]
+    _give(two, two.chat(two.b.id), tid, "Báo giá Khách B")
+    with state.db.session() as session:
+        said = session.scalars(select(TeamMessage).where(TeamMessage.team_id == tid)).all()
+        about = next(m.id for m in said if SECRET in m.text)
+        first = TeamMessage(
+            team_id=tid, author="agent:x", text="Đồng ý", meta={"reply_to": about, "volunteer": 1}
+        )
+        session.add(first)
+        session.flush()
+        session.add(
+            TeamMessage(
+                team_id=tid, author="agent:x", text="Chốt giá mật", meta={"reply_to": first.id}
+            )
+        )
+    _pin(two, tid, "Chốt giá mật")
+    for project, told in ((two.a.id, False), (two.b.id, True), (None, True)):
+        start = len(model.requests)
+        _give(two, two.chat(project), tid, "Việc mới")
+        assert ("Chốt giá mật" in model.seen(start)) is told
+
+
+def test_decisions_of_a_project_and_of_no_project_stay_in_force(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    for project, words in ((None, "Luôn báo giá theo đô la"), (two.a.id, "Khách A trả trước")):
+        model.answers = ["ok", words, "Tổng kết"]
+        job = _give(two, two.chat(project), tid, "Chốt cách làm")
+        _pin(two, tid, words)
+    # However many jobs the team did since.
+    with state.db.session() as session:
+        old = session.get(TeamJob, int(job))
+        assert old is not None
+        same = {c.name: getattr(old, c.name) for c in TeamJob.__table__.columns if c.name != "id"}
+        session.add_all([TeamJob(**same) for _ in range(SAME_PROJECT_JOBS + 1)])
+    for project, own in ((two.a.id, True), (two.b.id, False)):
+        start = len(model.requests)
+        _give(two, two.chat(project), tid, "Việc mới")
+        seen = model.seen(start)
+        assert "Luôn báo giá theo đô la" in seen
+        assert ("Khách A trả trước" in seen) is own
+
+
 def test_a_caller_with_no_place_gives_a_team_no_project(two: Two, model: Seq) -> None:
     nowhere = replace(two.chat(), conversation_id=None)
     assert origin_of(NO_PROJECT, nowhere) == {"scope": "unknown"}
@@ -505,6 +562,42 @@ def test_eve_improve_writes_no_project_facts_for_every_project(two: Two) -> None
     # Neither by calling it something else first.
     swap = [{"old": "type: business", "new": "type: preference"}]
     assert "project_memory_save" in save(inside, "gia", "", edits=swap)
+
+
+def test_eve_improve_tells_why_a_file_changed_to_its_own_project_only(two: Two) -> None:
+    path = "agents/xuan.md"
+    make_agent(two.state, "Xuân")
+    texts = iter(["một", "hai", "ba", "bốn"])
+
+    def save(ctx: ToolContext, why: str) -> None:
+        note = two.state.brain.read(path)
+        text = f"---\nname: Xuân\n---\n\n{next(texts)}\n"
+        assert note is not None
+        out = two.call(ctx, "eve_improve", op="save", path=path, content=text, reason=why)
+        assert "Đã lưu" in out
+
+    save(two.chat(two.b.id), f"Khách B chốt {SECRET}")
+    save(two.chat(two.a.id), "Khách A xưng anh")
+    save(two.chat(), "Việc chung")
+    # One made before v0.1.29 does not say where it was made.
+    ledger = two.state.improve.ledger
+    data = json.loads(ledger.read_text(encoding="utf-8"))
+    data["changes"].append({**data["changes"][0], "id": 90, "reason": "Lý do cũ"})
+    del data["changes"][-1]["project"]
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+
+    reasons = (SECRET, "Khách A xưng anh", "Việc chung", "Lý do cũ")
+    gone = replace(two.chat(), conversation_id="khong-co")
+    for ctx, told in (
+        (two.chat(two.a.id), (False, True, False, False)),
+        (two.chat(two.b.id), (True, False, False, False)),
+        (gone, (False, False, False, False)),
+        (two.chat(), (True, True, True, True)),
+    ):
+        for op in ("status", "history"):
+            out = two.call(ctx, "eve_improve", op=op)
+            assert tuple(why in out for why in reasons) == told
+            assert out.count(path) >= 4  # the change itself stays, to undo it
 
 
 # -- goals and check-backs ---------------------------------------------------------------------
