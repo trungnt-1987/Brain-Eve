@@ -34,6 +34,8 @@ import { useNavigate } from 'react-router';
 import { request } from '../api';
 import { listNotes, type NoteSummary, searchNotes } from '../brainApi';
 import { useDialogKeys } from '../features/learning/dialog';
+import { ActionSheet } from '../ui/Sheet';
+import { usePhone } from '../ui/usePhone';
 
 type ItemId =
   | 'attach'
@@ -119,6 +121,7 @@ export function ComposerPlus({
 }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [picker, setPicker] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -142,8 +145,9 @@ export function ComposerPlus({
   }, [disabled]);
 
   // The menu: focus on the first row; arrows, Home and End move; Esc or a click outside closes.
+  // On a phone it is a sheet, which looks after its own focus.
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const rows = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
     rows()[0]?.focus();
     const onDown = (event: PointerEvent) => {
@@ -174,7 +178,7 @@ export function ComposerPlus({
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, phone]);
 
   useEffect(() => {
     if (!open) return;
@@ -213,6 +217,16 @@ export function ComposerPlus({
     else if (id === 'github') onRepo?.();
   }
 
+  /** What each row can do now. */
+  const items = PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map((item) => {
+    const { id, ready } = item;
+    const here = ready || (id === 'folder' && Boolean(onFolder)) || (id === 'undo' && Boolean(onChanges)) || (id === 'github' && Boolean(onRepo));
+    const blocked = (id === 'note' && started) || (id === 'undo' && here && !started);
+    const off = !here || blocked || (id === 'suggest' && !onSuggest);
+    const state = id === 'suggest' ? suggestOn : id === 'plan' ? (planOn ?? true) : undefined;
+    return { ...item, here, blocked, off, state };
+  });
+
   return (
     <div className="cx-plus" ref={box}>
       <input
@@ -232,9 +246,9 @@ export function ComposerPlus({
         type="button"
         ref={button}
         className="cx-icon cx-plus-btn"
-        aria-haspopup="menu"
+        aria-haspopup={phone ? 'dialog' : 'menu'}
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open && !phone ? menuId : undefined}
         aria-label={t('chat.plus.open')}
         title={t('chat.plus.open')}
         disabled={disabled}
@@ -242,13 +256,26 @@ export function ComposerPlus({
       >
         <Plus aria-hidden="true" />
       </button>
-      {open && (
+      {open && phone && (
+        <ActionSheet
+          title={t('chat.plus.menu')}
+          onClose={() => setOpen(false)}
+          items={items
+            // What cannot be used in this chat is left out: a phone has no room for it.
+            .filter((item) => !item.off)
+            .map((item) => ({
+              id: item.id,
+              icon: item.icon,
+              label: t(`chat.plus.items.${item.id}`),
+              checked: item.state,
+              stay: item.state !== undefined,
+              onSelect: () => choose(item.id),
+            }))}
+        />
+      )}
+      {open && !phone && (
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
-          {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
-            const here = ready || (id === 'folder' && Boolean(onFolder)) || (id === 'undo' && Boolean(onChanges)) || (id === 'github' && Boolean(onRepo));
-            const blocked = (id === 'note' && started) || (id === 'undo' && here && !started);
-            const off = !here || blocked || (id === 'suggest' && !onSuggest);
-            const state = id === 'suggest' ? suggestOn : id === 'plan' ? (planOn ?? true) : undefined;
+          {items.map(({ id, icon: Icon, here, blocked, off, state, keys }) => {
             return (
               <button
                 key={id}

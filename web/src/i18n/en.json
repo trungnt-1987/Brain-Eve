@@ -71,6 +71,23 @@
     "learnMore": "Learn more"
   },
   "chat": {
+    "phone": {
+      "model": "Model for this chat",
+      "modelIs": "Model: {{name}}",
+      "effort": "Thinking level: {{level}}",
+      "context": "Context used: {{percent}}%",
+      "contextOf": "{{used}} / {{total}} tokens",
+      "contextNone": "Context: no numbers yet",
+      "models": "Open the Models page",
+      "openProject": "Open project",
+      "projectIs": "Project: {{name}}",
+      "using": "What Eve is using",
+      "actions": "Message actions",
+      "select": "Select some of the text",
+      "selectTitle": "Select text",
+      "use": "Use",
+      "input": "Message {{name}}…"
+    },
     "title": "Chat",
     "new": "New chat",
     "search": "Search history",

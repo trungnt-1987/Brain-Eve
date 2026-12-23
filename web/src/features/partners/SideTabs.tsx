@@ -6,6 +6,10 @@ import { History, ListChecks, Settings } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { usePersonaView } from '../../pages/ChatPage';
+import { PhoneTabs } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
+
 export type SideTabId = 'history' | 'work' | 'settings';
 
 const ICONS = { history: History, work: ListChecks, settings: Settings } as const;
@@ -20,7 +24,25 @@ interface Props {
 export function SideTabs({ tabs, badges, children }: Props) {
   const { t } = useTranslation();
   const base = useId();
-  const [tab, setTab] = useState<SideTabId>(tabs[0] ?? 'history');
+  const phone = usePhone();
+  // A phone opens this as a sheet, from "Lịch sử" or from "Cài đặt trợ lý".
+  const asked = usePersonaView()?.sideTab;
+  const [tab, setTab] = useState<SideTabId>(phone && asked && tabs.includes(asked) ? asked : (tabs[0] ?? 'history'));
+  if (phone) {
+    return (
+      <>
+        <PhoneTabs<SideTabId>
+          label={t('partners.side.label')}
+          value={tab}
+          onChange={setTab}
+          tabs={tabs.map((id) => ({ id, label: t(`partners.side.${id}`), count: badges?.[id] || undefined, alert: true }))}
+        />
+        <div role="tabpanel" aria-label={t(`partners.side.${tab}`)} className="pt-sidepanel">
+          {children(tab)}
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="pt-sidetabs" role="tablist" aria-label={t('partners.side.label')}>

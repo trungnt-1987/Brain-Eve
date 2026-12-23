@@ -282,3 +282,22 @@
   .ph-form label:not(:has(> input:is([type='checkbox'], [type='radio']))) { display: grid; gap: var(--sp-1); max-width: none; font-size: 13px; }
   .ph-form > button[type='submit'], .ph-form > .wide { width: 100%; min-height: 40px; }
 }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* ---- the search box of a sheet ---- */
+  .ph-find { position: relative; display: flex; align-items: center; margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-1h); }
+  .ph-find > svg { position: absolute; left: 22px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  html.phone-ui .ph-find input { width: 100%; padding-inline: 32px 10px; background: var(--surface); }
+  .ph-li > time { flex: none; color: var(--muted); font-size: 12px; }
+  .ph-li.on { background: var(--brand-soft); }
+  .ph-li b.strong { font-weight: 600; }
+  .ph-dot.brand { background: var(--brand); }
+  /* The name of a group that folds, in a sheet. */
+  button.ph-fold-head { display: flex; align-items: center; gap: var(--sp-1h); width: 100%; min-height: 40px; padding: 0 var(--sp-4); border: 0; background: none; color: var(--muted); font-size: 13px; text-align: left; }
+  button.ph-fold-head > svg { width: 16px; height: 16px; margin-left: auto; }
+  button.ph-fold-head em { padding: 0 var(--sp-1h); border: 1px solid var(--brand); border-radius: var(--r-full); color: var(--brand-strong); font-size: 11px; font-style: normal; }
+  .ph-form-end { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+  /* For a keyboard and a screen reader: it shows when it has the focus. */
+  html.phone-ui button.hidden-until-focus:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+}

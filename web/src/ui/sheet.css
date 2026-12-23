@@ -31,7 +31,7 @@ button.sheet-grip:focus-visible::before { background: var(--brand-strong); opaci
 .sheet-sub { margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-hair); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .sheet-note { margin: 0; padding: var(--sp-1h) var(--sp-4) var(--sp-2); color: var(--muted); font-size: 12.5px; line-height: 17px; }
 .sheet-text { margin: 0; padding: var(--sp-hair) var(--sp-4) var(--sp-2h); font-size: var(--fs-md); line-height: 21px; overflow-wrap: anywhere; }
-:is(button, a).sheet-row {
+:is(button, a, div).sheet-row {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -49,9 +49,9 @@ button.sheet-grip:focus-visible::before { background: var(--brand-strong); opaci
   text-align: left;
   text-decoration: none;
 }
-:is(button, a).sheet-row.two { min-height: 50px; }
+:is(button, a, div).sheet-row.two { min-height: 50px; }
 /* A mark (a tag, a logo) keeps its own colour; an icon follows the row. */
-:is(button, a).sheet-row > svg { width: 19px; height: 19px; flex: none; }
+:is(button, a, div).sheet-row > svg { width: 19px; height: 19px; flex: none; }
 .sheet-row > .sheet-icon { color: var(--muted); }
 .sheet-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sheet-row-text small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }

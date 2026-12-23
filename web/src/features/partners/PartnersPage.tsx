@@ -7,7 +7,25 @@
 // and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
 // "/" menu or a notice opens it.
 import { confirm } from '../../ui/confirm';
-import { Bot, Download, EllipsisVertical, Pin, Plus, Search, Sparkles, Upload, Workflow as WorkflowIcon, BellOff } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  Bot,
+  Download,
+  Ellipsis,
+  EllipsisVertical,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Power,
+  Search,
+  Sparkles,
+  Tag as TagIcon,
+  Trash2,
+  Upload,
+  Workflow as WorkflowIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -15,11 +33,16 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import type { SessionInfo } from '../../api';
 import type { MessageLook } from '../../chat/MessageView';
+import { NameSheet } from '../../chat/phone';
 import type { ToolMode } from '../../chat/socket';
-import { ChatPage } from '../../pages/ChatPage';
+import { ChatPage, usePersonaView } from '../../pages/ChatPage';
+import { BarButton } from '../../shell/phone/PhoneBar';
 import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
+import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
+import { ActionSheet, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
+import { usePhone } from '../../ui/usePhone';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -190,6 +213,14 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
         sideRequest={formRequest}
+        phone={{
+          title: name,
+          sub: t(persona.startsWith('workflow:') ? 'partners.phone.flow' : 'partners.title'),
+          listTitle: t('partners.title'),
+          sideTitle: creating ? t(creating === 'agent' ? 'partners.newAgent' : 'partners.newWorkflow') : name,
+          settings: persona.startsWith('workflow:') ? undefined : t('partners.phone.settings'),
+          onSideClose: () => setCreating(null),
+        }}
         list={
           <PartnerList
             tab={tab}
@@ -246,6 +277,11 @@ interface ListProps {
 
 function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const view = usePersonaView();
+  /** Phone: the sheets of the tag in force and of its new name, and of the times to mute for. */
+  const [tagSheet, setTagSheet] = useState<'menu' | 'rename' | null>(null);
+  const [muting, setMuting] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
   const [filter, setFilter] = useState('');
@@ -330,6 +366,36 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     }
   }
 
+  function askDelete(row: { key: string; name: string }, flow: boolean) {
+    const slug = row.key.split(':')[1] ?? '';
+    const ask = flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent';
+    void confirm({ body: t(ask, { name: row.name }), confirmLabel: t('partners.menu.delete'), tone: 'danger' }).then((ok) => {
+      if (!ok) return;
+      void act(async () => {
+        await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
+        onToast(t('partners.deleted', { name: row.name }));
+        if (persona === row.key) onSelect('core');
+      }, row.name);
+    });
+  }
+
+  /** The new name of the tag that filters the list. */
+  const saveTagName = (next: string) =>
+    act(async () => {
+      await renameTag(filter, next);
+      setFilter(next);
+    });
+
+  function askRemoveTag() {
+    void confirm({ body: t('partners.tags.confirmRemove', { tag: filter }), confirmLabel: t('partners.tags.remove'), tone: 'danger' }).then((ok) => {
+      if (!ok) return;
+      void act(async () => {
+        await deleteTag(filter);
+        setFilter('');
+      });
+    });
+  }
+
   function rowMenu(row: { key: string; name: string; pinned: boolean; muted: boolean; off?: boolean }, agent?: AgentSummary, flow?: WorkflowSummary) {
     const slug = row.key.split(':')[1] ?? '';
     const mute = (choice: MuteChoice | null) => act(() => mutePersona(row.key, choice));
@@ -380,17 +446,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             type="button"
             role="menuitem"
             className="pt-danger"
-            onClick={() => {
-              const ask = flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent';
-              void confirm({ body: t(ask, { name: row.name }), confirmLabel: t('partners.menu.delete'), tone: 'danger' }).then((ok) => {
-                if (!ok) return;
-                void act(async () => {
-                  await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
-                  onToast(t('partners.deleted', { name: row.name }));
-                  if (persona === row.key) onSelect('core');
-                }, row.name);
-              });
-            }}
+            onClick={() => askDelete(row, Boolean(flow))}
           >
             {t('partners.menu.delete')}
           </button>
@@ -470,6 +526,259 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
   const loaded = tab === 'agents' ? data !== null : workflows !== null;
   const total = tab === 'agents' ? (data?.agents.length ?? 0) : (workflows?.length ?? 0);
 
+  const importInput = (
+    <input
+      ref={fileInput}
+      type="file"
+      accept=".zip"
+      hidden
+      data-testid="share-input"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) void pick(file);
+      }}
+    />
+  );
+  const tagEditor = tagging && (
+    <TagEditor
+      agent={tagging}
+      all={tags.map((x) => x.name)}
+      onClose={() => setTagging(null)}
+      onSave={(next) =>
+        void act(async () => {
+          await setAgentTags(tagging.slug, next);
+          setTagging({ ...tagging, tags: next });
+        })
+      }
+    />
+  );
+  const shareDialog = plan && (
+    <ShareDialog
+      plan={plan.plan}
+      onClose={() => setPlan(null)}
+      onConfirm={() =>
+        void act(async () => {
+          await importShare(plan.file);
+          setPlan(null);
+          onToast(t('partners.share.done'));
+        })
+      }
+    />
+  );
+
+  if (phone) {
+    const mute = (key: string, choice: MuteChoice | null) => void act(() => mutePersona(key, choice));
+    const phoneMenu = (row: Row, agent?: AgentSummary, flow?: WorkflowSummary): SheetEntry[] => {
+      const slug = row.key.split(':')[1] ?? '';
+      const core = row.key === 'core';
+      return [
+        {
+          icon: row.pinned ? PinOff : Pin,
+          label: t(row.pinned ? 'partners.menu.unpin' : 'partners.menu.pin'),
+          onSelect: () => void act(() => pinPersona(row.key, !row.pinned)),
+        },
+        ...(agent ? [{ icon: TagIcon, label: t('partners.menu.tags'), onSelect: () => setTagging(agent) }] : []),
+        ...(flow
+          ? [
+              {
+                icon: Power,
+                label: t(flow.active ? 'partners.menu.offAction' : 'partners.menu.on'),
+                onSelect: () => void act(() => setWorkflowActive(slug, !flow.active)),
+              },
+            ]
+          : [
+              row.muted
+                ? { icon: Bell, label: t('partners.menu.unmute'), onSelect: () => mute(row.key, null) }
+                : { icon: BellOff, label: t('partners.menu.mute'), onSelect: () => setMuting(row.key) },
+            ]),
+        ...(core
+          ? []
+          : [
+              {
+                icon: Download,
+                label: t('partners.menu.export'),
+                onSelect: () => window.location.assign(flow ? workflowExportUrl(slug) : agentExportUrl(slug)),
+              },
+              '-' as const,
+              { icon: Trash2, label: t('partners.menu.delete'), danger: true, onSelect: () => askDelete(row, Boolean(flow)) },
+            ]),
+      ];
+    };
+    const line = (row: Row, icon: React.ReactNode, agent?: AgentSummary, flow?: WorkflowSummary) => (
+      <PhoneItem
+        key={row.key}
+        className={`tall pt-ph-row${persona === row.key ? ' on' : ''}`}
+        mark={icon}
+        title={
+          <>
+            {row.name}
+            {row.pinned && row.key !== 'core' && <Pin className="pt-mini" aria-label={t('partners.pinned')} />}
+            {row.muted && <BellOff className="pt-mini" aria-label={t('partners.muted')} />}
+          </>
+        }
+        sub={[row.off ? t('partners.off') : '', row.sub].filter(Boolean).join(' · ')}
+        current={persona === row.key}
+        onOpen={() => {
+          onSelect(row.key);
+          view?.close();
+        }}
+        right={
+          row.unread > 0 ? (
+            <i className="ph-n" aria-label={t('partners.unread', { count: row.unread })}>
+              {row.unread}
+            </i>
+          ) : (
+            row.last && <time>{shortWhen(row.last)}</time>
+          )
+        }
+        menu={phoneMenu(row, agent, flow)}
+        menuName={row.name}
+      />
+    );
+    const filters = tab === 'agents' ? tags.map((x) => x.name) : groups;
+    return (
+      <nav className="pt-ph-list" aria-label={t('partners.title')}>
+        <PhoneTabs<Tab>
+          label={t('partners.title')}
+          value={tab}
+          onChange={(id) => {
+            onTab(id);
+            setFilter('');
+          }}
+          tabs={[
+            { id: 'agents', label: t('partners.tabs.agents'), count: data?.agents.length },
+            { id: 'workflows', label: t('partners.tabs.workflows'), count: workflows?.length },
+          ]}
+        />
+        {total > 6 && (
+          <label className="ph-find">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              maxLength={120}
+              aria-label={t('partners.search')}
+              placeholder={t('partners.search')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        )}
+        {filters.length > 0 && (
+          <PhoneChips
+            label={tab === 'agents' ? t('partners.allTags') : t('partners.allGroups')}
+            value={filter}
+            onChange={setFilter}
+            chips={[
+              { id: '', label: tab === 'agents' ? t('partners.allTags') : t('partners.allGroups') },
+              ...filters.map((name) => ({ id: name, label: name })),
+              ...(tab === 'agents' ? [{ id: '-', label: t('partners.noTag') }] : []),
+            ]}
+            end={
+              tab === 'agents' && filter && filter !== '-' ? (
+                <BarButton icon={Ellipsis} className="quiet" label={t('phone.moreFor', { name: filter })} aria-haspopup="dialog" onClick={() => setTagSheet('menu')} />
+              ) : undefined
+            }
+          />
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="ph-list">
+          {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
+          {rows.map((row) =>
+            'agent' in row
+              ? line(
+                  row,
+                  <AgentAvatar
+                    slug={(row.agent as AgentSummary).slug}
+                    avatar={(row.agent as AgentSummary).avatar}
+                    avatarUrl={(row.agent as AgentSummary).avatar_url}
+                    size={36}
+                  />,
+                  row.agent as AgentSummary,
+                )
+              : line(
+                  row,
+                  <span className="pt-flow-tile">
+                    <WorkflowIcon aria-hidden="true" />
+                  </span>,
+                  undefined,
+                  (row as { flow: WorkflowSummary }).flow,
+                ),
+          )}
+        </ul>
+        {loaded && rows.length === 0 && (total > 0 || tab === 'workflows') && (
+          <p className="ph-empty">{total === 0 ? t('partners.emptyWorkflows') : t('partners.noMatch')}</p>
+        )}
+        <SheetRows
+          onClose={() => undefined}
+          items={[
+            '-',
+            {
+              icon: Plus,
+              label: t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow'),
+              onSelect: () => onCreate(tab === 'agents' ? 'agent' : 'workflow'),
+            },
+            { icon: Upload, label: t('partners.import'), onSelect: () => fileInput.current?.click() },
+          ]}
+        />
+        {importInput}
+        {tagEditor && (
+          <Sheet title={t('partners.tags.title', { name: tagging?.name })} className="pt-sheet" onClose={() => setTagging(null)}>
+            {tagEditor}
+          </Sheet>
+        )}
+        {shareDialog && (
+          <Sheet title={t('partners.share.title')} className="pt-sheet" onClose={() => setPlan(null)}>
+            {shareDialog}
+          </Sheet>
+        )}
+        {muting && (
+          <ActionSheet
+            title={t('partners.menu.mute')}
+            onClose={() => setMuting(null)}
+            items={(
+              [
+                ['1h', 'mute1h'],
+                ['4h', 'mute4h'],
+                ['morning', 'muteMorning'],
+                ['forever', 'muteForever'],
+              ] as const
+            ).map(([choice, label]) => ({ id: choice, label: t(`partners.menu.${label}`), onSelect: () => mute(muting, choice) }))}
+          />
+        )}
+        {tagSheet === 'menu' && (
+          <ActionSheet
+            title={filter}
+            onClose={() => setTagSheet(null)}
+            items={[
+              { icon: Pencil, label: t('partners.tags.rename'), stay: true, onSelect: () => setTagSheet('rename') },
+              '-',
+              { icon: Trash2, label: t('partners.tags.remove'), danger: true, onSelect: askRemoveTag },
+            ]}
+          />
+        )}
+        {tagSheet === 'rename' && (
+          <NameSheet
+            title={t('partners.tags.rename')}
+            label={t('partners.tags.renamePrompt', { tag: filter })}
+            start={filter}
+            max={40}
+            action={t('chat.menu.save')}
+            onClose={() => setTagSheet(null)}
+            onSave={(next) => {
+              setTagSheet(null);
+              if (next !== filter) void saveTagName(next);
+            }}
+          />
+        )}
+      </nav>
+    );
+  }
+
   return (
     <nav className="cx-list pt-list" aria-label={t('partners.title')}>
       <div className="tabs pt-tabs" role="tablist">
@@ -510,11 +819,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
               className="cx-ghost pt-small"
               onClick={() => {
                 const next = window.prompt(t('partners.tags.renamePrompt', { tag: filter }), filter)?.trim();
-                if (next && next !== filter)
-                  void act(async () => {
-                    await renameTag(filter, next);
-                    setFilter(next);
-                  });
+                if (next && next !== filter) void saveTagName(next);
               }}
             >
               {t('partners.tags.rename')}
@@ -522,15 +827,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             <button
               type="button"
               className="cx-ghost pt-small"
-              onClick={() => {
-                void confirm({ body: t('partners.tags.confirmRemove', { tag: filter }), confirmLabel: t('partners.tags.remove'), tone: 'danger' }).then((ok) => {
-                  if (!ok) return;
-                  void act(async () => {
-                    await deleteTag(filter);
-                    setFilter('');
-                  });
-                });
-              }}
+              onClick={askRemoveTag}
             >
               {t('partners.tags.remove')}
             </button>
@@ -577,45 +874,10 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
           <Upload aria-hidden="true" />
           {t('partners.import')}
         </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".zip"
-          hidden
-          data-testid="share-input"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void pick(file);
-          }}
-        />
+        {importInput}
       </div>
-      {tagging && (
-        <TagEditor
-          agent={tagging}
-          all={tags.map((x) => x.name)}
-          onClose={() => setTagging(null)}
-          onSave={(next) =>
-            void act(async () => {
-              await setAgentTags(tagging.slug, next);
-              setTagging({ ...tagging, tags: next });
-            })
-          }
-        />
-      )}
-      {plan && (
-        <ShareDialog
-          plan={plan.plan}
-          onClose={() => setPlan(null)}
-          onConfirm={() =>
-            void act(async () => {
-              await importShare(plan.file);
-              setPlan(null);
-              onToast(t('partners.share.done'));
-            })
-          }
-        />
-      )}
+      {tagEditor}
+      {shareDialog}
     </nav>
   );
 }

@@ -14,6 +14,10 @@ import type { Project } from '../features/projects/api';
 import { groupChats } from './groups';
 import { type MenuAt, type RowAction, RowMenu } from './RowMenu';
 import { formatDayMonth, formatTime, sameDay } from '../ui/datetime';
+import { ActionSheet } from '../ui/Sheet';
+import { useLongPress } from '../ui/useLongPress';
+import { usePhone } from '../ui/usePhone';
+import { PhoneChatRow, useChatRows } from './phone';
 
 /** A long press on a phone opens the row menu, as a right click does with a mouse. */
 const LONG_PRESS_MS = 550;
@@ -75,6 +79,11 @@ export function ChatList({
   onArchivedView,
 }: Props) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const hold = useLongPress();
+  const chatRows = useChatRows({ projects, busy, onAction, onRename });
+  /** The chat whose "⋯" sheet is open (phone). */
+  const [acting, setActing] = useState<Conversation | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
@@ -153,6 +162,90 @@ export function ChatList({
     const title = renaming?.value.trim();
     setRenaming(null);
     if (title && title !== chat.title) onRename(chat, title);
+  }
+
+  // Phone: the list fills a sheet. One search box, one strip of chips, then one line per chat.
+  if (phone) {
+    return (
+      <nav className="cx-ph-list" aria-label={t('chat.history')}>
+        <form className="ph-find" role="search" onSubmit={onSearch}>
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            enterKeyHint="search"
+            aria-label={t('chat.search')}
+            placeholder={t('chat.search')}
+            value={query}
+            maxLength={200}
+            onChange={(e) => {
+              onQuery(e.target.value);
+              if (!e.target.value && hits) onClearSearch();
+            }}
+          />
+        </form>
+        {!hits && (scopeMenu || archivedCount > 0 || archivedView) && (
+          <div className="ph-strip">
+            <div className="ph-chips">
+              {scopeMenu}
+              {(archivedCount > 0 || archivedView) && (
+                <button type="button" className="ph-chip" aria-pressed={archivedView} onClick={() => onArchivedView?.(!archivedView)}>
+                  <Archive aria-hidden="true" />
+                  {t('chat.archived.row')} <em>{archivedCount}</em>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {hits ? (
+          hits.length === 0 ? (
+            <p className="ph-empty">{t('chat.noResults')}</p>
+          ) : (
+            <ul className="ph-list" aria-label={t('chat.results')}>
+              {hits.map((hit) => (
+                <li key={hit.message_id} className="ph-li two plain">
+                  <button type="button" className="ph-main" onClick={() => onOpenHit(hit)}>
+                    <b>{hit.conversation_title || t('chat.untitled')}</b>
+                    <small className="l2">
+                      {hit.snippet.map((part, i) =>
+                        part.match ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
+                      )}
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : chats.length === 0 ? (
+          <p className="ph-empty">{archivedView ? t('chat.archived.empty') : (emptyText ?? t('chat.noChats'))}</p>
+        ) : (
+          groupChats(chats, now, archivedView).map((group) => (
+            <section key={group.id} aria-labelledby={`cx-g-${group.id}`}>
+              <h3 id={`cx-g-${group.id}`} className="ph-h">
+                {t(`chat.groups.${group.id}`)}
+              </h3>
+              <ul className="ph-list">
+                {group.items.map((c) => (
+                  <PhoneChatRow
+                    key={c.id}
+                    chat={c}
+                    active={c.id === activeId}
+                    now={now}
+                    project={showProject && c.project_id ? byId.get(c.project_id)?.name : undefined}
+                    onOpen={() => onOpen(c)}
+                    onMenu={() => setActing(c)}
+                    press={hold(() => setActing(c))}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+        {acting && (
+          <ActionSheet title={acting.title || t('chat.untitled')} items={chatRows.rows(acting)} onClose={() => setActing(null)} />
+        )}
+        {chatRows.sheets}
+      </nav>
+    );
   }
 
   return (

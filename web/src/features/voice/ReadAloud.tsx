@@ -22,20 +22,28 @@ export function readError(error: unknown, t: ReturnType<typeof useTranslation>['
   return t('voice.read.error', { reason: t(`voice.read.reasons.${reason}`) });
 }
 
-export function ReadAloud({ id, text }: { id: string; text: string }) {
+/** Whether the text ``id`` is being read out, and the way to start or stop it. */
+export function useReadAloud(id: string, text: string) {
   const { t } = useTranslation();
   const [speaking, setSpeaking] = useState(speakingNow() === id);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => onSpeaking((now) => setSpeaking(now === id)), [id]);
+  const toggle = () => {
+    setError(null);
+    speak(id, text).catch((e: unknown) => setError(readError(e, t)));
+  };
+  return { speaking, error, toggle };
+}
+
+export function ReadAloud({ id, text }: { id: string; text: string }) {
+  const { t } = useTranslation();
+  const { speaking, error, toggle } = useReadAloud(id, text);
   return (
     <>
       <button
         type="button"
         aria-pressed={speaking}
-        onClick={() => {
-          setError(null);
-          speak(id, text).catch((e: unknown) => setError(readError(e, t)));
-        }}
+        onClick={toggle}
       >
         {speaking ? <Square aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
         <span>{speaking ? t('voice.read.stop') : t('voice.read.start')}</span>

@@ -23,11 +23,15 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError, type Conversation } from '../../api';
+import { PhoneChatRow, useChatRows } from '../../chat/phone';
 import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { ActionSheet } from '../../ui/Sheet';
 import { Toggletip } from '../../ui/Toggletip';
+import { useLongPress } from '../../ui/useLongPress';
+import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
@@ -65,7 +69,7 @@ import {
 } from './api';
 import { AgentProcedures } from '../improvement/AgentProcedures';
 import type { Project } from '../projects/api';
-import { ChatSearch, inScope, ProjectFilter, usePersonaSearch } from './AgentProjects';
+import { ChatSearch, inScope, PhoneProjectFilter, ProjectFilter, usePersonaSearch } from './AgentProjects';
 import { AgentDocsDrawer } from './AgentDocs';
 import { AgentJobs } from './AgentJobs';
 import { AvatarEditor } from './AvatarEditor';
@@ -201,8 +205,91 @@ function ChatRow({
   );
 }
 
-/** ``agent``: an assistant's history, with its project filter and search (#15). */
+/** The history of a Trợ lý on a phone: a search box, one strip of chips, one line per chat. */
+function PhoneChats({ view, agent }: { view: PersonaView; agent?: string }) {
+  const { t } = useTranslation();
+  const hold = useLongPress();
+  const { rows, sheets } = useChatRows({ projects: view.projects, busy: view.busy, onAction: view.act, onRename: view.rename });
+  const [acting, setActing] = useState<Conversation | null>(null);
+  const [archived, setArchived] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchFailed, setSearchFailed] = useState(false);
+  const hits = usePersonaSearch(agent ? query : '', agent ?? '');
+  const scope = agent ? view.scopeProject : null;
+  const kept = inScope(view.archived, scope);
+  const chats = archived ? kept : inScope(view.chats, scope);
+  const shown = [...chats.filter((c) => c.pinned), ...chats.filter((c) => !c.pinned)].slice(0, 30);
+  const searching = Boolean(agent && query.trim());
+  return (
+    <section aria-label={t('partners.agent.chats')} className="cx-ph-list pt-ph-chats">
+      {agent && (
+        <ChatSearch
+          query={query}
+          onQuery={(value) => {
+            setQuery(value);
+            setSearchFailed(false);
+          }}
+          hits={hits}
+          view={view}
+          onFailed={() => setSearchFailed(true)}
+        />
+      )}
+      {searchFailed && (
+        <p className="error" role="alert">
+          {t('chat.actionFailed')}
+        </p>
+      )}
+      {!searching && (
+        <>
+          {(agent || archived || kept.length > 0) && (
+            <div className="ph-strip">
+              <div className="ph-chips">
+                {agent && <PhoneProjectFilter view={view} />}
+                {(archived || kept.length > 0) && (
+                  <button type="button" className="ph-chip" aria-pressed={archived} onClick={() => setArchived((on) => !on)}>
+                    <Archive aria-hidden="true" />
+                    {t('chat.archived.row')} <em>{kept.length}</em>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {shown.length === 0 ? (
+            <p className="ph-empty">
+              {archived ? t('chat.archived.empty') : scope === null ? t('partners.agent.noChats') : t('partners.projects.empty')}
+            </p>
+          ) : (
+            <ul className="ph-list">
+              {shown.map((c) => (
+                <PhoneChatRow
+                  key={c.id}
+                  chat={c}
+                  active={c.id === view.activeId}
+                  project={agent && scope === null ? view.projects.find((p) => p.id === c.project_id)?.name : undefined}
+                  disabled={view.busy}
+                  onOpen={() => view.open(c)}
+                  onMenu={() => setActing(c)}
+                  press={hold(() => setActing(c))}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {acting && <ActionSheet title={acting.title || t('chat.untitled')} items={rows(acting)} onClose={() => setActing(null)} />}
+      {sheets}
+    </section>
+  );
+}
+
 function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: string }) {
+  const phone = usePhone();
+  if (!view) return null;
+  return phone ? <PhoneChats view={view} agent={agent} /> : <ChatsColumn view={view} agent={agent} />;
+}
+
+/** ``agent``: an assistant's history, with its project filter and search (#15). */
+function ChatsColumn({ view, agent }: { view: PersonaView; agent?: string }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState<{ id: string; at: MenuAt; trigger: HTMLElement } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
@@ -210,7 +297,6 @@ function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: strin
   const [query, setQuery] = useState('');
   const [searchFailed, setSearchFailed] = useState(false);
   const hits = usePersonaSearch(agent ? query : '', agent ?? '');
-  if (!view) return null;
   const scope = agent ? view.scopeProject : null;
   const chats = inScope(view.chats, scope);
   const archivedChats = inScope(view.archived, scope);
@@ -344,6 +430,7 @@ function ToolsSection({ view }: { view: PersonaView | null }) {
 
 function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: PersonaView | null; onChanged: () => Promise<void> }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const providers = useProviders();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -351,32 +438,35 @@ function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: Pe
       {(tab) =>
         tab === 'history' ? (
           <>
-            <ToolsSection view={view} />
+            {!phone && <ToolsSection view={view} />}
             <ChatsSection view={view} />
           </>
         ) : (
-          <section aria-labelledby="pt-core">
-            <h3 id="pt-core">{t('partners.core.model')}</h3>
-            <ModelSelect
-              id="pt-core-model"
-              providers={providers}
-              provider={core?.provider ?? ''}
-              model={core?.model ?? ''}
-              emptyLabel={t('partners.core.followOrder')}
-              onChange={(p, m) => {
-                setCoreModel(p || null, m || null)
-                  .then(() => onChanged())
-                  .then(() => setError(null))
-                  .catch((err: unknown) => setError(message(err)));
-              }}
-            />
-            <p className="muted">{t('partners.core.modelHelp')}</p>
-            {error && (
-              <p className="error" role="alert">
-                {t('partners.saveFailed', { message: error })}
-              </p>
-            )}
-          </section>
+          <>
+            {phone && <ToolsSection view={view} />}
+            <section aria-labelledby="pt-core">
+              <h3 id="pt-core">{t('partners.core.model')}</h3>
+              <ModelSelect
+                id="pt-core-model"
+                providers={providers}
+                provider={core?.provider ?? ''}
+                model={core?.model ?? ''}
+                emptyLabel={t('partners.core.followOrder')}
+                onChange={(p, m) => {
+                  setCoreModel(p || null, m || null)
+                    .then(() => onChanged())
+                    .then(() => setError(null))
+                    .catch((err: unknown) => setError(message(err)));
+                }}
+              />
+              <p className="muted">{t('partners.core.modelHelp')}</p>
+              {error && (
+                <p className="error" role="alert">
+                  {t('partners.saveFailed', { message: error })}
+                </p>
+              )}
+            </section>
+          </>
         )
       }
     </SideTabs>
@@ -902,6 +992,7 @@ function WorkflowPanel({
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [editing, setEditing] = useState(false);
   const [runs, setRuns] = useState<WorkflowRun[] | null>(null);
   const [open, setOpen] = useState<WorkflowRun | null>(null);
@@ -986,7 +1077,7 @@ function WorkflowPanel({
                 </ol>
               </section>
             )}
-            <ToolsSection view={view} />
+            {!phone && <ToolsSection view={view} />}
             <ChatsSection view={view} />
             <section aria-labelledby="pt-runs">
               <h3 id="pt-runs">{t('partners.workflow.runs')}</h3>
@@ -1039,6 +1130,7 @@ function WorkflowPanel({
           </>
         ) : (
           <>
+            {phone && <ToolsSection view={view} />}
             <section aria-labelledby="pt-wf">
               <h3 id="pt-wf">{t('partners.workflow.steps')}</h3>
               {flow.untrusted && (

@@ -7,11 +7,16 @@ import {
   Check,
   ClipboardPlus,
   Copy,
+  Ellipsis,
   FileText,
   NotebookPen,
   Pencil,
+  Square,
+  Target,
+  TextSelect,
   Undo2,
   User,
+  Volume2,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,14 +24,17 @@ import { Link } from 'react-router';
 
 import { type ChatAttachment, type ChatMessage, type ChatReceipt, chatImageUrl, type ContextNote } from '../api';
 import { MessageResonance, type MessageResonanceProps, ReactCorner } from '../features/resonance/MessageResonance';
-import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
-import { ReadAloud } from '../features/voice/ReadAloud';
+import { PursueMessage, type PursueMessageProps, usePursue } from '../features/resonance/PursueMessage';
+import { ReadAloud, useReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { type PlanItem, PlanCard } from './PlanCard';
 import { formatTime } from '../ui/datetime';
+import { Sheet, type SheetEntry, SheetRows } from '../ui/Sheet';
+import { useLongPress } from '../ui/useLongPress';
+import { usePhone } from '../ui/usePhone';
 import { useGuideSource } from './useGuideSource';
 
 export interface LiveTool {
@@ -70,6 +78,8 @@ interface Props {
   pursue?: PursueMessageProps;
   /** Trợ lý chats (v0.1.4): bubbles as in Zalo, a picture beside each, the assistant's name. */
   look?: MessageLook;
+  /** The last answer on the screen: a phone shows its "⋯", the others open by a long press. */
+  newest?: boolean;
 }
 
 /** Who speaks in a chat drawn as bubbles: the assistant's picture and name, the owner's picture. */
@@ -206,8 +216,10 @@ export function MessageView({
   resonance,
   pursue,
   look,
+  newest = false,
 }: Props) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [guideOn] = useGuideSource();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -232,6 +244,14 @@ export function MessageView({
   async function save() {
     if (!onSaveNote) return;
     setSaved(await onSaveNote(message));
+  }
+
+  function makeTask() {
+    if (!onCreateTask) return;
+    setMaking(true);
+    void onCreateTask(message)
+      .then(setTask)
+      .finally(() => setMaking(false));
   }
 
   const flags = (
@@ -398,12 +418,7 @@ export function MessageView({
       {message.content && onCreateTask && (
         <button
           type="button"
-          onClick={() => {
-            setMaking(true);
-            void onCreateTask(message)
-              .then(setTask)
-              .finally(() => setMaking(false));
-          }}
+          onClick={makeTask}
           disabled={task !== null || making}
           aria-label={task ? t('chat.taskMade') : t('chat.makeTask')}
           title={task ? t('chat.taskMade') : t('chat.makeTask')}
@@ -432,6 +447,65 @@ export function MessageView({
   const rated = Boolean(resonance) && !mine && !live && message.id > 0 && message.status === 'complete';
   const cls = `cx-msg cx-msg-${message.role} cx-msg-${message.status}${live ? ' cx-msg-live' : ''}`;
   const anchor = message.id > 0 ? `msg-${message.id}` : undefined;
+
+  if (phone) {
+    const who = mine ? t('chat.you') : (look?.assistantName ?? 'Eve');
+    return (
+      <PhoneMessage
+        id={anchor}
+        className={cls}
+        live={Boolean(live)}
+        message={message}
+        who={who}
+        sub={[who, time, mine ? null : message.model].filter(Boolean).join(' · ')}
+        meta={
+          mine && (message.meta?.steered || message.meta?.chat_plan || message.meta?.chat_goal) ? (
+            <p className="cx-ph-meta">
+              {stamp}
+              {flags}
+            </p>
+          ) : null
+        }
+        visible={newest}
+        copied={copied}
+        resonance={rated ? resonance : undefined}
+        pursue={mine ? pursue : undefined}
+        notes={notes}
+        items={
+          canAct
+            ? [
+                { icon: Copy, label: t('chat.copy'), onSelect: () => void copy() },
+                ...(mine && onEdit
+                  ? [{ icon: Pencil, label: t('chat.edit'), disabled: busy, onSelect: () => setEditing(message.content) }]
+                  : []),
+                ...(!mine && message.content && onSaveNote
+                  ? [
+                      {
+                        icon: NotebookPen,
+                        label: saved ? t('chat.savedNote') : t('chat.saveNote'),
+                        disabled: saved !== null,
+                        onSelect: () => void save(),
+                      },
+                    ]
+                  : []),
+                ...(message.content && onCreateTask
+                  ? [
+                      {
+                        icon: ClipboardPlus,
+                        label: task ? t('chat.taskMade') : t('chat.makeTask'),
+                        disabled: task !== null || making,
+                        onSelect: () => makeTask(),
+                      },
+                    ]
+                  : []),
+              ]
+            : null
+        }
+      >
+        {body}
+      </PhoneMessage>
+    );
+  }
 
   if (look) {
     return (
@@ -483,6 +557,151 @@ export function MessageView({
         {mine && pursue && !live && editing === null && message.id > 0 && <PursueMessage {...pursue} />}
         {notes}
       </div>
+    </article>
+  );
+}
+
+/**
+ * One message on a phone: the owner's words in a bubble at the right, an answer over the whole
+ * width. What can be done with it opens by a long press (or "⋯" under the newest answer), so
+ * no row of buttons stands under every message.
+ */
+function PhoneMessage({
+  id,
+  className,
+  live,
+  message,
+  who,
+  sub,
+  meta,
+  visible,
+  copied,
+  resonance,
+  pursue,
+  notes,
+  items,
+  children,
+}: {
+  id?: string;
+  className: string;
+  live: boolean;
+  message: ChatMessage;
+  who: string;
+  /** Who, when and which model: the heading of the sheet. */
+  sub: string;
+  meta: ReactNode;
+  visible: boolean;
+  copied: boolean;
+  resonance?: MessageResonanceProps;
+  pursue?: PursueMessageProps;
+  notes: ReactNode;
+  /** Null while nothing can be done with the message (being written or edited). */
+  items: SheetEntry[] | null;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [sheet, setSheet] = useState<'actions' | 'text' | null>(null);
+  const press = useLongPress();
+  const reading = useReadAloud(`msg-${message.id}`, message.content);
+  const goal = usePursue(pursue);
+  const mine = message.role === 'user';
+  const emoji = resonance?.reaction?.emoji ?? null;
+
+  const rows: SheetEntry[] = [...(items ?? [])];
+  if (message.content) {
+    rows.splice(1, 0, { icon: TextSelect, label: t('chat.phone.select'), stay: true, onSelect: () => setSheet('text') });
+    if (!mine)
+      rows.splice(2, 0, {
+        icon: reading.speaking ? Square : Volume2,
+        label: reading.speaking ? t('voice.read.stop') : t('voice.read.start'),
+        onSelect: reading.toggle,
+      });
+  }
+  if (pursue)
+    rows.push({
+      icon: Target,
+      label: goal.label,
+      sub: goal.done ? undefined : t('resonance.pursue.help'),
+      disabled: goal.busy || goal.done,
+      onSelect: goal.run,
+    });
+
+  return (
+    <article id={id} className={`${className} cx-ph-msg`} aria-busy={live ? 'true' : undefined} aria-label={who}>
+      <div className="cx-ph-bubble" {...(items ? press(() => setSheet('actions')) : {})}>
+        {children}
+        {meta}
+        {emoji && (
+          <span className="cx-ph-emoji" role="img" aria-label={t('resonance.msg.reactWith', { emoji })}>
+            {emoji}
+          </span>
+        )}
+      </div>
+      {items && (
+        <button
+          type="button"
+          className={visible ? 'pb-ib quiet cx-ph-more' : 'cx-ph-more hidden-until-focus'}
+          aria-haspopup="dialog"
+          aria-label={t('chat.phone.actions')}
+          onClick={() => setSheet('actions')}
+        >
+          <Ellipsis aria-hidden="true" />
+        </button>
+      )}
+      {reading.speaking && (
+        <button type="button" className="ph-chip on cx-ph-stop" onClick={reading.toggle}>
+          <Square aria-hidden="true" />
+          {t('voice.read.stop')}
+        </button>
+      )}
+      {resonance && (resonance.reaction?.auto || resonance.report) && <MessageResonance {...resonance} extras />}
+      {copied && (
+        <p className="cx-saved" role="status">
+          {t('chat.copied')}
+        </p>
+      )}
+      {notes}
+      {goal.made && (
+        <p className="cx-saved" role="status">
+          {t('resonance.pursue.done', { title: goal.made.title })}
+        </p>
+      )}
+      {(goal.error ?? reading.error) && (
+        <p className="error" role="alert">
+          {goal.error ?? reading.error}
+        </p>
+      )}
+      {sheet === 'actions' && (
+        <Sheet title={sub} onClose={() => setSheet(null)}>
+          {resonance && (
+            <div className="cx-ph-react" role="group" aria-label={t('resonance.msg.react')}>
+              {resonance.choices.map((choice) => {
+                const on = emoji === choice;
+                return (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={t(on ? 'resonance.msg.takeBack' : 'resonance.msg.reactWith', { emoji: choice })}
+                    onClick={() => {
+                      setSheet(null);
+                      resonance.onReact(on ? null : choice);
+                    }}
+                  >
+                    {choice}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <SheetRows items={rows} onClose={() => setSheet(null)} />
+        </Sheet>
+      )}
+      {sheet === 'text' && (
+        <Sheet title={t('chat.phone.selectTitle')} tall onClose={() => setSheet(null)}>
+          <div className="sheet-text cx-ph-text">{mine ? <p className="cx-user-text">{message.content}</p> : <Markdown text={message.content} />}</div>
+        </Sheet>
+      )}
     </article>
   );
 }

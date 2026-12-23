@@ -3,7 +3,21 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Archive, Check, FileText, Folder, GitBranch, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import {
+  Archive,
+  Check,
+  FileText,
+  Folder,
+  GitBranch,
+  PanelLeft,
+  PanelRight,
+  Pencil,
+  Pin,
+  PinOff,
+  Send,
+  Square,
+  X,
+} from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -61,6 +75,7 @@ import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
 import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
+import { ChatPhoneBar, type PersonaBar, type PersonaTab } from '../chat/ChatPhoneBar';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, type MessageLook, MessageView } from '../chat/MessageView';
@@ -82,6 +97,7 @@ import type { MessageResonanceProps } from '../features/resonance/MessageResonan
 import type { PursueMessageProps } from '../features/resonance/PursueMessage';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
+import { usePhone } from '../ui/usePhone';
 import { openBrain, withoutBrain } from '../brains/api';
 import { useBrainsOptional } from '../brains/BrainsContext';
 import { setShownChat } from '../pwa/presence';
@@ -167,6 +183,10 @@ export interface PersonaView {
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
   toolsEnabled: boolean;
+  /** Close the list or the side panel where they lie over the chat (a phone, a narrow window). */
+  close: () => void;
+  /** The part of the side column a phone asked for ("Lịch sử", "Cài đặt trợ lý"). */
+  sideTab: PersonaTab;
 }
 
 const PersonaViewContext = createContext<PersonaView | null>(null);
@@ -195,6 +215,9 @@ interface ChatPageProps {
   look?: MessageLook;
   /** An answer finished: the page around may refresh its list (last activity, unread). */
   onActivity?: () => void;
+  /** The Trợ lý page on a phone: whose chat it is, in the top bar, and the names of its two
+   * columns, which open as sheets. */
+  phone?: PersonaBar;
 }
 
 /** A file picked for the next question: uploading (att null, no error), ready, or refused. */
@@ -270,8 +293,9 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage({ persona, personaToolMode, personaModel, list, side, sideRequest = 0, welcome, look, onActivity }: ChatPageProps = {}) {
+export function ChatPage({ persona, personaToolMode, personaModel, list, side, sideRequest = 0, welcome, look, onActivity, phone: bar }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
+  const phone = usePhone();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
   const location = useLocation();
@@ -356,6 +380,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [sideTab, setSideTab] = useState<PersonaTab>('history');
   const { columns, change, handle } = useColumns();
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
@@ -1909,13 +1934,111 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     toolMode,
     onToolMode: setPickedMode,
     toolsEnabled,
+    close: () => setPanel(null),
+    sideTab,
   };
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
     columns.sideOpen ? ` 6px ${columns.side}px` : ''
   }`;
 
+  const listColumn = list ? (
+    list
+  ) : (
+    <ChatList
+      chats={readOnScreen(archivedView ? archivedChats : chats)}
+      activeId={activeId}
+      hits={hits}
+      query={query}
+      now={now}
+      busy={busy}
+      onQuery={setQuery}
+      onSearch={(e) => void runSearch(e)}
+      onClearSearch={() => {
+        setHits(null);
+        setQuery('');
+      }}
+      onOpen={(c) => {
+        void openChat(c);
+      }}
+      onOpenHit={(hit) => void openHit(hit)}
+      onAction={rowAction}
+      onRename={(c, title) => void patchChat(c, { title })}
+      scopeMenu={
+        <ProjectScope
+          projects={projects}
+          scope={scope}
+          disabled={busy}
+          onScope={(next) => chooseScope(next)}
+          onCreate={addProject}
+          onOpenProject={(id) => void navigate(`/projects/${id}`)}
+        />
+      }
+      projects={projects}
+      showProject={scope === 'all'}
+      emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
+      archivedView={archivedView}
+      archivedCount={archivedChats.length}
+      onArchivedView={openArchived}
+    />
+  );
+  const sideColumn = side ? (
+    side
+  ) : (
+    <ContextPanel
+      chat={chat}
+      context={context}
+      guides={pending ? (pending.help ?? []) : latestHelp(messages)}
+      tools={tools}
+      toolMode={toolMode}
+      onToolMode={setPickedMode}
+      toolsEnabled={toolsEnabled}
+      provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
+      messageCount={messages.filter((m) => m.id > 0).length}
+      busy={busy}
+      locale={locale}
+    />
+  );
+  /** A workflow chat runs its steps on each assistant's own Model: nothing to pick. */
+  const picksModel = !persona?.startsWith('workflow:');
+  const modelProps = {
+    providers,
+    defaultProvider,
+    provider: pick.provider,
+    model: pick.model,
+    own: personaModel,
+    onPick: (id: string, chosen: string) => {
+      setProvider(id);
+      setModel(chosen);
+    },
+    effort,
+    baseEffort: projectEffort,
+    onEffort: setEffort,
+    used: contextTokens(messages),
+    disabled: busy,
+    locale,
+  };
   return (
     <PersonaViewContext.Provider value={view}>
+      {phone && (
+        <ChatPhoneBar
+          persona={bar}
+          chat={chat}
+          project={chatProject}
+          projects={projects}
+          busy={busy}
+          list={listColumn}
+          side={sideColumn}
+          panel={panel}
+          onPanel={(next, tab) => {
+            if (tab) setSideTab(tab);
+            setPanel(next);
+          }}
+          onNew={() => void openChat(null)}
+          onAction={rowAction}
+          onRename={(c, title) => void patchChat(c, { title })}
+          model={picksModel ? modelProps : null}
+        />
+      )}
       <div
         className="cx"
         data-list={columns.listOpen ? 'open' : 'closed'}
@@ -1923,46 +2046,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
         data-panel={panel ?? undefined}
         style={{ '--cx-cols': template } as CSSProperties}
       >
-        {list ? (
-          list
-        ) : (
-          <ChatList
-            chats={readOnScreen(archivedView ? archivedChats : chats)}
-            activeId={activeId}
-            hits={hits}
-            query={query}
-            now={now}
-            busy={busy}
-            onQuery={setQuery}
-            onSearch={(e) => void runSearch(e)}
-            onClearSearch={() => {
-              setHits(null);
-              setQuery('');
-            }}
-            onOpen={(c) => {
-              void openChat(c);
-            }}
-            onOpenHit={(hit) => void openHit(hit)}
-            onAction={rowAction}
-            onRename={(c, title) => void patchChat(c, { title })}
-            scopeMenu={
-              <ProjectScope
-                projects={projects}
-                scope={scope}
-                disabled={busy}
-                onScope={(next) => chooseScope(next)}
-                onCreate={addProject}
-                onOpenProject={(id) => void navigate(`/projects/${id}`)}
-              />
-            }
-            projects={projects}
-            showProject={scope === 'all'}
-            emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
-            archivedView={archivedView}
-            archivedCount={archivedChats.length}
-            onArchivedView={openArchived}
-          />
-        )}
+        {!phone && listColumn}
         <div
           className="cx-resize cx-resize-list"
           role="separator"
@@ -1976,102 +2060,120 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
         />
 
         <section className="cx-main" aria-label={t('chat.title')}>
-          <div className="cx-head">
-            <button
-              type="button"
-              className="cx-icon"
-              onClick={() => togglePanel('list')}
-              aria-label={t('chat.toggleList')}
-              title={t('chat.toggleList')}
-            >
-              <PanelLeft aria-hidden="true" />
-            </button>
-            {renaming !== null ? (
-              <form className="cx-rename" onSubmit={(e) => void rename(e)}>
-                <label className="visually-hidden" htmlFor="cx-rename">
-                  {t('chat.renameLabel')}
-                </label>
-                <input
-                  id="cx-rename"
-                  value={renaming}
-                  maxLength={200}
-                  autoFocus
-                  onChange={(e) => setRenaming(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setRenaming(null);
-                  }}
-                />
-                <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
-                  <Check aria-hidden="true" />
-                </button>
-                <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
-                  <X aria-hidden="true" />
-                </button>
-              </form>
-            ) : (
-              <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
-            )}
-            {chatProject && renaming === null && (
+          {phone ? (
+            <>
+              {bar && chat?.title && <p className="cx-ph-line one">{chat.title}</p>}
+              {chat?.archived && (
+                <p className="cx-ph-line">
+                  <Archive aria-hidden="true" />
+                  <span>{t('chat.archived.chip')}</span>
+                  <button type="button" className="link" onClick={() => void patchChat(chat, { archived: false })}>
+                    {t('chat.menu.restore')}
+                  </button>
+                </p>
+              )}
+              <p className={connection === 'open' ? 'visually-hidden' : 'cx-ph-line'} role="status">
+                {t(`chat.connection.${connection}`)}
+              </p>
+            </>
+          ) : (
+            <div className="cx-head">
               <button
                 type="button"
-                className="cx-proj-chip"
-                onClick={() => void navigate(`/projects/${chatProject.id}`)}
-                title={t('chat.projectOf', { name: chatProject.name })}
+                className="cx-icon"
+                onClick={() => togglePanel('list')}
+                aria-label={t('chat.toggleList')}
+                title={t('chat.toggleList')}
               >
-                <Folder aria-hidden="true" />
-                <span>{chatProject.name}</span>
+                <PanelLeft aria-hidden="true" />
               </button>
-            )}
-            {chat?.archived && renaming === null && (
-              <span className="cx-arch-chip">
-                <Archive aria-hidden="true" />
-                <span>{t('chat.archived.chip')}</span>
-                <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
-                  {t('chat.menu.restore')}
+              {renaming !== null ? (
+                <form className="cx-rename" onSubmit={(e) => void rename(e)}>
+                  <label className="visually-hidden" htmlFor="cx-rename">
+                    {t('chat.renameLabel')}
+                  </label>
+                  <input
+                    id="cx-rename"
+                    value={renaming}
+                    maxLength={200}
+                    autoFocus
+                    onChange={(e) => setRenaming(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setRenaming(null);
+                    }}
+                  />
+                  <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
+                    <Check aria-hidden="true" />
+                  </button>
+                  <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
+                    <X aria-hidden="true" />
+                  </button>
+                </form>
+              ) : (
+                <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
+              )}
+              {chatProject && renaming === null && (
+                <button
+                  type="button"
+                  className="cx-proj-chip"
+                  onClick={() => void navigate(`/projects/${chatProject.id}`)}
+                  title={t('chat.projectOf', { name: chatProject.name })}
+                >
+                  <Folder aria-hidden="true" />
+                  <span>{chatProject.name}</span>
                 </button>
+              )}
+              {chat?.archived && renaming === null && (
+                <span className="cx-arch-chip">
+                  <Archive aria-hidden="true" />
+                  <span>{t('chat.archived.chip')}</span>
+                  <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
+                    {t('chat.menu.restore')}
+                  </button>
+                </span>
+              )}
+              {chat && renaming === null && (
+                <>
+                  <button
+                    type="button"
+                    className="cx-icon"
+                    onClick={() => setRenaming(chat.title)}
+                    aria-label={t('chat.rename')}
+                    title={t('chat.rename')}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="cx-icon"
+                    onClick={() => void togglePin(chat)}
+                    aria-pressed={chat.pinned ? 'true' : 'false'}
+                    aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                    title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                  >
+                    {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                  </button>
+                </>
+              )}
+              {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
+                  when connected it stays for screen readers only. */}
+              <span
+                className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
+                role="status"
+              >
+                {t(`chat.connection.${connection}`)}
               </span>
-            )}
-            {chat && renaming === null && (
-              <>
-                <button
-                  type="button"
-                  className="cx-icon"
-                  onClick={() => setRenaming(chat.title)}
-                  aria-label={t('chat.rename')}
-                  title={t('chat.rename')}
-                >
-                  <Pencil aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="cx-icon"
-                  onClick={() => void togglePin(chat)}
-                  aria-pressed={chat.pinned ? 'true' : 'false'}
-                  aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
-                  title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
-                >
-                  {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
-                </button>
-              </>
-            )}
-            {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
-                when connected it stays for screen readers only. */}
-            <span
-              className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
-              role="status"
-            >
-              {t(`chat.connection.${connection}`)}
-            </span>
-            <button
-              type="button"
-              className="cx-icon"
-              onClick={() => togglePanel('side')}
-              aria-label={t('chat.toggleSide')}
-              title={t('chat.toggleSide')}
-            >
-              <PanelRight aria-hidden="true" />
-            </button>
-          </div>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => togglePanel('side')}
+                aria-label={t('chat.toggleSide')}
+                title={t('chat.toggleSide')}
+              >
+                <PanelRight aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           <div className={`cx-messages${look ? ' cx-messages-z' : ''}`} aria-live="polite" aria-busy={busy ? 'true' : undefined}>
             {messages.length === 0 && !pending && (
@@ -2101,6 +2203,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 resonance={resonanceFor(m)}
                 pursue={pursueFor(m)}
                 look={look}
+                newest={m === last && m.role === 'assistant' && !pending}
               />
             ))}
             {pending && (
@@ -2377,7 +2480,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 rows={1}
                 value={draft}
                 maxLength={32000}
-                placeholder={suggestion && !draft ? suggestion : t('chat.input')}
+                placeholder={suggestion && !draft ? suggestion : phone && bar ? t('chat.phone.input', { name: bar.title }) : t('chat.input')}
                 onChange={(e) => {
                   setDraft(e.target.value);
                   setCaret(e.target.selectionStart ?? e.target.value.length);
@@ -2403,7 +2506,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                   aria-label={t('chat.suggest.use', { text: suggestion })}
                   title={t('chat.suggest.use', { text: suggestion })}
                 >
-                  Tab
+                  {phone ? t('chat.phone.use') : 'Tab'}
                 </button>
               )}
               <MicButton
@@ -2446,26 +2549,9 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 </button>
               )}
             </div>
-            {/* A workflow chat runs its steps on each assistant's own Model: nothing to pick. */}
-            {!persona?.startsWith('workflow:') && (
+            {picksModel && !phone && (
               <div className="cx-composer-bar">
-                <ComposerTools
-                  providers={providers}
-                  defaultProvider={defaultProvider}
-                  provider={pick.provider}
-                  model={pick.model}
-                  own={personaModel}
-                  onPick={(id, chosen) => {
-                    setProvider(id);
-                    setModel(chosen);
-                  }}
-                  effort={effort}
-                  baseEffort={projectEffort}
-                  onEffort={setEffort}
-                  used={contextTokens(messages)}
-                  disabled={busy}
-                  locale={locale}
-                />
+                <ComposerTools {...modelProps} />
               </div>
             )}
           </form>
@@ -2482,23 +2568,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           tabIndex={0}
           {...handle('side')}
         />
-        {side ? (
-          side
-        ) : (
-          <ContextPanel
-            chat={chat}
-            context={context}
-            guides={pending ? (pending.help ?? []) : latestHelp(messages)}
-            tools={tools}
-            toolMode={toolMode}
-            onToolMode={setPickedMode}
-            toolsEnabled={toolsEnabled}
-            provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
-            messageCount={messages.filter((m) => m.id > 0).length}
-            busy={busy}
-            locale={locale}
-          />
-        )}
+        {!phone && sideColumn}
         {panel && <button type="button" className="cx-scrim" aria-label={t('chat.closePanel')} onClick={() => setPanel(null)} />}
       </div>
     </PersonaViewContext.Provider>

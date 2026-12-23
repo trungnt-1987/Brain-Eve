@@ -6,6 +6,10 @@ import i18n from '../../i18n';
 const vi = {
   partners: {
     title: 'Trợ lý',
+    phone: {
+      flow: 'Quy trình làm việc',
+      settings: 'Cài đặt trợ lý',
+    },
     side: {
       label: 'Chi tiết',
       history: 'Lịch sử',
@@ -303,6 +307,10 @@ const vi = {
 const en: typeof vi = {
   partners: {
     title: 'Assistants',
+    phone: {
+      flow: 'Workflow',
+      settings: 'Assistant settings',
+    },
     side: {
       label: 'Details',
       history: 'History',

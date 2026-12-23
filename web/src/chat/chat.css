@@ -762,3 +762,66 @@
 /* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
    (36px) stretched it into an oval. Touch screens still get their 44px press area. */
 .cx-work-chip button { min-height: 0; min-width: 0; padding: 0; }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* The whole screen between the two bars; only the messages scroll. */
+  .app.phone .content:has(> .cx) { padding: 0; }
+  html.phone-ui .cx { border: 0; border-radius: 0; background: none; }
+  .cx-ph-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--muted); vertical-align: 1px; }
+  .cx-ph-dot.ready { background: var(--ok); }
+  .cx-ph-line { display: flex; align-items: center; gap: var(--sp-1h); min-height: 32px; margin: 0; padding: 0 var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .cx-ph-line.one { display: block; padding-block: 6px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cx-ph-line > svg { width: 14px; height: 14px; flex: none; }
+  .cx-ph-line > span { flex: 1; min-width: 0; }
+  html.phone-ui .cx-messages { gap: var(--sp-3h); padding: var(--sp-3) var(--sp-3) var(--sp-2); }
+  .cx-welcome { font-size: 14px; }
+
+  /* ---- one message ---- */
+  .cx-ph-msg.cx-msg { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-1); max-width: none; }
+  .cx-ph-msg.cx-msg-user { justify-items: end; }
+  .cx-ph-bubble { position: relative; display: grid; gap: var(--sp-1h); width: 100%; min-width: 0; font-size: 15px; line-height: 22px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .cx-msg-user .cx-ph-bubble { width: auto; max-width: 84%; padding: 7px 11px; border-radius: 16px 16px 4px 16px; background: var(--brand-soft); }
+  .cx-msg-user .cx-ph-bubble:has(.cx-edit) { width: 100%; max-width: none; }
+  .cx-ph-bubble .md > :first-child { margin-top: 0; }
+  .cx-ph-bubble .md > :last-child { margin-bottom: 0; }
+  .cx-ph-bubble :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+  .cx-ph-meta { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 14px; text-align: right; }
+  .cx-ph-emoji { justify-self: start; padding: 1px var(--sp-1h); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); font-size: 13px; line-height: 18px; }
+  html.phone-ui .cx-ph-more.pb-ib { width: 36px; height: 28px; margin-left: -8px; }
+  html.phone-ui .cx-ph-more.pb-ib > svg { width: 18px; height: 18px; }
+  .cx-ph-react { display: flex; justify-content: space-between; padding: var(--sp-1) var(--sp-4) var(--sp-2); }
+  html.phone-ui .cx-ph-react button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 22px; line-height: 1; }
+  html.phone-ui .cx-ph-react button[aria-pressed='true'] { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); }
+  .cx-ph-text { -webkit-user-select: text; user-select: text; font-size: 15px; line-height: 22px; }
+  .cx-ph-msg :is(.cx-saved, .error) { margin: 0; font-size: 13px; }
+  .cx-notice, .cx-goal, .cx-confirm { width: 100%; box-sizing: border-box; }
+
+  /* ---- the box to write in: one row ---- */
+  html.phone-ui .cx-composer { margin: 0; padding: var(--sp-1h) var(--sp-1) var(--sp-1h); gap: var(--sp-1); background: var(--surface); border-top: 1px solid var(--line); }
+  html.phone-ui .cx-composer-box { align-items: flex-end; gap: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  html.phone-ui .cx-composer textarea { min-height: 36px; margin: 0 var(--sp-hair); padding: 7px var(--sp-3); border: 1px solid var(--line); border-radius: 18px; background: var(--bg); font-size: 16px; line-height: 20px; }
+  html.phone-ui .cx-composer textarea:focus { border-color: var(--brand-strong); }
+  html.phone-ui .cx-composer :is(.cx-plus-btn, .cx-mic) { width: 38px; height: 36px; min-width: 0; min-height: 0; border: 0; background: none; color: var(--muted); }
+  html.phone-ui .cx-composer :is(.cx-plus-btn, .cx-mic) svg { width: 21px; height: 21px; }
+  html.phone-ui .cx-composer .cx-mic.on { color: var(--err); }
+  html.phone-ui .cx-composer .cx-send { position: relative; width: 34px; height: 34px; min-height: 0; margin: 1px var(--sp-1) 1px var(--sp-hair); }
+  html.phone-ui .cx-composer .cx-send svg { width: 17px; height: 17px; }
+  html.phone-ui .cx-composer > :is(.cx-files, .cx-attached, .cx-work-chip) { margin: 0 var(--sp-2); }
+  .cx-suggest-use { align-self: center; }
+  html.phone-ui .cx-slash { left: var(--sp-2); right: var(--sp-2); }
+  html.phone-ui .cx-error { margin: 0; padding: var(--sp-2) var(--sp-3); }
+
+  /* ---- the sheets ---- */
+  .cx-ph-list .ph-h { padding: var(--sp-2h) var(--sp-4) var(--sp-1); }
+  .sheet .ph-find, .sheet .ph-chips { padding-inline: var(--sp-4); }
+  .sheet .ph-find > svg { left: 26px; }
+  .sheet .cx-side .cx-switch-line { min-height: 36px; font-size: 14px; }
+  .sheet .cx-side section { padding: var(--sp-2h) var(--sp-4); gap: var(--sp-1h); }
+  .sheet .cx-side :is(.cx-notes, .cx-tool-uses, .cx-facts dd) { font-size: 14px; line-height: 20px; }
+  .sheet.cx-sheet .ph-list { border-block: 0; }
+  .sheet.cx-sheet .ph-li { padding-left: var(--sp-4); }
+  .cx-ph-list mark { background: var(--warn-soft); color: inherit; }
+  .sheet .cx-side { display: block; position: static; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+  html.phone-ui .cx-messages-z { background: none; }
+}

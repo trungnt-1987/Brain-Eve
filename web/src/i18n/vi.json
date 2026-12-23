@@ -71,6 +71,23 @@
     "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
+    "phone": {
+      "model": "Model cho cuộc trò chuyện này",
+      "modelIs": "Model: {{name}}",
+      "effort": "Mức suy nghĩ: {{level}}",
+      "context": "Ngữ cảnh đã dùng: {{percent}}%",
+      "contextOf": "{{used}} / {{total}} token",
+      "contextNone": "Ngữ cảnh: chưa có số",
+      "models": "Mở trang Models",
+      "openProject": "Mở dự án",
+      "projectIs": "Dự án: {{name}}",
+      "using": "Eve đang dùng gì",
+      "actions": "Thao tác với tin nhắn",
+      "select": "Chọn một đoạn chữ",
+      "selectTitle": "Chọn chữ",
+      "use": "Dùng",
+      "input": "Nhắn cho {{name}}…"
+    },
     "title": "Trò chuyện",
     "new": "Cuộc trò chuyện mới",
     "search": "Tìm trong lịch sử",

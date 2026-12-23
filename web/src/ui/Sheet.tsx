@@ -177,6 +177,14 @@ export function SheetRows({ items, onClose }: { items: readonly SheetEntry[]; on
             </Link>
           );
         }
+        // Nothing to press: a value that only tells something.
+        if (!item.onSelect && !item.to) {
+          return (
+            <div key={item.id ?? index} className={className}>
+              {inner}
+            </div>
+          );
+        }
         return (
           <button
             key={item.id ?? index}
