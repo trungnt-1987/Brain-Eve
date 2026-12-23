@@ -36,26 +36,30 @@ theo dòng dữ liệu của cuộc trò chuyện, không theo điều Model nó
 | Hội thoại trong dự án (Eve, Trợ lý, kênh nhắn tin) | Chỉ thư mục của dự án đó |
 | Hội thoại ngoài dự án | Mọi dự án |
 | Việc theo lịch, việc trên thẻ | Dự án của việc hoặc của thẻ; không gắn dự án thì mọi dự án |
-| Việc của Team | Như hội thoại hoặc việc đã giao (`origin.scope`); chủ giao trên trang Team thì mọi dự án |
+| Việc của Team | Dự án của nơi giao lúc giao (`origin.project`), chuyển hội thoại đó sang dự án khác cũng không đổi; chủ giao trên trang Team thì mọi dự án |
 | Việc lặp, quy trình | Mọi dự án |
 | Chatbot trả lời khách, nơi gọi không xác định được | Không dự án nào |
 
 Phần bị ẩn trả lời đúng câu của ghi chú hoặc tệp không tồn tại. Nơi gọi bị giới hạn cũng không đọc
 được các nhật ký Eve tự ghi vì chúng chép việc của mọi dự án: `memory/conversations/`,
 `memory/agents/<trợ lý>/runs/`, `loops/log/`. `eve_improve` không sửa các nhật ký này ở bất cứ đâu.
+Nhật ký cũng không phải ghi nhớ: `eve_memory` không liệt kê, đọc, sửa hay xoá; bảng ghi nhớ nạp vào
+mỗi hội thoại không có chúng. Tài liệu ghim cho Trợ lý mà nằm trong dự án khác thì không nạp vào hội
+thoại của dự án này, kể cả tên.
 
 Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng sang dự án khác:
 
 | Phần | Cách giữ trong dự án |
 |---|---|
-| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
+| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. Góp ý cho tin thuộc việc của dự án khác bị bỏ. Dự án của nơi giao không còn thì bài học bị bỏ, không vào phạm vi chung của Team. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
 | Mục tiêu, mốc tự kiểm lại | Cột `project_id` (migration 0043) lấy từ hội thoại lúc giao. Trợ lý làm, ghi báo cáo trong hội thoại thuộc dự án đó; tiêu chí và điều kiện bảo vệ trỏ tới ghi chú dự án khác coi như ghi chú không có; danh sách trong hội thoại của dự án chỉ có việc của dự án |
 | Bài học của trợ lý | Phạm vi `project:<id>`: rút ra ở dự án nào thì chỉ nạp ở dự án đó, kể cả luật chủ dặn trong hội thoại của dự án |
-| Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án |
+| Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án. Dự án bật "Chỉ dùng ghi nhớ của dự án" thì không ghi gì vào wiki chung. Việc soạn kỹ năng, trợ lý từ mẻ đó gắn với dự án |
 | Việc, nhắc việc tạo khi trò chuyện | Gắn với dự án của hội thoại |
+| `eve_memory` trong hội thoại của dự án | Ghi mới hay sửa ghi nhớ chung chỉ nhận chuyện về người dùng và cách làm việc; dữ liệu riêng dùng `project_memory_save` |
 
-Giới hạn: hội thoại ngoài dự án đọc được mọi dự án nên điều nó rút ra (ghi nhớ, bài học, ghi chú)
-là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
+Giới hạn: hội thoại ngoài dự án và trang Team đọc được mọi dự án nên điều rút ra ở đó (ghi nhớ, bài
+học, ghi chú) là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
 khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ. Plugin và máy chủ MCP ngoài
 tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
 

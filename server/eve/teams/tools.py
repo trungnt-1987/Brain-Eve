@@ -41,7 +41,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
-from eve.projects.scope import ProjectScope, scope_ref, work_ref
+from eve.projects.scope import ProjectScope, given_from, origin_of, scope_ref
 from eve.teams.models import TeamJob
 from eve.teams.service import TeamService, TeamView
 
@@ -176,7 +176,7 @@ class TeamTools:
         with self._db.session() as session:
             row = session.get(TeamJob, job_id)
             origin = row.origin if row is not None else None
-        given = work_ref(origin)
+        given = given_from(origin)
         if given is not None and given == scope_ref(ctx):
             return False
         return not view.shares(self.scope.of_work(origin).project_id)
@@ -240,7 +240,7 @@ class TeamTools:
                     correlation=cid,
                     origin={
                         "report_to": report_to,
-                        "scope": scope_ref(ctx),
+                        **origin_of(self.scope.view(ctx), ctx),
                         "channel": actor[8:] if actor.startswith("channel:") else "",
                         "via": actor,
                     },

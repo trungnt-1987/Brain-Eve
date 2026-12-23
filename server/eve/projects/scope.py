@@ -26,6 +26,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from eve.brain.logs import is_log
 from eve.chat.models import Conversation
 from eve.core.db import Database
 from eve.jobs.models import KanbanCard, ScheduledJob
@@ -33,22 +34,10 @@ from eve.mcp.types import ToolContext
 from eve.projects.models import Project
 
 PROJECTS_DIR = "projects"
-#: Files Eve writes by itself that mix the work of every project: the daily chat log, the log of
-#: the loops, the raw run log of each assistant (``memory/agents/<name>/runs/``).
-CHAT_LOG = ("memory", "conversations")
-LOOP_LOG = ("loops", "log")
 #: Work of the whole Brain: loops, their check, workflow runs outside a chat.
 WHOLE_BRAIN = ("loop:", "loop-check:", "run:")
 #: Work that keeps its project by itself: a goal, a check-back.
 PROJECT_REF = "project:"
-
-
-def is_log(path: str) -> bool:
-    """Whether the vault-relative ``path`` is in a log Eve writes by itself about all its work."""
-    low = [p.casefold() for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
-    if tuple(low[:2]) in (CHAT_LOG, LOOP_LOG):
-        return True
-    return low[:2] == ["memory", "agents"] and len(low) > 3 and low[3] == "runs"
 
 
 @dataclass(frozen=True)
@@ -171,13 +160,30 @@ def project_ref(project_id: str) -> str:
 
 
 def work_ref(origin: Mapping[str, Any] | None) -> str | None:
-    """The chat or job a Team job was given from; None for work the owner gave on the Team's
-    page. A job given before v0.1.29 has only the chat it reports to."""
+    """What a Team job may see, for :meth:`ProjectScope.of`; None for work that may rest on
+    every project. A job keeps the project it was given in, wherever its chat goes later; one
+    given before v0.1.29 follows the chat it reports to."""
+    if origin is not None and "project" in origin:
+        return project_ref(str(origin["project"])) if origin["project"] else None
+    return given_from(origin)
+
+
+def given_from(origin: Mapping[str, Any] | None) -> str | None:
+    """The chat or job a Team job was given from; None: on the Team's own page."""
     if origin is None:
         return None
     if "scope" in origin:
         return str(origin["scope"]) or None
     return str(origin.get("report_to") or "").removeprefix("conv:") or "unknown"
+
+
+def origin_of(view: ProjectView, ctx: ToolContext) -> dict[str, Any]:
+    """The part of a Team job's ``origin`` that says where it was given from. A caller Eve
+    cannot place leaves its project out, and is asked for again each time."""
+    out: dict[str, Any] = {"scope": scope_ref(ctx)}
+    if view.everything or view.project_id:
+        out["project"] = view.project_id or ""
+    return out
 
 
 def scope_ref(ctx: ToolContext) -> str:

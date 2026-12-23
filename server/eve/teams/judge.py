@@ -1435,9 +1435,11 @@ class TeamJudge:
                 )
         if self.on_owner_emoji is not None:
             # An answer about a project teaches inside that project only (H5).
-            project = ProjectScope(self._db).of_work(origin).project_id
-            scope = project_ref(project) if project else f"team:{team_id}"
-            self.on_owner_emoji(agent, scope, f"team:{team_id}:{message_id}", value, answer, risky)
+            view = ProjectScope(self._db).of_work(origin)
+            if view.everything or view.project_id:
+                scope = project_ref(view.project_id) if view.project_id else f"team:{team_id}"
+                key = f"team:{team_id}:{message_id}"
+                self.on_owner_emoji(agent, scope, key, value, answer, risky)
         return self.reactions(team_id, message_ids=[message_id])
 
     # ------------------------------------------------------------------ labels

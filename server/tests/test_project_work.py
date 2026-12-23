@@ -12,8 +12,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
+from eve.brain.logs import is_log
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import utcnow
 from eve.jobs.models import JobRun, KanbanCard, ScheduledJob
@@ -21,7 +22,8 @@ from eve.jobs.schedule import Schedule
 from eve.jobs.service import JobAction
 from eve.mcp.guard import SecretGuard
 from eve.mcp.types import ToolContext
-from eve.projects.scope import ProjectScope, is_log
+from eve.projects.models import Project
+from eve.projects.scope import ProjectScope
 from eve.providers.base import (
     Done,
     ProviderEvent,
@@ -34,6 +36,7 @@ from eve.providers.base import (
 )
 from eve.resonance.models import AgentCheckback, Goal, GoalSubmission
 from eve.state import AppState
+from eve.teams.models import TeamMessage, TeamPeerFeedback
 from eve.workflows.store import Step
 from tests.fakes import FakeProvider
 from tests.test_agents import make_agent
@@ -155,6 +158,48 @@ def test_eve_improve_never_touches_a_log(two: Two) -> None:
     assert "Khách B" in (two.state.brain.root / LOG).read_text(encoding="utf-8")
 
 
+def test_a_raw_log_is_no_memory(two: Two) -> None:
+    state = two.state
+    slug = make_agent(state, "Bán hàng", provider="fake")
+    state.agents.log_run(slug, "báo giá", f"báo giá {SECRET}")
+    [log] = (state.brain.root / "memory" / "agents" / slug / "runs").glob("*.md")
+    before = log.read_text(encoding="utf-8")
+    link = f"agents/{slug}/runs/{log.stem}"
+    index = "# Ghi nhớ\n\n- [Nhật ký](" + link + ".md) - cũ\n- Dòng chủ tự viết\n"
+    (state.brain.root / "memory" / "MEMORY.md").write_text(index, encoding="utf-8")
+    for ctx in (two.chat(two.a.id), two.chat()):
+        for op in ({"op": "read"}, {"op": "edit", "text": "đã ghi đè"}, {"op": "forget"}):
+            assert "no memory" in two.call(ctx, "eve_memory", slug=link, **op)
+        assert log.stem not in two.call(ctx, "eve_memory", op="list")
+    assert log.read_text(encoding="utf-8") == before
+    pack = state.context_runtime.build("báo giá", can_load=False)
+    assert SECRET not in pack.render()
+    assert "runs/" not in pack.index
+    assert "Dòng chủ tự viết" in pack.index
+
+
+def test_a_document_pinned_to_an_assistant_stays_in_its_project(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Bán hàng", provider="fake")
+    state.brain.write("notes/quy-dinh.md", "Quy định chung", {"title": "Quy định"}, actor="t")
+    for path in (two.note_b, LOG, "notes/quy-dinh.md"):
+        state.agents.add_file(slug, path, actor="t")
+        state.agents.pin_asset(slug, "file", path, True, actor="t")
+
+    def prompt(project: str | None) -> str:
+        start = len(model.requests)
+        reply(state, two.owner, "chào", project_id=project, persona=f"agent:{slug}")
+        return model.seen(start)
+
+    inside = prompt(two.a.id)
+    assert "Quy định chung" in inside
+    assert two.note_b not in inside
+    assert LOG not in inside
+    assert "Khách B" not in inside
+    for project in (two.b.id, None):
+        assert two.note_b in prompt(project)
+
+
 # -- teams -------------------------------------------------------------------------------------
 
 
@@ -244,6 +289,70 @@ def test_notes_of_teammates_on_another_project_are_kept_back(two: Two, model: Se
     assert notes(None) == ["góp ý None", f"góp ý {a}", f"góp ý {b}"]
 
 
+def test_feedback_on_the_work_of_another_project_is_dropped(two: Two, model: Seq) -> None:
+    state = two.state
+    x, y = (make_agent(state, name, provider="fake") for name in ("Xuân", "Yến"))
+    tid = state.teams.create("Marketing", purpose="x", members=[x, y], leader=x, actor="t").id
+
+    def command(**op: Any) -> str:
+        return "<!-- EVE_TEAM: " + json.dumps(op, ensure_ascii=False) + " -->"
+
+    def give(project: str, first: str) -> str:
+        start = len(model.requests)
+        assign = command(op="assign", agent=y, brief="viết báo giá")
+        model.answers = [first + assign, "Phần việc", "Tổng kết"]
+        _give(two, two.chat(project), tid, f"Báo giá {start}")
+        return model.seen(start)
+
+    give(two.a.id, "")
+    with state.db.session() as session:
+        of_y = select(TeamMessage.id).where(TeamMessage.author == f"agent:{y}")
+        about = session.scalars(of_y).first()
+    give(two.b.id, command(op="peer_feedback", message_id=about, note=f"Nhớ {SECRET}"))
+    # The owner's own turn on the Team page reads every job: it may not hand B to A either.
+    page = command(op="peer_feedback", message_id=about, note=f"Như {SECRET}")
+    model.answers = ["Đã góp ý. " + page]
+    state.teams.post(tid, "nhận xét giúp tôi", client_msg_id=None, actor="t")
+    drain(state)
+    with state.db.session() as session:
+        assert session.scalars(select(TeamPeerFeedback)).all() == []
+    assert SECRET not in give(two.a.id, "")
+    give(two.a.id, command(op="peer_feedback", message_id=about, note="Ngắn hơn"))
+    with state.db.session() as session:
+        assert [row.note for row in session.scalars(select(TeamPeerFeedback))] == ["Ngắn hơn"]
+
+
+def test_a_team_job_keeps_the_project_it_was_given_in(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    giver = two.chat(two.b.id)
+    model.answers = ["ok", f"Giá: {SECRET}", f"Tổng kết: {SECRET}"]
+    job = _give(two, giver, tid, "Báo giá Khách B")
+    with state.db.session() as session:
+        chat = session.get(Conversation, giver.conversation_id)
+        assert chat is not None
+        chat.project_id = two.a.id
+    start = len(model.requests)
+    _give(two, two.chat(two.a.id), tid, "Báo giá Khách A")
+    assert SECRET not in model.seen(start)
+    assert "job not found" in two.call(two.chat(two.a.id), "eve_team", op="job", team=tid, job=job)
+    # The chat that gave it still follows it.
+    assert SECRET in two.call(giver, "eve_team", op="job", team=tid, job=job)
+
+
+def test_a_team_job_whose_project_is_gone_teaches_nobody(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    model.answers = ["ok", f"Xong.\nEVE_LESSON: Bài học {SECRET}", "Tổng kết"]
+    out = two.call(two.chat(two.b.id), "eve_team", op="dispatch", team=tid, objective="Báo giá")
+    assert "Job: #" in out
+    with state.db.session() as session:
+        session.execute(delete(Conversation).where(Conversation.project_id == two.b.id))
+        session.execute(delete(Project).where(Project.id == two.b.id))
+    drain(state)
+    assert state.lessons.overview() == []
+
+
 # -- lessons of assistants ---------------------------------------------------------------------
 
 
@@ -325,7 +434,13 @@ def test_a_common_memory_is_not_the_place_for_project_facts(two: Two) -> None:
     about = {"title": "Xưng hô", "text": "Người dùng thích được gọi bằng tên"}
     two.call(inside, "eve_memory", op="remember", kind="preference", **about)
     two.call(two.chat(), "eve_memory", op="remember", kind="business", **fact)
-    assert len(list((state.brain.root / "memory").glob("learned/*.md"))) == 2
+    learned = sorted((state.brain.root / "memory").glob("learned/*.md"))
+    assert len(learned) == 2
+    changed = [
+        two.call(inside, "eve_memory", op="edit", slug=f"learned/{p.name}", text=f"Sửa {SECRET}")
+        for p in learned
+    ]
+    assert sum("project_memory_save" in answer for answer in changed) == 1
 
 
 # -- goals and check-backs ---------------------------------------------------------------------

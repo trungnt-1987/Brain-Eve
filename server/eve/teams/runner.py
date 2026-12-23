@@ -760,6 +760,7 @@ class TeamRunner:
             learn=False,
             surface="team",
             project_id=view.project_id,
+            view=view,
         )
         # 5G (H6, like ma_nguon-mau): lessons of a team turn go to THIS team's scope only.
         if persona._learning():
@@ -793,6 +794,8 @@ class TeamRunner:
         persona = self.persona
         if not lessons or persona is None or not persona._learning():
             return
+        if not view.everything and not view.project_id:
+            return  # its project is gone: the whole team must not learn from it
         try:
             scope = project_ref(view.project_id) if view.project_id else team_scope(team_id)
             persona.lessons.record_self(slug, scope, lessons, refs)
@@ -1278,6 +1281,7 @@ class TeamRunner:
         *,
         turn_id: int = 0,
         untrusted: bool = False,
+        view: ProjectView = ALL_PROJECTS,
     ) -> list[str]:
         """Emoji (``react``, at most 5 a turn), ``ask_peer`` (at most 2) and ``peer_feedback``
         (at most 3, 5G): returns the teammates asked to look. An emoji from an assistant
@@ -1310,6 +1314,7 @@ class TeamRunner:
                         nonce=f"{team_id}:{turn_id}:{peer_notes}",
                         turn_id=turn_id,
                         untrusted=untrusted,
+                        view=view,
                     )
                 elif op["op"] == "react":
                     if reacts >= REACTS_PER_TURN:
@@ -1352,9 +1357,11 @@ class TeamRunner:
         nonce: str,
         turn_id: int,
         untrusted: bool,
+        view: ProjectView,
     ) -> None:
         """One ``peer_feedback`` command: Eve, not the assistant, says who wrote it and in
-        which role, and ties it to the message and its job (5G, like ma_nguon-mau)."""
+        which role, and ties it to the message and its job (5G, like ma_nguon-mau). The next
+        steps of that job's project read it, so only its own project may write there (H5)."""
         try:
             mid = _id(op.get("message_id"))
         except (TypeError, ValueError, OverflowError):
@@ -1371,6 +1378,11 @@ class TeamRunner:
         note = op.get("note")
         if not isinstance(note, str) or not note.strip():
             notes.append("Lệnh 'peer_feedback' thiếu góp ý, đã bỏ")
+            return
+        about = session.get(TeamJob, msg.job_id) if msg is not None and msg.job_id else None
+        project = self.scope.of_work(about.origin).project_id if about is not None else None
+        if project is not None and project != view.project_id:
+            notes.append(f"Tin #{mid} thuộc việc của dự án khác nên không nhận góp ý từ đây, đã bỏ")
             return
         receiver = author[len("agent:") :]
         self.peers.record(
@@ -2754,12 +2766,19 @@ class TeamRunner:
             self._finish_turn_in(session, turn_id, "done")
             title = job.title
             approval_title = approval.title if approval is not None else ""
+            origin = job.origin
             untrusted = bool(untrusted or job.untrusted)
             session.flush()
             new_cards = [c.id for c in ([approval, *extra] if approval is not None else [])]
         # 4D: emoji and ask_peer of the step, then who may look at its message.
         asked = self._social(
-            team_id, row.agent, social, notes, turn_id=turn_id, untrusted=untrusted
+            team_id,
+            row.agent,
+            social,
+            notes,
+            turn_id=turn_id,
+            untrusted=untrusted,
+            view=self.scope.of_work(origin),
         )
         if notes:
             self._add_notes(posted_id, notes)

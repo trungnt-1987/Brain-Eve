@@ -47,12 +47,12 @@ from urllib.parse import quote
 
 import yaml
 
+from eve.brain.logs import is_log
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import EveError
 from eve.learning.safety import secret_findings
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
-from eve.projects.scope import is_log
 
 logger = logging.getLogger("eve.learning.improve")
 

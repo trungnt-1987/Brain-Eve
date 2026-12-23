@@ -243,10 +243,13 @@ class CapabilityWriter:
         return [p for p in out if p]
 
     # ------------------------------------------------------------------ tasks
-    def task(self, task: caps.Task, *, conversation_id: str) -> str | None:
+    def task(
+        self, task: caps.Task, *, conversation_id: str, project_id: str | None = None
+    ) -> str | None:
         """A card in "Chưa làm" and an item in the shared "Phê duyệt" queue (table 5G, G2):
         approving it hands the card to Eve, who works on it at once; rejecting it removes the
-        card. Nothing runs before the owner approves."""
+        card. Nothing runs before the owner approves. The card stays in the project of the
+        chat it came from, so the work on it sees that project only (H5)."""
         if self.kanban is None:
             return None
         from eve.jobs.kanban import Priority
@@ -261,6 +264,7 @@ class CapabilityWriter:
             priority=priority,
             labels=[TASK_LABEL],
             source="learning",
+            project_id=project_id,
         )
         if self.approvals is not None:
             try:

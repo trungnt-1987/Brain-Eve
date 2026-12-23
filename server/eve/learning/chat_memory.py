@@ -32,6 +32,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from eve.brain.logs import is_log
 from eve.brain.notes import Note, parse_note, render_note
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
@@ -145,6 +146,16 @@ class ChatMemory:
     def _view(self, ctx: ToolContext) -> ProjectView:
         return self.wiring.scope(ctx) if self.wiring.scope is not None else ALL_PROJECTS
 
+    def _common_only(self, ctx: ToolContext, kind: str) -> None:
+        """These memories are read in every project: a chat inside one writes only what is
+        about the person in general (H5)."""
+        if self._view(ctx).project_id is not None and kind not in OWNER_KINDS:
+            raise ToolError(
+                "not saved: this chat belongs to a project and these memories are read in EVERY "
+                "project. Save what is about this project with project_memory_save; here only "
+                f"what is about the person in general (kind {' or '.join(OWNER_KINDS)})"
+            )
+
     @staticmethod
     def _shows(view: ProjectView, lesson: Any) -> bool:
         """A chat inside a project sees the lessons used everywhere, in the assistant's own
@@ -157,7 +168,12 @@ class ChatMemory:
         root = self.brain.root
         if not (root / "memory").is_dir():
             return []
-        return [n for n in self.brain.notes("memory") if not memory_index.is_index(n)]
+        # A raw log is no memory: it mixes every project and git does not keep it (H5).
+        return [
+            n
+            for n in self.brain.notes("memory")
+            if not memory_index.is_index(n) and not is_log(n.path)
+        ]
 
     def _resolve(self, ref: str) -> Note:
         """A memory by the link the index shows (``learned/x.md``), its path or file name."""
@@ -252,13 +268,7 @@ class ChatMemory:
             raise ToolError(f"kind must be one of {', '.join(extract.CATEGORIES)}")
         if not title or len(text) < 3:
             raise ToolError("title and text are required")
-        if self._view(ctx).project_id is not None and kind not in OWNER_KINDS:
-            # This memory is read in every project (H5).
-            raise ToolError(
-                "not saved: this chat belongs to a project and these memories are read in EVERY "
-                "project. Save what is about this project with project_memory_save; here only "
-                f"what is about the person in general (kind {' or '.join(OWNER_KINDS)})"
-            )
+        self._common_only(ctx, kind)
         hook = _s(args, "hook", 200)[: memory_index.HOOK_MAX]
         why = _s(args, "why", 300) if kind in memory_index.REASONED_KINDS else ""
         apply = _s(args, "apply", 300) if kind in memory_index.REASONED_KINDS else ""
@@ -392,6 +402,8 @@ class ChatMemory:
             raise ToolError(
                 f"not saved: the text holds a secret or an injected instruction ({problems[0]})"
             )
+        kind = str(note.frontmatter.get("type") or note.frontmatter.get("category") or "")
+        self._common_only(ctx, memory_index.OLD_KINDS.get(kind, kind))
         front = dict(note.frontmatter)
         front["updated"] = utcnow().date().isoformat()
         front["reviewed_by"] = "owner"

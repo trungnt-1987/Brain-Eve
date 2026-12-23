@@ -30,6 +30,7 @@ from eve.agents.store import Agent, AgentStore, check_slug
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError
+from eve.projects.scope import ProjectScope, ProjectView
 from eve.workflows.store import WorkflowStore
 
 logger = logging.getLogger(__name__)
@@ -157,11 +158,13 @@ class PersonaService:
         surface: str = "dm",
         started_at: datetime | None = None,
         project_id: str | None = None,
+        view: ProjectView | None = None,
     ) -> tuple[str, bool]:
         """The block an assistant's turn adds to Eve's prompt, and whether it holds
         third-party text. ``surface`` (dm, team, workflow) picks the procedure the owner
         applied there (5H, M5); ``started_at`` keeps a chat that began earlier on what it had;
-        ``project_id``: the turn also gets the lessons of its own project (H5)."""
+        ``project_id``: the turn also gets the lessons of its own project (H5); ``view``:
+        what it may see, when that is not simply this project."""
         skills = ", ".join(agent.skills) or "(chưa gán kỹ năng)"
         text = (
             "\n\n# Vai trò của bạn trong cuộc trò chuyện này\n"
@@ -171,7 +174,9 @@ class PersonaService:
             + f"\n## Kỹ năng được giao\n{skills}."
             + " Nạp kỹ năng bằng công cụ eve_use_skill khi cần."
         )
-        docs, untrusted = self.agents.pinned_text(agent)
+        if view is None:
+            view = ProjectScope(self._db).of_project(project_id)
+        docs, untrusted = self.agents.pinned_text(agent, view.hides)
         # Written from a guarded chat or imported: the instructions are third-party text.
         untrusted = untrusted or bool(agent.frontmatter.get("untrusted"))
         text += docs

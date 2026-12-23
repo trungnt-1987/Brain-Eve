@@ -267,6 +267,10 @@ class _Batch:
     #: Results of background tasks instead of a chat (H3): every memory goes to review.
     tasks: bool = False
 
+    @property
+    def project_id(self) -> str | None:
+        return self.project[0] if self.project else None
+
 
 @dataclass(frozen=True)
 class LearningPrefs:
@@ -1957,7 +1961,9 @@ class LearningService:
         prefs = await asyncio.to_thread(self.prefs)
         auto = trigger == "auto"
         batch = batch or _Batch()
-        wiki = bool(prefs.kinds.get("wiki")) and not batch.tasks
+        # A project that keeps only its own memory feeds no page the others read (H5).
+        alone = batch.project is not None and batch.project[2]
+        wiki = bool(prefs.kinds.get("wiki")) and not batch.tasks and not alone
         extra = ""
         if batch.project is not None:
             extra += extract.PROJECT_ONLY_RULES if batch.project[2] else extract.PROJECT_RULES
@@ -2078,7 +2084,7 @@ class LearningService:
                 # and tasks go the same way as in an automatic batch (Chờ duyệt, Phê duyệt);
                 # the box only ticks memories and wiki pages.
                 _more, _cards, used_tokens = await self._learn_capabilities(
-                    conversation_id, manifest, transcript, steps
+                    conversation_id, manifest, transcript, steps, batch.project_id
                 )
                 tokens += used_tokens
             await asyncio.to_thread(self._add_tokens, run_id, tokens)
@@ -2134,7 +2140,7 @@ class LearningService:
             cards: list[str] = []
             if (manifest.items or manifest.tasks) and error is None:
                 more, cards, used_tokens = await self._learn_capabilities(
-                    conversation_id, manifest, transcript, steps
+                    conversation_id, manifest, transcript, steps, batch.project_id
                 )
                 proposed = [*proposed, *more]
                 tokens += used_tokens
@@ -2191,6 +2197,7 @@ class LearningService:
         manifest: capabilities.Manifest,
         transcript: str,
         steps: list[Step],
+        project_id: str | None = None,
     ) -> tuple[list[str], list[str], int]:
         """Skills, assistants and workflows as proposals after a second, independent look;
         tasks as cards for the owner (5G, H5, H20 (h)(i)). Returns proposal ids, card ids
@@ -2239,7 +2246,9 @@ class LearningService:
         for task in manifest.tasks[: capabilities.TASKS_PER_BATCH]:
             try:
                 card = await asyncio.to_thread(
-                    functools.partial(writer.task, task, conversation_id=conv_id)
+                    functools.partial(
+                        writer.task, task, conversation_id=conv_id, project_id=project_id
+                    )
                 )
             except EveError as exc:
                 manifest.blocked.append(f"task {task.title[:40]}: {exc.code}")
