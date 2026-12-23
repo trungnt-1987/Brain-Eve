@@ -62,7 +62,8 @@ def redact_text(text: str) -> str:
 
 def redact(value: Any, key: str | None = None) -> Any:
     """Recursively mask values whose key or content looks sensitive."""
-    if key is not None and _SENSITIVE_KEY.search(key):
+    if key is not None and _SENSITIVE_KEY.search(key) and not isinstance(value, bool):
+        # A yes/no is never the secret itself ("generated_password": false, QA1-004).
         return REDACTED
     if isinstance(value, dict):
         return {k: redact(v, str(k)) for k, v in value.items()}

@@ -63,6 +63,10 @@ def test_export_carries_the_shape_of_the_team_and_nothing_of_the_setup(
     meta = json.loads(archive.read("eve-share.json"))
     assert meta["kind"] == "team"
     assert meta["version"] == 1
+    # QA5-012 (v0.1.28): accents are folded in the file name, not turned into dashes.
+    other = brain.teams.create("Tàu cướp biển 🏴‍☠️", purpose="x", members=[a], actor="t")
+    named = client.get(f"/api/teams/{other.id}/export").headers["content-disposition"]
+    assert named == 'attachment; filename="tau-cuop-bien.eve-team.zip"'
     assert meta["team"]["name"] == "Marketing"
     assert meta["team"]["members"] == [a, b]
     assert meta["team"]["decisions"] == ["Luôn báo giá có VAT"]

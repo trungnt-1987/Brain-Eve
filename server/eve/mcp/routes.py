@@ -405,8 +405,8 @@ async def update_server(
 def _origin(url: str | None) -> tuple[str, str, int | None] | None:
     if not url:
         return None
-    parts = urlsplit(url)
     try:
+        parts = urlsplit(url)
         port = parts.port
     except ValueError:  # not a valid port: treat as "somewhere else", never as the same place
         return None

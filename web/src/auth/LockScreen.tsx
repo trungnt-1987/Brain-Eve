@@ -8,6 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, type SessionInfo, unlockWithPassword, unlockWithPin } from '../api';
+import { shownName } from '../shell/UserAvatar';
 import { AuthLayout } from './AuthLayout';
 
 const PIN_LENGTH = 6;
@@ -103,7 +104,7 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
   }
 
   return (
-    <AuthLayout greeting={t('lock.hello', { name: session.username })}>
+    <AuthLayout greeting={t('lock.hello', { name: shownName(session) })}>
       <h1>{t('lock.title')}</h1>
       <p className="auth-lead">{mode === 'pin' ? t('lock.leadPin') : t('lock.leadPassword')}</p>
       {mode === 'pin' ? (

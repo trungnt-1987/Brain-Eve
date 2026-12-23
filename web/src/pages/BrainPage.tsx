@@ -18,6 +18,7 @@ import {
   getGraphTimeline,
   listNotes,
   readNote,
+  revertCommit,
   saveNote,
   searchNotes,
   type GraphData,
@@ -42,7 +43,7 @@ import {
 import { type GraphProjectLabel, graphProjectLabels } from '../features/projects/api';
 import { GraphSphere } from '../notes/GraphSphere';
 import { GraphSearch, type GraphSearchHandle, type ResultRow } from '../notes/GraphSearch';
-import { categoryColors, categoryOf, groupOf, type GroupId, loadShown, saveShown } from '../notes/groups';
+import { categoryColors, categoryOf, defaultShown, groupOf, type GroupId, hasSavedShown, loadShown, saveShown } from '../notes/groups';
 import { computeLayout, loadPositions, type Pos, savePositions } from '../notes/layout';
 import { type NewNote, NewNoteDialog } from '../notes/NewNoteDialog';
 import type { LinkChoice } from '../notes/NoteEditor';
@@ -145,7 +146,12 @@ export function BrainPage() {
   // No WebGL (or it stopped): the flat graph, and the 3D button says why it is off.
   const [can3d, setCan3d] = useState(webglAvailable);
   const sphere = graphMode === '3d' && can3d;
-  const [shown, setShown] = useState<Set<GroupId>>(loadShown);
+  const [picked, setPicked] = useState<Set<GroupId>>(loadShown);
+  // False until the owner picks groups (now or on an earlier visit): the defaults then follow
+  // what this Brain holds (QA3-005).
+  const [chose, setChose] = useState(hasSavedShown);
+  // "Hoàn tác" for the note just deleted: the commit to undo and the note to open again.
+  const [undoDelete, setUndoDelete] = useState<{ sha: string; path: string; text: string } | null>(null);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [note, setNote] = useState<Note | null>(null);
@@ -227,7 +233,7 @@ export function BrainPage() {
   const byPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
   const colors = useMemo(() => categoryColors(paths), [paths]);
   const colorOf = useCallback((path: string) => colors.get(categoryOf(path)) ?? 0, [colors]);
-  const resolver = useMemo(() => new LinkResolver(paths), [paths]);
+  const resolver = useMemo(() => new LinkResolver(paths, new Map(notes.map((n) => [n.path, n.title]))), [paths, notes]);
   const degree = useMemo(() => {
     const out = new Map<string, number>();
     for (const e of graph?.edges ?? []) {
@@ -242,6 +248,8 @@ export function BrainPage() {
     for (const n of graph?.nodes ?? []) if (!n.missing) out.set(groupOf(n.id), (out.get(groupOf(n.id)) ?? 0) + 1);
     return out;
   }, [graph]);
+
+  const shown = useMemo(() => (chose ? picked : defaultShown(counts)), [chose, picked, counts]);
 
   // The graph shows the chosen groups; a missing note is drawn when a shown note links to it.
   const { nodes, links } = useMemo(() => {
@@ -509,13 +517,30 @@ export function BrainPage() {
   async function remove(target: Note) {
     if (!(await confirm({ body: t('sb.note.confirmDelete', { title: target.title }), tone: 'danger' }))) return;
     try {
-      await deleteNote(target.path);
+      const done = await deleteNote(target.path);
       setNote(null);
       setParams(new URLSearchParams(), { replace: true });
-      setMessage(t('sb.note.deleted'));
+      const text = t('sb.note.deleted', { title: target.title });
+      setMessage(text);
+      setUndoDelete(done?.commit ? { sha: done.commit, path: target.path, text } : null);
       await reload();
     } catch {
       setMessage(t('sb.error.delete'));
+    }
+  }
+
+  /** "Hoàn tác" after a delete: undo that commit and open the note again (QA3-004). */
+  async function restoreDeleted() {
+    const last = undoDelete;
+    if (!last) return;
+    setUndoDelete(null);
+    try {
+      await revertCommit(last.sha);
+      await reload();
+      await open(last.path);
+      setMessage(t('sb.note.restored'));
+    } catch {
+      setMessage(t('sb.error.restore'));
     }
   }
 
@@ -548,13 +573,13 @@ export function BrainPage() {
   }, []);
 
   function toggleGroup(group: GroupId) {
-    setShown((old) => {
-      const next = new Set(old);
-      if (next.has(group)) next.delete(group);
-      else next.add(group);
-      saveShown(next);
-      return next;
-    });
+    // From what is on screen now (the defaults may have added "Khác").
+    const next = new Set(shown);
+    if (next.has(group)) next.delete(group);
+    else next.add(group);
+    saveShown(next);
+    setPicked(next);
+    setChose(true);
   }
 
   async function searchContent() {
@@ -696,6 +721,14 @@ export function BrainPage() {
         {message && (
           <p className="sb-message sb-float" role="status">
             {message}
+            {undoDelete && message === undoDelete.text && (
+              <>
+                {' '}
+                <button type="button" className="secondary btn-sm" onClick={() => void restoreDeleted()}>
+                  {t('sb.note.undo')}
+                </button>
+              </>
+            )}
           </p>
         )}
         {graph && notes.length === 0 && !loadError && (

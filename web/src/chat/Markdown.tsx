@@ -30,7 +30,8 @@ import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
 import { DataviewBlock } from '../notes/DataviewBlock';
-import { remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
+import { VaultEmbed } from '../notes/VaultEmbed';
+import { EMBED_HREF, remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
 import { copyText } from './copy';
 import './markdown.css';
 
@@ -80,7 +81,18 @@ function textOf(node: ReactNode): string {
   return '';
 }
 
-function CodeBlock({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
+/** react-markdown hands every component the syntax-tree ``node``: it must not reach the DOM
+ * (it showed as ``node="[object Object]"``, QA2-017). */
+type FromMarkdown<T extends 'pre' | 'table'> = ComponentPropsWithoutRef<T> & { node?: unknown };
+
+function domProps<P extends { node?: unknown }>(props: P): Omit<P, 'node'> {
+  const rest = { ...props };
+  delete rest.node;
+  return rest;
+}
+
+function CodeBlock(props: FromMarkdown<'pre'>) {
+  const { children, ...rest } = domProps(props);
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const child = Array.isArray(children) ? children[0] : children;
@@ -106,7 +118,9 @@ function CodeBlock({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
           {copied ? t('chat.copied') : t('chat.copy')}
         </button>
       </div>
-      <pre {...rest}>{children}</pre>
+      <pre {...rest} tabIndex={0}>
+        {children}
+      </pre>
     </div>
   );
 }
@@ -165,10 +179,10 @@ function NoImage({ alt }: ComponentPropsWithoutRef<'img'>) {
   );
 }
 
-function Table(props: ComponentPropsWithoutRef<'table'>) {
+function Table(props: FromMarkdown<'table'>) {
   return (
     <div className="md-table">
-      <table {...props} />
+      <table {...domProps(props)} />
     </div>
   );
 }
@@ -210,6 +224,10 @@ export const Markdown = memo(function Markdown({ text, wiki, tasks }: { text: st
     if (wiki) {
       function NoteLink(props: ComponentPropsWithoutRef<'a'>) {
         const href = props.href ?? '';
+        if (href.startsWith(EMBED_HREF)) {
+          const file = decodeWiki(href.slice(EMBED_HREF.length));
+          return file === null ? <span>{props.children}</span> : <VaultEmbed key={file} target={file} label={textOf(props.children)} />;
+        }
         if (!href.startsWith(WIKI_HREF)) return <SafeLink {...props} />;
         const target = decodeWiki(href.slice(WIKI_HREF.length));
         if (target === null) return <span>{props.children}</span>;

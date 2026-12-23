@@ -222,14 +222,25 @@ class RestBook:
                 if key[0] == provider and (account is None or key[1] == account):
                     del self._rests[key]
 
-    def resting(self, provider: str, account: str, model: str | None = None) -> Rest | None:
+    def resting(
+        self,
+        provider: str,
+        account: str,
+        model: str | None = None,
+        *,
+        kinds_but: str | None = None,
+    ) -> Rest | None:
         """The rest of one link, or None when it may be used now. Without ``model``: the
-        longest rest of any model on that key (for the Models page)."""
+        longest rest of any model on that key (for the Models page), ``kinds_but`` left out."""
         now = self._clock()
         with self._lock:
             for key in [k for k, r in self._rests.items() if r.until <= now]:
                 del self._rests[key]
             if model is not None:
                 return self._rests.get((provider, account, model))
-            rests = [r for k, r in self._rests.items() if k[:2] == (provider, account)]
+            rests = [
+                r
+                for k, r in self._rests.items()
+                if k[:2] == (provider, account) and r.kind != kinds_but
+            ]
             return max(rests, key=lambda r: r.until) if rests else None

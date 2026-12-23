@@ -1468,6 +1468,12 @@ class TeamService:
                     raise InvalidTeamError("the request is empty")
                 if job.status not in JOB_OPEN:
                     raise ConflictError("the job is finished")
+                # The title was taken from the request when the job was made: it follows the
+                # new request too, so the job list shows what is asked now (QA5-013). A title
+                # the job was given by name (a mandate, a proposal) stays.
+                old_first = job.brief.strip().splitlines()[0] if job.brief.strip() else ""
+                if job.title == _clip(old_first, 120):
+                    job.title = _clip(text.splitlines()[0], 120)
                 job.brief = _clip(text, MESSAGE_CHARS)
                 job.rev += 1
                 self._void_rev(session, job, "Yêu cầu đã được sửa")

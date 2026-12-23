@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import tempfile
+import unicodedata
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -77,6 +78,9 @@ SYSTEM_FOLDERS = frozenset(
 )
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*/]{1,120}$")
 _UNSAFE_NAME = re.compile(r"[^\w\s.\-()\[\]]", re.UNICODE)
+#: Parts of an emoji that are not symbols themselves: the joiner, the picture selector and the
+#: five skin tones.
+_EMOJI_PARTS = frozenset("\u200d\ufe0f\U0001f3fb\U0001f3fc\U0001f3fd\U0001f3fe\U0001f3ff")
 
 
 class FilePathError(EveError):
@@ -139,11 +143,17 @@ class FolderSize:
 def sanitize_name(name: str) -> str:
     """A file or folder name typed by the owner, made safe: odd characters become ``_``.
 
-    Vietnamese letters, dots, dashes, underscores, spaces, brackets are kept."""
-    clean = _UNSAFE_NAME.sub("_", name.replace("/", "_").replace("\\", "_")).strip()
+    Vietnamese letters, dots, dashes, underscores, spaces, brackets are kept, and so are emoji
+    and other picture symbols, as in the name of a note (QA3-011)."""
+
+    def safe(match: re.Match[str]) -> str:
+        char = match.group()
+        return char if char in _EMOJI_PARTS or unicodedata.category(char) == "So" else "_"
+
+    clean = _UNSAFE_NAME.sub(safe, name.replace("/", "_").replace("\\", "_")).strip()
     clean = clean.strip(".").strip()
     if not clean or clean in {".", ".."} or not _SEGMENT.match(clean):
-        raise FilePathError("invalid name")
+        raise FilePathError("invalid name", reason="invalid_name")
     return clean[:120]
 
 
@@ -172,11 +182,11 @@ class FileArea:
         if not raw:
             return ""
         if len(raw) > 600:
-            raise FilePathError("path is too long")
+            raise FilePathError("path is too long", reason="path_too_long")
         parts = PurePosixPath(raw).parts
         for part in parts:
             if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
-                raise FilePathError("path has a forbidden segment")
+                raise FilePathError("path has a forbidden segment", reason="invalid_name")
         return "/".join(parts)
 
     def resolve(self, path: str) -> tuple[str, Path]:
@@ -187,16 +197,27 @@ class FileArea:
             if parent == self.root:
                 break
             if parent.is_symlink():
-                raise FilePathError("symlinks are not allowed")
+                raise FilePathError("symlinks are not allowed", reason="symlink")
         if not full.resolve().is_relative_to(self.root.resolve()):
-            raise FilePathError("path escapes the Brain")
+            raise FilePathError("path escapes the Brain", reason="invalid_name")
         return rel, full
 
     def _guard_system(self, rel: str) -> None:
         if not rel:
-            raise FilePathError("the Brain folder itself cannot be changed")
+            raise FilePathError("the Brain folder itself cannot be changed", reason="system_folder")
         if "/" not in rel and rel.lower() in SYSTEM_FOLDERS:
-            raise FilePathError("Eve's own folders cannot be deleted or renamed", path=rel)
+            raise FilePathError(
+                "Eve's own folders cannot be deleted or renamed", path=rel, reason="system_folder"
+            )
+
+    def _guard_skill(self, rel: str) -> None:
+        """No new Brain skill over a system skill through Files either (QA4-008, R2-N02)."""
+        from eve.skills.store import shadows_system_skill
+
+        if shadows_system_skill(self.root, rel):
+            raise FilePathError(
+                "system skills cannot be replaced", path=rel, reason="system_folder"
+            )
 
     # ------------------------------------------------------------------ reads
     def list_dir(self, path: str) -> list[Entry]:
@@ -246,12 +267,13 @@ class FileArea:
     def write_text(self, path: str, text: str, *, base_hash: str | None, actor: str) -> Change:
         """Save a text file. ``base_hash`` from the last read refuses a lost update (409)."""
         rel, full = self.resolve(path)
+        self._guard_skill(rel)
         data = text.encode("utf-8")
         if not rel or len(data) > TEXT_MAX_BYTES:
             raise EveError("file is larger than 2 MB")
         with self.store.lock:
             if full.is_dir():
-                raise FilePathError("a folder has this name", path=rel)
+                raise FilePathError("a folder has this name", path=rel, reason="name_exists")
             if base_hash is not None:
                 current = _hash(full.read_bytes()) if full.is_file() else ""
                 if current != base_hash:
@@ -267,10 +289,15 @@ class FileArea:
             raise NotFoundError("folder not found", path=parent_rel)
         clean = sanitize_name(name)
         rel = f"{parent_rel}/{clean}" if parent_rel else clean
+        self._guard_skill(rel)
         _, full = self.resolve(rel)
         with self.store.lock:
             if full.exists():
-                raise ConflictError("a file or folder with this name already exists", path=rel)
+                raise ConflictError(
+                    "a file or folder with this name already exists",
+                    path=rel,
+                    reason="name_exists",
+                )
             if kind == "dir":
                 full.mkdir()
                 (full / ".gitkeep").touch()
@@ -299,6 +326,7 @@ class FileArea:
         else:
             raise ConflictError("too many files with this name")
         rel = f"{parent_rel}/{candidate}" if parent_rel else candidate
+        self._guard_skill(rel)
         return self.resolve(rel)
 
     def place_upload(self, tmp: Path, folder: str, name: str, *, actor: str) -> Change:
@@ -320,13 +348,16 @@ class FileArea:
         target_rel = f"{parent}/{clean}" if parent else clean
         if target_rel == rel:
             return Change(rel, None)
+        self._guard_skill(target_rel)
         _, target = self.resolve(target_rel)
         with self.store.lock:
             # A case-only rename on a case-insensitive disk is the same entry.
             if target.exists() and not (
                 target_rel.lower() == rel.lower() and target.samefile(full)
             ):
-                raise ConflictError("a file or folder with this name already exists")
+                raise ConflictError(
+                    "a file or folder with this name already exists", reason="name_exists"
+                )
             before = self._tracked(rel)
             os.replace(full, target)
             after = self._committable(target_rel)
@@ -347,6 +378,22 @@ class FileArea:
             else:
                 raise NotFoundError("file not found", path=rel)
             return Change(rel, self._commit(before, f"eve: delete {rel} ({actor})"))
+
+    def unrecoverable(self, path: str) -> int:
+        """How many files at or under ``path`` a delete removes for good: git does not track
+        them (larger than :data:`GIT_MAX_BYTES`, or in a folder the vault keeps out of git), so
+        there is nothing to undo from. The page asks this before it asks "Xoá?" (QA3-009)."""
+        rel, full = self.resolve(path)
+        self._guard_system(rel)
+        with self.store.lock:
+            if full.is_dir():
+                files = [item for item, _ in self._walk(full, keep_empty_dirs=False)]
+            elif full.is_file():
+                files = [rel]
+            else:
+                raise NotFoundError("file not found", path=rel)
+            tracked = set(self._tracked(rel))
+        return sum(1 for item in files if item not in tracked)
 
     # ----------------------------------------------------------------- search
     def search(self, query: str, *, content: bool) -> list[Entry]:

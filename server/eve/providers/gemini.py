@@ -4,9 +4,10 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 
@@ -19,6 +20,7 @@ from eve.providers.base import (
     TextDelta,
     ToolCall,
     ToolCallEvent,
+    ToolSpec,
     Usage,
     UsageEvent,
 )
@@ -29,18 +31,50 @@ from eve.providers.openai_compat import chat_model
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
+#: Gemini 3 answers HTTP 400 ("missing a thought_signature") when the first tool call of a
+#: model turn comes back without the ``thoughtSignature`` it was made with. A call that has
+#: none (made by another card, or by Eve itself) gets the value Google documents for exactly
+#: that case. Checked against the live API on 2026-12-22 (gemini-3.5-flash-lite).
+NO_SIGNATURE = "skip_thought_signature_validator"
+
+
+def _call_parts(calls: tuple[ToolCall, ...]) -> list[dict[str, Any]]:
+    """The ``functionCall`` parts of one model turn, each with the signature it came with.
+
+    Gemini signs only the first call of a turn that makes several: the others go back without
+    one, as received. When no call of the turn is signed, the first one carries
+    :data:`NO_SIGNATURE` so the request is still accepted."""
+    signed = any(call.signature for call in calls)
+    parts: list[dict[str, Any]] = []
+    for position, call in enumerate(calls):
+        part: dict[str, Any] = {"functionCall": {"name": call.name, "args": call.arguments}}
+        if call.signature:
+            part["thoughtSignature"] = call.signature
+        elif not signed and position == 0:
+            part["thoughtSignature"] = NO_SIGNATURE
+        parts.append(part)
+    return parts
+
+
 def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
-    """Gemini uses roles ``user``/``model`` and ``parts``."""
+    """Gemini uses roles ``user``/``model`` and ``parts``. The results of the calls of one
+    model turn go back together, in one ``user`` turn with one ``functionResponse`` each."""
     contents: list[dict[str, Any]] = []
     names = {call.id: call.name for m in request.messages for call in m.tool_calls}
+    answering = False  # the last content holds tool results and can take one more
     for message in request.messages:
         if message.role is Role.TOOL:
             name = message.name or names.get(message.tool_call_id or "", "tool")
             part: dict[str, Any] = {
                 "functionResponse": {"name": name, "response": {"content": message.content}}
             }
-            contents.append({"role": "user", "parts": [part]})
+            if answering:
+                contents[-1]["parts"].append(part)
+            else:
+                contents.append({"role": "user", "parts": [part]})
+                answering = True
             continue
+        answering = False
         parts: list[dict[str, Any]] = []
         if message.role is Role.USER:
             parts.extend(
@@ -48,11 +82,31 @@ def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
             )
         if message.content:
             parts.append({"text": message.content})
-        for call in message.tool_calls:
-            parts.append({"functionCall": {"name": call.name, "args": call.arguments}})
+        parts.extend(_call_parts(message.tool_calls))
         role = "model" if message.role is Role.ASSISTANT else "user"
         contents.append({"role": role, "parts": parts or [{"text": ""}]})
     return contents
+
+
+def to_gemini_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
+    """Eve's tools as Gemini ``functionDeclarations``.
+
+    The schema goes in ``parametersJsonSchema``, which takes JSON Schema as it is. The older
+    ``parameters`` field takes only an OpenAPI subset and answers HTTP 400 for the whole
+    request on a union type, ``additionalProperties`` or an array without ``items``, which a
+    tool of Eve or of any MCP server may have."""
+    return [
+        {
+            "functionDeclarations": [
+                {
+                    "name": t.name,
+                    "description": t.description,
+                    "parametersJsonSchema": t.parameters or {"type": "object", "properties": {}},
+                }
+                for t in tools
+            ]
+        }
+    ]
 
 
 class GeminiProvider(Provider):
@@ -89,14 +143,7 @@ class GeminiProvider(Provider):
         if request.system:
             body["systemInstruction"] = {"parts": [{"text": request.system}]}
         if request.tools:
-            body["tools"] = [
-                {
-                    "functionDeclarations": [
-                        {"name": t.name, "description": t.description, "parameters": t.parameters}
-                        for t in request.tools
-                    ]
-                }
-            ]
+            body["tools"] = to_gemini_tools(request.tools)
         return body
 
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
@@ -128,9 +175,12 @@ class GeminiProvider(Provider):
                             calls += 1
                             yield ToolCallEvent(
                                 ToolCall(
-                                    id=f"gemini_{calls}",
+                                    # Unique in the whole turn: a later round starts a
+                                    # new stream, and the chat tells calls apart by id.
+                                    id=f"gemini_{uuid4().hex[:12]}",
                                     name=str(call.get("name", "")),
                                     arguments=dict(call.get("args") or {}),
+                                    signature=part.get("thoughtSignature") or None,
                                 )
                             )
                     reason = candidate.get("finishReason")

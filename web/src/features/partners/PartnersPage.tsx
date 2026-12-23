@@ -96,6 +96,13 @@ export function agentToolMode(persona: string, agents: AgentSummary[]): ToolMode
   return mode === 'off' || mode === 'readonly' || mode === 'safe' || mode === 'full' ? mode : undefined;
 }
 
+/** An assistant's own Model ("Model riêng"), undefined when it follows the order of use. */
+export function agentModel(persona: string, agents: AgentSummary[]): { provider: string; model: string } | undefined {
+  if (!persona.startsWith('agent:')) return undefined;
+  const agent = agents.find((a) => `agent:${a.slug}` === persona);
+  return agent?.provider ? { provider: agent.provider, model: agent.model ?? '' } : undefined;
+}
+
 export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -178,6 +185,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
       <ChatPage
         persona={persona}
         personaToolMode={agentToolMode(persona, agents)}
+        personaModel={agentModel(persona, agents)}
         look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
@@ -293,22 +301,32 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     );
   }, [workflows, filter, q]);
 
-  async function act(run: () => Promise<unknown>) {
+  async function act(run: () => Promise<unknown>, name = '') {
     setMenu(null);
+    let problem: string | null = null;
     try {
       await run();
-      onError(null);
     } catch (err) {
-      onError(err instanceof ApiError && err.status === 409 ? t('partners.blocked', { message: err.message }) : String(err));
+      const users = err instanceof ApiError && Array.isArray(err.details.used_by) ? err.details.used_by.map(String) : [];
+      if (users.length > 0) problem = t('partners.blockedUsed', { name, list: users.join(', ') });
+      else if (err instanceof ApiError && err.status === 409) problem = t('partners.blocked', { message: err.message });
+      else problem = err instanceof Error ? err.message : String(err);
     }
+    // The list is read again first: reading it clears the error line, so the reason of a
+    // refusal is set after it (QA5-003: it used to vanish at once).
     await onChanged();
+    onError(problem);
   }
 
   async function pick(file: File) {
     try {
       setPlan({ file, plan: await previewShare(file) });
     } catch (err) {
-      onError(t('partners.share.failed', { message: err instanceof Error ? err.message : String(err) }));
+      // The reader's own words are English: the usual refusals have a sentence (QA5-006).
+      const text = err instanceof Error ? err.message : String(err);
+      if (/not a \.zip file/.test(text)) onError(t('partners.share.notZip'));
+      else if (/larger than 2 MB|too large/.test(text)) onError(t('partners.share.tooLarge'));
+      else onError(t('partners.share.failed', { message: text }));
     }
   }
 
@@ -370,7 +388,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
                   await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
                   onToast(t('partners.deleted', { name: row.name }));
                   if (persona === row.key) onSelect('core');
-                });
+                }, row.name);
               });
             }}
           >

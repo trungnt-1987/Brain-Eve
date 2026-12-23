@@ -42,6 +42,7 @@
 .md th { background: var(--surface-2); font-weight: 600; }
 .md-noimg { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 1px var(--sp-1h); border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: 0.85em; }
 .md-noimg svg { width: 14px; height: 14px; }
+.md-embed { display: block; max-width: 100%; height: auto; border-radius: var(--r-sm); }
 
 .md-code { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--code-bg); color: var(--code-ink); }
 .md-code-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1h) var(--sp-1) var(--sp-3); background: var(--code-bar); color: var(--code-muted); font-size: var(--fs-xs); }

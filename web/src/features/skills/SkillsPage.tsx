@@ -59,6 +59,8 @@ import './skills.css';
 /** Same limit as the server and ma_nguon-mau: the router reads the description every turn. */
 export const DESC_MAX = 1024;
 const IMPORT_TYPES = '.zip,.skill,.md';
+/** Files the sandbox can run (server: SCRIPT_SUFFIXES): a skill that carries one arrives OFF. */
+const SCRIPT_FILE = /\.(py|js|cjs|mjs|sh)$/i;
 
 type Editing = { mode: 'new' } | { mode: 'edit'; skill: SkillDetail };
 
@@ -474,10 +476,10 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
         <ImportDialog
           preview={preview}
           onClose={() => setPreview(null)}
-          onDone={(name) => {
+          onDone={(name, enabled) => {
             setPreview(null);
             setNotice(null);
-            undo.push({ text: t('skills.import.done', { name }) });
+            undo.push({ text: t(enabled ? 'skills.import.done' : 'skills.import.doneOff', { name }) });
             void load();
           }}
         />
@@ -625,6 +627,11 @@ function SkillEditor({
           void save();
         }}
       >
+        {start?.from_store && (
+          <p className="muted" role="note">
+            {t('skills.fromStore')}
+          </p>
+        )}
         <div className="field-wrap">
           <label>
             <span>
@@ -705,7 +712,7 @@ function ImportDialog({
 }: {
   preview: ImportPreview;
   onClose: () => void;
-  onDone: (name: string) => void;
+  onDone: (name: string, enabled: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
@@ -713,14 +720,15 @@ function ImportDialog({
   const first = useRef<HTMLButtonElement>(null);
   const [replace, setReplace] = useState(false);
   const refs = Object.keys(preview.references);
+  const scripts = refs.filter((r) => SCRIPT_FILE.test(r));
   const blocked = !preview.name || !preview.description || Boolean(preview.problem);
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      await confirmImport(preview, replace && preview.exists);
-      onDone(preview.name);
+      const saved = await confirmImport(preview, replace && preview.exists);
+      onDone(preview.name, saved.enabled !== false);
     } catch (err) {
       setError(message(err));
       setSaving(false);
@@ -775,6 +783,11 @@ function ImportDialog({
         </label>
       )}
       {preview.system && <p className="muted">{t('skills.import.systemName', { slug: preview.slug })}</p>}
+      {scripts.length > 0 && (
+        <p className="sk-import-code" role="note">
+          {t('skills.import.scripts', { count: scripts.length, files: scripts.join(', ') })}
+        </p>
+      )}
       <p className="muted">{t('skills.import.note')}</p>
       <pre className="sk-body-preview">{preview.body.slice(0, 4000)}</pre>
       {error && (

@@ -183,6 +183,8 @@ export interface Need {
   family: string;
   score: number;
   sources: string[];
+  /** The title of the experiment, or the name of the skill, assistant or workflow (QA4-011). */
+  label?: string;
 }
 
 export interface Governance {

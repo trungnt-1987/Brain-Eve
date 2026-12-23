@@ -4,10 +4,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import stat
-import threading
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -16,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.auth import totp
-from eve.auth.setup_code import MAX_TRIES, OwnerSetup, WrongSetupCodeError, normalize
+from eve.auth.setup_code import OwnerSetup, WrongSetupCodeError, normalize
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 
@@ -76,17 +74,22 @@ def test_code_shape_storage_and_expiry(tmp_path: os.PathLike[str]) -> None:
     assert not setup.path.exists()
 
 
-def test_wrong_tries_end_the_code(tmp_path: os.PathLike[str]) -> None:
+def test_wrong_tries_never_end_the_code(tmp_path: os.PathLike[str]) -> None:
+    """SEC1-002: until v0.1.27 the fifth wrong try cancelled the code, so anyone who reached
+    the web port could stop the owner from setting Eve up. Now the code stays."""
     setup = OwnerSetup(tmp_path)  # type: ignore[arg-type]
     code, _ = setup.issue()
-    for _ in range(MAX_TRIES - 1):
+    first = setup.fingerprint()
+    for _ in range(12):
         with pytest.raises(WrongSetupCodeError):
             setup.check("AAAAA-AAAAA-AAAAA-AAAAA")
-    setup.check(code)  # four wrong tries leave it usable
-    with pytest.raises(WrongSetupCodeError):
-        setup.check("AAAAA-AAAAA-AAAAA-AAAAA")
-    with pytest.raises(WrongSetupCodeError):
-        setup.check(code)  # the fifth wrong try ended it
+    assert setup.status().pending
+    setup.check(code)
+    assert setup.fingerprint() == first
+    setup.issue()
+    assert setup.fingerprint() not in (first, "none")
+    setup.clear()
+    assert setup.fingerprint() == "none"
 
 
 def test_new_code_replaces_the_old(tmp_path: os.PathLike[str]) -> None:
@@ -210,21 +213,47 @@ def test_setup_is_rate_limited(client: TestClient, state: AppState) -> None:
     assert codes[-1] == 429
 
 
-def test_wrong_tries_at_once_all_count(tmp_path: os.PathLike[str]) -> None:
-    """Security review 05/12 L6: read-change-write runs under a lock."""
-    setup = OwnerSetup(tmp_path)  # type: ignore[arg-type]
+def test_wrong_codes_lock_the_address_not_the_code(client: TestClient, state: AppState) -> None:
+    """SEC1-002: five wrong codes lock the address they came from (as wrong passwords do) and
+    are written to the security log; the code itself stays good for everybody else, and a new
+    code lets the locked address try again."""
+    code, _ = OwnerSetup(state.settings.data_dir).issue()
+    limit = state.settings.login_max_failures
+    wrong = {"code": "AAAAA-AAAAA-AAAAA-AAAAA", "username": "ai"}
+    answers = [client.post("/api/auth/setup/begin", json=wrong) for _ in range(limit + 1)]
+    assert [a.json()["error"]["code"] for a in answers] == ["wrong_setup_code"] * limit + [
+        "account_locked"
+    ]
+    assert answers[-1].json()["error"]["details"]["retry_after"] > 0
+    assert client.get("/api/auth/setup").json()["code_pending"] is True
+    # The locked address is turned away even with the right code ...
+    right = {"code": code, "username": "chu.eve"}
+    assert client.post("/api/auth/setup/begin", json=right).status_code == 403
+    # ... while another address sets Eve up with the same code.
+    state.auth.throttle.reset()
+    assert client.post("/api/auth/setup/begin", json=right).status_code == 200
+    events = [
+        (e.action, e.outcome, e.actor, (e.details or {}).get("client_locked"))
+        for e in state.core.audit.recent(50)
+        if e.action == "auth.setup_code"
+    ]
+    assert events.count(("auth.setup_code", "failure", "setup:testclient", False)) == limit - 1
+    assert ("auth.setup_code", "failure", "setup:testclient", True) in events
+    assert ("auth.setup_code", "locked", "setup:testclient", None) in events
+    assert "AAAAA" not in str([(e.target, e.details) for e in state.core.audit.recent(50)])
+
+
+def test_a_new_setup_code_lets_a_locked_address_try_again(
+    client: TestClient, state: AppState
+) -> None:
+    setup = OwnerSetup(state.settings.data_dir)
     setup.issue()
-    barrier = threading.Barrier(MAX_TRIES)
-
-    def wrong() -> None:
-        barrier.wait()
-        with contextlib.suppress(WrongSetupCodeError):
-            setup.check("AAAAA-AAAAA-AAAAA-AAAAA")
-
-    threads = [threading.Thread(target=wrong) for _ in range(MAX_TRIES)]
-    for th in threads:
-        th.start()
-    for th in threads:
-        th.join()
-    assert setup.status().pending is False
-    assert (setup.path.parent / ".owner-setup.lock").stat().st_mode & 0o777 == 0o600
+    wrong = {"code": "AAAAA-AAAAA-AAAAA-AAAAA", "username": "ai"}
+    for _ in range(state.settings.login_max_failures):
+        client.post("/api/auth/setup/begin", json=wrong)
+    assert client.post("/api/auth/setup/begin", json=wrong).status_code == 403
+    code, _ = setup.issue()  # eve owner setup-code
+    assert (
+        client.post("/api/auth/setup/begin", json={"code": code, "username": "chu.eve"}).status_code
+        == 200
+    )

@@ -559,6 +559,10 @@ def test_store_api(client: TestClient, owner_secret: str, state: AppState) -> No
     assert done.status_code == 201, done.text
     assert done.json()["agents"]
     assert client.get("/api/store").json()["items"][0]["id"]  # still lists
+    # QA4-007 (v0.1.28): the form is told that the assistant came from the Store, so it can
+    # say that saving another text makes it the owner's own (the mark goes, v0.1.24).
+    slug = done.json()["agents"][0]
+    assert client.get(f"/api/agents/{slug}").json()["from_store"] is True
     assert client.get("/api/store/items/Bad%20Id").status_code == 422
     assert client.get("/api/store/items/no-such-item").status_code == 404
     gone = client.delete(f"/api/store/items/{agent['id']}", headers=headers)

@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import textwrap
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,6 +21,7 @@ from mcp.types import ToolAnnotations
 from sqlalchemy import select
 
 from eve.core.errors import ConflictError, NotFoundError
+from eve.mcp import external
 from eve.mcp.external import (
     ExternalServers,
     McpServerError,
@@ -174,9 +176,48 @@ def test_update_delete_and_disabled(servers: ExternalServers, state: AppState) -
 def test_unreachable_server(state: AppState) -> None:
     ext = state.tooling.servers
     ext.create(STDIO.model_copy(update={"config": ServerConfig(command="/nonexistent/mcp-bin")}))
-    with pytest.raises(McpServerError, match="cannot reach"):
+    with pytest.raises(McpServerError, match="cannot reach") as failed:
         asyncio.run(ext.refresh("demo"))
-    assert ext.view("demo").last_error
+    # QA4-006 (v0.1.28): a code the page has a sentence for, never the exception text.
+    assert failed.value.details == {"reason": "command_not_found"}
+    assert "Errno" not in failed.value.message
+    assert ext.view("demo").last_error == "command_not_found"
+
+
+def test_a_server_that_never_answers_times_out_soon(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """QA4-006: "Kết nối" on a command that starts and then says nothing waited 67 seconds
+    and showed "TimeoutError". It gives up after CONNECT_TIMEOUT with the code ``timeout``."""
+    monkeypatch.setattr(external, "CONNECT_TIMEOUT", 0.5)
+    script = tmp_path / "treo.py"
+    script.write_text("import time\ntime.sleep(600)\n", encoding="utf-8")
+    ext = state.tooling.servers
+    ext.create(
+        STDIO.model_copy(
+            update={"config": ServerConfig(command=sys.executable, args=[str(script)])}
+        )
+    )
+
+    async def scenario() -> float:
+        started = time.monotonic()
+        view = await ext.connect("demo", seen=ext.snapshot("demo")[1])
+        assert view.last_error == "timeout"
+        return time.monotonic() - started
+
+    assert asyncio.run(scenario()) < 4
+
+
+def test_problem_codes() -> None:
+    group = ExceptionGroup("unhandled errors in a TaskGroup", [ConnectionRefusedError(111, "x")])
+    assert external.problem_of(group) == "unreachable"
+    assert external.problem_of(ExceptionGroup("g", [ExceptionGroup("h", [TimeoutError()])])) == (
+        "timeout"
+    )
+    assert external.problem_of(FileNotFoundError(2, "No such file")) == "command_not_found"
+    assert external.problem_of(PermissionError(13, "denied")) == "command_not_allowed"
+    assert external.problem_of(McpServerError("connection closed")) == "closed"
+    assert external.problem_of(ValueError("boom")) == "failed"
 
 
 @pytest.mark.parametrize(
@@ -202,6 +243,12 @@ def test_lan_http_allowed() -> None:
     check_url("http://192.168.1.20:5678/mcp")
     check_url("http://localhost:3000/mcp")
     check_url("http://n8n.lan/mcp")
+
+
+def test_a_malformed_address_is_refused_not_a_crash() -> None:
+    """Round 2: an unclosed IPv6 bracket made ``urlsplit`` raise (HTTP 500)."""
+    with pytest.raises(McpServerError):
+        check_url("http://[::1/mcp")
 
 
 def test_render_result() -> None:

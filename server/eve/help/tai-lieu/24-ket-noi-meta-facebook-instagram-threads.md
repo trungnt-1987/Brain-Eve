@@ -42,7 +42,7 @@ Instagram đi cùng Trang Facebook, không đăng nhập riêng. Điều kiện:
 
 ### Nhờ Eve đăng bài lên Fanpage thế nào, Eve có tự đăng không?
 Từ khoá: đăng bài Fanpage, hẹn giờ đăng, đăng Reel, sửa bài, xoá bài, Eve tự đăng bài, hỏi trước khi đăng.
-Nói trong Trò chuyện cùng Eve, ví dụ: "Đăng lên Trang A nội dung này lúc 20 giờ tối mai". Ảnh và video lấy từ bộ não (nói đường dẫn tệp) hoặc địa chỉ https. Hẹn giờ phải cách hiện tại từ 10 phút trở lên và theo múi giờ của Eve. Đăng, sửa, xoá bài và trả lời công khai thì Eve hỏi trước, trừ cuộc trò chuyện chọn mức Toàn quyền. Riêng khi cuộc trò chuyện vừa đọc nội dung từ bên ngoài (bình luận, trang web, thư), Eve vẫn hỏi chủ cả ở mức Toàn quyền, để lệnh ẩn trong bình luận không làm Trang đăng bài. Vì vậy tác vụ tự động có đọc nội dung bên ngoài không tự đăng bài được; nên tách riêng việc đọc và việc đăng. Xoá bài là xoá hẳn trên Facebook, không có hoàn tác.
+Nói trong Trò chuyện cùng Eve, ví dụ: "Đăng lên Trang A nội dung này lúc 20 giờ tối mai". Ảnh và video lấy từ bộ não (nói đường dẫn tệp) hoặc địa chỉ https. Hẹn giờ phải cách hiện tại từ 10 phút trở lên và theo múi giờ của Eve. Đăng, sửa, xoá bài và trả lời công khai thì Eve hỏi trước, trừ cuộc trò chuyện ở mức Toàn quyền (mức mặc định của cuộc trò chuyện mới; chọn An toàn để được hỏi). Riêng khi cuộc trò chuyện vừa đọc nội dung từ bên ngoài (bình luận, trang web, thư), Eve vẫn hỏi chủ cả ở mức Toàn quyền, để lệnh ẩn trong bình luận không làm Trang đăng bài. Vì vậy tác vụ tự động có đọc nội dung bên ngoài không tự đăng bài được; nên tách riêng việc đọc và việc đăng. Xoá bài là xoá hẳn trên Facebook, không có hoàn tác.
 
 ## Threads
 

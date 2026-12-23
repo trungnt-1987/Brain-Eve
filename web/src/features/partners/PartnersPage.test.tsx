@@ -232,6 +232,25 @@ describe('PartnersPage', () => {
     expect(calls('DELETE', '/api/agents/viet-bai')).toHaveLength(0);
   });
 
+  it('says why an assistant that is in a team was not deleted, and keeps saying it (QA5-003)', async () => {
+    answerConfirm(true);
+    fetchApi.queue(
+      'DELETE /api/agents/viet-bai',
+      jsonResponse(409, {
+        error: { code: 'conflict', message: 'this assistant is used by a chatbot or a team', details: { used_by: ['Team Phòng Nội dung'] } },
+      }),
+    );
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với Người viết' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Chưa xoá được trợ lý «Người viết» vì đang được dùng ở: Team Phòng Nội dung.');
+    // The list was read again after the refusal: the reason is still there.
+    await waitFor(() => expect(calls('GET', '/api/agents').length).toBeGreaterThan(1));
+    expect(screen.getByRole('alert')).toHaveTextContent('Team Phòng Nội dung');
+  });
+
   it('shows a workflow run step by step', async () => {
     const ws = page('/partners?p=workflow:blog');
     const user = userEvent.setup();
@@ -250,6 +269,22 @@ describe('PartnersPage', () => {
     expect(within(progress).getByText('Đang chạy')).toBeInTheDocument();
     act(() => ws.emit({ type: 'workflow', event: 'step', i: 0, status: 'done', verified: null, attempts: 1 }));
     expect(within(progress).getByText('Xong')).toBeInTheDocument();
+  });
+
+  it('follows a run that goes on in the background and can stop it (QA5-002)', async () => {
+    const run = {
+      id: 'a'.repeat(32), slug: 'blog', name: 'Viết blog', number: 4, source: 'chat', status: 'running', input: 'x',
+      output: '', error: '', steps: [], seconds: 0, conversation_id: 'w1', started_at: '2026-12-22T10:00:00Z', finished_at: null,
+    }; // prettier-ignore
+    fetchApi.queue('GET /api/workflows/blog/runs', jsonResponse(200, [run]));
+    fetchApi.queue(`POST /api/workflows/runs/${run.id}/stop`, jsonResponse(200, { stopped: true }));
+    fetchApi.queue('GET /api/workflows/blog/runs', jsonResponse(200, [{ ...run, status: 'stopped', seconds: 6 }]));
+    page('/partners?p=workflow:blog');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Đang chạy nền, không cần giữ trang mở.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dừng lần chạy #4' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Dừng lần chạy #4' })).not.toBeInTheDocument());
+    expect(screen.getByText(/Đã dừng/)).toBeInTheDocument();
   });
 
   it('shows the jobs of the assistant with a filter, and the number that wait for the owner', async () => {

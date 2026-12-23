@@ -10,7 +10,7 @@ import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { CatalogEntry, ServerInfo } from './api';
-import { ConnectionsPage, needsServerTotp } from './ConnectionsPage';
+import { problemText, ConnectionsPage, needsServerTotp } from './ConnectionsPage';
 
 const SERVER: ServerInfo = {
   id: 'n8n',
@@ -134,6 +134,20 @@ describe('needsServerTotp', () => {
 });
 
 describe('ConnectionsPage', () => {
+  it('says in words why a server cannot be reached, never the raw error (QA4-006)', async () => {
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, connected: false, tools: [], last_error: 'unreachable' }]));
+    const user = userEvent.setup();
+    await renderServerTab(user);
+    expect(await screen.findByText(/Không tới được địa chỉ của máy chủ/)).toBeInTheDocument();
+    // An older server still sends the text of its exception: the page shows the general sentence.
+    expect(problemText('unhandled errors in a TaskGroup (1 sub-exception)', i18n.t)).toBe(
+      'Không kết nối được với máy chủ. Kiểm tra cấu hình rồi bấm Kết nối lại.',
+    );
+    expect(problemText('timeout', i18n.t)).toMatch(/không trả lời trong thời gian chờ/);
+    await i18n.changeLanguage('en');
+    expect(problemText('command_not_found', i18n.t)).toMatch(/was not found on the machine Eve runs on/);
+  });
+
   it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
     const { unmount } = renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('.conn-card') as HTMLElement;

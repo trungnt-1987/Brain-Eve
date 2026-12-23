@@ -131,6 +131,19 @@ def test_the_same_unread_notice_is_kept_once(state: AppState) -> None:
     assert rung[-1] == later.id
 
 
+def test_a_model_error_is_said_for_the_owner() -> None:
+    """QA3-010: the notice of a failed run does not carry the English sentence of a model card."""
+    from eve.jobs.inbox import error_text
+
+    assert error_text("the provider returned HTTP 503") == "Model trả về lỗi HTTP 503."
+    assert error_text("the API key was rejected") == "Khoá API bị từ chối."
+    assert error_text("gemini: the provider is overloaded; try again later") == (
+        "gemini: Model đang quá tải. Thử lại sau."
+    )
+    assert error_text("đĩa đầy") == "đĩa đầy"
+    assert error_text(None) == ""
+
+
 def test_listener_errors_do_not_break_add(state: AppState) -> None:
     def boom(_: object) -> None:
         raise RuntimeError("listener down")

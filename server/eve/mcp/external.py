@@ -52,7 +52,11 @@ logger = logging.getLogger("eve.mcp.external")
 # ``m__<id>__`` of one server is never the start of another server's (review EVE-104).
 SERVER_ID = r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"  # plus max_length=24 where used
 OAUTH_WAIT_SECONDS = 600.0
-CONNECT_TIMEOUT = 60.0
+#: How long opening a connection (start the command or reach the address, then the MCP
+#: handshake) may take, and how long reading the tool list may take. A server that does not
+#: answer made "Kết nối" wait 67 seconds (QA4-006, v0.1.28).
+CONNECT_TIMEOUT = 20.0
+LIST_TIMEOUT = 20.0
 
 
 class McpServerError(EveError):
@@ -145,13 +149,16 @@ class ServerView:
 
 def check_url(url: str) -> None:
     """HTTPS required, except for loopback and private LAN addresses (owner's own servers)."""
-    parts = urlsplit(url)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError as exc:  # e.g. an unclosed "[" of an IPv6 address
+        raise McpServerError("MCP URL must be http(s)://host/...") from exc
+    if parts.scheme not in {"http", "https"} or not host:
         raise McpServerError("MCP URL must be http(s)://host/...")
     if parts.username or parts.password:
         raise McpServerError("put credentials in headers, not in the URL")
     if parts.scheme == "http":
-        host = parts.hostname
         try:
             local = not ipaddress.ip_address(host).is_global
         except ValueError:
@@ -236,6 +243,9 @@ class _Connection:
             tuple[Callable[[Any], Awaitable[Any]], asyncio.Future[Any]] | None
         ] = asyncio.Queue()
         self._ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        # A caller that gave up waiting never reads the failure: read it here, so asyncio
+        # does not log "Future exception was never retrieved".
+        self._ready.add_done_callback(lambda f: None if f.cancelled() else f.exception())
         self._task = asyncio.create_task(self._run())
 
     @property
@@ -274,8 +284,13 @@ class _Connection:
                 if pending is not None and not pending[1].done():
                     pending[1].set_exception(McpServerError("connection closed"))
 
-    async def request(self, func: Callable[[Any], Awaitable[Any]], timeout: float) -> Any:
-        await asyncio.wait_for(asyncio.shield(self._ready), CONNECT_TIMEOUT)
+    async def request(
+        self,
+        func: Callable[[Any], Awaitable[Any]],
+        timeout: float,
+        connect_timeout: float | None = None,
+    ) -> Any:
+        await asyncio.wait_for(asyncio.shield(self._ready), connect_timeout or CONNECT_TIMEOUT)
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         await self._queue.put((func, future))
         return await asyncio.wait_for(future, timeout)
@@ -284,7 +299,10 @@ class _Connection:
         if self.alive:
             await self._queue.put(None)
             try:
-                await asyncio.wait_for(asyncio.shield(self._task), 5)
+                # A connection still opening (a server that never answers) reads no queue:
+                # it is cut at once instead of after the 5 seconds a live one gets to finish.
+                grace = 5 if self._ready.done() else 0.05
+                await asyncio.wait_for(asyncio.shield(self._task), grace)
             except (TimeoutError, Exception):
                 self._task.cancel()
                 with contextlib.suppress(BaseException):
@@ -625,7 +643,10 @@ class ExternalServers:
             result = await conn.request(func, timeout)
         except Exception as exc:
             await self._drop(server_id)
-            self._errors[server_id] = _short(exc)
+            self._errors[server_id] = problem_of(exc)
+            logger.warning(
+                "MCP server %s: %s (%s)", server_id, self._errors[server_id], type(exc).__name__
+            )
             raise
         self._errors.pop(server_id, None)
         return result
@@ -636,12 +657,12 @@ class ExternalServers:
         if not row.enabled:
             raise ServerDisabledError("the server is disconnected; connect it again first")
         try:
-            listing = await self._request(server_id, _list_all_tools, self.timeout)
+            listing = await self._request(server_id, _list_all_tools, LIST_TIMEOUT)
         except McpAuthRequiredError:
             raise
         except Exception as exc:
             self._audit.record("mcp.server_refresh", "failure", actor=actor, target=server_id)
-            raise McpServerError(f"cannot reach MCP server: {_short(exc)}") from exc
+            raise McpServerError("cannot reach the MCP server", reason=problem_of(exc)) from exc
         self._tools[server_id] = listing
         self._audit.record(
             "mcp.server_refresh",
@@ -683,11 +704,15 @@ class ExternalServers:
 
         async def finish() -> None:
             try:
-                self._tools[server_id] = await conn.request(_list_all_tools, OAUTH_WAIT_SECONDS)
+                # A sign-in in the browser happens while the connection opens: it keeps the
+                # minute it always had (the short CONNECT_TIMEOUT is for servers, not people).
+                self._tools[server_id] = await conn.request(
+                    _list_all_tools, OAUTH_WAIT_SECONDS, connect_timeout=60.0
+                )
                 self._errors.pop(server_id, None)
                 self._audit.record("mcp.oauth", "success", actor=actor, target=server_id)
             except Exception as exc:
-                self._errors[server_id] = _short(exc)
+                self._errors[server_id] = problem_of(exc)
                 self._audit.record("mcp.oauth", "failure", actor=actor, target=server_id)
                 await self._drop(server_id)
 
@@ -702,9 +727,10 @@ class ExternalServers:
             return url
         if task in done:
             raise McpServerError(
-                self._errors.get(server_id) or "server did not ask for authorization"
+                "server did not ask for authorization",
+                reason=self._errors.get(server_id) or "no_authorization",
             )
-        raise McpServerError("authorization server did not answer in time")
+        raise McpServerError("authorization server did not answer in time", reason="timeout")
 
     def waiting_for(self, state: str) -> bool:
         """Whether a sign-in started here waits for this ``state`` (the callback URL is shared
@@ -768,6 +794,34 @@ def _resolve(future: asyncio.Future[Any], value: Any) -> None:
 def _short(exc: BaseException) -> str:
     text = str(exc) or type(exc).__name__
     return text[:300]
+
+
+def problem_of(exc: BaseException) -> str:
+    """Why a server could not be reached, as a code the page has a sentence for (QA4-006).
+
+    The exception text itself is internal and English ("unhandled errors in a TaskGroup",
+    "[Errno 2] ...") and is never shown: ``timeout``, ``command_not_found``,
+    ``command_not_allowed``, ``unreachable``, ``http_status``, ``closed`` or ``failed``."""
+    leaf = exc
+    for _ in range(8):  # the MCP client wraps the cause in task groups
+        if isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+            leaf = leaf.exceptions[0]
+        else:
+            break
+    names = {cls.__name__ for cls in type(leaf).__mro__}
+    if isinstance(leaf, TimeoutError) or "TimeoutException" in names:
+        return "timeout"
+    if isinstance(leaf, FileNotFoundError):
+        return "command_not_found"
+    if isinstance(leaf, PermissionError):
+        return "command_not_allowed"
+    if "HTTPStatusError" in names:
+        return "http_status"
+    if isinstance(leaf, OSError) or "TransportError" in names:
+        return "unreachable"
+    if "closed" in str(leaf).lower():
+        return "closed"
+    return "failed"
 
 
 async def _list_all_tools(client: Any) -> list[RemoteTool]:

@@ -227,3 +227,16 @@ def test_settings_paths_and_remote_validation(tmp_path: Path) -> None:
     for bad in ["-x:eve", "noremote", "a:../b", "a: b"]:
         with pytest.raises(ValueError, match="backup remote"):
             Settings(data_dir=tmp_path, backup_remotes=[bad])
+
+
+def test_a_cut_off_archive_fails_the_check_without_a_crash(
+    settings: Settings, db: Database, vault: BrainStore
+) -> None:
+    """R2-N01: gzip raises EOFError at the early end of a copy that did not finish."""
+    out = settings.resolved_backup_dir
+    whole = archive.create_backup(settings.resolved_database_url, vault.root, out, now=NOW)
+    cut = whole.path.with_name("eve-backup-20261223T000000Z.tar.gz")
+    cut.write_bytes(whole.path.read_bytes()[:300])
+    report = archive.verify_backup(cut)
+    assert not report.ok
+    assert report.errors

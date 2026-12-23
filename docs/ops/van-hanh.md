@@ -44,6 +44,7 @@
 | Tín hiệu | Cách lấy | Ghi chú |
 |---|---|---|
 | Sống/chết | `curl -s http://127.0.0.1:8080/api/health` (nếu `.env` đặt `EVE_WEB_BIND`, thay `127.0.0.1` bằng địa chỉ đó, ví dụ `192.168.116.15`) | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
+| Tài liệu API cho người phát triển | Mặc định tắt. Thêm `EVE_API_DOCS=true` vào `deploy/.env` rồi khởi động lại `eve-server` | Khi bật, `/api/docs` và `/api/openapi.json` mở cho mọi người tới được cổng web, không cần đăng nhập; khi tắt cả hai trả 404 |
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
@@ -132,7 +133,7 @@ của Đợt 4 cũng dùng).
 |---|---|
 | Mạng | Không có (`network_mode: none`) |
 | Quyền | Gốc hệ thống tệp chỉ đọc; bỏ mọi capability trừ CHOWN, SETUID, SETGID, KILL; `no-new-privileges` |
-| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng tên ngẫu nhiên trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt, thư mục và bộ nhớ dùng chung (System V, POSIX) của nó bị xoá. Không dọn sạch được thì hộp cát tự khởi động lại (nhật ký `restarting for a clean /scratch`) |
+| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng tên ngẫu nhiên trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt, thư mục và bộ nhớ dùng chung (System V, POSIX) của nó bị xoá. Không dọn sạch được thì hộp cát tự khởi động lại (nhật ký `restarting for a clean /scratch`). Từ v0.1.28: tiến trình mà một việc bỏ lại sau khi kết thúc được tiến trình số 1 của container thu hồi ngay (trong container có hai tiến trình `agent.py serve`: số 1 chỉ thu hồi, tiến trình con là agent); nếu sau một việc vẫn còn tiến trình của uid đó thì hộp cát cũng tự khởi động lại |
 | Kết nối với Eve | Socket Unix trong volume `eve-sandbox-sock`; `eve-server` gắn chỉ đọc, chỉ nhóm 10001 kết nối được |
 | Biến `.env` | `EVE_SANDBOX_MEMORY` (1g), `EVE_SANDBOX_CPUS` (1.0), `EVE_SANDBOX_DISK` (512m), `EVE_SANDBOX_SLOTS` (2), `EVE_SANDBOX_MAX_TIMEOUT` (600 giây), `EVE_SANDBOX_TIMEOUT_S` (300), `EVE_AUDIT_MAX_UPLOAD_MB` (95) |
 

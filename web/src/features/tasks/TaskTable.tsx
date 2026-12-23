@@ -28,13 +28,15 @@ interface Props {
   onOpen: (id: string) => void;
   onKey: (card: Card) => (event: KeyboardEvent<HTMLButtonElement>) => void;
   onTick: (card: Card, done: boolean) => void;
-  onDelete: (card: Card) => void;
+  /** "Xoá" on the ticked rows: one question and one Undo for all of them. ``done`` unticks
+   * the rows once the owner said yes. */
+  onDeleteMany: (cards: Card[], done: () => void) => void;
   toolbar?: ReactNode;
 }
 
 const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
 
-export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, state, onRetry, onOpen, onKey, onTick, onDelete, toolbar }: Props) {
+export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, state, onRetry, onOpen, onKey, onTick, onDeleteMany, toolbar }: Props) {
   const { t } = useTranslation();
   const columnName = (c: ColumnId) => t(`tasks.kanban.columns.${c}`);
 
@@ -204,10 +206,7 @@ export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, 
           <button
             type="button"
             className="btn-danger"
-            onClick={() => {
-              for (const c of picked) onDelete(c);
-              clear();
-            }}
+            onClick={() => onDeleteMany([...picked], clear)}
           >
             {t('tasks.table.delete')}
           </button>

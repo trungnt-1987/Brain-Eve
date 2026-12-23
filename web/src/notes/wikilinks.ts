@@ -14,18 +14,23 @@ export const WIKI_HREF = '#wiki:';
 const key = (value: string) => value.trim().toLowerCase().replace(/\\/g, '/');
 const stem = (value: string) => (value.split('/').pop() ?? value).replace(/\.md$/i, '');
 
-/** Maps a link target to a note path, the way the server does. */
+/** Maps a link target to a note path, the way the server does: by path, by file name, then by
+ * the title the note shows ("Ghi chú mới" names the file "du-an-alpha.md" and keeps "Dự án
+ * Alpha" as the title, so [[Dự án Alpha]] must find it, QA3-003). */
 export class LinkResolver {
   private readonly exact = new Map<string, string>();
   private readonly byName = new Map<string, string>();
+  private readonly byTitle = new Map<string, string>();
 
-  constructor(paths: readonly string[]) {
+  constructor(paths: readonly string[], titles?: ReadonlyMap<string, string>) {
     for (const path of paths) this.exact.set(path.toLowerCase(), path);
     // Shallow paths win a name clash, then alphabetical order (as on the server).
     const sorted = [...paths].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : a > b ? 1 : 0));
     for (const path of sorted) {
       const name = stem(path).toLowerCase();
       if (!this.byName.has(name)) this.byName.set(name, path);
+      const title = (titles?.get(path) ?? '').trim().toLowerCase();
+      if (title && !this.byTitle.has(title)) this.byTitle.set(title, path);
     }
   }
 
@@ -33,16 +38,31 @@ export class LinkResolver {
     const k = key(target);
     if (!k.endsWith('.md') && this.exact.has(`${k}.md`)) return this.exact.get(`${k}.md`) ?? null;
     if (this.exact.has(k)) return this.exact.get(k) ?? null;
-    return this.byName.get(stem(k)) ?? null;
+    return this.byName.get(stem(k)) ?? this.byTitle.get(k) ?? null;
   }
 }
+
+/** What Obsidian embeds as a file, not as a note (the server's ATTACHMENT_EXTS). */
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico'];
+const ATTACHMENT_EXTS = [...IMAGE_EXTS, 'pdf', 'mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'webm', 'mov', 'mkv'];
+const extOf = (target: string) => (/\.([^./\\]+)$/.exec(target.trim())?.[1] ?? '').toLowerCase();
+
+/** True for the target of ``![[...]]`` that names a picture or another attached file. */
+export const isAttachment = (target: string) => ATTACHMENT_EXTS.includes(extOf(target));
+export const isImage = (target: string) => IMAGE_EXTS.includes(extOf(target));
+
+/** Fragment prefix of an embedded file: the note view shows the picture (QA3-006). */
+export const EMBED_HREF = '#embed:';
 
 const depth = (path: string) => path.split('/').length - 1;
 
 /** The link targets in a Markdown text (code spans and fenced blocks are skipped). */
 export function linkTargets(markdown: string): string[] {
   const text = markdown.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ');
-  return [...text.matchAll(WIKILINK)].map((m) => (m[2] ?? '').trim()).filter(Boolean);
+  return [...text.matchAll(WIKILINK)]
+    .filter((m) => !(m[1] === '!' && isAttachment(m[2] ?? '')))
+    .map((m) => (m[2] ?? '').trim())
+    .filter(Boolean);
 }
 
 // ---- remark plugin ----------------------------------------------------------------------
@@ -67,7 +87,7 @@ function splitText(value: string): MdNode[] {
     const label = (match[4] ?? '').trim() || `${target}${match[3] ?? ''}`;
     out.push({
       type: 'link',
-      url: WIKI_HREF + encodeURIComponent(target),
+      url: (match[1] === '!' && isAttachment(target) ? EMBED_HREF : WIKI_HREF) + encodeURIComponent(target),
       title: null,
       children: [{ type: 'text', value: label }],
     });

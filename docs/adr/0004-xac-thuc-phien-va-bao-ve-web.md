@@ -23,6 +23,15 @@ Cần chống chiếm tài khoản, CSRF, DNS rebinding và lộ bí mật mà k
      chặn dò rải trên nhiều IP. Mở bằng `eve owner unlock`.
    - Bộ đếm tài khoản tăng bằng một câu SQL nguyên tử; bước TOTP được "giành" bằng UPDATE có
      điều kiện, nên gửi song song không vượt được giới hạn và một mã chỉ dùng được một lần.
+   - *Sửa đổi v0.1.28 (kiểm thử bảo mật vòng 1, không đổi các ngưỡng trên):* (a) mỗi lần thử được
+     "giữ chỗ" trong bộ đếm theo IP trước khi kiểm mật khẩu, nên các yêu cầu gửi cùng lúc cũng chỉ
+     được kiểm 5 mật khẩu và IP chỉ bị khoá một lần; (b) khoá theo IP nằm trong bộ nhớ của máy
+     chủ, lệnh `eve owner unlock` (hoặc `reset-password`) chạy ở tiến trình khác nên máy chủ đọc
+     sự kiện `user.unlock` trong nhật ký để bỏ các khoá IP có trước lệnh đó; (c) tên đăng nhập
+     không tồn tại cũng nhận câu "tài khoản tạm khoá" sau cùng số lần sai như tài khoản thật (bộ
+     đếm trong bộ nhớ), để câu trả lời không cho biết tên nào có thật; (d) tên đăng nhập không
+     khớp tài khoản nào chỉ được ghi vào nhật ký dưới dạng ký tự đầu và độ dài, vì đó có thể là
+     mật khẩu gõ nhầm ô.
 4. **Phiên dạng cookie mờ** (`eve_session`, hoặc `__Host-eve_session` khi HTTPS): HttpOnly,
    SameSite=Strict. CSDL chỉ lưu SHA-256 của cookie. Hết hạn 60 phút không dùng hoặc 12 giờ.
 5. **CSRF hai lớp**: (a) mọi request thay đổi dữ liệu và mọi WebSocket phải có `Origin`

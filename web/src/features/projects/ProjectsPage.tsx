@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { Archive, ArchiveRestore, FolderOpen, Pin, Plus, Trash2 } from 'lucide-react';
-import { type FormEvent, useEffect, useReducer, useState } from 'react';
+import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
+import { useDialogKeys } from '../learning/dialog';
 import {
   createProject,
   listProjects,
@@ -197,13 +198,11 @@ function CreateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Like the other dialogs: the focus starts in the name box, Tab stays inside, Esc closes and
+  // the focus goes back to the button that opened the dialog (QA7-010).
+  const box = useRef<HTMLFormElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  useDialogKeys(box, first, onClose);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -221,6 +220,8 @@ function CreateDialog({
     <div className="proj-modal-wrap">
       <div className="proj-modal-scrim" aria-hidden="true" onClick={onClose} />
       <form
+        ref={box}
+        tabIndex={-1}
         className="proj-modal panel"
         role="dialog"
         aria-modal="true"
@@ -230,7 +231,7 @@ function CreateDialog({
         <h2 id="proj-create-title">{t('projects.create.title')}</h2>
         <label className="field">
           <span>{t('projects.create.name')}</span>
-          <input autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+          <input ref={first} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field">
           <span>{t('projects.create.description')}</span>

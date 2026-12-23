@@ -56,6 +56,10 @@ def test_sanitize_name_keeps_vietnamese() -> None:
     assert sanitize_name("a:b*c?.txt") == "a_b_c_.txt"
     with pytest.raises(FilePathError):
         sanitize_name("..")
+    # QA3-011: an emoji stays, as in the name of a note (it used to become "_" silently).
+    assert sanitize_name("Báo cáo tháng 12 😀.txt") == "Báo cáo tháng 12 😀.txt"
+    assert sanitize_name("Gia đình 👨‍👩‍👧 👍🏽 ❤️.md") == "Gia đình 👨‍👩‍👧 👍🏽 ❤️.md"
+    assert sanitize_name("a<b>|c`d$.txt") == "a_b__c_d_.txt"
 
 
 def test_create_save_rename_delete_are_commits(area: FileArea) -> None:
@@ -96,6 +100,12 @@ def test_system_folders_and_root_are_kept(area: FileArea) -> None:
     assert area.delete("memory/a.txt", actor="o").commit
 
 
+def _part(area: FileArea, folder: str, data: bytes) -> Path:
+    tmp = area.root / folder / ".upload-y.part"
+    tmp.write_bytes(data)
+    return tmp
+
+
 def test_upload_takes_a_free_name_and_large_files_stay_out_of_git(
     area: FileArea, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -111,6 +121,15 @@ def test_upload_takes_a_free_name_and_large_files_stay_out_of_git(
     monkeypatch.setattr("eve.files.area.GIT_MAX_BYTES", 3)
     assert put("video.mp4", b"12345") == "notes/video.mp4|False"
     assert (area.root / "notes/video.mp4").read_bytes() == b"12345"
+    # QA3-009: the page can ask first what a delete would not give back.
+    assert area.unrecoverable("notes/video.mp4") == 1
+    assert area.unrecoverable("notes/bao-cao.pdf") == 0
+    area.create("notes", "Phim", kind="dir", actor="o")
+    area.place_upload(_part(area, "notes/Phim", b"123456"), "notes/Phim", "b.mp4", actor="o")
+    area.place_upload(_part(area, "notes/Phim", b"1"), "notes/Phim", "c.txt", actor="o")
+    assert area.unrecoverable("notes/Phim") == 1
+    with pytest.raises(FilePathError):
+        area.unrecoverable("memory")
     # Deleting a file git never had: no commit, nothing to undo.
     assert area.delete("notes/video.mp4", actor="o").commit is None
 
@@ -191,6 +210,18 @@ def test_http_routes(client: TestClient, owner_secret: str, state: AppState) -> 
         "/api/files/rename", json={"path": "notes/a.txt", "name": "b.txt"}, headers=h
     )
     assert renamed.json()["path"] == "notes/b.txt"
+    # QA3-010: a refusal names its reason, so the page can say it in the owner's language.
+    taken = client.post(
+        "/api/files/create", json={"folder": "notes", "name": "b.txt", "kind": "file"}, headers=h
+    )
+    assert taken.status_code == 409
+    assert taken.json()["error"]["details"]["reason"] == "name_exists"
+    bad = client.post(
+        "/api/files/create", json={"folder": "notes", "name": "..", "kind": "dir"}, headers=h
+    )
+    assert bad.json()["error"]["details"]["reason"] == "invalid_name"
+    assert client.get("/api/files/delete/check?path=notes/b.txt").json() == {"unrecoverable": 0}
+    assert client.get("/api/files/delete/check?path=notes/none.txt").status_code == 404
     deleted = client.post("/api/files/delete", json={"path": "notes/b.txt"}, headers=h)
     assert deleted.status_code == 200
     assert deleted.json()["commit"]

@@ -9,6 +9,7 @@ import type { NoteSummary } from '../brainApi';
 import type { ChannelInfo } from '../features/channels/api';
 import type { Board, Job, JobsMeta } from '../features/tasks/api';
 import { isOverdue, zoneOrDevice } from '../features/tasks/dates';
+import { groupOf } from '../notes/groups';
 import type { Proposal } from '../learningApi';
 import { currentOptions, formatDate } from '../ui/datetime';
 
@@ -154,9 +155,13 @@ export function nextBackgroundRun(jobs: readonly Job[], now: Date): { job: Job; 
 
 // -- recent notes -------------------------------------------------------------------------------
 
+/** Files Eve runs on (skills, assistants, workflows) are notes of the Brain too, but not what
+ * the owner wrote: one package from the Store filled all six rows with them (QA7-018). */
+const NOT_OWN_NOTES = new Set(['skills', 'agents', 'workflows']);
+
 export function recentNotes(notes: readonly NoteSummary[], limit = 6): NoteSummary[] {
   return notes
-    .filter((n) => n.modified_at)
+    .filter((n) => n.modified_at && !NOT_OWN_NOTES.has(groupOf(n.path)))
     .sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     .slice(0, limit);
 }

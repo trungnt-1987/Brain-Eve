@@ -22,6 +22,7 @@ ma_nguon-mau): the run history shows every call instead (risk register R103).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -39,7 +40,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError
 from eve.mcp.background import BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
-from eve.providers.base import CancelToken, Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import CancelToken, Message, ProviderError, ProviderRequest, Role, ToolCall
 from eve.workflows.store import Step, Workflow
 
 logger = logging.getLogger("eve.workflows")
@@ -104,6 +105,11 @@ def verdict(text: str) -> tuple[bool, str, str]:
     return False, "Trợ lý kiểm chứng không trả kết luận đọc được (cần JSON có trường pass).", ""
 
 
+def _with_note(text: str, note: str) -> str:
+    """The step's output with the line saying another Model answered (QA5-001)."""
+    return f"{text}\n\n{note}".strip() if note else text
+
+
 @dataclass
 class StepRecord:
     i: int
@@ -154,6 +160,26 @@ class RunResult:
     receipts: list[dict[str, Any]] = field(default_factory=list)
 
 
+#: A Model's failure by its kind, for the Vietnamese sentences written here and by the team
+#: runner (QA5-006, v0.1.28): the provider's own message is English and is not shown.
+_PROVIDER_VI = {
+    "limit": "Model đã hết lượt dùng (giới hạn của gói hoặc của khoá)",
+    "auth": "Model từ chối đăng nhập hoặc khoá (xem Cài đặt > Models)",
+    "down": "không kết nối được tới Model (mạng hoặc máy chủ của nhà cung cấp)",
+    "model": "tài khoản này không được dùng Model đã chọn",
+    "request": "Model từ chối yêu cầu",
+    "other": "Model báo lỗi",
+}
+
+
+def error_text(exc: EveError) -> str:
+    """How a step's failure reads in a sentence shown to the owner."""
+    if isinstance(exc, ProviderError):
+        text = _PROVIDER_VI.get(exc.kind, _PROVIDER_VI["other"])
+        return f"{text}: {exc.detail}" if exc.detail else text
+    return exc.message
+
+
 class WorkflowRunner:
     """Runs the workflows of one Brain."""
 
@@ -171,6 +197,10 @@ class WorkflowRunner:
         self.registry = registry
         self.tools = tools
         self._max_tokens = max_tokens
+        #: Runs going on now: run id -> (its stop token, the chat it answers). A run is
+        #: background work (QA5-002, v0.1.28): it outlives the page that started it, so
+        #: "Dừng" reaches it through here and not only through that page's socket.
+        self._live: dict[str, tuple[CancelToken, str | None]] = {}
 
     # -------------------------------------------------------------------- history
     def _open(
@@ -224,6 +254,24 @@ class WorkflowRunner:
         with self._db.session() as session:
             return session.get(WorkflowRun, run_id)
 
+    def _interrupted(self, run_id: str) -> None:
+        with self._db.session() as session:
+            row = session.get(WorkflowRun, run_id)
+            if row is not None and row.status == "running":
+                row.status, row.error, row.finished_at = "stopped", "Bị ngắt giữa chừng", utcnow()
+
+    def stop(self, run_id: str) -> bool:
+        """The owner's "Dừng" for a run that is going on; False when it is not running."""
+        live = self._live.get(run_id)
+        if live is None:
+            return False
+        live[0].cancel()
+        return True
+
+    def running_in(self, conversation_id: str) -> bool:
+        """Whether a run started from this chat is still going on."""
+        return any(conv == conversation_id for _, conv in self._live.values())
+
     def recover(self) -> int:
         """Runs left "running" by a restart are marked stopped (never run again by
         themselves: a step may have changed something)."""
@@ -257,8 +305,9 @@ class WorkflowRunner:
             max_tokens=self._max_tokens() if self._max_tokens else STEP_TOKENS,
         )
         if self.tools is None or mode is Mode.OFF:
-            completion, _ = await self.registry.complete(request, steps, cancel)
-            return str(completion.text).strip()
+            completion, used = await self.registry.complete(request, steps, cancel)
+            note = self.registry.stand_in_note(turn.provider, used, completion.model)
+            return _with_note(str(completion.text).strip(), note)
 
         async def approve(req: ConfirmRequest) -> ConfirmDecision:
             if req.untrusted or req.owner_only:
@@ -300,7 +349,10 @@ class WorkflowRunner:
         receipts.extend(result.receipts)
         # A tool read third-party text in this turn: the rest of the run is guarded too.
         await self._taint_if(guard, await asyncio.to_thread(self.tools.hub.tainted, guard.ctx))
-        return result.text.strip()
+        note = await asyncio.to_thread(
+            self.registry.stand_in_note, turn.provider, result.step, result.model
+        )
+        return _with_note(result.text.strip(), note)
 
     async def _taint_if(self, guard: RunGuard, untrusted: bool) -> None:
         if not untrusted or guard.ctx.untrusted:
@@ -353,90 +405,105 @@ class WorkflowRunner:
         run_id, number = await asyncio.to_thread(
             self._open, wf, input_text, conversation_id, source
         )
-        started = time.monotonic()
-        names = {a.slug: a.name for a in self.persona.agents.all()}
-        records = [
-            StepRecord(i, s.agent, names.get(s.agent, s.agent), s.task)
-            for i, s in enumerate(wf.steps)
-        ]
-        receipts: list[dict[str, Any]] = []
-        yield {
-            "type": "workflow",
-            "event": "start",
-            "run_id": run_id,
-            "number": number,
-            "steps": [{"i": r.i, "agent": r.agent, "agent_name": r.agent_name} for r in records],
-        }
-        guard = RunGuard(
-            ToolContext(
-                actor=actor,
-                user_id=user_id,
-                conversation_id=conversation_id or f"run:{run_id}",
-                untrusted=untrusted or wf.untrusted,
-            ),
-            confirm,
-        )
-        prev = ""
-        status, error, failed = "done", "", None
-        for step, record in zip(wf.steps, records, strict=True):
-            if cancel.cancelled:
-                status, error, failed = "stopped", "Đã dừng", record.i
-                break
-            record.status = "running"
+        self._live[run_id] = (cancel, conversation_id)
+        closed = False
+        try:
+            started = time.monotonic()
+            names = {a.slug: a.name for a in self.persona.agents.all()}
+            records = [
+                StepRecord(i, s.agent, names.get(s.agent, s.agent), s.task)
+                for i, s in enumerate(wf.steps)
+            ]
+            receipts: list[dict[str, Any]] = []
             yield {
                 "type": "workflow",
-                "event": "step",
-                "i": record.i,
-                "status": "running",
-                "agent_name": record.agent_name,
+                "event": "start",
+                "run_id": run_id,
+                "number": number,
+                "steps": [
+                    {"i": r.i, "agent": r.agent, "agent_name": r.agent_name} for r in records
+                ],
             }
-            await asyncio.to_thread(self._save, run_id, records)
-            try:
-                output = await self._step(
-                    step, record, input_text, prev, mode, guard, cancel, receipts, run_id
-                )
-            except EveError as exc:
-                record.status, record.error = "error", exc.message
-                status, error, failed = "error", exc.message, record.i
-            if record.status == "error":
+            guard = RunGuard(
+                ToolContext(
+                    actor=actor,
+                    user_id=user_id,
+                    conversation_id=conversation_id or f"run:{run_id}",
+                    untrusted=untrusted or wf.untrusted,
+                ),
+                confirm,
+            )
+            prev = ""
+            status, error, failed = "done", "", None
+            for step, record in zip(wf.steps, records, strict=True):
+                if cancel.cancelled:
+                    status, error, failed = "stopped", "Đã dừng", record.i
+                    break
+                record.status = "running"
                 yield {
                     "type": "workflow",
                     "event": "step",
                     "i": record.i,
-                    "status": "error",
-                    "error": record.error,
+                    "status": "running",
+                    "agent_name": record.agent_name,
                 }
-                status, error, failed = "error", error or record.error, record.i
-                break
-            record.status = "done"
-            prev = output
+                await asyncio.to_thread(self._save, run_id, records)
+                try:
+                    output = await self._step(
+                        step, record, input_text, prev, mode, guard, cancel, receipts, run_id
+                    )
+                except EveError as exc:
+                    record.status, record.error = "error", error_text(exc)
+                    status, error, failed = "error", record.error, record.i
+                if record.status == "error":
+                    yield {
+                        "type": "workflow",
+                        "event": "step",
+                        "i": record.i,
+                        "status": "error",
+                        "error": record.error,
+                    }
+                    status, error, failed = "error", error or record.error, record.i
+                    break
+                record.status = "done"
+                prev = output
+                yield {
+                    "type": "workflow",
+                    "event": "step",
+                    "i": record.i,
+                    "status": "done",
+                    "verified": record.verified,
+                    "attempts": record.attempts,
+                }
+            seconds = int(time.monotonic() - started)
+            output = prev if status == "done" else ""
+            await asyncio.to_thread(
+                self._save,
+                run_id,
+                records,
+                status=status,
+                output=output[:OUTPUT_MAX],
+                error=error[:1000],
+                finished_at=utcnow(),
+                seconds=float(seconds),
+            )
+            closed = True
+            logger.info(
+                "workflow run", extra={"workflow": wf.slug, "run": run_id, "status": status}
+            )
             yield {
-                "type": "workflow",
-                "event": "step",
-                "i": record.i,
-                "status": "done",
-                "verified": record.verified,
-                "attempts": record.attempts,
+                "type": "workflow_done",
+                "result": RunResult(
+                    run_id, number, status, output, len(wf.steps), seconds, error, failed, receipts
+                ),
             }
-        seconds = int(time.monotonic() - started)
-        output = prev if status == "done" else ""
-        await asyncio.to_thread(
-            self._save,
-            run_id,
-            records,
-            status=status,
-            output=output[:OUTPUT_MAX],
-            error=error[:1000],
-            finished_at=utcnow(),
-            seconds=float(seconds),
-        )
-        logger.info("workflow run", extra={"workflow": wf.slug, "run": run_id, "status": status})
-        yield {
-            "type": "workflow_done",
-            "result": RunResult(
-                run_id, number, status, output, len(wf.steps), seconds, error, failed, receipts
-            ),
-        }
+        finally:
+            self._live.pop(run_id, None)
+            if not closed:
+                # Torn down mid-run (the server is stopping, the task was cancelled): the
+                # history never keeps "running" for a run nobody runs any more.
+                with contextlib.suppress(Exception):
+                    self._interrupted(run_id)
 
     async def _step(
         self,
@@ -496,7 +563,7 @@ class WorkflowRunner:
                 )
             except EveError as exc:
                 record.verified = False
-                record.status, record.error = "error", f"Trợ lý kiểm chứng lỗi: {exc.message}"
+                record.status, record.error = "error", f"Trợ lý kiểm chứng lỗi: {error_text(exc)}"
                 return output
             await asyncio.to_thread(
                 self.persona.agents.log_run, step.verify_agent, f"Kiểm chứng: {task}", answer

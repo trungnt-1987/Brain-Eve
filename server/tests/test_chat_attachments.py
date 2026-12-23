@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.chat.attachments import wants_ingest
@@ -81,3 +82,19 @@ def test_staging_sweep(state: AppState) -> None:
     os.utime(folder, (old, old))
     assert store.sweep() == 1
     assert not folder.exists()
+
+
+def test_an_oversize_upload_is_read_to_the_end_then_refused(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA2-007: the answer comes after the whole body was read, so the proxy in front of Eve
+    can pass on the reason instead of 502; nothing of the file is kept."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    store = state.chat.attachments
+    assert store is not None
+    monkeypatch.setattr(store, "max_bytes", 1000)
+    big = client.post("/api/chat/attachments?name=to.txt", content=b"a" * 5000, headers=headers)
+    assert big.status_code == 400, big.text
+    assert big.json()["error"]["details"]["reason"] == "too_large"
+    ok = client.post("/api/chat/attachments?name=vua.txt", content=b"a" * 1000, headers=headers)
+    assert ok.status_code == 201, ok.text

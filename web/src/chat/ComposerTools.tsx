@@ -98,6 +98,8 @@ interface Props {
   provider: string;
   /** The chosen model; empty means the provider's default model. */
   model: string;
+  /** An assistant's own Model: it answers while the chat has no card of its own (QA5-005). */
+  own?: { provider: string; model: string };
   onPick: (provider: string, model: string) => void;
   /** The level picked for this chat; null: the card's own. */
   effort: Effort | null;
@@ -114,6 +116,7 @@ export function ComposerTools({
   defaultProvider,
   provider,
   model,
+  own: ownModel,
   onPick,
   effort,
   baseEffort,
@@ -124,8 +127,14 @@ export function ComposerTools({
 }: Props) {
   const [open, setOpen] = useState<'model' | 'effort' | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
+  // An assistant with a Model of its own, on a connected card, answers a chat that picked
+  // none: the chip names that Model, not MAIN's (QA5-005).
+  const assistant =
+    !provider && ownModel?.provider && providers.some((e) => e.id === ownModel.provider && e.configured)
+      ? ownModel
+      : undefined;
   // Following the order: MAIN answers first, so its model, Effort and context window show.
-  const current = providers.find((e) => e.id === (provider || defaultProvider));
+  const current = providers.find((e) => e.id === (provider || assistant?.provider || defaultProvider));
   const own = baseEffort !== undefined ? baseEffort : cardEffort(current);
 
   // A click anywhere else closes the open list; Escape closes it and goes back to its button.
@@ -155,6 +164,7 @@ export function ComposerTools({
         current={current}
         following={!provider}
         model={model}
+        ownModel={assistant?.model}
         open={open === 'model' && !disabled}
         onOpen={(next) => setOpen(next ? 'model' : null)}
         onPick={(id, chosen) => {
@@ -184,13 +194,15 @@ interface PickerProps {
   /** The chat follows the order of use (no card of its own). */
   following: boolean;
   model: string;
+  /** The assistant's own model on ``current`` while the chat follows (undefined: none). */
+  ownModel?: string;
   open: boolean;
   onOpen: (open: boolean) => void;
   onPick: (provider: string, model: string) => void;
   disabled: boolean;
 }
 
-function ModelPicker({ providers, defaultProvider, current, following, model, open, onOpen, onPick, disabled }: PickerProps) {
+function ModelPicker({ providers, defaultProvider, current, following, model, ownModel, open, onOpen, onPick, disabled }: PickerProps) {
   const { t } = useTranslation();
   const popId = useId();
   const chip = useRef<HTMLButtonElement | null>(null);
@@ -199,12 +211,21 @@ function ModelPicker({ providers, defaultProvider, current, following, model, op
   // The provider whose models are shown; '' when the reader folded every group.
   const [expanded, setExpanded] = useState<string>('');
 
-  const chosen = following ? current?.default_model ?? '' : model || current?.default_model || '';
+  const chosen = following ? ownModel || (current?.default_model ?? '') : model || current?.default_model || '';
   // A chat with a card of its own carries the pin; following the order it carries none.
   const pinned = Boolean(current && !following);
-  const name = chosen ? prettyModel(chosen) : (current?.label ?? t('chat.model.label'));
   // Only connected providers are listed (D2, as in ma_nguon-mau).
   const ready = providers.filter((e) => e.configured);
+  // Nothing connected: no Model is named, as nothing can answer yet (QA2-015).
+  // An empty list is a list still loading: "not connected" is said only once it is known (RA-N02).
+  const name =
+    providers.length === 0
+      ? t('chat.model.label')
+      : ready.length === 0
+        ? t('chat.model.notConnected')
+        : chosen
+          ? prettyModel(chosen)
+          : (current?.label ?? t('chat.model.label'));
   const main = providers.find((e) => e.id === defaultProvider && e.configured);
   const showOrder = !filter.trim() || t('chat.model.followOrder').toLowerCase().includes(filter.trim().toLowerCase());
 

@@ -39,8 +39,9 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
+from starlette.requests import ClientDisconnect
 
 from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
@@ -589,13 +590,18 @@ def _undo(
     )
 
 
+# How much of an oversize upload is read and dropped before answering (the proxy stops a
+# body at 101 MB, so behind it the whole upload is always read).
+_DRAIN_BYTES = 128 * 1024 * 1024
+
+
 @router.post("/api/chat/attachments", status_code=201)
 async def upload_attachment(
     request: Request,
     state: StateDep,
     info: SessionDep,
     name: Annotated[str, Query(min_length=1, max_length=200)],
-) -> dict[str, Any]:
+) -> Any:
     """Stage a file for the next message ("+" > Đính kèm tệp, v0.0.3 Wiki). The body is the
     raw file; it is streamed to disk and cut off at the size limit (as project uploads)."""
     store = state.chat.attachments
@@ -607,10 +613,20 @@ async def upload_attachment(
         with upload.open("wb") as handle:
             async for chunk in request.stream():
                 size += len(chunk)
-                if size > store.max_bytes:
-                    raise AttachmentError("tệp quá lớn", reason="too_large")
-                handle.write(chunk)
+                if size <= store.max_bytes:
+                    handle.write(chunk)
+                elif size > store.max_bytes + _DRAIN_BYTES:
+                    break
+                # Past the limit nothing more is kept, but the rest is still read: an answer
+                # sent while the proxy is mid-upload gets lost and the browser sees 502
+                # instead of the reason (QA2-007).
+        if size > store.max_bytes:
+            raise AttachmentError("tệp quá lớn", reason="too_large")
         item = await asyncio.to_thread(store.add, upload, name)
+    except ClientDisconnect:
+        # The browser went away mid-upload (tab closed, upload cancelled): nothing is kept and
+        # nobody waits for an answer, so this is not an error to log (R2-N04).
+        return Response(status_code=499)
     finally:
         upload.unlink(missing_ok=True)
     state.audit.record("chat.attach", "success", actor=info.username, target=item.id)
@@ -657,6 +673,8 @@ def search(
 
 #: "Eve đã trả lời xong" notices being filed (2E N4); kept so they are not collected mid-way.
 _ANSWER_TASKS: set[asyncio.Task[None]] = set()
+#: Workflow runs whose page went away (QA5-002, v0.1.28): kept here so they run to their end.
+_DETACHED_RUNS: set[asyncio.Task[None]] = set()
 
 
 class _Socket:
@@ -674,8 +692,14 @@ class _Socket:
         self.steer_conv = ""
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
+        #: The running turn is a workflow run: background work that outlives this socket.
+        self.workflow_run = False
+        #: The browser is gone; a run that goes on sends nothing and asks nothing.
+        self.closed = False
 
     async def send(self, payload: dict[str, Any]) -> None:
+        if self.closed:
+            return
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await self.ws.send_text(json.dumps(payload, ensure_ascii=False))
 
@@ -684,6 +708,9 @@ class _Socket:
 
     async def confirm(self, request: ConfirmRequest) -> ConfirmDecision:
         """Ask the browser to approve a ``full`` tool call and wait for the answer."""
+        if self.closed:
+            # Nobody is there to answer (a workflow run going on after its page closed).
+            return ConfirmDecision(approved=False)
         future: asyncio.Future[ConfirmDecision] = asyncio.get_running_loop().create_future()
         self.pending[request.id] = future
         try:
@@ -767,6 +794,8 @@ class _Socket:
                 if event.get("type") == "start":
                     # Words added mid-answer must name this chat (the page may show another).
                     self.steer_conv = str(event.get("conversation_id") or "")
+                if event.get("type") == "workflow":
+                    self.workflow_run = True
                 if event.get("type") == "delta":
                     parts.append(str(event.get("text") or ""))
                 elif event.get("type") == "done":
@@ -884,6 +913,7 @@ class _Socket:
         self.cancel = CancelToken()
         self.steer = SteerBox()
         self.steer_conv = ""
+        self.workflow_run = False
         self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
         return True
 
@@ -909,8 +939,18 @@ class _Socket:
         return True
 
     async def shutdown(self) -> None:
+        """The socket closed. A chat answer stops with it (ADR-0005: the answer belongs to
+        the connection). A workflow run does not (QA5-002, v0.1.28): it is background work
+        with its own history, so closing the tab, leaving the page or reloading lets it run
+        to its end; "Dừng" (the ``cancel`` frame, or the run's stop call) still stops it. A
+        tool call waiting for the owner's answer is refused: nobody is there to give it."""
+        self.closed = True
         self.deny_pending()
         if self.task is not None and not self.task.done():
+            if self.workflow_run:
+                _DETACHED_RUNS.add(self.task)
+                self.task.add_done_callback(_DETACHED_RUNS.discard)
+                return
             if self.cancel is not None:
                 self.cancel.cancel()
             with contextlib.suppress(Exception, asyncio.CancelledError):

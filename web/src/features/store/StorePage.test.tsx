@@ -207,6 +207,16 @@ describe('StorePage', () => {
     await user.clear(screen.getByRole('searchbox'));
     await user.click(screen.getByRole('tab', { name: /^Văn phòng/ }));
     expect(screen.queryByText('Tên seo')).toBeNull();
+    // QA4-012: a search made on one group says where its results are, and the numbers on the
+    // group tabs follow the search words.
+    await user.type(screen.getByRole('searchbox'), 'seo');
+    expect(screen.getByText(/Không có mục nào khớp trong nhóm này. Có 1 kết quả ở nhóm khác./)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Văn phòng/ })).toHaveTextContent('Văn phòng 0');
+    expect(screen.getByRole('tab', { name: /^Marketing/ })).toHaveTextContent('Marketing 1');
+    await user.click(screen.getByRole('button', { name: 'Xem ở mọi nhóm' }));
+    expect(screen.getByText('Tên seo')).toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox'));
+    await user.click(screen.getByRole('tab', { name: /^Văn phòng/ }));
     await i18n.changeLanguage('en');
     expect(await screen.findByText('Name van-phong')).toBeInTheDocument();
   });

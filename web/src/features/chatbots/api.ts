@@ -433,6 +433,8 @@ export interface InboxFilter {
   tags?: number[];
   sort?: "" | "waiting";
   offset?: number;
+  /** Rows of one request (the server gives 50 by default, 200 at most). */
+  limit?: number;
 }
 
 export interface ChannelRow {
@@ -495,6 +497,7 @@ export function listConversations(f: InboxFilter = {}, background = false) {
   if (f.tags?.length) q.set("tags", f.tags.join(","));
   if (f.sort) q.set("sort", f.sort);
   if (f.offset) q.set("offset", String(f.offset));
+  if (f.limit) q.set("limit", String(f.limit));
   const qs = q.toString();
   return request<InboxPage>(
     "GET",

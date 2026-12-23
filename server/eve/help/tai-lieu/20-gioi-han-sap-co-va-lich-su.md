@@ -1,6 +1,6 @@
 # 20. Giới hạn, tính năng sắp có và chưa có
 
-Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3 và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.27. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
+Những điều Eve chưa làm được hoặc chưa kiểm chứng, những thay đổi của bản v0.1.0 so với v0.0.3 và cách nói về tính năng chưa phát hành. Phiên bản áp dụng: v0.1.28. Từ khoá: sắp có, chưa có, giới hạn, hạn chế, v0.1.0, v0.2.0, giao diện mới, lộ trình, roadmap, chưa kiểm chứng, thử nghiệm, tính năng mới.
 
 NGUYÊN TẮC: không hứa ngày phát hành. Chỉ nói điều đã có trong bản người dùng đang chạy. Với tính năng "sắp có", nói rõ là chưa có và không có ngày cụ thể. Nếu người dùng cần gấp, gợi ý mở Issue trên kho GitHub để nêu nhu cầu.
 
@@ -13,6 +13,12 @@ Một số điểm cần nói rõ: (1) Eve là một chủ sở hữu mỗi bả
 ### Eve đang ở giai đoạn thử nghiệm nghĩa là gì?
 Từ khoá: thử nghiệm, beta, ổn định, dữ liệu quan trọng, báo lỗi, Issues.
 Eve ở các bản 0.x: giao diện, cách cài và một số dữ liệu vẫn có thể thay đổi giữa các bản. Nên dùng cho thử nghiệm và việc không quá nhạy cảm, luôn có sao lưu và Tệp khoá khôi phục. Gặp lỗi: mô tả bước làm, bản đang chạy, thông báo nguyên văn (không kèm mật khẩu, khoá, token, ảnh chụp có thông tin riêng) và mở Issue tại kho GitHub trungnt-1987/Brain-Eve; lỗ hổng bảo mật thì báo riêng qua mục Security > Report a vulnerability.
+
+## Các bản sau v0.1.3
+
+### Các bản sau v0.1.3 có gì mới, xem ở đâu?
+Từ khoá: bản mới nhất, lịch sử phiên bản, có gì mới, CHANGELOG, các bản sau v0.1.3, Giới thiệu.
+Tệp này tóm tắt từng bản tới v0.1.3. Thay đổi của mọi bản sau đó xem ở Cài đặt hệ thống > Cập nhật > Lịch sử phiên bản (mỗi bản có phần thay đổi) hoặc tệp CHANGELOG.md trong kho mã. Các tệp 01 tới 24 của bộ tài liệu mô tả tính năng theo bản ghi ở dòng "Phiên bản áp dụng" đầu mỗi tệp; bản đang chạy xem ở chân thanh bên hoặc Cài đặt hệ thống > Giới thiệu.
 
 ## Bản v0.1.3 so với v0.1.2
 

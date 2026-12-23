@@ -31,9 +31,10 @@ from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
-from eve.jobs.inbox import InboxKind, InboxService, Level
+from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.loops.models import Incident
 from eve.providers.base import Message, ProviderRequest, Role
+from eve.providers.registry import ProviderRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ class IncidentService:
         self._inbox = inbox
         self._clock = clock
         #: Set by the app: the models, and how to run a reminder or a card again.
-        self.providers: Any = None
+        self.providers: ProviderRegistry | None = None
         self.retry: Callable[[str, str], Awaitable[None]] | None = None
         self.enabled: Callable[[], bool] = lambda: True
 
@@ -229,8 +230,10 @@ class IncidentService:
     async def _ask_model(
         self, source: str, title: str, error: str, cause: str, retried: bool
     ) -> tuple[str, str, bool]:
+        if self.providers is None:
+            raise EveError("providers are not available")
         options = allowed_decisions(source, cause, retried)
-        steps = await asyncio.to_thread(self.providers.background, "low")
+        steps = await asyncio.to_thread(self.providers.background, "light")
         prompt = json.dumps(
             {
                 "source": source,
@@ -297,7 +300,7 @@ class IncidentService:
         self._inbox.add(
             InboxKind.SYSTEM,
             f"Sự cố: {view.title}",
-            f"{body}\nLỗi: {view.error[:300]}",
+            f"{body}\nLỗi: {error_text(view.error[:300])}",
             level=Level.ERROR,
             source_ref=f"incident:{view.id}",
         )

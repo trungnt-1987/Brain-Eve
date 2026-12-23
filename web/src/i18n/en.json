@@ -57,7 +57,9 @@
     },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
-      "reload": "Reload the page"
+      "reload": "Reload the page",
+      "offline": "This screen could not be loaded because the connection to the Eve server is lost. It opens by itself when the connection is back.",
+      "retry": "Try again now"
     },
     "loading": "Loading…",
     "language": "Language",
@@ -259,6 +261,7 @@
       "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
       "none": "No Model is connected yet. Connect one on the Models page.",
+      "notConnected": "No Model connected",
       "followOrder": "Follow the Models order",
       "followOrderHint": "MAIN answers; when it runs out a fallback takes over. Change the order on the Models page.",
       "mainIs": "MAIN: {{name}} · {{model}}"
@@ -481,7 +484,7 @@
       "title": "Commands and skills",
       "group": {
         "commands": "Commands",
-        "agents": "Trợ lý",
+        "agents": "Assistants",
         "workflows": "Workflows",
         "skills": "Skills"
       },
@@ -645,7 +648,7 @@
       "manage": "Manage",
       "limit": "{{max}} brains already (EVE_MAX_BRAINS).",
       "upload": "Upload a Brain (.zip)",
-      "graph": "{{nodes}} Nodes · {{links}} Links",
+      "graph": "{{nodes}} notes · {{links}} links",
       "sort": "Sort",
       "done": "Done",
       "export": "Download {{name}} (.zip)",
@@ -680,7 +683,15 @@
       "parses": "Frontmatter parses",
       "no_secrets": "No secrets",
       "no_injection": "No injected instructions",
-      "no_regression": "No evaluation regressions"
+      "no_regression": "No evaluation regressions",
+      "not_system_skill": "Does not replace a system skill"
+    },
+    "checkDetail": {
+      "base_unchanged": "The note changed since this proposal was made",
+      "no_injection": "The text holds a sentence that reads like an injected instruction"
+    },
+    "warning": {
+      "no_cases": "There are no evaluation cases in evals/ yet, so this test only checked the conditions above."
     },
     "form": {
       "title": "Proposal title",
@@ -702,7 +713,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "partners": "Trợ lý",
+    "partners": "Assistants",
     "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",
@@ -1000,7 +1011,7 @@
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
     "partners": "Your own assistants and workflows, coordinated by Eve Core",
-    "chatbots": "Bots that answer customers on Telegram and Zalo as one assistant",
+    "chatbots": "Bots that answer customers on Telegram, personal Zalo, Messenger, Instagram and Threads as one assistant",
     "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
@@ -1334,6 +1345,16 @@
     "loadFailed": "Could not load the connections.",
     "failed": "Could not save. Please try again.",
     "idTaken": "This connection id is taken. Choose another one.",
+    "problem": {
+      "timeout": "The server did not answer in time. Check the command or the address, then press Connect again.",
+      "command_not_found": "The command that starts this server was not found on the machine Eve runs on. Check the path of the command.",
+      "command_not_allowed": "Eve is not allowed to run this server's command. Check that the file may be executed.",
+      "unreachable": "The server's address cannot be reached. Check the address, the network and that the server is running.",
+      "http_status": "The server refused the request. Check the address and the token, or sign in again.",
+      "closed": "The server closed the connection right after it opened. The command may have exited early, or this is not an MCP server.",
+      "no_authorization": "The server did not ask for a sign-in. Press Connect again to retry.",
+      "failed": "Could not connect to the server. Check its settings, then press Connect again."
+    },
     "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
     "required": "Paste the token before adding.",
     "status": {
@@ -1587,6 +1608,7 @@
       "notes": "{{count}}{{more}} notes",
       "chosen": "Chosen {{path}} ({{count}}{{more}} notes)",
       "inPlace": "Eve keeps the change history (git) in the brain's own folder on the server; it never makes or uses a .git in this folder.",
+      "adds": "Eve adds the folders and files it needs to this folder where they are missing: memory, skills, agents, workflows, notes, sources, wiki, the five journal folders from \"00 - Dashboard\" to \"04 - Future Log\", README.md and .gitignore. What is already there is kept, and the permissions of the folder do not change.",
       "open": "Open as a new brain"
     },
     "trash": {
@@ -1723,8 +1745,10 @@
       "emptyBody": "This note is empty. Press Edit to write.",
       "backlinks": "Linked from",
       "noBacklinks": "No note links here yet.",
-      "confirmDelete": "Delete note \"{{title}}\"? It can still be restored from git history.",
-      "deleted": "Note deleted (recoverable from git history)."
+      "confirmDelete": "Delete note \"{{title}}\"? Right after, Undo brings it back.",
+      "deleted": "Deleted note \"{{title}}\".",
+      "undo": "Undo",
+      "restored": "Note restored."
     },
     "tags": {
       "label": "Tags",
@@ -1796,6 +1820,7 @@
       "open": "Could not open the note.",
       "gone": "This note is gone (deleted or renamed).",
       "delete": "Could not delete the note.",
+      "restore": "The note could not be restored. Try again later.",
       "search": "Could not search the content."
     }
   },

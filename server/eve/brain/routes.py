@@ -17,8 +17,9 @@ from eve.brain import tasks
 from eve.brain.graph import build_graph
 from eve.brain.notes import Note
 from eve.brain.search import search
-from eve.brain.store import BrainStore, normalize_path
+from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.security.web import client_ip
+from eve.skills.store import shadows_system_skill
 from eve.state import AppState, get_state
 
 router = APIRouter(prefix="/api/brain", tags=["brain"])
@@ -132,6 +133,9 @@ def write_note(
     path: str, body: NoteIn, request: Request, store: StoreDep, state: StateDep, info: SessionDep
 ) -> SavedNote:
     """Create or replace a note; each save is a git commit."""
+    if shadows_system_skill(store.root, normalize_path(path)):
+        # No Brain skill over a system skill through the note API either (QA4-008, RSEC-N01).
+        raise InvalidPathError("system skills cannot be replaced; make a copy under a new name")
     if body.restored_from:
         store.read_at(path, body.restored_from)  # 404 unless that version of the note exists
     result = store.write(
@@ -162,11 +166,12 @@ def write_note(
     return SavedNote(note=_out(result.note), commit=result.commit, merged=result.merged)
 
 
-@router.delete("/notes/{path:path}", status_code=204)
+@router.delete("/notes/{path:path}")
 def delete_note(
     path: str, request: Request, store: StoreDep, state: StateDep, info: SessionDep
-) -> None:
-    """Delete a note (recoverable from git history)."""
+) -> dict[str, str | None]:
+    """Delete a note. The answer names the commit, so the page can offer "Hoàn tác" through
+    ``POST /brain/revert`` (QA3-004)."""
     commit = store.delete(path, actor=info.username)
     state.audit.record(
         "brain.note.delete",
@@ -176,6 +181,7 @@ def delete_note(
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
         details={"commit": commit},
     )
+    return {"commit": commit}
 
 
 @router.get("/search")

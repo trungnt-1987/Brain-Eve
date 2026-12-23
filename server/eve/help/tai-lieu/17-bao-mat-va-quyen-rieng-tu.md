@@ -1,12 +1,12 @@
 # 17. Bảo mật và quyền riêng tư
 
-Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.27. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
+Cách Eve bảo vệ dữ liệu và tài khoản, những việc người dùng nên làm và dữ liệu đi đâu. Phiên bản áp dụng: v0.1.28. Từ khoá: bảo mật, quyền riêng tư, privacy, đăng nhập, mật khẩu, PIN, xác thực 2 lớp, TOTP, mã khôi phục, tự động khoá, khoá chủ, master.key, Nhật ký bảo mật, mã hoá, lộ dữ liệu, ISO 27001.
 
 ## Tài khoản và đăng nhập
 
 ### Eve bảo vệ việc đăng nhập thế nào, tôi nên bật gì?
 Từ khoá: đăng nhập an toàn, Xác thực 2 lớp, TOTP, PIN mở khoá nhanh, Tự động khoá, mã khôi phục, đổi mật khẩu.
-Eve có một chủ sở hữu mỗi bản cài. Cài đặt chung > Tài khoản và bảo mật có: Đổi mật khẩu, Xác thực 2 lớp (quét QR bằng ứng dụng xác thực, nhận 10 mã khôi phục dùng một lần), PIN mở khoá nhanh (6 số), Tự động khoá sau thời gian không dùng, Thiết bị đang đăng nhập (đăng xuất từ xa), Khoá khôi phục sao lưu và Nhật ký bảo mật (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...). Xác thực 2 lớp là tuỳ chọn: người dùng tự bật hoặc tắt lại bất cứ lúc nào theo nhu cầu (bật hoặc tắt đều phải nhập lại mật khẩu; tắt thì thêm mã 6 số hiện tại hoặc một mã khôi phục) và việc này được ghi vào Nhật ký bảo mật. Khi chưa bật xác thực 2 lớp, đăng nhập chỉ cần mật khẩu và những chỗ cần "mã 6 số" sẽ hỏi mật khẩu hoặc PIN. Bộ mã khôi phục tạo được dù có bật xác thực 2 lớp hay không (Tài khoản và bảo mật > Tạo bộ mã khôi phục mới, cần mật khẩu), vì đó là cách duy nhất để đặt lại mật khẩu khi quên.
+Eve có một chủ sở hữu mỗi bản cài. Cài đặt hệ thống > Tài khoản và bảo mật có: Đổi mật khẩu, Xác thực 2 lớp (quét QR bằng ứng dụng xác thực, nhận 10 mã khôi phục dùng một lần), PIN mở khoá nhanh (6 số), Tự động khoá sau thời gian không dùng, Thiết bị đang đăng nhập (đăng xuất từ xa), Khoá khôi phục sao lưu và Nhật ký bảo mật (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...). Xác thực 2 lớp là tuỳ chọn: người dùng tự bật hoặc tắt lại bất cứ lúc nào theo nhu cầu (bật hoặc tắt đều phải nhập lại mật khẩu; tắt thì thêm mã 6 số hiện tại hoặc một mã khôi phục) và việc này được ghi vào Nhật ký bảo mật. Khi chưa bật xác thực 2 lớp, đăng nhập chỉ cần mật khẩu và những chỗ cần "mã 6 số" sẽ hỏi mật khẩu hoặc PIN. Bộ mã khôi phục tạo được dù có bật xác thực 2 lớp hay không (Tài khoản và bảo mật > Tạo bộ mã khôi phục mới, cần mật khẩu), vì đó là cách duy nhất để đặt lại mật khẩu khi quên.
 
 ### Mất điện thoại có ứng dụng xác thực hoặc quên mật khẩu thì sao?
 Từ khoá: mất điện thoại 2 lớp, mã khôi phục, reset TOTP, quên mật khẩu, khoá tài khoản, đăng nhập sai nhiều lần.
@@ -34,7 +34,7 @@ Eve chỉ xin quyền drive.file (xem và sửa tệp do chính Eve tạo trong 
 
 ### Làm sao để Eve không bị lợi dụng làm việc nguy hiểm?
 Từ khoá: an toàn công cụ, prompt injection, quyền tối thiểu, hỏi lại, nội dung không tin cậy, hộp cát, Toàn quyền.
-Các lớp bảo vệ: mức quyền công cụ (mặc định An toàn: chỉ đọc và tạo mới, có Hoàn tác); nội dung từ web, tệp đính kèm, sources/, tin của khách được coi là dữ liệu không tin cậy, sau khi đọc chúng các công cụ gửi dữ liệu ra ngoài hỏi lại (trừ cuộc trò chuyện chủ chọn Toàn quyền, không hỏi); qua kênh nhắn tin Eve chỉ dùng công cụ chỉ đọc; tập lệnh kỹ năng chạy trong hộp cát không có mạng; plugin và máy chủ MCP mặc định tắt hoặc cần duyệt; mã tải lên kiểm toán bị cô lập. Người dùng nên dùng mức quyền thấp nhất đủ dùng, chỉ bật Toàn quyền, Auto hay Mục tiêu khi tin tưởng và xem Nhật ký.
+Các lớp bảo vệ: mức quyền công cụ của từng cuộc trò chuyện (mặc định Toàn quyền: công cụ đang bật chạy ngay; chọn An toàn để Eve chỉ đọc và tạo mới, có Hoàn tác, những việc khác phải hỏi trước); nội dung từ web, tệp đính kèm, sources/, tin của khách được coi là dữ liệu không tin cậy, sau khi đọc chúng các công cụ gửi dữ liệu ra ngoài hỏi lại (trừ cuộc trò chuyện ở quyền Toàn quyền, là mức mặc định của cuộc trò chuyện mới: không hỏi); qua kênh nhắn tin Eve chỉ dùng công cụ chỉ đọc; tập lệnh kỹ năng chạy trong hộp cát không có mạng; plugin và máy chủ MCP mặc định tắt hoặc cần duyệt; mã tải lên kiểm toán bị cô lập. Người dùng nên dùng mức quyền thấp nhất đủ dùng, chỉ bật Toàn quyền, Auto hay Mục tiêu khi tin tưởng và xem Nhật ký.
 
 ### Eve có theo tiêu chuẩn bảo mật nào không?
 Từ khoá: ISO 27001, tiêu chuẩn, SPDX, Dependabot, CodeQL, gitleaks, bảo mật mã nguồn, báo lỗ hổng, SECURITY.md.

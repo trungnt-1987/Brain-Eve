@@ -25,7 +25,7 @@ from eve.learning.models import Evidence
 from eve.learning.runtime import ContextRuntime
 from eve.learning.safety import injection_findings, screen, secret_findings
 from eve.learning.sandbox import ImprovementService, ProposalError
-from eve.learning.service import LearningDisabledError, LearningService
+from eve.learning.service import LearningDisabledError, LearningService, SecretInMemoryError
 from eve.state import AppState
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -433,6 +433,17 @@ def test_owner_review_edit_delete_undo(state: AppState, owner_id: int, brain: Br
     )
     assert edited.status == "edited"
     assert brain.read(fw.path).frontmatter["reviewed_by"] == "trung"
+    # QA4-009 (v0.1.28): an edit passes the secret check of every other learning write.
+    for secret in (
+        # Put together here so that secret scanners do not take the made-up token for a real one.
+        "Token GitHub: ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789",
+        "mật khẩu MISA: Sm@2026!xyz",
+    ):
+        with pytest.raises(SecretInMemoryError) as refused:
+            learner.edit(fw.id, secret, edited.content_hash or "", actor="trung")
+        assert refused.value.details["found"]
+        assert secret not in refused.value.message
+    assert "FortiOS 7.4" in brain.read(fw.path).body
     with pytest.raises(ConflictError):
         learner.undo(fw.id, actor="trung")
 

@@ -17,16 +17,42 @@ describe('LinkResolver', () => {
     expect(r.resolve('c')).toBe('a/b/c.md');
     expect(r.resolve('không có')).toBeNull();
   });
+
+  it('finds a note by the title it shows when no path or file name fits (QA3-003)', () => {
+    const titled = new LinkResolver(
+      ['notes/du-an-alpha.md', 'notes/Thư mục/hop-nhom.md', 'notes/alpha.md'],
+      new Map([
+        ['notes/du-an-alpha.md', 'Dự án Alpha'],
+        ['notes/Thư mục/hop-nhom.md', '😀 họp nhóm'],
+        ['notes/alpha.md', 'du-an-alpha'],
+      ]),
+    );
+    expect(titled.resolve('Dự án Alpha')).toBe('notes/du-an-alpha.md');
+    expect(titled.resolve(' 😀 Họp nhóm ')).toBe('notes/Thư mục/hop-nhom.md');
+    // A file name wins over another note's title.
+    expect(titled.resolve('du-an-alpha')).toBe('notes/du-an-alpha.md');
+    expect(titled.resolve('Dự án Beta')).toBeNull();
+  });
 });
 
 describe('linkTargets', () => {
   it('finds targets but not inside code', () => {
     const md = 'Xem [[A]] và [[B#mục|chữ]]\n\n`[[C]]`\n\n```\n[[D]]\n```\n![[ảnh.png]]';
-    expect(linkTargets(md)).toEqual(['A', 'B', 'ảnh.png']);
+    // An embedded picture is not a link to a note (QA3-006); an embedded note is.
+    expect(linkTargets(md)).toEqual(['A', 'B']);
+    expect(linkTargets('![[Ghi chú khác]] ![[tài liệu.PDF]]')).toEqual(['Ghi chú khác']);
   });
 });
 
 describe('Markdown with wiki links', () => {
+  it('shows an embedded picture of the Brain, not a missing link (QA3-006)', () => {
+    render(<Markdown text="Ảnh: ![[ảnh/pixel.png]] và ![[chưa có]]" wiki={{ open: vi.fn(), missing: () => true }} />);
+    const img = screen.getByRole('img', { name: 'ảnh/pixel.png' });
+    expect(img.getAttribute('src')).toContain(`/api/files/raw?path=${encodeURIComponent('ảnh/pixel.png')}`);
+    expect(screen.queryByRole('button', { name: 'ảnh/pixel.png' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'chưa có' })).toHaveClass('missing');
+  });
+
   it('turns [[links]] into buttons, marks missing ones, leaves code alone', async () => {
     const open = vi.fn();
     render(

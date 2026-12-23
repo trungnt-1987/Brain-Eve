@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -203,8 +204,14 @@ def _outcome_filter(wanted: Outcome | None) -> ColumnElement[bool]:
     return true()
 
 
+_MASKED = re.compile(r".?…\(\d+\)")
+
+
 def mask(name: str) -> str:
-    """``p…(12)``: the first character and the length of a sign-in name that does not exist."""
+    """``p…(12)``: the first character and the length of a sign-in name that does not exist.
+    A name that is already masked stays as it is (no real sign-in name has "…" or brackets)."""
+    if _MASKED.fullmatch(name):
+        return name
     return f"{name[:1]}…({len(name)})"
 
 

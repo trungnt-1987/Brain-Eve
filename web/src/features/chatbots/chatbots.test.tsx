@@ -375,6 +375,14 @@ describe("ChatbotsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the permission level of a bot in the page's language (QA6-008)", async () => {
+    await i18n.changeLanguage("en");
+    page("/chatbots?tab=bots");
+    expect(await screen.findByText("Read only")).toBeInTheDocument();
+    expect(screen.queryByText("Chỉ đọc")).toBeNull();
+    await i18n.changeLanguage("vi");
+  });
+
   it("opens the Bộ phán xử, labels a silence and makes a bot owner", async () => {
     const user = userEvent.setup();
     page("/chatbots?tab=bots");
@@ -1081,6 +1089,93 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
       expect(within(chat).queryByText("README")).toBeNull();
     });
   });
+
+  it("says by name that a file name is too long (QA6-005)", async () => {
+    await withZalo(async () => {
+      const user = userEvent.setup();
+      page();
+      await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+      const chat = await screen.findByRole("region", { name: "Chị Lan" });
+      await within(chat).findByText("Còn hàng size M không?");
+      const input = within(chat).getByTestId("ib-file-input");
+      await user.upload(input, new File(["x"], `${"b".repeat(117)}.pdf`));
+      expect(
+        within(chat).getByText(/Tên tệp “b{40}…” dài quá 120 ký tự/),
+      ).toBeInTheDocument();
+      expect(within(chat).queryByText(/cần có tên kèm phần mở rộng/)).toBeNull();
+      // 120 characters are taken
+      await user.upload(input, new File(["x"], `${"c".repeat(116)}.pdf`));
+      expect(within(chat).getByText(`${"c".repeat(116)}.pdf`)).toBeInTheDocument();
+    });
+  });
+
+  it("reaches every conversation page by page, without a row twice, and keeps the open chat (QA6-001)", async () => {
+    const user = userEvent.setup();
+    const conv = (id: number): Conversation => ({
+      ...CONV,
+      id,
+      chat_id: String(id),
+      title: id === 7 ? "Chị Lan" : `Khách ${id}`,
+      who: "ai",
+      who_code: "ai",
+    });
+    const all = [conv(7), ...Array.from({ length: 259 }, (_, i) => conv(1000 + i))];
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input, init) => {
+        const [path = "", query = ""] = String(input).split("?");
+        if ((init?.method ?? "GET") !== "GET" || !path.endsWith("/chatbot-inbox"))
+          return api.fn(input, init);
+        asked.push(query);
+        const q = new URLSearchParams(query);
+        const offset = Number(q.get("offset") ?? 0);
+        const limit = Number(q.get("limit") ?? 50);
+        // A chat moved up between the two requests of one refresh: the second request starts
+        // with the row that ended the first.
+        const from = offset === 200 ? 199 : offset;
+        return Promise.resolve(
+          jsonResponse(200, {
+            items: all.slice(from, from + limit),
+            total: all.length,
+            who_counts: { you: 2, ai: all.length - 2, owner: 0, log: 0 },
+            you_total: 2,
+            you_by_account: {},
+          }),
+        );
+      }),
+    );
+    page();
+    const rows = () => [...document.querySelectorAll(".ib-row")];
+    await screen.findByText("Đang hiện 50/260 cuộc chat");
+    expect(rows()).toHaveLength(50);
+    expect(screen.getByRole("tab", { name: "A.I. xử lý (258)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Chị Lan/ }));
+    await screen.findByRole("region", { name: "Chị Lan" });
+    for (const n of [100, 150, 200]) {
+      await user.click(screen.getByRole("button", { name: "Xem thêm" }));
+      await screen.findByText(`Đang hiện ${n}/260 cuộc chat`);
+      expect(rows()).toHaveLength(n);
+    }
+    // Past 200 rows the list is read in two requests; the row that slid into the second one is
+    // not shown twice, and the counts stay those of the whole Hộp thư.
+    await user.click(screen.getByRole("button", { name: "Xem thêm" }));
+    await waitFor(() => expect(asked).toContain("offset=200&limit=50"));
+    await screen.findByText("Đang hiện 249/260 cuộc chat");
+    const titles = rows().map((r) => r.textContent);
+    expect(titles).toHaveLength(249);
+    expect(new Set(titles).size).toBe(249);
+    expect(screen.getByRole("tab", { name: "A.I. xử lý (258)" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Chị Lan" })).toBeInTheDocument();
+    // The last step shows everything and the button goes away.
+    await user.click(screen.getByRole("button", { name: "Xem thêm" }));
+    await waitFor(() => expect(rows()).toHaveLength(260));
+    expect(new Set(rows().map((r) => r.textContent)).size).toBe(260);
+    expect(screen.queryByRole("button", { name: "Xem thêm" })).toBeNull();
+    // A new filter starts again with the first 50.
+    await user.click(screen.getByRole("tab", { name: /Cần bạn/ }));
+    await waitFor(() => expect(asked.at(-1)).toBe("who=you&limit=50"));
+  }, 30_000); // 260 rows are drawn several times: slow on a busy machine
 
   it("grows the reply box with its text up to 160 px and shrinks it after sending", async () => {
     const tall = vi

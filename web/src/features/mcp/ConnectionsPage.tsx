@@ -69,8 +69,17 @@ export function needsServerTotp(old: Shape | null, next: Shape): boolean {
   return next.trust_annotations && !old.trust_annotations;
 }
 
+/** Why a server could not be reached, in words: the server sends a code (QA4-006), never
+ * the text of its own exception. An unknown code reads as the general sentence. */
+export function problemText(code: string, t: TFunction): string {
+  return t(`connections.problem.${/^[a-z_]{1,40}$/.test(code) ? code : 'failed'}`, {
+    defaultValue: t('connections.problem.failed'),
+  });
+}
+
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('connections.failed');
+  if (err.code === 'mcp_server_error' && typeof err.details.reason === 'string') return problemText(err.details.reason, t);
   if (err.code === 'wrong_secret') return t('totp.wrongSecret');
   if (err.code === 'account_locked') return t('totp.locked');
   if (err.code === 'conflict') return t('connections.idTaken');
@@ -493,7 +502,7 @@ function ServerCard({
       {server.oauth && server.enabled && !server.oauth_connected && (
         <p className="conn-meta">{t('connections.oauthNeeded')}</p>
       )}
-      {server.last_error && <p className="error conn-error">{server.last_error}</p>}
+      {server.last_error && <p className="error conn-error">{problemText(server.last_error, t)}</p>}
       {error && mode === null && (
         <p className="error conn-error" role="alert">
           {error}

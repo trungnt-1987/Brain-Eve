@@ -188,27 +188,29 @@ describe('SkillsPage', () => {
         description: 'Tóm tắt biên bản họp.',
         group: 'Chung',
         body: '## Cách làm',
-        references: { 'mau.md': '# Mẫu' },
-        skipped: ['run.sh'],
+        references: { 'mau.md': '# Mẫu', 'scripts/tinh.py': 'print(1)' },
+        skipped: ['run.exe'],
         problem: null,
         slug: 'hop',
         exists: true,
         system: false,
       }),
     );
-    api.queue('POST /api/skills/import', jsonResponse(201, { slug: 'hop', commit: 'c3' }));
+    api.queue('POST /api/skills/import', jsonResponse(201, { slug: 'hop', commit: 'c3', enabled: false }));
     show();
     const user = userEvent.setup();
     await user.upload(screen.getByTestId('skill-import'), new File(['zip'], 'hop.zip'));
     const dialog = within(await screen.findByRole('dialog', { name: 'Nhập kỹ năng' }));
-    expect(dialog.getByText('run.sh')).toBeInTheDocument();
-    expect(dialog.getByText('mau.md')).toBeInTheDocument();
+    expect(dialog.getByText('run.exe')).toBeInTheDocument();
+    expect(dialog.getByText('mau.md, scripts/tinh.py')).toBeInTheDocument();
+    // QA4-004: the preview names the scripts; the skill arrives switched off and the toast says so.
+    expect(dialog.getByRole('note')).toHaveTextContent('1 tệp mã (script): scripts/tinh.py');
     await user.click(dialog.getByRole('checkbox', { name: /ghi đè bằng bản này/ }));
     await user.click(dialog.getByRole('button', { name: 'Thêm vào bộ não' }));
-    expect(await screen.findByText('Đã thêm kỹ năng «Họp»')).toBeInTheDocument();
+    expect(await screen.findByText(/Đã thêm kỹ năng «Họp» ở trạng thái tắt/)).toBeInTheDocument();
     expect(JSON.parse(String(calls('POST /api/skills/import')[0]?.[1]?.body))).toMatchObject({
       name: 'Họp',
-      references: { 'mau.md': '# Mẫu' },
+      references: { 'mau.md': '# Mẫu', 'scripts/tinh.py': 'print(1)' },
       replace: true,
     });
   });

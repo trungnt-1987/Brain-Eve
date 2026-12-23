@@ -20,7 +20,7 @@ import './i18n';
 import './setup.css';
 
 const POLICY = ['length', 'repetitive', 'username', 'common'];
-const KNOWN = ['wrong_setup_code', 'invalid_username', 'wrong_code', 'conflict', 'rate_limited'];
+const KNOWN = ['wrong_setup_code', 'account_locked', 'invalid_username', 'wrong_code', 'conflict', 'rate_limited'];
 export const SETUP_COMMAND = 'docker compose run --rm eve-server eve owner setup-code';
 
 function errorText(err: unknown, t: TFunction): string {

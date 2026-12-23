@@ -32,6 +32,33 @@ except OSError:
 open("../work/out.txt", "w").write("ok")
 """
 
+# SEC3-001: a job that leaves children behind when it ends. They are handed to process 1 of the
+# container; until v0.1.27 nobody collected them, so they filled the user's process places and
+# every later job of that slot failed with "Cannot fork".
+ORPHANS = b"""
+import os, time
+left = 0
+for _ in range(126):
+    try:
+        if os.fork() == 0:
+            time.sleep(1.0)
+            os._exit(0)
+        left += 1
+    except OSError:
+        break
+print("left", left)
+"""
+COUNT = b"""
+import collections, glob
+seen = collections.Counter()
+for path in glob.glob("/proc/[0-9]*/stat"):
+    try:
+        seen[open(path).read().rsplit(")", 1)[1].split()[0]] += 1
+    except OSError:
+        pass
+print("ended", seen["Z"])
+"""
+
 
 def check(ok: bool, what: str) -> None:
     print(("PASS " if ok else "FAIL ") + what)
@@ -73,6 +100,16 @@ def main() -> None:
 
     late = client.run(SandboxJob(["sh", "-c", "sleep 30"], timeout=2))
     check(late.timed_out, "timeout stops the job")
+
+    for turn in (1, 2):  # twice, so that both slots have had such a job
+        made = client.run(SandboxJob(["python3", "o.py"], inputs={"o.py": ORPHANS}, timeout=30))
+        check(made.passed and "left 1" in made.output, f"a job leaves children behind ({turn})")
+    for turn in range(1, 5):  # more jobs than slots: every slot runs a pipeline again
+        pipe = client.run(SandboxJob(["sh", "-c", "id -u; echo ok | cat; ls / | wc -l"], timeout=30))
+        check(pipe.passed and "ok" in pipe.output, f"the slot still starts processes ({turn})")
+    seen = client.run(SandboxJob(["python3", "c.py"], inputs={"c.py": COUNT}, timeout=30))
+    check(seen.passed and "ended 0" in seen.output, "no ended process is left uncollected")
+    check(client.status().slots == status.slots, "no slot was lost")
     print("sandbox smoke test passed")
 
 

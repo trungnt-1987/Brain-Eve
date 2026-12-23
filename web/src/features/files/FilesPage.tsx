@@ -27,12 +27,14 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import appI18n from '../../i18n';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import {
   type Change,
   countText,
   createEntry,
+  deleteCheck,
   deleteEntry,
   type FileEntry,
   folderSize,
@@ -53,7 +55,15 @@ import {
 import './files.css';
 import './i18n';
 
+/** Refusals the page can say in the owner's language (QA3-010): the server names the reason
+ * in ``error.details.reason``; its English sentence is only the fallback. */
+const REASONS = ['name_exists', 'invalid_name', 'path_too_long', 'symlink', 'system_folder'] as const;
+
 function message(err: unknown): string {
+  if (err instanceof ApiError) {
+    const reason = REASONS.find((r) => r === err.details.reason) ?? (err.code === 'not_found' ? 'not_found' : null);
+    if (reason) return appI18n.t(`files.errors.${reason}`);
+  }
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -156,6 +166,8 @@ export function FilesPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [binary, setBinary] = useState(false);
+  const [gone, setGone] = useState(false);
+  const viewRef = useRef<HTMLElement>(null);
   const [history, setHistory] = useState<{ list: string[]; at: number }>({ list: [], at: -1 });
   const upload = useRef<HTMLInputElement>(null);
   const openRef = useRef<Open | null>(null);
@@ -227,6 +239,7 @@ export function FilesPage() {
 
   // Open the file named in the address: text in the editor, the rest by its kind.
   useEffect(() => {
+    setGone(false);
     if (!filePath) {
       setOpen(null);
       setBinary(false);
@@ -241,15 +254,30 @@ export function FilesPage() {
     let live = true;
     readText(filePath)
       .then((file) => live && setOpen({ file, text: file.text, state: 'saved' }))
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!live) return;
         setOpen(null);
-        setBinary(true);
+        // A link to a file that is no longer there says so; it is not "a file to download"
+        // (QA7-006).
+        if (err instanceof ApiError && err.status === 404) setGone(true);
+        else setBinary(true);
       });
     return () => {
       live = false;
     };
   }, [filePath]);
+
+  // On a narrow screen the viewer sits under the whole list: bring it into view when a file
+  // opens, or the tap looks like nothing happened (QA7-005). Once more when its text has come:
+  // the empty viewer is short, so the page could not scroll far enough the first time. Side by
+  // side there is nothing to do.
+  const shownPath = open?.file.path;
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!filePath || !view || !window.matchMedia?.('(max-width: 1199px)').matches) return;
+    view.scrollIntoView({ block: 'start' });
+    view.focus({ preventScroll: true });
+  }, [filePath, shownPath, binary, gone]);
 
   async function openFile(path: string, record = true) {
     // Leaving a file with unsaved text saves it first (ma_nguon-mau autosaves on switch).
@@ -308,8 +336,22 @@ export function FilesPage() {
   }
 
   async function remove(entry: FileEntry) {
-    const ask = entry.kind === 'dir' ? 'files.confirmDeleteDir' : 'files.confirmDelete';
-    if (!(await confirm({ body: t(ask, { name: entry.name }), confirmLabel: t('files.delete'), tone: 'danger' }))) return;
+    // What git does not hold (a file above 25 MB, a folder kept out of the history) cannot be
+    // undone: the question says so before the delete, not after (QA3-009).
+    let lost: number;
+    try {
+      lost = (await deleteCheck(entry.path)).unrecoverable;
+    } catch (err) {
+      setNotice({ text: message(err), error: true });
+      return;
+    }
+    const body =
+      entry.kind === 'dir'
+        ? lost > 0
+          ? t('files.confirmDeleteDirLost', { name: entry.name, count: lost })
+          : t('files.confirmDeleteDir', { name: entry.name })
+        : t(lost > 0 ? 'files.confirmDeleteLost' : 'files.confirmDelete', { name: entry.name });
+    if (!(await confirm({ body, confirmLabel: t('files.delete'), tone: 'danger' }))) return;
     await act(
       () => deleteEntry(entry.path),
       (c) => t(c.commit ? 'files.deleted' : 'files.deletedNoUndo', { name: entry.name }),
@@ -377,7 +419,11 @@ export function FilesPage() {
   }, [folder]);
 
   const rows = results ?? listing?.entries ?? [];
-  const viewing = filePath ? openKind(nameOf(filePath)) : null;
+  // Gone: the server said so for a text file, or the folder on screen is the file's own and
+  // does not list it (a picture, a PDF).
+  const isGone =
+    gone || (!!filePath && !!listing && listing.path === parentOf(filePath) && !listing.entries.some((e) => e.path === filePath));
+  const viewing = filePath && !isGone ? openKind(nameOf(filePath)) : null;
   const back = history.list[history.at - 1];
   const forward = history.list[history.at + 1];
 
@@ -609,7 +655,7 @@ export function FilesPage() {
         </div>
 
         {filePath && (
-          <article className="fl-view" aria-label={nameOf(filePath)}>
+          <article className="fl-view" aria-label={nameOf(filePath)} ref={viewRef} tabIndex={-1}>
             <header className="fl-viewhead">
               <button type="button" className="ibtn" disabled={!back} aria-label={back ? t('files.editor.back', { name: nameOf(back) }) : t('files.editor.backNone')} onClick={() => step(-1)}>
                 <ArrowLeft aria-hidden="true" />
@@ -618,9 +664,11 @@ export function FilesPage() {
                 <ArrowRight aria-hidden="true" />
               </button>
               <b className="fl-title">{nameOf(filePath)}</b>
-              <a className="secondary btn-sm" href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
-                {t('files.editor.openTab')}
-              </a>
+              {!isGone && (
+                <a className="secondary btn-sm" href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
+                  {t('files.editor.openTab')}
+                </a>
+              )}
               <button
                 type="button"
                 className="ibtn"
@@ -634,7 +682,7 @@ export function FilesPage() {
                 <X aria-hidden="true" />
               </button>
             </header>
-            {open && (
+            {open && !isGone && (
               <TextEditor
                 open={open}
                 onChange={(text) => setOpen({ ...open, text, state: open.state === 'conflict' ? 'conflict' : 'unsaved' })}
@@ -654,7 +702,12 @@ export function FilesPage() {
                 · <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
               </p>
             )}
-            {(viewing === 'other' || binary) && (
+            {isGone && (
+              <p className="muted" role="status">
+                {t('files.editor.gone')}
+              </p>
+            )}
+            {(viewing === 'other' || binary) && !isGone && (
               <p className="muted">
                 {t('files.editor.binary')}{' '}
                 <a href={rawUrl(filePath, true)}>{t('files.download')}</a>

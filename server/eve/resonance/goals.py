@@ -35,6 +35,7 @@ import json
 import logging
 import re
 import secrets
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, tzinfo
@@ -78,6 +79,8 @@ DEFAULT_BUDGET = 6
 TEAM_BUDGET = 8
 MAX_BUDGET = 30
 OPEN_MAX = 10
+#: The same form sent again within this many seconds is one goal (a double press of "Giao").
+TWIN_SECONDS = 10
 CRITERIA_MAX = fr.CRITERIA_MAX
 RETRY_AFTER = timedelta(minutes=15)
 REVIEW_FIRST_HOURS = 6
@@ -414,6 +417,7 @@ class GoalService:
         self.auto = auto
         self.brain_id = brain_id
         self._clock = clock
+        self._create_lock = threading.Lock()
         self.providers: Any = None
         self.tools: BackgroundTools | None = None
         self.persona: PersonaService | None = None
@@ -818,8 +822,11 @@ class GoalService:
         proposal: dict[str, Any] | None = None,
         user_text: str | None = None,
         source_message_id: int | None = None,
+        once: bool = False,
     ) -> GoalView:
-        """A new goal. ``allow_write`` only from the owner's form; a goal set from a chat
+        """A new goal. ``once`` (the owner's form): the same form sent again within
+        :data:`TWIN_SECONDS` gives back the goal it made, never a second one (QA5-004).
+        ``allow_write`` only from the owner's form; a goal set from a chat
         waits for "Cho phép" before Eve writes its note (D1). ``proposal`` carries the frame
         (understanding, relevant_quote, horizon, stage, mode, assumptions, constraints,
         targets, open_questions, guards). ``user_text``: the owner's message when the goal
@@ -856,7 +863,14 @@ class GoalService:
         budget = max(2 if reviewer else 1, min(MAX_BUDGET, int(budget)))
         intent = (user_text if user_text is not None else title)[:4000]
         now = self._clock()
-        with self._db.session() as session:
+        # One goal at a time through here: a double press of "Giao" sends the form twice a
+        # few milliseconds apart (QA5-004, v0.1.28); the second finds the first and gets it
+        # back instead of a twin that would run, and cost Model calls, beside it.
+        with self._create_lock, self._db.session() as session:
+            if once and user_text is None and source_message_id is None:
+                twin = self._twin(session, agent, title, crit, target, deadline, now)
+                if twin is not None:
+                    return self._view(session, twin)
             open_count = session.scalar(
                 select(func.count(Goal.id)).where(Goal.agent == agent, Goal.status.in_(OPEN_STATES))
             )
@@ -924,6 +938,36 @@ class GoalService:
             view = self._view(session, row)
         self._audit.record("goal.create", "success", actor=actor, target=str(view.id))
         return view
+
+    @staticmethod
+    def _twin(
+        session: Any,
+        agent: str,
+        title: str,
+        criteria: list[Any],
+        target: str,
+        deadline: datetime | None,
+        now: datetime,
+    ) -> Goal | None:
+        """The same goal given through the form a moment ago (a double submit), if any."""
+        rows = session.scalars(
+            select(Goal)
+            .where(Goal.agent == agent, Goal.title == title, Goal.status.in_(OPEN_STATES))
+            .order_by(Goal.id.desc())
+            .limit(5)
+        ).all()
+        for row in rows:
+            made = _aware(row.created_at) or now
+            same_deadline = (row.deadline is None) == (deadline is None)
+            if (
+                abs((now - made).total_seconds()) <= TWIN_SECONDS
+                and row.source_message_id is None
+                and list(row.criteria or []) == list(criteria)
+                and (row.target_path or "") == target
+                and same_deadline
+            ):
+                return row  # type: ignore[no-any-return]
+        return None
 
     def _revision_record(self, session: Any, row: Goal) -> None:
         session.add(
@@ -1771,6 +1815,12 @@ class GoalService:
         text = (work.text or "").strip()[:PRODUCT_MAX]
         if not text:
             raise EveError("the assistant returned nothing")
+        # Never silently another Model than the assistant's own (QA5-001).
+        note = await asyncio.to_thread(
+            self.providers.stand_in_note, agent.provider or None, work.step, work.model
+        )
+        if note:
+            text = f"{text}\n\n{note}"
         return text, conversation_id
 
     def _code_results(

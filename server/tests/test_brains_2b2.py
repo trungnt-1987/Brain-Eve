@@ -524,8 +524,11 @@ def test_open_folder(api: TestClient, state: AppState, code: Any, tmp_path: Path
     data_rel = state.settings.data_dir.resolve().relative_to(tmp_path.resolve()).as_posix()
     assert err(opening(1, data_rel)) == "folder_refused"
 
+    (roots / "obsidian").chmod(0o755)
     made = opening(0, "obsidian")
     assert made.status_code == 201, made.text
+    # QA3-008: the owner's own folder keeps its permissions (it used to become 700).
+    assert (roots / "obsidian").stat().st_mode & 0o777 == 0o755
     assert made.json()["external_folder"] is True
     brain_id = made.json()["id"]
     note = api.get(f"/api/b/{brain_id}/brain/notes/a.md")
@@ -765,3 +768,26 @@ def test_opened_folder_that_changed(
     # Restoring it fails and leaves the 30-day clock where it was.
     assert err(api.post(f"/api/brains/trash/{brain_id}/restore")) == "folder_refused"
     assert registry.trashed_one(brain_id).trashed_at == trashed.trashed_at
+
+
+def test_zip_names_without_the_utf8_flag_keep_their_vietnamese(tmp_path: Path) -> None:
+    """RC-N02: ``zip -r`` on Linux and macOS writes UTF-8 names without the flag; zipfile then
+    reads them as cp437 and every accented name came out garbled."""
+    wanted = ("Trang chủ.md", "Công việc/Dự án Bình Minh.md")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        for index, name in enumerate(wanted):
+            # An ASCII stand-in of the same length, swapped for the real bytes below: zipfile
+            # itself would set the UTF-8 flag for a name that is not ASCII.
+            zf.writestr(str(index) * len(name.encode("utf-8")), "x\n")
+        zf.writestr("plain.md", "x\n")
+        zf.writestr("Có cờ.md", "x\n")  # with the flag, as zipfile writes it
+    data = buffer.getvalue()
+    for index, name in enumerate(wanted):
+        raw = name.encode("utf-8")
+        data = data.replace((str(index) * len(raw)).encode("ascii"), raw)
+    path = tmp_path / "kho.zip"
+    path.write_bytes(data)
+    report = bundle.inspect(path, sealed=False, max_bytes=10_000_000)
+    names = {rel for _, rel, _ in report.vault}
+    assert {*wanted, "plain.md", "Có cờ.md"} <= names

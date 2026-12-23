@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 from typing import Any
 
@@ -23,7 +24,7 @@ from eve.workflows.runner import verdict
 from eve.workflows.store import InvalidWorkflowError, Step
 from tests.conftest import login
 from tests.fakes import FakeProvider
-from tests.test_chat import owner_id, reply
+from tests.test_chat import WS_URL, owner_id, reply, ws_headers
 
 __all__ = ["owner_id"]
 
@@ -783,3 +784,125 @@ def test_files_uploaded_for_an_assistant_can_be_attached(
     detail = client.get(f"/api/agents/{slug}").json()
     assert [f["path"] for f in detail["file_list"]] == [path]
     assert client.post("/api/agents/khong-co/upload-folder", headers=h).status_code == 404
+
+
+def _start_run(ws: Any, csrf: str, **frame: Any) -> dict[str, Any]:
+    """Send a message in a workflow chat and read up to the first step that is running."""
+    if csrf:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        assert ws.receive_json()["type"] == "ready"
+    ws.send_json({"type": "send", "text": "x", **frame})
+    start: dict[str, Any] = {}
+    while True:
+        event = ws.receive_json()
+        assert event["type"] != "error", event
+        if event["type"] == "workflow" and event["event"] == "start":
+            start = event
+        if event["type"] == "workflow" and event.get("status") == "running":
+            return start
+
+
+def _wait_run(state: AppState, slug: str, number: int = 1) -> Any:
+    for _ in range(200):
+        run = next(r for r in state.workflow_runner.runs(slug) if r.number == number)
+        if run.status != "running":
+            return run
+        time.sleep(0.05)
+    raise AssertionError("the run never ended")
+
+
+def test_a_workflow_run_outlives_its_page_and_dung_still_stops_it(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """QA5-002 (v0.1.28): closing the tab, leaving the page or reloading closes the socket;
+    the run is background work and goes on to its end. "Dừng" still stops it: the cancel
+    frame of the page that started it, or the stop call for a run whose page is gone. A chat
+    answer still stops with its socket (ADR-0005)."""
+    state.init_vault()
+    state.chat.registry.override("fake", lambda: FakeProvider(chunks=["a"] * 10, delay=0.03))
+    agent = make_agent(state, "Writer", provider="fake")
+    state.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(agent, "Một {{input}}"), Step(agent, "Hai {{prev}}"), Step(agent, "Ba")],
+        actor="t",
+        agent_exists=state.agents.exists,
+    )
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+
+    # 1. The page goes away while step 1 runs: the run finishes all three steps.
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        start = _start_run(ws, csrf, persona="workflow:wf")
+    run = _wait_run(state, "wf", 1)
+    assert (run.status, [s["status"] for s in run.steps]) == ("done", ["done"] * 3)
+    with state.core.db.engine.connect() as conn:
+        owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
+    conv = state.chat.conversations(owner, persona="workflow:wf")[0].id
+    assert state.chat.messages(owner, conv)[-1].content.startswith("Lần chạy #1 · 3 bước")
+    assert not state.workflow_runner.running_in(conv)
+    assert client.post(f"/api/workflows/runs/{start['run_id']}/stop", headers=headers).json() == {
+        "stopped": False
+    }  # already over
+
+    # 2. The page is gone and the owner presses Dừng in the run history.
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        start = _start_run(ws, csrf, conversation_id=conv)
+    # One run at a time in a chat: a second message meanwhile is answered, not run.
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_json({"type": "send", "text": "y", "conversation_id": conv})
+        texts = []
+        while (event := ws.receive_json())["type"] != "done":
+            texts.append(str(event.get("text") or ""))
+        assert "còn đang chạy" in "".join(texts)
+        assert (
+            client.post("/api/workflows/runs/" + "0" * 32 + "/stop", headers=headers).status_code
+            == 404
+        )
+        stopped = client.post(f"/api/workflows/runs/{start['run_id']}/stop", headers=headers)
+        assert stopped.json() == {"stopped": True}
+    assert _wait_run(state, "wf", 2).status == "stopped"
+    assert len(state.workflow_runner.runs("wf")) == 2
+
+    # 3. Dừng on the page that runs it (the cancel frame) works as before.
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        _start_run(ws, csrf, conversation_id=conv)
+        ws.send_json({"type": "cancel"})
+        while ws.receive_json()["type"] != "done":
+            pass
+    assert _wait_run(state, "wf", 3).status == "stopped"
+
+    # 4. A chat answer (not a workflow) still stops when its socket closes.
+    state.chat.registry.override("fake", lambda: FakeProvider(chunks=["a"] * 200, delay=0.03))
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_json({"type": "send", "text": "chào", "provider": "fake"})
+        while ws.receive_json()["type"] != "delta":
+            pass
+    # Leaving the ``with`` waited for the socket's shutdown: the answer is over by now and
+    # it never ran to its end (what is kept of a cut answer is not this test's subject).
+    chat = next(c for c in state.chat.conversations(owner) if not c.persona)
+    time.sleep(0.3)
+    last = state.chat.messages(owner, chat.id)[-1]
+    assert not (last.role == "assistant" and last.status == "complete")
+    assert len(last.content) < 200
+
+
+def test_a_model_failure_reads_in_vietnamese_in_a_run() -> None:
+    """QA5-006 (v0.1.28): the sentences of a run say a Model's failure by its kind, never
+    with the provider's own English message."""
+    from eve.providers.base import ProviderError
+    from eve.workflows.runner import error_text
+
+    down = error_text(ProviderError("could not reach Ollama (Local)", kind="down"))
+    assert down.startswith("không kết nối được tới Model")
+    assert "could not reach" not in down
+    assert "HTTP 400" not in error_text(
+        ProviderError("the provider returned HTTP 400", kind="request")
+    )
+    assert error_text(ConflictError("x")) == "x"

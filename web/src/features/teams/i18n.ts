@@ -8,6 +8,7 @@ const vi = {
   teams: {
     help: 'Team là nhóm chat của các trợ lý: nhắn để trò chuyện, bật "Giao việc" để cả team lập kế hoạch, chia phần và làm. Hành động ra ngoài chờ bạn duyệt.',
     loadFailed: 'Không tải được team: {{message}}',
+    notFound: 'Không tìm thấy team này (có thể đã bị xoá hoặc thuộc bộ não khác).',
     add: 'Tạo team',
     archived: 'Đã lưu trữ',
     scope: 'Team đang dùng hoặc đã lưu trữ',
@@ -344,6 +345,7 @@ const vi = {
     },
     approval: {
       empty: 'Không có gì chờ duyệt.',
+      acceptance: 'Việc chờ Trưởng nhóm nghiệm thu',
       shared: 'Các thẻ này cũng hiện ở nút "Phê duyệt" cạnh chuông. Duyệt ở đâu cũng được, mỗi thẻ chỉ được quyết một lần.',
       kind: { plan: 'Kế hoạch', step: 'Kết quả một bước', action: 'Hành động ra ngoài', question: 'Xin ý kiến' },
       job: 'Việc #{{id}}',
@@ -467,6 +469,7 @@ const en = {
   teams: {
     help: 'A team is a group chat of assistants: message it to talk, switch on "Hand over a job" for the team to plan, split and do the work. Outside actions wait for your approval.',
     loadFailed: 'Could not load teams: {{message}}',
+    notFound: 'This team was not found (it may have been deleted, or it belongs to another Brain).',
     add: 'New team',
     archived: 'Archived',
     scope: 'Teams in use or archived',
@@ -796,6 +799,7 @@ const en = {
     },
     approval: {
       empty: 'Nothing waits for approval.',
+      acceptance: 'Jobs waiting for the lead to accept',
       shared: 'These cards also appear under the "Approvals" button next to the bell. Decide them in either place; each card is decided only once.',
       kind: { plan: 'Plan', step: 'Result of a step', action: 'Outside action', question: 'Question' },
       job: 'Job #{{id}}',

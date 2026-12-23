@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -165,6 +166,30 @@ def _offer(queue: asyncio.Queue[InboxView], item: InboxView) -> None:
         queue.put_nowait(item)
 
 
+#: What a model card answers when a call fails (eve/providers), said for the owner (QA3-010: the
+#: English sentence went into the notice as it was).
+_PROVIDER_ERRORS = {
+    "the API key was rejected": "Khoá API bị từ chối.",
+    "the account has no credit left": "Tài khoản của Model đã hết số dư.",
+    "the API key is not allowed to use this model": "Khoá API không được phép dùng Model này.",
+    "the model or endpoint was not found": "Không tìm thấy Model hoặc địa chỉ gọi.",
+    "the provider rate limit was reached; try again later": (
+        "Model đã chạm giới hạn số lần gọi. Thử lại sau."
+    ),
+    "the provider is overloaded; try again later": "Model đang quá tải. Thử lại sau.",
+}
+_PROVIDER_HTTP = re.compile(r"the provider returned HTTP (\d{3})")
+
+
+def error_text(error: str | None) -> str:
+    """The error of a failed run as a notice shows it: the known sentences of a model card in
+    Vietnamese, anything else (the words of another system) as it is."""
+    text = (error or "").strip()
+    for english, vietnamese in _PROVIDER_ERRORS.items():
+        text = text.replace(english, vietnamese)
+    return _PROVIDER_HTTP.sub(r"Model trả về lỗi HTTP \1.", text)
+
+
 class InboxService:
     """CRUD for inbox items plus change notification."""
 
@@ -186,12 +211,18 @@ class InboxService:
         untrusted: bool = False,
         group: str | None = None,
         priority: str | None = None,
+        repeat: bool = False,
     ) -> InboxView:
         """Store an item and notify listeners. Listener errors never fail the caller.
 
         The same notice again (same source, kind, title and text) while the first one is still
         unread is not stored twice and does not ring again: the first one is returned (M12
         D2-35, as in ma_nguon-mau). A notice without a source is always stored.
+
+        ``repeat=True`` turns that rule off for a notice the owner asked for each time it is
+        due: a reminder that comes round again, the report of a scheduled run. Without it a
+        daily "Uống thuốc" stopped ringing from the second day while the first notice was
+        unread (QA3-001). Alarms that may fire over and over (errors, incidents) keep the rule.
 
         ``group`` and ``priority`` name the notice's group and priority when its kind does not
         say enough (an assistant's suggestion, a soft goal report); the filter then decides
@@ -204,7 +235,7 @@ class InboxService:
         group = group or group_of(kind.value, level.value, source_ref)
         priority = priority or priority_of(group, level.value, kind.value)
         with self._db.session() as session:
-            if source_ref is not None:
+            if source_ref is not None and not repeat:
                 same = session.scalars(
                     select(InboxItem)
                     .where(

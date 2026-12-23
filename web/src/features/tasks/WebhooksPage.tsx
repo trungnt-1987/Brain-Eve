@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { confirm } from '../../ui/confirm';
-import { KeyRound, Plus, Power, PowerOff, Search, Trash2, Webhook as WebhookIcon, X } from 'lucide-react';
+import { Check, Copy, KeyRound, Plus, Power, PowerOff, Search, Trash2, Webhook as WebhookIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +18,34 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
+
+/** The whole address a sending system needs: this page's own site and the webhook's path
+ * (QA3-012: only the path was shown, the owner had to add the site by hand). */
+const fullUrl = (path: string) => `${window.location.origin}${path}`;
+
+/** A value to paste elsewhere, with a "Chép" button (the secret is shown only once). */
+function CopyLine({ value, label }: { value: string; label: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      // No clipboard (http on a LAN address): the text is on screen to select.
+      setCopied(false);
+    }
+  }
+  return (
+    <span className="wh-copy">
+      <code>{value}</code>
+      <button type="button" className="secondary btn-sm" aria-label={label} onClick={() => void copy()}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {copied ? t('tasks.webhooks.copied') : t('tasks.webhooks.copy')}
+      </button>
+    </span>
+  );
+}
 
 /** Incoming webhooks (EVE-040): their own screen in the Kết nối group since round 10 (B3);
  * they used to sit under the reminders. A secret is shown once, when made or rotated.
@@ -99,7 +127,7 @@ export function WebhooksPage() {
       cell: (h) => (
         <div className="wh-name">
           <strong title={h.name}>{h.name}</strong>
-          <code title={h.path}>{h.path}</code>
+          <code title={fullUrl(h.path)}>{fullUrl(h.path)}</code>
           {!h.enabled && <span className="sbadge wh-off-inline">{t('tasks.webhooks.off')}</span>}
         </div>
       ),
@@ -206,10 +234,9 @@ export function WebhooksPage() {
           <div className="alert-body">
             <p className="alert-title">{t('tasks.webhooks.secretTitle')}</p>
             <p>{t('tasks.webhooks.secretOnce')}</p>
-            <code>{secret.secret}</code>
-            <p className="muted">
-              {t('tasks.webhooks.url')}: <code>{secret.endpoint.path}</code>
-            </p>
+            <CopyLine key={secret.secret} value={secret.secret} label={t('tasks.webhooks.copySecret')} />
+            <p className="muted">{t('tasks.webhooks.url')}:</p>
+            <CopyLine key={secret.endpoint.path} value={fullUrl(secret.endpoint.path)} label={t('tasks.webhooks.copyUrl')} />
           </div>
           <button type="button" className="ibtn" aria-label={t('tasks.webhooks.close')} title={t('tasks.webhooks.close')} onClick={() => setSecret(null)}>
             <X aria-hidden="true" />

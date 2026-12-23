@@ -5,7 +5,7 @@
 // on how it presents. Every switch here is the owner's: no chat line reaches them.
 import { confirm } from '../../ui/confirm';
 import { CalendarClock, Target, X } from 'lucide-react';
-import { type FormEvent, Fragment, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -315,13 +315,18 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
   const [budget, setBudget] = useState(6);
   const [allow, setAllow] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The form is on its way: a second press of "Giao" sends nothing (QA5-004). */
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false);
 
   const criteria = criteriaOf(rows);
   const setGuard = (i: number, patch: Partial<GuardRow>) => setGuards(guards.map((g, j) => (j === i ? { ...g, ...patch } : g)));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim() || criteria.length === 0) return;
+    if (!title.trim() || criteria.length === 0 || busy.current) return;
+    busy.current = true;
+    setSending(true);
     const frame: FrameInput = {};
     if (understanding.trim()) frame.understanding = understanding.trim();
     if (mode === 'maintain') {
@@ -354,6 +359,8 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
       onDone();
     } catch (err) {
       setError(errText(err));
+      busy.current = false;
+      setSending(false);
     }
   }
 
@@ -459,7 +466,7 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
         </p>
       )}
       <div className="pt-inline">
-        <button type="submit" className="cx-primary pt-small" disabled={!title.trim() || criteria.length === 0}>
+        <button type="submit" className="cx-primary pt-small" disabled={sending || !title.trim() || criteria.length === 0}>
           {t('resonance.goals.create')}
         </button>
         <button type="button" className="cx-ghost pt-small" onClick={onCancel}>

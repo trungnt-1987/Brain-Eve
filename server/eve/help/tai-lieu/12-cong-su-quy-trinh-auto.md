@@ -1,12 +1,12 @@
 # 12. Trợ lý, Quy trình, Auto và Mục tiêu
 
-Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.27. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
+Trợ lý là những trợ lý AI riêng người dùng tạo cho từng loại việc; Quy trình nối nhiều Trợ lý thành dây chuyền; Eve Core là trợ lý điều phối; Auto và Mục tiêu cho Trợ lý chủ động làm việc nền. Phiên bản áp dụng: v0.1.28. Từ khoá: Trợ lý, Assistants, trợ lý, Eve Core, Quy trình, System prompt, Tài liệu & link, Đã học, Auto, Nhịp chủ động, Mục tiêu, Người review, lệnh "/", slash command.
 
 ## Trợ lý
 
 ### Trợ lý là gì và dùng để làm gì?
 Từ khoá: Trợ lý là gì, trợ lý riêng, assistant, Eve Core, vai trò, System prompt, Người viết, Kiểm chứng viên.
-Trợ lý là những trợ lý bạn tạo cho từng loại việc, ví dụ "Người viết", "Kiểm chứng viên", "Trợ lý bán hàng". Mỗi Trợ lý có Tên, Vai trò, System prompt (lời dặn nền), Skills, Model riêng, tài liệu gắn kèm và bộ nhớ riêng. Eve Core là trợ lý điều phối: biết mọi Trợ lý và Quy trình, có thể tạo hoặc sửa chúng bằng lời. Trợ lý cũng là "nhân vật" để chatbot trả lời khách và để Team làm việc. Mở ở thanh bên > Công việc & học tập > Trợ lý (tiếng Anh: Assistants).
+Trợ lý là những trợ lý bạn tạo cho từng loại việc, ví dụ "Người viết", "Kiểm chứng viên", "Trợ lý bán hàng". Mỗi Trợ lý có Tên, Vai trò, System prompt (lời dặn nền), Skills, Model riêng, tài liệu gắn kèm và bộ nhớ riêng. Eve Core là trợ lý điều phối: biết mọi Trợ lý và Quy trình, có thể tạo hoặc sửa chúng bằng lời. Trợ lý cũng là "nhân vật" để chatbot trả lời khách và để Team làm việc. Mở ở thanh bên > Trợ lý AI > Trợ lý (tiếng Anh: AI assistants > Assistants).
 
 ### Tạo Trợ lý thế nào?
 Từ khoá: Tạo trợ lý, Tạo Trợ lý, nhờ Eve Core tạo, Model riêng, Skills, Ctrl S.
@@ -18,7 +18,7 @@ Cột phải > Tài liệu & link > Gắn ghi chú hoặc dán link https:// > G
 
 ### Chia sẻ, xuất, nhập Trợ lý và Quy trình thế nào?
 Từ khoá: Xuất .zip, Nhập .zip, chia sẻ trợ lý, gắn tag, Xoá trợ lý, nhập từ người khác an toàn.
-Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team (file 13): không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Trợ lý đang được chatbot dùng thì chưa xoá được; bộ nhớ riêng vẫn còn sau khi xoá.
+Menu ⋮ > Xuất (.zip): xuất trợ lý kèm kỹ năng, hoặc quy trình kèm các trợ lý và kỹ năng nó dùng. Xuất một trợ lý lẻ theo cùng luật với xuất Team (file 13): không kèm trò chuyện, bộ nhớ, khoá hay mật khẩu; văn bản có dạng khoá bí mật thì việc xuất dừng lại. Bên nhận: Nhập (.zip) > xem danh sách > Thêm vào Brain; thứ bộ não đã có thì giữ bản của bộ não. Mục nhập từ .zip bị đánh dấu chưa tin cậy: kỹ năng nhập về ở trạng thái tắt, ghim tài liệu bị bỏ; nên đọc kỹ vai trò, nội dung, tệp trước, rồi bấm Lưu và tin cậy nếu đồng ý. Xoá Trợ lý đang được Chatbot hoặc Team dùng thì chưa xoá được (Eve báo đang dùng ở đâu, gỡ trợ lý khỏi nơi đó rồi xoá lại); bộ nhớ riêng vẫn còn sau khi xoá.
 
 ### Menu lệnh "/" trong ô chat dùng thế nào?
 Từ khoá: lệnh /, /help, /status, /model, /brain, /retry, /usage, /compact, /new, /export, slash command.
@@ -28,7 +28,7 @@ Gõ / ở đầu ô chat hoặc sau một dấu cách để hiện menu (mũi t�
 
 ### Quy trình (workflow) là gì và tạo thế nào?
 Từ khoá: Quy trình, workflow, dây chuyền, {{input}}, {{prev}}, Kiểm chứng, Số lần sửa, Lịch sử chạy.
-Quy trình nối nhiều Trợ lý thành dây chuyền, ví dụ nghiên cứu rồi viết rồi soát lỗi. Tab Quy trình > Tạo quy trình > Tên, Mô tả, Nhóm > thêm từng bước: chọn Trợ lý, viết Nhiệm vụ (dùng {{input}} là tin người dùng gửi và {{prev}} là kết quả bước trước), tuỳ chọn Kiểm chứng bằng Trợ lý khác và Số lần sửa (0 đến 5) > Lưu. Chạy: chọn quy trình, gửi một tin làm {{input}}; cột phải hiện tiến độ từng bước, Lịch sử chạy cho xem đầu vào, kết quả từng bước và công cụ đã gọi. Bước Kiểm chứng chỉ đọc, không ghi.
+Quy trình nối nhiều Trợ lý thành dây chuyền, ví dụ nghiên cứu rồi viết rồi soát lỗi. Tab Quy trình > Tạo quy trình > Tên, Mô tả, Nhóm > thêm từng bước: chọn Trợ lý, viết Nhiệm vụ (dùng {{input}} là tin người dùng gửi và {{prev}} là kết quả bước trước), tuỳ chọn Kiểm chứng bằng Trợ lý khác và Số lần sửa (0 đến 5) > Lưu. Chạy: chọn quy trình, gửi một tin làm {{input}}; cột phải hiện tiến độ từng bước, Lịch sử chạy cho xem đầu vào, kết quả từng bước và công cụ đã gọi. Lần chạy là việc chạy nền: đóng tab, sang trang khác hay tải lại trang thì nó vẫn chạy tới hết, kết quả nằm trong cuộc trò chuyện và Lịch sử chạy. Muốn dừng: bấm Dừng ở ô chat, hoặc nút Dừng cạnh lần chạy đang chạy trong Lịch sử chạy nếu đã rời trang rồi quay lại. Khi không còn ai ở trang, công cụ cần hỏi ý kiến sẽ bị từ chối. Mỗi cuộc trò chuyện chạy một lần một lúc. Bước Kiểm chứng chỉ đọc, không ghi.
 
 ### Quy trình đã duyệt là gì?
 Từ khoá: Quy trình đã duyệt, Lưu bản nháp, Áp dụng, Đã đọc và đối chiếu, Hoàn tác quy trình, Đề xuất cho Trợ lý khác.

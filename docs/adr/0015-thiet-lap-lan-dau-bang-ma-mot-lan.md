@@ -21,7 +21,11 @@ TOTP của người dùng; người dùng phải tin rằng người cài không
    còn hiệu lực. Không có mã thì trang chỉ hướng dẫn lệnh tạo mã; không ai tạo được tài khoản.
 2. Mã do lệnh `eve owner setup-code` trên máy chủ tạo (trình cài gọi lệnh này): 20 ký tự từ bảng
    31 ký tự dễ đọc (~99 bit), dùng một lần, hết hạn sau 24 giờ. Tạo mã mới thì mã cũ hết hiệu lực.
-   Đĩa chỉ lưu SHA-256 của mã (tệp `owner-setup.json`, quyền 0600). Nhập sai 5 lần thì mã bị huỷ.
+   Đĩa chỉ lưu SHA-256 của mã (tệp `owner-setup.json`, quyền 0600). Từ v0.1.28 nhập sai không
+   còn huỷ mã (trước đó sai 5 lần thì huỷ, nên người lạ tới được cổng web huỷ được mọi mã mà không
+   cần đăng nhập, SEC1-002): lần sai được đếm theo địa chỉ IP với cùng mức khoá như đăng nhập sai
+   (5 lần thì địa chỉ đó chờ 15 phút, gấp đôi mỗi lần lặp) và được ghi vào nhật ký bảo mật
+   (`auth.setup_code`). Tạo mã mới thì bộ đếm của mọi địa chỉ bắt đầu lại.
 3. Thêm giới hạn theo IP như đăng nhập (`setup:<ip>`), và một khoá tuần tự ở bước cuối để hai
    trình duyệt không cùng tạo chủ.
 4. Người dùng tự đặt tên đăng nhập, mật khẩu (cùng chính sách Argon2 như ADR 0004) và quét mã QR

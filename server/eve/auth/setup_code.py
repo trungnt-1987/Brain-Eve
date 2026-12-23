@@ -8,14 +8,17 @@ whoever ran the installer never learns them. ma_nguon-mau dropped its setup code
 lets the first visitor create the account; here the form only opens with a valid code:
 
 - 20 characters from a 31-letter alphabet (about 99 bits), shown once, stored only as SHA-256;
-- valid for 24 hours, gone after the account is created, or after 5 wrong tries;
+- valid for 24 hours, gone after the account is created;
 - of no use once an owner exists: the routes check that first.
+
+Wrong tries never end the code (SEC1-002: until v0.1.27 five of them did, so anyone who could
+reach the web port could cancel every code the administrator issued, without signing in). They
+count against the address they come from, as wrong passwords do at sign-in
+(``setup_routes.check_setup_code``); with about 99 bits nothing can be guessed that way.
 
 The state is one JSON file in the data folder (mode 0600), so the CLI container and the server
 share it without a migration. Every read-change-write holds an ``flock`` on a lock file next to
-it (one kernel, so it holds across the two containers too): two wrong tries at once both count,
-and a try that started before ``eve owner setup-code`` cannot write the old code back over the
-new one (security review 05/12, L6).
+it (one kernel, so it holds across the two containers too).
 """
 
 from __future__ import annotations
@@ -41,7 +44,6 @@ ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 LENGTH = 20
 GROUP = 5
 VALID_FOR = timedelta(hours=24)
-MAX_TRIES = 5
 
 
 class WrongSetupCodeError(EveError):
@@ -122,11 +124,10 @@ class OwnerSetup:
             return None
         try:
             expires = datetime.fromisoformat(str(doc["expires_at"]))
-            tries = int(str(doc.get("tries", 0)))
         except (KeyError, ValueError):
             self.clear()
             return None
-        if expires <= self._clock() or tries >= MAX_TRIES or not isinstance(doc.get("digest"), str):
+        if expires <= self._clock() or not isinstance(doc.get("digest"), str):
             self.clear()
             return None
         return doc
@@ -137,8 +138,15 @@ class OwnerSetup:
         code = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
         expires = self._clock() + VALID_FOR
         with self._locked():
-            self._write({"digest": _digest(code), "expires_at": expires.isoformat(), "tries": 0})
+            self._write({"digest": _digest(code), "expires_at": expires.isoformat()})
         return format_code(code), expires
+
+    def fingerprint(self) -> str:
+        """A short name for the code that is waiting ("none" without one). It changes with every
+        new code, so the wrong tries counted against an address start again from zero when the
+        administrator issues a new code."""
+        doc = self._live()
+        return str(doc["digest"])[:12] if doc else "none"
 
     def status(self) -> SetupStatus:
         doc = self._live()
@@ -147,8 +155,8 @@ class OwnerSetup:
         return SetupStatus(True, datetime.fromisoformat(str(doc["expires_at"])))
 
     def check(self, code: str) -> None:
-        """Raise :class:`WrongSetupCodeError` unless ``code`` is the live one. A wrong code counts
-        as a try; the fifth wrong try ends the code."""
+        """Raise :class:`WrongSetupCodeError` unless ``code`` is the live one. The code stays
+        valid whatever is typed (see the module text)."""
         with self._locked():
             doc = self._live()
             if doc is None:
@@ -156,9 +164,4 @@ class OwnerSetup:
             given = normalize(code)
             ok = len(given) == LENGTH and hmac.compare_digest(_digest(given), str(doc["digest"]))
             if not ok:
-                tries = int(str(doc.get("tries", 0))) + 1
-                if tries >= MAX_TRIES:
-                    self.clear()
-                else:
-                    self._write({**doc, "tries": tries})
                 raise WrongSetupCodeError("the setup code is wrong or no longer valid")

@@ -56,6 +56,7 @@ import {
   TagManager,
   TagPicker,
 } from "./TagMenus";
+import { plainError, plainMessage } from "./errors";
 
 // "Chỉ ghi lại" and "Bạn xử lý" have no filter button: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai"];
@@ -64,9 +65,15 @@ const FILES_MAX = 10;
 /** The tallest the reply box grows (px), the same as max-height in chatbots.css. */
 const BOX_H_MAX = 160;
 const FILE_BYTES_MAX = 25 * 1024 * 1024;
+/** The longest file name the server takes (clean_file_name in inbox_routes.py). */
+const FILE_NAME_MAX = 120;
 const MODES: Mode[] = ["ai", "draft", "human"];
 const STATUSES = ["", "unread", "waiting", "pinned", "hidden"] as const;
 const REFRESH_MS = 5000;
+/** Rows the list starts with, and how many each "Xem thêm" adds. */
+const ROWS_STEP = 50;
+/** The most rows the server gives in one request. */
+const ROWS_PER_REQUEST = 200;
 // The width of the conversation list, set by dragging the bar beside it and kept per browser.
 const LIST_W_KEY = "eve.chatbots.listWidth";
 const INFO_KEY = "eve.chatbots.info";
@@ -95,7 +102,7 @@ function errorText(err: unknown): string {
     const key = ATTACH_ERRORS[err.code];
     if (key) return i18n.t(key);
   }
-  return err instanceof Error ? err.message : String(err);
+  return plainError(err);
 }
 
 /** Refusals of a file the owner sends: shown in the owner's language, not the server's English. */
@@ -106,6 +113,34 @@ const ATTACH_ERRORS: Record<string, string> = {
 };
 
 // ------------------------------------------------------------------------------------ list
+/** The newest `want` conversations of a filter, read page by page (the server gives 200 at
+ *  most per request). Every refresh reads the whole shown part again from the top, so a chat
+ *  that moves up with a new message is neither shown twice nor lost; the counts and the total
+ *  come from the server and cover every conversation, shown or not. */
+async function readConversations(
+  filter: InboxFilter,
+  want: number,
+  background: boolean,
+): Promise<InboxPage> {
+  let out: InboxPage | null = null;
+  const seen = new Set<number>();
+  for (let offset = 0; offset < want; offset += ROWS_PER_REQUEST) {
+    const part = await listConversations(
+      { ...filter, offset, limit: Math.min(ROWS_PER_REQUEST, want - offset) },
+      background,
+    );
+    out ??= { ...part, items: [] };
+    // A chat that changed place between two requests is kept once.
+    for (const c of part.items) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.items.push(c);
+    }
+    if (part.items.length === 0 || offset + part.items.length >= part.total) break;
+  }
+  return out ?? { items: [], total: 0, who_counts: { you: 0, ai: 0, owner: 0, log: 0 }, you_total: 0, you_by_account: {} };
+}
+
 function ConversationRow({
   c,
   active,
@@ -391,13 +426,23 @@ function ChatPane({
   /** Pictures and files the owner picked or pasted: at most 10 at a time, 25 MB each. */
   function addFiles(picked: File[]) {
     const room = FILES_MAX - files.length;
-    const sendable = (f: File) => f.size > 0 && /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(f.name) && f.name.length <= 120;
+    const named = (f: File) => /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(f.name);
+    const sendable = (f: File) => f.size > 0 && named(f) && f.name.length <= FILE_NAME_MAX;
     const fit = picked.filter((f) => f.size <= FILE_BYTES_MAX && sendable(f));
     const big = picked.find((f) => f.size > FILE_BYTES_MAX);
+    // A good file whose only fault is its long name is told so, by name.
+    const long = picked.find(
+      (f) => f.size > 0 && f.size <= FILE_BYTES_MAX && named(f) && f.name.length > FILE_NAME_MAX,
+    );
     const odd = picked.find((f) => f.size <= FILE_BYTES_MAX && !sendable(f));
     setMsg(
       big
         ? t("chatbots.inbox.tooBig", { name: big.name })
+        : long
+          ? t("chatbots.inbox.nameTooLong", {
+              name: `${long.name.slice(0, 40)}…`,
+              max: FILE_NAME_MAX,
+            })
         : odd
           ? t("chatbots.inbox.errBadFile")
           : fit.length > room
@@ -610,7 +655,7 @@ function ChatPane({
                   )}
                   {m.error && (
                     <span className="cb-error">
-                      {t("chatbots.inbox.failed", { error: m.error })}
+                      {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
                     </span>
                   )}
                   {(runEnd || m.pinned) && (
@@ -878,7 +923,16 @@ export function InboxTab({
   onNeedsYou: (n: number) => void;
 }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<InboxFilter>({});
+  const [filter, setFilterNow] = useState<InboxFilter>({});
+  // How many conversations the list shows: "Xem thêm" adds a step, a new filter starts over.
+  const [want, setWant] = useState(ROWS_STEP);
+  const [growing, setGrowing] = useState(false);
+  const setFilter = (next: InboxFilter) => {
+    setWant(ROWS_STEP);
+    setFilterNow(next);
+  };
+  // Only the answer to the newest request is shown (a slow older one must not overwrite it).
+  const loadSeq = useRef(0);
   const [page, setPage] = useState<InboxPage | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [managing, setManaging] = useState(false);
@@ -957,15 +1011,22 @@ export function InboxTab({
 
   const load = useCallback(
     (background = false) => {
-      listConversations(filter, background)
+      const seq = ++loadSeq.current;
+      readConversations(filter, want, background)
         .then((p) => {
+          if (seq !== loadSeq.current) return;
           setPage(p);
           onNeedsYou(p.you_total);
           setError("");
+          setGrowing(false);
         })
-        .catch((err: unknown) => setError(errorText(err)));
+        .catch((err: unknown) => {
+          if (seq !== loadSeq.current) return;
+          setError(errorText(err));
+          setGrowing(false);
+        });
     },
-    [filter, onNeedsYou],
+    [filter, want, onNeedsYou],
   );
   const reload = useCallback(() => load(), [load]);
 
@@ -1088,6 +1149,27 @@ export function InboxTab({
               onError={setError}
             />
           ))}
+          {page && page.items.length < page.total && (
+            <li className="ib-loadmore">
+              <span className="cb-muted" role="status">
+                {t("chatbots.inbox.shown", {
+                  n: page.items.length,
+                  total: page.total,
+                })}
+              </span>
+              <button
+                type="button"
+                className="ib-loadmore-btn"
+                disabled={growing}
+                onClick={() => {
+                  setGrowing(true);
+                  setWant(page.items.length + ROWS_STEP);
+                }}
+              >
+                {t("chatbots.inbox.loadMore")}
+              </button>
+            </li>
+          )}
         </ul>
       </section>
       <div

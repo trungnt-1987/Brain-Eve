@@ -1,6 +1,6 @@
 # 07. Trò chuyện cùng Eve
 
-Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.27. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
+Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.28. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
 
 ## Màn hình Trò chuyện
 
@@ -20,7 +20,7 @@ Cuộc trò chuyện dài được Eve tự tóm tắt phần cũ ("Đang tóm t
 
 ### Gửi kèm tệp hoặc ảnh cho Eve đọc thế nào?
 Từ khoá: đính kèm file, gửi ảnh, PDF, Word, Excel, dán ảnh chụp màn hình, giới hạn tệp, Đã đọc.
-Bấm "+" cạnh ô nhắn > Đính kèm file (Ctrl+U), kéo thả vào ô nhắn hoặc dán (Ctrl+V). Tệp nhận: PDF, Word (.docx), Excel (.xlsx), TXT, MD, CSV, tối đa 5 tệp một câu hỏi; chờ tệp hiện "Đã đọc" rồi gửi. Ảnh nhận: JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi, mỗi tệp tối đa 25 MB; chờ "Ảnh đã sẵn sàng" rồi gửi. Ảnh được làm sạch (bỏ vị trí và thông tin máy chụp) và thu nhỏ trước khi dùng. Tệp đính kèm giữ trên máy chủ 3 ngày rồi tự xoá.
+Bấm "+" cạnh ô nhắn > Đính kèm file (Ctrl+U), kéo thả vào ô nhắn hoặc dán (Ctrl+V). Tệp nhận: PDF, Word (.docx), Excel (.xlsx), TXT, MD, CSV, tối đa 5 tệp một câu hỏi; chờ tệp hiện "Đã đọc" rồi gửi. Ảnh nhận: JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi. Mỗi tệp hoặc ảnh tối đa 20 MB (tệp lớn hơn bị từ chối với dòng "Tệp quá lớn."); chờ "Ảnh đã sẵn sàng" rồi gửi. Ảnh được làm sạch (bỏ vị trí và thông tin máy chụp) và thu nhỏ trước khi dùng. Tệp đính kèm giữ trên máy chủ 3 ngày rồi tự xoá.
 
 ### Làm sao lưu một tệp vào bộ não để hỏi lại sau?
 Từ khoá: lưu vào bộ não, ingest, lưu nguồn, sources, wiki, ghi vào bộ não, hỏi lại kiến thức.
@@ -28,17 +28,17 @@ Gửi kèm tệp và viết rõ "lưu vào nguồn" (hoặc "ghi vào bộ não"
 
 ### Tạo ảnh bằng Eve làm thế nào?
 Từ khoá: tạo ảnh, vẽ ảnh, Khung ảnh, Chất lượng, 30 ảnh mỗi ngày, ChatGPT tạo ảnh.
-Bấm "+" > Tạo ảnh > mô tả ảnh, chọn Khung ảnh (Vuông, Ngang, Dọc) và Chất lượng (Thấp, Vừa, Cao) > Tạo ảnh; hoặc nói trong chat "vẽ giúp…". Cần tài khoản ChatGPT đã đăng nhập ở Models AI; gói Free có thể bị từ chối. Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày (đổi ở Cài đặt chung > Tạo ảnh, 0 là tắt). Ảnh lưu trong bộ não ở attachments/ và có trong bản sao lưu; ảnh cũ hơn 30 ngày hoặc khi vượt 300 MB mỗi bộ não có thể bị dọn.
+Bấm "+" > Tạo ảnh > mô tả ảnh, chọn Khung ảnh (Vuông, Ngang, Dọc) và Chất lượng (Thấp, Vừa, Cao) > Tạo ảnh; hoặc nói trong chat "vẽ giúp…". Cần tài khoản ChatGPT đã đăng nhập ở Models AI; gói Free có thể bị từ chối. Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày (đổi ở Cài đặt hệ thống > Tạo ảnh, 0 là tắt). Ảnh lưu trong bộ não ở attachments/ và có trong bản sao lưu; ảnh cũ hơn 30 ngày hoặc khi vượt 300 MB mỗi bộ não có thể bị dọn.
 
 ### Nói bằng micro và nghe Eve đọc to thế nào?
 Từ khoá: micro, nói thành chữ, đọc to, giọng đọc, FPT.AI, Piper, HTTPS micro.
-Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt chung > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
+Nút micro cạnh nút gửi: nói (tối đa 5 phút), bấm lần nữa để dừng; chữ hiện trong ô chat để đọc lại rồi mới gửi. Cần trang HTTPS, cho phép micro và một tài khoản ChatGPT, OpenAI, Groq hoặc Gemini đã kết nối ở Models AI (Eve thử lần lượt, dịch vụ nào đã kết nối). Nghe câu trả lời: nút Đọc to dưới câu trả lời; giọng chọn ở Cài đặt hệ thống > Giọng nói (giọng của trình duyệt, FPT.AI cần khoá API, hoặc Piper chạy trong máy chủ). Có tuỳ chọn tự đọc câu trả lời mới và chỉnh tốc độ đọc.
 
 ## Công cụ và quyền
 
 ### Mức quyền công cụ của Eve trong chat gồm những gì?
-Từ khoá: quyền công cụ, Chỉ đọc, An toàn, Toàn quyền, Tắt công cụ, cho phép lần này, Hoàn tác, an toàn mặc định.
-Bốn mức: Tắt công cụ (chỉ trả lời chữ); Chỉ đọc (chỉ công cụ đọc dữ liệu); An toàn là mặc định (đọc và tạo mới như ghi chú, trang wiki, việc, nhắc hẹn, kỹ năng, nhưng không sửa hoặc xoá, mỗi thay đổi có nút Hoàn tác); Toàn quyền: mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Ở các mức khác, khi cần xác nhận Eve hiện hộp "Cho phép Eve chạy …?" với Cho phép lần này hoặc Từ chối; nên đọc kỹ tên công cụ và nội dung trong hộp. Quyền chọn ở khung bên chỉ áp dụng cho cuộc trò chuyện đang mở; mở cuộc khác thì trở lại mức mặc định (của Dự án, nếu cuộc đó thuộc Dự án có đặt mức riêng). Dự án không đặt được mức Toàn quyền (từ v0.1.2, dự án đang đặt được đưa về mặc định): chọn trong từng cuộc trò chuyện. Người quản trị có thể giới hạn thêm trên máy chủ.
+Từ khoá: quyền công cụ, Chỉ đọc, An toàn, Toàn quyền, Tắt công cụ, cho phép lần này, Hoàn tác, toàn quyền mặc định, mức mặc định.
+Bốn mức: Tắt công cụ (chỉ trả lời chữ); Chỉ đọc (chỉ công cụ đọc dữ liệu); An toàn (đọc và tạo mới như ghi chú, trang wiki, việc, nhắc hẹn, kỹ năng, nhưng không sửa hoặc xoá, mỗi thay đổi có nút Hoàn tác); Toàn quyền là mặc định của cuộc trò chuyện mới: mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Muốn Eve hỏi trước khi sửa, xoá hoặc gửi ra ngoài thì chọn An toàn ở khung bên. Ở các mức khác, khi cần xác nhận Eve hiện hộp "Cho phép Eve chạy …?" với Cho phép lần này hoặc Từ chối; nên đọc kỹ tên công cụ và nội dung trong hộp. Quyền chọn ở khung bên chỉ áp dụng cho cuộc trò chuyện đang mở; mở cuộc khác thì trở lại mức mặc định là Toàn quyền (hoặc mức của Dự án, nếu cuộc đó thuộc Dự án có đặt mức riêng). Dự án không đặt được mức Toàn quyền (từ v0.1.2, dự án đang đặt được đưa về mặc định): chọn trong từng cuộc trò chuyện. Người quản trị có thể giới hạn thêm trên máy chủ.
 
 ### Eve có thể bị "lừa" bởi nội dung trong tệp hoặc trang web không?
 Từ khoá: prompt injection, tệp độc hại, nội dung bên thứ ba, an toàn khi đọc web, hỏi lại trước khi chạy.

@@ -353,7 +353,8 @@ def verify_backup(path: Path) -> VerifyReport:
                 if digest.hexdigest() != entry["sha256"]:
                     report.errors.append(f"checksum mismatch {entry['path']}")
                 report.files += 1
-    except (OSError, tarfile.TarError, ValueError, KeyError) as exc:
+    except (OSError, tarfile.TarError, ValueError, KeyError, EOFError) as exc:
+        # EOFError: the file ends early (a copy that did not finish, RB-N01, R2-N01).
         report.errors.append(f"cannot read archive: {exc}")
     report.ok = not report.errors
     return report

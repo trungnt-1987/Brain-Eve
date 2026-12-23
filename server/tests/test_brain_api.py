@@ -66,7 +66,14 @@ def test_note_lifecycle(client: TestClient, owner_secret: str, state: AppState) 
         client.post("/api/brain/revert", json={"sha": commit}, headers=headers).status_code == 200
     )
     assert client.get("/api/brain/notes/notes/a.md").status_code == 404
-    assert client.delete("/api/brain/notes/notes/b.md", headers=headers).status_code == 204
+    gone = client.delete("/api/brain/notes/notes/b.md", headers=headers)
+    assert gone.status_code == 200
+    # QA3-004: the answer names the commit and undoing it brings the note back.
+    assert client.get("/api/brain/notes/notes/b.md").status_code == 404
+    undone = client.post("/api/brain/revert", json={"sha": gone.json()["commit"]}, headers=headers)
+    assert undone.status_code == 200, undone.text
+    assert client.get("/api/brain/notes/notes/b.md").status_code == 200
+    assert client.delete("/api/brain/notes/notes/b.md", headers=headers).status_code == 200
     assert client.get("/api/brain/notes/notes/b.md").status_code == 404
 
     bad = client.put("/api/brain/notes/..%2Fx.md", json={"body": "x"}, headers=headers)

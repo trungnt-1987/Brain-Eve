@@ -108,6 +108,8 @@ class AgentDetail(AgentOut):
     memory: str
     memory_path: str
     workflows: list[str]
+    #: Installed from Eve Store and not changed since (see ``SkillDetail.from_store``).
+    from_store: bool = False
 
 
 class CoreOut(BaseModel):
@@ -410,6 +412,7 @@ def get_agent(slug: SlugPath, state: StateDep, info: SessionDep) -> AgentDetail:
         ],
         link_list=[AssetLinkOut(url=x.url, label=x.label, pinned=x.pinned) for x in agent.links],
         repo_list=[AssetRepoOut(repo=r.repo, ref=r.ref) for r in agent.repos],
+        from_store=isinstance(agent.frontmatter.get("store"), dict),
         memory=state.agents.memory(slug),
         memory_path=state.agents.memory_path(slug),
         workflows=state.workflows.using(slug),
@@ -759,6 +762,24 @@ def get_run(
     if row is None:
         raise NotFoundError("run not found")
     return _run_out(row)
+
+
+@router.post("/api/workflows/runs/{run_id}/stop")
+def stop_run(
+    run_id: Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")],
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+) -> dict[str, bool]:
+    """ "Dừng" for a run that goes on in the background (after its page was closed or
+    reloaded, QA5-002): the step in hand is cut and the run ends as "stopped"."""
+    row = state.workflow_runner.run_of(run_id)
+    if row is None:
+        raise NotFoundError("run not found")
+    stopped = state.workflow_runner.stop(run_id)
+    if stopped:
+        _audit(state, request, info.username, "workflow.run.stop", row.slug)
+    return {"stopped": stopped}
 
 
 @router.get("/api/workflows/{slug}")

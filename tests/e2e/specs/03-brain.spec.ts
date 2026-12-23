@@ -101,7 +101,7 @@ test('second brain: graph, new note, autosave, wiki link, search, history, ask E
   // One in-app confirm dialog replaced the browser's confirm box (v0.1.8).
   await page.getByRole('button', { name: 'Delete note' }).click();
   await page.getByRole('alertdialog', { name: 'Confirm' }).getByRole('button', { name: 'Agree' }).click();
-  await expect(page.getByText('Note deleted (recoverable from git history).')).toBeVisible();
+  await expect(page.getByText('Deleted note "E2E nguồn".')).toBeVisible();
   await expect(table.getByRole('button', { name: 'E2E nguồn' })).toHaveCount(0);
   await expectAccessibleBasics(page);
 

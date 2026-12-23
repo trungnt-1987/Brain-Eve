@@ -45,7 +45,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.chat.modes import PLAN_NOTE, GoalTurn, decide, split_goal
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.finder import unwrap
@@ -347,7 +347,23 @@ def fts_query(query: str) -> str | None:
     tokens = _TOKEN.findall(query)[:12]
     if not tokens:
         return None
-    return " ".join(f'"{token}"*' for token in tokens)
+    return " AND ".join(_word_query(token) for token in tokens)
+
+
+def _word_query(token: str) -> str:
+    """One word of the search, prefix-matched. The index folds tone and vowel marks
+    (``remove_diacritics``) but not "đ", which is a letter of its own in Unicode: a word typed
+    with a plain "d" also looks for "đ" (v0.1.28, QA2-010: "doan" did not find "đoạn")."""
+    forms = [token]
+    if "d" in token.lower():
+        swap = {"d": "đ", "D": "Đ"}
+        first = next(i for i, ch in enumerate(token) if ch in swap)
+        forms.append(token[:first] + swap[token[first]] + token[first + 1 :])
+        forms.append("".join(swap.get(ch, ch) for ch in token))
+    forms = list(dict.fromkeys(forms))
+    if len(forms) == 1:
+        return f'"{forms[0]}"*'
+    return "(" + " OR ".join(f'"{form}"*' for form in forms) + ")"
 
 
 def split_snippet(snippet: str) -> list[tuple[str, bool]]:
@@ -1748,6 +1764,12 @@ class ChatService:
             if tool_mode is not None:  # never from the server default alone
                 confirm = _confirmer(mode, confirm)
             untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
+            if self.workflows.running_in(conv.id):
+                # A run goes on after its page is closed (QA5-002): one at a time per chat.
+                raise ConflictError(
+                    "lần chạy trước trong cuộc trò chuyện này còn đang chạy. Đợi nó xong "
+                    "hoặc bấm Dừng ở Lịch sử chạy rồi gửi lại."
+                )
             result: Any = None
             async for event in self.workflows.run(
                 wf,
@@ -2015,14 +2037,17 @@ class ChatService:
                     "name=ingest-source) và làm theo để rút ý vào wiki/; nếu không, tóm tắt "
                     "ý chính và báo đã lưu."
                 )
-        if conv.provider and steps and steps[0].provider != conv.provider:
-            # The chat's own card is not connected or is resting: say who answers (D1).
+        # The card this answer was meant for: the chat's own pick, the assistant's own Model,
+        # else MAIN. When it is not connected or is resting, say who answers (D1; v0.1.28,
+        # QA2-005: also for a chat that follows the order of use, never silently).
+        meant = pin or await asyncio.to_thread(self.registry.main)
+        if meant and steps and steps[0].provider != meant:
             live = await asyncio.to_thread(self.registry.connected)
             notice = {
-                "from": conv.provider,
+                "from": meant,
                 "to": steps[0].provider,
                 "model": steps[0].model,
-                "reason": "resting" if conv.provider in live else "not_connected",
+                "reason": "resting" if meant in live else "not_connected",
             }
             meta["reroute"] = [notice]
             yield {"type": "reroute", **notice}

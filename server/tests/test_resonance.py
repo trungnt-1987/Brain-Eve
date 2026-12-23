@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -456,6 +457,20 @@ def test_api_auto_reactions_and_goals(
     got = client.get(f"/api/reactions?conversation_id={conv}").json()
     assert got["reactions"] == {}
     assert "❤️" in got["choices"]
+    # QA5-004 (v0.1.28): a double press of "Giao" (the same form twice, also at the same
+    # moment) is one goal; a form that differs is another goal.
+    form = {"agent": slug, "title": "Bấm đúp", "criteria": ["Có một câu"]}
+    with ThreadPoolExecutor(4) as pool:
+        twins = list(pool.map(lambda _: client.post("/api/goals", json=form, headers=h), range(4)))
+    assert {t.status_code for t in twins} == {201}
+    assert len({t.json()["id"] for t in twins}) == 1
+    other = client.post("/api/goals", json={**form, "criteria": ["Có hai câu"]}, headers=h)
+    assert other.json()["id"] not in {gid, twins[0].json()["id"]}
+    assert [g["title"] for g in client.get(f"/api/goals?agent={slug}").json()].count("Bấm đúp") == 2
+    brain.goals._clock = lambda: datetime.now(UTC) + timedelta(seconds=60)
+    later = client.post("/api/goals", json=form, headers=h)  # the same goal again, later
+    assert later.json()["id"] != twins[0].json()["id"]
+    brain.goals._clock = lambda: datetime.now(UTC)
 
 
 # -- security review 2C: unattended work after third-party text, what confirmations bind --

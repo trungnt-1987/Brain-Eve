@@ -99,6 +99,24 @@ def check_slug(slug: str) -> str:
     return slug
 
 
+def system_slugs() -> frozenset[str]:
+    """The slugs of the skills that ship with Eve (read-only for every Brain)."""
+    return frozenset(p.parent.name for p in SYSTEM_DIR.glob("*/SKILL.md"))
+
+
+def shadows_system_skill(root: Path, rel: str) -> bool:
+    """Whether writing the vault path ``rel`` would put a NEW Brain skill over a system skill.
+
+    A Brain folder ``skills/<slug>/`` hides the system skill of that slug (how an older Brain
+    carries its own copy). Nothing may create one any more (QA4-008, v0.1.28): a system skill
+    is changed through "Tạo bản sao", under another name."""
+    parts = PurePosixPath(rel).parts
+    if len(parts) < 2 or parts[0] != "skills":
+        return False
+    slug = parts[1].removesuffix(".md") if len(parts) == 2 else parts[1]
+    return slug in system_slugs() and not (root / "skills" / slug / "SKILL.md").is_file()
+
+
 def check_description(text: str) -> str | None:
     """Why a description is refused, or None (ma_nguon-mau: <= 1,024 chars, no filler)."""
     desc = (text or "").strip()
@@ -284,6 +302,10 @@ class SkillStore:
             raise InvalidSkillError("nội dung kỹ năng quá dài")
         path = f"skills/{slug}/SKILL.md"
         frontmatter: dict[str, Any] = {}
+        if shadows_system_skill(self.brain.root, path):
+            raise InvalidSkillError(
+                "this name belongs to a system skill; choose another name", slug=slug
+            )
         if self.brain.exists(path):
             if create_only:
                 raise ConflictError("a skill with this name already exists", slug=slug)
@@ -386,8 +408,13 @@ class SkillStore:
         actor: str,
         replace: bool = False,
     ) -> str | None:
-        """A skill with its extra ``.md`` files, in one commit. ``replace``: write over this
-        Brain's skill of the same slug (as the sample's "ghi đè"); its switch stays as it was."""
+        """A skill with its extra files, in one commit. ``replace``: write over this Brain's
+        skill of the same slug (as the sample's "ghi đè").
+
+        An imported skill arrives switched OFF, as the guide says (QA4-004, v0.1.28): it is
+        outside text Eve would follow and it may carry scripts, so the owner reads it, then
+        switches it on. On ``replace`` the switch of the skill stays as it was, unless the
+        import brings a script that is not, byte for byte, the one already there."""
         check_slug(slug)
         reason = check_description(description) or (
             None if description.strip() else "Kỹ năng cần một mô tả: nó làm gì và khi nào dùng."
@@ -396,13 +423,22 @@ class SkillStore:
             raise InvalidSkillError(reason)
         frontmatter: dict[str, Any] = {}
         path = f"skills/{slug}/SKILL.md"
-        if replace:
-            if any(s.slug == slug and s.readonly for s in self.all()):
-                raise InvalidSkillError("system skills cannot be replaced; import under a new name")
-            if self.brain.exists(path):
-                old = self.brain.read(path).frontmatter
-                if old.get("enabled") is False:
-                    frontmatter["enabled"] = False
+        if shadows_system_skill(self.brain.root, path):
+            raise InvalidSkillError("system skills cannot be replaced; import under a new name")
+        if replace and self.brain.exists(path):
+            # Stays on only when nothing the Model reads or runs changed: the same description
+            # (it goes into the prompt, RD-N06), the same text and the same files, whatever
+            # their names (code can sit in a .txt, RSEC-N02).
+            current = self.brain.read(path)
+            unchanged = (
+                current.body.strip() == body.strip()
+                and str(current.frontmatter.get("description") or "").strip() == description.strip()
+                and self._same_files(slug, references)
+            )
+            if current.frontmatter.get("enabled") is False or not unchanged:
+                frontmatter["enabled"] = False
+        else:
+            frontmatter["enabled"] = False
         frontmatter.update(
             {
                 "name": (name or slug).strip()[:NAME_MAX],
@@ -423,6 +459,18 @@ class SkillStore:
         )
         self._cache = None
         return commit
+
+    def _same_files(self, slug: str, files: dict[str, str]) -> bool:
+        """Whether every file of an import is, byte for byte, the one this skill has."""
+        folder = self.brain.root / "skills" / slug
+        for rel, text in files.items():
+            target = folder / rel
+            try:
+                if target.is_symlink() or target.read_text(encoding="utf-8") != text:
+                    return False
+            except (OSError, UnicodeDecodeError):
+                return False
+        return True
 
     def text_of(self, slug: str) -> str:
         """The whole SKILL.md (for copying a system skill into the Brain)."""
@@ -545,7 +593,10 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
         total = 0
         infos = [i for i in archive.infolist() if not i.is_dir()]
         roots = {PurePosixPath(i.filename).parts[0] for i in infos if "/" in i.filename}
-        prefix = next(iter(roots)) + "/" if len(roots) == 1 else ""
+        # One top folder holding everything is dropped; a flat archive (SKILL.md beside scripts/)
+        # has files at the top and keeps its paths.
+        wrapped = len(roots) == 1 and all("/" in i.filename for i in infos)
+        prefix = next(iter(roots)) + "/" if wrapped else ""
         for info in infos[: IMPORT_MAX_FILES * 2]:
             name = info.filename[len(prefix) :] if info.filename.startswith(prefix) else ""
             parts = PurePosixPath(name).parts

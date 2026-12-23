@@ -384,6 +384,8 @@ def test_edit_voids_older_steps_and_cancel(brain: AppState) -> None:
     edited = brain.teams.command(tid, job_id, "edit", actor="t", brief="Việc mới")
     assert edited.rev == 2
     assert edited.status == "queued"
+    # QA5-013 (v0.1.28): the title came from the request, so it follows the new request.
+    assert (edited.title, edited.brief) == ("Việc mới", "Việc mới")
     with pytest.raises(ConflictError):
         decide(brain, tid, card.id, "approve", actor="t", key="k-00000005")
     brain.teams.command(tid, job_id, "cancel", actor="t")
