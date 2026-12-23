@@ -300,4 +300,25 @@
   .ph-form-end { display: flex; justify-content: flex-end; gap: var(--sp-2); }
   /* For a keyboard and a screen reader: it shows when it has the focus. */
   html.phone-ui button.hidden-until-focus:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  /* The button under a long list that shows its next part, or searches further. */
+  html.phone-ui .ph-more { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--sp-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; color: var(--brand-strong); font-size: 14px; font-weight: 500; }
+  .ph-more > svg { width: 16px; height: 16px; }
+  /* ---- one line that adds a row ---- */
+  .ph-add { position: relative; display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 0 var(--sp-3) var(--sp-2); }
+  .ph-list + .ph-add, .ph-h + .ph-add { padding-top: var(--sp-2); }
+  .ph-add > svg { position: absolute; left: 22px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  html.phone-ui .ph-add input { flex: 1; min-width: 0; padding-inline: 32px 10px; background: var(--surface); }
+  html.phone-ui .ph-add button { flex: none; }
+
+  /* ---- the round tick of a row ---- */
+  .ph-tick { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0 -10px 0 -12px; cursor: pointer; }
+  html.phone-ui .ph-tick input { appearance: none; display: grid; place-items: center; justify-self: center; width: 21px; min-width: 0; height: 21px; min-height: 0; padding: 0; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--surface); cursor: pointer; }
+  html.phone-ui .ph-tick input:checked { border-color: var(--ok); background: var(--ok); }
+  .ph-tick input:checked::before { content: ''; width: 5px; height: 9px; margin-top: -2px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .ph-tick input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  /* Two lines for a title that must be read whole. */
+  .ph-li.long .ph-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+  .ph-li.done .ph-main b { color: var(--muted); text-decoration: line-through; font-weight: 400; }
+  html.phone-ui .ph-more.top { border-top: 1px solid var(--line); }
+  html.phone-ui .content .page { grid-template-columns: minmax(0, 1fr); }
 }

@@ -3,7 +3,7 @@
 // The parts every screen of the phone layout is made of (v0.1.29): rows edge to edge, tabs, one strip
 // of chips, tiles two in a row and a one-line warning. Each row keeps its other actions behind one
 // "⋯". Styles: shell/phone/phone.css. Screens use them only while usePhone() says so.
-import { ChevronDown, ChevronRight, Ellipsis, type LucideIcon, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, type LucideIcon, Plus, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -405,3 +405,210 @@ export function PhonePickChip<T extends string>({
     </>
   );
 }
+
+/** One name to type, with its button. */
+export function NameSheet({
+  title,
+  label,
+  placeholder,
+  start,
+  max,
+  action,
+  error,
+  onSave,
+  onClose,
+}: {
+  title: string;
+  label: string;
+  placeholder?: string;
+  start: string;
+  max: number;
+  action: string;
+  /** Why the name was not taken. */
+  error?: string | null;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(start);
+  return (
+    <Sheet title={title} className="fold" onClose={onClose}>
+      <form
+        className="ph-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const name = value.trim();
+          if (name) onSave(name);
+        }}
+      >
+        <input
+          aria-label={label}
+          value={value}
+          maxLength={max}
+          placeholder={placeholder}
+          autoFocus
+          autoComplete="off"
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="ph-form-end">
+          <button type="button" className="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" disabled={!value.trim()}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/** A long list a part at a time: the rows to draw now, and the button that shows the next part. */
+export function usePart<T>(items: readonly T[], size = 60): { part: readonly T[]; more: ReactNode } {
+  const { t } = useTranslation();
+  const [count, setCount] = useState(size);
+  const left = items.length - count;
+  return {
+    part: left > 0 ? items.slice(0, count) : items,
+    more:
+      left > 0 ? (
+        <button type="button" className="ph-more" onClick={() => setCount(count + size)}>
+          {t('phone.showMore', { count: Math.min(left, size) })}
+        </button>
+      ) : null,
+  };
+}
+
+/** A row that holds one choice of a few: the value at its right, the list in a sheet. */
+export function PhoneSelect<T extends string>({
+  title,
+  value,
+  options,
+  onChange,
+  icon,
+  note,
+  disabled = false,
+}: {
+  title: string;
+  value: T;
+  options: readonly PhoneOption<T>[];
+  onChange: (value: T) => void;
+  icon?: LucideIcon;
+  note?: ReactNode;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const chosen = options.find((o) => o.value === value);
+  const items: SheetEntry[] = options.map((o) => ({
+    id: o.value,
+    icon: o.icon,
+    mark: o.mark,
+    label: o.label,
+    sub: o.sub,
+    disabled: o.disabled,
+    checked: o.value === value,
+    onSelect: () => {
+      if (o.value !== value) onChange(o.value);
+    },
+  }));
+  if (note) items.push({ note });
+  return (
+    <PhoneItem
+      icon={icon}
+      title={title}
+      right={<span className="ph-val">{chosen?.label ?? value}</span>}
+      go={!disabled}
+      onOpen={disabled ? undefined : () => setOpen(true)}
+    >
+      {open && <ActionSheet title={title} items={items} onClose={() => setOpen(false)} />}
+    </PhoneItem>
+  );
+}
+
+/** Two or three views of one screen, side by side. */
+export function PhoneSeg<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { id: T; label: string }[];
+  value: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div className="ph-seg" role="tablist" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" role="tab" aria-selected={o.id === value} onClick={() => onChange(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** On or off at the right of a row. */
+export function PhoneSwitch({
+  label,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <span className="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span aria-hidden="true" />
+    </span>
+  );
+}
+
+/** The round tick in front of a row; the finger gets 44 px around it. */
+export function PhoneTick({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="ph-tick">
+      <input type="checkbox" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
+/** "Thêm việc…": one line that adds a row to the list under it. */
+export function PhoneAdd({ label, max, onAdd }: { label: string; max: number; onAdd: (text: string) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="ph-add"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = text.trim();
+        if (!value) return;
+        setText('');
+        onAdd(value);
+      }}
+    >
+      <Plus aria-hidden="true" />
+      <input aria-label={label} placeholder={label} value={text} maxLength={max} enterKeyHint="done" onChange={(event) => setText(event.target.value)} />
+      {text.trim() && <button type="submit">{t('phone.add')}</button>}
+    </form>
+  );
+}
+

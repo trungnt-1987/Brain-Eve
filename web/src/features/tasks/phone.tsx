@@ -1,49 +1,89 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Nhiệm vụ on a phone (04/12, laid out like ma_nguon-mau): the two tabs as one switch, then a
-// card of lists (Tất cả, Hôm nay, ...) one per row with its count and a chevron; a row opens
-// that list alone under a bar with a back button. The chosen list lives in the address
-// (?list=...), so the phone's own back gesture goes back to the lists.
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+// Nhiệm vụ on a phone (04/12, compact layout v0.1.29): the lists as tiles two in a row, then one
+// list at a time with one row per card. The chosen list lives in the address (?list=...), so the
+// phone's own back gesture goes back to the lists.
+import { AlertTriangle, Bot, ListChecks } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { PhoneItem, PhoneTick } from '../../ui/phoneKit';
+import type { SheetEntry } from '../../ui/Sheet';
+import type { Card } from './api';
+import { dueText } from './CardFace';
+import { isOverdue } from './dates';
 
 export { PHONE_QUERY, usePhone } from '../../ui/usePhone';
 
-export function PhoneRow({
-  icon: Icon,
-  tone,
-  label,
-  count,
+/** One card as a row: the tick, the title, when it is due, and the rest behind "⋯". */
+export function TaskRow({
+  card,
+  now,
+  timeZone,
+  project,
+  menu,
   onOpen,
-  mark,
+  onTick,
 }: {
-  icon?: LucideIcon;
-  tone?: string;
-  label: string;
-  count?: number | null;
+  card: Card;
+  now: Date;
+  timeZone: string;
+  /** The project's name, where cards of several projects stand together. */
+  project?: string;
+  menu?: readonly SheetEntry[];
   onOpen: () => void;
-  mark?: ReactNode;
+  onTick?: (done: boolean) => void;
 }) {
-  return (
-    <button type="button" className="tk-pl" onClick={onOpen}>
-      {mark ?? (Icon && <Icon aria-hidden="true" className={tone ? `tk-pl-ic tk-tone-${tone}` : 'tk-pl-ic'} />)}
-      <span className="tk-pl-lbl">{label}</span>
-      {count ? <span className="tk-pl-n">{count}</span> : null}
-      <ChevronRight aria-hidden="true" className="tk-pl-chev" />
-    </button>
-  );
-}
-
-export function PhoneBar({ title, onBack }: { title: string; onBack: () => void }) {
   const { t } = useTranslation();
+  const subtasks = card.subtasks ?? [];
+  const late = isOverdue(card, now, timeZone);
+  const done = subtasks.filter((s) => s.done).length;
+  const parts = [
+    card.due_at &&
+      (late ? (
+        <em key="due">
+          {dueText(card, timeZone)}
+          <span className="visually-hidden"> {t('tasks.card.overdue')}</span>
+        </em>
+      ) : (
+        dueText(card, timeZone)
+      )),
+    project,
+    card.labels.join(', '),
+  ].filter(Boolean);
   return (
-    <div className="tk-pbar">
-      <button type="button" className="tk-pback" aria-label={t('tasks.phone.back')} onClick={onBack}>
-        <ChevronLeft aria-hidden="true" />
-      </button>
-      <h2 className="tk-ptitle">{title}</h2>
-      <span />
-    </div>
+    <PhoneItem
+      className={`long${card.column === 'done' ? ' done' : ''}`}
+      mark={onTick ? <PhoneTick label={card.title} checked={card.column === 'done'} onChange={onTick} /> : undefined}
+      title={card.title}
+      sub={parts.length > 0 ? parts.map((part, i) => <span key={i}>{i > 0 && ' · '}{part}</span>) : undefined}
+      onOpen={onOpen}
+      right={
+        <span className="tk-ph-marks">
+          {card.priority === 'high' && (
+            <>
+              <AlertTriangle aria-hidden="true" className="err" />
+              <span className="visually-hidden">{t('tasks.card.high')}</span>
+            </>
+          )}
+          {subtasks.length > 0 && (
+            <>
+              <ListChecks aria-hidden="true" />
+              <span aria-hidden="true">
+                {done}/{subtasks.length}
+              </span>
+              <span className="visually-hidden">{t('tasks.card.subtasks', { done, total: subtasks.length })}</span>
+            </>
+          )}
+          {(card.assignee === 'eve' || card.eve_state) && (
+            <>
+              <Bot aria-hidden="true" className={card.eve_state === 'failed' ? 'err' : 'brand'} />
+              <span className="visually-hidden">{t(`tasks.phone.eveIs.${card.eve_state ?? 'queued'}`)}</span>
+            </>
+          )}
+        </span>
+      }
+      menu={menu}
+      menuName={card.title}
+    />
   );
 }

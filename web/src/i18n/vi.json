@@ -1686,6 +1686,16 @@
     "leadMore": "Ghi chú, hội thoại, dự án, công việc và kênh nhắn tin thuộc riêng từng bộ não. Tài khoản, PIN, Models và cài đặt hiển thị dùng chung."
   },
   "sb": {
+    "phone": {
+      "unsaved": "Chưa lưu",
+      "note": "Mọi ghi chú của Bộ não đang mở, mới sửa đứng trước. Bấm các nhóm ở trên để ẩn hoặc hiện. Kính lúp tìm theo tên, thư mục, #thẻ hoặc trong nội dung. Nút đồ thị vẽ các ghi chú cùng liên kết giữa chúng.",
+      "graph": "Xem đồ thị",
+      "list": "Xem danh sách",
+      "inContent": "Trong nội dung",
+      "tag": "Thẻ",
+      "newTag": "Thêm thẻ mới",
+      "versions": "Lịch sử"
+    },
     "title": "Second Brain",
     "empty": "Second Brain chưa có ghi chú nào.",
     "view": {
@@ -1891,6 +1901,7 @@
     }
   },
   "phone": {
+    "showMore": "Xem thêm {{count}}",
     "moveUp": "Đưa lên trên",
     "moveDown": "Đưa xuống dưới",
     "menu": "Menu",

@@ -8,21 +8,26 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  CornerLeftUp,
   Download,
+  ExternalLink,
   FileArchive,
   File as FileIcon,
   FilePlus2,
+  FileText,
   Folder,
   FolderPlus,
   Home,
+  NotebookText,
   Pencil,
+  Plus,
   RefreshCw,
   Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -30,6 +35,10 @@ import { ApiError } from '../../api';
 import appI18n from '../../i18n';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { NameSheet, PhoneChips, PhoneItem } from '../../ui/phoneKit';
+import { ActionSheet, type SheetEntry } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import {
   type Change,
   countText,
@@ -150,6 +159,7 @@ function TextEditor({
 
 export function FilesPage() {
   const { t, i18n } = useTranslation();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const folder = params.get('path') ?? '';
@@ -170,6 +180,9 @@ export function FilesPage() {
   const viewRef = useRef<HTMLElement>(null);
   const [history, setHistory] = useState<{ list: string[]; at: number }>({ list: [], at: -1 });
   const upload = useRef<HTMLInputElement>(null);
+  /** Phone: the sheet of "+", and whether the search box is open. */
+  const [adding, setAdding] = useState(false);
+  const [finding, setFinding] = useState(false);
   const openRef = useRef<Open | null>(null);
   openRef.current = open;
 
@@ -311,9 +324,8 @@ export function FilesPage() {
     }
   }
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    const name = newName.trim();
+  async function create(typed: string) {
+    const name = typed.trim();
     if (!name || !creating) return;
     const kind = creating;
     const change = await act(() => createEntry(folder, name, kind), (c) => t('files.created', { name: nameOf(c.path) }));
@@ -324,11 +336,11 @@ export function FilesPage() {
     }
   }
 
-  async function rename(event: FormEvent) {
-    event.preventDefault();
-    if (!renaming || !renaming.name.trim()) return;
+  async function rename(typed: string) {
+    const name = typed.trim();
+    if (!renaming || !name) return;
     const from = renaming.path;
-    const change = await act(() => renameEntry(from, renaming.name.trim()), (c) => t('files.renamed', { name: nameOf(c.path) }));
+    const change = await act(() => renameEntry(from, name), (c) => t('files.renamed', { name: nameOf(c.path) }));
     if (change) {
       setRenaming(null);
       if (filePath === from) go({ file: change.path });
@@ -427,6 +439,7 @@ export function FilesPage() {
   const back = history.list[history.at - 1];
   const forward = history.list[history.at + 1];
 
+  const uploadInput = <input ref={upload} type="file" multiple hidden onChange={(e) => void sendFiles(e.target.files)} />;
   const tools = (
     <>
     <button type="button" className="secondary btn-sm" disabled={!folder} title={t('files.upHint')} onClick={() => go({ path: parentOf(folder) })}>
@@ -441,7 +454,7 @@ export function FilesPage() {
     <button type="button" className="secondary btn-sm" title={t('files.uploadHint')} onClick={() => upload.current?.click()}>
       <Upload aria-hidden="true" /> {t('files.upload')}
     </button>
-    <input ref={upload} type="file" multiple hidden onChange={(e) => void sendFiles(e.target.files)} />
+    {uploadInput}
     <button type="button" className="secondary btn-sm" title={t('files.downloadFolderHint')} onClick={() => void zip(folder)}>
       <FileArchive aria-hidden="true" /> {t('files.downloadFolder')}
     </button>
@@ -458,7 +471,13 @@ export function FilesPage() {
       sort: (e) => (results ? e.path : `${e.kind === 'dir' ? 0 : 1}${e.name.toLowerCase()}`),
       cell: (e) =>
         renaming?.path === e.path ? (
-          <form className="fl-inline" onSubmit={(ev) => void rename(ev)}>
+          <form
+            className="fl-inline"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              void rename(renaming.name);
+            }}
+          >
             <input
               autoFocus
               value={renaming.name}
@@ -552,6 +571,234 @@ export function FilesPage() {
     },
   ];
 
+  async function closeFile() {
+    if (openRef.current?.state === 'unsaved') await save();
+    go({ file: null });
+  }
+
+  const messages = (
+    <>
+      {notice && (
+        <p className={notice.error ? 'error' : 'fl-notice'} role={notice.error ? 'alert' : 'status'}>
+          {notice.text}{' '}
+          {notice.undo && (
+            <button type="button" className="fl-link" onClick={() => void undo(notice.undo ?? '')}>
+              {t('files.undo')}
+            </button>
+          )}
+        </p>
+      )}
+      {failed && (
+        <p className="error" role="alert">
+          {failed}
+        </p>
+      )}
+    </>
+  );
+  const viewer = filePath && (
+    <>
+      {open && !isGone && (
+        <TextEditor
+          open={open}
+          onChange={(text) => setOpen({ ...open, text, state: open.state === 'conflict' ? 'conflict' : 'unsaved' })}
+          onSave={() => void save()}
+          onReload={() =>
+            void readText(open.file.path).then((file) => setOpen({ file, text: file.text, state: 'saved' }))
+          }
+        />
+      )}
+      {viewing === 'image' && <img className="fl-image" src={rawUrl(filePath)} alt={nameOf(filePath)} />}
+      {viewing === 'pdf' && (
+        // Eve's pages may never be framed (frame-ancestors 'none'), so a PDF opens in its own tab.
+        <p className="muted">
+          <a href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
+            {t('files.editor.openPdf')}
+          </a>{' '}
+          · <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
+        </p>
+      )}
+      {isGone && (
+        <p className="muted" role="status">
+          {t('files.editor.gone')}
+        </p>
+      )}
+      {(viewing === 'other' || binary) && !isGone && (
+        <p className="muted">
+          {t('files.editor.binary')}{' '}
+          <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
+        </p>
+      )}
+    </>
+  );
+
+  if (phone) {
+    /** The rows of "⋯" for a file or a folder. */
+    const actions = (e: Pick<FileEntry, 'path' | 'name' | 'kind'>, found: boolean): SheetEntry[] => [
+      ...(found ? [{ icon: CornerLeftUp, label: t('files.phone.where'), onSelect: () => go({ path: parentOf(e.path), file: null }) }] : []),
+      ...(e.kind === 'file' && openKind(e.name) === 'note'
+        ? [{ icon: NotebookText, label: t('files.phone.brain'), to: `/brain?note=${encodeURIComponent(e.path)}` }]
+        : []),
+      e.kind === 'file'
+        ? { icon: Download, label: t('files.phone.download'), onSelect: () => window.location.assign(rawUrl(e.path, true)) }
+        : { icon: FileArchive, label: t('files.phone.zip'), onSelect: () => void zip(e.path) },
+      { icon: Pencil, label: t('files.rename'), onSelect: () => setRenaming({ path: e.path, name: e.name }) },
+      '-',
+      {
+        icon: Trash2,
+        label: t('files.delete'),
+        danger: true,
+        onSelect: () => void remove({ size: 0, modified_at: null, ...e } as FileEntry),
+      },
+    ];
+    const sheets = (
+      <>
+        {uploadInput}
+        {adding && (
+          <ActionSheet
+            title={t('files.phone.add', { name: folder ? nameOf(folder) : t('files.home') })}
+            onClose={() => setAdding(false)}
+            items={[
+              { icon: Upload, label: t('files.phone.upload'), onSelect: () => upload.current?.click() },
+              { icon: FilePlus2, label: t('files.phone.newFile'), onSelect: () => setCreating('file') },
+              { icon: FolderPlus, label: t('files.phone.newFolder'), onSelect: () => setCreating('dir') },
+            ]}
+          />
+        )}
+        {creating && (
+          <NameSheet
+            title={t(creating === 'dir' ? 'files.phone.newFolder' : 'files.phone.newFile')}
+            label={t(`files.namePlaceholder.${creating}`)}
+            placeholder={t(`files.namePlaceholder.${creating}`)}
+            start=""
+            max={255}
+            action={t('files.create')}
+            error={notice?.error ? notice.text : null}
+            onClose={() => setCreating(null)}
+            onSave={(name) => void create(name)}
+          />
+        )}
+        {renaming && (
+          <NameSheet
+            title={t('files.rename')}
+            label={t('files.renameLabel', { name: nameOf(renaming.path) })}
+            start={renaming.name}
+            max={255}
+            action={t('files.save')}
+            error={notice?.error ? notice.text : null}
+            onClose={() => setRenaming(null)}
+            onSave={(name) => {
+              if (name === renaming.name) setRenaming(null);
+              else void rename(name);
+            }}
+          />
+        )}
+      </>
+    );
+    if (filePath) {
+      const name = nameOf(filePath);
+      return (
+        <section className="page fl-page fl-ph-file" aria-label={name} ref={viewRef} tabIndex={-1}>
+          <PhoneHead
+            title={name}
+            sub={parentOf(filePath) || t('files.home')}
+            back={{ label: t('files.editor.close'), onClick: () => void closeFile() }}
+            bell={false}
+            noHelp
+            menu={
+              isGone
+                ? []
+                : [
+                    { icon: ExternalLink, label: t('files.phone.openTab'), onSelect: () => window.open(rawUrl(filePath), '_blank', 'noopener') },
+                    ...(back ? [{ icon: ArrowLeft, label: t('files.editor.back', { name: nameOf(back) }), onSelect: () => step(-1) }] : []),
+                    ...(forward
+                      ? [{ icon: ArrowRight, label: t('files.editor.forward', { name: nameOf(forward) }), onSelect: () => step(1) }]
+                      : []),
+                    ...actions({ path: filePath, name, kind: 'file' }, false),
+                  ]
+            }
+          />
+          {messages}
+          {viewer}
+          {sheets}
+        </section>
+      );
+    }
+    const asking = finding || query !== '';
+    return (
+      <section className="page fl-page">
+        <PhoneHead
+          title={folder ? nameOf(folder) : undefined}
+          sub={folder ? [t('files.home'), ...crumbs.slice(0, -1).map((c) => c.name)].join(' / ') : undefined}
+          back={folder ? { label: t('files.upHint'), onClick: () => go({ path: parentOf(folder) }) } : undefined}
+          search={{ value: query, onChange: setQuery, label: t('files.search'), onOpen: setFinding }}
+          menu={[
+            { icon: FileArchive, label: t('files.phone.zip'), onSelect: () => void zip(folder) },
+            { icon: RefreshCw, label: t('files.reload'), onSelect: () => void load() },
+          ]}
+        >
+          <BarButton icon={Plus} main label={t('files.phone.addLabel')} aria-haspopup="dialog" onClick={() => setAdding(true)} />
+        </PhoneHead>
+        <PageNote>{t('files.phone.note')}</PageNote>
+        {asking && (
+          <PhoneChips<Scope>
+            label={t('files.scopeLabel')}
+            value={scope}
+            onChange={setScope}
+            chips={[
+              { id: 'name', label: t('files.phone.byName') },
+              { id: 'content', label: t('files.phone.byContent') },
+            ]}
+          />
+        )}
+        {messages}
+        <p className="visually-hidden" role="status">
+          {searching ? t('files.meta.searching') : results ? t('files.meta.results', { count: results.length, scope: t(`files.scopeName.${scope}`) }) : ''}
+        </p>
+        {rows.length > 0 ? (
+          <ul className="ph-list" aria-label={t('files.tableLabel')}>
+            {rows.map((e) => (
+              <PhoneItem
+                key={`${e.path}-${e.line ?? ''}`}
+                mark={
+                  e.kind === 'dir' ? (
+                    <Folder aria-hidden="true" />
+                  ) : openKind(e.name) === 'note' ? (
+                    <FileText aria-hidden="true" className="quiet" />
+                  ) : (
+                    <FileIcon aria-hidden="true" className="quiet" />
+                  )
+                }
+                title={e.name}
+                sub={
+                  results
+                    ? [parentOf(e.path) || t('files.home'), e.match === 'content' ? (e.snippet ?? t('files.matchLine', { line: e.line ?? 0 })) : '']
+                        .filter(Boolean)
+                        .join(' · ')
+                    : undefined
+                }
+                right={e.kind === 'file' ? <span className="ph-val fl-ph-size">{formatSize(e.size, i18n.language)}</span> : undefined}
+                onOpen={() => (e.kind === 'dir' ? go({ path: e.path, file: null }) : void openFile(e.path))}
+                menu={actions(e, results !== null)}
+                menuName={e.name}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="ph-empty" aria-busy={!listing}>
+            {results
+              ? t('files.noResults', { query: query.trim() })
+              : scope === 'content' && query.trim().length === 1
+                ? t('files.minContent')
+                : listing || failed
+                  ? !failed && t('files.empty')
+                  : t('files.loading')}
+          </p>
+        )}
+        {sheets}
+      </section>
+    );
+  }
+
   return (
     <section className="page fl-page">
       <div className="fl-search">
@@ -603,7 +850,13 @@ export function FilesPage() {
       </div>
 
       {creating && (
-        <form className="fl-inline fl-new" onSubmit={(e) => void create(e)}>
+        <form
+          className="fl-inline fl-new"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create(newName);
+          }}
+        >
           <input
             autoFocus
             value={newName}
@@ -621,21 +874,7 @@ export function FilesPage() {
         </form>
       )}
 
-      {notice && (
-        <p className={notice.error ? 'error' : 'fl-notice'} role={notice.error ? 'alert' : 'status'}>
-          {notice.text}{' '}
-          {notice.undo && (
-            <button type="button" className="fl-link" onClick={() => void undo(notice.undo ?? '')}>
-              {t('files.undo')}
-            </button>
-          )}
-        </p>
-      )}
-      {failed && (
-        <p className="error" role="alert">
-          {failed}
-        </p>
-      )}
+      {messages}
 
       <div className={filePath ? 'fl-split' : undefined}>
         <div className="fl-listwrap" aria-busy={!listing}>
@@ -674,45 +913,12 @@ export function FilesPage() {
                 className="ibtn"
                 aria-label={t('files.editor.close')}
                 title={t('files.editor.close')}
-                onClick={async () => {
-                  if (openRef.current?.state === 'unsaved') await save();
-                  go({ file: null });
-                }}
+                onClick={() => void closeFile()}
               >
                 <X aria-hidden="true" />
               </button>
             </header>
-            {open && !isGone && (
-              <TextEditor
-                open={open}
-                onChange={(text) => setOpen({ ...open, text, state: open.state === 'conflict' ? 'conflict' : 'unsaved' })}
-                onSave={() => void save()}
-                onReload={() =>
-                  void readText(open.file.path).then((file) => setOpen({ file, text: file.text, state: 'saved' }))
-                }
-              />
-            )}
-            {viewing === 'image' && <img className="fl-image" src={rawUrl(filePath)} alt={nameOf(filePath)} />}
-            {viewing === 'pdf' && (
-              // Eve's pages may never be framed (frame-ancestors 'none'), so a PDF opens in its own tab.
-              <p className="muted">
-                <a href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
-                  {t('files.editor.openPdf')}
-                </a>{' '}
-                · <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
-              </p>
-            )}
-            {isGone && (
-              <p className="muted" role="status">
-                {t('files.editor.gone')}
-              </p>
-            )}
-            {(viewing === 'other' || binary) && !isGone && (
-              <p className="muted">
-                {t('files.editor.binary')}{' '}
-                <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
-              </p>
-            )}
+            {viewer}
           </article>
         )}
       </div>

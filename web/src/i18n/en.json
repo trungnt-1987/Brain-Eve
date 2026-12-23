@@ -1686,6 +1686,16 @@
     "leadMore": "Notes, chats, projects, tasks and messaging channels belong to one Brain. The account, PIN, Models and display settings are shared."
   },
   "sb": {
+    "phone": {
+      "unsaved": "Not saved",
+      "note": "Every note of the open Brain, the latest change first. Press the groups above to hide or show them. The magnifier searches by name, folder, #tag or inside the notes. The graph button draws the notes with the links between them.",
+      "graph": "Show the graph",
+      "list": "Show the list",
+      "inContent": "Inside the notes",
+      "tag": "Tag",
+      "newTag": "Add a new tag",
+      "versions": "History"
+    },
     "title": "Second Brain",
     "empty": "The Second Brain has no notes yet.",
     "view": {
@@ -1891,6 +1901,7 @@
     }
   },
   "phone": {
+    "showMore": "Show {{count}} more",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "menu": "Menu",

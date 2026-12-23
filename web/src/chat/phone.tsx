@@ -26,7 +26,8 @@ import type { Conversation } from '../api';
 import type { Project } from '../features/projects/api';
 import { confirm } from '../ui/confirm';
 import { formatDayMonth, formatTime, sameDay } from '../ui/datetime';
-import { ActionSheet, Sheet, type SheetEntry } from '../ui/Sheet';
+import { NameSheet } from '../ui/phoneKit';
+import { ActionSheet, type SheetEntry } from '../ui/Sheet';
 import type { RowAction } from './RowMenu';
 
 interface Options {
@@ -153,69 +154,6 @@ export function useChatRows({ projects, busy, onAction, onRename }: Options): {
     );
   }
   return { rows, sheets };
-}
-
-/** One name to type, with its button. */
-export function NameSheet({
-  title,
-  label,
-  placeholder,
-  start,
-  max,
-  action,
-  error,
-  onSave,
-  onClose,
-}: {
-  title: string;
-  label: string;
-  placeholder?: string;
-  start: string;
-  max: number;
-  action: string;
-  /** Why the name was not taken. */
-  error?: string | null;
-  onSave: (name: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [value, setValue] = useState(start);
-  return (
-    <Sheet title={title} className="fold" onClose={onClose}>
-      <form
-        className="ph-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const name = value.trim();
-          if (name) onSave(name);
-        }}
-      >
-        <input
-          aria-label={label}
-          value={value}
-          maxLength={max}
-          placeholder={placeholder}
-          autoFocus
-          autoComplete="off"
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setValue(event.target.value)}
-        />
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="ph-form-end">
-          <button type="button" className="secondary" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" disabled={!value.trim()}>
-            {action}
-          </button>
-        </div>
-      </form>
-    </Sheet>
-  );
 }
 
 /** One conversation of a list in a sheet: its name, when, and "⋯" (also by a long press). */

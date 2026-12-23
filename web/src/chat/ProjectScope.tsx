@@ -14,7 +14,7 @@ import { ProjectTile } from '../features/projects/common';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { ActionSheet } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
-import { NameSheet } from './phone';
+import { NameSheet } from '../ui/phoneKit';
 import '../features/projects/projects.css';
 
 /** "all" = every chat, "none" = chats outside projects, otherwise a project id. */

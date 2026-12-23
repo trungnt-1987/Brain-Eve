@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Notes and chats attached to a card (round 10, C4): up to 10, picked by search. A target that
 // was deleted stays on the card marked "đã xoá". Opening a link goes to Second Brain or Chat.
-import { FileText, MessageCircle, Plus, X } from 'lucide-react';
+import { FileText, MessageCircle, Plus, Search, Unlink, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,6 +11,9 @@ import { type Conversation, listConversations } from '../../api';
 import { listNotes, type NoteSummary } from '../../brainApi';
 import { fold } from '../../notes/search';
 import { addCardLink, type CardLink, type LinkKind, removeCardLink } from './api';
+import { PhoneItem } from '../../ui/phoneKit';
+import { Sheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import { jobErrorMessage } from './errors';
 
 export const MAX_LINKS = 10;
@@ -41,6 +44,7 @@ export function CardLinks({ cardId, links, onChange }: Props) {
   const [notes, setNotes] = useState<NoteSummary[] | null>(null);
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
 
   useEffect(() => {
     if (!adding || notes !== null) return undefined;
@@ -95,6 +99,74 @@ export function CardLinks({ cardId, links, onChange }: Props) {
   }
 
   const full = links.length >= MAX_LINKS;
+  if (phone)
+    return (
+      <>
+        {links.length > 0 && (
+          <ul className="ph-list">
+            {links.map((link) => {
+              const title = link.title || (link.kind === 'chat' ? t('chat.untitled') : link.target);
+              return (
+                <PhoneItem
+                  key={link.id}
+                  icon={link.kind === 'note' ? FileText : MessageCircle}
+                  title={link.missing ? <s>{link.target}</s> : title}
+                  sub={link.missing ? t('tasks.links.missing') : undefined}
+                  to={link.missing ? undefined : linkHref(link)}
+                  menu={[{ icon: Unlink, label: t('tasks.phone.unlink'), danger: true, onSelect: () => void remove(link) }]}
+                  menuName={title}
+                />
+              );
+            })}
+          </ul>
+        )}
+        {error && <p className="error">{error}</p>}
+        {!full && (
+          <button type="button" className={`ph-more${links.length === 0 ? ' top' : ''}`} aria-haspopup="dialog" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            {t('tasks.links.add')}
+          </button>
+        )}
+        {adding && (
+          <Sheet
+            title={t('tasks.links.add')}
+            tall
+            onClose={() => {
+              setAdding(false);
+              setQuery('');
+            }}
+          >
+            <div className="ph-find">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('tasks.links.search')}
+                placeholder={t('tasks.links.search')}
+                value={query}
+                maxLength={200}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {notes === null || choices.length === 0 ? (
+              <p className="ph-empty">{notes === null ? t('common.loading') : t('tasks.links.noMatch')}</p>
+            ) : (
+              <ul className="ph-list">
+                {choices.map((c) => (
+                  <PhoneItem
+                    key={`${c.kind}:${c.target}`}
+                    icon={c.kind === 'note' ? FileText : MessageCircle}
+                    title={c.title}
+                    sub={c.detail}
+                    onOpen={() => void add(c)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Sheet>
+        )}
+      </>
+    );
+
   return (
     <div className="tk-links">
       {links.length === 0 && !adding && <p className="tk-hint">{t('tasks.links.none')}</p>}
