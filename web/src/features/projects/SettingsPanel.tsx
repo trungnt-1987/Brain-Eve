@@ -53,9 +53,9 @@ export function SettingsPanel({
   const [status, setStatus] = useState<string | null>(null);
   // Kept over a turn of the phone: an answer that comes later is said in the screen drawn since.
   const [error, setError] = useKept<string | null>(`${kept}.error`, null);
-  const [trashing, setTrashing] = useState(false);
+  const [trashing, setTrashing] = useKept(`${kept}.trashing`, false);
   const [trashError, setTrashError] = useState<string | null>(null);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useKept(`${kept}.trashCode`, '');
   const [busy, setBusy] = useState(false);
   const card = project.provider ? providers.find((e) => e.id === project.provider) : undefined;
 
@@ -282,6 +282,7 @@ export function SettingsPanel({
             onClose={() => {
               setTrashing(false);
               setTrashError(null);
+              setCode('');
             }}
           >
             <form className="ph-form" onSubmit={(e) => void confirmTrash(e)}>

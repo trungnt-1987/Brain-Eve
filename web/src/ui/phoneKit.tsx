@@ -332,6 +332,8 @@ export function PhoneChoice<T extends string>({
   );
 }
 
+let openings = 0;
+
 /** A row that keeps a form or a longer list out of the page: pressing it opens that in a sheet. */
 export function PhoneFold({
   name,
@@ -359,8 +361,10 @@ export function PhoneFold({
   /** A function gets the way to close the sheet. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
-  const [open, setOpen] = useKept(name ?? `fold:${title}`, false);
-  const close = () => setOpen(false);
+  /** Which opening of the sheet this is, 0 while it is closed. An answer that comes late closes the sheet
+   * that asked, not the one opened since. */
+  const [open, setOpen] = useKept(name ?? `fold:${title}`, 0);
+  const close = () => setOpen((now) => (now === open ? 0 : now));
   return (
     <PhoneItem
       icon={icon}
@@ -368,9 +372,9 @@ export function PhoneFold({
       sub={sub}
       right={value !== undefined && value !== null && value !== '' ? <span className="ph-val">{value}</span> : undefined}
       go
-      onOpen={() => setOpen(true)}
+      onOpen={() => setOpen(++openings)}
     >
-      {open && (
+      {open > 0 && (
         <Sheet
           title={title}
           tall={tall}

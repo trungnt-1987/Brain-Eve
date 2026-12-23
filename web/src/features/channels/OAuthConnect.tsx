@@ -52,8 +52,8 @@ export function OAuthConnect({
     readReturn(ch.id) === 'expired' ? t('channels.oauth.expired') : null,
   );
   const [notice, setNotice] = useState<string | null>(null);
-  // Once connected, what was typed is on the server.
-  useUnsaved(notice === null && [appId, appSecret, oaKey].some((text) => text.trim() !== ''));
+  // Coming back from the sign-in loads the page anew: what stands here is not on the server.
+  useUnsaved([appId, appSecret, oaKey].some((text) => text.trim() !== ''));
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(

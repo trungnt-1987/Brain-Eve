@@ -659,6 +659,8 @@ export function FilesPage() {
         onSelect: () => void remove({ size: 0, modified_at: null, ...e } as FileEntry),
       },
     ];
+    // Turned on its side, the person went on to another folder: the name box is not wanted any more.
+    if (renaming && renaming.path !== filePath && !rows.some((e) => e.path === renaming.path)) setRenaming(null);
     const sheets = (
       <>
         {uploadInput}

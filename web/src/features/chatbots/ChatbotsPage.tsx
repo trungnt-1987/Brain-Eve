@@ -1033,11 +1033,11 @@ function ChannelsTab({
   tabs?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [token, setToken] = useState("");
-  const [tgLabel, setTgLabel] = useState("");
-  const [pageToken, setPageToken] = useState("");
-  const [appSecret, setAppSecret] = useState("");
-  const [msLabel, setMsLabel] = useState("");
+  const [token, setToken] = useKept("bot.account.token", "");
+  const [tgLabel, setTgLabel] = useKept("bot.account.name", "");
+  const [pageToken, setPageToken] = useKept("bot.account.pageToken", "");
+  const [appSecret, setAppSecret] = useKept("bot.account.appSecret", "");
+  const [msLabel, setMsLabel] = useKept("bot.account.pageName", "");
   const [hook, setHook] = useState<MessengerWebhook | null>(null);
   const [pages, setPages] = useState<MetaPage[]>([]);
   const [pagePick, setPagePick] = useState("");

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { GitHubStatus } from './api';
 import { GitHubCard } from './GitHubCard';
 import { RepoDialog } from './RepoDialog';
@@ -52,6 +53,24 @@ describe('GitHub card', () => {
     expect(bodyOf('PUT /api/github/token')).toEqual({ token: TOKEN, code: 'mat-khau' });
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(screen.getByText('Sao lưu lên GitHub đang dùng chung token này.')).toBeInTheDocument();
+  });
+
+  it('on a phone, a token that was dropped is not there when the sheet opens again', async () => {
+    asPhone();
+    api.queue('GET /api/github', jsonResponse(200, OFF));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    const row = await screen.findByRole('button', { name: /^GitHub/ });
+    await user.click(row);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kết nối' }));
+    await user.type(screen.getByLabelText('Token GitHub'), TOKEN);
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(row);
+    expect(screen.queryByLabelText('Token GitHub')).toBeNull();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kết nối' }));
+    expect(screen.getByLabelText('Token GitHub')).toHaveValue('');
   });
 
   it('tells apart "cannot check" from "not connected" and from "rejected"', async () => {

@@ -159,8 +159,10 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
       waiting={ready || failed || error !== null}
       editing={form !== null || leaving !== null}
       onSheet={(on) => {
-        if (!on) setForm(null);
-        else if (view === 'library' && accounts.length === 0) setForm('new');
+        if (!on) {
+          setForm(null);
+          setLeaving(null);
+        } else if (view === 'library' && accounts.length === 0) setForm('new');
       }}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label="Google Workspace">

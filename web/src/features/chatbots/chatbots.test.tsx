@@ -1400,6 +1400,34 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     expect(notes()).toEqual([]);
   });
 
+  it("does not take typing on, or a refused choice, for the answer which note stays", async () => {
+    const user = userEvent.setup();
+    phonePage("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    refuse();
+    await user.type(await openInfo(user), "Khách quen");
+    refuse();
+    for (let n = 0; n < 9; n += 1) api.queue("GET /api/chatbot-inbox/7", jsonResponse(200, { ...DETAIL, note: "Viết trên máy tính" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Danh sách" }));
+    await user.click(await screen.findByRole("button", { name: "Mở cuộc trò chuyện" }));
+    await screen.findByText(/^Ghi chú chưa lưu vì đã được đổi ở nơi khác/);
+    api.queue("POST /api/chatbot-inbox/7/note", jsonResponse(200, {}));
+    // One more letter, then closed: still nothing is replaced without a word.
+    await user.type(await openInfo(user), "!");
+    expect(screen.getByText(/thành: “Viết trên máy tính”/)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(notes()).toEqual([]);
+    // The owner chose, the server refuses again: it says so.
+    await openInfo(user);
+    api.fn.mockImplementationOnce(async () => jsonResponse(500, { error: { code: "x", message: "Máy chủ bận" } }));
+    await user.click(screen.getByRole("button", { name: "Lưu chữ trong ô" }));
+    expect(await screen.findByText(/^Chưa lưu được ghi chú: Máy chủ bận/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lưu chữ trong ô" })).toBeNull();
+  });
+
   it("keeps the actions of a bot in its menu, the delete one last and red", async () => {
     const user = userEvent.setup();
     phonePage("/chatbots?tab=bots");

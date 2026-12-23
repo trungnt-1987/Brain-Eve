@@ -45,6 +45,7 @@ interface Options {
 export function useChatRows({ name, projects, busy, onAction, onRename }: Options): {
   rows: (chat: Conversation) => SheetEntry[];
   sheets: ReactNode;
+  close: () => void;
 } {
   const { t } = useTranslation();
   const [open, setOpen] = useKept<{ chat: Conversation; view: 'rename' | 'move' | 'newProject' } | null>(`chat.row:${name}`, null);
@@ -156,7 +157,7 @@ export function useChatRows({ name, projects, busy, onAction, onRename }: Option
       />
     );
   }
-  return { rows, sheets };
+  return { rows, sheets, close };
 }
 
 /** One conversation of a list in a sheet: its name, when, and "⋯" (also by a long press). */

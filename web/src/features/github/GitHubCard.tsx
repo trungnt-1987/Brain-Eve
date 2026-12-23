@@ -182,6 +182,9 @@ export function GitHubCard() {
           : t(`github.badge.${status.connected ? status.state : 'none'}`)
       }
       pill={status.connected ? undefined : t('meta.connect')}
+      onSheet={(on) => {
+        if (!on) reset();
+      }}
     >
     <section className="conn-github" aria-label={t('github.title')}>
       {/* v0.1.10: the state is a badge on the title row (doc 07 section 8). */}

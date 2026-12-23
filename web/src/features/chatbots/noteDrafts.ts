@@ -14,8 +14,10 @@ export interface NoteDraft {
   state: "typed" | "sending" | "saved" | "failed";
   /** What the server answered, once the note has failed. */
   error: string;
-  /** What the server had or was given, as far as this browser knows: another note was written elsewhere. */
+  /** What the server had or was sent, as far as this browser knows: another note was written elsewhere. */
   known: string[];
+  /** What it was given last: newer than the data on screen until that is asked for again. */
+  given?: string;
   /** The customer, for a message shown away from the conversation. */
   who: string;
   /** When it was saved, by the counter of ``noteTime``. */
@@ -66,20 +68,33 @@ export function showNoteBox(id: number): () => void {
   };
 }
 
+/** The server cuts the blanks at both ends. */
+const same = (a: string, b: string) => a.trim() === b.trim();
+
 /** Whether the data on screen (asked for at ``asked``) says more about the note than the draft. */
 export const isSettled = (draft: NoteDraft, note: string, asked: number): boolean =>
-  (draft.state === "saved" && asked > draft.at) || (draft.state === "failed" && draft.text === note);
+  (draft.state === "saved" && asked > draft.at) || (draft.state === "failed" && same(draft.text, note));
 
 /** Not saved, and meanwhile the note was changed elsewhere: the owner chooses which one stays. */
 export const isOvertaken = (draft: NoteDraft | undefined, note: string): boolean =>
-  draft?.state === "failed" && draft.text !== note && !draft.known.includes(note);
+  draft?.state === "failed" && !same(draft.text, note) && !draft.known.some((text) => same(text, note));
 
 export function typeNote({ id, note, title }: Pick<ConversationDetail, "id" | "note" | "title">, text: string): void {
   const old = drafts.get(id);
   // Back to what the server has: nothing is left to save.
-  if (text === note && !flying.has(id) && old?.state !== "saved") return put(id, null);
+  if (text === note && !flying.has(id) && same(old?.given ?? note, note)) return put(id, null);
+  // The question which note stays is not answered by typing on.
+  if (old && isOvertaken(old, note)) return put(id, { ...old, text });
   const known = [...new Set([...(old?.known ?? []), note])];
-  put(id, { text, state: "typed", error: "", known, who: title, at: 0 });
+  put(id, { text, state: "typed", error: "", known, given: old?.given, who: title, at: 0 });
+}
+
+/** The owner saw the ``note`` written elsewhere and chose the text in the box. */
+export function keepMine(id: number, note: string, saved: () => void): void {
+  const draft = drafts.get(id);
+  if (!draft) return;
+  put(id, { ...draft, known: [...draft.known, note] });
+  sendNote(id, saved);
 }
 
 export const forgetNote = (id: number): void => {
@@ -98,15 +113,17 @@ async function fly(id: number, saved: () => void): Promise<void> {
   flying.add(id);
   for (let draft = drafts.get(id); draft?.state === "sending"; draft = drafts.get(id)) {
     const { text } = draft;
+    // The answer may be lost after the server took it.
+    if (!draft.known.includes(text)) put(id, { ...draft, known: [...draft.known, text] });
     const error = await saveNote(id, text).then(
       () => null,
       (err: unknown) => plainError(err),
     );
     const now = drafts.get(id);
     if (!now) break;
-    const same = now.text === text;
-    if (error === null) put(id, { ...now, known: [...now.known, text], ...(same && { state: "saved", at: noteTime() }) });
-    else if (same) put(id, { ...now, state: "failed", error });
+    const last = now.text === text;
+    if (error === null) put(id, { ...now, given: text, ...(last && { state: "saved", at: noteTime() }) });
+    else if (last) put(id, { ...now, state: "failed", error });
   }
   flying.delete(id);
   if (drafts.get(id)?.state === "saved") saved();

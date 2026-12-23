@@ -13,6 +13,7 @@ import type { Project } from '../features/projects/api';
 import { ProjectTile } from '../features/projects/common';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { ActionSheet } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { NameSheet } from '../ui/phoneKit';
 import '../features/projects/projects.css';
@@ -31,9 +32,10 @@ interface Props {
 
 export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onOpenProject }: Props) {
   const { t } = useTranslation();
-  const [creating, setCreating] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const phone = usePhone();
+  // A computer asks for the name in place, a phone in a sheet: each keeps its own over a turn.
+  const [creating, setCreating] = useKept<string | null>(`chat.scope.new.${phone ? 'sheet' : 'row'}`, null);
+  const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const chosen = projects.find((p) => p.id === scope);
   const options: DropdownOption[] = [
@@ -96,6 +98,8 @@ export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onO
             start=""
             max={120}
             action={t('chat.scope.createSave')}
+            text={creating}
+            onText={setCreating}
             onClose={() => setCreating(null)}
             onSave={(name) => void onCreate(name).then((ok) => ok && setCreating(null))}
           />

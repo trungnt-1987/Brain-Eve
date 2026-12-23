@@ -26,6 +26,7 @@ import { HOME_PATH } from '../shell/nav';
 import { BarButton } from '../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem } from '../ui/phoneKit';
 import { ActionSheet, Said, Sheet } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
 import { BrainDelete } from './BrainDelete';
@@ -48,8 +49,8 @@ export function BrainsPage() {
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [label, setLabel] = useState('');
+  const [name, setName] = useKept('brains.rename', '');
+  const [label, setLabel] = useKept('brains.new', '');
   const [box, setBox] = useState<RowBox>(null);
   const [trashVersion, setTrashVersion] = useState(0);
   const [sheet, setSheet] = useState<'add' | 'create' | 'import' | 'folder' | null>(null);
@@ -76,6 +77,7 @@ export function BrainsPage() {
 
   async function created(name: string) {
     await reload();
+    setSheet(null);
     setStatus({ ok: true, text: t('brains.created', { name }) });
   }
 
@@ -106,7 +108,9 @@ export function BrainsPage() {
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (await run(() => createBrain(label), t('brains.created', { name: label.trim() }))) setLabel('');
+    if (!(await run(() => createBrain(label), t('brains.created', { name: label.trim() })))) return;
+    setLabel('');
+    setSheet(null);
   }
 
   async function rename(event: FormEvent, brain: BrainInfo) {

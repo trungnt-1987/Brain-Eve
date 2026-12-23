@@ -26,6 +26,7 @@ import { Link } from 'react-router';
 import { confirm } from './confirm';
 import { addLayer, hasSlot, isOnTop, topSlot, watchLayers } from './layers';
 import './sheet.css';
+import { typedBefore } from './useKept';
 import { isTurning, justTurned, usePhone } from './usePhone';
 
 const FOCUSABLE =
@@ -162,9 +163,13 @@ function words(node: unknown): string {
  * at the top of that sheet, where the person is looking, until the sheet closes; otherwise in its place. */
 export function Said({ children }: { children: ReactNode }) {
   const inside = useInSheet();
+  const [late] = useState(justTurned);
   const text = words(children);
   const [place, setPlace] = useState(() => ({ text, slot: topSlot() }));
   if (place.text !== text) setPlace({ text, slot: topSlot() });
+  // The phone was turned back: the sheet that covers the screen is drawn after it.
+  const cover = useSyncExternalStore(watchLayers, topSlot);
+  if (!place.slot && cover && late && justTurned()) setPlace({ text, slot: cover });
   const { slot } = place;
   const covered = useSyncExternalStore(watchLayers, () => slot !== null && hasSlot(slot));
   return slot && covered && !inside ? createPortal(children, slot) : children;
@@ -200,7 +205,9 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
    * ``useUnsaved`` is for what is not typed (a choice, a picture, a list). */
   const typed = useRef(new Map<Field, { before: string; touched: boolean; sent?: string }>());
   const remember = (el: EventTarget | null) => {
-    if (isTyped(el) && !typed.current.get(el)?.touched) typed.current.set(el, { before: el.value, touched: false });
+    if (!isTyped(el) || typed.current.get(el)?.touched) return;
+    const old = typedBefore(el.value);
+    typed.current.set(el, old ? { ...old, touched: true } : { before: el.value, touched: false });
   };
   /** Not saved when the phone was turned, and the field is not drawn again yet. */
   const [turned] = useState(() => new Map(justTurned() ? turnedDirty.get(title) : undefined));
@@ -215,6 +222,8 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
         turned.delete(key);
       });
     }
+    // Typed while the phone was on its side.
+    typedFields(box.current).forEach(remember);
     // Sent with the main button is saved, unless the sheet shows an error.
     const refused = Boolean(box.current?.querySelector(ERRORS));
     if (forms.size > 0 || turned.size > 0) return true;
@@ -258,7 +267,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // A field that asked for the focus itself (autoFocus) keeps it.
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true });
-    else if (isTyped(document.activeElement)) typed.current.set(document.activeElement, { before: document.activeElement.value, touched: false });
+    else remember(document.activeElement);
     const onKey = (event: KeyboardEvent) => {
       if (!isOnTop(id) || event.defaultPrevented) return;
       if (event.key === 'Escape') {

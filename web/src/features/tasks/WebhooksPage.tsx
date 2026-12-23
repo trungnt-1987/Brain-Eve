@@ -20,6 +20,7 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneFacts, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
@@ -61,7 +62,7 @@ export function WebhooksPage() {
   const phone = usePhone();
   const [reading, setReading] = useState<string | null>(null);
   const [hooks, setHooks] = useState<Webhook[]>([]);
-  const [name, setName] = useState('');
+  const [name, setName] = useKept('webhook.new', '');
   const [scheme, setScheme] = useState<Webhook['scheme']>('eve');
   const [action, setAction] = useState<Webhook['action']>('inbox');
   const [secret, setSecret] = useState<WebhookSecret | null>(null);

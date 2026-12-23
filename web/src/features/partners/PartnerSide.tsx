@@ -435,7 +435,7 @@ function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: Pe
   const providers = useProviders();
   const [error, setError] = useState<string | null>(null);
   return (
-    <SideTabs tabs={['history', 'settings']}>
+    <SideTabs name="core" tabs={['history', 'settings']}>
       {(tab) =>
         tab === 'history' ? (
           <>
@@ -863,7 +863,7 @@ function AgentPanel({
   const others = agents.map((a) => ({ slug: a.slug, name: a.name }));
   return (
     <>
-      <SideTabs tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
+      <SideTabs name={`agent.${agent.slug}`} tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
         {(tab) => {
           if (tab === 'history')
             return <ChatsSection view={view} agent={`agent:${slug}`} />;
@@ -1061,7 +1061,7 @@ function WorkflowPanel({
     );
 
   return (
-    <SideTabs tabs={['history', 'settings']}>
+    <SideTabs name={`flow.${flow.slug}`} tabs={['history', 'settings']}>
       {(tab) =>
         tab === 'history' ? (
           <>

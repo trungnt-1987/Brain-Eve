@@ -187,7 +187,7 @@ export function DocumentsPanel({
   const [dragging, setDragging] = useState(false);
   const phone = usePhone();
   /** Phone: what "Thêm tài liệu" is asking for. */
-  const [adding, setAdding] = useKept<'menu' | 'note' | 'google' | null>(`project.${project.id}.adding`, null);
+  const [adding, setAdding] = useKept<'menu' | 'note' | { google: number } | null>(`project.${project.id}.adding`, null);
   // Kept over a turn of the phone: an answer that comes later is said in the screen drawn since.
   const [error, setError] = useKept<string | null>(`project.${project.id}.docsError`, null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -273,11 +273,13 @@ export function DocumentsPanel({
     event.preventDefault();
     const url = googleUrl.trim();
     if (!url) return;
+    const asked = typeof adding === 'object' ? adding?.google : undefined;
     setGoogleBusy(true);
     await run(async () => {
       await addGoogleDocument(project.id, url);
-      setGoogleUrl('');
-      setAdding(null);
+      // The sheet may have been closed and opened again for another link before the answer came.
+      setGoogleUrl((now) => (now.trim() === url ? '' : now));
+      setAdding((now) => (typeof now === 'object' && now?.google === asked ? null : now));
     });
     setGoogleBusy(false);
   }
@@ -372,7 +374,7 @@ export function DocumentsPanel({
             items={[
               { icon: Upload, label: t('projects.documents.upload'), sub: t('projects.phone.types'), onSelect: () => input.current?.click() },
               { icon: NotebookText, label: t('projects.documents.linkNote'), onSelect: () => setAdding('note') },
-              { icon: Link2, label: t('projects.phone.google'), onSelect: () => setAdding('google') },
+              { icon: Link2, label: t('projects.phone.google'), onSelect: () => setAdding({ google: Date.now() }) },
             ]}
           />
         )}
@@ -415,7 +417,7 @@ export function DocumentsPanel({
             </ul>
           </Sheet>
         )}
-        {adding === 'google' && (
+        {typeof adding === 'object' && adding && (
           <Sheet
             title={t('projects.phone.google')}
             className="fold"

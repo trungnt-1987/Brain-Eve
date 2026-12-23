@@ -70,9 +70,10 @@
 /* A note that was not saved, said above the list: what happened, then the two ways on. */
 .ib-unsaved > p { margin: 0 0 var(--sp-1); }
 .ib-unsaved > .link + .link { margin-left: var(--sp-3); }
-html.phone-ui .ib-unsaved > .link { padding-inline: 0; color: var(--accent); }
+html.phone-ui .ib-unsaved > .link { padding-inline: 0; color: var(--brand-strong); font-weight: 600; }
 .cb-error {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--err);
   font-size: var(--fs-sm);
 }

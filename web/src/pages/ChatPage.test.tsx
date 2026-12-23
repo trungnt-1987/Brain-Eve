@@ -9,7 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
 import { socketUrl } from '../chat/socket';
-import { asPhone, PhoneScreen } from '../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../test-phone';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
 import { ChatPage } from './ChatPage';
 
@@ -1348,6 +1348,61 @@ describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
 });
 
 describe('Trò chuyện on a phone (v0.1.29)', () => {
+  it('a name typed on its side is still there when the phone is turned twice', async () => {
+    const turn = asTurningPhone();
+    turn(false);
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Trò chuyện">
+          <ChatPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    const field = () => screen.getByRole('textbox', { name: /^Tên mới cho/ });
+    await user.clear(field());
+    await user.type(field(), 'Sao lưu đêm');
+    await user.click(screen.getByRole('button', { name: 'Tạo dự án mới' }));
+    await user.type(screen.getByRole('textbox', { name: 'Tên dự án' }), 'Kho');
+    turn(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    turn(false);
+    expect(field()).toHaveValue('Sao lưu đêm');
+    expect(screen.getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho');
+  });
+
+  it('a chat named on its side: the sheet that asked for its name does not come back', async () => {
+    const turn = asTurningPhone();
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Trò chuyện">
+          <ChatPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /Lịch sử/ }));
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('button', { name: 'Đổi tên' }));
+    await user.type(within(screen.getByRole('dialog', { name: 'Đổi tên' })).getByRole('textbox'), 'Tên cũ');
+    turn(false);
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    await user.keyboard('{Escape}');
+    turn(true);
+    expect(screen.queryByRole('dialog', { name: 'Đổi tên' })).toBeNull();
+  });
+
   it('keeps the conversations and the side column in sheets of the top bar', async () => {
     asPhone();
     const user = userEvent.setup();

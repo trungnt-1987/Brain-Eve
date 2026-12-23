@@ -16,6 +16,7 @@ import { type MenuAt, type RowAction, RowMenu } from './RowMenu';
 import { formatDayMonth, formatTime, sameDay } from '../ui/datetime';
 import { ActionSheet } from '../ui/Sheet';
 import { useLongPress } from '../ui/useLongPress';
+import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { PhoneChatRow, useChatRows } from './phone';
 
@@ -85,7 +86,8 @@ export function ChatList({
   /** The chat whose "⋯" sheet is open (phone). */
   const [acting, setActing] = useState<Conversation | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
-  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  // A computer names a chat in its row, a phone in a sheet (``chatRows``): each keeps its own over a turn.
+  const [renaming, setRenaming] = useKept<{ id: string; value: string } | null>(`chat.renaming.${phone ? 'sheet' : 'row'}`, null);
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   const swallowClick = useRef(false);
   const byId = new Map(projects.map((p) => [p.id, p]));
@@ -150,6 +152,7 @@ export function ChatList({
   function act(chat: Conversation, action: RowAction) {
     if (action.type === 'rename') {
       closeMenu(false);
+      chatRows.close();
       setRenaming({ id: chat.id, value: chat.title });
       return;
     }

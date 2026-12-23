@@ -485,6 +485,26 @@ describe('Dự án on a phone (v0.1.29)', () => {
     expect(screen.getByRole('textbox', { name: /Google/ })).toHaveValue('https://docs.google.com/document/d/1/edit');
   });
 
+  it('an answer that comes late leaves the next link and its sheet alone', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=documents`);
+    const add = async (link: string) => {
+      await user.click(await screen.findByRole('button', { name: /^Thêm tài liệu/ }));
+      await user.click(await screen.findByRole('button', { name: /^Dán liên kết Google/ }));
+      await user.type(await screen.findByRole('textbox', { name: /Google/ }), link);
+    };
+    const answer = later(`POST /api/projects/${PID}/documents/google`, jsonResponse(201, {}));
+    await add('https://docs.google.com/document/d/1/edit');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await add('https://docs.google.com/document/d/2/edit');
+    await answer();
+    expect(screen.getByRole('textbox', { name: /Google/ })).toHaveValue('https://docs.google.com/document/d/2/edit');
+  });
+
   it('keeps "Tên, biểu tượng, màu" open with the reason when it was not saved', async () => {
     asPhone();
     const user = userEvent.setup();

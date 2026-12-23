@@ -15,6 +15,12 @@ interface Entry {
   phone: boolean;
   /** One form, however often it is drawn anew. */
   line: symbol;
+  /** What it held before the person typed in it; missing: nothing was typed. */
+  before?: { value: unknown };
+  /** What it held when the form was sent last. */
+  sent?: { value: unknown };
+  /** Shown in both layouts since the form was opened. */
+  turned: boolean;
   /** Changes it in the form that shows it now. */
   change: (next: unknown) => void;
 }
@@ -25,6 +31,61 @@ interface Held<T> {
   key: string;
   value: T;
   line: symbol;
+  before?: { value: T };
+}
+
+/** The person is typing in a field right now: what a form sets meanwhile is their text. */
+let typing = false;
+const typed = () => (typing = false);
+for (const type of ['input', 'change']) {
+  document.addEventListener(
+    type,
+    () => {
+      typing = true;
+      // Also when a form keeps the event to itself.
+      window.setTimeout(typed);
+    },
+    true,
+  );
+  document.addEventListener(type, typed);
+}
+// A form is sent: what its fields hold is on its way.
+document.addEventListener(
+  'submit',
+  (event) => {
+    if (!(event.target instanceof HTMLFormElement)) return;
+    const texts = [...event.target.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].map((el) => el.value);
+    kept.forEach((entry) => {
+      if (entry.before && texts.some((text) => placesOf(entry.value, text).length > 0)) entry.sent = { value: entry.value };
+    });
+  },
+  true,
+);
+
+/** The text at one place of a form's value ("name" of "{name, email}"). */
+function textAt(value: unknown, path: readonly string[]): string {
+  let at = value;
+  for (const step of path) at = at && typeof at === 'object' ? (at as Record<string, unknown>)[step] : undefined;
+  return typeof at === 'string' ? at : '';
+}
+
+function placesOf(value: unknown, text: string, path: readonly string[] = []): (readonly string[])[] {
+  if (typeof value === 'string') return value === text ? [path] : [];
+  if (!value || typeof value !== 'object' || path.length > 3) return [];
+  return Object.entries(value).flatMap(([step, inner]) => placesOf(inner, text, [...path, step]));
+}
+
+/** ``text`` was typed in a form before the phone was turned: what stood there before that and what was
+ * sent since. A sheet drawn after the turn did not see the person type it. */
+export function typedBefore(text: string): { before: string; sent?: string } | null {
+  for (const { value, before, sent, owner, turned } of kept.values()) {
+    if (!turned || !before || owner === null) continue;
+    for (const path of placesOf(value, text)) {
+      const old = textAt(before.value, path);
+      if (old !== text) return { before: old, ...(sent && { sent: textAt(sent.value, path) }) };
+    }
+  }
+  return null;
 }
 
 const apply = <T>(next: SetStateAction<T>, value: T): T => (typeof next === 'function' ? (next as (value: T) => T)(value) : next);
@@ -36,20 +97,22 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
     const entry = kept.get(key);
     // Handed over: nobody shows it, or the one that did is of the layout that goes away right now.
     // A second form with the same key on one screen has a text of its own.
-    if (entry && (entry.owner === null || entry.phone !== isPhone())) return { key, value: entry.value as T, line: entry.line };
+    if (entry && (entry.owner === null || entry.phone !== isPhone()))
+      return { key, value: entry.value as T, line: entry.line, before: entry.before as Held<T>['before'] };
     return { key, value: typeof initial === 'function' ? (initial as () => T)() : initial, line: Symbol(key) };
   };
   const [held, setHeld] = useState(start);
   // The same form for another thing (the next project, the next note): it starts anew.
   const now = held.key === key ? held : start();
   if (now !== held) setHeld(now);
-  const { value, line } = now;
+  const { value, line, before } = now;
   /** Set once a change of layout took this form away: another one goes on with its text. */
   const left = useRef<{ key: string; line: symbol } | null>(null);
   const setValue = useCallback<Dispatch<SetStateAction<T>>>((next) => {
     const gone = left.current;
     if (!gone) {
-      setHeld((old) => ({ ...old, value: apply(next, old.value) }));
+      const byHand = typing;
+      setHeld((old) => ({ ...old, value: apply(next, old.value), before: old.before ?? (byHand ? { value: old.value } : undefined) }));
       return;
     }
     // An answer that came after the phone was turned ("saved, close the form") goes to the form drawn since.
@@ -63,8 +126,19 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
   useEffect(() => {
     layout.current = phone;
     left.current = null;
-    kept.set(key, { value, owner: me, phone, line, change: (next) => setValue(next as SetStateAction<T>) });
-  }, [key, value, line, me, phone, setValue]);
+    const old = kept.get(key);
+    const same = old?.line === line ? old : undefined;
+    kept.set(key, {
+      value,
+      owner: me,
+      phone,
+      line,
+      before,
+      sent: same?.sent,
+      turned: same !== undefined && (same.turned || same.phone !== phone),
+      change: (next) => setValue(next as SetStateAction<T>),
+    });
+  }, [key, value, line, before, me, phone, setValue]);
   useEffect(
     () => () => {
       const entry = kept.get(key);

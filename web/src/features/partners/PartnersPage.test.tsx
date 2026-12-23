@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { asPhone, PhoneScreen } from '../../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { agentToolMode, PartnersPage, sortRows } from './PartnersPage';
 
@@ -344,6 +344,21 @@ describe('PartnersPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Gắn link' }));
     await waitFor(() => expect(calls('POST', '/api/agents/viet-bai/links')).toHaveLength(1));
     expect(JSON.parse(String(calls('POST', '/api/agents/viet-bai/links')[0]?.[1]?.body))).toMatchObject({ url: 'https://eveone.vn' });
+  });
+
+  it('comes back to "Cài đặt" and the System prompt being typed when a phone is turned twice', async () => {
+    const turn = asTurningPhone();
+    turn(false);
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    const prompt = () => screen.findByRole('textbox', { name: /System prompt/ });
+    await user.type(await prompt(), ' Trả lời ngắn.');
+    const text = (await prompt() as HTMLTextAreaElement).value;
+    turn(true);
+    turn(false);
+    expect(await screen.findByRole('tab', { name: 'Cài đặt' })).toHaveAttribute('aria-selected', 'true');
+    expect(await prompt()).toHaveValue(text);
   });
 
   it('on a phone, asks before a pasted link is dropped with the documents panel', async () => {

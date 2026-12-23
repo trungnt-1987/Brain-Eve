@@ -23,7 +23,7 @@ import {
   saveRules,
 } from "./api";
 import { plainError } from "./errors";
-import { forgetNote, isOvertaken, isSettled, sendNote, showNoteBox, typeNote, useNoteDraft } from "./noteDrafts";
+import { forgetNote, isOvertaken, isSettled, keepMine, sendNote, showNoteBox, typeNote, useNoteDraft } from "./noteDrafts";
 import { Toggletip } from "../../ui/Toggletip";
 import { useKept } from "../../ui/useKept";
 
@@ -432,7 +432,7 @@ function InfoTab({
             <button type="button" className="secondary" onClick={() => forgetNote(detail.id)}>
               {t("chatbots.inbox.info.noteTake")}
             </button>
-            <button type="button" className="secondary" onClick={() => sendNote(detail.id, onChanged)}>
+            <button type="button" className="secondary" onClick={() => keepMine(detail.id, detail.note, onChanged)}>
               {t("chatbots.inbox.info.noteKeep")}
             </button>
           </div>

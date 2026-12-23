@@ -6,10 +6,11 @@ import userEvent from '@testing-library/user-event';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
 import { asPhone, asTurningPhone } from '../test-phone';
+import { answerConfirm } from '../test-utils';
 import { confirm } from './confirm';
 import { noteStep } from './layers';
 import { ConfirmHost } from './ConfirmDialog';
@@ -302,6 +303,116 @@ describe('Sheet', () => {
     await user.clear(screen.getByRole('textbox', { name: 'Tên' }));
     await user.click(scrim());
     expect(onClose).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  describe('text typed while the phone was on its side', () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn();
+    function Form() {
+      // The name was read from the server a moment after the form opened: nobody typed that.
+      const [form, setForm] = useKept<{ name: string } | null>('test:side', null);
+      return (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+        >
+          <button type="button" onClick={() => setForm({ name: 'Báo giá' })}>
+            Đọc
+          </button>
+          <input aria-label="Tên" value={form?.name ?? ''} onChange={(e) => setForm({ name: e.target.value })} />
+          <button type="submit">Lưu</button>
+        </form>
+      );
+    }
+    function Screen() {
+      return usePhone() ? (
+        <Sheet title="Tên quy trình" onClose={onClose}>
+          <Form />
+        </Sheet>
+      ) : (
+        <Form />
+      );
+    }
+    let turn: (toPhone: boolean) => void;
+    beforeEach(() => {
+      onClose.mockClear();
+      onSave.mockClear();
+      turn = asTurningPhone();
+      turn(false);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('asks before it is lost, not when it is as it was', async () => {
+      const user = userEvent.setup();
+      const ask = answerConfirm(false);
+      render(<Screen />);
+      await user.click(screen.getByRole('button', { name: 'Đọc' }));
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' 2027');
+      turn(true);
+      expect(screen.getByRole('textbox', { name: 'Tên' })).toHaveValue('Báo giá 2027');
+      await user.click(scrim());
+      expect(ask).toHaveBeenCalledOnce();
+      expect(onClose).not.toHaveBeenCalled();
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), '{Backspace>5/}');
+      await user.click(scrim());
+      expect(ask).toHaveBeenCalledOnce();
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('asks nothing for what a form filled in itself, or what was sent', async () => {
+      const user = userEvent.setup();
+      const ask = answerConfirm(false);
+      const { unmount } = render(<Screen />);
+      await user.click(screen.getByRole('button', { name: 'Đọc' }));
+      turn(true);
+      await user.click(scrim());
+      expect(onClose).toHaveBeenCalledOnce();
+      unmount();
+      turn(false);
+      render(<Screen />);
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), 'Đơn hàng{Enter}');
+      expect(onSave).toHaveBeenCalledOnce();
+      turn(true);
+      await user.click(scrim());
+      expect(onClose).toHaveBeenCalledTimes(2);
+      expect(ask).not.toHaveBeenCalled();
+      // Typed on after it was sent: not saved again.
+      turn(false);
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' mới');
+      turn(true);
+      await user.click(scrim());
+      expect(ask).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('shows a message in the sheet that comes back after the phone was turned', async () => {
+    const turn = asTurningPhone();
+    function Screen() {
+      const phone = usePhone();
+      const failed = (
+        <Said>
+          <p role="alert">Không lưu được</p>
+        </Said>
+      );
+      return phone ? (
+        <main>
+          {failed}
+          <Sheet title="Mức" onClose={() => undefined}>
+            <p>Mức 1</p>
+          </Sheet>
+        </main>
+      ) : (
+        <article>{failed}</article>
+      );
+    }
+    render(<Screen />);
+    turn(false);
+    expect(within(screen.getByRole('article')).getByRole('alert')).toBeInTheDocument();
+    turn(true);
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Không lưu được');
     vi.unstubAllGlobals();
   });
 

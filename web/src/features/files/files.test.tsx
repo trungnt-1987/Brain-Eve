@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { asPhone, PhoneScreen } from '../../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { setConfirmHandler } from '../../ui/confirm';
 import { countText, formatSize, openKind } from './api';
@@ -79,6 +79,33 @@ describe('Tệp tin', () => {
     await waitFor(() =>
       expect(bodyOf('PUT', '/api/files/text')).toEqual([{ path: 'ghi-chu.txt', text: 'Xin chào anh', base_hash: 'h1' }]),
     );
+  });
+
+  it('on a phone, a name being typed is not asked for over another folder', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/files']}>
+        <PhoneScreen title="Tệp tin">
+          <FilesPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const start = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Thao tác khác: ghi-chu.txt' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đổi tên' }));
+      await user.type(within(screen.getByRole('dialog', { name: 'Đổi tên' })).getByRole('textbox'), 'gia');
+    };
+    await start();
+    turn(false);
+    turn(true);
+    expect(within(screen.getByRole('dialog', { name: 'Đổi tên' })).getByRole('textbox')).toHaveValue('ghi-chu.txtgia');
+    turn(false);
+    fetchApi.queue('GET /api/files/list', jsonResponse(200, NOTES));
+    await user.click(screen.getByRole('button', { name: 'notes' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'ghi-chu.txt' })).toBeNull());
+    turn(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says the file changed elsewhere when the save is refused', async () => {

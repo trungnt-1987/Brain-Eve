@@ -235,6 +235,33 @@ describe('phone choices', () => {
     vi.unstubAllGlobals();
   });
 
+  it('PhoneFold: an answer that comes late does not close the sheet opened since', async () => {
+    const user = userEvent.setup();
+    const answers: (() => void)[] = [];
+    render(
+      <ul>
+        <PhoneFold title="Tên dự án">
+          {(close) => (
+            <button type="button" onClick={() => answers.push(close)}>
+              Lưu
+            </button>
+          )}
+        </PhoneFold>
+      </ul>,
+    );
+    const row = () => screen.getAllByRole('button', { name: 'Tên dự án' })[0] as HTMLElement;
+    await user.click(row());
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(row());
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    act(() => answers[0]?.());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => answers[1]?.());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('usePart shows a long list a part at a time', async () => {
     const user = userEvent.setup();
     function Long() {

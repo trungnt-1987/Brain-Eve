@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asTurningPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { GoogleSignin, GoogleStatus } from './api';
 import { GoogleCard } from './GoogleCard';
@@ -66,6 +67,24 @@ afterEach(() => {
 });
 
 describe('GoogleCard', () => {
+  it('on a phone, a question that was left does not come back with the sheet', async () => {
+    const turn = asTurningPhone();
+    status = CONNECTED;
+    const user = userEvent.setup();
+    render(<GoogleCard view="mine" />);
+    const open = async () => user.click(await screen.findByRole('button', { name: /^Google Workspace/ }));
+    await open();
+    await user.click(screen.getByRole('button', { name: /^Ngắt kết nối/ }));
+    expect(screen.getByText(/^Ngắt kết nối chu@example.com/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    turn(false);
+    turn(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await open();
+    expect(screen.queryByText(/^Ngắt kết nối chu@example.com/)).toBeNull();
+  });
+
   it('ticks every service to begin with and needs the client before signing in', async () => {
     const user = userEvent.setup();
     render(<GoogleCard view="library" />);
