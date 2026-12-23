@@ -1,6 +1,6 @@
 # 03. Tải và cài đặt Eve
 
-Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.28. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
+Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.29. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
 
 ## Cài đặt bằng một lệnh
 

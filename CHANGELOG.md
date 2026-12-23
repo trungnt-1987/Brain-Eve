@@ -5,6 +5,48 @@
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-12-23
+
+Bản làm lại giao diện trên điện thoại (khung hẹp từ 720 px trở xuống) và chặn trợ lý đọc ghi chú của dự án khác. Bố cục trên máy tính và máy tính bảng giữ nguyên. Chi tiết ở [docs/release/v0.1.29.md](docs/release/v0.1.29.md).
+
+### Bảo mật
+
+- **Trợ lý không đọc được dữ liệu của dự án khác.** Hội thoại trong một dự án (của Eve hoặc của Trợ lý) chỉ tìm và đọc được ghi chú chung cùng ghi chú của chính dự án đó. Trước đây công cụ tìm và đọc ghi chú đi qua thư mục của mọi dự án. Ghi chú bị chặn trả lời như không tồn tại; việc lọc nằm ở máy chủ nên Model không đổi được.
+- Hội thoại ngoài dự án vẫn đọc được mọi dự án. Việc theo lịch theo dự án của việc. Việc giao cho Team theo hội thoại đã giao. Chatbot trả lời khách không đọc được dự án nào.
+- Cùng giới hạn cho công cụ đọc tệp, gửi tệp qua Zalo, đăng ảnh hoặc video lên Trang Facebook, chạy mã trong hộp cát, báo cáo rà soát bảo mật, tiêu đề luật thông báo. Nhật ký Eve tự ghi (hội thoại theo ngày, lần chạy của trợ lý, việc lặp) cũng ẩn với hội thoại của dự án.
+- **Việc chạy nền giữ dự án của nơi giao:** tin, việc của Team, mục tiêu, mốc tự kiểm lại. Bài học của trợ lý có thêm phạm vi "Trong dự án". Tự học đọc mỗi lượt một dự án; điều học được từ dự án vào Ghi nhớ của dự án đó, không vào wiki chung.
+- Đường dẫn ghi chú có ký tự NUL bị từ chối.
+- Cơ sở dữ liệu: migration `0043_goal_project` thêm cột dự án cho mục tiêu và mốc tự kiểm lại.
+
+### Đổi (chỉ trên điện thoại)
+
+- **Thanh trên một hàng 48 px:** tên màn hình, bên dưới là tên Bộ não đang mở (chạm để đổi), tối đa bốn biểu tượng: tìm kiếm, tạo mới, chuông và "⋯". Màn hình con có mũi tên quay lại.
+- **Ít nút hơn trên mỗi màn hình:** mỗi màn hình có một thao tác chính trên thanh trên, các thao tác còn lại nằm trong "⋯" của trang hoặc của từng dòng và mở thành bảng trượt từ dưới lên. Mục xoá luôn đứng cuối, màu đỏ. Tin nhắn và cuộc chat có thể chạm giữ để mở cùng bảng.
+- **Chữ giải thích không còn chiếm chỗ:** phần mô tả và ghi chú của trang chuyển vào "⋯ > Giải thích trang này". Cảnh báo còn một dòng kèm nút Xem.
+- **Danh sách chạy sát hai mép, dòng cao 44 đến 58 px;** nút, chip và ô nhập thấp hơn trong khi vùng bấm vẫn cao 44 px. Bộ lọc nằm trên một hàng chip vuốt ngang.
+- **Menu Thêm:** bảng trượt có mọi màn hình ngoài thanh dưới; hàng cuối có nút sáng hoặc tối, ngôn ngữ, Khoá và Cài đặt hệ thống.
+- **Chuông:** một bảng hai thẻ Thông báo và Phê duyệt; số trên chuông gồm tin chưa đọc cùng việc chờ duyệt.
+- **Chatbot:** danh sách hội thoại mỗi dòng một cuộc chat, trong cuộc chat thanh dưới ẩn đi để nhường chỗ cho tin nhắn. Chọn ai trả lời, thông tin khách, bàn với Trợ lý, thẻ phân loại nằm trong bảng trượt. Bot, Kênh, Thống kê đều là danh sách gọn.
+- **Trò chuyện và Trợ lý:** Model và mức suy nghĩ chọn ở dòng dưới tên cuộc trò chuyện; lịch sử và cột bên mở thành bảng trượt.
+- **Nhiệm vụ, Dự án, Second Brain, Tệp tin, Việc định kỳ, Tự học, Team, Kỹ năng, Eve Store, Kết nối MCP, Kênh nhắn tin, Webhook, Thông báo, Phê duyệt, Tổng quan và toàn bộ Cài đặt** được bố trí lại theo cùng một bộ thành phần.
+
+### Thêm (chỉ trên điện thoại)
+
+- Tìm nhanh trên thanh trên của Nhiệm vụ, Dự án, Kết nối MCP. Ghim và lưu trữ dự án ngay từ danh sách. Nút chép mã ghép ở Kênh nhắn tin. Tìm ghi chú trên Đồ thị của Second Brain.
+- Bảng nhập đang có chữ chưa lưu thì hỏi trước khi đóng, kể cả khi máy chủ vừa từ chối. Nút Back của điện thoại đóng bảng đang mở, trang bên dưới giữ nguyên. Xoay ngang màn hình không làm mất chữ đang nhập hay câu báo lỗi.
+- Câu báo lỗi hiện ngay trong bảng đang mở và không theo sang biểu mẫu mở sau.
+
+### Sửa
+
+- **Trợ năng trên điện thoại:** tên đọc lên của mỗi dòng khớp với chữ đang hiện; ô chọn Model mặc định của trợ lý Eve có tên.
+- **Tài liệu hướng dẫn:** mô tả đúng vị trí các nút trên điện thoại.
+- **Câu báo trên cả máy tính:** Team > Mục tiêu giữ câu từ chối trên màn hình; Dự án > Hướng dẫn báo "Đã lưu."; ghi chú khách trong Chatbot chưa lưu được thì có dòng báo để lưu lại hoặc bỏ; câu lỗi cũ mất khi đóng biểu mẫu Webhook hoặc khi mở Đổi tên tài khoản Zalo cá nhân khác; tạo xong một thử nghiệm cải tiến thì hai ô nhập được xoá trống.
+
+### Kiểm thử
+
+- Thêm kiểm thử phạm vi dự án cho từng nơi gọi: hội thoại, Trợ lý, việc theo lịch, Team, chatbot, công cụ đọc tệp.
+- Thêm kiểm thử giao diện điện thoại cho từng màn hình. Kiểm thử toàn trình trên điện thoại quét thêm 10 màn hình về trợ năng (axe) và vùng chạm.
+
 ## [0.1.28] - 2026-12-23
 
 Bản sửa lỗi sau đợt kiểm thử QA và bảo mật toàn bộ Eve v0.1.27 (102 phát hiện: 0 Critical, 12 High, 32 Medium, 58 Low). Chi tiết ở [docs/release/v0.1.28.md](docs/release/v0.1.28.md).
