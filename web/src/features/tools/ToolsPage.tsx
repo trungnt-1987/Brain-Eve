@@ -86,25 +86,27 @@ export function ToolsPage() {
           onChange={select}
         />
       )}
-      {!phone && <div className="tools-toolbar">
-        <div className="tabs" role="tablist" aria-label={t('nav.tools')}>
-          {(['tools', 'plugins'] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`tools-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`tools-panel-${id}`}
-              className={tab === id ? 'on' : undefined}
-              onClick={() => select(id)}
-            >
-              {t(`tools.tabs.${id}`)}
-              {counts[id] !== undefined && <span className="seg-count">{counts[id]}</span>}
-            </button>
-          ))}
+      {!phone && (
+        <div className="tools-toolbar">
+          <div className="tabs" role="tablist" aria-label={t('nav.tools')}>
+            {(['tools', 'plugins'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tools-tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls={`tools-panel-${id}`}
+                className={tab === id ? 'on' : undefined}
+                onClick={() => select(id)}
+              >
+                {t(`tools.tabs.${id}`)}
+                {counts[id] !== undefined && <span className="seg-count">{counts[id]}</span>}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>}
+      )}
       <SandboxLine status={sandbox} />
       <div
         role="tabpanel"

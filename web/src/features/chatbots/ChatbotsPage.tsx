@@ -596,118 +596,118 @@ function BotDetail({ bot, onChanged, part }: { bot: Bot; onChanged: () => void; 
   return (
     <div className={`cb-detail${part ? " cb-part" : ""}`}>
       {(!part || part === "pending") && (
-      <section>
-        <h3>{t("chatbots.pending.title")}</h3>
-        {chats.length === 0 && (
-          <p className="cb-muted">{t("chatbots.pending.none")}</p>
-        )}
-        <ul className="cb-list">
-          {chats.map((c) => (
-            <li key={`${c.account_id}:${c.chat_id}`}>
-              <span>
-                {c.chat_type === "group"
-                  ? t("chatbots.pending.group")
-                  : t("chatbots.pending.person")}
-                : {c.title || c.chat_id}
-                <span className="cb-muted">
-                  {" "}
-                  · {t("chatbots.pending.count", { count: c.pending_count })}
+        <section>
+          <h3>{t("chatbots.pending.title")}</h3>
+          {chats.length === 0 && (
+            <p className="cb-muted">{t("chatbots.pending.none")}</p>
+          )}
+          <ul className="cb-list">
+            {chats.map((c) => (
+              <li key={`${c.account_id}:${c.chat_id}`}>
+                <span>
+                  {c.chat_type === "group"
+                    ? t("chatbots.pending.group")
+                    : t("chatbots.pending.person")}
+                  : {c.title || c.chat_id}
+                  <span className="cb-muted">
+                    {" "}
+                    · {t("chatbots.pending.count", { count: c.pending_count })}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void act(() => allowChats(bot.id, [c.chat_id]))}
-              >
-                {t("chatbots.pending.allow")}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void act(() => ignoreChats(bot.id, [c.chat_id]))}
-              >
-                {t("chatbots.pending.ignore")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void act(() => allowChats(bot.id, [c.chat_id]))}
+                >
+                  {t("chatbots.pending.allow")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void act(() => ignoreChats(bot.id, [c.chat_id]))}
+                >
+                  {t("chatbots.pending.ignore")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {(!part || part === "stuck") && (
-      <section>
-        <h3>{t("chatbots.stuck.title")}</h3>
-        <p className="cb-muted">{t("chatbots.stuck.hint")}</p>
-        {stuck.length === 0 && (
-          <p className="cb-muted">{t("chatbots.stuck.none")}</p>
-        )}
-        <ul className="cb-list">
-          {stuck.map((ev) => (
-            <li key={ev.id}>
-              <span className="cb-quote">{ev.text}</span>
-              <span className="cb-muted">{formatDateTime(ev.at)}</span>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void act(() => resolveEvent(bot.id, ev.id))}
-              >
-                {t("chatbots.stuck.done")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <section>
+          <h3>{t("chatbots.stuck.title")}</h3>
+          <p className="cb-muted">{t("chatbots.stuck.hint")}</p>
+          {stuck.length === 0 && (
+            <p className="cb-muted">{t("chatbots.stuck.none")}</p>
+          )}
+          <ul className="cb-list">
+            {stuck.map((ev) => (
+              <li key={ev.id}>
+                <span className="cb-quote">{ev.text}</span>
+                <span className="cb-muted">{formatDateTime(ev.at)}</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void act(() => resolveEvent(bot.id, ev.id))}
+                >
+                  {t("chatbots.stuck.done")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {(!part || part === "trial") && (
-      <section>
-        <h3>{t("chatbots.trial.title")}</h3>
-        <p className="cb-muted">{t("chatbots.trial.hint")}</p>
-        <form className="cb-row" onSubmit={(e) => void runTrial(e)}>
-          <input
-            value={question}
-            maxLength={4000}
-            placeholder={t("chatbots.trial.placeholder")}
-            aria-label={t("chatbots.trial.placeholder")}
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-          <label className="cb-check">
+        <section>
+          <h3>{t("chatbots.trial.title")}</h3>
+          <p className="cb-muted">{t("chatbots.trial.hint")}</p>
+          <form className="cb-row" onSubmit={(e) => void runTrial(e)}>
             <input
-              type="checkbox"
-              checked={asGroup}
-              onChange={(e) => setAsGroup(e.target.checked)}
+              value={question}
+              maxLength={4000}
+              placeholder={t("chatbots.trial.placeholder")}
+              aria-label={t("chatbots.trial.placeholder")}
+              onChange={(e) => setQuestion(e.target.value)}
             />
-            {t("chatbots.trial.asGroup")}
-          </label>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !question.trim()}
-          >
-            {t("chatbots.trial.run")}
-          </button>
-        </form>
-        {trial && (
-          <div className="cb-trial">
-            {trial.status === "error" && (
-              <p className="cb-error">
-                {t("chatbots.trial.error", { reason: trial.reason })}
-              </p>
-            )}
-            {trial.status !== "error" && trial.parts.length === 0 && (
-              <p className="cb-muted">{t("chatbots.trial.silent")}</p>
-            )}
-            {trial.parts.map((p, i) => (
-              <p key={i} className="cb-bubble">
-                {p}
-              </p>
-            ))}
-            {trial.docs.length > 0 && (
-              <p className="cb-muted">
-                {t("chatbots.trial.docs", { list: trial.docs.join(", ") })}
-              </p>
-            )}
-          </div>
-        )}
-      </section>
+            <label className="cb-check">
+              <input
+                type="checkbox"
+                checked={asGroup}
+                onChange={(e) => setAsGroup(e.target.checked)}
+              />
+              {t("chatbots.trial.asGroup")}
+            </label>
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !question.trim()}
+            >
+              {t("chatbots.trial.run")}
+            </button>
+          </form>
+          {trial && (
+            <div className="cb-trial">
+              {trial.status === "error" && (
+                <p className="cb-error">
+                  {t("chatbots.trial.error", { reason: trial.reason })}
+                </p>
+              )}
+              {trial.status !== "error" && trial.parts.length === 0 && (
+                <p className="cb-muted">{t("chatbots.trial.silent")}</p>
+              )}
+              {trial.parts.map((p, i) => (
+                <p key={i} className="cb-bubble">
+                  {p}
+                </p>
+              ))}
+              {trial.docs.length > 0 && (
+                <p className="cb-muted">
+                  {t("chatbots.trial.docs", { list: trial.docs.join(", ") })}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       )}
       {error && <p className="cb-error">{error}</p>}
     </div>

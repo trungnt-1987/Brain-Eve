@@ -13,6 +13,10 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneChips, PhoneItem } from '../../ui/phoneKit';
+import { Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
@@ -99,6 +103,9 @@ interface PageProps {
 
 export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  /** Phone: the words the library is searched with. */
+  const [query, setQuery] = useState('');
   const [servers, setServersState] = useState<ServerInfo[] | null>(null);
   const setServers = useCallback(
     (rows: ServerInfo[]) => {
@@ -157,7 +164,120 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const added = new Set((servers ?? []).map((s) => s.url).filter(Boolean));
   // The kinds present in the library: the three cards of this screen plus the catalog's own.
   const kinds = KIND_ORDER.filter((k) => k === 'social' || k === 'office' || catalog.some((e) => e.category === k));
-  const shows = (category: string) => !kind || kind === category;
+  const words = phone ? query.trim().toLocaleLowerCase('vi') : '';
+  const shows = (category: string, ...texts: string[]) =>
+    (!kind || kind === category) && (!words || texts.join(' ').toLocaleLowerCase('vi').includes(words));
+  const social = { meta: shows('social', t('meta.title'), t('meta.desc')), threads: shows('social', t('threads.title'), t('threads.desc')) };
+  const google = shows('office', 'Google Workspace', t('google.desc'));
+  const entries = catalog.filter((entry) => shows(entry.category, entry.name, t(`connections.catalog.${entry.id}.desc`)));
+
+  const serverForm = form && (
+    <ServerForm
+      key={form.mode === 'edit' ? form.server.id : 'add'}
+      server={form.mode === 'edit' ? form.server : null}
+      onDone={async () => {
+        setForm(null);
+        await load();
+      }}
+      onCancel={() => setForm(null)}
+    />
+  );
+  const none = servers && servers.length === 0 && (
+    <EmptyState
+      icon={Plug}
+      title={t('connections.none')}
+      action={
+        <Link className="btn-primary" to="/connections/library">
+          <Library aria-hidden="true" />
+          {t('connections.openLibrary')}
+        </Link>
+      }
+    />
+  );
+  const serverCards = (servers ?? []).map((server) => (
+    <ServerCard
+      key={server.id}
+      server={server}
+      busy={busy}
+      onRefresh={() => void run(() => refreshServer(server.id))}
+      onSignIn={() => void signIn(server)}
+      onEdit={() => setForm({ mode: 'edit', server })}
+      onDelete={() => void run(() => deleteServer(server.id))}
+      onDisconnect={() => void run(() => disconnectServer(server.id))}
+      onChanged={load}
+    />
+  ));
+  const catalogCards = entries.map((entry) => (
+    <CatalogCard
+      key={entry.id}
+      entry={entry}
+      added={added.has(entry.url)}
+      open={adding === entry.id}
+      onOpen={() => setAdding(entry.id)}
+      onClose={() => setAdding(null)}
+      onAdded={async () => {
+        setAdding(null);
+        await load();
+      }}
+    />
+  ));
+
+  if (phone) {
+    return (
+      <>
+        <PhoneHead search={view === 'library' ? { value: query, onChange: setQuery, label: t('connections.phone.search') } : undefined}>
+          <BarButton icon={Plus} main label={t('connections.addCustom')} onClick={() => setForm({ mode: 'add' })} />
+        </PhoneHead>
+        <PageNote text={t('connections.helpMore')}>{null}</PageNote>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {view === 'mine' ? (
+          <>
+            <ul className="ph-list" aria-label={t('connections.mine')}>
+              <GitHubCard />
+              <MetaCard view="mine" />
+              <ThreadsCard view="mine" />
+              <GoogleCard view="mine" />
+              {serverCards}
+            </ul>
+            {none}
+          </>
+        ) : (
+          <>
+            <PageNote text={t('connections.catalogHelp')}>{null}</PageNote>
+            <PhoneChips
+              label={t('connections.kind')}
+              value={kind}
+              onChange={setKind}
+              chips={['', ...kinds].map((id) => ({ id, label: id ? t(`connections.categories.${id}`) : t('connections.kindAll') }))}
+            />
+            <ul className="ph-list" aria-label={t('connections.catalogTitle')}>
+              {social.meta && <MetaCard view="library" />}
+              {social.threads && <ThreadsCard view="library" />}
+              {google && <GoogleCard view="library" />}
+              {catalogCards}
+            </ul>
+            {!social.meta && !social.threads && !google && entries.length === 0 && (
+              <p className="ph-empty">{t('connections.phone.noMatch')}</p>
+            )}
+          </>
+        )}
+        {form && (
+          <Sheet
+            title={form.mode === 'edit' ? t('connections.editTitle', { name: form.server.name }) : t('connections.addCustom')}
+            tall
+            className="fold conn-sheet"
+            onClose={() => setForm(null)}
+          >
+            <div className="sheet-text ph-one">{serverForm}</div>
+          </Sheet>
+        )}
+      </>
+    );
+  }
 
   return (
     <section className="page connections-page">
@@ -194,93 +314,48 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
         </p>
       )}
 
-      {form && (
-        <ServerForm
-          key={form.mode === 'edit' ? form.server.id : 'add'}
-          server={form.mode === 'edit' ? form.server : null}
-          onDone={async () => {
-            setForm(null);
-            await load();
-          }}
-          onCancel={() => setForm(null)}
-        />
-      )}
+      {serverForm}
 
       {view === 'mine' && (
         <section aria-label={t('connections.mine')}>
-          {servers && servers.length === 0 && (
-            <EmptyState
-              icon={Plug}
-              title={t('connections.none')}
-              action={
-                <Link className="btn-primary" to="/connections/library">
-                  <Library aria-hidden="true" />
-                  {t('connections.openLibrary')}
-                </Link>
-              }
-            />
-          )}
+          {none}
           {/* v0.1.19: one tab per connection; the card of the chosen tab fills the width. */}
           <ConnTabs>
             <GitHubCard />
             <MetaCard view="mine" />
             <ThreadsCard view="mine" />
             <GoogleCard view="mine" />
-            {(servers ?? []).map((server) => (
-              <ServerCard
-                key={server.id}
-                server={server}
-                busy={busy}
-                onRefresh={() => void run(() => refreshServer(server.id))}
-                onSignIn={() => void signIn(server)}
-                onEdit={() => setForm({ mode: 'edit', server })}
-                onDelete={() => void run(() => deleteServer(server.id))}
-                onDisconnect={() => void run(() => disconnectServer(server.id))}
-                onChanged={load}
-              />
-            ))}
+            {serverCards}
           </ConnTabs>
         </section>
       )}
 
       {view === 'library' && (
-      <section aria-label={t('connections.catalogTitle')}>
-        <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
-        {/* One grid for every card, all the same size, filtered by kind (v0.1.14). */}
-        <div className="conn-grid conn-uniform">
-          {shows('social') && <MetaCard view="library" />}
-          {shows('social') && <ThreadsCard view="library" />}
-          {shows('office') && <GoogleCard view="library" />}
-          {catalog
-            .filter((entry) => shows(entry.category))
-            .map((entry) => (
-              <CatalogCard
-                key={entry.id}
-                entry={entry}
-                added={added.has(entry.url)}
-                open={adding === entry.id}
-                onOpen={() => setAdding(entry.id)}
-                onClose={() => setAdding(null)}
-                onAdded={async () => {
-                  setAdding(null);
-                  await load();
-                }}
-              />
-            ))}
-        </div>
-      </section>
+        <section aria-label={t('connections.catalogTitle')}>
+          <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
+          {/* One grid for every card, all the same size, filtered by kind (v0.1.14). */}
+          <div className="conn-grid conn-uniform">
+            {social.meta && <MetaCard view="library" />}
+            {social.threads && <ThreadsCard view="library" />}
+            {google && <GoogleCard view="library" />}
+            {catalogCards}
+          </div>
+        </section>
       )}
     </section>
   );
 }
 
+function statusOf(server: ServerInfo): 'off' | 'error' | 'signin' | 'ok' | 'idle' {
+  if (!server.enabled) return 'off';
+  if (server.last_error) return 'error';
+  if (server.oauth && !server.oauth_connected) return 'signin';
+  return server.connected || server.tools.length > 0 ? 'ok' : 'idle';
+}
+
 function Status({ server }: { server: ServerInfo }) {
   const { t } = useTranslation();
-  let kind = 'idle';
-  if (!server.enabled) kind = 'off';
-  else if (server.last_error) kind = 'error';
-  else if (server.oauth && !server.oauth_connected) kind = 'signin';
-  else if (server.connected || server.tools.length > 0) kind = 'ok';
+  const kind = statusOf(server);
   const tone: Record<string, string> = { ok: 'ok', error: 'danger', signin: 'warn', idle: '', off: '' };
   return <span className={`sbadge ${tone[kind]} conn-${kind}`}>{t(`connections.status.${kind}`)}</span>;
 }
@@ -305,6 +380,7 @@ function ServerCard({
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [mode, setMode] = useState<'delete' | 'disconnect' | 'rekey' | 'connect' | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -343,6 +419,26 @@ function ServerCard({
   function relogin() {
     if (server.oauth) onSignIn();
     else setMode('rekey');
+  }
+
+  /** What can be done with the server, as the rows of its sheet on a phone. */
+  function rows(close: () => void) {
+    const items: SheetEntry[] = [];
+    if (server.enabled) {
+      items.push({ icon: RefreshCw, label: t('connections.refresh'), stay: true, disabled: locked, onSelect: onRefresh });
+      if (server.oauth && !server.oauth_connected)
+        items.push({ icon: LogIn, label: t('connections.signIn'), stay: true, disabled: locked, onSelect: onSignIn });
+      if (canRelogin) items.push({ icon: LogIn, label: t('connections.relogin'), stay: true, disabled: locked, onSelect: relogin });
+    } else items.push({ icon: Plug, label: t('connections.reconnect'), stay: true, disabled: locked, onSelect: startConnect });
+    items.push({ icon: Pencil, label: t('connections.edit'), disabled: locked, onSelect: onEdit });
+    if (server.enabled)
+      items.push({ icon: Unplug, label: t('connections.disconnect'), stay: true, disabled: locked, onSelect: () => setMode('disconnect') });
+    items.push('-', { icon: Trash2, label: t('connections.delete'), danger: true, stay: true, disabled: locked, onSelect: () => setMode('delete') });
+    return (
+      <div className="conn-sheet-rows">
+        <SheetRows items={items} onClose={close} />
+      </div>
+    );
   }
 
   let body: ReactNode;
@@ -401,7 +497,7 @@ function ServerCard({
         onCancel={() => setMode(null)}
       />
     );
-  } else {
+  } else if (!phone) {
     const icons = (
       // Edit and delete stay together on one row (VM test feedback, 26/11).
       <span className="conn-icons">
@@ -463,53 +559,66 @@ function ServerCard({
 
   const tabState = !server.enabled ? 'off' : server.last_error ? 'error' : 'ok';
   return (
-    <ConnTab id={`server-${server.id}`} order={100} label={server.name} logo={server.id} state={tabState}>
-    <div role="article" className="conn-card" aria-label={server.name}>
-      {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
-          on the right. */}
-      <div className="conn-top conn-server-top">
-        <ConnLogo id={server.id} className="conn-icon" />
-        <span className="conn-name">
-          <strong>{server.name}</strong>
-          <code className="conn-id">{server.id}</code>
-        </span>
-        <Status server={server} />
+    <ConnTab
+      id={`server-${server.id}`}
+      order={100}
+      label={server.name}
+      logo={server.id}
+      state={tabState}
+      sub={[
+        t(`connections.status.${statusOf(server)}`),
+        t('connections.level', { level: t(`tools.levels.${server.default_level}`) }),
+      ].join(' · ')}
+      onSheet={() => setMode(null)}
+    >
+    {(close) => (
+      <div role="article" className="conn-card" aria-label={server.name}>
+        {/* Card head (v0.1.10, doc 07 section 9): icon, name with its id under it, status badge
+            on the right. */}
+        <div className="conn-top conn-server-top">
+          <ConnLogo id={server.id} className="conn-icon" />
+          <span className="conn-name">
+            <strong>{server.name}</strong>
+            <code className="conn-id">{server.id}</code>
+          </span>
+          <Status server={server} />
+        </div>
+        {/* An http server's address is set by the catalog or the form: the card leaves it out.
+            A stdio command runs on the Eve host, so the card keeps showing what runs. */}
+        {stdio && (
+          <p className="conn-where">
+            <span className="conn-kind">stdio</span>
+            <code>{[server.command, ...server.args].join(' ')}</code>
+          </p>
+        )}
+        <p className="conn-meta">
+          <span className={`lvl lvl-${server.default_level}`}>
+            {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
+          </span>
+          {server.trust_annotations && (
+            <span className="sbadge plain" title={t('connections.trustedHelp')}>
+              {t('connections.trusted')}
+            </span>
+          )}
+          {secrets.length > 0 && (
+            <span className="conn-key" title={secrets.join(', ')}>
+              <KeyRound aria-hidden="true" />
+              {secrets.length === 1 ? t('connections.secretSet') : t('connections.secretsSet', { count: secrets.length })}
+            </span>
+          )}
+        </p>
+        {server.oauth && server.enabled && !server.oauth_connected && (
+          <p className="conn-meta">{t('connections.oauthNeeded')}</p>
+        )}
+        {server.last_error && <p className="error conn-error">{problemText(server.last_error, t)}</p>}
+        {error && mode === null && (
+          <p className="error conn-error" role="alert">
+            {error}
+          </p>
+        )}
+        {body ?? (phone ? rows(close) : null)}
       </div>
-      {/* An http server's address is set by the catalog or the form: the card leaves it out.
-          A stdio command runs on the Eve host, so the card keeps showing what runs. */}
-      {stdio && (
-        <p className="conn-where">
-          <span className="conn-kind">stdio</span>
-          <code>{[server.command, ...server.args].join(' ')}</code>
-        </p>
-      )}
-      <p className="conn-meta">
-        <span className={`lvl lvl-${server.default_level}`}>
-          {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
-        </span>
-        {server.trust_annotations && (
-          <span className="sbadge plain" title={t('connections.trustedHelp')}>
-            {t('connections.trusted')}
-          </span>
-        )}
-        {secrets.length > 0 && (
-          <span className="conn-key" title={secrets.join(', ')}>
-            <KeyRound aria-hidden="true" />
-            {secrets.length === 1 ? t('connections.secretSet') : t('connections.secretsSet', { count: secrets.length })}
-          </span>
-        )}
-      </p>
-      {server.oauth && server.enabled && !server.oauth_connected && (
-        <p className="conn-meta">{t('connections.oauthNeeded')}</p>
-      )}
-      {server.last_error && <p className="error conn-error">{problemText(server.last_error, t)}</p>}
-      {error && mode === null && (
-        <p className="error conn-error" role="alert">
-          {error}
-        </p>
-      )}
-      {body}
-    </div>
+    )}
     </ConnTab>
   );
 }
@@ -657,6 +766,7 @@ function CatalogCard({
   onAdded: () => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [values, setValues] = useState<Record<string, string>>({});
   const [id, setId] = useState(entry.id);
   const [asking, setAsking] = useState(false);
@@ -688,6 +798,114 @@ function CatalogCard({
 
   const ready = entry.fields.every((f) => (values[f.key] ?? '').trim()) && ID_RE.test(id) && id.length <= 24;
 
+  const facts = (
+    <p className="conn-meta">
+      <span className={`lvl lvl-${entry.default_level}`}>
+        {t('connections.level', { level: t(`tools.levels.${entry.default_level}`) })}
+      </span>
+      <span>{t(`connections.auth.${entry.auth}`)}</span>
+      {entry.needs_totp && <span className="conn-chip conn-chip-warn">{t('connections.needsTotp')}</span>}
+    </p>
+  );
+  const docs = (
+    <a className="conn-link" href={entry.docs} target="_blank" rel="noopener noreferrer">
+      <BookOpen aria-hidden="true" /> {t('connections.docs')}
+    </a>
+  );
+  const fields = asking ? (
+    <TotpPrompt
+      mode="secret"
+      title={t('connections.totpAdd', { name: entry.name })}
+      help={t('connections.totpHelp')}
+      confirmLabel={t('connections.add')}
+      busy={busy}
+      error={error}
+      onConfirm={(code) => void send(code)}
+      onCancel={() => {
+        setAsking(false);
+        setError(null);
+      }}
+    />
+  ) : (
+    <form className="conn-form" onSubmit={submit} aria-label={t('connections.addOf', { name: entry.name })}>
+      {Array.isArray(steps) && (
+        <ol className="conn-steps">
+          {(steps as string[]).map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      )}
+      {entry.setup_url && (
+        <a className="conn-link" href={entry.setup_url} target="_blank" rel="noopener noreferrer">
+          <ExternalLink aria-hidden="true" /> {t(`connections.catalog.${entry.id}.setup`)}
+        </a>
+      )}
+      {entry.fields.map((field) => (
+        <label key={field.key}>
+          {t(`connections.catalog.${entry.id}.${field.key}`)}
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={values[field.key] ?? ''}
+            onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <label>
+        {t('connections.id')}
+        <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value.toLowerCase())} />
+        <small className="muted">{t('connections.idHint')}</small>
+      </label>
+      {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="conn-actions">
+        <button type="button" className="secondary" onClick={onClose}>
+          {t('totp.cancel')}
+        </button>
+        <button type="submit" disabled={busy || !ready}>
+          {t('connections.add')}
+        </button>
+      </div>
+    </form>
+  );
+
+  if (phone) {
+    return (
+      <PhoneItem
+        mark={<ConnLogo id={entry.id} className="conn-ph-logo" />}
+        title={entry.name}
+        sub={`${t('connections.level', { level: t(`tools.levels.${entry.default_level}`) })} · ${t(`connections.auth.${entry.auth}`)}`}
+        onOpen={onOpen}
+        openLabel={added ? undefined : t('connections.addOf', { name: entry.name })}
+        right={
+          added ? (
+            <span className="muted ph-val">{t('connections.added')}</span>
+          ) : (
+            <span className="ph-pill" aria-hidden="true">
+              {t('connections.add')}
+            </span>
+          )
+        }
+      >
+        {open ? (
+          <Sheet title={entry.name} tall className="fold conn-sheet" onClose={onClose}>
+            <div className="sheet-text ph-one">
+              <p>{t(`connections.catalog.${entry.id}.desc`)}</p>
+              {facts}
+              {docs}
+              {added ? null : fields}
+            </div>
+          </Sheet>
+        ) : null}
+      </PhoneItem>
+    );
+  }
+
   return (
     <div className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
       <div className="conn-top">
@@ -697,82 +915,16 @@ function CatalogCard({
         <span className="conn-chip conn-tag">{t(`connections.categories.${entry.category}`)}</span>
       </div>
       <p className="conn-desc">{t(`connections.catalog.${entry.id}.desc`)}</p>
-      <p className="conn-meta">
-        <span className={`lvl lvl-${entry.default_level}`}>
-          {t('connections.level', { level: t(`tools.levels.${entry.default_level}`) })}
-        </span>
-        <span>{t(`connections.auth.${entry.auth}`)}</span>
-        {entry.needs_totp && <span className="conn-chip conn-chip-warn">{t('connections.needsTotp')}</span>}
-      </p>
+      {facts}
       {!open ? (
         <div className="conn-actions">
           <button type="button" disabled={added} onClick={onOpen}>
             <Plus aria-hidden="true" /> {t('connections.add')}
           </button>
-          <a className="conn-link" href={entry.docs} target="_blank" rel="noopener noreferrer">
-            <BookOpen aria-hidden="true" /> {t('connections.docs')}
-          </a>
+          {docs}
         </div>
-      ) : asking ? (
-        <TotpPrompt
-          mode="secret"
-          title={t('connections.totpAdd', { name: entry.name })}
-          help={t('connections.totpHelp')}
-          confirmLabel={t('connections.add')}
-          busy={busy}
-          error={error}
-          onConfirm={(code) => void send(code)}
-          onCancel={() => {
-            setAsking(false);
-            setError(null);
-          }}
-        />
       ) : (
-        <form className="conn-form" onSubmit={submit} aria-label={t('connections.addOf', { name: entry.name })}>
-          {Array.isArray(steps) && (
-            <ol className="conn-steps">
-              {(steps as string[]).map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          )}
-          {entry.setup_url && (
-            <a className="conn-link" href={entry.setup_url} target="_blank" rel="noopener noreferrer">
-              <ExternalLink aria-hidden="true" /> {t(`connections.catalog.${entry.id}.setup`)}
-            </a>
-          )}
-          {entry.fields.map((field) => (
-            <label key={field.key}>
-              {t(`connections.catalog.${entry.id}.${field.key}`)}
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={values[field.key] ?? ''}
-                onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
-              />
-            </label>
-          ))}
-          <label>
-            {t('connections.id')}
-            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value.toLowerCase())} />
-            <small className="muted">{t('connections.idHint')}</small>
-          </label>
-          {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="conn-actions">
-            <button type="button" className="secondary" onClick={onClose}>
-              {t('totp.cancel')}
-            </button>
-            <button type="submit" disabled={busy || !ready}>
-              {t('connections.add')}
-            </button>
-          </div>
-        </form>
+        fields
       )}
     </div>
   );

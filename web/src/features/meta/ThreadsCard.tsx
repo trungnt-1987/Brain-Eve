@@ -129,6 +129,10 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
       label={t('threads.title')}
       logo="threads"
       state={failed || error ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+      sub={accounts.length > 0 ? t('threads.count', { n: accounts.length }) : t('threads.desc')}
+      pill={view === 'library' && accounts.length === 0 ? t('meta.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      onSheet={(on) => setForm(on && view === 'library' && accounts.length === 0)}
     >
     <section
       className={`conn-card gg-card${form ? ' is-open' : ''}`}

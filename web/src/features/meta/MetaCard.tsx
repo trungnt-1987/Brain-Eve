@@ -158,6 +158,10 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
       label={t('meta.title')}
       logo="meta"
       state={failed || error ? 'error' : pages.length > 0 ? 'ok' : 'off'}
+      sub={pages.length > 0 ? t('meta.count', { n: pages.length }) : t('meta.desc')}
+      pill={view === 'library' && pages.length === 0 ? t('meta.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      onSheet={(on) => setForm(on && view === 'library' && pages.length === 0)}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label={t('meta.title')}>
       <div className="conn-top">

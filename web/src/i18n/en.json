@@ -1356,6 +1356,10 @@
   },
 
   "connections": {
+    "phone": {
+      "search": "Find an MCP server",
+      "noMatch": "No connection matches."
+    },
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "kind": "Kind",

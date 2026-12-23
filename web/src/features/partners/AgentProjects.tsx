@@ -500,33 +500,33 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
       {showing && (
         <div className="pt-pf-pop">
           {open && (
-          <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
-            {row(null, t('partners.projects.all'), all)}
-            {row('none', t('partners.projects.none'), outside)}
-            {sortedProjects(view.projects).map((p) => (
-              <div key={p.id} role="none" className="pt-pf-row">
-                <div role="none" className="pt-pf-line">
-                  {row(p.id, p.name, counted(p.id), <ProjectIcon icon={p.icon} />, p.pinned)}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="icon-btn pt-pf-more"
-                    aria-label={t('partners.projects.menu', { name: p.name })}
-                    aria-haspopup="menu"
-                    aria-expanded={actions === p.id}
-                    onClick={() => {
-                      setEditing(null);
-                      setActions(actions === p.id ? null : p.id);
-                    }}
-                  >
-                    <MoreVertical aria-hidden="true" />
-                  </button>
+            <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
+              {row(null, t('partners.projects.all'), all)}
+              {row('none', t('partners.projects.none'), outside)}
+              {sortedProjects(view.projects).map((p) => (
+                <div key={p.id} role="none" className="pt-pf-row">
+                  <div role="none" className="pt-pf-line">
+                    {row(p.id, p.name, counted(p.id), <ProjectIcon icon={p.icon} />, p.pinned)}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="icon-btn pt-pf-more"
+                      aria-label={t('partners.projects.menu', { name: p.name })}
+                      aria-haspopup="menu"
+                      aria-expanded={actions === p.id}
+                      onClick={() => {
+                        setEditing(null);
+                        setActions(actions === p.id ? null : p.id);
+                      }}
+                    >
+                      <MoreVertical aria-hidden="true" />
+                    </button>
+                  </div>
+                  {actions === p.id && !editing && projectMenu(p)}
+                  {editor(p)}
                 </div>
-                {actions === p.id && !editing && projectMenu(p)}
-                {editor(p)}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
           )}
           {creating !== null && (
             <form className="pt-inline pt-pf-create" onSubmit={(e) => void create(e)}>

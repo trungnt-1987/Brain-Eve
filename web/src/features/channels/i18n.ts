@@ -7,6 +7,16 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
+    // Short lines of the phone layout (v0.1.29); the full sentences open with "Xem".
+    phone: {
+      choose: 'Chọn kênh',
+      noPolling: 'Chưa nhận tin: tự lấy tin đang tắt',
+      noPublicUrl: 'Cần địa chỉ Internet công khai',
+      pollFailed: 'Bot chưa kết nối được',
+      zaloRisk: 'Dùng API Zalo không chính thức',
+      setupMissing: 'Chưa nối được container Zalo',
+      copyCode: 'Chép mã ghép',
+    },
     help: 'Eve chỉ trả lời tài khoản đã ghép với mỗi kênh.',
     helpMore: 'Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
     loadFailed: 'Không tải được danh sách kênh.',
@@ -223,6 +233,15 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
+    phone: {
+      choose: 'Choose a channel',
+      noPolling: 'No messages yet: polling is off',
+      noPublicUrl: 'Needs a public Internet address',
+      pollFailed: 'The bot cannot connect',
+      zaloRisk: 'Uses an unofficial Zalo API',
+      setupMissing: 'The Zalo container is not connected',
+      copyCode: 'Copy the pairing code',
+    },
     help: 'Eve answers only the account paired with each channel.',
     helpMore: 'Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
     loadFailed: 'Could not load channels.',

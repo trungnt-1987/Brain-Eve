@@ -439,4 +439,7 @@
   .tk-ph-job .ph-form + .ph-list { margin-top: var(--sp-3); }
   .tk-ph-job .tk-ph-save { padding-bottom: var(--sp-1); }
   .tk-ph-out { margin: 0; padding: 0 var(--sp-4) var(--sp-3); font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.phone-ui .sheet .panel.wh-form { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
+  .sheet .wh-form small { font-size: 13px; line-height: 18px; }
+  .sheet .wh-actions > button { flex: 1; min-height: 36px; justify-content: center; }
 }

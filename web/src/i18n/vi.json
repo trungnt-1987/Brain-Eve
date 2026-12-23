@@ -1356,6 +1356,10 @@
   },
 
   "connections": {
+    "phone": {
+      "search": "Tìm máy chủ MCP",
+      "noMatch": "Không có kết nối nào khớp."
+    },
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "kind": "Loại",

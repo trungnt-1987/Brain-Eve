@@ -13,3 +13,9 @@
 .totp-check { display: flex; gap: var(--sp-2h); align-items: flex-start; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
 .totp-check input { margin-top: var(--sp-hair); }
 .totp-hint { margin: 0; font-size: var(--fs-md); color: var(--warn); }
+
+/* ---- Phone (v0.1.29): in a sheet the box uses the whole width. */
+@media (max-width: 720px) {
+  .sheet .totp-field, .sheet .totp-field input { width: 100%; max-width: none; }
+  .sheet .totp-actions > button { flex: 1; }
+}

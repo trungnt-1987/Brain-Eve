@@ -175,6 +175,12 @@ export function GitHubCard() {
       label={t('github.title')}
       logo="github"
       state={!status.connected ? 'off' : status.state === 'ok' ? 'ok' : 'error'}
+      sub={
+        status.connected && status.state === 'ok'
+          ? t('github.state.ok', { login: status.login })
+          : t(`github.badge.${status.connected ? status.state : 'none'}`)
+      }
+      pill={status.connected ? undefined : t('meta.connect')}
     >
     <section className="conn-github" aria-label={t('github.title')}>
       {/* v0.1.10: the state is a badge on the title row (doc 07 section 8). */}

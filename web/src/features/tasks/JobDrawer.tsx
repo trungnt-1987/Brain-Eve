@@ -228,10 +228,10 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
         </label>
         {/* The site copy has a fixed address: only its name and time can change. */}
         {action !== 'site_sync' && (
-        <label className="tk-field">
-          <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
-          <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
-        </label>
+          <label className="tk-field">
+            <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
+            <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
+          </label>
         )}
         {action === 'prompt' && !job?.card_id && (
           <>

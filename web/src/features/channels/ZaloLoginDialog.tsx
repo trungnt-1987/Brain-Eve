@@ -6,12 +6,14 @@
 // was not finished, and an account that never logged in is not kept. Right after the channel is
 // switched on (`autoStart`) the first step is skipped and the QR code is asked for at once.
 import { CheckCircle2, LoaderCircle, QrCode, TriangleAlert, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../api';
+import { Sheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import {
   type ZaloAccount,
@@ -73,7 +75,7 @@ export function ZaloLoginDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
+  const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement & HTMLButtonElement>(null);
   const [nickname, setNickname] = useState('');
@@ -103,8 +105,6 @@ export function ZaloLoginDialog({
       onClose();
     }
   }, [current, step, busy, onClose]);
-
-  useDialogKeys(box, first, close);
 
   const show = useCallback((next: ZaloAccount) => {
     setCurrent(next);
@@ -178,6 +178,131 @@ export function ZaloLoginDialog({
   }, [step, close]);
 
   const name = current?.nickname || current?.zalo_name || nickname.trim();
+  const body = (
+    <>
+      {step === 'intro' && !autoStart && (
+        <>
+          <div className="za-box za-box-warn" role="note">
+            <TriangleAlert aria-hidden="true" />
+            <div>
+              <p>{t('channels.zalo.warn')}</p>
+              <p className="muted">{t('channels.zalo.dialog.risk')}</p>
+            </div>
+          </div>
+          {account ? (
+            <p className="za-who">
+              {t('channels.zalo.dialog.again', { name: name || t('channels.zalo.noName') })}
+            </p>
+          ) : (
+            <label className="za-field">
+              <span>{t('channels.zalo.dialog.nickname')}</span>
+              <input
+                ref={first}
+                type="text"
+                maxLength={60}
+                autoComplete="off"
+                placeholder={t('channels.zalo.dialog.nicknamePh')}
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !busy) void start();
+                }}
+              />
+            </label>
+          )}
+        </>
+      )}
+      {(step === 'booting' || (step === 'intro' && autoStart)) && (
+        <p className="za-wait" role="status">
+          <LoaderCircle className="za-spin" aria-hidden="true" />
+          {t('channels.zalo.dialog.booting')}
+        </p>
+      )}
+      {step === 'qr' && current && isQrImage(current.qr) && (
+        <figure className="za-qr">
+          <img src={current.qr} alt={t('channels.zalo.qrAlt')} width={240} height={240} />
+          <figcaption>{t('channels.zalo.dialog.howto')}</figcaption>
+        </figure>
+      )}
+      {step === 'scanned' && (
+        <p className="za-wait" role="status">
+          <LoaderCircle className="za-spin" aria-hidden="true" />
+          {t('channels.zalo.dialog.scanned')}
+        </p>
+      )}
+      {step === 'done' && (
+        <p className="za-done" role="status">
+          <CheckCircle2 aria-hidden="true" />
+          {t('channels.zalo.dialog.done', { name: name || 'Zalo' })}
+        </p>
+      )}
+      {step === 'error' && (
+        <p className="error za-error" role="alert">
+          {message}
+        </p>
+      )}
+    </>
+  );
+  const foot = (
+    <>
+      <button type="button" className="secondary" onClick={close} disabled={busy}>
+        {t('channels.zalo.dialog.close')}
+      </button>
+      {step === 'intro' && !autoStart && (
+        <button
+          ref={account ? first : undefined}
+          type="button"
+          disabled={busy}
+          onClick={() => void start()}
+        >
+          {t('channels.zalo.dialog.start')}
+        </button>
+      )}
+      {step === 'error' && (current || autoStart) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void start()}
+        >
+          {t('channels.zalo.dialog.retry')}
+        </button>
+      )}
+    </>
+  );
+  if (phone) {
+    return (
+      <Sheet title={t('channels.zalo.dialog.title')} tall className="fold" closeLabel={t('channels.zalo.dialog.close')} onClose={close}>
+        <div className="sheet-text ph-one">{body}</div>
+        <div className="ph-row ph-foot">{foot}</div>
+      </Sheet>
+    );
+  }
+  return (
+    <LoginBox box={box} first={first} busy={busy} close={close} foot={foot}>
+      {body}
+    </LoginBox>
+  );
+}
+
+/** The dialog of a tablet or a computer, over the dimmed page. */
+function LoginBox({
+  box,
+  first,
+  busy,
+  close,
+  foot,
+  children,
+}: {
+  box: RefObject<HTMLDivElement | null>;
+  first: RefObject<HTMLElement | null>;
+  busy: boolean;
+  close: () => void;
+  foot: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  useDialogKeys(box, first, close);
   return createPortal(
     <div
       className="za-scrim"
@@ -210,91 +335,10 @@ export function ZaloLoginDialog({
           </button>
         </div>
         <div className="za-dialog-body">
-          {step === 'intro' && !autoStart && (
-            <>
-              <div className="za-box za-box-warn" role="note">
-                <TriangleAlert aria-hidden="true" />
-                <div>
-                  <p>{t('channels.zalo.warn')}</p>
-                  <p className="muted">{t('channels.zalo.dialog.risk')}</p>
-                </div>
-              </div>
-              {account ? (
-                <p className="za-who">
-                  {t('channels.zalo.dialog.again', { name: name || t('channels.zalo.noName') })}
-                </p>
-              ) : (
-                <label className="za-field">
-                  <span>{t('channels.zalo.dialog.nickname')}</span>
-                  <input
-                    ref={first}
-                    type="text"
-                    maxLength={60}
-                    autoComplete="off"
-                    placeholder={t('channels.zalo.dialog.nicknamePh')}
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !busy) void start();
-                    }}
-                  />
-                </label>
-              )}
-            </>
-          )}
-          {(step === 'booting' || (step === 'intro' && autoStart)) && (
-            <p className="za-wait" role="status">
-              <LoaderCircle className="za-spin" aria-hidden="true" />
-              {t('channels.zalo.dialog.booting')}
-            </p>
-          )}
-          {step === 'qr' && current && isQrImage(current.qr) && (
-            <figure className="za-qr">
-              <img src={current.qr} alt={t('channels.zalo.qrAlt')} width={240} height={240} />
-              <figcaption>{t('channels.zalo.dialog.howto')}</figcaption>
-            </figure>
-          )}
-          {step === 'scanned' && (
-            <p className="za-wait" role="status">
-              <LoaderCircle className="za-spin" aria-hidden="true" />
-              {t('channels.zalo.dialog.scanned')}
-            </p>
-          )}
-          {step === 'done' && (
-            <p className="za-done" role="status">
-              <CheckCircle2 aria-hidden="true" />
-              {t('channels.zalo.dialog.done', { name: name || 'Zalo' })}
-            </p>
-          )}
-          {step === 'error' && (
-            <p className="error za-error" role="alert">
-              {message}
-            </p>
-          )}
+          {children}
         </div>
         <div className="za-dialog-foot">
-          <button type="button" className="secondary" onClick={close} disabled={busy}>
-            {t('channels.zalo.dialog.close')}
-          </button>
-          {step === 'intro' && !autoStart && (
-            <button
-              ref={account ? first : undefined}
-              type="button"
-              disabled={busy}
-              onClick={() => void start()}
-            >
-              {t('channels.zalo.dialog.start')}
-            </button>
-          )}
-          {step === 'error' && (current || autoStart) && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void start()}
-            >
-              {t('channels.zalo.dialog.retry')}
-            </button>
-          )}
+          {foot}
         </div>
       </div>
     </div>,

@@ -288,12 +288,14 @@ export function SettingsPage(props: Props) {
 
   return (
     <div className={known ? 'page set-frame open' : 'page set-frame'}>
-      {!(phone && known) && <SectionNav
-        current={known}
-        system={system}
-        updateDot={props.updateDot ?? false}
-        onSignOut={props.onSignOut}
-      />}
+      {!(phone && known) && (
+        <SectionNav
+          current={known}
+          system={system}
+          updateDot={props.updateDot ?? false}
+          onSignOut={props.onSignOut}
+        />
+      )}
       {!known && <PhoneHead bell noHelp />}
       {known && (
         <div className="set-body">

@@ -153,6 +153,10 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
       label="Google Workspace"
       logo="google"
       state={failed || error || accounts.some((a) => a.expired) ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+      sub={accounts.length > 0 ? accounts.map((a) => a.email).join(', ') : t('google.desc')}
+      pill={view === 'library' && accounts.length === 0 ? t('google.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      onSheet={(on) => setForm(on && view === 'library' && accounts.length === 0 ? 'new' : null)}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label="Google Workspace">
       <div className="conn-top">

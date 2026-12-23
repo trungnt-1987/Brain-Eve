@@ -297,17 +297,17 @@ export function ProjectChat({
       rows: [
         ...messages,
         {
-        id: localId(),
-        role: 'user',
-        content: text,
-        provider: null,
-        model: null,
-        input_tokens: 0,
-        output_tokens: 0,
-        tokens_estimated: false,
-        status: 'complete',
-        created_at: new Date().toISOString(),
-      },
+          id: localId(),
+          role: 'user',
+          content: text,
+          provider: null,
+          model: null,
+          input_tokens: 0,
+          output_tokens: 0,
+          tokens_estimated: false,
+          status: 'complete',
+          created_at: new Date().toISOString(),
+        },
       ],
     });
     setPending({ ...EMPTY_PENDING });
