@@ -5,6 +5,7 @@ import i18n from '../../i18n';
 
 const vi = {
   backup: {
+    phone: { stale: 'Lịch sao lưu chưa chạy đúng giờ' },
     title: 'Sao lưu',
     help: 'Eve sao lưu cơ sở dữ liệu chung và mọi bộ não (kể cả Second Brain của từng bộ não), giữ {{keep}} bản trên máy chủ và {{days}} ngày trên đám mây. Giờ tự sao lưu đặt ở mục Lịch sao lưu tự động bên dưới; số bản giữ lại đổi trong cấu hình máy chủ.',
     loadFailed: 'Không tải được trạng thái sao lưu.',
@@ -76,6 +77,7 @@ const vi = {
 
 const en: typeof vi = {
   backup: {
+    phone: { stale: 'The scheduled backup did not run on time' },
     title: 'Backup',
     help: 'Eve backs up the shared database and every Brain (each with its Second Brain), keeps {{keep}} copies on the server and {{days}} days in the cloud. The daily time is set under Automatic backup below; retention is changed in the server config.',
     loadFailed: 'Could not load the backup status.',

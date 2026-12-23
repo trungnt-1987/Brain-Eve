@@ -161,3 +161,15 @@
   padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
 }
 @media (prefers-reduced-motion: reduce) { .upd-tl-toggle svg { transition: none; } }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  html.phone-ui .upd-page h3.ph-h { font-size: 12px; }
+  .upd-page .ph-row { background: var(--surface); }
+  html.phone-ui .upd-buttons > * { flex: 1; min-width: 0; }
+  html.phone-ui .upd-buttons button { width: 100%; padding-inline: var(--sp-2); white-space: nowrap; }
+  .upd-said { padding: 0 var(--sp-3); font-size: 13px; }
+  .upd-said:not(:empty) { padding-block: var(--sp-2); }
+  html.phone-ui .upd-run { padding: var(--sp-3); }
+  .sheet .upd-timeline .upd-head h3, .sheet .upd-tl-head { display: none; }
+}

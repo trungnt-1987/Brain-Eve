@@ -775,7 +775,7 @@
     "versionCommit": "Mã commit: {{commit}}",
     "versionBuilt": "Build lúc: {{when}}",
     "langSwitch": "Ngôn ngữ: {{current}}. Bấm để đổi sang {{next}}",
-    "quickTools": "Ngôn ngữ và khoá màn hình"
+    "quickTools": "Ngôn ngữ"
   },
   "table": {
     "density": {
@@ -798,6 +798,10 @@
     "next": "Sau"
   },
   "overview": {
+    "phone": {
+      "show": "Chọn mục hiển thị",
+      "refresh": "Làm mới"
+    },
     "greet": {
       "morning": "Chào buổi sáng, {{name}}",
       "afternoon": "Chào buổi chiều, {{name}}",
@@ -905,6 +909,7 @@
       "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
     },
     "kpi": {
+      "modelShort": "Model",
       "label": "Số liệu nhanh",
       "failed": "Chưa tải được",
       "todoNone": "Không có việc tồn",
@@ -933,6 +938,8 @@
       "brain": "Second Brain"
     },
     "where": {
+      "browserLong": "Chỉ áp dụng cho trình duyệt này.",
+      "serverLong": "Áp dụng cho mọi thiết bị.",
       "browser": "Trình duyệt này",
       "server": "Mọi thiết bị"
     },
@@ -1489,6 +1496,11 @@
     "helpMore": "Thêm từ Thư viện MCP, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại."
   },
   "brains": {
+    "phone": {
+      "add": "Thêm bộ não",
+      "addTitle": "Thêm bộ não (đang có {{count}}/{{max}})",
+      "ready": "Đang chạy"
+    },
     "loadFailed": "Không tải được danh sách bộ não.",
     "retry": "Thử lại",
     "listTitle": "Các bộ não",
@@ -1860,5 +1872,23 @@
       "medium": "Vừa",
       "high": "Cao"
     }
+  },
+  "phone": {
+    "moveUp": "Đưa lên trên",
+    "moveDown": "Đưa xuống dưới",
+    "menu": "Menu",
+    "close": "Đóng",
+    "more": "Thao tác của trang",
+    "moreFor": "Thao tác khác: {{name}}",
+    "explain": "Giải thích trang này",
+    "explainTitle": "Giải thích: {{name}}",
+    "closeSearch": "Đóng ô tìm",
+    "clearSearch": "Xoá chữ đang tìm",
+    "see": "Xem",
+    "seeFor": "Xem: {{name}}",
+    "back": "Quay lại",
+    "filter": "Lọc",
+    "add": "Thêm",
+    "search": "Tìm"
   }
 }

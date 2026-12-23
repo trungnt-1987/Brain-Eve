@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { disableRemote, enableRemote, getRemote, type RemoteAccess } from './api';
 import './i18n';
 import './remote.css';
@@ -193,7 +194,9 @@ export function RemoteAccessPage() {
         )}
       </fieldset>
 
-      <p className="muted">{t('remote.safety')}</p>
+      <PageNote text={t('remote.safety')}>
+        <p className="muted">{t('remote.safety')}</p>
+      </PageNote>
 
       {asking && (
         <TotpPrompt

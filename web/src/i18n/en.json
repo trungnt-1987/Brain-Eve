@@ -775,7 +775,7 @@
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
     "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
-    "quickTools": "Language and screen lock"
+    "quickTools": "Language"
   },
   "table": {
     "density": {
@@ -798,6 +798,10 @@
     "next": "Next"
   },
   "overview": {
+    "phone": {
+      "show": "Choose what to show",
+      "refresh": "Refresh"
+    },
     "greet": {
       "morning": "Good morning, {{name}}",
       "afternoon": "Good afternoon, {{name}}",
@@ -905,6 +909,7 @@
       "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
     },
     "kpi": {
+      "modelShort": "Model",
       "label": "Key figures",
       "failed": "Could not load",
       "todoNone": "Nothing waiting",
@@ -933,6 +938,8 @@
       "brain": "Second Brain"
     },
     "where": {
+      "browserLong": "Applies to this browser only.",
+      "serverLong": "Applies to all devices.",
       "browser": "This browser",
       "server": "All devices"
     },
@@ -1489,6 +1496,11 @@
     "helpMore": "Add one from the MCP library, or add your own. Tokens and secret variables are write-only and never shown again."
   },
   "brains": {
+    "phone": {
+      "add": "Add a Brain",
+      "addTitle": "Add a Brain ({{count}}/{{max}} in use)",
+      "ready": "Running"
+    },
     "loadFailed": "Could not load the list of brains.",
     "retry": "Try again",
     "listTitle": "Brains",
@@ -1860,5 +1872,23 @@
       "medium": "Medium",
       "high": "High"
     }
+  },
+  "phone": {
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "menu": "Menu",
+    "close": "Close",
+    "more": "Page actions",
+    "moreFor": "More actions: {{name}}",
+    "explain": "About this page",
+    "explainTitle": "About: {{name}}",
+    "closeSearch": "Close search",
+    "clearSearch": "Clear the search",
+    "see": "See",
+    "seeFor": "See: {{name}}",
+    "back": "Back",
+    "filter": "Filter",
+    "add": "Add",
+    "search": "Search"
   }
 }

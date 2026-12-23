@@ -5,12 +5,16 @@
 // scrolls. A click on a notice opens what it is about (its card, or its job's run history) and
 // marks it read; a notice with nothing to open unfolds in place. Settings live in
 // Settings › Thông báo (T5), behind the gear.
-import { Archive, ArchiveRestore, CheckCheck, Mail, MailOpen, Search, Settings, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, CheckCheck, ListFilter, Mail, MailOpen, Radio, Search, Settings, Trash2 } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime, formatTime } from '../../ui/datetime';
+import { PhoneChips } from '../../ui/phoneKit';
+import { ActionSheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import type { StreamState } from '../tasks/useInboxStream';
@@ -30,6 +34,7 @@ import {
 import './i18n';
 import { FeedbackButtons } from './filter';
 import { CategoryIcon, categoryLabel, type DayGroup, dayGroup } from './kinds';
+import { PhoneNotice } from './PhoneNotice';
 import './notify.css';
 
 interface Props {
@@ -60,6 +65,7 @@ function useDebounced(value: string, ms: number): string {
 export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const focusId = Number(params.get('item')) || null;
   const [view, setView] = useState<View>(focusId ? 'all' : 'unread');
@@ -212,7 +218,101 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
     else groups.push({ group, items: [item] });
   }
 
+  const [choosing, setChoosing] = useState(false);
+
   const emptyText = words ? t('notify.page.empty.search') : t(`notify.page.empty.${view}`);
+
+  if (phone) {
+    return (
+      <section className="nt-page-phone" aria-label={t('nav.notifications')}>
+        <PhoneHead
+          bell={false}
+          search={{ value: query, onChange: (q) => setQuery(q.slice(0, MAX_QUERY)), label: t('notify.page.search') }}
+          menu={[
+            {
+              icon: CheckCheck,
+              label: t('notify.page.readAll'),
+              disabled: !counts || counts.views.unread === 0,
+              onSelect: () => void act(readAll),
+            },
+            { icon: Settings, label: t('notify.page.settings'), to: '/settings/notify' },
+            { icon: Radio, label: stream === 'live' ? t('notify.page.live') : t('notify.page.offline'), disabled: true },
+          ]}
+        />
+        <PhoneChips
+          label={t('notify.page.lists')}
+          chips={VIEWS.map((v) => ({ id: v, label: t(`notify.views.${v}`), count: counts?.views[v] }))}
+          value={view}
+          onChange={chooseView}
+          end={
+            <button
+              type="button"
+              className={`pb-ib quiet${category ? ' on' : ''}`}
+              aria-label={`${t('notify.page.category')}: ${category ? t(`notify.categories.${category}`) : t('notify.page.allCategories')}`}
+              aria-haspopup="dialog"
+              onClick={() => setChoosing(true)}
+            >
+              <ListFilter aria-hidden="true" />
+            </button>
+          }
+        />
+        {choosing && (
+          <ActionSheet
+            title={t('notify.page.category')}
+            onClose={() => setChoosing(false)}
+            items={[
+              { id: 'all', label: t('notify.page.allCategories'), checked: category === '', onSelect: () => setCategory('') },
+              ...CATEGORIES.map((c) => ({
+                id: c,
+                mark: <CategoryIcon category={c} />,
+                label: `${t(`notify.categories.${c}`)}${counts ? ` (${counts.categories[c]})` : ''}`,
+                checked: category === c,
+                onSelect: () => setCategory(c),
+              })),
+            ]}
+          />
+        )}
+        {error && (
+          <p className="error ph-pad" role="alert">
+            {t('notify.page.error', { message: error })}
+          </p>
+        )}
+        {loading && <p className="ph-empty">{t('notify.page.loading')}</p>}
+        {!loading && shown.length === 0 && <p className="ph-empty">{emptyText}</p>}
+        {groups.map(({ group, items: list }) => (
+          <Fragment key={`${group}-${list[0]?.id}`}>
+            <h2 className="ph-h">{t(`notify.page.${group}`)}</h2>
+            <ul className="ph-list">
+              {list.map((item) => (
+                <PhoneNotice
+                  key={item.id}
+                  item={item}
+                  id={`nt-item-${item.id}`}
+                  focus={focusId === item.id}
+                  unfolded={focusId === item.id}
+                  when={group === 'earlier' ? formatDateTime(item.created_at) : formatTime(item.created_at)}
+                  onOpen={() => void open(item)}
+                  onRead={() => void act(() => patchInbox(item.id, { read: !item.read }))}
+                  onArchive={() => void act(() => patchInbox(item.id, { archived: !item.archived }))}
+                  onDelete={() => remove(item)}
+                />
+              ))}
+            </ul>
+          </Fragment>
+        ))}
+        {more && !loading && (
+          <ul className="nt-list-more">
+            <li ref={sentinel} className="ph-row">
+              <button type="button" className="secondary grow" disabled={loadingMore} onClick={loadMore}>
+                {loadingMore ? t('notify.page.loading') : t('notify.page.loadMore')}
+              </button>
+            </li>
+          </ul>
+        )}
+        <UndoToasts undo={undo} />
+      </section>
+    );
+  }
 
   return (
     <section className="nt-page panel" aria-labelledby="nt-page-title">

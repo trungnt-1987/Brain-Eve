@@ -23,8 +23,10 @@ import {
   usableZone,
 } from '../../ui/datetime';
 import { changeDisplay, PALETTES, useDisplay } from '../../ui/display';
+import { PhoneChoice } from '../../ui/phoneKit';
 import { FONT_SIZES, type FontSize, type Theme, THEMES, useFontSize, useSchedule, useTheme } from '../../ui/theme';
-import { ListSelect, Row, Segmented, type Status, useRowStatus } from './parts';
+import { usePhone } from '../../ui/usePhone';
+import { ListSelect, Row, Rows, Segmented, type Status, useRowStatus } from './parts';
 
 const LANGUAGE_NAMES: Record<Language, string> = { vi: 'Tiếng Việt', en: 'English' };
 const THEME_ICONS: Record<Theme, ReactNode> = {
@@ -43,22 +45,22 @@ export function DisplaySection() {
           {t('settings.display')}
         </h2>
         <h3 className="set-group">{t('settings.groups.look')}</h3>
-        <div className="set-rows">
+        <Rows>
           <ThemeRow />
           <PaletteRow />
           <FontRow />
-        </div>
+        </Rows>
         <h3 className="set-group">{t('settings.groups.region')}</h3>
-        <div className="set-rows">
+        <Rows>
           <LanguageRow />
           <DateRow />
           <ClockRow />
           <ZoneRow />
-        </div>
+        </Rows>
         <h3 className="set-group">{t('settings.groups.brain')}</h3>
-        <div className="set-rows">
+        <Rows>
           <GraphRow />
-        </div>
+        </Rows>
       </section>
     </>
   );
@@ -145,6 +147,32 @@ function PaletteRow() {
   const [status, setStatus] = useRowStatus();
   const change = useServerChange(setStatus);
   const value: Palette = display.prefs.palette ?? 'eve';
+  const phone = usePhone();
+  const swatch = (key: Palette) => (
+    <span className={`pal-sw pal-sw-${key}`} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+  if (phone) {
+    return (
+      <Row label={t('settings.palette.label')} hint={t('settings.palette.hint')} where="server" status={status} labelId={`${id}-l`}>
+        <PhoneChoice<Palette>
+          labelId={`${id}-l`}
+          value={value}
+          options={PALETTES.map((key) => ({ value: key, label: t(`settings.palette.names.${key}`), mark: swatch(key) }))}
+          onChange={(next) => void change({ palette: next })}
+          note={t('settings.palette.hint')}
+          shown={
+            <>
+              {swatch(value)} {t(`settings.palette.names.${value}`)}
+            </>
+          }
+        />
+      </Row>
+    );
+  }
   return (
     <Row
       label={t('settings.palette.label')}
@@ -163,11 +191,7 @@ function PaletteRow() {
               checked={key === value}
               onChange={() => void change({ palette: key })}
             />
-            <span className={`pal-sw pal-sw-${key}`} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
+            {swatch(key)}
             <span>{t(`settings.palette.names.${key}`)}</span>
           </label>
         ))}

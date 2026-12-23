@@ -6,7 +6,9 @@
 // security review: a delete the owner saw must not be lost); a move is sent at once and Undo
 // moves the card back.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { usePhone } from '../../ui/usePhone';
 
 export const UNDO_MS = 8000;
 const MAX_TOASTS = 3;
@@ -127,8 +129,9 @@ export function useUndo(): Undo {
 
 export function UndoToasts({ undo }: { undo: Undo }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   if (undo.entries.length === 0 && !undo.error) return null;
-  return (
+  const toasts = (
     <div className="tk-toasts" role="status" aria-live="polite">
       {undo.error && <p className="tk-toast tk-toast-error">{t('tasks.undo.failed', { message: undo.error })}</p>}
       {undo.entries.map((entry) => (
@@ -143,4 +146,6 @@ export function UndoToasts({ undo }: { undo: Undo }) {
       ))}
     </div>
   );
+  // On a phone they show over the bottom sheets, wherever the list that owns them sits.
+  return phone ? createPortal(toasts, document.body) : toasts;
 }

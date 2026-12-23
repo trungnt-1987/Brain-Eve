@@ -13,6 +13,8 @@ import { useNavigate } from 'react-router';
 
 import { formatSize } from '../../brains/format';
 import { formatDate } from '../../ui/datetime';
+import { PhoneWarn } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
 import {
@@ -38,6 +40,12 @@ function message(err: unknown): string {
 /** One line on the shared sandbox: ready (with versions) or why it is not. */
 export function SandboxLine({ status }: { status: SandboxStatus | null | undefined }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  if (phone) {
+    // Phone (v0.1.29): one line, and only when something is wrong.
+    if (!status || status.ok) return null;
+    return <PhoneWarn text={t('sandbox.downShort')}>{t('sandbox.down', { detail: status.detail || '?' })}</PhoneWarn>;
+  }
   if (status === undefined) return <p className="muted sbx-line">{t('sandbox.checking')}</p>;
   if (status === null) return null;
   if (!status.ok) {

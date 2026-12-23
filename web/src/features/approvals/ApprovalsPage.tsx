@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { type Approval, APPROVALS_CHANGED, type Decision, decideApproval, listApprovals, newClickKey } from './api';
 import './i18n';
@@ -138,10 +139,9 @@ function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
   );
 }
 
-export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
+/** The items of one tab. The bell of the phone layout shows the waiting ones too (v0.1.29). */
+export function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?: number }) {
   const { t } = useTranslation();
-  const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'done' ? 'done' : 'pending';
   const [items, setItems] = useState<Approval[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -155,6 +155,28 @@ export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
   }, [tab]);
 
   useEffect(load, [load, liveVersion]);
+
+  return (
+    <>
+      {failed && <p className="ap-error">{t('approvals.loadFailed')}</p>}
+      {items !== null && items.length === 0 && (
+        <p className="ap-meta">{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
+      )}
+      {items !== null && items.length > 0 && (
+        <ul className="ap-list">
+          {items.map((item) => (
+            <Item key={`${item.id}-${item.status}`} item={item} onDone={load} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get('tab') === 'done' ? 'done' : 'pending';
 
   function setTab(next: Tab) {
     const p = new URLSearchParams(params);
@@ -171,18 +193,12 @@ export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
           </button>
         ))}
       </div>
-      {tab === 'pending' && <p className="ap-intro">{t('approvals.intro')}</p>}
-      {failed && <p className="ap-error">{t('approvals.loadFailed')}</p>}
-      {items !== null && items.length === 0 && (
-        <p className="ap-meta">{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
+      {tab === 'pending' && (
+        <PageNote text={t('approvals.intro')}>
+          <p className="ap-intro">{t('approvals.intro')}</p>
+        </PageNote>
       )}
-      {items !== null && items.length > 0 && (
-        <ul className="ap-list">
-          {items.map((item) => (
-            <Item key={`${item.id}-${item.status}`} item={item} onDone={load} />
-          ))}
-        </ul>
-      )}
+      <ApprovalsList tab={tab} liveVersion={liveVersion} />
     </section>
   );
 }

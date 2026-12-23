@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
-import { Row, Segmented, useRowStatus } from '../settings/parts';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { Row, Rows, Segmented, useRowStatus } from '../settings/parts';
 import { readError } from './ReadAloud';
 import { browserCanSpeak, speak, stopSpeaking } from './speaker';
 import { clearFptKey, EARS, type Ear, getVoice, saveVoice, setFptKey, type VoiceInfo, type VoiceSettings } from './voiceApi';
@@ -52,7 +53,9 @@ export function VoiceSection() {
       <h2 className="page-title" id="set-voice">
         {t('voice.section')}
       </h2>
-      <p className="muted">{t('voice.lead')}</p>
+      <PageNote text={t('voice.lead')}>
+        <p className="muted">{t('voice.lead')}</p>
+      </PageNote>
       {!info && !failed && <p className="muted">{t('voice.loading')}</p>}
       {failed && (
         <p className="error" role="alert">
@@ -100,8 +103,8 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
   return (
     <>
       <h3 className="set-group">{t('voice.groups.ears')}</h3>
-      <div className="set-rows">
-        <Row label={t('voice.ears.label')} hint={t('voice.ears.hint')} where="server" status={st('ears')} labelId={ids.ears}>
+      <Rows>
+        <Row label={t('voice.ears.label')} hint={t('voice.ears.hint')} where="server" status={st('ears')} labelId={ids.ears} fold={info.ears.length ? t('voice.ears.count', { count: s.ears.filter((x) => info.ears.includes(x)).length }) : t('voice.ears.missing')}>
           <ul className="voice-ears" aria-labelledby={ids.ears}>
             {EARS.map((ear: Ear) => {
               const ready = info.ears.includes(ear);
@@ -160,10 +163,10 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
             onChange={(v) => void change('tidy', { tidy: v === 'on' })}
           />
         </Row>
-      </div>
+      </Rows>
 
       <h3 className="set-group">{t('voice.groups.mouth')}</h3>
-      <div className="set-rows">
+      <Rows>
         <Row
           label={t('voice.reader.label')}
           hint={
@@ -195,7 +198,11 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
               void change('reader', { reader: v });
             }}
           />
-          {!info.piper_voices.length && <p className="muted">{t('voice.reader.piperMissing')}</p>}
+          {!info.piper_voices.length && (
+            <PageNote text={t('voice.reader.piperMissing')}>
+              <p className="muted">{t('voice.reader.piperMissing')}</p>
+            </PageNote>
+          )}
         </Row>
         {s.reader === 'browser' && <BrowserVoiceRow settings={s} onChange={(v) => void change('bvoice', { browser_voice: v })} status={st('bvoice')} labelId={ids.bvoice} />}
         <FptKeyRow info={info} onInfo={onInfo} labelId={ids.fpt} />
@@ -273,7 +280,7 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
             onChange={(v) => void change('auto', { auto_read: v === 'on' })}
           />
         </Row>
-      </div>
+      </Rows>
       <div className="voice-test">
         <button
           type="button"
@@ -346,7 +353,7 @@ function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: 
     }
   }
   return (
-    <Row label={t('voice.fptKey.label')} hint={t('voice.fptKey.hint')} where="server" status={status} labelId={labelId}>
+    <Row label={t('voice.fptKey.label')} hint={t('voice.fptKey.hint')} where="server" status={status} labelId={labelId} fold={t(info.fpt_key ? 'voice.fptKey.have' : 'voice.fptKey.none')}>
       {info.fpt_key && (
         <p className="muted">
           {info.fpt_hint ? t('voice.fptKey.saved', { hint: info.fpt_hint }) : t('voice.fptKey.savedNoHint')}

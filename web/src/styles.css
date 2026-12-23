@@ -395,21 +395,23 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
  * drawn differently (links that stand alone, switches); tests/e2e/specs/mobile-a11y.spec.ts
  * measures every screen on a phone. */
 @media (pointer: coarse) {
-  button:not(.tool-btn),
-  select,
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
-  [role='button'],
-  [role='tab'],
-  a.secondary,
-  a.btn-primary,
-  .icon-btn:not(.tool-btn),
+  /* Not in the phone layout (html.phone-ui, v0.1.29): it draws its controls smaller and gives each a
+     44 px press area instead (shell/phone/phone.css). :where() adds no weight to the rule. */
+  :where(html:not(.phone-ui)) button:not(.tool-btn),
+  :where(html:not(.phone-ui)) select,
+  :where(html:not(.phone-ui)) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
+  :where(html:not(.phone-ui)) [role='button'],
+  :where(html:not(.phone-ui)) [role='tab'],
+  :where(html:not(.phone-ui)) a.secondary,
+  :where(html:not(.phone-ui)) a.btn-primary,
+  :where(html:not(.phone-ui)) .icon-btn:not(.tool-btn),
   .skip-link {
     min-height: 44px !important;
   }
-  button:not(.tool-btn),
-  [role='button'],
-  [role='tab'],
-  .icon-btn:not(.tool-btn) {
+  :where(html:not(.phone-ui)) button:not(.tool-btn),
+  :where(html:not(.phone-ui)) [role='button'],
+  :where(html:not(.phone-ui)) [role='tab'],
+  :where(html:not(.phone-ui)) .icon-btn:not(.tool-btn) {
     min-width: 44px !important;
   }
   /* A "Show more" line opens with a full-height row. */

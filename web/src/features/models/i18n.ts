@@ -6,6 +6,7 @@ import i18n from '../../i18n';
 
 const vi = {
   models: {
+    phone: { rest: 'Khác', connect: 'Nhà cung cấp khác' },
     help: 'Các Model AI mà Eve dùng để trả lời, dùng chung cho mọi bộ não. Key chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối.',
     loadFailed: 'Không tải được trang Models.',
     tabs: { label: 'Models', cloud: 'Nhà cung cấp', local: 'Máy riêng (Ollama)' },
@@ -295,6 +296,7 @@ const vi = {
 
 const en = {
   models: {
+    phone: { rest: 'More', connect: 'Other providers' },
     help: 'The AI Models Eve answers with, shared by every Brain. Keys are write-only: once entered they cannot be read back, only the last 4 characters show.',
     loadFailed: 'Could not load the Models page.',
     tabs: { label: 'Models', cloud: 'Providers', local: 'Own machine (Ollama)' },

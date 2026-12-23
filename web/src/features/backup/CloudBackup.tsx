@@ -7,13 +7,27 @@
 //   connected with a link + short code + QR (A1, B1, B2), TOTP to connect or disconnect (D2);
 // - the daily time Eve backs up by itself, with an on/off switch (D1);
 // - the copies in each cloud, each one restorable (C2), and the restore banners with "go back".
-import { Cloud, CloudOff, Download, ExternalLink, HardDrive, KeyRound, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  CalendarClock,
+  Cloud,
+  CloudOff,
+  Download,
+  ExternalLink,
+  HardDrive,
+  KeyRound,
+  LockKeyhole,
+  RotateCcw,
+  Undo2,
+} from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
 import {
@@ -764,6 +778,44 @@ export function CloudBackup({
   // is usable, keep the first row so the owner sees why there is nothing to connect.
   const usable = data.targets.filter((target) => target.available || target.connected);
   const shown = usable.length > 0 ? usable : data.targets.slice(0, 1);
+  const phone = usePhone();
+  if (phone) {
+    // Phone (v0.1.29): one row per matter with its state; the settings open in a sheet.
+    return (
+      <>
+        <PageNote text={t(shown.length > 1 ? 'cloud.help' : 'cloud.helpOne')}>{null}</PageNote>
+        <h3 className="ph-h">{t('cloud.title')}</h3>
+        <ul className="ph-list">
+          <PhoneFold
+            icon={CalendarClock}
+            title={t('cloud.scheduleTitle')}
+            value={data.schedule.enabled ? data.schedule.time : t('cloud.phone.off')}
+          >
+            <ScheduleRow data={data} onChange={onChange} />
+          </PhoneFold>
+          <PhoneFold icon={KeyRound} title={t('cloud.keyTitle')} value={t(data.key.confirmed ? 'cloud.phone.keyDone' : 'cloud.phone.keyTodo')}>
+            <KeyBox data={data} onChange={onChange} />
+          </PhoneFold>
+          {shown.map((target) => (
+            <PhoneFold
+              key={target.provider}
+              icon={target.connected ? Cloud : CloudOff}
+              title={t(`backup.provider.${target.provider}`)}
+              value={t(target.connected ? 'cloud.phone.connected' : 'cloud.phone.notConnected')}
+            >
+              <ul className="bk-list">
+                <TargetRow target={target} data={data} onChange={onChange} onRestarting={onRestarting} />
+              </ul>
+            </PhoneFold>
+          ))}
+          <PhoneFold icon={LockKeyhole} title={t('cloud.encryptTitle')} value={t(data.encrypt ? 'cloud.phone.on' : 'cloud.phone.off')}>
+            <EncryptRow data={data} onChange={onChange} />
+          </PhoneFold>
+          <PhoneItem icon={HardDrive} title={t('backup.synology')} right={<span className="ph-val">{t('backup.inDev')}</span>} />
+        </ul>
+      </>
+    );
+  }
   return (
     <section className="panel cl-panel" aria-labelledby="cl-title">
       <h3 id="cl-title">

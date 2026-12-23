@@ -2,8 +2,15 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Building blocks of the Settings sections (M9.2 rows, shared by every section since PR9).
 import { Check, ChevronDown } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { usePhoneNote } from '../../shell/phone/PhoneBar';
+import { PhoneChoice, PhoneFold, type PhoneOption } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
+
+/** What the row says about itself; on a phone it stands under the choices of the row's sheet. */
+const RowHint = createContext<ReactNode>(undefined);
 
 export type Status = { ok: boolean; text: string } | null;
 
@@ -28,6 +35,7 @@ export function Row({
   children,
   labelId,
   extra,
+  fold,
 }: {
   label: string;
   hint?: ReactNode;
@@ -36,8 +44,56 @@ export function Row({
   children: ReactNode;
   labelId: string;
   extra?: ReactNode;
+  /** Phone only: the control is too big for one line, so the row shows this and opens it in a sheet. */
+  fold?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const about = (
+    <>
+      {hint}
+      {hint && ' '}
+      {t(`settings.where.${where}Long`)}
+    </>
+  );
+  usePhoneNote(
+    hint ? (
+      <>
+        <b>{label}:</b> {hint}
+      </>
+    ) : null,
+  );
+  if (phone && fold !== undefined) {
+    return (
+      <PhoneFold title={label} value={fold}>
+        <span id={labelId} className="visually-hidden">
+          {label}
+        </span>
+        <div className="set-fold">
+          {children}
+          <span className={status && !status.ok ? 'set-status bad' : 'set-status'} role="status">
+            {status?.text ?? ''}
+          </span>
+          <p className="sheet-note">{about}</p>
+        </div>
+        {extra}
+      </PhoneFold>
+    );
+  }
+  if (phone) {
+    return (
+      <li className="ph-li plain set-line">
+        <div className="ph-main">
+          <b id={labelId}>{label}</b>
+          <span className={status && !status.ok ? 'set-status bad' : 'set-status'} role="status">
+            {status?.text ?? ''}
+          </span>
+        </div>
+        <RowHint.Provider value={about}>{children}</RowHint.Provider>
+        {extra}
+      </li>
+    );
+  }
   return (
     <div className="set-row">
       <div className="set-label">
@@ -58,6 +114,18 @@ export function Row({
   );
 }
 
+/** The rows of one group: a box of rows, a list edge to edge on a phone. */
+export function Rows({ children }: { children: ReactNode }) {
+  const phone = usePhone();
+  return phone ? <ul className="ph-list set-list">{children}</ul> : <div className="set-rows">{children}</div>;
+}
+
+/** One row of ``Rows`` that is laid out by hand (.set-label, then .set-control). */
+export function RowBox({ children }: { children: ReactNode }) {
+  const phone = usePhone();
+  return phone ? <li className="ph-li plain set-line">{children}</li> : <div className="set-row">{children}</div>;
+}
+
 /** Native radios drawn as one joined button bar: arrow keys and screen readers just work. */
 export function Segmented<T extends string>({
   name,
@@ -74,6 +142,28 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   disabled?: boolean;
 }) {
+  const phone = usePhone();
+  const note = useContext(RowHint);
+  if (phone) {
+    // On and off is a switch; anything else opens its choices from the bottom edge.
+    if (options.length === 2 && options.every((o) => o.value === 'on' || o.value === 'off')) {
+      return (
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby={labelId}
+            checked={value === 'on'}
+            disabled={disabled}
+            onChange={(event) => onChange((event.target.checked ? 'on' : 'off') as T)}
+          />
+          <span aria-hidden="true" />
+        </label>
+      );
+    }
+    const list: PhoneOption<T>[] = options.map((o) => ({ value: o.value, label: o.label, mark: o.icon }));
+    return <PhoneChoice labelId={labelId} value={value} options={list} onChange={onChange} note={note} disabled={disabled} />;
+  }
   return (
     <div className={disabled ? 'seg off' : 'seg'} role="radiogroup" aria-labelledby={labelId} aria-disabled={disabled || undefined}>
       {options.map((o) => (
@@ -128,6 +218,8 @@ export function ListSelect<T extends string>({
     options.findIndex((o) => o.value === value),
   );
   const chosen = options[current];
+  const phone = usePhone();
+  const note = useContext(RowHint);
 
   useEffect(() => {
     if (!open) return;
@@ -192,6 +284,17 @@ export function ListSelect<T extends string>({
     }
   };
 
+  if (phone) {
+    return (
+      <PhoneChoice
+        labelId={labelId}
+        value={value}
+        options={options.map((o) => ({ value: o.value, label: o.label, sub: o.detail }))}
+        onChange={onChange}
+        note={note}
+      />
+    );
+  }
   return (
     <div className="ls" ref={box}>
       <button

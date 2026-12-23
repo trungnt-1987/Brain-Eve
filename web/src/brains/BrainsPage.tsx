@@ -21,7 +21,12 @@ import {
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { SettingsHead } from '../features/settings/SettingsHead';
 import { HOME_PATH } from '../shell/nav';
+import { BarButton } from '../shell/phone/PhoneBar';
+import { PhoneItem } from '../ui/phoneKit';
+import { ActionSheet, Sheet } from '../ui/Sheet';
+import { usePhone } from '../ui/usePhone';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
 import { BrainDelete } from './BrainDelete';
 import { BrainExport } from './BrainExport';
@@ -47,6 +52,8 @@ export function BrainsPage() {
   const [label, setLabel] = useState('');
   const [box, setBox] = useState<RowBox>(null);
   const [trashVersion, setTrashVersion] = useState(0);
+  const [sheet, setSheet] = useState<'add' | 'create' | 'import' | 'folder' | null>(null);
+  const phone = usePhone();
   const full = brains.length >= maxBrains;
 
   function toggleBox(id: string, kind: 'delete' | 'export') {
@@ -105,6 +112,176 @@ export function BrainsPage() {
   async function rename(event: FormEvent, brain: BrainInfo) {
     event.preventDefault();
     if (await run(() => renameBrain(brain.id, name), t('brains.saved'))) setEditing(null);
+  }
+
+  if (phone) {
+    const said = status && (
+      <p role={status.ok ? 'status' : 'alert'} className={`brains-said ${status.ok ? 'acct-ok' : 'error'}`}>
+        {status.text}
+      </p>
+    );
+    const close = () => {
+      setSheet(null);
+      setBox(null);
+      setEditing(null);
+    };
+    const boxed = brains.find((b) => b.id === box?.id);
+    const edited = brains.find((b) => b.id === editing);
+    return (
+      <div className="page">
+        <SettingsHead id="brains">
+          <BarButton icon={Plus} label={t('brains.phone.add')} main aria-haspopup="dialog" onClick={() => setSheet('add')} />
+        </SettingsHead>
+        <PageIntro text={t('brains.lead')} more={`${t('brains.leadMore')} ${t('brains.pauseHelp')}`} />
+        <ol className="ph-list" aria-label={t('brains.listTitle')}>
+          {brains.map((b, index) => (
+            <PhoneItem
+              key={b.id}
+              icon={Brain}
+              title={b.label}
+              sub={
+                [
+                  b.id === current.id && t('brains.current'),
+                  b.is_default && t('brains.isDefault'),
+                  b.paused && t('brains.paused'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || t('brains.phone.ready')
+              }
+              onOpen={b.id === current.id ? undefined : () => openBrain(b.id, HOME_PATH)}
+              openLabel={`${t('brains.open')}: ${b.label}`}
+              menuName={b.label}
+              menu={[
+                {
+                  icon: Pencil,
+                  label: t('brains.rename'),
+                  disabled: busy,
+                  onSelect: () => {
+                    setStatus(null);
+                    setEditing(b.id);
+                    setName(b.label);
+                  },
+                },
+                ...(b.is_default
+                  ? []
+                  : [
+                      {
+                        icon: Star,
+                        label: t('brains.makeDefault'),
+                        disabled: busy,
+                        onSelect: () => void run(() => makeDefault(b.id), t('brains.defaultDone', { name: b.label })),
+                      },
+                    ]),
+                {
+                  icon: b.paused ? Play : Pause,
+                  label: b.paused ? t('brains.resume') : t('brains.pause'),
+                  disabled: busy,
+                  onSelect: () =>
+                    void run(
+                      () => pauseBrain(b.id, !b.paused),
+                      t(b.paused ? 'brains.resumed' : 'brains.pausedDone', { name: b.label }),
+                    ),
+                },
+                { icon: Download, label: t('brains.export'), onSelect: () => toggleBox(b.id, 'export') },
+                ...(brains.length > 1
+                  ? [
+                      { icon: ArrowUp, label: t('phone.moveUp'), disabled: busy || index === 0, onSelect: () => move(index, -1) },
+                      {
+                        icon: ArrowDown,
+                        label: t('phone.moveDown'),
+                        disabled: busy || index === brains.length - 1,
+                        onSelect: () => move(index, 1),
+                      },
+                    ]
+                  : []),
+                '-',
+                { icon: Trash2, label: t('brains.delete'), danger: true, onSelect: () => toggleBox(b.id, 'delete') },
+              ]}
+            />
+          ))}
+        </ol>
+        {!sheet && !edited && said}
+        <BrainTrash full={full} maxBrains={maxBrains} version={trashVersion} onRestored={reload} />
+        {sheet === 'add' && (
+          <ActionSheet
+            title={t('brains.phone.addTitle', { count: brains.length, max: maxBrains })}
+            onClose={() => setSheet(null)}
+            items={[
+              { icon: Plus, label: t('brains.createTitle'), disabled: full, onSelect: () => setSheet('create') },
+              { icon: Upload, label: t('brains.imp.title'), disabled: full, onSelect: () => setSheet('import') },
+              { icon: FolderOpen, label: t('brains.fold.title'), disabled: full, onSelect: () => setSheet('folder') },
+              ...(full ? [{ note: t('brains.error.brain_limit', { max: maxBrains }) }] : []),
+            ]}
+          />
+        )}
+        {sheet === 'create' && (
+          <Sheet title={t('brains.createTitle')} onClose={close}>
+            <form
+              className="brains-create ph-form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(() => createBrain(label), t('brains.created', { name: label.trim() })).then((ok) => {
+                  if (!ok) return;
+                  setLabel('');
+                  setSheet(null);
+                });
+              }}
+            >
+              <label>
+                {t('brains.name')}
+                <input value={label} maxLength={LABEL_MAX} autoComplete="off" autoFocus onChange={(e) => setLabel(e.target.value)} />
+              </label>
+              {said}
+              <button type="submit" disabled={busy || label.trim() === ''}>
+                {t('brains.create')}
+              </button>
+            </form>
+          </Sheet>
+        )}
+        {sheet === 'import' && (
+          <Sheet title={t('brains.imp.title')} onClose={close}>
+            <div className="ph-form">
+              <p className="muted">{t('brains.imp.lead')}</p>
+              <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
+            </div>
+          </Sheet>
+        )}
+        {sheet === 'folder' && (
+          <Sheet title={t('brains.fold.title')} onClose={close}>
+            <div className="ph-form">
+              <p className="muted">{t('brains.fold.lead')}</p>
+              <OpenFolder full={full} maxBrains={maxBrains} onCreated={created} />
+            </div>
+          </Sheet>
+        )}
+        {edited && (
+          <Sheet title={`${t('brains.rename')}: ${edited.label}`} onClose={close}>
+            <form className="brains-create ph-form" onSubmit={(e) => void rename(e, edited)} noValidate>
+              <label>
+                {t('brains.name')}
+                <input value={name} maxLength={LABEL_MAX} autoComplete="off" autoFocus onChange={(e) => setName(e.target.value)} />
+              </label>
+              {said}
+              <button type="submit" disabled={busy || name.trim() === ''}>
+                {t('brains.save')}
+              </button>
+            </form>
+          </Sheet>
+        )}
+        {boxed && box && (
+          <Sheet title={`${t(box.kind === 'delete' ? 'brains.delete' : 'brains.export')}: ${boxed.label}`} onClose={close}>
+            <div className="ph-form">
+              {box.kind === 'delete' ? (
+                <BrainDelete brain={boxed} maxBrains={maxBrains} onDone={(gone) => void trashed(gone)} onCancel={close} />
+              ) : (
+                <BrainExport brain={boxed} maxBrains={maxBrains} onClose={close} />
+              )}
+            </div>
+          </Sheet>
+        )}
+      </div>
+    );
   }
 
   return (

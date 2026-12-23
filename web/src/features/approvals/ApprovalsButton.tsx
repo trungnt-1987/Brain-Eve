@@ -14,9 +14,8 @@ import { APPROVALS_CHANGED, approvalsCount, COUNT_POLL_MS } from './api';
 import './i18n';
 import './approvals.css';
 
-export function ApprovalsButton({ liveVersion, screenId }: HeaderSlotProps) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
+/** How many items wait for the owner; read again on a live notice, on a change and now and then. */
+export function useApprovalsCount(liveVersion: number, screenId: string | null): number {
   const [count, setCount] = useState(0);
 
   const load = useCallback(() => {
@@ -39,6 +38,13 @@ export function ApprovalsButton({ liveVersion, screenId }: HeaderSlotProps) {
     };
   }, [load]);
 
+  return count;
+}
+
+export function ApprovalsButton({ liveVersion, screenId }: HeaderSlotProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const count = useApprovalsCount(liveVersion, screenId);
   const label = count > 0 ? t('approvals.buttonCount', { count }) : t('approvals.button');
   return (
     <button

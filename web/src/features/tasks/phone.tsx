@@ -5,24 +5,10 @@
 // that list alone under a bar with a back button. The chosen list lives in the address
 // (?list=...), so the phone's own back gesture goes back to the lists.
 import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-/** Same width as the shell's drawer and bottom bar. */
-export const PHONE_QUERY = '(max-width: 720px)';
-
-export function usePhone(): boolean {
-  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
-  const [phone, setPhone] = useState(query);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const list = window.matchMedia(PHONE_QUERY);
-    const onChange = () => setPhone(list.matches);
-    list.addEventListener?.('change', onChange);
-    return () => list.removeEventListener?.('change', onChange);
-  }, []);
-  return phone;
-}
+export { PHONE_QUERY, usePhone } from '../../ui/usePhone';
 
 export function PhoneRow({
   icon: Icon,

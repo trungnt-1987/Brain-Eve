@@ -25,6 +25,8 @@ const vi = {
       update: 'Cập nhật',
       back: 'Cài đặt',
     },
+    // The list on a phone (v0.1.29): short names that fit a tile, and the last group.
+    phone: { account: 'Tài khoản', more: 'Khác', security: 'Bảo mật', watch: 'Theo dõi', on: 'Đang bật', off: 'Tắt', pinNone: 'Chưa đặt' },
     // One line under a section that is not built yet (G5).
     soonLine: {
       models: 'Model chính và dự phòng',
@@ -422,6 +424,7 @@ const vi = {
     about: {
       version: 'Phiên bản',
       released: 'phát hành ngày {{date}}',
+      releasedOn: 'Ngày phát hành',
       unknown: 'chưa rõ',
       website: 'Website:',
       rights: 'Thông tin bản quyền và Giấy phép',
@@ -456,6 +459,7 @@ const en: typeof vi = {
       update: 'Updates',
       back: 'Settings',
     },
+    phone: { account: 'Account', more: 'More', security: 'Security', watch: 'Activity', on: 'On', off: 'Off', pinNone: 'Not set' },
     soonLine: {
       models: 'Main Model and fallbacks',
     },
@@ -851,6 +855,7 @@ const en: typeof vi = {
     about: {
       version: 'Version',
       released: 'released {{date}}',
+      releasedOn: 'Release date',
       unknown: 'unknown',
       website: 'Website:',
       rights: 'Copyright and license',

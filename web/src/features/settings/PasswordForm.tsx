@@ -17,6 +17,8 @@ import { postSession } from '../../auth/sessionChannel';
 import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
+import { PhoneItem } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import './i18n';
 
 const POLICY = ['length', 'repetitive', 'username', 'common', 'same'];
@@ -39,19 +41,21 @@ export function PasswordForm({ username }: { username: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const phone = usePhone();
+  const start = () => {
+    setDone(null);
+    setOpen(true);
+  };
   return (
     <>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => {
-          setDone(null);
-          setOpen(true);
-        }}
-      >
-        <KeyRound aria-hidden="true" />
-        {t('settings.password.open')}
-      </button>
+      {phone ? (
+        <PhoneItem icon={KeyRound} title={t('settings.password.open')} go onOpen={start} />
+      ) : (
+        <button type="button" className="secondary" onClick={start}>
+          <KeyRound aria-hidden="true" />
+          {t('settings.password.open')}
+        </button>
+      )}
       {done && (
         <p role="status" className="acct-ok acct-card-status">
           {done}

@@ -367,3 +367,72 @@
 .about-fact:last-child { border-bottom: 0; }
 .about-fact dt { color: var(--muted); }
 .about-fact dd { margin: 0; }
+
+/* ---- Phone (v0.1.29): each setting is one row edge to edge, its name on the left and the value in
+   force on the right. The choices open from the bottom edge; what a setting does stands there and in
+   "⋯ > Giải thích trang này". */
+@media (max-width: 720px) {
+  html.phone-ui .set-frame { gap: 0; }
+  html.phone-ui .set-body { gap: 0; }
+  html.phone-ui .set-body h2.page-title { display: none; }
+  html.phone-ui .set-body .set-group { margin: 0; padding: var(--sp-3h) var(--sp-3) 7px; color: var(--muted); font-size: 12px; line-height: 1.2; }
+  html.phone-ui .content .set-body > .panel:is(.set-display, .set-voice, .set-images, .set-section) { gap: 0; padding: 0; border: 0; }
+  .set-tiles .ph-tile { height: 48px; }
+  /* The value "Vừa ›" is a button as wide as its row. */
+  button.ph-pick { position: static; display: inline-flex; align-items: center; justify-content: flex-end; flex: 0 1 auto; min-width: 0; max-width: 62%; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font-weight: 400; }
+  button.ph-pick::after { content: ''; position: absolute; inset: 0; width: auto; height: auto; transform: none; }
+  button.ph-pick:active::after { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  button.ph-pick:focus-visible { outline: none; box-shadow: none; }
+  button.ph-pick:focus-visible::after { box-shadow: inset 0 0 0 2px var(--brand); }
+  .ph-pick .ph-val { max-width: none; min-width: 0; }
+  .ph-pick .ph-go { margin-left: -4px; }
+  .ph-pick .pal-sw { display: inline-flex; vertical-align: -3px; }
+  .pal-sw i { width: 14px; height: 14px; }
+  .set-line { flex-wrap: wrap; padding-right: var(--sp-1); }
+  .set-line > .ph-main { flex: 1 1 0; }
+  .set-line > .ph-main b { white-space: normal; }
+  .set-line .set-status { min-width: 0; font-size: 12.5px; line-height: 17px; }
+  .set-line .set-status:empty { display: none; }
+  .set-line > .set-label { flex: 1 1 0; }
+  .set-line > .set-control { flex: 0 1 auto; flex-wrap: nowrap; width: auto; max-width: 62%; margin-right: var(--sp-2); }
+  .set-line .set-name { font-size: 15px; font-weight: 500; line-height: 20px; }
+  .set-line .set-label .set-hint, .set-line .set-where { display: none; }
+  .set-line .set-control .set-hint { font-size: 13px; text-align: right; }
+  .set-line > :is(.set-text, input) { margin-right: var(--sp-2); }
+  .set-line > .set-text { color: var(--muted); font-size: 14px; }
+  .set-line > .set-number { width: 84px; text-align: right; }
+  .set-line > .switch { margin-right: var(--sp-2); }
+  .set-line .nt-switch { margin-right: var(--sp-hair); }
+  /* A list the browser draws itself reads like the other values. */
+  html.phone-ui :is(.set-line, .nt-settings .nt-filter-groups) select { display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; width: auto; max-width: 62%; min-height: 44px; height: 44px; padding: 0 6px 0 0; border: 0; border-radius: 0; background-color: transparent; background-position: right 8px center; box-shadow: none; color: var(--muted); font-size: 14px; text-align: right; text-align-last: right; text-overflow: ellipsis; }
+  html.phone-ui .set-line .set-control select { max-width: 100%; margin-right: calc(-1 * var(--sp-2)); }
+  html.phone-ui :is(.set-line, .nt-settings .nt-filter-groups) select::picker-icon { flex: none; margin: 0; rotate: -90deg; }
+  html.phone-ui .nt-settings .nt-filter-groups { gap: 0; background: var(--surface); border-block: 1px solid var(--line); }
+  html.phone-ui .nt-settings .nt-filter-groups li { min-height: 44px; padding: 0 0 0 var(--sp-3); }
+  html.phone-ui .nt-settings .nt-filter-groups li:last-child { border-bottom: 0; }
+  html.phone-ui .nt-settings .nt-filter-groups label { color: var(--ink); font-size: 15px; }
+  html.phone-ui .set-line select:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .set-line .set-sub { flex: 1 1 100%; justify-content: flex-start; padding: 0 0 var(--sp-2h); }
+  .set-line .set-sub input { width: 110px; }
+  .set-fold { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); }
+  .set-fold .sheet-note { padding: 0; }
+  .set-fold .set-status:empty { display: none; }
+
+  .set-body .key-groups { gap: 0; }
+  .set-body .key-list { border-width: 1px 0; border-radius: 0; }
+  .set-body .key-row { flex-wrap: nowrap; min-height: 44px; padding: var(--sp-1) var(--sp-3); }
+  .set-body .key-row dt { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; line-height: 20px; }
+  .set-body .key-row dd { flex: none; max-width: 52%; }
+  .set-body .key-alts { justify-content: flex-end; }
+  .acct-phone > .acct-card-status { margin: 0; padding: var(--sp-2) var(--sp-3); }
+  .acct-phone .acct-avatar { width: 38px; height: 38px; font-size: 16px; }
+  .ph-val .ok { color: var(--ok); }
+  .sheet .acct-sec { gap: var(--sp-2); }
+  .sheet .log-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .sheet .log-filters select { width: 100%; }
+  .sheet .log-filters label.log-only { align-self: end; color: var(--ink); }
+  .sheet .log-csv { margin: 0; }
+  .sheet .log-list, .sheet .dev-list { margin: 0 calc(-1 * var(--sp-4)); border-width: 1px 0; border-radius: 0; }
+  .sheet .log-row, .sheet .dev-row { padding: var(--sp-2) var(--sp-4); }
+  .sheet .dev-row.here { background: none; }
+}

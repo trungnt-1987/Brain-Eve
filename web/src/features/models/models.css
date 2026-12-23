@@ -185,3 +185,22 @@
 .md-guide ol { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-1); }
 .md-guide summary { cursor: pointer; font-weight: 600; }
 .md-guide pre { margin: var(--sp-1) 0 0; padding: var(--sp-1h) var(--sp-2); overflow-x: auto; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+
+/* ---- Phone (v0.1.29): a provider is a row; its card opens in a sheet, without a frame of its own. */
+@media (max-width: 720px) {
+  html.phone-ui .md-section { padding: var(--sp-3); border-width: 1px 0; border-radius: 0; }
+  html.phone-ui .md-section > h3 { font-size: 15px; }
+  html.phone-ui .md-section > .muted, .sheet .md-section .muted { font-size: 13px; line-height: 18px; }
+  .ph-said p { margin: 0; padding: var(--sp-2) var(--sp-3); }
+  .sheet .ph-said p { padding-inline: var(--sp-4); }
+  .sheet .md-section { padding: var(--sp-1) var(--sp-4) var(--sp-2); border: 0; background: none; }
+  .sheet .md-sec-head h3, .sheet .md-connect .md-fold { display: none; }
+  .sheet .md-card, .sheet .md-card.is-main { padding: var(--sp-1) var(--sp-4) var(--sp-2); border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .sheet .md-card-head :is(.md-grip, .md-logo, h4) { display: none; }
+  .sheet .md-connect-form { border: 0; padding: var(--sp-2) 0 0; }
+  html.phone-ui .md-chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  html.phone-ui .md-chip { width: 100%; justify-content: space-between; }
+  html.phone-ui .md-effort { justify-content: space-between; }
+  html.phone-ui .md-effort select { flex: 0 1 60%; min-width: 0; }
+  html.phone-ui .md-pop { width: 100%; }
+}

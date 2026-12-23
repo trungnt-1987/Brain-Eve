@@ -5,7 +5,7 @@
 // "Đăng xuất" sits on the version line. M12 (owner, 03/12): "Cài đặt hệ thống" opens Settings
 // straight away (no menu), and who is signed in (avatar + name) shares a row with the icon
 // buttons, right above the version line. M12 D2-31: the uploaded picture and display name.
-import { Lock, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -58,15 +58,10 @@ export function SystemSettingsLink({ inSettings, updateDot = false }: Props) {
   );
 }
 
-interface FootProps {
-  onLock: () => void;
-}
-
-/** Icon buttons on the right of the avatar row: language (VI/EN), and the lock. Light/dark and the
- * lock live in the top bar (Cổng 3, v0.1.8, UI-017: no second copy here), so the lock shows in this
- * row only on a phone (480 px and narrower), where the top bar gives it up (owner 15/12, A3). Each
- * has a spoken name and a tooltip, since the icon is all that shows. */
-export function FootTools({ onLock }: FootProps) {
+/** Icon button on the right of the avatar row: language (VI/EN). Light/dark and the lock live in the
+ * top bar (Cổng 3, v0.1.8, UI-017: no second copy here); on a phone all three are in the "Thêm" sheet.
+ * It has a spoken name and a tooltip, since the icon is all that shows. */
+export function FootTools() {
   const { t, i18n } = useTranslation();
   const current: Language = (LANGUAGES as readonly string[]).includes(i18n.language) ? (i18n.language as Language) : 'vi';
   const next: Language = LANGUAGES.find((lang) => lang !== current) ?? current;
@@ -76,9 +71,6 @@ export function FootTools({ onLock }: FootProps) {
   });
   return (
     <div className="foot-tools" role="group" aria-label={t('shell.quickTools')}>
-      <button type="button" className="icon-btn foot-tool foot-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
-        <Lock aria-hidden="true" />
-      </button>
       <button
         type="button"
         className="icon-btn foot-tool foot-lang"

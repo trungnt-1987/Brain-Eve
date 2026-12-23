@@ -34,6 +34,7 @@ const vi = {
   },
   sandbox: {
     label: 'Hộp cát',
+    downShort: 'Hộp cát chưa chạy',
     ready: 'Hộp cát sẵn sàng: Python {{python}}, Node {{node}}, {{slots}} việc cùng lúc, không có mạng.',
     busy: 'Đang chạy {{busy}}/{{slots}} việc.',
     down: 'Hộp cát chưa chạy: kiểm tra mã và chạy tập lệnh của kỹ năng sẽ không dùng được. ({{detail}})',
@@ -72,6 +73,7 @@ const en: typeof vi = {
   },
   sandbox: {
     label: 'Sandbox',
+    downShort: 'The sandbox is not running',
     ready: 'Sandbox ready: Python {{python}}, Node {{node}}, {{slots}} jobs at once, no network.',
     busy: 'Running {{busy}}/{{slots}} jobs.',
     down: 'The sandbox is not running: code audits and skill scripts cannot run. ({{detail}})',

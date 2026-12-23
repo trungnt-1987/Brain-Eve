@@ -9,11 +9,15 @@
 // with an on/off switch at the end (off = never lock; owner 03/12: no code, no warning, on
 // again starts from 15 minutes); every card takes the full width. M12 D2-31 (owner 03/12):
 // picture and display name (ProfileEditor.tsx), "Sửa thông tin" before "Đổi mật khẩu".
-import { KeyRound, LogOut } from 'lucide-react';
+import { FileKey, KeyRound, Lock, LogOut, MonitorSmartphone, ScrollText, ShieldCheck, UserPen } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { shownName, UserAvatar } from '../../shell/UserAvatar';
+import { PhoneChoice, PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { Segmented } from './parts';
 import { DeviceList } from './DeviceList';
 import { PasswordForm } from './PasswordForm';
@@ -47,6 +51,80 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<ProfileStatus>(null);
+  const phone = usePhone();
+  const editor = editing && (
+    <ProfileDialog
+      session={session}
+      onClose={() => setEditing(false)}
+      onSaved={(next, text) => {
+        setEditing(false);
+        onSessionChange(next);
+        setStatus({ ok: true, text });
+      }}
+    />
+  );
+  const said = status && (
+    <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
+      {status.text}
+    </p>
+  );
+  if (phone) {
+    // Phone (v0.1.29): one row per matter, each opens its form or list from the bottom edge.
+    const on = session.two_factor ?? true;
+    return (
+      <div className="acct-phone">
+        <PageNote text={t('settings.sectionLead.account')}>{null}</PageNote>
+        <ul className="ph-list">
+          <PhoneItem
+            mark={<UserAvatar session={session} className="acct-avatar" />}
+            title={shownName(session)}
+            sub={t('settings.profile.menu')}
+            className="tall"
+            go
+            onOpen={() => {
+              setStatus(null);
+              setEditing(true);
+            }}
+          />
+          <PhoneFold icon={UserPen} title={t('account.aboutTitle')}>
+            <AboutSection />
+          </PhoneFold>
+          <PasswordForm username={session.username} />
+        </ul>
+        {said}
+        {editor}
+        <h3 className="ph-h">{t('settings.phone.security')}</h3>
+        <ul className="ph-list">
+          <LockTime session={session} onSessionChange={onSessionChange} />
+          <PhoneFold
+            icon={ShieldCheck}
+            title={t('settings.twoFactor.title')}
+            value={<span className={on ? 'ok' : undefined}>{t(on ? 'settings.phone.on' : 'settings.phone.off')}</span>}
+          >
+            <TwoFactorSection session={session} onSessionChange={onSessionChange} />
+          </PhoneFold>
+          <PhoneFold icon={KeyRound} title={t('account.pinTitle')} value={t(session.pin_set ? 'settings.phone.on' : 'settings.phone.pinNone')}>
+            <PinSettings session={session} onSessionChange={onSessionChange} />
+          </PhoneFold>
+          {session.role === 'owner' && (
+            <PhoneFold icon={FileKey} title={t('cloud.accountTitle')}>
+              <RecoveryKeySection />
+            </PhoneFold>
+          )}
+        </ul>
+        <h3 className="ph-h">{t('settings.phone.watch')}</h3>
+        <ul className="ph-list">
+          <PhoneFold icon={MonitorSmartphone} title={t('settings.devices.title')} tall>
+            <DeviceList />
+          </PhoneFold>
+          <PhoneFold icon={ScrollText} title={t('settings.log.title')} tall>
+            <SecurityLog />
+          </PhoneFold>
+          <PhoneItem icon={LogOut} title={t('home.logout')} className="danger" onOpen={onSignOut} />
+        </ul>
+      </div>
+    );
+  }
   return (
     <>
       {/* Seen like every other section's title (UI-019, v0.1.9): name, then one line. */}
@@ -71,24 +149,10 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
               {t('home.logout')}
             </button>
           </div>
-          {status && (
-            <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
-              {status.text}
-            </p>
-          )}
+          {said}
         </div>
       </section>
-      {editing && (
-        <ProfileDialog
-          session={session}
-          onClose={() => setEditing(false)}
-          onSaved={(next, text) => {
-            setEditing(false);
-            onSessionChange(next);
-            setStatus({ ok: true, text });
-          }}
-        />
-      )}
+      {editor}
       <AboutSection />
       <LockTime session={session} onSessionChange={onSessionChange} />
       <TwoFactorSection session={session} onSessionChange={onSessionChange} />
@@ -122,6 +186,7 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
   const id = useId();
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const phone = usePhone();
   const on = session.lock_minutes > 0;
   // While off, the row shows (greyed) the time that comes back when switched on.
   const shown = on ? session.lock_minutes : LOCK_ON_MINUTES;
@@ -140,6 +205,30 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
     }
   }
 
+  if (phone) {
+    return (
+      <li className="ph-li set-line">
+        <Lock aria-hidden="true" />
+        <div className="ph-main">
+          <b id={`${id}-t`}>{t('account.lockTitle')}</b>
+          <span className={status && !status.ok ? 'set-status bad' : 'set-status'} role="status">
+            {status?.text ?? ''}
+          </span>
+        </div>
+        <PhoneChoice
+          labelId={`${id}-t`}
+          value={String(session.lock_minutes)}
+          disabled={busy}
+          options={[
+            ...choices.map((m) => ({ value: String(m), label: t('account.minutes', { count: m }) })),
+            { value: '0', label: t('settings.phone.off') },
+          ]}
+          onChange={(value) => void change(Number(value))}
+          note={t('account.lockLead')}
+        />
+      </li>
+    );
+  }
   return (
     <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
       <h3 id={`${id}-t`}>{t('account.lockTitle')}</h3>

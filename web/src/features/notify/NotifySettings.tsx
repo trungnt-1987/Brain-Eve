@@ -11,6 +11,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useLocation } from 'react-router';
 
 import { pushTest } from '../tasks/api';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
+import { RowBox, Rows } from '../settings/parts';
 import { disablePush, enablePush, type PushState, pushState } from '../tasks/push';
 import { CATEGORIES, type Category, changeNotify, getNotify, type NotifyChange, type NotifyPrefs, SHOWN_WAYS, type Way } from './api';
 import { FilterPanel } from './filter';
@@ -53,6 +57,7 @@ export function NotifySettings() {
   const [keepStatus, setKeepStatus] = useStatus();
   const [phoneStatus, setPhoneStatus] = useStatus();
   const sectionRef = useRef<HTMLElement>(null);
+  const phoneUi = usePhone();
 
   useEffect(() => {
     let active = true;
@@ -92,7 +97,157 @@ export function NotifySettings() {
     void save(change, { ...prefs, ...change }, setPhoneStatus);
   }
 
+  /** Where one kind goes, in words: "Chuông, Điện thoại". */
+  const ways = (c: Category) =>
+    SHOWN_WAYS.filter((w) => prefs?.routes[c][w])
+      .map((w) => t(`notify.ways.${w}`))
+      .join(', ');
   const dayLabel = (d: number) => (d === 0 ? t('notify.settings.never') : t('notify.settings.days', { count: d }));
+
+  const statusLine = (status: Status) => (
+    <span className={status && !status.ok ? 'set-status bad' : 'set-status'} role="status">
+      {status?.text ?? ''}
+    </span>
+  );
+  const notes = (
+    <ul className="nt-notes">
+      <li>{t('notify.settings.bellOff')}</li>
+      <li>{t('notify.settings.pushNeeds')}</li>
+      <li>
+        {t('notify.settings.channelNeeds')}{' '}
+        {inRouter && <Link to="/channels">{t('notify.settings.channelsLink')}</Link>}
+      </li>
+      <li>{t('notify.settings.external')}</li>
+    </ul>
+  );
+  const deviceRows = (prefs: NotifyPrefs) => (
+    <>
+      <PushRow />
+      <RowBox>
+        <div className="set-label">
+          <span className="set-name">
+            <label htmlFor="nt-push-daily">{t('notify.settings.pushDaily')}</label>
+          </span>
+          <span className="set-hint">{t('notify.settings.pushDailyHint')}</span>
+        </div>
+        <div className="set-control">
+          <select id="nt-push-daily" value={prefs.push_daily} onChange={(e) => phone({ push_daily: Number(e.target.value) })}>
+            {(PUSH_DAILY.includes(prefs.push_daily) ? PUSH_DAILY : [...PUSH_DAILY, prefs.push_daily]).map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? t('notify.settings.pushDailyNone') : t('notify.settings.pushDailyCount', { count: n })}
+              </option>
+            ))}
+          </select>
+        </div>
+      </RowBox>
+      <RowBox>
+        <div className="set-label">
+          <span className="set-name" id="nt-digest-name">
+            {t('notify.settings.digest')}
+          </span>
+          <span className="set-hint">{t('notify.settings.digestHint')}</span>
+        </div>
+        <div className="set-control">
+          <input
+            id="nt-digest"
+            type="checkbox"
+            role="switch"
+            aria-labelledby="nt-digest-name"
+            className="nt-switch"
+            checked={prefs.digest}
+            onChange={() => phone({ digest: !prefs.digest })}
+          />
+        </div>
+      </RowBox>
+      <RowBox>
+        <div className="set-label">
+          <span className="set-name" id="nt-turn-done-name">
+            {t('notify.settings.turnDone')}
+          </span>
+          <span className="set-hint">{t('notify.settings.turnDoneHint')}</span>
+        </div>
+        <div className="set-control">
+          <input
+            id="nt-turn-done"
+            type="checkbox"
+            role="switch"
+            aria-labelledby="nt-turn-done-name"
+            className="nt-switch"
+            checked={prefs.turn_done === 'all'}
+            onChange={() => phone({ turn_done: prefs.turn_done === 'all' ? 'long' : 'all' })}
+          />
+        </div>
+      </RowBox>
+    </>
+  );
+  const keepRows = (prefs: NotifyPrefs) =>
+(['read_days', 'archived_days'] as const).map((field) => (
+      <RowBox key={field}>
+        <div className="set-label">
+          <span className="set-name">
+            <label htmlFor={`nt-${field}`}>
+              {field === 'read_days' ? t('notify.settings.readDays') : t('notify.settings.archivedDays')}
+            </label>
+          </span>
+          {field === 'read_days' && <span className="set-hint">{t('notify.settings.keepHint')}</span>}
+        </div>
+        <div className="set-control">
+          <select id={`nt-${field}`} value={prefs[field]} onChange={(e) => keep(field, Number(e.target.value))}>
+            {choices(field === 'read_days' ? READ_DAYS : ARCHIVED_DAYS, prefs[field]).map((d) => (
+              <option key={d} value={d}>
+                {dayLabel(d)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </RowBox>
+    ));
+
+  if (phoneUi && prefs) {
+    // Phone (v0.1.29): this device first, then how loud each group is, then the rest.
+    return (
+      <section className="panel set-display nt-settings" id="notify" ref={sectionRef} aria-label={t('notify.settings.title')}>
+        {inRouter && <ScrollWhenAsked target={sectionRef} ready />}
+        <PageNote text={t('notify.settings.intro')}>{null}</PageNote>
+        <h3 className="ph-h">{t('notify.settings.phone')}</h3>
+        <Rows>{deviceRows(prefs)}</Rows>
+        {statusLine(phoneStatus)}
+        <FilterPanel />
+        <h3 className="ph-h">{t('notify.settings.routes')}</h3>
+        <ul className="ph-list set-list">
+          {CATEGORIES.map((c) => (
+            <PhoneFold key={c} title={t(`notify.categories.${c}`)} value={ways(c) || t('notify.settings.nowhere')}>
+              <p className="sheet-note">{t(`notify.hints.${c}`)}</p>
+              <ul className="ph-list">
+                {SHOWN_WAYS.map((w) => (
+                  <PhoneItem
+                    key={w}
+                    title={t(`notify.ways.${w}`)}
+                    sub={t(`notify.waysLong.${w}`)}
+                    right={
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="nt-switch"
+                        checked={prefs.routes[c][w]}
+                        aria-label={t('notify.settings.switch', { way: t(`notify.ways.${w}`), kind: t(`notify.categories.${c}`) })}
+                        onChange={() => flip(c, w)}
+                      />
+                    }
+                  />
+                ))}
+              </ul>
+              {statusLine(routeStatus)}
+              {notes}
+            </PhoneFold>
+          ))}
+        </ul>
+        <h3 className="ph-h">{t('notify.settings.keep')}</h3>
+        <Rows>{keepRows(prefs)}</Rows>
+        {statusLine(keepStatus)}
+      </section>
+    );
+  }
 
   return (
     <section className="panel set-display nt-settings" id="notify" ref={sectionRef} aria-labelledby="set-notify">
@@ -100,7 +255,9 @@ export function NotifySettings() {
       <h2 className="page-title" id="set-notify">
         {t('notify.settings.title')}
       </h2>
-      <p className="set-hint">{t('notify.settings.intro')}</p>
+      <PageNote text={t('notify.settings.intro')}>
+        <p className="set-hint">{t('notify.settings.intro')}</p>
+      </PageNote>
       {failed && (
         <p className="error" role="alert">
           {t('notify.settings.loadFailed')}
@@ -153,109 +310,20 @@ export function NotifySettings() {
               </tbody>
             </table>
           </div>
-          <span className={routeStatus && !routeStatus.ok ? 'set-status bad' : 'set-status'} role="status">
-            {routeStatus?.text ?? ''}
-          </span>
-          <ul className="nt-notes">
-            <li>{t('notify.settings.bellOff')}</li>
-            <li>{t('notify.settings.pushNeeds')}</li>
-            <li>
-              {t('notify.settings.channelNeeds')}{' '}
-              {inRouter && <Link to="/channels">{t('notify.settings.channelsLink')}</Link>}
-            </li>
-            <li>{t('notify.settings.external')}</li>
-          </ul>
+          {statusLine(routeStatus)}
+          {notes}
 
           <h3 className="set-group">{t('notify.settings.phone')}</h3>
           <div className="set-rows">
-            <PushRow />
-            <div className="set-row">
-              <div className="set-label">
-                <span className="set-name">
-                  <label htmlFor="nt-push-daily">{t('notify.settings.pushDaily')}</label>
-                </span>
-                <span className="set-hint">{t('notify.settings.pushDailyHint')}</span>
-              </div>
-              <div className="set-control">
-                <select id="nt-push-daily" value={prefs.push_daily} onChange={(e) => phone({ push_daily: Number(e.target.value) })}>
-                  {(PUSH_DAILY.includes(prefs.push_daily) ? PUSH_DAILY : [...PUSH_DAILY, prefs.push_daily]).map((n) => (
-                    <option key={n} value={n}>
-                      {n === 0 ? t('notify.settings.pushDailyNone') : t('notify.settings.pushDailyCount', { count: n })}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="set-label">
-                <span className="set-name" id="nt-digest-name">
-                  {t('notify.settings.digest')}
-                </span>
-                <span className="set-hint">{t('notify.settings.digestHint')}</span>
-              </div>
-              <div className="set-control">
-                <input
-                  id="nt-digest"
-                  type="checkbox"
-                  role="switch"
-                  aria-labelledby="nt-digest-name"
-                  className="nt-switch"
-                  checked={prefs.digest}
-                  onChange={() => phone({ digest: !prefs.digest })}
-                />
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="set-label">
-                <span className="set-name" id="nt-turn-done-name">
-                  {t('notify.settings.turnDone')}
-                </span>
-                <span className="set-hint">{t('notify.settings.turnDoneHint')}</span>
-              </div>
-              <div className="set-control">
-                <input
-                  id="nt-turn-done"
-                  type="checkbox"
-                  role="switch"
-                  aria-labelledby="nt-turn-done-name"
-                  className="nt-switch"
-                  checked={prefs.turn_done === 'all'}
-                  onChange={() => phone({ turn_done: prefs.turn_done === 'all' ? 'long' : 'all' })}
-                />
-              </div>
-            </div>
+            {deviceRows(prefs)}
           </div>
-          <span className={phoneStatus && !phoneStatus.ok ? 'set-status bad' : 'set-status'} role="status">
-            {phoneStatus?.text ?? ''}
-          </span>
+          {statusLine(phoneStatus)}
 
           <h3 className="set-group">{t('notify.settings.keep')}</h3>
           <div className="set-rows">
-            {(['read_days', 'archived_days'] as const).map((field) => (
-              <div className="set-row" key={field}>
-                <div className="set-label">
-                  <span className="set-name">
-                    <label htmlFor={`nt-${field}`}>
-                      {field === 'read_days' ? t('notify.settings.readDays') : t('notify.settings.archivedDays')}
-                    </label>
-                  </span>
-                  {field === 'read_days' && <span className="set-hint">{t('notify.settings.keepHint')}</span>}
-                </div>
-                <div className="set-control">
-                  <select id={`nt-${field}`} value={prefs[field]} onChange={(e) => keep(field, Number(e.target.value))}>
-                    {choices(field === 'read_days' ? READ_DAYS : ARCHIVED_DAYS, prefs[field]).map((d) => (
-                      <option key={d} value={d}>
-                        {dayLabel(d)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            ))}
+            {keepRows(prefs)}
           </div>
-          <span className={keepStatus && !keepStatus.ok ? 'set-status bad' : 'set-status'} role="status">
-            {keepStatus?.text ?? ''}
-          </span>
+          {statusLine(keepStatus)}
         </>
       )}
     </section>
@@ -293,7 +361,7 @@ function PushRow() {
   }
 
   return (
-    <div className="set-row">
+    <RowBox>
       <div className="set-label">
         <span className="set-name">
           <Bell className="nt-row-icon" aria-hidden="true" /> {t('notify.settings.device')}
@@ -325,6 +393,6 @@ function PushRow() {
           {note?.text ?? ''}
         </span>
       </div>
-    </div>
+    </RowBox>
   );
 }
