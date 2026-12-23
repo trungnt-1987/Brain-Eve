@@ -191,6 +191,10 @@ Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit
 | Thao tác | Một thao tác chính trên thanh trên, phần còn lại trong "⋯". Mục xoá đứng cuối, màu đỏ, có vạch ngăn |
 | Phần giải thích | Không nằm trên trang; mở bằng "⋯ > Giải thích trang này" |
 | Bộ lọc | Một hàng chip vuốt ngang |
+| Cỡ chữ | Mọi cỡ chữ và chiều cao dòng ghi bằng rem để theo Cài đặt > Hiển thị > Cỡ chữ; ô nhập ghi `max(16px, 1rem)` |
+| Thông báo của trang | Bọc trong `<Said>`: khi đang mở bảng trượt thì câu báo hiện ở đầu bảng, không bị che phía sau |
+| Chữ đang nhập | Bảng trượt có biểu mẫu tự hỏi lại trước khi đóng bằng cách chạm ra ngoài, chạm tay nắm hoặc phím Esc. Phần không phải chữ (chọn ảnh, chọn mục) khai báo thêm bằng `useUnsaved()` |
+| Xoay ngang máy | Biểu mẫu có ở cả hai bố cục dùng `useKept()` thay cho `useState()` để giữ chữ đang nhập khi đổi bố cục |
 
 ---
 

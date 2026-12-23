@@ -927,6 +927,7 @@
     },
     "kpi": {
       "modelShort": "Model",
+      "remindersShort": "Today",
       "label": "Key figures",
       "failed": "Could not load",
       "todoNone": "Nothing waiting",
@@ -1698,7 +1699,9 @@
       "inContent": "Inside the notes",
       "tag": "Tag",
       "newTag": "Add a new tag",
-      "versions": "History"
+      "versions": "History",
+      "cap": "{{name}} ({{count}})",
+      "lit": "{{count}} matching notes. Show them in the list"
     },
     "title": "Second Brain",
     "empty": "The Second Brain has no notes yet.",
@@ -1914,6 +1917,8 @@
     "moreFor": "More actions: {{name}}",
     "explain": "About this page",
     "explainTitle": "About: {{name}}",
+    "dropAsk": "There are unsaved changes. Closing drops what was typed.",
+    "drop": "Drop changes",
     "closeSearch": "Close search",
     "clearSearch": "Clear the search",
     "see": "See",

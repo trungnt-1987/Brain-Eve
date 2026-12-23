@@ -19,7 +19,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneFacts, PhoneItem } from '../../ui/phoneKit';
-import { Sheet } from '../../ui/Sheet';
+import { Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
@@ -337,7 +337,7 @@ export function WebhooksPage() {
           <BarButton icon={Plus} main label={t('tasks.webhooks.create')} onClick={() => setOpen(true)} />
         </PhoneHead>
         <PageNote text={t('tasks.webhooks.intro')}>{null}</PageNote>
-        {error && <p className="error">{t('tasks.error', { message: error })}</p>}
+        {error && <Said><p className="error">{t('tasks.error', { message: error })}</p></Said>}
         {secretBox}
         {loaded && hooks.length === 0 && <EmptyState icon={WebhookIcon} title={t('tasks.webhooks.empty')} action={createButton} />}
         {hooks.length > 0 && shown.length === 0 && <p className="ph-empty">{t('tasks.webhooks.noMatch')}</p>}

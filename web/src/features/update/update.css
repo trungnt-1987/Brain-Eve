@@ -164,15 +164,15 @@
 
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
-  html.phone-ui .upd-page h3.ph-h { font-size: 12px; }
+  html.phone-ui .upd-page h3.ph-h { font-size: 0.75rem; }
   .upd-page .ph-row { background: var(--surface); }
   html.phone-ui .upd-buttons > * { flex: 1; min-width: 0; }
   html.phone-ui .upd-buttons button { width: 100%; padding-inline: var(--sp-2); white-space: nowrap; }
-  .upd-said { padding: 0 var(--sp-3); font-size: 13px; }
+  .upd-said { padding: 0 var(--sp-3); font-size: 0.8125rem; }
   .upd-said:not(:empty) { padding-block: var(--sp-2); }
   html.phone-ui .upd-run { padding: var(--sp-3); }
   .sheet .upd-timeline .upd-head h3, .sheet .upd-tl-head { display: none; }
-  .upd-blocked { padding: 0 var(--sp-3) var(--sp-2); background: var(--surface); font-size: 13px; line-height: 18px; }
+  .upd-blocked { padding: 0 var(--sp-3) var(--sp-2); background: var(--surface); font-size: 0.8125rem; line-height: 1.125rem; }
   .upd-news .ph-warn { margin: 0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)); }
   .sheet .upd-before { padding: 0; border: 0; background: none; }
   .sheet .upd-before ul { gap: var(--sp-2); }

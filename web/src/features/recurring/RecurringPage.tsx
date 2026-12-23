@@ -36,7 +36,8 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { PhoneFacts, PhoneItem, PhoneSwitch, PhoneTabs, usePart } from '../../ui/phoneKit';
-import { Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import '../skills/skills.css';
@@ -305,14 +306,18 @@ export function RecurringPage() {
         {tab === 'loops' && (
           <>
             {failed && (
-              <p className="error" role="alert">
-                {failed}
-              </p>
+              <Said>
+                <p className="error" role="alert">
+                  {failed}
+                </p>
+              </Said>
             )}
             {notice && (
-              <p className="error" role="alert">
-                {notice}
-              </p>
+              <Said>
+                <p className="error" role="alert">
+                  {notice}
+                </p>
+              </Said>
             )}
             {data === null && !failed && (
               <p className="ph-empty" role="status">
@@ -857,7 +862,7 @@ function FullDialog({ name, onClose, onConfirm }: { name: string; onClose: () =>
 function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const first = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<LoopInput>({
+  const [form, setForm] = useKept<LoopInput>(`loop.${row?.slug ?? 'new'}`, {
     name: row?.name ?? '',
     task: row?.task ?? '',
     mode: row?.mode ?? 'suggest',
@@ -866,6 +871,8 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
     max_runs_per_day: row?.max_runs_per_day ?? 0,
     notify: row?.notify ?? true,
   });
+  const [untouched] = useState(() => JSON.stringify(form));
+  useUnsaved(JSON.stringify(form) !== untouched);
   const [askFull, setAskFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

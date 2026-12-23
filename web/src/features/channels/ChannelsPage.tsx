@@ -23,6 +23,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api";
+import { copyText } from "../../chat/copy";
 import { TotpPrompt } from "../../components/TotpPrompt";
 import { type AgentSummary, listAgents } from "../partners/api";
 import {
@@ -62,7 +63,8 @@ import {
   PhoneSwitch,
   PhoneWarn,
 } from "../../ui/phoneKit";
-import { Sheet } from "../../ui/Sheet";
+import { Said, Sheet } from "../../ui/Sheet";
+import { useKept } from "../../ui/useKept";
 import { usePhone } from "../../ui/usePhone";
 import { keepSelectedTabInView } from "../../ui/tabs";
 
@@ -282,9 +284,11 @@ export function ChannelsPage() {
           <p>{t("channels.helpMore")}</p>
         </PageNote>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {channels && current && (
           <PhoneChips
@@ -377,7 +381,7 @@ function ChannelPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useKept<Record<string, string>>(`channel.${ch.id}`, {});
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // Counts "Zalo switched on just now": the accounts list then goes to the QR code.
   const [scan, setScan] = useState(0);
@@ -940,14 +944,18 @@ function ChannelPanel({
           />
         </ul>
         {notice && (
-          <p className="ch-notice" role="status">
-            {notice}
-          </p>
+          <Said>
+            <p className="ch-notice" role="status">
+              {notice}
+            </p>
+          </Said>
         )}
         {error && !["save", "remove"].includes(mode ?? "") && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {!ch.available && <p className="ph-note">{t("channels.unavailableHelp")}</p>}
         {ch.available && (
@@ -1272,10 +1280,7 @@ function CopyCode({ text }: { text: string }) {
       type="button"
       className="secondary btn-sm"
       onClick={() => {
-        navigator.clipboard.writeText(text).then(
-          () => setDone(true),
-          () => setDone(false),
-        );
+        void copyText(text).then(setDone);
       }}
     >
       {done ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

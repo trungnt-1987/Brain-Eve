@@ -28,9 +28,10 @@ import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
-import { ActionSheet } from '../../ui/Sheet';
+import { ActionSheet, useUnsaved } from '../../ui/Sheet';
 import { Toggletip } from '../../ui/Toggletip';
 import { useLongPress } from '../../ui/useLongPress';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
@@ -494,7 +495,7 @@ function AgentForm({
   const toolsShown = usePersonaView()?.toolsEnabled !== false;
   const [skills, setSkills] = useState<SkillSummary[] | null>(null);
   // A new assistant starts with a mascot of its own, saved with it (never re-picked from its name).
-  const [firstMascot] = useState(() => mascotString(defaultMascot(`new-${Math.random()}`)));
+  const [firstMascot] = useKept('agent.new.mascot', () => mascotString(defaultMascot(`new-${Math.random()}`)));
   const start = useMemo<AgentInput>(
     () => ({
       name: agent?.name ?? '',
@@ -510,14 +511,15 @@ function AgentForm({
     }),
     [agent, firstMascot],
   );
-  const [form, setForm] = useState<AgentInput>(start);
+  const [form, setForm] = useKept<AgentInput>(`agent.${agent?.slug ?? 'new'}`, start);
   // undefined = keep the saved picture, null = remove it, Blob = a new one (with its preview).
-  const [picture, setPicture] = useState<{ png: Blob | null; preview: string | null } | undefined>(undefined);
+  const [picture, setPicture] = useKept<{ png: Blob | null; preview: string | null } | undefined>(`agent.${agent?.slug ?? 'new'}.picture`, undefined);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(start) || picture !== undefined;
+  useUnsaved(dirty);
 
   // The assistant changed behind the form (a document was attached): fields not touched follow.
   const seen = useRef(start);
@@ -525,7 +527,7 @@ function AgentForm({
     const before = seen.current;
     seen.current = start;
     setForm((f) => (JSON.stringify(f) === JSON.stringify(before) ? start : f));
-  }, [start]);
+  }, [start, setForm]);
 
   useEffect(() => {
     let live = true;
@@ -1230,16 +1232,19 @@ function WorkflowEditor({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState<WorkflowInput>(() => ({
+  const kept = `workflow.${flow?.slug ?? 'new'}`;
+  const [form, setForm] = useKept<WorkflowInput>(`${kept}.form`, () => ({
     name: flow?.name ?? '',
     description: flow?.description ?? '',
     group: flow?.group ?? t('partners.workflow.editor.groupDefault'),
     steps: flow?.steps.map((s) => ({ ...s })) ?? [blankStep(agents[0]?.slug)],
   }));
   /** An existing workflow opens with every step folded, a new one with its step open (sample). */
-  const [unfolded, setUnfolded] = useState<boolean[]>(() => form.steps.map(() => !flow));
+  const [unfolded, setUnfolded] = useKept<boolean[]>(`${kept}.unfolded`, () => form.steps.map(() => !flow));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [untouched] = useState(() => JSON.stringify(form));
+  useUnsaved(JSON.stringify(form) !== untouched);
 
   if (agents.length === 0)
     return (

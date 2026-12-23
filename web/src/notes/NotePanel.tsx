@@ -15,7 +15,7 @@ import { RelatedTasks } from '../features/tasks/RelatedTasks';
 import { BarButton, PhoneHead } from '../shell/phone/PhoneBar';
 import { formatDate, formatDateTime } from '../ui/datetime';
 import { PhoneItem } from '../ui/phoneKit';
-import { Sheet, SheetRows } from '../ui/Sheet';
+import { Said, Sheet, SheetRows } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
@@ -352,7 +352,7 @@ export function NotePanel(props: Props) {
           {t('sb.save.retry')}
         </button>
       )}
-      {problem && <p className="sb-problem" role="alert">{problem}</p>}
+      {problem && <Said><p className="sb-problem" role="alert">{problem}</p></Said>}
     </>
   );
   const versions = history && (version ? (

@@ -294,7 +294,7 @@
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
   .st-body.ph-one { padding-top: 0; }
-  .ph-one .st-facts { grid-template-columns: 96px minmax(0, 1fr); font-size: 14px; }
+  .ph-one .st-facts { grid-template-columns: 96px minmax(0, 1fr); font-size: 0.875rem; }
   .ph-one .st-list { gap: 0; padding: 0; list-style: none; }
-  .ph-one .st-list li { padding: var(--sp-1h) 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .ph-one .st-list li { padding: var(--sp-1h) 0; border-bottom: 1px solid var(--line); font-size: 0.875rem; }
 }

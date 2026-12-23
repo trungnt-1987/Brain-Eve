@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
+import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
@@ -327,9 +328,11 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
         </form>
       )}
       {msg && (
-        <p className={msg.ok ? 'bk-notice' : 'error'} role={msg.ok ? 'status' : 'alert'}>
-          {msg.text}
-        </p>
+        <Said>
+          <p className={msg.ok ? 'bk-notice' : 'error'} role={msg.ok ? 'status' : 'alert'}>
+            {msg.text}
+          </p>
+        </Said>
       )}
     </div>
   );

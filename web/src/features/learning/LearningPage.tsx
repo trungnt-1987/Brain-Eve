@@ -21,6 +21,7 @@ import {
   type Proposal,
 } from '../../learningApi';
 import { PageNote } from '../../shell/phone/PhoneBar';
+import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneItem, PhoneSwitch, PhoneTabs, PhoneWarn } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
@@ -88,9 +89,11 @@ function Summary({
         {state === 'off' && <PhoneWarn text={t('learn.phone.offShort')}>{t('learn.activity.offHint')}</PhoneWarn>}
         {!status.vault_is_git && <PhoneWarn text={t('learn.phone.noGit')}>{t('learn.summary.noGit')}</PhoneWarn>}
         {failed && (
-          <p className="error" role="alert">
-            {failed}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          </Said>
         )}
         <PageNote text={t('learn.summary.switchHint')}>{null}</PageNote>
       </>

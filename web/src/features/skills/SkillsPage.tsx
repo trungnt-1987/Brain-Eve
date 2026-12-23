@@ -32,11 +32,12 @@ import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDate } from '../../ui/datetime';
 import { PhoneChips, PhoneItem, PhoneSwitch, usePart } from '../../ui/phoneKit';
-import { ActionSheet, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { SheetDialog } from '../learning/SheetDialog';
 import '../tasks/i18n';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../tasks/phone';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { VerifiedDialog } from '../improvement/VerifiedDialog';
@@ -413,9 +414,11 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
           </>
         ) : null}
         {failed ?? notice ? (
-          <p className="error" role="alert">
-            {failed ?? notice}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {failed ?? notice}
+            </p>
+          </Said>
         ) : null}
         {skills === null && !failed ? (
           <p className="ph-empty" role="status">
@@ -685,10 +688,14 @@ function SkillEditor({
 }) {
   const { t } = useTranslation();
   const start = editing.mode === 'edit' ? editing.skill : null;
-  const [name, setName] = useState(start?.name ?? '');
-  const [group, setGroup] = useState(start?.group ?? t('skills.defaultGroup'));
-  const [description, setDescription] = useState(start?.description ?? '');
-  const [body, setBody] = useState(start?.body ?? t('skills.bodyTemplate'));
+  const kept = `skill.${start?.slug ?? 'new'}`;
+  const [name, setName] = useKept(`${kept}.name`, start?.name ?? '');
+  const [group, setGroup] = useKept(`${kept}.group`, start?.group ?? t('skills.defaultGroup'));
+  const [description, setDescription] = useKept(`${kept}.description`, start?.description ?? '');
+  const [body, setBody] = useKept(`${kept}.body`, start?.body ?? t('skills.bodyTemplate'));
+  useUnsaved(
+    name !== (start?.name ?? '') || description !== (start?.description ?? '') || body !== (start?.body ?? t('skills.bodyTemplate')),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);

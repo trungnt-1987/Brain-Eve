@@ -621,4 +621,13 @@ describe('Cài đặt on a phone (v0.1.29)', () => {
     expect(where()).toBe('/settings/account');
     expect(screen.queryByRole('navigation', { name: 'Các mục cài đặt' })).not.toBeInTheDocument();
   });
+
+  it('names the time zone in its row; the long list is in a sheet', async () => {
+    const user = userEvent.setup();
+    renderSettings('/settings/display');
+    await user.click(await screen.findByRole('button', { name: 'Múi giờ' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Múi giờ' }));
+    expect(sheet.getByRole('combobox', { name: 'Múi giờ' })).toBeInTheDocument();
+    expect(sheet.getByText(/Bây giờ ở đó/)).toBeInTheDocument();
+  });
 });

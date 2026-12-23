@@ -15,7 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem } from '../../ui/phoneKit';
-import { Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
@@ -117,8 +118,8 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState<{ mode: 'add' } | { mode: 'edit'; server: ServerInfo } | null>(null);
-  const [adding, setAdding] = useState<string | null>(null);
+  const [form, setForm] = useKept<{ mode: 'add' } | { mode: 'edit'; server: ServerInfo } | null>('mcp.form', null);
+  const [adding, setAdding] = useKept<string | null>('mcp.adding', null);
   const [kind, setKind] = useState<string>('');
 
   const load = useCallback(async () => {
@@ -230,9 +231,11 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
         </PhoneHead>
         <PageNote text={t('connections.helpMore')}>{null}</PageNote>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {view === 'mine' ? (
           <>
@@ -767,8 +770,8 @@ function CatalogCard({
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [id, setId] = useState(entry.id);
+  const [values, setValues] = useKept<Record<string, string>>(`mcp.add.${entry.id}.values`, {});
+  const [id, setId] = useKept(`mcp.add.${entry.id}.id`, entry.id);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -945,18 +948,20 @@ function ServerForm({
 }) {
   const { t } = useTranslation();
   const editing = server !== null;
-  const [id, setId] = useState(server?.id ?? '');
-  const [name, setName] = useState(server?.name ?? '');
-  const [transport, setTransport] = useState<'stdio' | 'http'>(server?.transport ?? 'http');
-  const [command, setCommand] = useState(server?.command ?? '');
-  const [args, setArgs] = useState((server?.args ?? []).join('\n'));
-  const [env, setEnv] = useState(pairs(server?.env_keys ?? [], '='));
-  const [url, setUrl] = useState(server?.url ?? '');
-  const [headers, setHeaders] = useState(pairs(server?.header_keys ?? [], ':'));
-  const [oauth, setOauth] = useState(server?.oauth ?? false);
-  const [level, setLevel] = useState<ToolLevel>(server?.default_level ?? 'full');
-  const [trust, setTrust] = useState(server?.trust_annotations ?? false);
-  const [enabled, setEnabled] = useState(server?.enabled ?? true);
+  const kept = `mcp.form.${server?.id ?? 'new'}`;
+  const [id, setId] = useKept(`${kept}.id`, server?.id ?? '');
+  const [name, setName] = useKept(`${kept}.name`, server?.name ?? '');
+  const [transport, setTransport] = useKept<'stdio' | 'http'>(`${kept}.transport`, server?.transport ?? 'http');
+  const [command, setCommand] = useKept(`${kept}.command`, server?.command ?? '');
+  const [args, setArgs] = useKept(`${kept}.args`, (server?.args ?? []).join('\n'));
+  const [env, setEnv] = useKept(`${kept}.env`, pairs(server?.env_keys ?? [], '='));
+  const [url, setUrl] = useKept(`${kept}.url`, server?.url ?? '');
+  const [headers, setHeaders] = useKept(`${kept}.headers`, pairs(server?.header_keys ?? [], ':'));
+  const [oauth, setOauth] = useKept(`${kept}.oauth`, server?.oauth ?? false);
+  const [level, setLevel] = useKept<ToolLevel>(`${kept}.level`, server?.default_level ?? 'full');
+  const [trust, setTrust] = useKept(`${kept}.trust`, server?.trust_annotations ?? false);
+  const [enabled, setEnabled] = useKept(`${kept}.enabled`, server?.enabled ?? true);
+  useUnsaved([id, name, url, command].some((v, i) => v !== [server?.id, server?.name, server?.url, server?.command].map((x) => x ?? '')[i]));
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -977,7 +982,7 @@ function ServerForm({
     return () => {
       active = false;
     };
-  }, [server]);
+  }, [server, setEnv, setHeaders]);
 
   function body(): ServerInput {
     const config =

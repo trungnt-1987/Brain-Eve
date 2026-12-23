@@ -39,7 +39,7 @@ import { BarButton } from '../../shell/phone/PhoneBar';
 import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
 import { NameSheet, PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { usePhone } from '../../ui/usePhone';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
@@ -681,9 +681,11 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
           />
         )}
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         <ul className="ph-list">
           {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}

@@ -4,9 +4,11 @@
 // of them; the search box with the group buttons on top; the note panel beside it (over it on a
 // phone). Written for Eve: the layout and the ideas follow the mockup and ma_nguon-mau's graph
 // screen, no code is copied.
+import { Said } from '../ui/Sheet';
 import { confirm } from '../ui/confirm';
 import {
   ArrowLeft,
+  Bot,
   Clock,
   Eye,
   EyeOff,
@@ -21,8 +23,10 @@ import {
   Network,
   PanelRight,
   Plus,
+  Sparkles,
   Square,
   Waypoints,
+  Workflow,
 } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -762,25 +766,29 @@ export function BrainPage() {
   const messages = (
     <>
       {loadError && (
-        <p className="sb-problem sb-float" role="alert">
-          {t('sb.error.load')}{' '}
-          <button type="button" className="secondary" onClick={() => void reload()}>
-            {t('sb.error.retry')}
-          </button>
-        </p>
+        <Said>
+          <p className="sb-problem sb-float" role="alert">
+            {t('sb.error.load')}{' '}
+            <button type="button" className="secondary" onClick={() => void reload()}>
+              {t('sb.error.retry')}
+            </button>
+          </p>
+        </Said>
       )}
       {message && (
-        <p className="sb-message sb-float" role="status">
-          {message}
-          {undoDelete && message === undoDelete.text && (
-            <>
-              {' '}
-              <button type="button" className="secondary btn-sm" onClick={() => void restoreDeleted()}>
-                {t('sb.note.undo')}
-              </button>
-            </>
-          )}
-        </p>
+        <Said>
+          <p className="sb-message sb-float" role="status">
+            {message}
+            {undoDelete && message === undoDelete.text && (
+              <>
+                {' '}
+                <button type="button" className="secondary btn-sm" onClick={() => void restoreDeleted()}>
+                  {t('sb.note.undo')}
+                </button>
+              </>
+            )}
+          </p>
+        </Said>
       )}
     </>
   );
@@ -833,17 +841,14 @@ export function BrainPage() {
     return (
       <section className={`page sb-ph${view === 'graph' ? ' is-graph' : ''}`} aria-label={t('sb.title')}>
         <PhoneHead
-          search={
-            view === 'list'
-              ? {
-                  value: query,
-                  onChange: changeQuery,
-                  label: t('sb.search.label'),
-                  onSubmit: () => void searchContent(),
-                  onOpen: setFinding,
-                }
-              : undefined
-          }
+          search={{
+            value: query,
+            onChange: changeQuery,
+            label: t('sb.search.label'),
+            // On the graph what is found lights up while typing; the text of the notes is searched in the list.
+            onSubmit: view === 'list' ? () => void searchContent() : undefined,
+            onOpen: setFinding,
+          }}
           menu={
             view === 'graph'
               ? [
@@ -860,6 +865,15 @@ export function BrainPage() {
                   playing
                     ? { icon: Square, label: t('sb.graph.timelapseStop'), onSelect: () => setTimelapse(null) }
                     : { icon: Clock, label: t('sb.graph.timelapse'), onSelect: () => void startTimelapse() },
+                  // What the strip over the graph shows on a computer.
+                  ...(caps
+                    ? [
+                        { heading: t('sb.graph.caps') },
+                        { icon: Bot, label: t('sb.phone.cap', { name: t('sb.graph.agents'), count: caps.agents }), onSelect: () => openCaps('agents') },
+                        { icon: Sparkles, label: t('sb.phone.cap', { name: t('sb.graph.skills'), count: caps.skills }), onSelect: () => openCaps('skills') },
+                        { icon: Workflow, label: t('sb.phone.cap', { name: t('sb.graph.workflows'), count: caps.workflows }), onSelect: () => openCaps('workflows') },
+                      ]
+                    : []),
                 ]
               : []
           }
@@ -884,6 +898,12 @@ export function BrainPage() {
               )
             }
           />
+        )}
+        {view === 'graph' && typed && (
+          <button type="button" className="ph-more top" onClick={() => changeView('list')}>
+            <List aria-hidden="true" />
+            {t('sb.phone.lit', { count: results.length })}
+          </button>
         )}
         {messages}
         {view === 'graph' ? (

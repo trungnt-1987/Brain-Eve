@@ -134,6 +134,8 @@ export interface PhoneSearch {
   onSubmit?: () => void;
   /** Told when the box opens or closes, e.g. to show the choices that go with it. */
   onOpen?: (open: boolean) => void;
+  /** Set by a screen that closes the box itself; without it the bar keeps count. */
+  open?: boolean;
 }
 
 export interface PhoneHeadProps {
@@ -216,7 +218,7 @@ function HeadParts({ title, sub, onSub, subLabel, back, children, search, menu, 
     }
   }
 
-  const finding = search && searching;
+  const finding = search && (search.open ?? searching);
   return (
     <>
       {createPortal(
@@ -280,7 +282,7 @@ function HeadParts({ title, sub, onSub, subLabel, back, children, search, menu, 
                   <ChevronDown aria-hidden="true" />
                 </button>
               ) : (
-                sub && <span className="pb-sub">{sub}</span>
+                sub && <span className="pb-sub">{typeof sub === 'string' ? <span className="pb-sub-text">{sub}</span> : sub}</span>
               )}
             </div>
             {search && <BarButton ref={searchButton} icon={Search} label={search.label} onClick={() => openSearch(true)} />}

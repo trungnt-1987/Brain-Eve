@@ -18,6 +18,7 @@ import {
 } from "../../ui/FieldError";
 import { PhoneItem, PhoneTabs } from "../../ui/phoneKit";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
+import { useKept } from "../../ui/useKept";
 import { usePhone } from "../../ui/usePhone";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
@@ -89,33 +90,34 @@ interface FormProps {
 
 function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const { t } = useTranslation();
-  const [name, setName] = useState(bot?.name ?? "");
-  const [agent, setAgent] = useState(bot?.agent_slug ?? agents[0]?.slug ?? "");
-  const [accountIds, setAccountIds] = useState<string[]>(
+  const kept = `bot.${bot?.id ?? "new"}`;
+  const [name, setName] = useKept(`${kept}.name`, bot?.name ?? "");
+  const [agent, setAgent] = useKept(`${kept}.agent`, bot?.agent_slug ?? agents[0]?.slug ?? "");
+  const [accountIds, setAccountIds] = useKept<string[]>(`${kept}.accountIds`, 
     bot?.account_ids ?? [],
   );
-  const [audience, setAudience] = useState<Audience>(bot?.audience ?? "nhom");
-  const [replyWhen, setReplyWhen] = useState<ReplyWhen>(
+  const [audience, setAudience] = useKept<Audience>(`${kept}.audience`, bot?.audience ?? "nhom");
+  const [replyWhen, setReplyWhen] = useKept<ReplyWhen>(`${kept}.replyWhen`, 
     bot?.reply_when ?? "mention",
   );
-  const [level, setLevel] = useState<Level>(bot?.level ?? "suggest");
+  const [level, setLevel] = useKept<Level>(`${kept}.level`, bot?.level ?? "suggest");
   const [risk, setRisk] = useState(false);
-  const [allDay, setAllDay] = useState(!bot?.hours.from);
-  const [from, setFrom] = useState(bot?.hours.from ?? "08:00");
-  const [to, setTo] = useState(bot?.hours.to ?? "21:00");
-  const [days, setDays] = useState<number[]>(
+  const [allDay, setAllDay] = useKept(`${kept}.allDay`, !bot?.hours.from);
+  const [from, setFrom] = useKept(`${kept}.from`, bot?.hours.from ?? "08:00");
+  const [to, setTo] = useKept(`${kept}.to`, bot?.hours.to ?? "21:00");
+  const [days, setDays] = useKept<number[]>(`${kept}.days`, 
     bot?.hours.days ?? [0, 1, 2, 3, 4, 5, 6],
   );
-  const [yieldMin, setYieldMin] = useState(
+  const [yieldMin, setYieldMin] = useKept(`${kept}.yieldMin`, 
     bot?.yield_minutes == null ? "" : String(bot.yield_minutes),
   );
-  const [quiet, setQuiet] = useState(String(bot?.quiet_wait_s ?? 5));
-  const [groupTyping, setGroupTyping] = useState(bot?.group_typing ?? true);
-  const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
-  const [profile, setProfile] = useState(bot?.customer_profile ?? true);
-  const [friends, setFriends] = useState(bot?.accept_friends ?? false);
-  const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
-  const [labels, setLabels] = useState<string[]>(bot?.skip_labels ?? []);
+  const [quiet, setQuiet] = useKept(`${kept}.quiet`, String(bot?.quiet_wait_s ?? 5));
+  const [groupTyping, setGroupTyping] = useKept(`${kept}.groupTyping`, bot?.group_typing ?? true);
+  const [avatarHint, setAvatarHint] = useKept(`${kept}.avatarHint`, bot?.avatar_hint ?? true);
+  const [profile, setProfile] = useKept(`${kept}.profile`, bot?.customer_profile ?? true);
+  const [friends, setFriends] = useKept(`${kept}.friends`, bot?.accept_friends ?? false);
+  const [useGuide, setUseGuide] = useKept(`${kept}.useGuide`, bot?.use_guide ?? false);
+  const [labels, setLabels] = useKept<string[]>(`${kept}.labels`, bot?.skip_labels ?? []);
   const [known, setKnown] = useState<string[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [managing, setManaging] = useState(false);
@@ -128,7 +130,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       .catch(() => setTags([]));
   }, []);
   useEffect(loadLabels, [loadLabels]);
-  const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
+  const [aliases, setAliases] = useKept(`${kept}.aliases`, (bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");

@@ -30,7 +30,7 @@ import { formatWhen, projectError } from './common';
 import { fold } from '../../notes/search';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneItem } from '../../ui/phoneKit';
-import { ActionSheet, Sheet } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 
 const MAX_INSTRUCTION_CHARS = 20000;
@@ -101,9 +101,11 @@ export function InstructionsPanel({ project }: { project: Project }) {
           }}
         />
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         <div className="proj-ph-foot">
           <span>{t('projects.instructions.chars', { count: body.length, max: MAX_INSTRUCTION_CHARS })}</span>
@@ -299,9 +301,11 @@ export function DocumentsPanel({
           }}
         />
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {uploading && (
           <p className="muted" role="status">
@@ -666,9 +670,11 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
           />
         </div>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {items.length === 0 ? (
           <p className="ph-empty">{t('projects.memory.empty')}</p>

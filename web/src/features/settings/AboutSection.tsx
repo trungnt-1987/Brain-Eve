@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { EveLockup } from '../../shell/Logo';
+import { Said } from '../../ui/Sheet';
 import { formatDate } from '../../ui/datetime';
 import { PhoneItem } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
@@ -50,9 +51,11 @@ export function AboutSection() {
           </li>
         </ul>
         {failed && (
-          <p className="error" role="alert">
-            {t('settings.about.error')}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {t('settings.about.error')}
+            </p>
+          </Said>
         )}
         <h3 className="ph-h">{t('settings.about.rights')}</h3>
         <ul className="ph-list">

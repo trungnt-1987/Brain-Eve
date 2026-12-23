@@ -24,13 +24,18 @@ button.sheet-grip::after { content: ''; position: absolute; inset: -28px 0 0; wi
 button.sheet-grip:focus-visible:not(:disabled) { box-shadow: none; }
 button.sheet-grip:focus-visible::before { background: var(--brand-strong); opacity: 1; }
 .sheet-head { display: flex; align-items: center; min-height: 36px; padding: 0 var(--sp-1) 0 var(--sp-4); flex: none; }
-.sheet-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No buttons beside it: the title ends at the margin of the rest. */
+.sheet-head > h2:last-child { margin-right: var(--sp-3); }
+/* What the screen under the sheet has to say (Said). */
+.sheet-said { flex: none; }
+.sheet-said > * { position: static; width: auto; margin: 0; padding: var(--sp-1) var(--sp-4) var(--sp-2); font-size: 0.8125rem; line-height: 1.125rem; overflow-wrap: anywhere; }
 .sheet-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
 .sheet.tall .sheet-body { flex: 1; }
 .sheet-body hr { margin: var(--sp-1) 0; border: 0; border-top: 1px solid var(--line); }
 .sheet-sub { margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-hair); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
-.sheet-note { margin: 0; padding: var(--sp-1h) var(--sp-4) var(--sp-2); color: var(--muted); font-size: 12.5px; line-height: 17px; }
-.sheet-text { margin: 0; padding: var(--sp-hair) var(--sp-4) var(--sp-2h); font-size: var(--fs-md); line-height: 21px; overflow-wrap: anywhere; }
+.sheet-note { margin: 0; padding: var(--sp-1h) var(--sp-4) var(--sp-2); color: var(--muted); font-size: 0.78125rem; line-height: 1.0625rem; }
+.sheet-text { margin: 0; padding: var(--sp-hair) var(--sp-4) var(--sp-2h); font-size: var(--fs-md); line-height: 1.3125rem; overflow-wrap: anywhere; }
 :is(button, a, div).sheet-row {
   display: flex;
   align-items: center;
@@ -44,8 +49,8 @@ button.sheet-grip:focus-visible::before { background: var(--brand-strong); opaci
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
   text-align: left;
   text-decoration: none;
 }
@@ -54,7 +59,7 @@ button.sheet-grip:focus-visible::before { background: var(--brand-strong); opaci
 :is(button, a, div).sheet-row > svg { width: 19px; height: 19px; flex: none; }
 .sheet-row > .sheet-icon { color: var(--muted); }
 .sheet-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.sheet-row-text small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
+.sheet-row-text small { display: block; color: var(--muted); font-size: 0.78125rem; font-weight: 400; line-height: 1rem; }
 :is(button, a).sheet-row:active { background: var(--surface-2); }
 :is(button, a).sheet-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
 :is(button, a).sheet-row.on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }

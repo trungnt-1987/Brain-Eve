@@ -381,6 +381,8 @@ function ZoneRow() {
       where="server"
       status={status}
       labelId={`${id}-l`}
+      // On a phone the row names the place; the whole "(UTC+07:00) …" is in the list of its sheet.
+      fold={chosen || server ? (chosen || server || '').replace(/_/g, ' ') : t('settings.zone.serverUnknown')}
     >
       <select
         className="set-zone"

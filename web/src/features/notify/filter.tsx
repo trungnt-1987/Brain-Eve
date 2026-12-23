@@ -280,18 +280,22 @@ export function FilterPanel({ compact = false }: { compact?: boolean }) {
         <h3 className="ph-h">{t('notify.filter.more')}</h3>
         <ul className="ph-list set-list">
           <PhoneFold title={t('notify.filter.rules')} value={policy.rules.length}>
-            {rules}
-            {problem}
+            <div className="nt-ph-fold">
+              {rules}
+              {problem}
+            </div>
           </PhoneFold>
           <PhoneFold title={t('notify.filter.changes')} value={policy.changes.length}>
-            {changes}
-            {problem}
+            <div className="nt-ph-fold">
+              {changes}
+              {problem}
+            </div>
           </PhoneFold>
           <PhoneFold title={t('notify.filter.stats')}>
             <span id="nt-stats-title" className="visually-hidden">
               {t('notify.filter.stats')}
             </span>
-            {stats}
+            <div className="nt-ph-fold">{stats}</div>
           </PhoneFold>
         </ul>
       </>

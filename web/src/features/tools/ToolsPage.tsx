@@ -15,7 +15,7 @@ import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet } from '../../ui/Sheet';
+import { ActionSheet, Said } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { SandboxLine, useSandboxStatus } from '../audit/AuditPanel';
 import {
@@ -261,9 +261,11 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
           }
         />
         {error && (
-          <p className="error ph-pad" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {prompt}
         {tools === null && !error && <p className="ph-empty">{t('common.loading')}</p>}

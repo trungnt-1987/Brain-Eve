@@ -23,7 +23,7 @@ import {
 import { PROJECT_ICONS, ProjectTile, projectError } from './common';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSelect, PhoneSwitch, PhoneWarn } from '../../ui/phoneKit';
-import { Sheet } from '../../ui/Sheet';
+import { Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 
 // No 'full': it asks nothing, so it is picked in each chat, never kept on a project.
@@ -169,9 +169,11 @@ export function SettingsPanel({
           {null}
         </PageNote>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         <p className="visually-hidden" role="status">
           {status}

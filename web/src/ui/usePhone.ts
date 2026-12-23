@@ -3,19 +3,32 @@
 // One question, one answer: is this the phone layout (v0.1.29)? The same line (720 px) as the
 // phone blocks of the style sheets, the bottom bar and the phone top bar. Tablets and computers are
 // wider and keep their own layout.
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export const PHONE_QUERY = '(max-width: 720px)';
 
+export const isPhone = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
+
+/* One listener for the whole app: when a phone is turned, every part changes its layout in the same
+   render, so that a form can hand its text over (useKept). */
+const listeners = new Set<() => void>();
+let list: MediaQueryList | null = null;
+const tell = () => listeners.forEach((listener) => listener());
+
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0 && typeof window.matchMedia === 'function') {
+    list = window.matchMedia(PHONE_QUERY);
+    list.addEventListener?.('change', tell);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size > 0) return;
+    list?.removeEventListener?.('change', tell);
+    list = null;
+  };
+}
+
 export function usePhone(): boolean {
-  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
-  const [phone, setPhone] = useState(query);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const list = window.matchMedia(PHONE_QUERY);
-    const onChange = () => setPhone(list.matches);
-    list.addEventListener?.('change', onChange);
-    return () => list.removeEventListener?.('change', onChange);
-  }, []);
-  return phone;
+  return useSyncExternalStore(subscribe, isPhone);
 }

@@ -18,6 +18,7 @@ import {
   type Run,
   type SettingsChange,
 } from '../../learningApi';
+import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
@@ -219,9 +220,11 @@ export function ActivityTab({ status, onSettings }: Props) {
       <>
         {metrics && <FiguresLine metrics={metrics} />}
         {note && (
-          <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
-            {note.text}
-          </p>
+          <Said>
+            <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
+              {note.text}
+            </p>
+          </Said>
         )}
         {settings && (
           <ul className="ph-list">

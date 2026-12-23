@@ -23,7 +23,7 @@
 @media (max-width: 720px) {
   .ph-one .audit-list li { flex-wrap: wrap; padding: var(--sp-2) 0; border-width: 0 0 1px; border-radius: 0; }
   .ph-one .audit-list li > button.primary { flex: 1; }
-  .ph-one .audit-model { padding-top: 0; border: 0; font-size: 13px; }
-  .ph-one .audit-model p { font-size: 13px; line-height: 18px; }
+  .ph-one .audit-model { padding-top: 0; border: 0; font-size: 0.8125rem; }
+  .ph-one .audit-model p { font-size: 0.8125rem; line-height: 1.125rem; }
   .ph-one .audit-model select { width: 100%; }
 }

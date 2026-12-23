@@ -153,7 +153,8 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
   }
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && open) {
+    // The sheet of a phone answers Esc itself, also for a menu opened over it.
+    if (event.key === 'Escape' && open && !phone) {
       event.preventDefault();
       close(true);
     }
@@ -245,6 +246,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
       title={t('notify.bell.title')}
       tall
       className="nt-sheet"
+      overScreens
       closeLabel={t('notify.bell.close')}
       onClose={() => close(true)}
       actions={

@@ -185,19 +185,19 @@ p.conn-error { font-size: var(--fs-sm); overflow-wrap: anywhere; }
   /* The card of a connection in its sheet, which already says the name. */
   .conn-sheet :is(.conn-card, .conn-github, .conn-panel) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; gap: var(--sp-2h); margin: 0; }
   .conn-sheet :is(.conn-top, .conn-title, .conn-github-head) { display: none; }
-  .conn-sheet :is(.conn-desc, .conn-meta, .conn-steps, .conn-warn, .conn-github p) { font-size: 14px; line-height: 20px; }
+  .conn-sheet :is(.conn-desc, .conn-meta, .conn-steps, .conn-warn, .conn-github p) { font-size: 0.875rem; line-height: 1.25rem; }
   .conn-sheet .conn-steps { padding-left: 20px; }
   .conn-sheet .conn-form { gap: var(--sp-2h); }
-  .conn-sheet .conn-form label:not(:has(> input:is([type='checkbox'], [type='radio']))) { display: grid; gap: 3px; font-size: 13px; }
-  html.phone-ui .conn-sheet .conn-form :is(textarea, input:not([type='checkbox'])) { width: 100%; font-size: 16px; }
+  .conn-sheet .conn-form label:not(:has(> input:is([type='checkbox'], [type='radio']))) { display: grid; gap: 3px; font-size: 0.8125rem; }
+  html.phone-ui .conn-sheet .conn-form :is(textarea, input:not([type='checkbox'])) { width: 100%; font-size: max(16px, 1rem); }
   .conn-sheet .conn-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2h); }
   .conn-sheet :is(.conn-actions, .conn-github-actions) { gap: var(--sp-2); }
   .conn-sheet :is(.conn-actions, .conn-github-actions) > button:not(.btn-icon) { flex: 1 1 auto; min-height: 36px; }
   .conn-sheet .conn-form > .conn-actions { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-2h)); padding: var(--sp-2h) var(--sp-4); border-top: 1px solid var(--line); background: var(--surface); }
   .conn-sheet .conn-more { margin: 0; }
-  .conn-sheet .conn-more-btn { min-height: 36px; font-size: 14px; }
+  .conn-sheet .conn-more-btn { min-height: 36px; font-size: 0.875rem; }
   .conn-sheet .conn-link { min-height: 36px; margin-block: 0; }
   .conn-sheet .gg-services { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--sp-2) var(--sp-2h); }
-  .conn-sheet .gg-services .gg-check, .conn-sheet .conn-form .gg-check { min-height: 32px; font-size: 14px; }
+  .conn-sheet .gg-services .gg-check, .conn-sheet .conn-form .gg-check { min-height: 32px; font-size: 0.875rem; }
   .conn-sheet-rows { margin: 0 calc(-1 * var(--sp-4)); }
 }

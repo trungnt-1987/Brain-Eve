@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 
 import { ActionSheet, Sheet, type SheetEntry } from './Sheet';
 import { keepSelectedTabInView } from './tabs';
+import { useKept } from './useKept';
 
 /** "⋯" of one row. ``name`` says which row, for a screen reader and as the title of the sheet. */
 export function RowMenu({ name, items, label }: { name: string; items: readonly SheetEntry[]; label?: string }) {
@@ -166,9 +167,14 @@ export function PhoneChips<T extends string>({
   end?: ReactNode;
 }) {
   const on = (id: T) => (Array.isArray(value) ? value.includes(id) : value === id);
+  const strip = useRef<HTMLDivElement>(null);
+  const one = Array.isArray(value) ? null : value;
+  useEffect(() => {
+    if (one !== null) keepSelectedTabInView(strip.current);
+  }, [one]);
   return (
     <div className="ph-strip">
-      <div className="ph-chips" role="group" aria-label={label}>
+      <div className="ph-chips" role="group" aria-label={label} ref={strip}>
         {lead}
         {chips.map((chip) => (
           <button key={chip.id} type="button" className="ph-chip" aria-pressed={on(chip.id)} onClick={() => onChange(chip.id)}>
@@ -343,7 +349,7 @@ export function PhoneFold({
   /** A function gets the way to close the sheet. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`fold:${title}`, false);
   const close = () => setOpen(false);
   return (
     <PhoneItem
@@ -436,7 +442,7 @@ export function NameSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState(start);
+  const [value, setValue] = useKept(`name:${title}:${start}`, start);
   return (
     <Sheet title={title} className="fold" onClose={onClose}>
       <form

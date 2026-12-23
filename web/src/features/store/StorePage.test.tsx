@@ -445,4 +445,22 @@ describe('StorePage on a phone (v0.1.29)', () => {
     await user.click(await sheet.findByRole('button', { name: /^Cài/ }));
     await waitFor(() => expect(calls('POST /api/store/items/seo/install')).toHaveLength(1));
   });
+
+  it('an installed pack still opens to be read, with nothing to install', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Eve Store">
+          <StorePage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Loại/ }));
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Tất cả/ }));
+    await user.click(await screen.findByRole('button', { name: /^Tên da-cai/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Tên da-cai' }));
+    expect(sheet.getByText('Mô tả da-cai')).toBeInTheDocument();
+    expect(sheet.getByText('MIT')).toBeInTheDocument();
+    expect(sheet.queryByRole('button', { name: /^Cài/ })).toBeNull();
+  });
 });

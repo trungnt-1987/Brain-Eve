@@ -184,14 +184,14 @@
 @media (max-width: 720px) {
   .ch-ph-logo { width: 22px; height: 22px; flex: none; color: var(--brand); }
   .ch-ph-fields { display: grid; gap: var(--sp-2h); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
-  .ch-ph .ch-notice, .ch-ph > .error { padding: var(--sp-2) var(--sp-3); font-size: 13px; }
-  .ch-ph .ch-field-label, .sheet .ch-field-label { min-height: 28px; font-size: 13px; }
+  .ch-ph .ch-notice, .ch-ph > .error { padding: var(--sp-2) var(--sp-3); font-size: 0.8125rem; }
+  .ch-ph .ch-field-label, .sheet .ch-field-label { min-height: 28px; font-size: 0.8125rem; }
   .ch-ph .ch-field-label .conn-more-btn, .sheet .ch-field-label .conn-more-btn { margin-left: auto; }
   :is(.ch-ph, .sheet) .ch-input-row input, .sheet .ch-field input { width: 100%; }
   .ch-ph .ch-pair { margin: 0 var(--sp-3) var(--sp-3); }
   .ch-ph .ch-pair > button { justify-self: start; }
-  .ch-ph .ch-pair-code { font-size: 18px; }
-  .ch-ph .za-avatar { width: 32px; height: 32px; font-size: 14px; }
+  .ch-ph .ch-pair-code { font-size: 1.125rem; }
+  .ch-ph .za-avatar { width: 32px; height: 32px; font-size: 0.875rem; }
   .ch-ph-end > button { flex: 1; min-height: 36px; justify-content: center; }
   /* What opens in a sheet has its frame and its name already. */
   .sheet .ch-oauth { padding: 0; border: 0; background: none; }

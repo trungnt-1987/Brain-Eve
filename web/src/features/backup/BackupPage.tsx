@@ -20,7 +20,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
-import { Sheet } from '../../ui/Sheet';
+import { Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
@@ -312,6 +312,9 @@ export function BackupPage() {
     const fact = (label: string, value: string, tone?: string) => (
       <PhoneItem title={label} right={<span className={`ph-val${tone ? ` ${tone}` : ''}`}>{value}</span>} />
     );
+    // The day of the last one, and in words when it failed: red alone reads like a date.
+    const outcome = (event?: { at: string; ok: boolean } | null): [string, string?] =>
+      !event ? [t('backup.never')] : event.ok ? [when(event.at)] : [`${t('backup.bad')} · ${when(event.at)}`, 'err'];
     const next = inServer ? when(cloud?.next_run ?? '') : manual ? t('backup.nextOff') : when(data.next_run);
     return (
       <section className="page backup-page">
@@ -332,19 +335,23 @@ export function BackupPage() {
           </p>
         )}
         {notice && (
-          <p className="bk-notice ph-pad" role="status">
-            {notice}
-          </p>
+          <Said>
+            <p className="bk-notice ph-pad" role="status">
+              {notice}
+            </p>
+          </Said>
         )}
         {error && (
-          <p className="error ph-pad" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         <ul className="ph-list">
-          {fact(t('backup.last'), last ? when(last.at) : t('backup.never'), last && !last.ok ? 'err' : undefined)}
+          {fact(t('backup.last'), ...outcome(last))}
           {fact(t('backup.next'), next)}
-          {fact(t('backup.test'), test ? when(test.at) : t('backup.never'), test && !test.ok ? 'err' : undefined)}
+          {fact(t('backup.test'), ...outcome(test))}
         </ul>
         {cloud ? (
           <CloudBackup data={cloud} onChange={setCloud} onRestarting={startRestarting} />

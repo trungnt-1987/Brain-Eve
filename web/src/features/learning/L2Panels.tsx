@@ -3,6 +3,7 @@
 // Self-learning level 2 on the Hoạt động tab (v0.0.3 Đợt 5, 5G): the owner's advice on what to
 // learn (H9), the Curator (H13) and learning from mistakes (H8). The "Bài học" tab (K5) is at
 // the end of this file.
+import { Said } from '../../ui/Sheet';
 import { confirm } from '../../ui/confirm';
 import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -25,6 +26,7 @@ import {
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneChips, PhoneFold, PhoneItem, PhonePickChip, usePart } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 const GUIDANCE_LINES = 12;
@@ -44,8 +46,10 @@ interface Props {
 export function GuidanceCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [text, setText] = useState(settings.guidance ?? '');
-  const lines = text.split('\n').filter((l) => l.trim()).length;
+  const [text, setText] = useKept(`learn.guidance:${settings.guidance ?? ''}`, settings.guidance ?? '');
+  const count = (from: string) => from.split('\n').filter((l) => l.trim()).length;
+  const lines = count(text);
+  const saved = count(settings.guidance ?? '');
   const tooMany = lines > GUIDANCE_LINES;
   const card = (
     <section className="lrn-card" aria-labelledby="lrn-guide-title">
@@ -78,7 +82,7 @@ export function GuidanceCard({ settings, saving, onChange }: Props) {
     </section>
   );
   return phone ? (
-    <PhoneFold title={t('learn.l2.guidance')} value={lines > 0 ? t('learn.phone.lines', { count: lines }) : t('learn.phone.empty')}>
+    <PhoneFold title={t('learn.l2.guidance')} value={saved > 0 ? t('learn.phone.lines', { count: saved }) : t('learn.phone.empty')}>
       {card}
     </PhoneFold>
   ) : (
@@ -301,9 +305,11 @@ export function LessonsTab() {
           />
         )}
         {note && (
-          <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
-            {note.text}
-          </p>
+          <Said>
+            <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
+              {note.text}
+            </p>
+          </Said>
         )}
         {rows && shown.length === 0 && <p className="ph-empty">{t('learn.l2.lessonsEmpty')}</p>}
         {part.length > 0 && (

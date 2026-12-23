@@ -23,7 +23,7 @@ import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDate } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneFacts, PhoneItem } from '../../ui/phoneKit';
-import { Sheet, SheetRows } from '../../ui/Sheet';
+import { Said, Sheet, SheetRows } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import type { Undo } from '../tasks/UndoToasts';
 
@@ -376,9 +376,11 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
           />
         )}
         {note && (
-          <p className="error" role="alert">
-            {note}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {note}
+            </p>
+          </Said>
         )}
         {memories.length === 0 && <p className="ph-empty">{t('learn.memories.empty')}</p>}
         {memories.length > 0 && groups.length === 0 && <p className="ph-empty">{t('learn.memories.noMatch')}</p>}

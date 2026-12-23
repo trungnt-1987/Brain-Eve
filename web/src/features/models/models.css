@@ -189,8 +189,8 @@
 /* ---- Phone (v0.1.29): a provider is a row; its card opens in a sheet, without a frame of its own. */
 @media (max-width: 720px) {
   html.phone-ui .md-section { padding: var(--sp-3); border-width: 1px 0; border-radius: 0; }
-  html.phone-ui .md-section > h3 { font-size: 15px; }
-  html.phone-ui .md-section > .muted, .sheet .md-section .muted { font-size: 13px; line-height: 18px; }
+  html.phone-ui .md-section > h3 { font-size: 0.9375rem; }
+  html.phone-ui .md-section > .muted, .sheet .md-section .muted { font-size: 0.8125rem; line-height: 1.125rem; }
   .ph-said p { margin: 0; padding: var(--sp-2) var(--sp-3); }
   .sheet .ph-said p { padding-inline: var(--sp-4); }
   .sheet .md-section { padding: var(--sp-1) var(--sp-4) var(--sp-2); border: 0; background: none; }

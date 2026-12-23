@@ -8,7 +8,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 
 import { NameSheet, PhoneItem } from '../../ui/phoneKit';
-import { Sheet, type SheetEntry } from '../../ui/Sheet';
+import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import {
   type ZaloAccount,
@@ -164,9 +164,11 @@ export function ZaloAccounts({
           </button>
         </h2>
         {error && !renamed && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {accounts !== null && accounts.length === 0 && <p className="ph-note">{t('channels.zalo.none')}</p>}
         {accounts !== null && accounts.length > 0 && (

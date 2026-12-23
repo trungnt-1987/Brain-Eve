@@ -51,15 +51,17 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
+import { copyText } from '../../chat/copy';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
@@ -274,9 +276,11 @@ export function TeamsPage() {
           tabs={(['active', 'archived'] as const).map((id) => ({ id, label: t(`teams.${id}`) }))}
         />
         {failed ? (
-          <p className="error" role="alert">
-            {failed}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          </Said>
         ) : null}
         {list && teams.length === 0 ? <p className="ph-empty">{archived ? t('teams.emptyArchived') : t('teams.empty')}</p> : null}
         {teams.length > 0 ? (
@@ -1048,7 +1052,7 @@ function MessageSheet({
       <SheetRows
         onClose={onClose}
         items={[
-          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void navigator.clipboard?.writeText(msg.text).catch(() => undefined) },
+          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyText(msg.text) },
           {
             icon: Pin,
             label: msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin'),
@@ -1404,9 +1408,11 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
     return (
       <>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         ) : null}
         {jobs.length === 0 ? <p className="ph-empty">{t('teams.job.empty')}</p> : <ul className="ph-list">{rows}</ul>}
       </>
@@ -2376,9 +2382,11 @@ function DocsPane({ team }: { team: Team }) {
         <PageNote text={t('teams.docs.help')}>{null}</PageNote>
         <PageNote text={`${t('teams.docs.folderTitle')}: ${t('teams.docs.folderHint')}`}>{null}</PageNote>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         ) : null}
         {data.folder ? (
           <ul className="ph-list">
@@ -2768,9 +2776,11 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
       <>
         <PageNote text={t('teams.approval.shared')}>{null}</PageNote>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         ) : null}
         {rows.length === 0 && review.length === 0 ? <p className="ph-empty">{t('teams.approval.empty')}</p> : null}
         {review.length > 0 ? (
@@ -2971,9 +2981,11 @@ function JudgePane({ team }: { team: Team }) {
       <>
         <PageNote text={t('teams.judge.help')}>{null}</PageNote>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         ) : null}
         <h2 className="ph-h">{t('teams.judge.membersTitle')}</h2>
         <ul className="ph-list">
@@ -3436,9 +3448,11 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
       <>
         <PageNote text={t('teams.goal.help')}>{null}</PageNote>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         ) : null}
         <ul className="ph-list">
           <PhoneItem
@@ -3589,13 +3603,14 @@ function CreateDialog({
   const { t } = useTranslation();
   const first = useRef<HTMLInputElement>(null);
   const { agents, error: agentsError } = useAgents();
-  const [name, setName] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [members, setMembers] = useState<string[]>([]);
-  const [leader, setLeader] = useState('');
+  const [name, setName] = useKept('team.new.name', '');
+  const [purpose, setPurpose] = useKept('team.new.purpose', '');
+  const [members, setMembers] = useKept<string[]>('team.new.members', []);
+  const [leader, setLeader] = useKept('team.new.leader', '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lead = members.includes(leader) ? leader : members[0] ?? '';
+  useUnsaved(name.trim() !== '' || purpose.trim() !== '');
 
   async function save() {
     setBusy(true);
@@ -3710,6 +3725,7 @@ function SettingsDialog({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useUnsaved(name !== team.name || purpose !== team.purpose || decision.trim() !== '');
   const archived = team.status === 'archived';
   const outside = agents.filter((a) => !team.members.some((m) => m.slug === a.slug));
 

@@ -13,7 +13,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime, formatTime } from '../../ui/datetime';
 import { PhoneChips } from '../../ui/phoneKit';
-import { ActionSheet } from '../../ui/Sheet';
+import { ActionSheet, Said } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -273,9 +273,11 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
           />
         )}
         {error && (
-          <p className="error ph-pad" role="alert">
-            {t('notify.page.error', { message: error })}
-          </p>
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {t('notify.page.error', { message: error })}
+            </p>
+          </Said>
         )}
         {loading && <p className="ph-empty">{t('notify.page.loading')}</p>}
         {!loading && shown.length === 0 && <p className="ph-empty">{emptyText}</p>}

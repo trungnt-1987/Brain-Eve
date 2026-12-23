@@ -18,6 +18,7 @@ import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
 import { PhoneItem } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 
@@ -39,7 +40,7 @@ function errorText(err: unknown, t: TFunction): string {
 /** "Đổi mật khẩu" in the account card, and the dialog it opens. */
 export function PasswordForm({ username }: { username: string }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('password.open', false);
   const [done, setDone] = useState<string | null>(null);
   const phone = usePhone();
   const start = () => {
@@ -88,10 +89,10 @@ function PasswordDialog({
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement>(null);
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [again, setAgain] = useState('');
-  const [totp, setTotp] = useState('');
+  const [current, setCurrent] = useKept('password.current', '');
+  const [next, setNext] = useKept('password.next', '');
+  const [again, setAgain] = useKept('password.again', '');
+  const [totp, setTotp] = useKept('password.code', '');
   const twoFactor = useTwoFactorOn();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);

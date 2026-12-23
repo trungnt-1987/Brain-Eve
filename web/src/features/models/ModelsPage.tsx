@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
-import { Sheet } from '../../ui/Sheet';
+import { Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { getModelsPage, type ModelsCard, type ModelsPageData, setOrder } from './api';
 import { BackgroundBlock } from './BackgroundBlock';
@@ -91,9 +91,11 @@ export function ModelsPage() {
           <p className="muted">{t('models.help')}</p>
         </PageNote>
         {loadError && (
-          <p className="error" role="alert">
-            {t('models.loadFailed')}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {t('models.loadFailed')}
+            </p>
+          </Said>
         )}
       </section>
     );

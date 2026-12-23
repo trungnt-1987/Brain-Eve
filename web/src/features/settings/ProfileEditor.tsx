@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
+import { useKept } from '../../ui/useKept';
 import { ApiError, type SessionInfo } from '../../api';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
 import { useDialogKeys } from '../learning/dialog';
@@ -168,10 +169,10 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(session.display_name ?? '');
+  const [name, setName] = useKept('profile.name', session.display_name ?? '');
   // undefined = keep the picture, null = remove it, Blob = the new one.
-  const [picture, setPicture] = useState<Blob | null | undefined>(undefined);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [picture, setPicture] = useKept<Blob | null | undefined>('profile.picture', undefined);
+  const [preview, setPreview] = useKept<string | null>('profile.preview', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

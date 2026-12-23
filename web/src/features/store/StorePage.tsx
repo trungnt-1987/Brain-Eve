@@ -5,14 +5,14 @@
 // digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
 // "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
 import { ChevronLeft, ChevronRight, Package, RefreshCw, Search, ShieldAlert, Store, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { confirm } from '../../ui/confirm';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhonePickChip, usePart } from '../../ui/phoneKit';
-import type { SheetEntry } from '../../ui/Sheet';
+import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { SheetDialog } from '../learning/SheetDialog';
 import '../tasks/i18n';
@@ -206,9 +206,11 @@ export function StorePage() {
           }
         />
         {failed ?? notice ? (
-          <p className="error" role="alert">
-            {failed ?? notice}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {failed ?? notice}
+            </p>
+          </Said>
         ) : null}
         {data === null && !failed ? (
           <p className="ph-empty" role="status">
@@ -430,8 +432,11 @@ function PhonePacks({
 }) {
   const { t } = useTranslation();
   const { part, more } = usePart(items, 40);
+  // A pack with nothing to confirm (installed, or out of reach) opens to be read.
+  const [reading, setReading] = useState<StoreItem | null>(null);
   return (
     <>
+      {reading && <PackSheet item={reading} lang={lang} onClose={() => setReading(null)} />}
       <ul className="ph-list">
         {part.map((item) => {
           const name = item.name[lang];
@@ -447,7 +452,7 @@ function PhonePacks({
               icon={Package}
               title={name}
               sub={facts.filter(Boolean).join(' · ')}
-              onOpen={canOpen ? () => onOpen(item) : undefined}
+              onOpen={() => (canOpen ? onOpen(item) : setReading(item))}
               openLabel={canOpen ? t(item.installed ? 'store.updateNamed' : 'store.openNamed', { name }) : undefined}
               right={
                 canOpen ? (
@@ -466,6 +471,49 @@ function PhonePacks({
       </ul>
       {more}
     </>
+  );
+}
+
+/** What a card of the computer layout says about a pack, for one that opens no confirm screen. */
+function PackSheet({ item, lang, onClose }: { item: StoreItem; lang: keyof Localized; onClose: () => void }) {
+  const { t } = useTranslation();
+  const facts: [string, ReactNode][] = [
+    [t('store.category'), item.category],
+    [t('store.phone.holds'), t(`store.count_${item.kind}`, { count: item.count })],
+    [
+      t('store.dialog.author'),
+      item.author.url ? (
+        <a href={item.author.url} target="_blank" rel="noopener noreferrer">
+          {item.author.name || item.author.url}
+        </a>
+      ) : (
+        item.author.name
+      ),
+    ],
+    [t('store.dialog.license'), item.license],
+    [t('store.dialog.version'), item.installed?.version ?? item.version],
+  ];
+  return (
+    <Sheet title={item.name[lang]} onClose={onClose}>
+      <p className="sheet-text">{item.description[lang]}</p>
+      {(item.tier === 'code' || (!item.installed && item.online_only)) && (
+        <p className="sheet-note">
+          {[item.tier === 'code' ? t('store.hasCodeHint') : '', !item.installed && item.online_only ? t('store.onlineOnly') : '']
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
+      <dl className="ph-facts">
+        {facts
+          .filter(([, value]) => value)
+          .map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
+    </Sheet>
   );
 }
 

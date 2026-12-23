@@ -25,7 +25,7 @@ import { SettingsHead } from '../features/settings/SettingsHead';
 import { HOME_PATH } from '../shell/nav';
 import { BarButton } from '../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem } from '../ui/phoneKit';
-import { ActionSheet, Sheet } from '../ui/Sheet';
+import { ActionSheet, Said, Sheet } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
 import { BrainDelete } from './BrainDelete';
@@ -116,9 +116,11 @@ export function BrainsPage() {
 
   if (phone) {
     const said = status && (
-      <p role={status.ok ? 'status' : 'alert'} className={`brains-said ${status.ok ? 'acct-ok' : 'error'}`}>
-        {status.text}
-      </p>
+      <Said>
+        <p role={status.ok ? 'status' : 'alert'} className={`brains-said ${status.ok ? 'acct-ok' : 'error'}`}>
+          {status.text}
+        </p>
+      </Said>
     );
     const close = () => {
       setSheet(null);

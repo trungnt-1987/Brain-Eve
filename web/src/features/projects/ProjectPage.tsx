@@ -27,6 +27,7 @@ import { DocumentsPanel, InstructionsPanel, MemoryPanel } from './panels';
 import { ProjectChat } from './ProjectChat';
 import { SettingsPanel } from './SettingsPanel';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
+import { Said } from '../../ui/Sheet';
 import { PhoneTabs, PhoneWarn } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
@@ -209,9 +210,11 @@ export function ProjectPage() {
         />
         {project.archived && <PhoneWarn text={t('projects.phone.archived')}>{t('projects.page.archivedNote')}</PhoneWarn>}
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {part === 'chats' && <ProjectChat project={project} activeId={null} onOpen={openChat} onChanged={onChatChanged} phone />}
         {part === 'instructions' && <InstructionsPanel project={project} />}

@@ -21,7 +21,7 @@ import { formatDay, PROJECT_ICONS, ProjectTile, projectError } from './common';
 import { fold } from '../../notes/search';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneItem, PhoneTabs } from '../../ui/phoneKit';
-import { Sheet } from '../../ui/Sheet';
+import { Said, Sheet } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
@@ -120,9 +120,11 @@ export function ProjectsPage() {
           tabs={VIEWS.map((v) => ({ id: v, label: t(`projects.views.${v}`) }))}
         />
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
         )}
         {rows.length > 0 ? (
           <ul className="ph-list">

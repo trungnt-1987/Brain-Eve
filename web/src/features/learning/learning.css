@@ -233,7 +233,7 @@
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
   .lrn-ph-top { border-top: 0; }
-  html.phone-ui .lrn-note { border-radius: 0; font-size: 13px; }
+  html.phone-ui .lrn-note { border-radius: 0; font-size: 0.8125rem; }
   .lrn-kv { border-top: 0; }
   .lrn-lesson .ph-main b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-weight: 400; white-space: normal; }
   .lrn-lesson .ph-main { padding: var(--sp-2) 0; }
@@ -241,8 +241,8 @@
   .sheet .lrn-card { gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); border: 0; border-radius: 0; background: none; box-shadow: none; }
   .sheet .lrn-card-head > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .sheet .lrn-card-head:not(:has(> :not(h3))) { display: none; }
-  .sheet .lrn-card .lrn-meta:not(.lrn-file) { display: block; font-size: 13px; line-height: 18px; }
-  .sheet .lrn-issues { font-size: 13px; line-height: 18px; }
+  .sheet .lrn-card .lrn-meta:not(.lrn-file) { display: block; font-size: 0.8125rem; line-height: 1.125rem; }
+  .sheet .lrn-issues { font-size: 0.8125rem; line-height: 1.125rem; }
   .sheet .lrn-card > .lrn-actions { padding-top: var(--sp-1); }
   .sheet .lrn-card > .lrn-actions > button { flex: 1; }
   .sheet .lrn-guidance { min-height: 120px; }
@@ -252,7 +252,7 @@
   .lrn-write .lrn-form { max-width: none; padding: 0 var(--sp-4); }
   .lrn-one-text { display: grid; gap: var(--sp-1); padding: 0 var(--sp-4) var(--sp-2); }
   .lrn-one-text textarea { width: 100%; }
-  .lrn-one-text .tk-save { margin: 0; font-size: 13px; }
+  .lrn-one-text .tk-save { margin: 0; font-size: 0.8125rem; }
   .lrn-one .ph-facts a { color: var(--brand); }
-  .lrn-days, .lrn-commits { font-size: 13px; line-height: 18px; }
+  .lrn-days, .lrn-commits { font-size: 0.8125rem; line-height: 1.125rem; }
 }

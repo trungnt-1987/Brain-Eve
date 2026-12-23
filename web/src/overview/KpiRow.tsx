@@ -130,7 +130,7 @@ export function KpiRow({
     const shownModel = main?.default_model || model.value;
     return (
       <div className="ph-tiles" role="group" aria-label={t('overview.kpi.label')}>
-        {[todo, reminders, channels, { ...model, label: t('overview.kpi.modelShort'), value: shownModel }].map((k) => (
+        {[todo, { ...reminders, label: t('overview.kpi.remindersShort') }, channels, { ...model, label: t('overview.kpi.modelShort'), value: shownModel }].map((k) => (
           <PhoneTile key={k.id} icon={k.icon} tone={k.alert ? 'err' : undefined} label={k.label} value={k.value} to={k.to} />
         ))}
       </div>

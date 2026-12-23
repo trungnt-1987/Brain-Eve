@@ -37,7 +37,7 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { NameSheet, PhoneChips, PhoneItem } from '../../ui/phoneKit';
-import { ActionSheet, type SheetEntry } from '../../ui/Sheet';
+import { ActionSheet, Said, type SheetEntry } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import {
   type Change,
@@ -579,14 +579,16 @@ export function FilesPage() {
   const messages = (
     <>
       {notice && (
-        <p className={notice.error ? 'error' : 'fl-notice'} role={notice.error ? 'alert' : 'status'}>
-          {notice.text}{' '}
-          {notice.undo && (
-            <button type="button" className="fl-link" onClick={() => void undo(notice.undo ?? '')}>
-              {t('files.undo')}
-            </button>
-          )}
-        </p>
+        <Said>
+          <p className={notice.error ? 'error' : 'fl-notice'} role={notice.error ? 'alert' : 'status'}>
+            {notice.text}{' '}
+            {notice.undo && (
+              <button type="button" className="fl-link" onClick={() => void undo(notice.undo ?? '')}>
+                {t('files.undo')}
+              </button>
+            )}
+          </p>
+        </Said>
       )}
       {failed && (
         <p className="error" role="alert">
@@ -632,9 +634,15 @@ export function FilesPage() {
   );
 
   if (phone) {
+    /** The folder of a file that the search found: the box closes, the list of the folder is on show. */
+    const showIn = (path: string) => {
+      setQuery('');
+      setFinding(false);
+      go({ path, file: null });
+    };
     /** The rows of "⋯" for a file or a folder. */
     const actions = (e: Pick<FileEntry, 'path' | 'name' | 'kind'>, found: boolean): SheetEntry[] => [
-      ...(found ? [{ icon: CornerLeftUp, label: t('files.phone.where'), onSelect: () => go({ path: parentOf(e.path), file: null }) }] : []),
+      ...(found ? [{ icon: CornerLeftUp, label: t('files.phone.where'), onSelect: () => showIn(parentOf(e.path)) }] : []),
       ...(e.kind === 'file' && openKind(e.name) === 'note'
         ? [{ icon: NotebookText, label: t('files.phone.brain'), to: `/brain?note=${encodeURIComponent(e.path)}` }]
         : []),
@@ -672,7 +680,6 @@ export function FilesPage() {
             start=""
             max={255}
             action={t('files.create')}
-            error={notice?.error ? notice.text : null}
             onClose={() => setCreating(null)}
             onSave={(name) => void create(name)}
           />
@@ -684,7 +691,6 @@ export function FilesPage() {
             start={renaming.name}
             max={255}
             action={t('files.save')}
-            error={notice?.error ? notice.text : null}
             onClose={() => setRenaming(null)}
             onSave={(name) => {
               if (name === renaming.name) setRenaming(null);
@@ -730,7 +736,7 @@ export function FilesPage() {
           title={folder ? nameOf(folder) : undefined}
           sub={folder ? [t('files.home'), ...crumbs.slice(0, -1).map((c) => c.name)].join(' / ') : undefined}
           back={folder ? { label: t('files.upHint'), onClick: () => go({ path: parentOf(folder) }) } : undefined}
-          search={{ value: query, onChange: setQuery, label: t('files.search'), onOpen: setFinding }}
+          search={{ value: query, onChange: setQuery, label: t('files.search'), open: finding, onOpen: setFinding }}
           menu={[
             { icon: FileArchive, label: t('files.phone.zip'), onSelect: () => void zip(folder) },
             { icon: RefreshCw, label: t('files.reload'), onSelect: () => void load() },

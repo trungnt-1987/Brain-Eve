@@ -927,6 +927,7 @@
     },
     "kpi": {
       "modelShort": "Model",
+      "remindersShort": "Nhắc hôm nay",
       "label": "Số liệu nhanh",
       "failed": "Chưa tải được",
       "todoNone": "Không có việc tồn",
@@ -1698,7 +1699,9 @@
       "inContent": "Trong nội dung",
       "tag": "Thẻ",
       "newTag": "Thêm thẻ mới",
-      "versions": "Lịch sử"
+      "versions": "Lịch sử",
+      "cap": "{{name}} ({{count}})",
+      "lit": "{{count}} ghi chú khớp. Xem trong danh sách"
     },
     "title": "Second Brain",
     "empty": "Second Brain chưa có ghi chú nào.",
@@ -1914,6 +1917,8 @@
     "moreFor": "Thao tác khác: {{name}}",
     "explain": "Giải thích trang này",
     "explainTitle": "Giải thích: {{name}}",
+    "dropAsk": "Có thay đổi chưa lưu. Đóng lại thì phần vừa nhập sẽ mất.",
+    "drop": "Bỏ thay đổi",
     "closeSearch": "Đóng ô tìm",
     "clearSearch": "Xoá chữ đang tìm",
     "see": "Xem",

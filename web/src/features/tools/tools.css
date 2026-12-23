@@ -61,7 +61,7 @@
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
   html.phone-ui .tools-tab, html.phone-ui .plugins-tab { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .tools-page .ph-main b { font-family: var(--f-mono); font-size: 14px; }
+  .tools-page .ph-main b { font-family: var(--f-mono); font-size: 0.875rem; }
   .tool-full { color: var(--warn); font-weight: 600; }
   html.phone-ui .plugins-head { padding: var(--sp-2) var(--sp-3); }
   html.phone-ui .plugin-grid { gap: 0; background: var(--surface); }

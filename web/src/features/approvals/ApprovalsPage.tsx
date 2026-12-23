@@ -4,13 +4,14 @@
 // An action shows exactly what will run; text that came from an outside person is marked and
 // never shown as a link. Duyệt runs that exact call once; Yêu cầu sửa needs a note; Từ chối
 // takes an optional reason. Each click carries its own key, so a double click never runs twice.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { usePhone } from '../../ui/usePhone';
 import { type Approval, APPROVALS_CHANGED, type Decision, decideApproval, listApprovals, newClickKey } from './api';
 import './i18n';
 import './approvals.css';
@@ -144,6 +145,10 @@ export function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?
   const { t } = useTranslation();
   const [items, setItems] = useState<Approval[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const phone = usePhone();
+  const box = useRef<HTMLUListElement>(null);
+  const none = useRef<HTMLParagraphElement>(null);
+  const decided = useRef(false);
 
   const load = useCallback(() => {
     listApprovals(tab)
@@ -156,16 +161,31 @@ export function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?
 
   useEffect(load, [load, liveVersion]);
 
+  // Phone: the item that was answered goes away with its button; the focus goes to the next one.
+  useEffect(() => {
+    if (!decided.current) return;
+    decided.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (box.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? none.current)?.focus();
+  }, [items]);
+
   return (
     <>
       {failed && <p className="ap-error">{t('approvals.loadFailed')}</p>}
       {items !== null && items.length === 0 && (
-        <p className="ap-meta">{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
+        <p className="ap-meta" ref={none} tabIndex={phone ? -1 : undefined}>{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
       )}
       {items !== null && items.length > 0 && (
-        <ul className="ap-list">
+        <ul className="ap-list" ref={box}>
           {items.map((item) => (
-            <Item key={`${item.id}-${item.status}`} item={item} onDone={load} />
+            <Item
+              key={`${item.id}-${item.status}`}
+              item={item}
+              onDone={() => {
+                decided.current = phone;
+                load();
+              }}
+            />
           ))}
         </ul>
       )}

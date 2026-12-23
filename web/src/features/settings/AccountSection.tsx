@@ -16,7 +16,9 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
+import { Said } from '../../ui/Sheet';
 import { PhoneChoice, PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { Segmented } from './parts';
 import { DeviceList } from './DeviceList';
@@ -64,9 +66,11 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
     />
   );
   const said = status && (
-    <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
-      {status.text}
-    </p>
+    <Said>
+      <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
+        {status.text}
+      </p>
+    </Said>
   );
   if (phone) {
     // Phone (v0.1.29): one row per matter, each opens its form or list from the bottom edge.
@@ -271,10 +275,10 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
 
 function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSessionChange'>) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<'idle' | 'set'>('idle');
-  const [pin, setPinValue] = useState('');
-  const [again, setAgain] = useState('');
-  const [totp, setTotp] = useState('');
+  const [mode, setMode] = useKept<'idle' | 'set'>('pin.mode', 'idle');
+  const [pin, setPinValue] = useKept('pin.pin', '');
+  const [again, setAgain] = useKept('pin.again', '');
+  const [totp, setTotp] = useKept('pin.code', '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const digits = (value: string) => value.replace(/\D/g, '').slice(0, 6);
@@ -418,16 +422,17 @@ export function withAddress(text: string, self: string, owner: string): string {
 function AboutSection() {
   const { t } = useTranslation();
   const id = useId();
-  const [text, setText] = useState('');
-  const [saved, setSaved] = useState('');
-  const [max, setMax] = useState(4000);
-  const [loaded, setLoaded] = useState(false);
+  const [text, setText] = useKept('about.text', '');
+  const [saved, setSaved] = useKept('about.saved', '');
+  const [max, setMax] = useKept('about.max', 4000);
+  const [loaded, setLoaded] = useKept('about.loaded', false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   // The two address fields keep what is typed, even empty, while the profile line follows them.
-  const [addr, setAddr] = useState({ self: '', owner: '' });
+  const [addr, setAddr] = useKept('about.addr', { self: '', owner: '' });
 
   useEffect(() => {
+    if (loaded) return undefined; // drawn again by a change of layout: what is typed stays
     let live = true;
     getAbout()
       .then((a) => {
@@ -442,6 +447,7 @@ function AboutSection() {
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once; the setters never change
   }, [t]);
 
   async function save() {
