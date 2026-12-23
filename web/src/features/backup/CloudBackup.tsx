@@ -28,7 +28,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
-import { useKept } from '../../ui/useKept';
+import { useFileBox, useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
@@ -208,6 +208,8 @@ export function RestorePrompt({
 }) {
   const { t } = useTranslation();
   const [file, setFile] = useKept<File | null>(`restore.${source}.${name}.file`, null);
+  const box = useRef<HTMLInputElement>(null);
+  useFileBox(box, file);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -236,7 +238,7 @@ export function RestorePrompt({
     >
       <label className="totp-field">
         <span>{t('cloud.restoreFile')}</span>
-        <input type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input ref={box} type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
     </TotpPrompt>
   );

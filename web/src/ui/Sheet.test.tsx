@@ -428,6 +428,16 @@ describe('Sheet', () => {
       vi.unstubAllGlobals();
     });
 
+    it('takes a question away with a no when the phone is turned', async () => {
+      const turn = asTurningPhone();
+      render(<ConfirmHost />);
+      const answer = confirm({ body: 'Xoá bot này?' });
+      await screen.findByRole('alertdialog');
+      turn(false);
+      await expect(answer).resolves.toBe(false);
+      vi.unstubAllGlobals();
+    });
+
     it('asks before typed text is lost, and leaves the screen when no sheet is open', async () => {
       const user = userEvent.setup();
       render(

@@ -9,7 +9,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HOME_PATH } from '../shell/nav';
-import { useKept } from '../ui/useKept';
+import { useFileBox, useKept } from '../ui/useKept';
 import {
   finishImport,
   type ImportJob,
@@ -52,6 +52,8 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  useFileBox(input, file);
 
   // Poll while the server checks the file and builds the Brain.
   useEffect(() => {

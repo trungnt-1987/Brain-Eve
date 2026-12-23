@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogKeys } from '../features/learning/dialog';
 import { setConfirmHandler, type ConfirmOptions } from './confirm';
 import './confirm.css';
+import { usePhone } from './usePhone';
 
 export function ConfirmDialog({
   options,
@@ -28,6 +29,12 @@ export function ConfirmDialog({
   const Icon = danger ? TriangleAlert : CircleHelp;
   const no = useCallback(() => onAnswer(false), [onAnswer]);
   useDialogKeys(box, cancel, no, true);
+  // Turned on its side: the form under the question is drawn anew over it. "No" keeps what was typed.
+  const phone = usePhone();
+  const [asked] = useState(phone);
+  useEffect(() => {
+    if (asked && !phone) no();
+  }, [asked, phone, no]);
   return createPortal(
     <div
       className="cf-scrim"

@@ -3,7 +3,7 @@
 // useState for what a person is typing in a form that both layouts draw (v0.1.29). Turning a phone on
 // its side changes the layout, which draws the form anew: with a key of its own the text goes with it.
 // Closing the form or leaving the screen forgets it. Memory only, nothing is written to the browser.
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 
 import { isPhone, usePhone } from './usePhone';
 
@@ -52,6 +52,17 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
     [key, me],
   );
   return [value, setValue];
+}
+
+/** A file box that is drawn anew is empty: give it the file that the form still holds. */
+export function useFileBox(boxRef: RefObject<HTMLInputElement | null>, file: File | null): void {
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || !file || el.files?.length || typeof DataTransfer === 'undefined') return;
+    const given = new DataTransfer();
+    given.items.add(file);
+    el.files = given.files;
+  }, [boxRef, file]);
 }
 
 /** Another screen: what nobody shows any more is forgotten. */
