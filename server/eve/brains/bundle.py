@@ -26,6 +26,7 @@ Everything in an uploaded file is untrusted (ISO 27001 A.8.7):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import stat
@@ -167,6 +168,11 @@ class Inspection:
 def _member_name(info: zipfile.ZipInfo) -> str:
     """Canonical member name, or :class:`BadBundleError` for anything that could escape."""
     name = info.filename
+    if not info.flag_bits & 0x800:
+        # No UTF-8 flag: zipfile read the name as cp437. Info-ZIP on Linux and macOS (``zip -r``)
+        # writes UTF-8 names without the flag, so Vietnamese names came out garbled (RC-N02).
+        with contextlib.suppress(UnicodeError):
+            name = name.encode("cp437").decode("utf-8")
     if "\x00" in name or "\\" in name or name.startswith("/") or (len(name) > 1 and name[1] == ":"):
         raise BadBundleError("the file has an unsafe path", member=name[:200])
     parts = PurePosixPath(name).parts

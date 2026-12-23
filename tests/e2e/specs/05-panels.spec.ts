@@ -112,7 +112,7 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await telegram.getByRole('button', { name: 'Cancel' }).click();
   // Messenger is no owner channel any more (v0.1.14): Pages connect in the Meta card.
   await expect(page.getByRole('tab', { name: 'Messenger' })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Zalo cá nhân' }).click();
+  await page.getByRole('tab', { name: 'Personal Zalo' }).click();
   // Zalo personal is always deployed since v0.1.0 (the sidecar is always there, as in ma_nguon-mau):
   // the tab shows the owner field instead of "not deployed".
   await expect(page.getByRole('tabpanel').getByText('Owner account')).toBeVisible();

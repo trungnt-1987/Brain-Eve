@@ -210,6 +210,15 @@ class FileArea:
                 "Eve's own folders cannot be deleted or renamed", path=rel, reason="system_folder"
             )
 
+    def _guard_skill(self, rel: str) -> None:
+        """No new Brain skill over a system skill through Files either (QA4-008, R2-N02)."""
+        from eve.skills.store import shadows_system_skill
+
+        if shadows_system_skill(self.root, rel):
+            raise FilePathError(
+                "system skills cannot be replaced", path=rel, reason="system_folder"
+            )
+
     # ------------------------------------------------------------------ reads
     def list_dir(self, path: str) -> list[Entry]:
         """The visible entries of one folder: folders first, then files, by name."""
@@ -258,6 +267,7 @@ class FileArea:
     def write_text(self, path: str, text: str, *, base_hash: str | None, actor: str) -> Change:
         """Save a text file. ``base_hash`` from the last read refuses a lost update (409)."""
         rel, full = self.resolve(path)
+        self._guard_skill(rel)
         data = text.encode("utf-8")
         if not rel or len(data) > TEXT_MAX_BYTES:
             raise EveError("file is larger than 2 MB")
@@ -279,6 +289,7 @@ class FileArea:
             raise NotFoundError("folder not found", path=parent_rel)
         clean = sanitize_name(name)
         rel = f"{parent_rel}/{clean}" if parent_rel else clean
+        self._guard_skill(rel)
         _, full = self.resolve(rel)
         with self.store.lock:
             if full.exists():
@@ -315,6 +326,7 @@ class FileArea:
         else:
             raise ConflictError("too many files with this name")
         rel = f"{parent_rel}/{candidate}" if parent_rel else candidate
+        self._guard_skill(rel)
         return self.resolve(rel)
 
     def place_upload(self, tmp: Path, folder: str, name: str, *, actor: str) -> Change:
@@ -336,6 +348,7 @@ class FileArea:
         target_rel = f"{parent}/{clean}" if parent else clean
         if target_rel == rel:
             return Change(rel, None)
+        self._guard_skill(target_rel)
         _, target = self.resolve(target_rel)
         with self.store.lock:
             # A case-only rename on a case-insensitive disk is the same entry.

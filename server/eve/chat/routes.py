@@ -39,8 +39,9 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
+from starlette.requests import ClientDisconnect
 
 from eve.auth.routes import SessionDep, StateDep, session_token
 from eve.auth.service import SessionInfo, SessionLockedError
@@ -600,7 +601,7 @@ async def upload_attachment(
     state: StateDep,
     info: SessionDep,
     name: Annotated[str, Query(min_length=1, max_length=200)],
-) -> dict[str, Any]:
+) -> Any:
     """Stage a file for the next message ("+" > Đính kèm tệp, v0.0.3 Wiki). The body is the
     raw file; it is streamed to disk and cut off at the size limit (as project uploads)."""
     store = state.chat.attachments
@@ -622,6 +623,10 @@ async def upload_attachment(
         if size > store.max_bytes:
             raise AttachmentError("tệp quá lớn", reason="too_large")
         item = await asyncio.to_thread(store.add, upload, name)
+    except ClientDisconnect:
+        # The browser went away mid-upload (tab closed, upload cancelled): nothing is kept and
+        # nobody waits for an answer, so this is not an error to log (R2-N04).
+        return Response(status_code=499)
     finally:
         upload.unlink(missing_ok=True)
     state.audit.record("chat.attach", "success", actor=info.username, target=item.id)

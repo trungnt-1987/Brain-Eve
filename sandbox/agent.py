@@ -541,16 +541,27 @@ def become_init() -> None:
     still asks Docker for a restart). Standard library only: no init program in the image and
     no ``init: true`` in the compose file is needed, so an install updated in place gets the
     fix with the new image alone."""
-    agent = os.fork()
-    if agent == 0:
-        return
+    # The handlers are in place before the agent exists: a stop signal that comes in the first
+    # instants is kept and passed on, never lost (and outside a container never fatal).
+    child = 0
+    early: list[int] = []
 
     def forward(signum: int, _frame: Any) -> None:
+        if not child:
+            early.append(signum)
+            return
         with contextlib.suppress(ProcessLookupError):
-            os.kill(agent, signum)
+            os.kill(child, signum)
 
-    signal.signal(signal.SIGTERM, forward)
-    signal.signal(signal.SIGINT, forward)
+    before = {s: signal.signal(s, forward) for s in (signal.SIGTERM, signal.SIGINT)}
+    agent = os.fork()
+    if agent == 0:
+        for signum, handler in before.items():
+            signal.signal(signum, handler)
+        return
+    child = agent
+    for signum in early:
+        forward(signum, None)
     while True:
         try:
             pid, status = os.wait()

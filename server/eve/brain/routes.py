@@ -134,7 +134,7 @@ def write_note(
 ) -> SavedNote:
     """Create or replace a note; each save is a git commit."""
     if shadows_system_skill(store.root, normalize_path(path)):
-        # The last way to put a Brain skill over a system skill (QA4-008, RSEC-N01).
+        # No Brain skill over a system skill through the note API either (QA4-008, RSEC-N01).
         raise InvalidPathError("system skills cannot be replaced; make a copy under a new name")
     if body.restored_from:
         store.read_at(path, body.restored_from)  # 404 unless that version of the note exists

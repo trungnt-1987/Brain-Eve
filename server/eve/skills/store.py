@@ -426,10 +426,15 @@ class SkillStore:
         if shadows_system_skill(self.brain.root, path):
             raise InvalidSkillError("system skills cannot be replaced; import under a new name")
         if replace and self.brain.exists(path):
-            # Stays on only when nothing the Model reads or runs changed: the same text and the
-            # same files, whatever their names (code can sit in a .txt, RSEC-N02).
+            # Stays on only when nothing the Model reads or runs changed: the same description
+            # (it goes into the prompt, RD-N06), the same text and the same files, whatever
+            # their names (code can sit in a .txt, RSEC-N02).
             current = self.brain.read(path)
-            unchanged = current.body.strip() == body.strip() and self._same_files(slug, references)
+            unchanged = (
+                current.body.strip() == body.strip()
+                and str(current.frontmatter.get("description") or "").strip() == description.strip()
+                and self._same_files(slug, references)
+            )
             if current.frontmatter.get("enabled") is False or not unchanged:
                 frontmatter["enabled"] = False
         else:
