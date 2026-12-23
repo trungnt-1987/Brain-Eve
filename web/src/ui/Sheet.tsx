@@ -26,7 +26,7 @@ import { Link } from 'react-router';
 import { confirm } from './confirm';
 import { addLayer, hasSlot, isOnTop, topSlot, watchLayers } from './layers';
 import './sheet.css';
-import { isTurning, usePhone } from './usePhone';
+import { isTurning, justTurned, usePhone } from './usePhone';
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
@@ -203,8 +203,10 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     if (isTyped(el) && !typed.current.get(el)?.touched) typed.current.set(el, { before: el.value, touched: false });
   };
   /** Not saved when the phone was turned, and the field is not drawn again yet. */
-  const [turned] = useState(() => new Map(isTurning() ? turnedDirty.get(title) : undefined));
+  const [turned] = useState(() => new Map(justTurned() ? turnedDirty.get(title) : undefined));
   const holdsText = () => {
+    // The form knows best.
+    if (unsaved !== undefined) return unsaved || forms.size > 0;
     if (turned.size > 0) {
       typedFields(box.current).forEach((el, key) => {
         const before = turned.get(key);
@@ -215,7 +217,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     }
     // Sent with the main button is saved, unless the sheet shows an error.
     const refused = Boolean(box.current?.querySelector(ERRORS));
-    if (unsaved || forms.size > 0 || turned.size > 0) return true;
+    if (forms.size > 0 || turned.size > 0) return true;
     return [...typed.current].some(
       ([el, { before, touched, sent }]) => touched && el.isConnected && el.value !== before && (refused || el.value !== sent),
     );
@@ -295,7 +297,8 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
   useErrorsInView(box);
 
   return createPortal(
-    <div className="sheet-wrap">
+    // A sheet stands over the one it was opened from, also when both are drawn at once.
+    <div className="sheet-wrap" style={over.length > 0 ? { zIndex: `calc(var(--z-sheet) + ${over.length})` } : undefined}>
       <div className="sheet-scrim" aria-hidden="true" onClick={() => void leave()} />
       <div
         ref={box}

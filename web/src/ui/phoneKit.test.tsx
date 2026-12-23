@@ -25,7 +25,9 @@ import {
   PhoneWarn,
   usePart,
 } from './phoneKit';
+import { asTurningPhone } from '../test-phone';
 import { useLongPress } from './useLongPress';
+import { usePhone } from './usePhone';
 
 beforeEach(async () => {
   await i18n.changeLanguage('vi');
@@ -206,6 +208,31 @@ describe('phone choices', () => {
     await user.type(field, '  Mới ');
     await user.click(screen.getByRole('button', { name: 'Lưu' }));
     expect(save).toHaveBeenCalledWith('Mới');
+  });
+
+  it('PhoneFold with a name of its own: of two rows with one title only the open one comes back', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    function Rows() {
+      const phone = usePhone();
+      return phone ? (
+        <ul>
+          <PhoneFold name="test.5" title="Xin chạy công cụ">
+            <p>Yêu cầu 5</p>
+          </PhoneFold>
+          <PhoneFold name="test.6" title="Xin chạy công cụ">
+            <p>Yêu cầu 6</p>
+          </PhoneFold>
+        </ul>
+      ) : null;
+    }
+    render(<Rows />);
+    await user.click(screen.getAllByRole('button', { name: 'Xin chạy công cụ' })[0] as HTMLElement);
+    turn(false);
+    turn(true);
+    expect(screen.getByText('Yêu cầu 5')).toBeInTheDocument();
+    expect(screen.queryByText('Yêu cầu 6')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('usePart shows a long list a part at a time', async () => {

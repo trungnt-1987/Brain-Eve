@@ -980,8 +980,10 @@ function ServerForm({
   // UI-049: "Lưu" stays pressable; each wrong field says why under itself.
   const [bad, setBad] = useState<Record<string, string>>({});
 
+  const [loaded, setLoaded] = useKept(`${kept}.loaded`, false);
   useEffect(() => {
-    if (!server) return;
+    // Once for one form: after a turn it holds what the person typed.
+    if (!server || loaded) return;
     let active = true;
     // The edit form gets cwd/scope and the exact key names; values always come back blank.
     serverConfig(server.id)
@@ -990,11 +992,12 @@ function ServerForm({
         setEnv(pairs(Object.keys(cfg.env ?? {}), '='));
         setHeaders(pairs(Object.keys(cfg.headers ?? {}), ':'));
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => active && setLoaded(true));
     return () => {
       active = false;
     };
-  }, [server, setEnv, setHeaders]);
+  }, [server, loaded, setEnv, setHeaders, setLoaded]);
 
   function body(): ServerInput {
     const config =

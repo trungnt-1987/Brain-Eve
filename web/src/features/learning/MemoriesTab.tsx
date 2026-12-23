@@ -4,7 +4,17 @@
 // opens a drawer on the right to correct the text (saved as you type, like notes), undo the
 // learning or delete it; a delete waits 8 seconds behind "Hoàn tác" before it is sent.
 import { BookOpen, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -24,6 +34,7 @@ import { formatDate } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneFacts, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet, SheetRows } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import type { Undo } from '../tasks/UndoToasts';
 
@@ -80,22 +91,24 @@ interface DrawerProps {
 function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProps) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [text, setText] = useState(memory.body ?? '');
-  const [state, setState] = useState<SaveState>('saved');
-  const [touched, setTouched] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const base = useRef(memory);
-  const draft = useRef(memory.body ?? '');
+  // A phone turned while a save runs: the box drawn anew goes on with the same text, hash and answer.
+  const kept = `memory.${memory.id}`;
+  const [text, setText] = useKept(`${kept}.text`, memory.body ?? '');
+  const [state, setState] = useKept<SaveState>(`${kept}.state`, 'saved');
+  const [touched, setTouched] = useKept(`${kept}.touched`, false);
+  const [problem, setProblem] = useKept<string | null>(`${kept}.problem`, null);
+  const [baseRef] = useKept<RefObject<LearnedMemory>>(`${kept}.base`, () => ({ current: memory }));
+  const [draftRef] = useKept<RefObject<string>>(`${kept}.draft`, () => ({ current: memory.body ?? '' }));
+  const [chainRef] = useKept<RefObject<Promise<unknown>>>(`${kept}.chain`, () => ({ current: Promise.resolve() }));
   const timer = useRef<number | null>(null);
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     // Saves never overlap, so each one carries the hash the previous one returned.
-    const run = chain.current.then(async () => {
-      const current = base.current;
-      const next = draft.current;
+    const run = chainRef.current.then(async () => {
+      const current = baseRef.current;
+      const next = draftRef.current;
       if (next === (current.body ?? '')) {
         setState('saved');
         return;
@@ -105,10 +118,10 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
       try {
         const saved = await editMemory(current.id, next, current.content_hash);
         const merged = { ...saved, conversation_title: current.conversation_title };
-        base.current = merged;
+        baseRef.current = merged;
         onSaved(merged);
         setProblem(null);
-        setState(draft.current === (saved.body ?? '') ? 'saved' : 'dirty');
+        setState(draftRef.current === (saved.body ?? '') ? 'saved' : 'dirty');
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           setState('conflict');
@@ -119,12 +132,12 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
         }
       }
     });
-    chain.current = run.catch(() => undefined);
+    chainRef.current = run.catch(() => undefined);
     return run;
-  }, [onSaved]);
+  }, [onSaved, baseRef, draftRef, chainRef, setState, setProblem]);
 
   function typed(value: string) {
-    draft.current = value;
+    draftRef.current = value;
     setText(value);
     setTouched(true);
     setState('dirty');
@@ -196,10 +209,10 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
               ? [{ icon: BookOpen, label: t('learn.drawer.openNote'), to: `/brain?note=${encodeURIComponent(memory.path)}` }]
               : []),
             ...(memory.status === 'active'
-              ? [{ icon: Undo2, label: t('learn.phone.undo'), sub: t('learn.drawer.undoHint'), onSelect: () => onUndo(base.current) }]
+              ? [{ icon: Undo2, label: t('learn.phone.undo'), sub: t('learn.drawer.undoHint'), onSelect: () => onUndo(baseRef.current) }]
               : []),
             '-',
-            { icon: Trash2, label: t('learn.drawer.delete'), danger: true, onSelect: () => onDelete(base.current) },
+            { icon: Trash2, label: t('learn.drawer.delete'), danger: true, onSelect: () => onDelete(baseRef.current) },
           ]}
         />
       </Sheet>
@@ -250,12 +263,12 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
             type="button"
             className="tk-btn secondary"
             aria-describedby="lrn-undo-hint"
-            onClick={() => onUndo(base.current)}
+            onClick={() => onUndo(baseRef.current)}
           >
             {t('learn.drawer.undo')}
           </button>
         )}
-        <button type="button" className="tk-btn secondary lrn-danger" onClick={() => onDelete(base.current)}>
+        <button type="button" className="tk-btn secondary lrn-danger" onClick={() => onDelete(baseRef.current)}>
           {t('learn.drawer.delete')}
         </button>
       </div>
@@ -281,7 +294,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
   const phone = usePhone();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
-  const [openId, setOpenId] = useState<number | null>(initial);
+  const [openId, setOpenId] = useKept<number | null>('learn.memory.open', initial);
   const [note, setNote] = useState<string | null>(null);
 
   const words = fold(query.trim());
@@ -309,7 +322,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
     (next: LearnedMemory) => setMemories((list) => list && list.map((m) => (m.id === next.id ? next : m))),
     [setMemories],
   );
-  const close = useCallback(() => setOpenId(null), []);
+  const close = useCallback(() => setOpenId(null), [setOpenId]);
 
   const remove = useCallback(
     (memory: LearnedMemory) => {
@@ -330,7 +343,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
         },
       });
     },
-    [setMemories, t, undo],
+    [setMemories, setOpenId, t, undo],
   );
 
   const revert = useCallback(
@@ -345,7 +358,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
         setNote(t('learn.failed', { message: err instanceof Error ? err.message : String(err) }));
       }
     },
-    [setMemories, t, undo],
+    [setMemories, setOpenId, t, undo],
   );
 
   const drawer = open && (

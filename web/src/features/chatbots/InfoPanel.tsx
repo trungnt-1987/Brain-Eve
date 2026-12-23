@@ -27,6 +27,9 @@ import { plainError } from "./errors";
 import { Toggletip } from "../../ui/Toggletip";
 import { useKept } from "../../ui/useKept";
 
+/** Notes on their way to the server or refused by it, by conversation: the panel opened again shows them. */
+const unsent = new Map<number, string>();
+
 /** How long the profile waits after the last key before it saves itself. */
 export const AUTOSAVE_MS = 1000;
 
@@ -290,12 +293,19 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
 function InfoTab({
   detail,
   onChanged,
+  onNote,
+  onError,
 }: {
   detail: ConversationDetail;
   onChanged: () => void;
+  onNote: (text: string) => void;
+  onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
-  const [note, setNote] = useKept(`inbox.${detail.id}.note`, detail.note);
+  // What the owner typed and the server does not have yet; null: the box follows the server.
+  const [typed, setTyped] = useKept<string | null>(`inbox.${detail.id}.note`, () => unsent.get(detail.id) ?? null);
+  const [sending, setSending] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const isPrivate = detail.chat_type === "private";
@@ -339,21 +349,50 @@ function InfoTab({
     }
   }
 
-  // Closed without leaving the box (Back, Esc, the sheet pulled down): the note is still saved.
-  const noted = useRef({ now: note, saved: detail.note, tell: onChanged });
+  // Back to what the server has: nothing is left to save, the box follows it again.
   useEffect(() => {
-    noted.current = { ...noted.current, now: note, tell: onChanged };
+    if (typed !== null && typed === detail.note && sending === null) {
+      unsent.delete(detail.id);
+      setTyped(null);
+    }
+  }, [detail.id, detail.note, typed, sending, setTyped]);
+  const noted = useRef({ typed, sending, open: true, onNote, onError, t });
+  useEffect(() => {
+    noted.current = { ...noted.current, typed, sending, onNote, onError, t };
   });
-  useEffect(() => {
-    noted.current.saved = detail.note;
-  }, [detail.note]);
   const keepNote = useCallback(() => {
-    const { now, saved, tell } = noted.current;
-    if (now === saved) return null;
-    noted.current.saved = now;
-    return saveNote(detail.id, now).then(tell);
-  }, [detail.id]);
-  useEffect(() => () => void keepNote()?.catch(() => undefined), [keepNote]);
+    const text = noted.current.typed;
+    // Only what the owner typed is sent: the text on screen can be older than the server's.
+    if (text === null || text === noted.current.sending) return;
+    noted.current.sending = text;
+    unsent.set(detail.id, text);
+    setSending(text);
+    setNoteError("");
+    saveNote(detail.id, text)
+      .then(() => {
+        if (unsent.get(detail.id) === text) unsent.delete(detail.id);
+        setTyped((old) => (old === text ? null : old));
+        noted.current.onNote(text);
+      })
+      .catch((err: unknown) => {
+        const { open, onError: tell, t: say } = noted.current;
+        const message = say("chatbots.inbox.info.noteFailed", { message: errorText(err) });
+        if (open) setNoteError(message);
+        else tell(message);
+      })
+      .finally(() => {
+        if (noted.current.sending === text) noted.current.sending = null;
+        setSending((old) => (old === text ? null : old));
+      });
+  }, [detail.id, setTyped]);
+  // Closed without leaving the box (Back, Esc, the sheet pulled down): the note is still saved.
+  useEffect(() => {
+    noted.current.open = true;
+    return () => {
+      noted.current.open = false;
+      keepNote();
+    };
+  }, [keepNote]);
 
   async function saveFact(key: FactKey, value: string) {
     await saveContact(detail.id, { [FACT_FIELDS[key].field]: value });
@@ -402,17 +441,19 @@ function InfoTab({
         </div>
         <textarea
           className="ib-note-text"
-          value={note}
+          value={typed ?? detail.note}
           rows={6}
           maxLength={4000}
           aria-label={t("chatbots.inbox.info.note")}
           placeholder={t("chatbots.inbox.info.note")}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => {
-            const saving = keepNote();
-            if (saving) void act(() => saving);
-          }}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={keepNote}
         />
+        {noteError && (
+          <p className="cb-error" role="alert">
+            {noteError}
+          </p>
+        )}
         {isPrivate && rules.length > 0 && (
           <div className="ib-rules-box">
             <h5>{t("chatbots.inbox.info.rules")}</h5>
@@ -627,6 +668,8 @@ function AdvisorTab({
 export function InfoPanel({
   detail,
   onChanged,
+  onNote,
+  onError,
   onUseMessage,
   start = "info",
 }: {
@@ -634,6 +677,10 @@ export function InfoPanel({
   /** The tab to open on. */
   start?: "info" | "advisor";
   onChanged: () => void;
+  /** The note is saved: this is what the server has now. */
+  onNote: (text: string) => void;
+  /** Something was not saved after the panel closed. */
+  onError: (message: string) => void;
   onUseMessage: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -684,7 +731,7 @@ export function InfoPanel({
         className="ib-info-panel"
       >
         {shown === "info" ? (
-          <InfoTab detail={detail} onChanged={onChanged} />
+          <InfoTab detail={detail} onChanged={onChanged} onNote={onNote} onError={onError} />
         ) : (
           <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
         )}

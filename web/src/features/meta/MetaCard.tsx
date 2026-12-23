@@ -162,6 +162,7 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
       sub={pages.length > 0 ? t('meta.count', { n: pages.length }) : t('meta.desc')}
       pill={view === 'library' && pages.length === 0 ? t('meta.connect') : undefined}
       waiting={ready || failed || error !== null}
+      editing={form}
       onSheet={(on) => setForm(on && view === 'library' && pages.length === 0)}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label={t('meta.title')}>
@@ -302,7 +303,7 @@ function PageRow({
   act: (run: () => Promise<MetaStatus>) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [leaving, setLeaving] = useKept('meta.leaving', false);
+  const [leaving, setLeaving] = useKept(`meta.${page.id}.leaving`, false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

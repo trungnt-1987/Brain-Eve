@@ -132,7 +132,7 @@ export function RecoveryKeyActions({
   const [asking, setAsking] = useKept<'file' | 'code' | null>('recovery.asking', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [shown, setShown] = useState<string | null>(null);
+  const [shown, setShown] = useKept<string | null>('recovery.shown', null);
 
   async function confirm(secret: string, totp: string) {
     setBusy(true);

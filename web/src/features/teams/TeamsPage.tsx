@@ -62,7 +62,7 @@ import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../
 import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
-import { useKept } from '../../ui/useKept';
+import { useForget, useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
@@ -2831,7 +2831,7 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
             <h2 className="ph-h">{t('teams.approval.acceptance')}</h2>
             <ul className="ph-list">
               {review.map((job) => (
-                <PhoneFold key={job.id} icon={ShieldCheck} title={job.title} sub={t('teams.approval.job', { id: job.id })}>
+                <PhoneFold key={job.id} name={`team.job.${job.id}.accept`} icon={ShieldCheck} title={job.title} sub={t('teams.approval.job', { id: job.id })}>
                   <div className="sheet-text ph-one tm-one">
                     <AcceptancePanel team={team} job={job} />
                   </div>
@@ -2940,6 +2940,7 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
   if (phone) {
     return (
       <PhoneFold
+        name={`team.approval.${row.id}`}
         icon={ShieldCheck}
         title={row.title}
         unsaved={note.trim() !== ''}
@@ -3516,6 +3517,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
             menuName={t('teams.tab.goal')}
           />
           <PhoneFold
+            name={`team.${team.id}.goal.edit`}
             title={m ? t('teams.goal.outcome') : t('teams.phone.setGoal')}
             sub={m?.outcome}
             tall
@@ -3770,6 +3772,7 @@ function SettingsDialog({
   const first = useRef<HTMLInputElement>(null);
   const { agents } = useAgents();
   const kept = `team.${team.id}.set`;
+  useForget(`${kept}.fold.`);
   const [name, setName] = useKept(`${kept}.name`, team.name);
   const [purpose, setPurpose] = useKept(`${kept}.purpose`, team.purpose);
   const [leader, setLeader] = useKept(`${kept}.leader`, team.leader);
@@ -4046,18 +4049,18 @@ function SettingsDialog({
             onChange={(value) => setLevel(Number(value) as 1 | 2 | 3)}
             options={LEVELS.map((n) => ({ value: String(n), label: t(`teams.set.level.${n}`), sub: t(`teams.set.levelHint.${n}`) }))}
           />
-          <PhoneFold title={t('teams.set.limitsTitle')} tall>
+          <PhoneFold name={`${kept}.fold.limits`} title={t('teams.set.limitsTitle')} tall>
             <div className="sheet-text ph-one tm-one tm-limits">{limits}</div>
           </PhoneFold>
-          <PhoneFold title={t('teams.quality.title')} tall>
+          <PhoneFold name={`${kept}.fold.quality`} title={t('teams.quality.title')} tall>
             <div className="sheet-text ph-one tm-one">
               <QualitySection team={team} />
             </div>
           </PhoneFold>
-          <PhoneFold title={t('teams.set.membersTitle')} value={team.members.length}>
+          <PhoneFold name={`${kept}.fold.members`} title={t('teams.set.membersTitle')} value={team.members.length}>
             <div className="sheet-text ph-one tm-one">{memberFields}</div>
           </PhoneFold>
-          <PhoneFold title={t('teams.set.decisionsTitle')} value={decisions.length}>
+          <PhoneFold name={`${kept}.fold.decisions`} title={t('teams.set.decisionsTitle')} value={decisions.length}>
             <div className="sheet-text ph-one tm-one">{decisionFields}</div>
           </PhoneFold>
         </ul>

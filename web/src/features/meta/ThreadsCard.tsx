@@ -133,6 +133,7 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
       sub={accounts.length > 0 ? t('threads.count', { n: accounts.length }) : t('threads.desc')}
       pill={view === 'library' && accounts.length === 0 ? t('meta.connect') : undefined}
       waiting={ready || failed || error !== null}
+      editing={form}
       onSheet={(on) => setForm(on && view === 'library' && accounts.length === 0)}
     >
     <section
@@ -247,7 +248,7 @@ function AccountRow({
 }) {
   const { t } = useTranslation();
   const name = `@${account.username}`;
-  const [leaving, setLeaving] = useKept('threads.leaving', false);
+  const [leaving, setLeaving] = useKept(`threads.${account.id}.leaving`, false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { asPhone, PhoneScreen } from '../../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { CatalogEntry, ServerInfo } from './api';
 import { problemText, ConnectionsPage, needsServerTotp } from './ConnectionsPage';
@@ -429,5 +429,26 @@ describe('ConnectionsPage on a phone (v0.1.29)', () => {
     await user.clear(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }));
     await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'không có');
     expect(screen.getByText('Không có kết nối nào khớp.')).toBeInTheDocument();
+  });
+
+  it('turned on its side and back: the same connection, its form and the text in it', async () => {
+    const turn = asTurningPhone();
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    await user.click(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' }));
+    await user.type(await screen.findByLabelText('Authorization'), 'k-moi');
+    turn(false);
+    // The wide layout shows the tab of that connection, not the first one.
+    expect(await screen.findByRole('tab', { name: /n8n nội bộ/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('Authorization')).toHaveValue('k-moi');
+    turn(true);
+    const sheet = within(await screen.findByRole('dialog', { name: 'n8n nội bộ' }));
+    expect(await sheet.findByLabelText('Authorization')).toHaveValue('k-moi');
+    // Another tab chosen on its side: that sheet does not come back.
+    turn(false);
+    await user.click(await screen.findByRole('tab', { name: /GitHub/ }));
+    turn(true);
+    expect(await screen.findByRole('button', { name: /^n8n nội bộ/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

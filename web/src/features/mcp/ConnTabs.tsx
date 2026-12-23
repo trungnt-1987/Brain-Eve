@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PhoneItem } from '../../ui/phoneKit';
 import { Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { ConnLogo } from './ConnLogo';
 
@@ -42,6 +43,8 @@ interface TabInfo {
 interface Registry {
   register: (info: TabInfo) => void;
   unregister: (id: string) => void;
+  /** Show the card of this tab. */
+  choose: (id: string) => void;
 }
 
 const RegistryContext = createContext<Registry | null>(null);
@@ -70,7 +73,7 @@ export function ConnTabs({ children }: { children: ReactNode }) {
   const unregister = useCallback((id: string) => {
     setTabs((now) => (now.some((x) => x.id === id) ? now.filter((x) => x.id !== id) : now));
   }, []);
-  const registry = useMemo(() => ({ register, unregister }), [register, unregister]);
+  const registry = useMemo(() => ({ register, unregister, choose: setChosen }), [register, unregister]);
 
   // The chosen tab may be gone (a server deleted, a Page removed): the first one takes over.
   const current = tabs.some((x) => x.id === chosen) ? chosen : (tabs[0]?.id ?? null);
@@ -143,6 +146,8 @@ interface ConnTabProps {
   pill?: string;
   /** Phone: the card waits for a press (a sign-in just came back): its sheet opens by itself. */
   waiting?: boolean;
+  /** A form is open in the card: turned upright, a phone opens its sheet. */
+  editing?: boolean;
   /** Phone: the sheet opens or closes. */
   onSheet?: (open: boolean) => void;
   /** The card; a function gets what closes the sheet it is in (nothing to close on a computer). */
@@ -157,8 +162,8 @@ export function ConnTab(props: ConnTabProps) {
   return phone ? <ConnRow {...props} /> : <ConnPanel {...props} />;
 }
 
-function ConnRow({ label, logo, state = 'ok', sub, pill, waiting = false, onSheet, children }: ConnTabProps) {
-  const [open, setOpen] = useState(waiting);
+function ConnRow({ id, label, logo, state = 'ok', sub, pill, waiting = false, onSheet, children }: ConnTabProps) {
+  const [open, setOpen] = useKept(`conn.${id}.open`, waiting);
   function turn(on: boolean) {
     setOpen(on);
     onSheet?.(on);
@@ -188,9 +193,24 @@ function ConnRow({ label, logo, state = 'ok', sub, pill, waiting = false, onShee
   );
 }
 
-function ConnPanel({ id, order, label, logo, state = 'ok', children }: ConnTabProps) {
+function ConnPanel({ id, order, label, logo, state = 'ok', editing = false, children }: ConnTabProps) {
   const registry = useContext(RegistryContext);
   const active = useContext(ActiveContext);
+  // A phone on its side: the connection whose sheet was open is the one shown, and a card with a form
+  // the person started opens its sheet when the phone is upright again.
+  const [open, setOpen] = useKept(`conn.${id}.open`, false);
+  const [turned] = useState(open);
+  useEffect(() => {
+    if (editing) setOpen(true);
+  }, [editing, setOpen]);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (turned) registry?.choose(id);
+  }, [turned, registry, id]);
+  useEffect(() => {
+    if (shown.current && active !== id) setOpen(false);
+    shown.current = active === id;
+  }, [active, id, setOpen]);
 
   useEffect(() => {
     if (!registry) return undefined;
@@ -207,6 +227,7 @@ function ConnPanel({ id, order, label, logo, state = 'ok', children }: ConnTabPr
       aria-labelledby={`conn-tab-${id}`}
       className="conn-tabpanel"
       hidden={active !== id}
+      onInputCapture={() => setOpen(true)}
     >
       {card}
     </div>

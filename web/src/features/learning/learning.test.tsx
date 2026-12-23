@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setBrain, setCsrfToken, type Conversation } from '../../api';
 import i18n from '../../i18n';
 import type { LearnedMemory, LearningSettings, LearningStatus, Proposal, Run } from '../../learningApi';
-import { asPhone, PhoneScreen } from '../../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../../test-utils';
 import { UNDO_MS } from '../tasks/UndoToasts';
 import { ChatMemories } from './ChatMemories';
@@ -807,5 +807,30 @@ describe('Tự học on a phone (v0.1.29)', () => {
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Thao tác của trang' }));
     await user.click(screen.getByRole('button', { name: 'Giải thích trang này' }));
     expect(screen.getByRole('dialog', { name: /Tự học/ })).toBeInTheDocument();
+  });
+
+  it('keeps the memory being corrected when the phone is turned, also when it could not be saved', async () => {
+    const turn = asTurningPhone();
+    setup([memory()], []);
+    api.queue('PUT /api/learning/memories/1', jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setBrain(BRAIN.id);
+    render(
+      <MemoryRouter initialEntries={['/learning?tab=memories']}>
+        <PhoneScreen title="Tự học">
+          <LearningPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Winbox/ }));
+    const box = () => screen.getByRole('textbox', { name: 'Nội dung' });
+    await user.clear(box());
+    await user.type(box(), 'Bạn dùng Winbox 4.');
+    turn(false);
+    turn(true);
+    expect(screen.getByRole('dialog', { name: 'Winbox' })).toBeInTheDocument();
+    expect(box()).toHaveValue('Bạn dùng Winbox 4.');
+    // The save sent at the turn was refused: the sheet drawn since says so.
+    expect(await screen.findByText(/Máy chủ bận/)).toBeInTheDocument();
   });
 });

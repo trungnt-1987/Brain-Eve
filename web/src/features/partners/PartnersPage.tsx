@@ -39,10 +39,11 @@ import { BarButton } from '../../shell/phone/PhoneBar';
 import { UserAvatar } from '../../shell/UserAvatar';
 import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
 import { NameSheet, PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { usePhone } from '../../ui/usePhone';
 import { AgentAvatar, Mascot } from '../../ui/Mascot';
+import { useKept } from '../../ui/useKept';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import {
@@ -291,7 +292,7 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
     if (fromKey) menuBox.current?.querySelector<HTMLElement>('.pt-row-more')?.focus();
     setMenu(null);
   });
-  const [tagging, setTagging] = useState<AgentSummary | null>(null);
+  const [tagging, setTagging] = useKept<AgentSummary | null>('partners.tagging', null);
   const [plan, setPlan] = useState<{ file: File; plan: ImportPlan } | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
@@ -885,7 +886,8 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
 
 function TagEditor({ agent, all, onClose, onSave }: { agent: AgentSummary; all: string[]; onClose: () => void; onSave: (tags: string[]) => void }) {
   const { t } = useTranslation();
-  const [fresh, setFresh] = useState('');
+  const [fresh, setFresh] = useKept(`agent.${agent.slug}.tag`, '');
+  useUnsaved(fresh.trim() !== '');
   const known = [...new Set([...all, ...agent.tags])].sort();
   const toggle = (tag: string) =>
     onSave(agent.tags.includes(tag) ? agent.tags.filter((x) => x !== tag) : [...agent.tags, tag].slice(0, 20));

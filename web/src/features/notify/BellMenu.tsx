@@ -19,6 +19,7 @@ import { openBrain } from '../../brains/api';
 import { useBrains } from '../../brains/BrainsContext';
 import { formatDayMonth, formatTime } from '../../ui/datetime';
 import { Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -67,8 +68,8 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
   const navigate = useNavigate();
   const { current: brain, brains } = useBrains();
   const phone = usePhone();
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'notices' | 'approvals'>('notices');
+  const [open, setOpen] = useKept('bell.open', false);
+  const [tab, setTab] = useKept<'notices' | 'approvals'>('bell.tab', 'notices');
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [others, setOthers] = useState<BrainUnread[]>([]);
@@ -141,7 +142,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
     return () => document.removeEventListener('pointerdown', onPointer);
     // countOthers only when the box opens, not each time the Brain list changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, phone]);
 
   function close(focusButton = false) {
     setOpen(false);

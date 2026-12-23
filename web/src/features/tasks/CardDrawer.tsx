@@ -13,7 +13,7 @@ import { ApiError } from '../../api';
 import { Markdown } from '../../chat/Markdown';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneFold, PhoneItem, PhoneSelect, PhoneTick, RowMenu } from '../../ui/phoneKit';
-import { useKept } from '../../ui/useKept';
+import { useForget, useKept } from '../../ui/useKept';
 import { isPhone, usePhone } from '../../ui/usePhone';
 import { NoteEditor } from '../../notes/NoteEditor';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
@@ -77,6 +77,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
   const [problem, setProblem] = useState<string | null>(null);
   const [links, setLinks] = useState<CardLink[]>([]);
   const [runs, setRuns] = useState<JobRun[]>([]);
+  useForget(`card.${cardId}.fold.`);
   const [labelDraft, setLabelDraft] = useKept(`card.${cardId}.label`, '');
   const [subDraft, setSubDraft] = useKept(`card.${cardId}.subtask`, '');
   const [dragged, setDragged] = useState<number | null>(null);
@@ -404,6 +405,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
             onChange={(c) => void changeColumn(c)}
           />
           <PhoneFold
+            name={`card.${cardId}.fold.due`}
             title={t('tasks.drawer.due')}
             value={
               card.due_at ? (
@@ -439,6 +441,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
             />
           )}
           <PhoneFold
+            name={`card.${cardId}.fold.labels`}
             title={t('tasks.drawer.labels')}
             value={card.labels.join(', ') || t('tasks.phone.none')}
             unsaved={labelDraft.trim() !== ''}
@@ -595,7 +598,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
         </div>
         {runs.length > 1 && (
           <ul className="ph-list">
-            <PhoneFold title={t('tasks.eve.runs')} value={runs.length}>
+            <PhoneFold name={`card.${cardId}.fold.runs`} title={t('tasks.eve.runs')} value={runs.length}>
               <ul className="ph-list">
                 {runs.map((run) => (
                   <PhoneItem

@@ -12,7 +12,7 @@ import { createJob, type Job, type JobRun, jobRuns, patchJob, type ToolMode } fr
 import { clockOf, dayKey, zoneOrDevice } from './dates';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSeg, PhoneSelect, PhoneSwitch } from '../../ui/phoneKit';
-import { useKept } from '../../ui/useKept';
+import { useForget, useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { jobErrorMessage } from './errors';
 import { draftToSchedule, type ScheduleDraft, ScheduleEditor } from './ScheduleEditor';
@@ -46,6 +46,7 @@ function draftOf(job: Job | null): ScheduleDraft {
 export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const { t } = useTranslation();
   const kept = `job.${job?.id ?? 'new'}`;
+  useForget(`${kept}.run.`);
   const [action, setAction] = useKept<Job['action']>(`${kept}.action`, job?.action ?? 'remind');
   const [name, setName] = useKept(`${kept}.name`, job?.name ?? '');
   const [payload, setPayload] = useKept(`${kept}.payload`, job?.payload ?? '');
@@ -190,7 +191,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
                     .filter(Boolean)
                     .join(' · ');
                   return run.error || run.output ? (
-                    <PhoneFold key={run.id} title={formatDateTime(run.started_at)} sub={run.error ? <em>{line}</em> : line}>
+                    <PhoneFold key={run.id} name={`${kept}.run.${run.id}`} title={formatDateTime(run.started_at)} sub={run.error ? <em>{line}</em> : line}>
                       <pre className="tk-ph-out">{run.error || run.output}</pre>
                     </PhoneFold>
                   ) : (

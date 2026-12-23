@@ -287,7 +287,10 @@ beforeEach(async () => {
       color: "blue",
     }),
     "PATCH /api/chatbot-inbox/tags/3": record("tag-edit", null),
-    "GET /api/chatbot-inbox/7": () => jsonResponse(200, DETAIL),
+    "GET /api/chatbot-inbox/7": () => {
+      const saved = posted.filter((p) => p.path === "note").at(-1)?.body as { note: string } | undefined;
+      return jsonResponse(200, { ...DETAIL, note: saved?.note ?? DETAIL.note });
+    },
     "GET /api/chatbot-inbox/7/messages": () => jsonResponse(200, [MESSAGE]),
     "GET /api/chatbot-inbox/7/agent": () => jsonResponse(200, []),
     "POST /api/chatbot-inbox/7/read": record("read", null),
@@ -1267,6 +1270,55 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(posted.filter((p) => p.path === "note").map((p) => p.body)).toEqual([{ note: "Khách quen" }]));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  const NOTE = "Ghi chú của bạn (chỉ bạn thấy)";
+  async function openInfo(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Thao tác của trang" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Thông tin khách/ }));
+    return screen.findByPlaceholderText(NOTE);
+  }
+  const notes = () => posted.filter((p) => p.path === "note").map((p) => p.body);
+
+  it("shows a note changed elsewhere and never sends the old one back", async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    phonePage("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    expect(await openInfo(user)).toHaveValue("");
+    for (let n = 0; n < 2; n += 1) api.queue("GET /api/chatbot-inbox/7", jsonResponse(200, { ...DETAIL, note: "Viết trên máy tính" }));
+    // Drawn anew, the chat reads its data again.
+    turn(false);
+    turn(true);
+    await waitFor(() => expect(screen.getByPlaceholderText(NOTE)).toHaveValue("Viết trên máy tính"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(notes()).toEqual([]);
+  });
+
+  it("says that a note was not saved, keeps it and sends it again", async () => {
+    const user = userEvent.setup();
+    const refuse = () => api.queue("POST /api/chatbot-inbox/7/note", jsonResponse(500, { error: { code: "x", message: "Máy chủ bận" } }));
+    phonePage("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    refuse();
+    await user.type(await openInfo(user), "Khách quen");
+    await user.tab();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa lưu được ghi chú: Máy chủ bận");
+    // Closing tries again; refused again, the chat under it says so and the text is still there.
+    refuse();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(/Chưa lưu được ghi chú/)).toBeInTheDocument();
+    expect(notes()).toEqual([]);
+    expect(await openInfo(user)).toHaveValue("Khách quen");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(notes()).toEqual([{ note: "Khách quen" }]));
+    // Opened again before the chat has read its data anew: the new note, not the one it replaced.
+    expect(await openInfo(user)).toHaveValue("Khách quen");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(notes()).toHaveLength(1);
   });
 
   it("keeps the actions of a bot in its menu, the delete one last and red", async () => {

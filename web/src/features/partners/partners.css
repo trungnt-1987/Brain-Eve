@@ -305,6 +305,8 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
 
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
+  /* Opened from the settings sheet: over it. */
+  .pt-docs-scrim { z-index: calc(var(--z-sheet) + 1); }
   .pt-ph-row .pt-flow-tile { width: 36px; height: 36px; }
   .pt-ph-row .ph-main b svg { width: 12px; height: 12px; margin-left: var(--sp-1); vertical-align: -1px; color: var(--muted); }
   .pt-ph-list .ph-li.tall { min-height: 52px; }

@@ -1246,7 +1246,7 @@ function WorkflowEditor({
   const [unfolded, setUnfolded] = useKept<boolean[]>(`${kept}.unfolded`, () => form.steps.map(() => !flow));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [untouched] = useState(() => JSON.stringify(form));
+  const [untouched] = useKept(`${kept}.untouched`, () => JSON.stringify(form));
   useUnsaved(JSON.stringify(form) !== untouched);
 
   if (agents.length === 0)

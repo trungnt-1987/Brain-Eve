@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Text typed in a form that both layouts draw survives turning the phone on its side (v0.1.29).
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asTurningPhone } from '../test-phone';
-import { forgetKept, useKept } from './useKept';
+import { forgetKept, useForget, useKept } from './useKept';
 import { usePhone } from './usePhone';
 
 let turn: (toPhone: boolean) => void;
@@ -111,5 +111,82 @@ describe('useKept', () => {
     expect(field()).toHaveValue('Hai');
     rerender(<Of id="Một" />);
     expect(field()).toHaveValue('Một');
+  });
+
+  it('hands an answer that comes after the turn to the form drawn since', async () => {
+    const user = userEvent.setup();
+    let answer: () => void = () => undefined;
+    function Sending() {
+      const [name, setName] = useKept('test:sent', '');
+      const send = () => void new Promise((done) => (answer = () => done(null))).then(() => setName(''));
+      return (
+        <>
+          <input aria-label="Tên" value={name} onChange={(e) => setName(e.target.value)} />
+          <button type="button" onClick={send}>
+            Lưu
+          </button>
+        </>
+      );
+    }
+    function Both() {
+      return usePhone() ? (
+        <section>
+          <Sending />
+        </section>
+      ) : (
+        <article>
+          <Sending />
+        </article>
+      );
+    }
+    render(<Both />);
+    await user.type(field(), 'Báo giá');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    turn(false);
+    expect(field()).toHaveValue('Báo giá');
+    await act(async () => answer());
+    expect(field()).toHaveValue('');
+  });
+
+  it('a dialog closed on its side forgets what only the upright layout draws in it', () => {
+    function Part() {
+      const [open, setOpen] = useKept('test:dialog.part', false);
+      return open ? <p>Phần đang mở</p> : <button onClick={() => setOpen(true)}>Mở phần</button>;
+    }
+    function Dialog() {
+      useForget('test:dialog.');
+      return usePhone() ? <Part /> : <p>Mọi phần</p>;
+    }
+    const { rerender } = render(<Dialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở phần' }));
+    turn(false);
+    turn(true);
+    expect(screen.getByText('Phần đang mở')).toBeInTheDocument();
+    turn(false);
+    rerender(<p>Đã đóng</p>);
+    turn(true);
+    rerender(<Dialog />);
+    expect(screen.queryByText('Phần đang mở')).toBeNull();
+  });
+
+  it('forgets a form that did not come back some seconds after the turn', () => {
+    vi.useFakeTimers();
+    function OnlyPhone({ drawn }: { drawn: boolean }) {
+      return usePhone() && drawn ? <Form /> : <p>Không có biểu mẫu</p>;
+    }
+    const { rerender } = render(<OnlyPhone drawn />);
+    fireEvent.change(field(), { target: { value: 'Bảng giá 2027' } });
+    turn(false);
+    // The screen reads its data first: a moment later the form is back with its text.
+    rerender(<OnlyPhone drawn={false} />);
+    turn(true);
+    act(() => void vi.advanceTimersByTime(3000));
+    rerender(<OnlyPhone drawn />);
+    expect(field()).toHaveValue('Bảng giá 2027');
+    turn(false);
+    act(() => void vi.advanceTimersByTime(9000));
+    turn(true);
+    expect(field()).toHaveValue('Bảng giá');
+    vi.useRealTimers();
   });
 });

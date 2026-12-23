@@ -470,5 +470,25 @@ describe('Sheet', () => {
     );
     await user.keyboard('{Escape}');
     expect(inner.mock.calls.length + outer.mock.calls.length).toBe(1);
+    // Drawn at once (a phone turned back), the inner one still stands over the outer one.
+    const wrap = (name: string) => screen.getByRole('dialog', { name }).closest<HTMLElement>('.sheet-wrap');
+    expect(wrap('Dưới')?.style.zIndex).toBe('');
+    expect(wrap('Trên')?.style.zIndex).toBe('calc(var(--z-sheet) + 1)');
+  });
+
+  it('believes the form that says whether its text is saved', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <Sheet title="Nhãn" unsaved={false} onClose={onClose}>
+        <form>
+          <input aria-label="Nhãn mới" />
+          <button type="submit">Thêm</button>
+        </form>
+      </Sheet>,
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Nhãn mới' }), ' ');
+    await user.click(scrim());
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

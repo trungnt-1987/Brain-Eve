@@ -373,7 +373,7 @@
    "⋯ > Giải thích trang này". */
 @media (max-width: 720px) {
   html.phone-ui .set-frame { gap: 0; }
-  html.phone-ui .set-body { gap: 0; }
+  html.phone-ui .set-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
   html.phone-ui .set-body h2.page-title { display: none; }
   html.phone-ui .set-body .set-group { margin: 0; padding: var(--sp-3h) var(--sp-3) 7px; color: var(--muted); font-size: 0.75rem; line-height: 1.2; }
   html.phone-ui .content .set-body > .panel:is(.set-display, .set-voice, .set-images, .set-section) { gap: 0; padding: 0; border: 0; }
@@ -384,7 +384,8 @@
   button.ph-pick:active::after { background: color-mix(in srgb, var(--ink) 5%, transparent); }
   button.ph-pick:focus-visible { outline: none; box-shadow: none; }
   button.ph-pick:focus-visible::after { box-shadow: inset 0 0 0 2px var(--brand); }
-  .ph-pick .ph-val { max-width: none; min-width: 0; }
+  /* A long value (the name of a voice) is cut, it never pushes the row out of the screen. */
+  .ph-pick .ph-val { flex: 0 1 auto; max-width: none; min-width: 0; }
   .ph-pick .ph-go { margin-left: -4px; }
   .ph-pick .pal-sw { display: inline-flex; vertical-align: -3px; }
   .pal-sw i { width: 14px; height: 14px; }

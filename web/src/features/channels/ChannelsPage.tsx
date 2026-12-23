@@ -385,7 +385,7 @@ function ChannelPanel({
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // Counts "Zalo switched on just now": the accounts list then goes to the QR code.
   const [scan, setScan] = useState(0);
-  const [pairing, setPairing] = useState<PairingCode | null>(null);
+  const [pairing, setPairing] = useKept<PairingCode | null>(`channel.${ch.id}.pairing`, null);
   const [copied, setCopied] = useState(false);
   const status = statusOf(ch);
   const steps = t(`channels.guides.${ch.id}`, {
@@ -966,7 +966,7 @@ function ChannelPanel({
             <ul className="ph-list ch-ph-rows">
               {oauth && (
                 <>
-                  <PhoneFold title={t("channels.oauth.title")} tall>
+                  <PhoneFold name={`channel.${ch.id}.fold.oauth`} title={t("channels.oauth.title")} tall>
                     <div className="sheet-text ph-one">
                       <OAuthConnect
                         channel={ch}
@@ -977,7 +977,7 @@ function ChannelPanel({
                       />
                     </div>
                   </PhoneFold>
-                  <PhoneFold title={t("channels.oauth.manual")} tall>
+                  <PhoneFold name={`channel.${ch.id}.fold.manual`} title={t("channels.oauth.manual")} tall>
                     {(close) => (
                       <>
                         <div className="sheet-text ph-one">{secretFields}</div>
@@ -1033,12 +1033,12 @@ function ChannelPanel({
                 <PhoneItem title={t("channels.check")} go onOpen={busy ? undefined : check} />
               )}
               {!ch.auto_webhook && !internal && (
-                <PhoneFold title={t("channels.webhookAdv")}>
+                <PhoneFold name={`channel.${ch.id}.fold.webhook`} title={t("channels.webhookAdv")}>
                   <div className="sheet-text ph-one">{hookBox}</div>
                 </PhoneFold>
               )}
               {guideList && (
-                <PhoneFold title={t("channels.guide")} tall>
+                <PhoneFold name={`channel.${ch.id}.fold.guide`} title={t("channels.guide")} tall>
                   <div className="sheet-text ph-one">{guideList}</div>
                 </PhoneFold>
               )}

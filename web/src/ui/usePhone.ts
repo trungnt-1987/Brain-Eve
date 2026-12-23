@@ -14,13 +14,26 @@ export const isPhone = (): boolean => typeof window.matchMedia === 'function' &&
 const listeners = new Set<() => void>();
 let list: MediaQueryList | null = null;
 let turned = false;
+/** A screen drawn anew reads its data first: until then its forms are not back. */
+const SETTLE_MS = 8000;
+const settled = new Set<() => void>();
+let settling: number | undefined;
 const tell = () => {
   turned = true;
   window.setTimeout(() => (turned = false));
+  window.clearTimeout(settling);
+  settling = window.setTimeout(() => {
+    settling = undefined;
+    settled.forEach((run) => run());
+  }, SETTLE_MS);
   listeners.forEach((listener) => listener());
 };
 /** Whether the layout is changing in this very render: what goes away and what comes is the same screen. */
 export const isTurning = (): boolean => turned;
+/** Whether it changed a moment ago: the screen may still be coming back. */
+export const justTurned = (): boolean => settling !== undefined;
+/** Run ``run`` each time a screen had the time to come back after a change of layout. */
+export const afterTurn = (run: () => void): void => void settled.add(run);
 
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0 && typeof window.matchMedia === 'function') {

@@ -334,6 +334,7 @@ export function PhoneChoice<T extends string>({
 
 /** A row that keeps a form or a longer list out of the page: pressing it opens that in a sheet. */
 export function PhoneFold({
+  name,
   title,
   value,
   sub,
@@ -343,6 +344,9 @@ export function PhoneFold({
   onLeave,
   children,
 }: {
+  /** What keeps it open over a turn: needed where two rows can have the same title. In a dialog it
+   * starts with the prefix of that dialog (``useForget``). */
+  name?: string;
   title: string;
   value?: ReactNode;
   sub?: ReactNode;
@@ -355,7 +359,7 @@ export function PhoneFold({
   /** A function gets the way to close the sheet. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
-  const [open, setOpen] = useKept(`fold:${title}`, false);
+  const [open, setOpen] = useKept(name ?? `fold:${title}`, false);
   const close = () => setOpen(false);
   return (
     <PhoneItem

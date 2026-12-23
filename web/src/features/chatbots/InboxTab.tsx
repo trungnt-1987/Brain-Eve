@@ -319,6 +319,7 @@ function ChatPane({
   onGone,
   onListChanged,
   onManageTags,
+  onError,
 }: {
   id: number;
   tags: Tag[];
@@ -328,6 +329,8 @@ function ChatPane({
   onGone: (id: number) => void;
   onListChanged: () => void;
   onManageTags: () => void;
+  /** Something was not saved after the chat closed. */
+  onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
@@ -433,6 +436,19 @@ function ChatPane({
     const el = listEnd.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [newest, opened]);
+
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const [noteError, setNoteError] = useState("");
+  const noteSaved = (note: string) => {
+    setNoteError("");
+    setDetail((old) => old && { ...old, note });
+    load();
+  };
+  const notSaved = (message: string) => (here.current ? setNoteError(message) : onError(message));
 
   const chatActions = useChatActions({
     onChanged: () => {
@@ -851,6 +867,11 @@ function ChatPane({
           )}
         </form>
         {msg && <p className="cb-muted">{msg}</p>}
+        {noteError && (
+          <p className="cb-error" role="alert">
+            {noteError}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -909,6 +930,8 @@ function ChatPane({
               detail={detail}
               start={sheet}
               onChanged={load}
+              onNote={noteSaved}
+              onError={notSaved}
               onUseMessage={(m) => {
                 setText(m);
                 setSheet(null);
@@ -1061,6 +1084,8 @@ function ChatPane({
           detail={detail}
           start={sheet === "advisor" ? sheet : undefined}
           onChanged={load}
+          onNote={noteSaved}
+          onError={notSaved}
           onUseMessage={(m) => setText(m)}
         />
       )}
@@ -1256,6 +1281,7 @@ export function InboxTab({
           onGone={gone}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}
+          onError={setError}
         />
         {manager}
       </>
@@ -1432,6 +1458,7 @@ export function InboxTab({
           onGone={gone}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}
+          onError={setError}
         />
       ) : (
         <section className="ib-chat ib-empty">
