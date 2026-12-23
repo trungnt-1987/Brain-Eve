@@ -26,6 +26,24 @@ biên nhận vào `meta.receipts` của câu trả lời và gửi sự kiện `
 Biên nhận có `untrusted` (nội dung `sources/`) đánh dấu cuộc trò chuyện là không tin cậy như
 `web_fetch`.
 
+**Phạm vi dự án (v0.1.29, H5).** Công cụ đọc ghi chú hoặc tệp của bộ não (`brain_search`,
+`brain_read`, `files_list`, `files_read`, `zalo_send_file`, ảnh và video của `fb__photo`,
+`fb__album`, `fb__video`) hỏi `eve/projects/scope.py` người gọi được thấy dự án nào. Máy chủ quyết
+theo dòng dữ liệu của cuộc trò chuyện, không theo điều Model nói:
+
+| Nơi gọi | Thấy được trong `projects/` |
+|---|---|
+| Hội thoại trong dự án (Eve, Trợ lý, kênh nhắn tin) | Chỉ thư mục của dự án đó |
+| Hội thoại ngoài dự án | Mọi dự án |
+| Việc theo lịch, việc trên thẻ | Dự án của việc hoặc của thẻ; không gắn dự án thì mọi dự án |
+| Việc của Team | Như hội thoại hoặc việc đã giao (`origin.scope`); chủ giao trên trang Team thì mọi dự án |
+| Việc lặp, quy trình | Mọi dự án |
+| Chatbot trả lời khách, nơi gọi không xác định được | Không dự án nào |
+
+Phần bị ẩn trả lời đúng câu của ghi chú hoặc tệp không tồn tại. Nơi gọi bị giới hạn cũng không đọc
+được `memory/conversations/` vì nhật ký ngày chép lời của mọi hội thoại. Plugin và máy chủ MCP ngoài
+tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
+
 **Việc nền (v0.0.3 B4).** Việc chạy theo lịch dùng `BackgroundTools`: chỉ công cụ `readonly`,
 tối đa 6 vòng; lời gọi cao hơn bị từ chối và báo vào hộp thư/chuông "Cần thêm quyền".
 

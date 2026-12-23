@@ -29,6 +29,7 @@ from eve.files.area import FileArea
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError, ToolResult
 from eve.meta.graph import GRAPH_VIDEO, Graph, MetaError, object_id
 from eve.meta.pages import MetaPage, MetaPages
+from eve.projects.scope import ProjectView, ScopeOf, no_project
 
 SOURCE = "facebook"
 RUPLOAD = "https://rupload.facebook.com/video-upload"
@@ -84,6 +85,8 @@ _WHEN = {
     }
 }
 Handler = Callable[[dict[str, Any]], Awaitable[ToolResult]]
+#: A tool that publishes files of the Brain also gets which projects its caller may see (H5).
+FileHandler = Callable[[dict[str, Any], ProjectView], Awaitable[ToolResult]]
 
 
 def _text(args: dict[str, Any], name: str, *, needed: bool = False) -> str:
@@ -156,7 +159,9 @@ class PageTools:
         zone: Callable[[], ZoneInfo],
         *,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        scope: ScopeOf = no_project,
     ) -> None:
+        self._scope = scope
         self._pages = pages
         self._files = files
         self._zone = zone
@@ -210,7 +215,9 @@ class PageTools:
                 raise ToolError(f"{exc.message}. {SIGN_IN_AGAIN}") from None
             raise ToolError(exc.message) from None
 
-    def _media(self, ref: Any, exts: frozenset[str], most: int, *, urls: bool = True) -> Media:
+    def _media(
+        self, ref: Any, exts: frozenset[str], most: int, view: ProjectView, *, urls: bool = True
+    ) -> Media:
         text = ref.strip() if isinstance(ref, str) else ""
         if not text:
             raise ToolError("give a file of the Brain or an https address")
@@ -222,7 +229,7 @@ class PageTools:
         rel, path = self._files.resolve(text)
         if path.suffix.lower() not in exts:
             raise ToolError("this file type is not accepted: " + ", ".join(sorted(exts)))
-        if not path.is_file():
+        if view.hides(rel) or not path.is_file():
             raise ToolError(f"no such file in the Brain: {rel}")
         size = path.stat().st_size
         if not 0 < size <= most:
@@ -519,28 +526,30 @@ class PageTools:
             )
         return await self._feed(page, text, stamp, what, attached)
 
-    async def _photo(self, args: dict[str, Any]) -> ToolResult:
-        photo = await asyncio.to_thread(self._media, args.get("photo"), PHOTO_EXTS, PHOTO_MAX)
+    async def _photo(self, args: dict[str, Any], view: ProjectView) -> ToolResult:
+        photo = await asyncio.to_thread(self._media, args.get("photo"), PHOTO_EXTS, PHOTO_MAX, view)
         stamp, page, text = self._when(args), self._page(args), _text(args, "message")
         if stamp is not None:
             return await self._with_photos(page, [photo], text, stamp, "ảnh")
         answer = await self._upload(page, photo, {"caption": text} if text else {})
         return self._published(page, answer.get("post_id") or answer.get("id"), None, "ảnh")
 
-    async def _album(self, args: dict[str, Any]) -> ToolResult:
+    async def _album(self, args: dict[str, Any], view: ProjectView) -> ToolResult:
         refs = args.get("photos")
         if not isinstance(refs, list) or not 2 <= len(refs) <= 10:
             raise ToolError("an album needs 2 to 10 photos")
         # Every file is checked before the first one is sent.
-        photos = [await asyncio.to_thread(self._media, ref, PHOTO_EXTS, PHOTO_MAX) for ref in refs]
+        photos = [
+            await asyncio.to_thread(self._media, ref, PHOTO_EXTS, PHOTO_MAX, view) for ref in refs
+        ]
         stamp, page = self._when(args), self._page(args)
         return await self._with_photos(page, photos, _text(args, "message"), stamp, "album ảnh")
 
-    async def _video(self, args: dict[str, Any]) -> ToolResult:
-        video = await asyncio.to_thread(self._media, args.get("video"), VIDEO_EXTS, VIDEO_MAX)
+    async def _video(self, args: dict[str, Any], view: ProjectView) -> ToolResult:
+        video = await asyncio.to_thread(self._media, args.get("video"), VIDEO_EXTS, VIDEO_MAX, view)
         cover = (
             await asyncio.to_thread(
-                lambda: self._media(args["thumbnail"], THUMB_EXTS, PHOTO_MAX, urls=False)
+                lambda: self._media(args["thumbnail"], THUMB_EXTS, PHOTO_MAX, view, urls=False)
             )
             if _text(args, "thumbnail")
             else None
@@ -662,15 +671,20 @@ class PageTools:
         name: str,
         description: str,
         properties: dict[str, Any],
-        run: Handler,
+        run: Handler | None = None,
         *,
+        with_files: FileHandler | None = None,
         required: tuple[str, ...] = (),
         write: bool = False,
         outside: bool = False,
         timeout: float | None = None,
     ) -> Tool:
-        async def handler(args: dict[str, Any], _: ToolContext) -> ToolResult:
+        async def handler(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
             try:
+                if with_files is not None:
+                    return await with_files(args, await asyncio.to_thread(self._scope, ctx))
+                if run is None:  # pragma: no cover - every tool below names one of the two
+                    raise ToolError("this tool does nothing")
                 return await run(args)
             except ToolError:
                 raise
@@ -769,7 +783,7 @@ class PageTools:
                 "photo",
                 public + "Publish one picture, now or at a time.",
                 {"photo": text | {"description": photo}} | words("Caption") | _WHEN | _PAGE,
-                self._photo,
+                with_files=self._photo,
                 required=("photo",),
                 write=True,
                 timeout=PHOTO_TIMEOUT + 60,
@@ -788,7 +802,7 @@ class PageTools:
                 | words("Caption of the album")
                 | _WHEN
                 | _PAGE,
-                self._album,
+                with_files=self._album,
                 required=("photos",),
                 write=True,
                 timeout=VIDEO_TIMEOUT,
@@ -807,7 +821,7 @@ class PageTools:
                 }
                 | words("The words under the video")
                 | _PAGE,
-                self._video,
+                with_files=self._video,
                 required=("video",),
                 write=True,
                 timeout=VIDEO_TIMEOUT * 2,

@@ -4,13 +4,14 @@
 
 ``files_list`` and ``files_read`` exist so the owner can let Eve read a notes or documents
 folder. They never write. Both refuse paths outside the configured roots (also through
-symlinks) and anything the secret guard protects (EVE-030).
+symlinks) and anything the secret guard protects (EVE-030). When a root holds the Brain folder, a
+chat inside a project does not see the other projects there either (:mod:`eve.projects.scope`).
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,11 @@ class FileTools:
     def __init__(self, roots: Sequence[Path], guard: SecretGuard) -> None:
         self.roots = [r.expanduser().resolve() for r in roots]
         self.guard = guard
+        #: Set by AppState: for one caller, the paths of other projects it must not see.
+        self.hidden_for: Callable[[ToolContext], Callable[[Path], bool]] | None = None
+
+    def _hidden(self, ctx: ToolContext) -> Callable[[Path], bool]:
+        return self.hidden_for(ctx) if self.hidden_for is not None else lambda path: False
 
     def resolve(self, raw: str) -> Path:
         """Resolve ``raw`` (absolute, or relative to the first root) inside a root."""
@@ -46,12 +52,15 @@ class FileTools:
             raise ToolError(f"blocked by the secret guard: {reason}")
         return resolved
 
-    def list_dir(self, raw: str) -> str:
+    def list_dir(self, raw: str, ctx: ToolContext) -> str:
         path = self.resolve(raw or str(self.roots[0]))
-        if not path.is_dir():
+        hidden = self._hidden(ctx)
+        if hidden(path) or not path.is_dir():
             raise ToolError("not a folder")
         lines = []
-        for i, entry in enumerate(sorted(path.iterdir(), key=lambda p: p.name.lower())):
+        # Through ``resolve`` as in a direct read: a link into another project stays unseen too.
+        entries = [p for p in path.iterdir() if not hidden(p) and not hidden(p.resolve())]
+        for i, entry in enumerate(sorted(entries, key=lambda p: p.name.lower())):
             if i >= MAX_ENTRIES:
                 lines.append("…")
                 break
@@ -61,9 +70,9 @@ class FileTools:
             lines.append(f"{kind} {entry.name}")
         return f"{path}\n" + "\n".join(lines)
 
-    def read(self, raw: str, offset: int, max_chars: int) -> str:
+    def read(self, raw: str, offset: int, max_chars: int, ctx: ToolContext) -> str:
         path = self.resolve(raw)
-        if not path.is_file():
+        if self._hidden(ctx)(path) or not path.is_file():
             raise ToolError("not a file")
         with path.open("rb") as handle:
             data = handle.read(MAX_READ_BYTES)
@@ -78,16 +87,17 @@ class FileTools:
         if not self.roots:
             return []
 
-        async def list_handler(args: dict[str, Any], _: ToolContext) -> str:
-            return await asyncio.to_thread(self.list_dir, str(args.get("path", "")))
+        async def list_handler(args: dict[str, Any], ctx: ToolContext) -> str:
+            return await asyncio.to_thread(self.list_dir, str(args.get("path", "")), ctx)
 
-        async def read_handler(args: dict[str, Any], _: ToolContext) -> str:
+        async def read_handler(args: dict[str, Any], ctx: ToolContext) -> str:
             try:
                 offset = int(args.get("offset", 0))
                 max_chars = max(1, min(int(args.get("max_chars", 20000)), 200_000))
             except (TypeError, ValueError) as exc:
                 raise ToolError("offset and max_chars must be integers") from exc
-            return await asyncio.to_thread(self.read, str(args.get("path", "")), offset, max_chars)
+            path = str(args.get("path", ""))
+            return await asyncio.to_thread(self.read, path, offset, max_chars, ctx)
 
         roots = ", ".join(str(r) for r in self.roots)
         return [

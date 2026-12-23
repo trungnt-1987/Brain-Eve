@@ -158,6 +158,8 @@ class TeamJob(Base):
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
     #: A job given from the main chat or a channel (4B, F2): ``{"report_to", "correlation",
     #: "said"}``; the chat it reports back to comes from the turn, never from the model.
+    #: ``scope`` is the chat (or job) it was given from: the team reads the notes that one may
+    #: read (:mod:`eve.projects.scope`).
     origin: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)

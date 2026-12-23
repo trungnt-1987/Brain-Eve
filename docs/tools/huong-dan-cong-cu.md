@@ -19,7 +19,7 @@ bị tắt):
 
 | Công cụ | Mức | Việc |
 |---|---|---|
-| `brain_search`, `brain_read` | Chỉ đọc | Tìm, đọc ghi chú (nội dung trong `sources/` được đánh dấu là dữ liệu bên thứ ba) |
+| `brain_search`, `brain_read` | Chỉ đọc | Tìm, đọc ghi chú (nội dung trong `sources/` được đánh dấu là dữ liệu bên thứ ba). Hội thoại trong một dự án chỉ thấy ghi chú chung và ghi chú của dự án đó (v0.1.29) |
 | `eve_wiki` | Chỉ đọc | Bản đồ, tìm, đọc trang `wiki/` và `sources/` |
 | `eve_use_skill` | Chỉ đọc | Nạp nội dung một kỹ năng (cả mục hoặc toàn văn) |
 | `note_create`, `wiki_write`, `task_create`, `reminder_create`, `skill_create` | An toàn | Tạo ghi chú (`notes/`), tạo hoặc cập nhật trang `wiki/`, `sources/` (như mẫu), tạo thẻ việc, lời nhắc, kỹ năng mới; có Hoàn tác |

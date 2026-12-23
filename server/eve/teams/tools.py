@@ -41,6 +41,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
+from eve.projects.scope import scope_ref
 from eve.teams.service import TeamService, TeamView
 
 logger = logging.getLogger(__name__)
@@ -223,6 +224,7 @@ class TeamTools:
                     correlation=cid,
                     origin={
                         "report_to": report_to,
+                        "scope": scope_ref(ctx),
                         "channel": actor[8:] if actor.startswith("channel:") else "",
                         "via": actor,
                     },

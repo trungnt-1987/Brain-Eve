@@ -1928,6 +1928,7 @@ class TeamRunner:
                 "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
+                "scope": _scope_of(job),
                 "skill_source": self._skill_source(session, job),
             }
 
@@ -2134,9 +2135,15 @@ class TeamRunner:
             job = session.get(TeamJob, job_id)
             return bool(job is not None and job.untrusted)
 
+    def _job_scope(self, job_id: int) -> str | None:
+        with self._db.session() as session:
+            job = session.get(TeamJob, job_id)
+            return _scope_of(job) if job is not None else None
+
     async def _run_approved(self, job_id: int, team_id: str) -> None:
         hub = self.hub
         untrusted = await asyncio.to_thread(self._job_untrusted, job_id)
+        scope = await asyncio.to_thread(self._job_scope, job_id)
         for approval_id, step_id, ops in await asyncio.to_thread(self._consume, job_id):
             results = []
             for op in ops:
@@ -2154,6 +2161,7 @@ class TeamRunner:
                             actor=f"team:{team_id}",
                             conversation_id=_conv(team_id, job_id),
                             untrusted=untrusted,
+                            scope_ref=scope,
                         )
                         outcome = await hub.call(call, ctx, Mode.FULL, _approve)
                         text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
@@ -2378,7 +2386,10 @@ class TeamRunner:
                 if isinstance(e, dict) and e.get("fp")
             }
             ctx = ToolContext(
-                actor=f"team:{team_id}", conversation_id=_conv(team_id, job_id), untrusted=untrusted
+                actor=f"team:{team_id}",
+                conversation_id=_conv(team_id, job_id),
+                untrusted=untrusted,
+                scope_ref=state["scope"],
             )
             gate = _Gate(self.hub, ctx, mode, ran=ran)
             gate.on_outside = lambda entry: self._remember_run(step.id, entry)
@@ -2730,6 +2741,17 @@ def _conv(team_id: str, job_id: int) -> str:
     """The id the Hub keeps a job's tool results under (32 characters). The team's random id
     is part of it, so a job id used again after a team is deleted never reads the old job's."""
     return uuid.uuid5(uuid.NAMESPACE_URL, f"eve-team-job:{team_id}:{job_id}").hex
+
+
+def _scope_of(job: TeamJob) -> str | None:
+    """The chat or job this work was given from (:mod:`eve.projects.scope`); None for work the
+    owner gave on the Team's page. A job given before v0.1.29 has only the chat it reports to."""
+    origin = job.origin
+    if origin is None:
+        return None
+    if "scope" in origin:
+        return str(origin["scope"]) or None
+    return str(origin.get("report_to") or "").removeprefix("conv:") or "unknown"
 
 
 __all__ = ["OWNER", "TeamRunner", "directives"]

@@ -115,6 +115,7 @@ from eve.meta.hub import MetaHub
 from eve.meta.pages import MetaPages
 from eve.meta.threads import ThreadsAccounts
 from eve.meta.tools import PageTools
+from eve.projects.scope import ProjectScope
 from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
@@ -1040,6 +1041,9 @@ class AppState:
         brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
+        # A chat inside a project reads its own project and the common notes only (H5).
+        scope = ProjectScope(db)
+        tooling.files.hidden_for = lambda ctx: scope.hides_file(ctx, brain.root)
         # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
         tooling.servers.redirect_source = lambda: (
             f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
@@ -1091,7 +1095,7 @@ class AppState:
         )
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
-            tooling.hub.add_provider(ZaloTools(zalo, brain))  # M12a, 3D: as in ma_nguon-mau
+            tooling.hub.add_provider(ZaloTools(zalo, brain, scope=scope.view))  # M12a, 3D
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
@@ -1108,6 +1112,7 @@ class AppState:
         tooling.hub.add_provider(direct)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         brain_tools = BrainTools(brain, jobs)
+        brain_tools.scope = scope.view
         brain_tools.direct_wiki = direct.enabled
         for tool in brain_tools.tools():
             tooling.hub.register(tool)
@@ -1306,7 +1311,9 @@ class AppState:
         )
         meta = MetaHub(meta_pages, channels, chatbots, secrets)
         threads = ThreadsAccounts(secrets, audit, meta_pages, chatbots)
-        tooling.hub.add_provider(PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz))
+        tooling.hub.add_provider(
+            PageTools(meta_pages, FileArea(brain), lambda: jobs.tasks.tz, scope=scope.view)
+        )
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)
         # Bộ phán xử nhóm (3C): the daily review tells the owner; owner-only chat tools.

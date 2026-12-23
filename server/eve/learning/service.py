@@ -1941,6 +1941,8 @@ class LearningService:
         if wiki:
             day = utcnow().astimezone(self.zone()).date().isoformat()
             extra += extract.WIKI_RULES.replace("{today}", day)
+            if batch.project is not None:
+                extra += extract.PROJECT_WIKI_RULES
         if batch.tasks:
             extra += extract.TASK_RULES
         cap_kinds = (

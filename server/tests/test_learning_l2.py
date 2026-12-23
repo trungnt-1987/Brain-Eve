@@ -221,6 +221,27 @@ def test_wiki_prompt_lists_pages_and_guidance(
     assert "- VLAN MikroTik: Cách bật VLAN" in request.messages[0].content
 
 
+def test_wiki_rules_of_a_project_chat_keep_its_facts_out(state: AppState, owner_id: int) -> None:
+    """Every project reads wiki/, so a page learned in one carries none of its facts (H5)."""
+    learner = _learner(state, _answer())
+    learner.project_info = state.projects.learning_info
+    seen: list[str] = []
+    original = learner.registry.complete
+
+    async def spy(request: Any, steps: Any) -> Any:
+        seen.append(request.system)
+        return await original(request, steps)
+
+    learner.registry.complete = spy  # type: ignore[method-assign,assignment]
+    _chat(state, owner_id, VLAN)
+    _sweep(learner)
+    inside = _chat(state, owner_id, VLAN + " cho dự án")
+    project = state.projects.create(owner_id, name="Khách A", actor="t")
+    state.chat.update(owner_id, inside, project_id=project.id)
+    _sweep(learner)
+    assert [extract.PROJECT_WIKI_RULES in s for s in seen] == [False, True]
+
+
 def test_guidance_is_checked() -> None:
     assert clean_guidance(" a \n\n b ") == "a\nb"
     with pytest.raises(InvalidChoiceError):

@@ -35,6 +35,8 @@ class Tooling:
     search: WebSearch
     #: Pages each chat read with web_fetch (cited by eve_wiki_learn, v0.1.2).
     seen: SeenSources
+    #: files_list and files_read: AppState tells them which projects a caller may see (H5).
+    files: FileTools
 
 
 def build_tooling(
@@ -82,7 +84,8 @@ def build_tooling(
     seen = SeenSources()
     for tool in web_tools(fetcher, search, seen):
         hub.register(tool)
-    for tool in FileTools(settings.tools_file_roots, guard).tools():
+    files = FileTools(settings.tools_file_roots, guard)
+    for tool in files.tools():
         hub.register(tool)
     plugins = PluginManager(
         db,
@@ -104,5 +107,11 @@ def build_tooling(
     )
     hub.add_provider(servers)
     return Tooling(
-        hub=hub, plugins=plugins, servers=servers, fetcher=fetcher, search=search, seen=seen
+        hub=hub,
+        plugins=plugins,
+        servers=servers,
+        fetcher=fetcher,
+        search=search,
+        seen=seen,
+        files=files,
     )
