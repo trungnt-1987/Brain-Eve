@@ -645,6 +645,8 @@ function RekeyForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useKeptNote<string | null>(`mcp.${server.id}.rekey.error`, null);
   const title = t('connections.rekeyTitle', { name: server.name });
+  // Also while the PIN or the code is asked for: nothing went out yet.
+  useUnsaved(!busy && Object.values(values).some((value) => value.trim() !== ''));
 
   useEffect(() => {
     let active = true;

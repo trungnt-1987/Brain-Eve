@@ -6,13 +6,13 @@
 // routing description for the main chat.
 import { confirm } from '../../ui/confirm';
 import { BadgeCheck } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { KeptDetails } from '../../ui/KeptDetails';
 import { PhoneTabs } from '../../ui/phoneKit';
 import { useUnsaved } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { SheetDialog } from '../learning/SheetDialog';
 import { listAgents } from '../partners/api';
@@ -32,10 +32,12 @@ export interface Note {
   text: string;
 }
 
-/** Run one owner action: busy flag, a note, then reload. */
-export function useAct(reload: () => void) {
+/** Run one owner action: busy flag, a note, then reload. ``name``: a form whose note goes with its text
+ * when the phone is turned (see ``useKeptNote``). */
+export function useAct(reload: () => void, name?: string) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<Note | null>(null);
+  const id = useId();
+  const [note, setNote] = useKeptNote<Note | null>(name ?? `act${id}`, null);
   const act = useCallback(
     async (work: () => Promise<unknown>, done: string) => {
       setBusy(true);
@@ -50,7 +52,7 @@ export function useAct(reload: () => void) {
         setBusy(false);
       }
     },
-    [reload],
+    [reload, setNote],
   );
   return { busy, note, setNote, act };
 }
@@ -161,8 +163,8 @@ function CasesTab({ target }: { target: api.Target }) {
   const [cases, setCases] = useState<api.Case[]>([]);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
   const kept = `imp.${target.target_id}.case`;
+  const { busy, note, act } = useAct(reload, `${kept}.note`);
   const [input, setInput] = useKept(`${kept}.input`, '');
   const [title, setTitle] = useKept(`${kept}.title`, '');
   const [family, setFamily] = useKept(`${kept}.family`, '');
@@ -281,7 +283,7 @@ function ExperimentsTab({ target }: { target: api.Target }) {
   useUnsaved(open === null && (title.trim() !== '' || failure.trim() !== ''));
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `${kept}.note`);
 
   useEffect(() => {
     let live = true;
@@ -349,7 +351,7 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
   const [region, setRegion] = useKept(`imp.${id}.region`, { start: '', end: '' });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${id}.note`);
 
   useEffect(() => {
     let live = true;
@@ -507,7 +509,7 @@ function ApplyForm({ cand, target }: { cand: api.Candidate; target: api.Target }
   const [pct, setPct] = useKept(`imp.apply.${cand.candidate_id}.pct`, '');
   const [procs, setProcs] = useState<api.Procedure[]>([]);
   const [proc, setProc] = useKept(`imp.apply.${cand.candidate_id}.proc`, '');
-  const { busy, note, act } = useAct(() => undefined);
+  const { busy, note, act } = useAct(() => undefined, `imp.apply.${cand.candidate_id}.note`);
 
   useEffect(() => {
     let live = true;
@@ -721,7 +723,7 @@ function RoutingTab({ target }: { target: api.Target }) {
   const [cases, setCases] = useKept(`imp.${target.target_id}.cases`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${target.target_id}.note`);
 
   useEffect(() => {
     let live = true;

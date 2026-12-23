@@ -177,6 +177,27 @@ describe('ZaloAccounts on a phone (v0.1.29)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('a refused name says nothing in the form opened after it', async () => {
+    answerConfirm(true);
+    api.queue(`PUT ${BASE}/${KHO.id}/name`, jsonResponse(500, {}));
+    const user = userEvent.setup();
+    render(<ZaloAccounts />);
+    const open = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Thao tác khác: Kho' }));
+      await user.click(screen.getByRole('button', { name: 'Đổi tên' }));
+    };
+    await open();
+    await user.type(screen.getByLabelText('Tên gợi nhớ (tuỳ chọn)'), ' 2');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await open();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('asks before the name of a new account is dropped', async () => {
     const ask = answerConfirm(true);
     const user = userEvent.setup();

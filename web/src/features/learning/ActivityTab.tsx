@@ -21,6 +21,7 @@ import {
 import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect } from '../../ui/phoneKit';
+import { useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { EveOneCard } from './EveOneCard';
 import { AutoFixCard, CuratorCard, DirectWikiCard, GuidanceCard } from './L2Panels';
@@ -167,7 +168,7 @@ export function ActivityTab({ status, onSettings }: Props) {
   const [settings, setSettings] = useState<LearningSettings | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.activity.note', null);
   const [version, setVersion] = useState(0);
   const metrics = useMetrics(version);
 
@@ -185,7 +186,7 @@ export function ActivityTab({ status, onSettings }: Props) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setNote]);
 
   async function change(next: SettingsChange) {
     const before = settings;

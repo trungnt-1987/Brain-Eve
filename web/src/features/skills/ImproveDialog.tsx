@@ -43,7 +43,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
   const { t } = useTranslation();
   const [info, setInfo] = useState<SkillRunStatus | null>(null);
   const [examples, setExamples] = useKept(`skill.${slug}.examples`, '');
-  const [stored, setStored] = useState('');
+  const [stored, setStored] = useKeptNote(`skill.${slug}.examples.stored`, '');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>(`skill.${slug}.examples.note`, null);
   const [version, setVersion] = useState(0);

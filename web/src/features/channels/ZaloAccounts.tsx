@@ -54,6 +54,7 @@ export function ZaloAccounts({
   const [busy, setBusy] = useState(false);
 
   function rename(account: ZaloAccount) {
+    setError(null);
     setDraft(account.nickname);
     setEditing(account.id);
   }

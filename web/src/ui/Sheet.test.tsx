@@ -195,6 +195,37 @@ describe('Sheet', () => {
     expect(screen.queryByText('Đã đóng')).toBeNull();
   });
 
+  it('two forms in one sheet: saving one still asks for the text of the other', async () => {
+    const user = userEvent.setup();
+    const ask = answerConfirm(true);
+    const closed = vi.fn();
+    const save = (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      void follow(Promise.resolve());
+    };
+    render(
+      <Sheet title="Tài khoản" onClose={closed}>
+        <form onSubmit={save}>
+          <input aria-label="Khoá" />
+          <button type="submit">Thêm</button>
+        </form>
+        <form onSubmit={save}>
+          <input aria-label="Tên" />
+          <button type="submit">Lưu</button>
+        </form>
+      </Sheet>,
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Khoá' }), 'dang-go');
+    await user.type(screen.getByRole('textbox', { name: 'Tên' }), 'Chính{Enter}');
+    await user.click(scrim());
+    expect(ask).toHaveBeenCalledOnce();
+    // Both sent: nothing is lost.
+    await user.type(screen.getByRole('textbox', { name: 'Khoá' }), '{Enter}');
+    await user.click(scrim());
+    expect(ask).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
   it('still asks when what was sent could not be saved, or when a choice was made', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<Form failed />);

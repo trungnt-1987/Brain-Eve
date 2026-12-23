@@ -133,13 +133,19 @@ export function BrainsPage() {
       setBox(null);
       setEditing(null);
       setLabel('');
+      setStatus(null);
+    };
+    // What the last action said is not about the form opened now.
+    const add = () => {
+      setStatus(null);
+      setSheet({ kind: 'add' });
     };
     const boxed = brains.find((b) => b.id === box?.id);
     const edited = brains.find((b) => b.id === editing);
     return (
       <div className="page">
         <SettingsHead id="brains">
-          <BarButton icon={Plus} label={t('brains.phone.add')} main aria-haspopup="dialog" onClick={() => setSheet({ kind: 'add' })} />
+          <BarButton icon={Plus} label={t('brains.phone.add')} main aria-haspopup="dialog" onClick={add} />
         </SettingsHead>
         <PageIntro text={t('brains.lead')} more={`${t('brains.leadMore')} ${t('brains.pauseHelp')}`} />
         <ol className="ph-list" aria-label={t('brains.listTitle')}>

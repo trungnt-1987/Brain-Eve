@@ -417,6 +417,23 @@ describe('ConnectionsPage on a phone (v0.1.29)', () => {
     await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(1));
   });
 
+  it('asks before a new secret is lost while the PIN is asked for', async () => {
+    const stdio = { ...SERVER, transport: 'stdio' as const, url: null, command: 'npx', args: ['x'], header_keys: [], env_keys: ['API_KEY'] };
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
+    api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    await user.click(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' }));
+    await user.type(await screen.findByLabelText('API_KEY'), 'k-moi');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(screen.getByLabelText(/Mật khẩu hoặc mã PIN/)).toBeInTheDocument();
+    const ask = answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ask).toHaveBeenCalledOnce();
+    expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(0);
+  });
+
   it('finds an entry of the library from the search icon and adds it from its sheet', async () => {
     const user = show('library');
     await screen.findByRole('button', { name: /Thêm Microsoft Learn$/ });

@@ -55,7 +55,7 @@ export function GitHubSync() {
       (url !== data.repo_url || token.trim() !== '' || branch !== data.branch || interval !== data.interval_hours),
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useKeptNote<{ ok: boolean; text: string } | null>('ghsync.message', null);
   const [confirmGone, setConfirmGone] = useState(false);
 
   const take = useCallback(
@@ -70,7 +70,7 @@ export function GitHubSync() {
     getGitHubSync()
       .then(setData)
       .catch(() => setMessage({ ok: false, text: t('ghsync.loadFailed') }));
-  }, [t]);
+  }, [t, setMessage]);
 
   const errorText = (err: unknown): string => {
     if (err instanceof ApiError) {

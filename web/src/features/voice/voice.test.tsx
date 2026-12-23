@@ -137,6 +137,8 @@ describe('VoiceSection on a phone (v0.1.29)', () => {
     const key = () => screen.getByPlaceholderText('Dán khoá API');
     await user.click(screen.getByRole('button', { name: /^Khoá API FPT\.AI/ }));
     await user.type(key(), 'dang-go');
+    await user.click(screen.getByRole('button', { name: 'Lưu khoá' }));
+    expect(screen.getByText(/^Khoá không hợp lệ/)).toBeInTheDocument();
     answerConfirm(false);
     await user.keyboard('{Escape}');
     expect(key()).toHaveValue('dang-go');
@@ -145,6 +147,8 @@ describe('VoiceSection on a phone (v0.1.29)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(screen.getByRole('button', { name: /^Khoá API FPT\.AI/ }));
     expect(key()).toHaveValue('');
+    // Nor what was said about it.
+    expect(screen.queryByText(/^Khoá không hợp lệ/)).toBeNull();
   });
 });
 

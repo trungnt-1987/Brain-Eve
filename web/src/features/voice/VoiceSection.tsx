@@ -356,7 +356,7 @@ function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: 
   const { t } = useTranslation();
   const [value, setValue] = useKept('voice.fpt', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useRowStatus();
+  const [status, setStatus] = useRowStatus('voice.fpt.status');
   async function run(fn: () => Promise<VoiceInfo>) {
     setBusy(true);
     try {
@@ -378,7 +378,10 @@ function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: 
       labelId={labelId}
       fold={t(info.fpt_key ? 'voice.fptKey.have' : 'voice.fptKey.none')}
       unsaved={value.trim() !== ''}
-      onLeave={() => setValue('')}
+      onLeave={() => {
+        setValue('');
+        setStatus(null);
+      }}
     >
       {info.fpt_key && (
         <p className="muted">

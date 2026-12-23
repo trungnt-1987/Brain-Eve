@@ -163,6 +163,7 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
         if (!on) {
           setForm(null);
           setLeaving(null);
+          setError(null);
         } else if (view === 'library' && accounts.length === 0) setForm('new');
       }}
     >

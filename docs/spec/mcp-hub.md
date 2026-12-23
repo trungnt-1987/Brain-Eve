@@ -57,10 +57,10 @@ Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng
 | Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án. Dự án bật "Chỉ dùng ghi nhớ của dự án" thì không ghi gì vào wiki chung. Việc soạn kỹ năng, trợ lý từ mẻ đó gắn với dự án |
 | Việc, nhắc việc tạo khi trò chuyện | Gắn với dự án của hội thoại |
 | `eve_memory` trong hội thoại của dự án | Ghi mới hay sửa ghi nhớ chung chỉ nhận chuyện về người dùng và cách làm việc; dữ liệu riêng dùng `project_memory_save`. `eve_improve` với tệp trong `memory/` theo cùng quy tắc. `eve_improve op=status` và `op=history` chỉ cho hội thoại của dự án xem lý do của thay đổi làm trong chính dự án đó (mã, giờ, tệp vẫn hiện để hoàn tác) |
-| `eve_notify` trong hội thoại của dự án | Bộ lọc thông báo dùng chung cho cả máy chủ. Hội thoại của dự án chỉ xem và gỡ theo tên được luật đặt trong chính dự án đó; luật khác hiện nhóm, kiểu và mã để hoàn tác, tiêu đề được ẩn. Đặt lại đúng một loại tin đã có luật thì câu trả lời cho biết luật đó đã có |
+| `eve_notify` trong hội thoại của dự án | Bộ lọc thông báo dùng chung cho cả máy chủ. Hội thoại của dự án chỉ xem và gỡ theo tên được luật đặt trong chính dự án đó; luật khác hiện nhóm, kiểu và mã để hoàn tác, tiêu đề được ẩn. Đặt luật cho một loại tin đã có luật ở nơi khác thì thay luật đó; câu trả lời hay danh sách luật cho biết luật đó đã có. Dự án kia khi ấy không gỡ được theo tên nữa, chỉ hoàn tác hoặc gỡ trong Cài đặt |
 
 Giới hạn: hội thoại ngoài dự án và trang Team đọc được mọi dự án nên điều rút ra ở đó (ghi nhớ, bài
-học, ghi chú) là phần chung. Bộ chấm của Team đọc cả hội thoại của Team. Báo cáo trong `exports/security-audit/` cũng là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
+học, ghi chú) là phần chung. Bộ chấm của Team đọc cả hội thoại của Team, kể cả phần thuộc dự án khác. Báo cáo trong `exports/security-audit/` cũng là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
 khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ. Plugin và máy chủ MCP ngoài
 tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
 

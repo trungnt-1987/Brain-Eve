@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { usePhoneNote } from '../../shell/phone/PhoneBar';
 import { PhoneChoice, PhoneFold, type PhoneOption } from '../../ui/phoneKit';
+import { useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 /** What the row says about itself; on a phone it stands under the choices of the row's sheet. */
@@ -14,17 +15,17 @@ const RowHint = createContext<ReactNode>(undefined);
 
 export type Status = { ok: boolean; text: string } | null;
 
-/** "Saved" for a moment after a change, or the error until the next change. */
-export function useRowStatus(): [Status, (status: Status) => void] {
-  const [status, setStatus] = useState<Status>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const show = (next: Status) => {
-    window.clearTimeout(timer.current);
-    setStatus(next);
-    if (next?.ok) timer.current = window.setTimeout(() => setStatus(null), 2000);
-  };
-  return [status, show];
+/** "Saved" for a moment after a change, or the error until the next change. ``name``: a row with a text
+ * to save, whose status goes with the text when the phone is turned (see ``useKeptNote``). */
+export function useRowStatus(name?: string): [Status, (status: Status) => void] {
+  const id = useId();
+  const [status, setStatus] = useKeptNote<Status>(name ?? `row${id}`, null);
+  useEffect(() => {
+    if (!status?.ok) return undefined;
+    const timer = window.setTimeout(() => setStatus(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status, setStatus]);
+  return [status, setStatus];
 }
 
 export function Row({

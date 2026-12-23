@@ -322,9 +322,12 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
           const field = typed.current.get(e.target as Field);
           if (field) field.touched = true;
         }}
-        onSubmitCapture={() => {
+        onSubmitCapture={(e) => {
           holdsText();
-          typed.current.forEach((field, el) => (field.sent = { text: el.value, at: sentNow() }));
+          // Only the form that was sent: another one in the same sheet still waits.
+          typed.current.forEach((field, el) => {
+            if (el.form === e.target) field.sent = { text: el.value, at: sentNow() };
+          });
           turned.clear();
         }}
       >

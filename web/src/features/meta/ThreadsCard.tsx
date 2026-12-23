@@ -136,8 +136,11 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
       waiting={ready || failed || error !== null}
       editing={form}
       onSheet={(on) => {
-        if (!on) setForm(false);
-        else if (view === 'library' && accounts.length === 0) setForm(true);
+        if (!on) {
+          setForm(false);
+          setError(null);
+        }
+        if (on && view === 'library' && accounts.length === 0) setForm(true);
       }}
     >
     <section
