@@ -250,7 +250,8 @@
   .tm-form, .tm-form .sk-form { grid-template-columns: minmax(0, 1fr); }
   .tm-form .sk-form { gap: var(--sp-2h); padding: 0 var(--sp-4) var(--sp-3); }
   .tm-form .sk-form label, .tm-one .sk-form label { font-size: 0.8125rem; }
-  .tm-form .tm-pick { max-height: none; gap: 0; padding: 0; border: 0; }
+  .tm-form .tm-pick { grid-template-columns: minmax(0, 1fr); min-width: 0; max-height: none; gap: 0; padding: 0; border: 0; }
+  .tm-form .tm-check > span { min-width: 0; overflow-wrap: anywhere; }
   .tm-form .tm-check { align-items: center; font-size: 0.9375rem; }
   .tm-form .tm-check input { margin: 0; }
   .tm-set .tm-end { margin-top: var(--sp-3); }

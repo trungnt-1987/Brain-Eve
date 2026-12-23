@@ -28,6 +28,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
@@ -93,7 +94,7 @@ export function SecretTotpPrompt(props: {
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [secret, setSecret] = useState('');
+  const [secret, setSecret] = useKept(`secret:${props.title}`, '');
   return (
     <TotpPrompt
       title={props.title}
@@ -128,7 +129,7 @@ export function RecoveryKeyActions({
   onDownloaded?: (code: string) => void;
 }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState<'file' | 'code' | null>(null);
+  const [asking, setAsking] = useKept<'file' | 'code' | null>('recovery.asking', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);

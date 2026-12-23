@@ -32,7 +32,7 @@ import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDate } from '../../ui/datetime';
 import { PhoneChips, PhoneItem, PhoneSwitch, usePart } from '../../ui/phoneKit';
-import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { SheetDialog } from '../learning/SheetDialog';
@@ -668,6 +668,7 @@ function Dialog(props: {
   children: ReactNode;
   foot: ReactNode;
   first: RefObject<HTMLElement | null>;
+  unsaved?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -693,9 +694,8 @@ function SkillEditor({
   const [group, setGroup] = useKept(`${kept}.group`, start?.group ?? t('skills.defaultGroup'));
   const [description, setDescription] = useKept(`${kept}.description`, start?.description ?? '');
   const [body, setBody] = useKept(`${kept}.body`, start?.body ?? t('skills.bodyTemplate'));
-  useUnsaved(
-    name !== (start?.name ?? '') || description !== (start?.description ?? '') || body !== (start?.body ?? t('skills.bodyTemplate')),
-  );
+  const unsaved =
+    name !== (start?.name ?? '') || description !== (start?.description ?? '') || body !== (start?.body ?? t('skills.bodyTemplate'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -740,6 +740,7 @@ function SkillEditor({
   return (
     <Dialog
       title={start ? t('skills.editTitle', { name: start.name }) : t('skills.newTitle')}
+      unsaved={unsaved}
       onClose={onClose}
       first={first}
       foot={

@@ -53,7 +53,7 @@ interface Props {
 export function ChatPhoneBar({ persona, chat, project, projects, busy, list, side, panel, onPanel, onNew, onAction, onRename, model }: Props) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
-  const { rows, sheets } = useChatRows({ projects, busy, onAction, onRename });
+  const { rows, sheets } = useChatRows({ name: 'bar', projects, busy, onAction, onRename });
   const { name: modelName } = useModelName(model ?? { providers: [], defaultProvider: '', provider: '', model: '' });
   const title = chat ? chat.title || t('chat.untitled') : t('chat.new');
 

@@ -33,6 +33,7 @@ import { useDisplay } from '../../ui/display';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhoneSwitch, PhoneTile, PhoneWarn } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { type BackupStatus, getBackup } from '../backup/api';
 import { type ChannelInfo, listChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
@@ -105,7 +106,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing>(null);
+  const [editing, setEditing] = useKept<Editing>(`job.editing.${projectId ?? ''}`, null);
   const [menu, setMenu] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'calendar'>(readView);
   const [version, reload] = useReducer((n: number) => n + 1, 0);

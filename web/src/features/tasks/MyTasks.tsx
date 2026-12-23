@@ -33,6 +33,7 @@ import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { useDisplay } from '../../ui/display';
 import { PhoneAdd, PhoneChips, PhoneItem, PhonePickChip, PhoneTile } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { fold } from '../../notes/search';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
@@ -145,7 +146,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const filter: Filter = paged ? phoneFilter : chosenFilter;
   const project = paged ? phoneProject : chosenProject;
   const view: View = paged ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useKept(`task.new.${projectId ?? ''}`, '');
   const [query, setQuery] = useState('');
   // "Thêm" with an empty box says so under the box (UI-044) instead of doing nothing.
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -508,7 +509,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
         )}
       </>
     );
-    const addRow = <PhoneAdd label={t('tasks.page.newCard')} max={300} onAdd={(title) => void addCard(title)} />;
+    const addRow = <PhoneAdd label={t('tasks.page.newCard')} max={300} text={draft} onText={setDraft} onAdd={(title) => void addCard(title)} />;
     const calendar = (
       <TasksCalendar
         cards={all.filter((c) => matchesFilter(c, filter, now, timeZone))}

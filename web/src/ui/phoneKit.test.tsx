@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The parts the phone screens are built from (v0.1.29).
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
+import { setConfirmHandler } from './confirm';
 import {
   NameSheet,
   PhoneAdd,
@@ -80,6 +81,28 @@ describe('phone rows', () => {
     await user.click(screen.getByRole('button', { name: 'Nhập tay' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Nhập tay' })).getByRole('button', { name: 'Lưu' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('PhoneFold asks for text not saved yet and tells the screen that it was dropped', async () => {
+    const user = userEvent.setup();
+    const answers = [false, true];
+    setConfirmHandler(() => Promise.resolve(answers.shift() ?? false));
+    const leave = vi.fn();
+    render(
+      <ul>
+        <PhoneFold title="Mục tiêu" unsaved onLeave={leave}>
+          <p>Đang gõ</p>
+        </PhoneFold>
+      </ul>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Mục tiêu' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(leave).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(leave).toHaveBeenCalledOnce();
+    setConfirmHandler(null);
   });
 
   it('PhoneSelect tells the choice in force and answers only a change', async () => {
@@ -160,7 +183,11 @@ describe('phone choices', () => {
   it('PhoneAdd sends a line that is not empty and clears it', async () => {
     const user = userEvent.setup();
     const add = vi.fn();
-    render(<PhoneAdd label="Thêm việc" max={300} onAdd={add} />);
+    function Box() {
+      const [text, setText] = useState('');
+      return <PhoneAdd label="Thêm việc" max={300} text={text} onText={setText} onAdd={add} />;
+    }
+    render(<Box />);
     const field = screen.getByRole('textbox', { name: 'Thêm việc' });
     await user.type(field, '   {Enter}');
     expect(add).not.toHaveBeenCalled();

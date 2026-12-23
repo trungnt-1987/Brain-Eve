@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneSelect } from '../../ui/phoneKit';
+import { Said } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { listAgents } from '../partners/api';
 import * as api from './api';
@@ -175,7 +176,9 @@ export function GovernancePanel() {
     return (
       <>
         <PageNote text={t('imp.gov.caps')}>{null}</PageNote>
-        <NoteLine note={note} />
+        <Said>
+          <NoteLine note={note} />
+        </Said>
         <ul className="ph-list">
           {policy && (
             <PhoneSelect

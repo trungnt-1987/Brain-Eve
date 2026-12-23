@@ -927,7 +927,7 @@
     },
     "kpi": {
       "modelShort": "Model",
-      "remindersShort": "Today",
+      "remindersShort": "Reminders",
       "label": "Key figures",
       "failed": "Could not load",
       "todoNone": "Nothing waiting",

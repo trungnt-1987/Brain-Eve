@@ -58,7 +58,7 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
 import { useKept } from '../../ui/useKept';
@@ -405,7 +405,7 @@ function TeamPane({
   const [team, setTeam] = useState<Team | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useKept(`team.${teamId}.settings`, false);
 
   const reload = useCallback(async () => {
     try {
@@ -585,7 +585,7 @@ function ChatPane({
   const [reactions, setReactions] = useState<Map<number, Reaction[]>>(new Map());
   const lastReaction = useRef(0);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useKept(`team.${team.id}.box`, '');
   const [caret, setCaret] = useState(0);
   const [slashAt, setSlashAt] = useState(0);
   const [slashOff, setSlashOff] = useState<number | null>(null);
@@ -709,6 +709,7 @@ function ChatPane({
   }
 
   async function proposal(msg: TeamMessage, accept: boolean) {
+    setError(null);
     try {
       const next = await decideProposal(team.id, msg.id, accept);
       setMessages((old) => old.map((m) => (m.id === next.id ? next : m)));
@@ -721,6 +722,7 @@ function ChatPane({
   async function opportunity(msg: TeamMessage, accept: boolean) {
     const card = msg.meta.opportunity;
     if (!card) return;
+    setError(null);
     try {
       const next = await decideOpportunity(team.id, card.id, accept);
       const merged: OpportunityCard = { ...card, status: next.status, job_id: next.job_id };
@@ -732,6 +734,7 @@ function ChatPane({
   }
 
   async function pin(msg: TeamMessage) {
+    setError(null);
     try {
       await pinDecision(team.id, { message_id: msg.id });
       setMessages((old) => old.map((m) => (m.id === msg.id ? { ...m, meta: { ...m.meta, pinnedHere: true } } : m)));
@@ -2258,15 +2261,15 @@ const DOC_ICONS = { file: FileText, folder: Folder, image: Image, link: Link2 } 
 function DocsPane({ team }: { team: Team }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [adding, setAdding] = useState<'menu' | 'brain' | 'link' | null>(null);
+  const [adding, setAdding] = useKept<'menu' | 'brain' | 'link' | null>(`team.${team.id}.adding`, null);
   const uploadId = useId();
   const [data, setData] = useState<TeamDocs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FileEntry[] | null>(null);
-  const [url, setUrl] = useState('');
-  const [linkName, setLinkName] = useState('');
+  const [url, setUrl] = useKept(`team.${team.id}.url`, '');
+  const [linkName, setLinkName] = useKept(`team.${team.id}.linkName`, '');
   const [assets, setAssets] = useState<{ files: TeamAsset[]; links: TeamAsset[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const archived = team.status !== 'active';
@@ -2474,7 +2477,16 @@ function DocsPane({ team }: { team: Team }) {
           />
         ) : null}
         {adding === 'link' ? (
-          <Sheet title={t('teams.docs.linkTitle')} className="fold" onClose={() => setAdding(null)}>
+          <Sheet
+            title={t('teams.docs.linkTitle')}
+            className="fold"
+            unsaved={url.trim() !== '' || linkName.trim() !== ''}
+            onClose={() => {
+              setAdding(null);
+              setUrl('');
+              setLinkName('');
+            }}
+          >
             <div className="sheet-text ph-one tm-one">{linkForm}</div>
           </Sheet>
         ) : null}
@@ -2956,6 +2968,7 @@ function JudgePane({ team }: { team: Team }) {
   }
 
   async function eager(slug: string, value: string) {
+    setError(null);
     try {
       await setEagerness(team.id, slug, value as 'low' | 'medium' | 'high');
       await load();
@@ -2965,6 +2978,7 @@ function JudgePane({ team }: { team: Team }) {
   }
 
   async function rate(row: JudgeDecision, label: JudgeLabel) {
+    setError(null);
     try {
       const next = await labelDecision(team.id, row.id, label);
       setPage((old) => (old ? { ...old, decisions: old.decisions.map((d) => (d.id === next.id ? next : d)) } : old));
@@ -3234,7 +3248,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const [page, setPage] = useState<MandatePage | null>(null);
-  const [form, setForm] = useState<GoalForm | null>(null);
+  const [form, setForm] = useKept<GoalForm | null>(`team.${team.id}.goal`, null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -3250,7 +3264,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setForm]);
 
   usePoll(load, 15000);
 
@@ -3468,7 +3482,13 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
             menu={menu}
             menuName={t('teams.tab.goal')}
           />
-          <PhoneFold title={m ? t('teams.goal.outcome') : t('teams.phone.setGoal')} sub={m?.outcome} tall>
+          <PhoneFold
+            title={m ? t('teams.goal.outcome') : t('teams.phone.setGoal')}
+            sub={m?.outcome}
+            tall
+            unsaved={JSON.stringify(form) !== JSON.stringify(goalForm(m))}
+            onLeave={() => setForm(goalForm(m))}
+          >
             <div className="sheet-text ph-one tm-one">{fields}</div>
           </PhoneFold>
           <PhoneFold title={t('teams.goal.opportunitiesTitle')} value={page.opportunities.length}>
@@ -3542,6 +3562,8 @@ interface DialogProps {
   first: RefObject<HTMLElement | null>;
   children: ReactNode;
   foot?: ReactNode;
+  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  unsaved?: boolean;
 }
 
 /** A sheet from the bottom edge on a phone, a dialog elsewhere. */
@@ -3549,7 +3571,7 @@ function Dialog(props: DialogProps) {
   const phone = usePhone();
   if (!phone) return <BoxDialog {...props} />;
   return (
-    <Sheet title={props.title} tall className="fold tm-form" onClose={props.onClose}>
+    <Sheet title={props.title} tall className="fold tm-form" unsaved={props.unsaved} onClose={props.onClose}>
       {props.children}
       {props.foot ? <div className="ph-row ph-foot">{props.foot}</div> : null}
     </Sheet>
@@ -3610,7 +3632,6 @@ function CreateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lead = members.includes(leader) ? leader : members[0] ?? '';
-  useUnsaved(name.trim() !== '' || purpose.trim() !== '');
 
   async function save() {
     setBusy(true);
@@ -3629,6 +3650,7 @@ function CreateDialog({
       title={t('teams.add')}
       onClose={onClose}
       first={first}
+      unsaved={name.trim() !== '' || purpose.trim() !== '' || members.length > 0}
       foot={
         <>
           <button type="button" className="secondary" onClick={onClose}>
@@ -3714,18 +3736,26 @@ function SettingsDialog({
   const phone = usePhone();
   const first = useRef<HTMLInputElement>(null);
   const { agents } = useAgents();
-  const [name, setName] = useState(team.name);
-  const [purpose, setPurpose] = useState(team.purpose);
-  const [leader, setLeader] = useState(team.leader);
-  const [approval, setApproval] = useState<ApprovalMode>(team.approval);
-  const [level, setLevel] = useState<1 | 2 | 3>(team.level);
-  const [caps, setCaps] = useState<Record<CapName, number | null>>({ ...team.caps });
+  const kept = `team.${team.id}.set`;
+  const [name, setName] = useKept(`${kept}.name`, team.name);
+  const [purpose, setPurpose] = useKept(`${kept}.purpose`, team.purpose);
+  const [leader, setLeader] = useKept(`${kept}.leader`, team.leader);
+  const [approval, setApproval] = useKept<ApprovalMode>(`${kept}.approval`, team.approval);
+  const [level, setLevel] = useKept<1 | 2 | 3>(`${kept}.level`, team.level);
+  const [caps, setCaps] = useKept<Record<CapName, number | null>>(`${kept}.caps`, { ...team.caps });
   const [adding, setAdding] = useState('');
-  const [decision, setDecision] = useState('');
+  const [decision, setDecision] = useKept(`${kept}.decision`, '');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useUnsaved(name !== team.name || purpose !== team.purpose || decision.trim() !== '');
+  const unsaved =
+    name !== team.name ||
+    purpose !== team.purpose ||
+    leader !== team.leader ||
+    approval !== team.approval ||
+    level !== team.level ||
+    JSON.stringify(caps) !== JSON.stringify(team.caps) ||
+    decision.trim() !== '';
   const archived = team.status === 'archived';
   const outside = agents.filter((a) => !team.members.some((m) => m.slug === a.slug));
 
@@ -3949,7 +3979,7 @@ function SettingsDialog({
 
   if (phone) {
     return (
-      <Sheet title={t('teams.settings')} tall className="fold tm-form tm-set" onClose={onClose}>
+      <Sheet title={t('teams.settings')} tall className="fold tm-form tm-set" unsaved={unsaved} onClose={onClose}>
         <div className="sk-form">
           {error ? <p className="error" role="alert">{error}</p> : null}
           <label>

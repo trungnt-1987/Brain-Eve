@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
+import { useKept } from '../../ui/useKept';
 import { Row, Rows, Segmented, useRowStatus } from '../settings/parts';
 import { readError } from './ReadAloud';
 import { browserCanSpeak, speak, stopSpeaking } from './speaker';
@@ -337,7 +338,7 @@ function BrowserVoiceRow({
 
 function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: VoiceInfo) => void; labelId: string }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useKept('voice.fpt', '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useRowStatus();
   async function run(fn: () => Promise<VoiceInfo>) {

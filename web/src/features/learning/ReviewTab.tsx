@@ -19,6 +19,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneItem } from '../../ui/phoneKit';
 import { Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
@@ -281,10 +282,21 @@ function ApproveBox({ proposal, onCancel, onConfirm }: ApproveProps) {
 }
 
 /** The owner's own proposal (kept from v0.0.0, folded away under "Tạo đề xuất thủ công"). */
-function ManualForm({ onCreated, onClose }: { onCreated: (p: Proposal) => void; /** Set on a phone, where the form opens in a sheet. */ onClose?: () => void }) {
+function ManualForm({
+  onCreated,
+  open = false,
+  onOpen,
+  onClose,
+}: {
+  onCreated: (p: Proposal) => void;
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  /** Set on a phone, where the form opens in a sheet. */
+  onClose?: () => void;
+}) {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const [form, setForm] = useState({
+  const [form, setForm] = useKept('learn.manual', {
     title: '',
     target_path: 'skills/',
     body: '',
@@ -363,7 +375,7 @@ function ManualForm({ onCreated, onClose }: { onCreated: (p: Proposal) => void; 
     );
   }
   return (
-    <details className="lrn-manual">
+    <details className="lrn-manual" open={open} onToggle={(event) => onOpen?.(event.currentTarget.open)}>
       <summary>{t('learn.review.manual')}</summary>
       {fields}
     </details>
@@ -390,7 +402,7 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
   const errorText = useErrorText();
   const phone = usePhone();
   const [reading, setReading] = useState<string | null>(focus);
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useKept('learn.writing', false);
   const [working, setWorking] = useState<{ id: string; action: ProposalAction } | null>(null);
   const [confirming, setConfirming] = useState<Proposal | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -507,7 +519,7 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
           <ul className="lrn-list">{done.map(card)}</ul>
         </details>
       )}
-      <ManualForm onCreated={onChange} />
+      <ManualForm onCreated={onChange} open={writing} onOpen={setWriting} />
       {asking}
     </div>
   );

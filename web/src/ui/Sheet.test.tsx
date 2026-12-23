@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The bottom sheet of the phone layout (v0.1.29): a real dialog with rows.
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -9,8 +9,12 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
+import { asTurningPhone } from '../test-phone';
+import { noteStep } from './layers';
 import { ConfirmHost } from './ConfirmDialog';
-import { ActionSheet, Said, Sheet, type SheetEntry, useUnsaved } from './Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, useLeave, useUnsaved } from './Sheet';
+import { useKept } from './useKept';
+import { usePhone } from './usePhone';
 
 beforeEach(async () => {
   await i18n.changeLanguage('vi');
@@ -220,22 +224,181 @@ describe('Sheet', () => {
     expect(within(screen.getByRole('main')).getByRole('alert')).toBeInTheDocument();
   });
 
-  it('closes with the browser when it was opened from a bar', async () => {
+  it('says a new message in the sheet that covers the old one', async () => {
+    const user = userEvent.setup();
+    function Screen() {
+      const [open, setOpen] = useState(false);
+      const [text, setText] = useState('Đã tải lên 1 tệp.');
+      return (
+        <main>
+          <button type="button" onClick={() => setOpen(true)}>
+            Mở
+          </button>
+          <Said>
+            <p role="alert">{text}</p>
+          </Said>
+          {open && (
+            <Sheet title="Thư mục mới" onClose={() => setOpen(false)}>
+              <button type="button" onClick={() => setText('Đã có thư mục này.')}>
+                Tạo
+              </button>
+            </Sheet>
+          )}
+        </main>
+      );
+    }
+    render(<Screen />);
+    await user.click(screen.getByRole('button', { name: 'Mở' }));
+    const box = screen.getByRole('dialog');
+    expect(within(box).queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    expect(within(box).getByRole('alert')).toHaveTextContent('Đã có thư mục này.');
+  });
+
+  it('asks for a form that draws its sheet itself', async () => {
+    const user = userEvent.setup();
     const onClose = vi.fn();
-    const { rerender } = render(
-      <Sheet title="Thêm" onClose={onClose}>
-        <p>Nội dung</p>
-      </Sheet>,
-    );
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    const { rerender } = render(<Sheet title="Tạo Team" unsaved onClose={onClose} children="Nội dung" />);
+    await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
-    rerender(
-      <Sheet title="Thêm" overScreens onClose={onClose}>
-        <p>Nội dung</p>
-      </Sheet>,
-    );
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    rerender(<Sheet title="Tạo Team" unsaved={false} onClose={onClose} children="Nội dung" />);
+    await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('still asks after the phone was turned on its side and back', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    function Name() {
+      const [name, setName] = useKept('test:turned', '');
+      return (
+        <form>
+          <input aria-label="Tên" value={name} onChange={(e) => setName(e.target.value)} />
+          <button type="submit">Lưu</button>
+        </form>
+      );
+    }
+    function Screen() {
+      return usePhone() ? (
+        <Sheet title="Quy trình mới" onClose={onClose}>
+          <Name />
+        </Sheet>
+      ) : (
+        <Name />
+      );
+    }
+    render(<Screen />);
+    await user.type(screen.getByRole('textbox', { name: 'Tên' }), 'Báo giá');
+    turn(false);
+    turn(true);
+    expect(screen.getByRole('textbox', { name: 'Tên' })).toHaveValue('Báo giá');
+    await user.click(scrim());
+    expect(onClose).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('a box of its own asks on a phone only', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    function Box() {
+      const leave = useLeave(true, onClose);
+      return (
+        <button type="button" onClick={leave}>
+          Đóng
+        </button>
+      );
+    }
+    const turn = asTurningPhone();
+    render(<Box />);
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(onClose).not.toHaveBeenCalled();
+    turn(false);
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  it('brings an error below the edge into view, once', async () => {
+    const user = userEvent.setup();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    function Form() {
+      const [tries, setTries] = useState(0);
+      return (
+        <Sheet title="Thêm" onClose={() => undefined}>
+          <button type="button" onClick={() => setTries(tries + 1)}>
+            Lưu
+          </button>
+          <i>{tries}</i>
+          {tries > 0 && <p role="alert">Chưa lưu được</p>}
+        </Sheet>
+      );
+    }
+    render(<Form />);
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(scroll).toHaveBeenCalledOnce();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  describe('with the browser’s Back', () => {
+    beforeEach(() => {
+      window.history.replaceState({ idx: 0 }, '', '/');
+      window.history.pushState({ idx: 1 }, '', '/tasks');
+      noteStep();
+    });
+    const backed = () => new Promise((done) => window.setTimeout(done, 60));
+
+    it('closes the sheet on top and stays on the screen', async () => {
+      const outer = vi.fn();
+      const left = vi.fn();
+      window.addEventListener('popstate', left);
+      function Two() {
+        const [open, setOpen] = useState(true);
+        return (
+          <Sheet title="Thông báo" onClose={outer}>
+            {open && (
+              <Sheet title="Một thông báo" onClose={() => setOpen(false)}>
+                <p>Nội dung</p>
+              </Sheet>
+            )}
+          </Sheet>
+        );
+      }
+      render(<Two />);
+      window.history.back();
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Một thông báo' })).toBeNull());
+      await act(backed);
+      expect(window.location.pathname).toBe('/tasks');
+      expect(outer).not.toHaveBeenCalled();
+      window.history.back();
+      await waitFor(() => expect(outer).toHaveBeenCalledOnce());
+      await act(backed);
+      expect(window.location.pathname).toBe('/tasks');
+      // The router never heard of it.
+      expect(left).not.toHaveBeenCalled();
+      window.removeEventListener('popstate', left);
+    });
+
+    it('asks before typed text is lost, and leaves the screen when no sheet is open', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Form />
+          <ConfirmHost />
+        </>,
+      );
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' 2027');
+      window.history.back();
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Bỏ thay đổi' }));
+      expect(await screen.findByText('Đã đóng')).toBeInTheDocument();
+      await act(backed);
+      expect(window.location.pathname).toBe('/tasks');
+      window.history.back();
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+    });
   });
 
   it('answers Escape only in the sheet on top', async () => {

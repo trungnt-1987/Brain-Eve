@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { asPhone, PhoneScreen } from '../../test-phone';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { TasksPage } from '../tasks/TasksPage';
 import { ProjectPage } from './ProjectPage';
@@ -449,5 +449,29 @@ describe('Dự án on a phone (v0.1.29)', () => {
     fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, pinned: false }));
     await user.click(within(screen.getByRole('dialog', { name: 'Mạng văn phòng' })).getByRole('button', { name: 'Bỏ ghim' }));
     await waitFor(() => expect(callsTo('PATCH', `/api/projects/${PID}`)).toHaveLength(1));
+  });
+
+  it('keeps what is typed when the phone is turned, and asks before it is dropped', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/projects']}>
+        <PhoneScreen title="Dự án">
+          <ProjectsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Dự án mới' }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' }), 'Kho Hà Nội');
+    turn(false);
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho Hà Nội');
+    turn(true);
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho Hà Nội');
+    answerConfirm(false);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

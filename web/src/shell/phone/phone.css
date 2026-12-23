@@ -127,6 +127,8 @@
   .ph-main small.l2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
   .ph-main small em { color: var(--err); font-style: normal; font-weight: 600; }
   .ph-val { flex: none; max-width: 58%; margin-right: var(--sp-2); color: var(--muted); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A setting keeps its whole name beside a long value, on two lines when it has to. */
+  .ph-li:has(> .ph-val + .ph-go) > .ph-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
   .ph-val.ok { color: var(--ok); }
   .ph-val.err { color: var(--err); }
   .ph-val + .ph-go { margin-left: -12px; }
@@ -169,7 +171,8 @@
   .ph-tile:nth-child(-n + 2) { border-top: 0; }
   .ph-tile:nth-child(even) { border-left: 1px solid var(--line); }
   .ph-tile > svg { width: 19px; height: 19px; flex: none; color: var(--brand); }
-  .ph-tile-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: 1; min-width: 0; overflow: hidden; }
+  /* A word is never cut in two: the value beside it gives way. */
+  .ph-tile-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: 1; min-width: min-content; overflow: hidden; overflow-wrap: normal; }
   .ph-tile em { min-width: 0; max-width: 55%; color: var(--muted); font-size: 0.8125rem; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ph-tile:active { background: var(--surface-2); }
   .ph-tile.danger, .ph-tile.danger > svg { color: var(--err); }

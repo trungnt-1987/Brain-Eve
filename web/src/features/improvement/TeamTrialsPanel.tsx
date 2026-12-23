@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { Said } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import * as api from './api';
 import './i18n';
@@ -22,11 +24,11 @@ export function TeamTrialsPanel({ teamId }: { teamId: string }) {
   const [data, setData] = useState<{ pins: api.TeamPin[]; trials: api.TeamTrial[] } | null>(null);
   const [job, setJob] = useState('');
   const [baseline, setBaseline] = useState('');
-  const [candidate, setCandidate] = useState('');
+  const [candidate, setCandidate] = useKept(`imp.team.${teamId}.candidate`, '');
   const [kind, setKind] = useState<'procedure' | 'skill'>('procedure');
-  const [ref, setRef] = useState('');
+  const [ref, setRef] = useKept(`imp.team.${teamId}.ref`, '');
   const [result, setResult] = useState<string>('unknown');
-  const [noteText, setNoteText] = useState('');
+  const [noteText, setNoteText] = useKept(`imp.team.${teamId}.note`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);
@@ -134,7 +136,9 @@ export function TeamTrialsPanel({ teamId }: { teamId: string }) {
             </PhoneFold>
           ) : null}
         </ul>
-        <NoteLine note={note} />
+        <Said>
+          <NoteLine note={note} />
+        </Said>
         <h2 className="ph-h">{t('imp.team.pins')}</h2>
         {pins.length === 0 ? <p className="ph-empty">{t('imp.team.empty')}</p> : null}
         <ul className="ph-list">

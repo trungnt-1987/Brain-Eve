@@ -1,38 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Text typed in a form that both layouts draw survives turning the phone on its side (v0.1.29).
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { asTurningPhone } from '../test-phone';
 import { forgetKept, useKept } from './useKept';
-import { PHONE_QUERY, usePhone } from './usePhone';
+import { usePhone } from './usePhone';
 
-let phone = true;
-const listeners = new Set<() => void>();
-
+let turn: (toPhone: boolean) => void;
 beforeEach(() => {
-  phone = true;
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    get matches() {
-      return query === PHONE_QUERY && phone;
-    },
-    media: query,
-    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
-  }));
+  turn = asTurningPhone();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  listeners.clear();
 });
-
-function turn(toPhone: boolean) {
-  act(() => {
-    phone = toPhone;
-    listeners.forEach((fn) => fn());
-  });
-}
 
 function Form() {
   const [name, setName] = useKept('test:name', 'Bảng giá');
@@ -88,5 +71,19 @@ describe('useKept', () => {
     forgetKept();
     turn(true);
     expect(field()).toHaveValue('Bảng giá');
+  });
+
+  it('starts anew for another thing', async () => {
+    const user = userEvent.setup();
+    function Of({ id }: { id: string }) {
+      const [name, setName] = useKept(`test:${id}`, id);
+      return <input aria-label="Tên" value={name} onChange={(e) => setName(e.target.value)} />;
+    }
+    const { rerender } = render(<Of id="Một" />);
+    await user.type(field(), ' đang gõ');
+    rerender(<Of id="Hai" />);
+    expect(field()).toHaveValue('Hai');
+    rerender(<Of id="Một" />);
+    expect(field()).toHaveValue('Một');
   });
 });

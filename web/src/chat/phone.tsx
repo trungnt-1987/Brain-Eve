@@ -19,7 +19,7 @@ import {
   PinOff,
   Trash2,
 } from 'lucide-react';
-import { type HTMLAttributes, type ReactNode, useState } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Conversation } from '../api';
@@ -28,9 +28,12 @@ import { confirm } from '../ui/confirm';
 import { formatDayMonth, formatTime, sameDay } from '../ui/datetime';
 import { NameSheet } from '../ui/phoneKit';
 import { ActionSheet, type SheetEntry } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
 import type { RowAction } from './RowMenu';
 
 interface Options {
+  /** Which list it is: an open name box comes back when the phone is turned back. */
+  name: string;
   projects: readonly Project[];
   /** Eve is answering: a chat cannot change project now. */
   busy: boolean;
@@ -39,12 +42,12 @@ interface Options {
 }
 
 /** ``rows(chat)`` for a "⋯" sheet; ``sheets`` must be drawn by the caller, outside that sheet. */
-export function useChatRows({ projects, busy, onAction, onRename }: Options): {
+export function useChatRows({ name, projects, busy, onAction, onRename }: Options): {
   rows: (chat: Conversation) => SheetEntry[];
   sheets: ReactNode;
 } {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<{ chat: Conversation; view: 'rename' | 'move' | 'newProject' } | null>(null);
+  const [open, setOpen] = useKept<{ chat: Conversation; view: 'rename' | 'move' | 'newProject' } | null>(`chat.row:${name}`, null);
   const close = () => setOpen(null);
 
   function rows(chat: Conversation): SheetEntry[] {
@@ -145,10 +148,10 @@ export function useChatRows({ projects, busy, onAction, onRename }: Options): {
         max={naming ? 120 : 200}
         action={t(naming ? 'chat.scope.createSave' : 'chat.menu.save')}
         onClose={close}
-        onSave={(name) => {
+        onSave={(typed) => {
           close();
-          if (naming) onAction(chat, { type: 'newProject', name });
-          else if (name !== chat.title) onRename(chat, name);
+          if (naming) onAction(chat, { type: 'newProject', name: typed });
+          else if (typed !== chat.title) onRename(chat, typed);
         }}
       />
     );

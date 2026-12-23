@@ -53,7 +53,7 @@ export function MenuSheet({ session, version, updateDot, install, onLock, onClos
   );
 
   return (
-    <Sheet title={t('phone.menu')} quiet className="mn" overScreens closeLabel={t('shell.closeMenu')} onClose={() => onClose(false)}>
+    <Sheet title={t('phone.menu')} quiet className="mn" closeLabel={t('shell.closeMenu')} onClose={() => onClose(false)}>
       <nav aria-label={t('shell.mainNav')}>
         {grid(FIRST)}
         {GROUPS.map((group) => (

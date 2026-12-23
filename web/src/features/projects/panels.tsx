@@ -31,6 +31,7 @@ import { fold } from '../../notes/search';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneItem } from '../../ui/phoneKit';
 import { ActionSheet, Said, Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 const MAX_INSTRUCTION_CHARS = 20000;
@@ -40,19 +41,20 @@ const MAX_DOCUMENTS = 100;
 
 export function InstructionsPanel({ project }: { project: Project }) {
   const { t } = useTranslation();
-  const [body, setBody] = useState('');
+  // What is typed, null while it is the saved text.
+  const [draft, setDraft] = useKept<string | null>(`project.${project.id}.instructions`, null);
   const [saved, setSaved] = useState<{ body: string; hash: string } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const phone = usePhone();
+  const body = draft ?? saved?.body ?? '';
 
   useEffect(() => {
     let active = true;
     getInstructions(project.id)
       .then((found) => {
         if (!active) return;
-        setBody(found.body);
         setSaved({ body: found.body, hash: found.content_hash });
       })
       .catch((err: unknown) => {
@@ -67,16 +69,18 @@ export function InstructionsPanel({ project }: { project: Project }) {
     event.preventDefault();
     if (!saved) return;
     setBusy(true);
+    setError(null);
     try {
       const next = await saveInstructions(project.id, body, saved.hash);
       setSaved({ body: next.body, hash: next.content_hash });
+      setDraft(null);
       setStatus(t('projects.instructions.saved'));
       setError(null);
     } catch (err) {
       setError(projectError(err, t));
       if (err instanceof ApiError && err.status === 409) {
         const fresh = await getInstructions(project.id);
-        setBody(fresh.body);
+        setDraft(null);
         setSaved({ body: fresh.body, hash: fresh.content_hash });
       }
     } finally {
@@ -96,7 +100,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
           placeholder={t('projects.instructions.placeholder')}
           value={body}
           onChange={(e) => {
-            setBody(e.target.value);
+            setDraft(e.target.value);
             setStatus(null);
           }}
         />
@@ -132,7 +136,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
         placeholder={t('projects.instructions.placeholder')}
         value={body}
         onChange={(e) => {
-          setBody(e.target.value);
+          setDraft(e.target.value);
           setStatus(null);
         }}
       />
@@ -176,14 +180,14 @@ export function DocumentsPanel({
   const [docs, setDocs] = useState<ProjectDocument[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [notePath, setNotePath] = useState('');
-  const [googleUrl, setGoogleUrl] = useState('');
+  const [googleUrl, setGoogleUrl] = useKept(`project.${project.id}.google`, '');
   const [googleBusy, setGoogleBusy] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; summary: string } | null>(null);
+  const [editing, setEditing] = useKept<{ id: string; summary: string } | null>(`project.${project.id}.summary`, null);
   const [dragging, setDragging] = useState(false);
   const phone = usePhone();
   /** Phone: what "Thêm tài liệu" is asking for. */
-  const [adding, setAdding] = useState<'menu' | 'note' | 'google' | null>(null);
+  const [adding, setAdding] = useKept<'menu' | 'note' | 'google' | null>(`project.${project.id}.adding`, null);
   const [error, setError] = useState<string | null>(null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
   const input = useRef<HTMLInputElement | null>(null);
@@ -237,6 +241,7 @@ export function DocumentsPanel({
   }
 
   async function run(action: () => Promise<unknown>) {
+    setError(null);
     try {
       await action();
       setError(null);
@@ -629,8 +634,8 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
   const { t } = useTranslation();
   const [items, setItems] = useState<ProjectMemory[]>([]);
   const phone = usePhone();
-  const [draft, setDraft] = useState('');
-  const [editing, setEditing] = useState<{ id: string; text: string; hash: string } | null>(null);
+  const [draft, setDraft] = useKept(`project.${project.id}.remember`, '');
+  const [editing, setEditing] = useKept<{ id: string; text: string; hash: string } | null>(`project.${project.id}.memory`, null);
   const [error, setError] = useState<string | null>(null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
 
@@ -649,6 +654,7 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
   }, [project.id, version, refresh, t]);
 
   async function run(action: () => Promise<unknown>) {
+    setError(null);
     try {
       await action();
       setError(null);
@@ -666,6 +672,8 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
           <PhoneAdd
             label={t('projects.phone.remember')}
             max={2000}
+            text={draft}
+            onText={setDraft}
             onAdd={(text) => void run(() => addMemory(project.id, text))}
           />
         </div>

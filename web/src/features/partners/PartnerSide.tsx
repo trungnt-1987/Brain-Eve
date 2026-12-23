@@ -210,7 +210,7 @@ function ChatRow({
 function PhoneChats({ view, agent }: { view: PersonaView; agent?: string }) {
   const { t } = useTranslation();
   const hold = useLongPress();
-  const { rows, sheets } = useChatRows({ projects: view.projects, busy: view.busy, onAction: view.act, onRename: view.rename });
+  const { rows, sheets } = useChatRows({ name: `agent.${agent ?? ''}`, projects: view.projects, busy: view.busy, onAction: view.act, onRename: view.rename });
   const [acting, setActing] = useState<Conversation | null>(null);
   const [archived, setArchived] = useState(false);
   const [query, setQuery] = useState('');

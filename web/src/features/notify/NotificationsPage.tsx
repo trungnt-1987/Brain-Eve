@@ -156,6 +156,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
   }, [more, loadMore]);
 
   async function act(action: () => Promise<unknown>, again = true) {
+    setError(null);
     try {
       await action();
       if (again) reload();

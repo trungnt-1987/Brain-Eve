@@ -313,6 +313,7 @@ export function FilesPage() {
   }
 
   async function act(work: () => Promise<Change>, done: (c: Change) => string) {
+    setNotice(null);
     try {
       const change = await work();
       setNotice({ text: done(change), undo: change.commit ?? undefined });
@@ -348,6 +349,7 @@ export function FilesPage() {
   }
 
   async function remove(entry: FileEntry) {
+    setNotice(null);
     // What git does not hold (a file above 25 MB, a folder kept out of the history) cannot be
     // undone: the question says so before the delete, not after (QA3-009).
     let lost: number;
@@ -680,7 +682,12 @@ export function FilesPage() {
             start=""
             max={255}
             action={t('files.create')}
-            onClose={() => setCreating(null)}
+            text={newName}
+            onText={setNewName}
+            onClose={() => {
+              setCreating(null);
+              setNewName('');
+            }}
             onSave={(name) => void create(name)}
           />
         )}
@@ -688,12 +695,14 @@ export function FilesPage() {
           <NameSheet
             title={t('files.rename')}
             label={t('files.renameLabel', { name: nameOf(renaming.path) })}
-            start={renaming.name}
+            start={nameOf(renaming.path)}
+            text={renaming.name}
+            onText={(name) => setRenaming({ ...renaming, name })}
             max={255}
             action={t('files.save')}
             onClose={() => setRenaming(null)}
             onSave={(name) => {
-              if (name === renaming.name) setRenaming(null);
+              if (name === nameOf(renaming.path)) setRenaming(null);
               else void rename(name);
             }}
           />

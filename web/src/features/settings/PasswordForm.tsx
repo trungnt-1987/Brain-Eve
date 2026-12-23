@@ -18,6 +18,7 @@ import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
 import { PhoneItem } from '../../ui/phoneKit';
+import { useLeave } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
@@ -99,8 +100,9 @@ function PasswordDialog({
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Esc closes (not while saving), Tab stays inside, the focus goes back to the button.
+  const leave = useLeave([current, next, again, totp].some((text) => text !== ''), onClose);
   useDialogKeys(box, first, () => {
-    if (!busy) onClose();
+    if (!busy) leave();
   });
 
   async function submit(event: FormEvent) {
@@ -138,7 +140,7 @@ function PasswordDialog({
       className="key-scrim pw-scrim"
       onPointerDown={(event) => {
         // A press on the blurred page (not in the dialog) closes it, unless it is saving.
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy) leave();
       }}
     >
       <div className="key-dialog pw-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-lead`} ref={box} tabIndex={-1}>

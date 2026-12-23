@@ -22,6 +22,7 @@ import { ModelSheet } from '../../chat/ModelSheet';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneItem } from '../../ui/phoneKit';
 import { Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isEffort } from '../../chat/ComposerTools';
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
@@ -82,7 +83,7 @@ export function ProjectChat({
   // Messages are kept with the chat they belong to, so switching chats never shows old rows.
   const [loaded, setLoaded] = useState<{ id: string | null; rows: ChatMessage[] }>({ id: null, rows: [] });
   const messages = loaded.id === activeId ? loaded.rows : [];
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useKept(`project.${project.id}.chat`, '');
   const [pending, setPending] = useState<Pending | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);

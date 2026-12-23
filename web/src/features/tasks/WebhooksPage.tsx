@@ -90,6 +90,7 @@ export function WebhooksPage() {
   }, [version]);
 
   async function run(fn: () => Promise<unknown>) {
+    setError(null);
     try {
       await fn();
       setError(null);
@@ -100,6 +101,7 @@ export function WebhooksPage() {
   }
 
   function closeForm() {
+    setError(null);
     setOpen(false);
     setNameError(null);
     setName('');

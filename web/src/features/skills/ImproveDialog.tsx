@@ -17,6 +17,8 @@ import {
   type SkillRunStatus,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { KeptDetails } from '../../ui/KeptDetails';
+import { useKept } from '../../ui/useKept';
 import { SheetDialog } from '../learning/SheetDialog';
 
 const POLL_MS = 5000;
@@ -40,7 +42,8 @@ function when(seconds: number | null): string {
 export function ImproveDialog({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
   const { t } = useTranslation();
   const [info, setInfo] = useState<SkillRunStatus | null>(null);
-  const [examples, setExamples] = useState('');
+  const [examples, setExamples] = useKept(`skill.${slug}.examples`, '');
+  const [stored, setStored] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [version, setVersion] = useState(0);
@@ -88,7 +91,10 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
       setNote({ ok: false, text: t('skills.improve.badJson') });
       return;
     }
-    void act(() => saveSkillExamples(slug, items as unknown[]), t('skills.improve.saved'));
+    void act(async () => {
+      await saveSkillExamples(slug, items as unknown[]);
+      setStored(examples);
+    }, t('skills.improve.saved'));
   }
 
   async function start() {
@@ -111,6 +117,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
       box="sk-dialog"
       body="sk-dialog-body"
       footClass="sk-dialog-foot"
+      unsaved={examples.trim() !== '' && examples !== stored}
       foot={
         <>
           <button type="button" className="btn primary" disabled={busy || running || !info?.examples.ok} onClick={() => void start()}>
@@ -130,8 +137,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
         </p>
       )}
       {info && !info.examples.ok && <p className="muted">{t('skills.improve.notReady', { reason: info.examples.reason })}</p>}
-      <details>
-        <summary>{t('skills.improve.examples')}</summary>
+      <KeptDetails name={`skill.${slug}.examples`} summary={t('skills.improve.examples')}>
         <p className="muted">{t('skills.improve.examplesHint')}</p>
         <textarea
           className="sk-improve-json"
@@ -144,7 +150,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
         <button type="button" className="btn" disabled={busy || !examples.trim()} onClick={saveExamples}>
           {t('skills.improve.saveExamples')}
         </button>
-      </details>
+      </KeptDetails>
       {note && (
         <p className={note.ok ? 'sk-note' : 'sk-note sk-note-bad'} role="status">
           {note.text}

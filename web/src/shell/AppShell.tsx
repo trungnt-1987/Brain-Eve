@@ -66,6 +66,7 @@ import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
 import { BRAND_NAME, EveLockup } from './Logo';
 import { startPresence } from '../pwa/presence';
+import { noteStep } from '../ui/layers';
 import { forgetKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
@@ -239,6 +240,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const screen = screenForPath(location.pathname);
   const approvals = useApprovalsCount(liveVersion, screen?.id ?? null);
   const title = screen ? t(`nav.${screen.id}`) : t('app.name');
+
+  // Where the browser's Back starts from (a phone closes the open sheet first).
+  useEffect(noteStep, [location]);
 
   // What was typed in a form that a change of layout closed goes no further than its screen.
   useEffect(() => forgetKept, [location.pathname]);

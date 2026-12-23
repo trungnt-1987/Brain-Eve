@@ -36,7 +36,7 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { PhoneFacts, PhoneItem, PhoneSwitch, PhoneTabs, usePart } from '../../ui/phoneKit';
-import { Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
+import { Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
@@ -793,6 +793,8 @@ interface DialogProps {
   children: ReactNode;
   foot: ReactNode;
   first: RefObject<HTMLElement | null>;
+  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  unsaved?: boolean;
 }
 
 /** A sheet from the bottom edge on a phone, a dialog elsewhere. */
@@ -800,7 +802,7 @@ function Dialog(props: DialogProps) {
   const phone = usePhone();
   if (!phone) return <BoxDialog {...props} />;
   return (
-    <Sheet title={props.title} className="fold rc-sheet" onClose={props.onClose}>
+    <Sheet title={props.title} className="fold rc-sheet" unsaved={props.unsaved} onClose={props.onClose}>
       {props.children}
       <div className="ph-row rc-foot">{props.foot}</div>
     </Sheet>
@@ -862,7 +864,7 @@ function FullDialog({ name, onClose, onConfirm }: { name: string; onClose: () =>
 function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const first = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useKept<LoopInput>(`loop.${row?.slug ?? 'new'}`, {
+  const [start] = useState<LoopInput>(() => ({
     name: row?.name ?? '',
     task: row?.task ?? '',
     mode: row?.mode ?? 'suggest',
@@ -870,9 +872,8 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
     quiet_hours: row?.quiet_hours ?? '',
     max_runs_per_day: row?.max_runs_per_day ?? 0,
     notify: row?.notify ?? true,
-  });
-  const [untouched] = useState(() => JSON.stringify(form));
-  useUnsaved(JSON.stringify(form) !== untouched);
+  }));
+  const [form, setForm] = useKept<LoopInput>(`loop.${row?.slug ?? 'new'}`, start);
   const [askFull, setAskFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -921,6 +922,7 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
   return (
     <Dialog
       title={row ? t('recurring.editTitle', { name: row.name }) : t('recurring.newTitle')}
+      unsaved={JSON.stringify(form) !== JSON.stringify(start)}
       onClose={onClose}
       first={first}
       foot={

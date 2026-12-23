@@ -81,7 +81,7 @@ export function ChatList({
   const { t } = useTranslation();
   const phone = usePhone();
   const hold = useLongPress();
-  const chatRows = useChatRows({ projects, busy, onAction, onRename });
+  const chatRows = useChatRows({ name: 'list', projects, busy, onAction, onRename });
   /** The chat whose "⋯" sheet is open (phone). */
   const [acting, setActing] = useState<Conversation | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);

@@ -3,7 +3,7 @@
 // useState for what a person is typing in a form that both layouts draw (v0.1.29). Turning a phone on
 // its side changes the layout, which draws the form anew: with a key of its own the text goes with it.
 // Closing the form or leaving the screen forgets it. Memory only, nothing is written to the browser.
-import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
 
 import { isPhone } from './usePhone';
 
@@ -18,11 +18,20 @@ const kept = new Map<string, Entry>();
 export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
   const [me] = useState(() => Symbol(key));
   const [layout] = useState(isPhone);
-  const [value, setValue] = useState<T>(() => {
+  const start = (): { key: string; value: T } => {
     const entry = kept.get(key);
-    if (entry) return entry.value as T;
-    return typeof initial === 'function' ? (initial as () => T)() : initial;
-  });
+    if (entry) return { key, value: entry.value as T };
+    return { key, value: typeof initial === 'function' ? (initial as () => T)() : initial };
+  };
+  const [held, setHeld] = useState(start);
+  // The same form for another thing (the next project, the next note): it starts anew.
+  const now = held.key === key ? held : start();
+  if (now !== held) setHeld(now);
+  const { value } = now;
+  const setValue = useCallback<Dispatch<SetStateAction<T>>>(
+    (next) => setHeld((old) => ({ key: old.key, value: typeof next === 'function' ? (next as (value: T) => T)(old.value) : next })),
+    [],
+  );
   useEffect(() => {
     kept.set(key, { value, owner: me });
   }, [key, value, me]);

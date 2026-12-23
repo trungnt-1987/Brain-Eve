@@ -246,7 +246,6 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
       title={t('notify.bell.title')}
       tall
       className="nt-sheet"
-      overScreens
       closeLabel={t('notify.bell.close')}
       onClose={() => close(true)}
       actions={

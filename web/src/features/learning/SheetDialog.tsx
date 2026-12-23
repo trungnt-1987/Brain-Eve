@@ -22,6 +22,8 @@ interface Props {
   body: string;
   footClass?: string;
   foot?: ReactNode;
+  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  unsaved?: boolean;
   children: ReactNode;
 }
 
@@ -29,7 +31,7 @@ export function SheetDialog(props: Props) {
   const phone = usePhone();
   if (!phone) return <Box {...props} />;
   return (
-    <Sheet title={props.title} tall className="fold" closeLabel={props.closeLabel} onClose={props.onClose}>
+    <Sheet title={props.title} tall className="fold" closeLabel={props.closeLabel} unsaved={props.unsaved} onClose={props.onClose}>
       <div className={`sheet-text ph-one ${props.body}`}>{props.children}</div>
       {props.foot ? <div className="ph-row ph-foot">{props.foot}</div> : null}
     </Sheet>

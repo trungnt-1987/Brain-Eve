@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
+import { useLeave } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { ApiError, type SessionInfo } from '../../api';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
@@ -176,8 +177,9 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const leave = useLeave(name !== (session.display_name ?? '') || picture !== undefined, onClose);
   useDialogKeys(box, first, () => {
-    if (!busy) onClose();
+    if (!busy) leave();
   });
 
   // The preview is a data: URL: the app's CSP allows data: images but not blob: ones.
@@ -218,7 +220,7 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
     <div
       className="key-scrim pw-scrim"
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy) leave();
       }}
     >
       <div className="key-dialog pw-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} ref={box} tabIndex={-1}>

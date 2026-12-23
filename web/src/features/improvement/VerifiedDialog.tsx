@@ -9,7 +9,10 @@ import { BadgeCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { KeptDetails } from '../../ui/KeptDetails';
 import { PhoneTabs } from '../../ui/phoneKit';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { SheetDialog } from '../learning/SheetDialog';
 import { listAgents } from '../partners/api';
@@ -66,7 +69,7 @@ export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: st
   const phone = usePhone();
   const [policy, setPolicy] = useState<api.Policy | null>(null);
   const [target, setTarget] = useState<api.Target | null | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>('cases');
+  const [tab, setTab] = useKept<Tab>(`imp.${slug}.tab`, 'cases');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, setNote, act } = useAct(reload);
@@ -159,11 +162,13 @@ function CasesTab({ target }: { target: api.Target }) {
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);
-  const [input, setInput] = useState('');
-  const [title, setTitle] = useState('');
-  const [family, setFamily] = useState('');
-  const [split, setSplit] = useState('tuning');
-  const [criteria, setCriteria] = useState([{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
+  const kept = `imp.${target.target_id}.case`;
+  const [input, setInput] = useKept(`${kept}.input`, '');
+  const [title, setTitle] = useKept(`${kept}.title`, '');
+  const [family, setFamily] = useKept(`${kept}.family`, '');
+  const [split, setSplit] = useKept(`${kept}.split`, 'tuning');
+  const [criteria, setCriteria] = useKept(`${kept}.criteria`, [{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
+  useUnsaved([input, title, family].some((text) => text.trim() !== ''));
 
   useEffect(() => {
     let live = true;
@@ -199,8 +204,7 @@ function CasesTab({ target }: { target: api.Target }) {
           </li>
         ))}
       </ul>
-      <details>
-        <summary>{t('imp.cases.add')}</summary>
+      <KeptDetails name={kept} summary={t('imp.cases.add')}>
         <div className="imp-form">
           <label>
             {t('imp.cases.input')}
@@ -256,7 +260,7 @@ function CasesTab({ target }: { target: api.Target }) {
             {t('imp.cases.add')}
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <NoteLine note={note} />
     </div>
   );
@@ -266,9 +270,11 @@ function CasesTab({ target }: { target: api.Target }) {
 function ExperimentsTab({ target }: { target: api.Target }) {
   const { t } = useTranslation();
   const [list, setList] = useState<api.Experiment[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [failure, setFailure] = useState('');
+  const kept = `imp.${target.target_id}.exp`;
+  const [open, setOpen] = useKept<string | null>(`${kept}.open`, null);
+  const [title, setTitle] = useKept(`${kept}.title`, '');
+  const [failure, setFailure] = useKept(`${kept}.failure`, '');
+  useUnsaved(open === null && (title.trim() !== '' || failure.trim() !== ''));
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);
@@ -295,8 +301,7 @@ function ExperimentsTab({ target }: { target: api.Target }) {
           </li>
         ))}
       </ul>
-      <details>
-        <summary>{t('imp.exp.new')}</summary>
+      <KeptDetails name={kept} summary={t('imp.exp.new')}>
         <div className="imp-form">
           <label>
             {t('imp.exp.titleField')}
@@ -306,11 +311,15 @@ function ExperimentsTab({ target }: { target: api.Target }) {
             {t('imp.exp.failure')}
             <textarea rows={2} maxLength={4000} value={failure} onChange={(e) => setFailure(e.target.value)} />
           </label>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.createExperiment(target.target_id, title, failure), t('imp.done'))}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void act(async () => {
+              await api.createExperiment(target.target_id, title, failure);
+              setTitle('');
+              setFailure('');
+            }, t('imp.done'))}>
             {t('imp.exp.create')}
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <NoteLine note={note} />
     </div>
   );
@@ -331,8 +340,8 @@ function Outcome({ summary }: { summary: api.ReportSummary }) {
 function ExperimentView({ id, target, onBack }: { id: string; target: api.Target; onBack: () => void }) {
   const { t } = useTranslation();
   const [exp, setExp] = useState<api.Experiment | null>(null);
-  const [text, setText] = useState('');
-  const [hypothesis, setHypothesis] = useState('');
+  const [text, setText] = useKept(`imp.${id}.text`, '');
+  const [hypothesis, setHypothesis] = useKept(`imp.${id}.hypothesis`, '');
   const [region, setRegion] = useState({ start: '', end: '' });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -351,7 +360,7 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
     return () => {
       live = false;
     };
-  }, [id, version]);
+  }, [id, version, setText]);
 
   if (!exp) return <p className="muted">{t('imp.loading')}</p>;
   const cands = exp.candidates ?? [];

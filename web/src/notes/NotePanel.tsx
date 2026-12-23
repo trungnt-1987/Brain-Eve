@@ -16,6 +16,7 @@ import { BarButton, PhoneHead } from '../shell/phone/PhoneBar';
 import { formatDate, formatDateTime } from '../ui/datetime';
 import { PhoneItem } from '../ui/phoneKit';
 import { Said, Sheet, SheetRows } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
@@ -77,9 +78,9 @@ export function NotePanel(props: Props) {
   const [tags, setTags] = useState<string[]>(() => tagsOf(note.frontmatter));
   const [state, setState] = useState<SaveState>('saved');
   const [restored, setRestored] = useState(false);
-  const [tagInput, setTagInput] = useState('');
+  const [tagInput, setTagInput] = useKept(`note.${note.path}.tag`, '');
   const phone = usePhone();
-  const [tagging, setTagging] = useState(false);
+  const [tagging, setTagging] = useKept(`note.${note.path}.tagging`, false);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [version, setVersion] = useState<{ entry: HistoryEntry; note: Note } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -278,6 +279,7 @@ export function NotePanel(props: Props) {
   }
 
   async function showVersion(entry: HistoryEntry) {
+    setProblem(null);
     try {
       setVersion({ entry, note: await noteVersion(base.current.path, entry.sha) });
     } catch {
@@ -486,9 +488,14 @@ export function NotePanel(props: Props) {
         {tagging && (
           <TagSheet
             tags={tags}
+            typed={tagInput}
+            onTyped={setTagInput}
             known={props.knownTags}
             onToggle={(tag) => changed({ tags: tags.includes(tag) ? tags.filter((x) => x !== tag) : [...tags, tag] })}
-            onClose={() => setTagging(false)}
+            onClose={() => {
+              setTagging(false);
+              setTagInput('');
+            }}
           />
         )}
       </article>
@@ -600,16 +607,19 @@ function sameTags(a: readonly string[], b: readonly string[]): boolean {
 function TagSheet({
   tags,
   known,
+  typed,
+  onTyped,
   onToggle,
   onClose,
 }: {
   tags: readonly string[];
   known: readonly string[];
+  typed: string;
+  onTyped: (text: string) => void;
   onToggle: (tag: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [typed, setTyped] = useState('');
   // The rows keep their order while the sheet is open, so a second press lands on the same one.
   const [first] = useState(tags);
   const rows = [...new Set([...tags.filter((x) => !first.includes(x) && !known.includes(x)), ...first, ...known])].slice(0, 60);
@@ -620,7 +630,7 @@ function TagSheet({
         onSubmit={(event) => {
           event.preventDefault();
           const tag = cleanTag(typed);
-          setTyped('');
+          onTyped('');
           if (tag && !tags.includes(tag)) onToggle(tag);
         }}
       >
@@ -630,7 +640,7 @@ function TagSheet({
             placeholder={t('sb.phone.newTag')}
             autoComplete="off"
             value={typed}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => onTyped(event.target.value)}
           />
           <button type="submit" disabled={!typed.trim()}>
             {t('phone.add')}

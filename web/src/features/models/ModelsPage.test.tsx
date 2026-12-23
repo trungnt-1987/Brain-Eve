@@ -558,4 +558,14 @@ describe('Models on a phone (v0.1.29)', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('says in the sheet why the background Model was not saved', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Model việc nền' }));
+    const box = screen.getByRole('dialog', { name: 'Model việc nền' });
+    api.queue('PUT /api/models/background', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
+    await user.click(within(box).getByRole('radio', { name: /Chọn cố định/ }));
+    expect(await within(box).findByRole('alert')).toBeInTheDocument();
+  });
 });

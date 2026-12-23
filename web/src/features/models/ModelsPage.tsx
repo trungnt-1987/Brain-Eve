@@ -169,7 +169,7 @@ export function ModelsPage() {
   if (phone) {
     // Phone (v0.1.29): one row per provider; its Model, keys and order open from the bottom edge.
     const shown = ordered.find((c) => c.id === opened);
-    const said = (
+    const said = (error || line) && (
       <div className="md-status ph-said" aria-live="polite">
         {error && (
           <p className="error" role="alert">
@@ -184,7 +184,7 @@ export function ModelsPage() {
       <section className="page models-page">
         <PageNote text={t('models.help')}>{null}</PageNote>
         <PhoneTabs label={t('models.tabs.label')} tabs={TABS.map((id) => ({ id, label: t(`models.tabs.${id}`) }))} value={tab} onChange={setTab} />
-        {!shown && said}
+        <Said>{said}</Said>
         {tab === 'cloud' ? (
           <>
             <PageNote text={t('models.order.help')}>{null}</PageNote>
@@ -213,7 +213,6 @@ export function ModelsPage() {
                     <BackgroundBlock page={page} connected={ordered} run={run} setPage={setPage} busy={busy} />
                   </PhoneFold>
                   <PhoneFold title={t('models.phone.connect')} value={waiting.length} tall>
-                    {said}
                     {connect(true)}
                   </PhoneFold>
                 </ul>
@@ -231,7 +230,6 @@ export function ModelsPage() {
               setEditing(null);
             }}
           >
-            {said}
             <ol className="md-order">{cardPanel(shown, ordered.indexOf(shown))}</ol>
             {endpointForm}
           </Sheet>

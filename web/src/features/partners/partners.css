@@ -316,6 +316,13 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
   .sheet .cx-side section.pt-ph-chats { padding: 0; border: 0; gap: 0; }
   .sheet .pt-ph-chats .pt-chat-search { margin: var(--sp-1h) var(--sp-4) 0; }
   .sheet .pt-form > h3 { display: none; }
+  html.phone-ui .pt-edit-head select {
+    appearance: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   html.phone-ui :is(.pt-form, .pt-edit-steps, .pt-edit-step, .pt-edit-body) { grid-template-columns: minmax(0, 1fr); }
   .sheet .pt-pad { padding: var(--sp-3) var(--sp-4); }
 }

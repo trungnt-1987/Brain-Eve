@@ -731,7 +731,7 @@ function BotsTab({
 }) {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [editing, setEditing] = useState<Bot | "new" | null>(null);
+  const [editing, setEditing] = useKept<Bot | "new" | null>("bot.editing", null);
   const [open, setOpen] = useState<string | null>(null);
   const [judging, setJudging] = useState<string | null>(null);
   const [error, setError] = useState("");

@@ -115,6 +115,7 @@ export function ProjectPage() {
 
   async function toggle(patch: { pinned?: boolean; archived?: boolean }) {
     if (!project) return;
+    setError(null);
     try {
       setProject(await patchProject(project.id, patch));
       setError(null);

@@ -11,6 +11,7 @@ import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
+import { useKept } from '../../ui/useKept';
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
@@ -60,8 +61,8 @@ function tileRank(id: string): number {
 export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Props) {
   const { t } = useTranslation();
   const cards = [...given].sort((a, b) => tileRank(a.id) - tileRank(b.id));
-  const [open, setOpen] = useState(startOpen);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [open, setOpen] = useKept('models.connect.open', startOpen);
+  const [chosen, setChosen] = useKept<string | null>('models.connect.chosen', null);
   const card = cards.find((c) => c.id === chosen) ?? null;
 
   return (
@@ -121,7 +122,7 @@ export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Pro
 function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardActions['run']; busy: boolean; onDone: () => void }) {
   const { t } = useTranslation();
   const ways = waysOf(card);
-  const [way, setWay] = useState<Way>(ways[0] ?? 'key');
+  const [way, setWay] = useKept<Way>(`models.${card.id}.way`, ways[0] ?? 'key');
 
   return (
     <>
@@ -199,10 +200,11 @@ interface EndpointProps {
 /** Address (Base URL) of a gateway or of Ollama, with a key and model names for a gateway. */
 export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }: EndpointProps) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState(card.endpoint ?? suggested ?? '');
+  const kept = `models.${card.id}.${addressOnly ? 'address' : 'endpoint'}`;
+  const [url, setUrl] = useKept(`${kept}.url`, card.endpoint ?? suggested ?? '');
   const prefilled = !card.endpoint && Boolean(suggested) && url === suggested;
-  const [key, setKey] = useState('');
-  const [names, setNames] = useState(card.custom_models.join(', '));
+  const [key, setKey] = useKept(`${kept}.key`, '');
+  const [names, setNames] = useKept(`${kept}.names`, card.custom_models.join(', '));
   const [urlError, setUrlError] = useState('');
   const [keyError, setKeyError] = useState('');
   const keyNeeded = !addressOnly && !card.key_optional && !card.connected;

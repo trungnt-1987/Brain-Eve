@@ -97,6 +97,7 @@ import type { MessageResonanceProps } from '../features/resonance/MessageResonan
 import type { PursueMessageProps } from '../features/resonance/PursueMessage';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
+import { Said } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
 import { openBrain, withoutBrain } from '../brains/api';
 import { useBrainsOptional } from '../brains/BrainsContext';
@@ -1680,6 +1681,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
 
   /** Change a chat from its row menu or the header, then refresh both lists. */
   async function patchChat(chat: Conversation, patch: Parameters<typeof updateConversation>[1]) {
+    setError(null);
     try {
       const updated = await updateConversation(chat.id, patch);
       if (updated.id === activeId) setOpened(updated);
@@ -2357,9 +2359,11 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           )}
 
           {shownError && (
-            <p className="error cx-error" role="alert">
-              {shownError}
-            </p>
+            <Said>
+              <p className="error cx-error" role="alert">
+                {shownError}
+              </p>
+            </Said>
           )}
 
           <form

@@ -24,6 +24,7 @@ import { PROJECT_ICONS, ProjectTile, projectError } from './common';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSelect, PhoneSwitch, PhoneWarn } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 // No 'full': it asks nothing, so it is picked in each chat, never kept on a project.
@@ -44,10 +45,11 @@ export function SettingsPanel({
   const twoFactor = useTwoFactorOn();
   const phone = usePhone();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [name, setName] = useState(project.name);
-  const [description, setDescription] = useState(project.description);
-  const [icon, setIcon] = useState(project.icon);
-  const [color, setColor] = useState(project.color);
+  const kept = `project.${project.id}`;
+  const [name, setName] = useKept(`${kept}.name`, project.name);
+  const [description, setDescription] = useKept(`${kept}.description`, project.description);
+  const [icon, setIcon] = useKept(`${kept}.icon`, project.icon);
+  const [color, setColor] = useKept(`${kept}.color`, project.color);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trashing, setTrashing] = useState(false);
@@ -69,6 +71,7 @@ export function SettingsPanel({
   }, []);
 
   async function apply(patch: ProjectPatch, saved = true) {
+    setError(null);
     try {
       const next = await patchProject(project.id, patch);
       onSaved(next);
@@ -89,6 +92,7 @@ export function SettingsPanel({
   async function confirmTrash(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setTrashError(null);
     try {
       await trashProject(project.id, code.trim());
       onTrashed();
@@ -102,6 +106,13 @@ export function SettingsPanel({
 
   const generalChanged =
     name.trim() !== project.name || description.trim() !== project.description || icon !== project.icon || color !== project.color;
+
+  function dropGeneral() {
+    setName(project.name);
+    setDescription(project.description);
+    setIcon(project.icon);
+    setColor(project.color);
+  }
 
   const general = (
     <>
@@ -179,7 +190,12 @@ export function SettingsPanel({
           {status}
         </p>
         <ul className="ph-list">
-          <PhoneFold title={t('projects.phone.look')} value={<ProjectTile icon={project.icon} color={project.color} size="sm" />}>
+          <PhoneFold
+            title={t('projects.phone.look')}
+            value={<ProjectTile icon={project.icon} color={project.color} size="sm" />}
+            unsaved={generalChanged}
+            onLeave={dropGeneral}
+          >
             {(close) => (
               <form
                 className="ph-form"

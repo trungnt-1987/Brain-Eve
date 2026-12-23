@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
-import { Said } from '../../ui/Sheet';
+import { Said, useUnsaved } from '../../ui/Sheet';
 import { PhoneChoice, PhoneFold, PhoneItem } from '../../ui/phoneKit';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
@@ -430,6 +430,7 @@ function AboutSection() {
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   // The two address fields keep what is typed, even empty, while the profile line follows them.
   const [addr, setAddr] = useKept('about.addr', { self: '', owner: '' });
+  useUnsaved(text !== saved);
 
   useEffect(() => {
     if (loaded) return undefined; // drawn again by a change of layout: what is typed stays

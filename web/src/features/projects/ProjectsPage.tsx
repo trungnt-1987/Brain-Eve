@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { Archive, ArchiveRestore, FolderOpen, Pin, PinOff, Plus, Settings2, Trash2 } from 'lucide-react';
-import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
@@ -22,6 +22,7 @@ import { fold } from '../../notes/search';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneItem, PhoneTabs } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
@@ -36,7 +37,7 @@ export function ProjectsPage() {
   const [loaded, setLoaded] = useState<{ view: ProjectView; rows: Project[] } | null>(null);
   const projects = loaded?.view === view ? loaded.rows : null;
   const [meta, setMeta] = useState<ProjectsMeta | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useKept('project.creating', false);
   const phone = usePhone();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +73,7 @@ export function ProjectsPage() {
   }, [view, version, t]);
 
   async function restore(project: Project) {
+    setError(null);
     try {
       await restoreProject(project.id);
       setError(null);
@@ -82,6 +84,7 @@ export function ProjectsPage() {
   }
 
   async function change(project: Project, patch: { pinned?: boolean; archived?: boolean }) {
+    setError(null);
     try {
       await patchProject(project.id, patch);
       setError(null);
@@ -276,6 +279,12 @@ export function ProjectsPage() {
   );
 }
 
+/** The keyboard rules of the box on a computer; the sheet of a phone has its own. */
+function BoxKeys({ box, first, onClose }: { box: RefObject<HTMLElement | null>; first: RefObject<HTMLElement | null>; onClose: () => void }) {
+  useDialogKeys(box, first, onClose);
+  return null;
+}
+
 function CreateDialog({
   meta,
   onClose,
@@ -286,11 +295,11 @@ function CreateDialog({
   onCreated: (project: Project) => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const [name, setName] = useKept('project.new.name', '');
+  const [description, setDescription] = useKept('project.new.description', '');
   const phone = usePhone();
-  const [icon, setIcon] = useState(meta.icons[0] ?? 'folder');
-  const [color, setColor] = useState(meta.colors[0] ?? 'blue');
+  const [icon, setIcon] = useKept('project.new.icon', meta.icons[0] ?? 'folder');
+  const [color, setColor] = useKept('project.new.color', meta.colors[0] ?? 'blue');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -298,12 +307,12 @@ function CreateDialog({
   // the focus goes back to the button that opened the dialog (QA7-010).
   const box = useRef<HTMLFormElement>(null);
   const first = useRef<HTMLInputElement>(null);
-  useDialogKeys(box, first, onClose);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       onCreated(await createProject({ name: name.trim(), description: description.trim(), icon, color }));
     } catch (err) {
@@ -373,7 +382,7 @@ function CreateDialog({
 
   if (phone) {
     return (
-      <Sheet title={t('projects.create.title')} className="fold" onClose={onClose}>
+      <Sheet title={t('projects.create.title')} className="fold" unsaved={name.trim() !== '' || description.trim() !== ''} onClose={onClose}>
         <form className="ph-form" onSubmit={(e) => void submit(e)}>
           {fields}
           <button type="submit" disabled={busy || !name.trim()}>
@@ -396,6 +405,7 @@ function CreateDialog({
         aria-labelledby="proj-create-title"
         onSubmit={(e) => void submit(e)}
       >
+        <BoxKeys box={box} first={first} onClose={onClose} />
         <h2 id="proj-create-title">{t('projects.create.title')}</h2>
         {fields}
         <div className="proj-modal-actions">

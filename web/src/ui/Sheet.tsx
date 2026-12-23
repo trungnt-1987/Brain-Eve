@@ -4,21 +4,36 @@
 // from the bottom edge, where the thumb is. A real dialog: the focus goes in and comes back to the
 // button that opened it, Tab stays inside, Esc, the scrim and the grip close it.
 import { Check, type LucideIcon } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  isValidElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { confirm } from './confirm';
+import { addLayer, hasSlot, isOnTop, topSlot, watchLayers } from './layers';
 import './sheet.css';
+import { isTurning, usePhone } from './usePhone';
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
 
 /** The forms in the sheet that hold text not saved yet. */
 const Unsaved = createContext<Set<string> | null>(null);
-/** A form says that it holds text not saved yet: closing its sheet by accident (the scrim, the grip, Esc)
- * asks first. Outside a sheet it does nothing. */
+/** A form drawn IN a sheet says that it holds text not saved yet: closing the sheet by accident (the scrim,
+ * the grip, Esc, Back) asks first. Outside a sheet it does nothing: a form that draws its sheet itself
+ * hands ``unsaved`` to it. */
 export function useUnsaved(dirty: boolean): void {
   const id = useId();
   const forms = useContext(Unsaved);
@@ -37,29 +52,62 @@ function isTyped(el: EventTarget | null): el is Field {
   return Boolean(el.form?.querySelector('[type="submit"], button:not([type])'));
 }
 
-const Inside = createContext(false);
+/** Sheets whose text was not saved when the phone was turned, by title: they ask the same after it. */
+const turnedDirty = new Set<string>();
+
+function useAsk(): () => Promise<boolean> {
+  const { t } = useTranslation();
+  const asking = useRef(false);
+  return async () => {
+    if (asking.current) return false;
+    asking.current = true;
+    const sure = await confirm({ body: t('phone.dropAsk'), confirmLabel: t('phone.drop'), tone: 'danger' });
+    asking.current = false;
+    return sure;
+  };
+}
+
+/** For a form in a box of its own (not a sheet): on a phone, closing it by accident asks first too and
+ * Back closes the box, not the screen. Elsewhere it is ``onClose`` as it is. */
+export function useLeave(dirty: boolean, onClose: () => void): () => void {
+  const phone = usePhone();
+  const ask = useAsk();
+  const leave = async () => {
+    if (!phone || !dirty || (await ask())) onClose();
+  };
+  const id = useId();
+  const over = useContext(Inside);
+  const close = useRef(leave);
+  useEffect(() => {
+    close.current = leave;
+  });
+  useEffect(() => (phone ? addLayer({ id, over, close: () => void close.current() }) : undefined), [phone, id, over]);
+  return () => void leave();
+}
+
+/** The sheets the caller is drawn in, outermost first. */
+const Inside = createContext<readonly string[]>([]);
 /** Whether the caller is drawn in a sheet: a text that a page hands to "⋯" stays in place there. */
-export const useInSheet = () => useContext(Inside);
+export const useInSheet = () => useContext(Inside).length > 0;
 
-/** Sheets that are open now, the last one on top: only that one answers Esc and Tab. */
-const open: symbol[] = [];
-
-/** Where each open sheet shows what the screen under it has to say, the last one on top. */
-const slots: HTMLElement[] = [];
-const watchers = new Set<() => void>();
-const tellWatchers = () => watchers.forEach((watcher) => watcher());
-const watchSlots = (watcher: () => void) => {
-  watchers.add(watcher);
-  return () => void watchers.delete(watcher);
-};
-const topSlot = () => slots[slots.length - 1] ?? null;
+/** What a message says, to tell a new one from the one that is there already. */
+function words(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(words).join('|');
+  if (isValidElement(node)) return Object.values(node.props as object).map(words).join('|');
+  if (node && typeof node === 'object') return Object.values(node).filter((v) => typeof v !== 'object').join('|');
+  return '';
+}
 
 /** A message of a screen ("not saved: …"). When a sheet covers the screen at the time it comes, it stands
  * at the top of that sheet, where the person is looking, until the sheet closes; otherwise in its place. */
 export function Said({ children }: { children: ReactNode }) {
   const inside = useInSheet();
-  const [slot] = useState(topSlot);
-  const covered = useSyncExternalStore(watchSlots, () => slot !== null && slots.includes(slot));
+  const text = words(children);
+  const [place, setPlace] = useState(() => ({ text, slot: topSlot() }));
+  if (place.text !== text) setPlace({ text, slot: topSlot() });
+  const { slot } = place;
+  const covered = useSyncExternalStore(watchLayers, () => slot !== null && hasSlot(slot));
   return slot && covered && !inside ? createPortal(children, slot) : children;
 }
 
@@ -75,17 +123,19 @@ interface SheetProps {
   closeLabel?: string;
   /** Buttons on the right of the title. */
   actions?: ReactNode;
-  /** Opened from a bar, not from the screen under it: the browser's Back closes it too. */
-  overScreens?: boolean;
+  /** Whether the form that draws this sheet holds text not saved yet (see ``useUnsaved``). */
+  unsaved?: boolean;
   children: ReactNode;
 }
 
-export function Sheet({ title, quiet = false, onClose, tall = false, className, closeLabel, actions, overScreens = false, children }: SheetProps) {
+export function Sheet({ title, quiet = false, onClose, tall = false, className, closeLabel, actions, unsaved, children }: SheetProps) {
   const { t } = useTranslation();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const said = useRef<HTMLDivElement>(null);
-  const asking = useRef(false);
+  const over = useContext(Inside);
+  const inner = useMemo(() => [...over, id], [over, id]);
+  const ask = useAsk();
   const [forms] = useState(() => new Set<string>());
   /** What each field held before the person typed in it: any form in a sheet is covered this way,
    * ``useUnsaved`` is for what is not typed (a choice, a picture, a list). */
@@ -93,38 +143,46 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
   const remember = (el: EventTarget | null) => {
     if (isTyped(el) && !typed.current.get(el)?.touched) typed.current.set(el, { before: el.value, touched: false });
   };
+  /** Not saved when the phone was turned: the fields are new since, their first text is not known. */
+  const [fromTurn] = useState(() => unsaved === undefined && isTurning() && turnedDirty.has(title));
+  const [sentSince, setSentSince] = useState(false);
   const holdsText = () => {
     // Sent with the main button is saved, unless the sheet shows an error.
     const refused = Boolean(box.current?.querySelector('[role="alert"], .error'));
+    if (unsaved || forms.size > 0 || (fromTurn && (refused || !sentSince))) return true;
     return [...typed.current].some(
       ([el, { before, touched, sent }]) => touched && el.isConnected && el.value !== before && (refused || el.value !== sent),
     );
   };
-  /** Esc, the scrim and the grip: with unsaved text they ask first. */
+  /** Esc, the scrim, the grip and Back: with unsaved text they ask first. */
   async function leave() {
-    if (forms.size > 0 || holdsText()) {
-      if (asking.current) return;
-      asking.current = true;
-      const sure = await confirm({ body: t('phone.dropAsk'), confirmLabel: t('phone.drop'), tone: 'danger' });
-      asking.current = false;
-      if (!sure) return;
-    }
-    onClose();
+    if (!holdsText() || (await ask())) onClose();
   }
+  const holds = useRef(holdsText);
+  useLayoutEffect(() => {
+    holds.current = holdsText;
+  });
+  useLayoutEffect(
+    () => () => {
+      // Before the fields go: turned to the other layout, or closed for good.
+      if (isTurning() && holds.current()) turnedDirty.add(title);
+      else if (!isTurning()) turnedDirty.delete(title);
+    },
+    [title],
+  );
   const close = useRef(leave);
   useEffect(() => {
     close.current = leave;
   });
 
   useEffect(() => {
-    const me = Symbol('sheet');
-    open.push(me);
+    const remove = addLayer({ id, over, close: () => void close.current(), slot: said.current });
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // A field that asked for the focus itself (autoFocus) keeps it.
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true });
     else if (isTyped(document.activeElement)) typed.current.set(document.activeElement, { before: document.activeElement.value, touched: false });
     const onKey = (event: KeyboardEvent) => {
-      if (open[open.length - 1] !== me || event.defaultPrevented) return;
+      if (!isOnTop(id) || event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         void close.current();
@@ -149,30 +207,31 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     };
     document.addEventListener('keydown', onKey);
     const sheet = box.current;
-    const slot = said.current;
-    if (slot) slots.push(slot);
-    tellWatchers();
     return () => {
       document.removeEventListener('keydown', onKey);
-      open.splice(open.indexOf(me), 1);
-      if (slot) slots.splice(slots.indexOf(slot), 1);
-      tellWatchers();
+      remove();
       const now = document.activeElement;
       // Whoever took the focus on purpose (a new screen, a dialog) keeps it.
       if (opener?.isConnected && (!now || now === document.body || sheet?.contains(now))) opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [id, over]);
 
-  const back = useRef(onClose);
+  // An error below the edge of a long form is brought into view: the person pressed a button and waits.
   useEffect(() => {
-    back.current = onClose;
-  }, [onClose]);
-  useEffect(() => {
-    if (!overScreens) return undefined;
-    const onBack = () => back.current();
-    window.addEventListener('popstate', onBack);
-    return () => window.removeEventListener('popstate', onBack);
-  }, [overScreens]);
+    if (!box.current) return undefined;
+    const errors = new Set<Element>();
+    const look = () => {
+      const now = box.current?.querySelectorAll('[role="alert"], .error') ?? [];
+      const fresh = [...now].find((el) => !errors.has(el));
+      errors.clear();
+      now.forEach((el) => errors.add(el));
+      return fresh;
+    };
+    look();
+    const watch = new MutationObserver(() => look()?.scrollIntoView?.({ block: 'center' }));
+    watch.observe(box.current, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
 
   return createPortal(
     <div className="sheet-wrap">
@@ -189,7 +248,10 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
           const field = typed.current.get(e.target as Field);
           if (field) field.touched = true;
         }}
-        onSubmitCapture={() => typed.current.forEach((field, el) => (field.sent = el.value))}
+        onSubmitCapture={() => {
+          typed.current.forEach((field, el) => (field.sent = el.value));
+          setSentSince(true);
+        }}
       >
         <button type="button" className="sheet-grip" aria-label={closeLabel ?? t('phone.close')} onClick={() => void leave()} />
         {quiet && !actions ? (
@@ -204,7 +266,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
         )}
         <div ref={said} className="sheet-said" />
         <div className="sheet-body">
-          <Inside.Provider value={true}>
+          <Inside.Provider value={inner}>
             <Unsaved.Provider value={forms}>{children}</Unsaved.Provider>
           </Inside.Provider>
         </div>

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { NameSheet, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import {
   type ZaloAccount,
@@ -47,10 +48,15 @@ export function ZaloAccounts({
   const [dialog, setDialog] = useState<{ account?: ZaloAccount; auto?: boolean } | null>(
     null,
   );
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useKept<string | null>('zalo.renaming', null);
+  const [draft, setDraft] = useKept('zalo.name', '');
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function rename(account: ZaloAccount) {
+    setDraft(account.nickname);
+    setEditing(account.id);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -186,7 +192,7 @@ export function ZaloAccounts({
                           onSelect: () => void run(() => chatWithZaloAccount(a.id)),
                         },
                       ]),
-                { icon: Pencil, label: t('channels.zalo.rename'), onSelect: () => setEditing(a.id) },
+                { icon: Pencil, label: t('channels.zalo.rename'), onSelect: () => rename(a) },
                 '-',
                 { icon: Trash2, label: t('channels.zalo.remove'), danger: true, onSelect: () => setRemoving(a.id) },
               ];
@@ -221,6 +227,8 @@ export function ZaloAccounts({
             label={t('channels.zalo.dialog.nickname')}
             placeholder={t('channels.zalo.dialog.nicknamePh')}
             start={renamed.nickname}
+            text={draft}
+            onText={setDraft}
             max={60}
             action={t('channels.zalo.save')}
             error={error}
@@ -350,10 +358,7 @@ export function ZaloAccounts({
                     disabled={busy}
                     aria-label={t('channels.zalo.renameOf', { name: title(a) })}
                     title={t('channels.zalo.rename')}
-                    onClick={() => {
-                      setDraft(a.nickname);
-                      setEditing(a.id);
-                    }}
+                    onClick={() => rename(a)}
                   >
                     <Pencil aria-hidden="true" /> {t('channels.zalo.rename')}
                   </button>

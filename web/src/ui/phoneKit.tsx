@@ -339,6 +339,8 @@ export function PhoneFold({
   sub,
   icon,
   tall,
+  unsaved,
+  onLeave,
   children,
 }: {
   title: string;
@@ -346,6 +348,10 @@ export function PhoneFold({
   sub?: ReactNode;
   icon?: LucideIcon;
   tall?: boolean;
+  /** Whether a form whose text the screen holds is not saved yet: closing the sheet asks first. */
+  unsaved?: boolean;
+  /** Closed without saving: the screen puts the saved text back. */
+  onLeave?: () => void;
   /** A function gets the way to close the sheet. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
@@ -361,7 +367,16 @@ export function PhoneFold({
       onOpen={() => setOpen(true)}
     >
       {open && (
-        <Sheet title={title} tall={tall} className="fold" onClose={close}>
+        <Sheet
+          title={title}
+          tall={tall}
+          className="fold"
+          unsaved={unsaved}
+          onClose={() => {
+            onLeave?.();
+            close();
+          }}
+        >
           {typeof children === 'function' ? children(close) : children}
         </Sheet>
       )}
@@ -427,6 +442,8 @@ export function NameSheet({
   max,
   action,
   error,
+  text,
+  onText,
   onSave,
   onClose,
 }: {
@@ -438,11 +455,16 @@ export function NameSheet({
   action: string;
   /** Why the name was not taken. */
   error?: string | null;
+  /** Held by the screen when a computer draws the same name in a box of its own. */
+  text?: string;
+  onText?: (text: string) => void;
   onSave: (name: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [value, setValue] = useKept(`name:${title}:${start}`, start);
+  const [own, setOwn] = useKept(`name:${title}:${start}`, start);
+  const value = text ?? own;
+  const setValue = onText ?? setOwn;
   return (
     <Sheet title={title} className="fold" onClose={onClose}>
       <form
@@ -603,9 +625,21 @@ export function PhoneTick({ label, checked, onChange }: { label: string; checked
 }
 
 /** "Thêm việc…": one line that adds a row to the list under it. */
-export function PhoneAdd({ label, max, onAdd }: { label: string; max: number; onAdd: (text: string) => void }) {
+export function PhoneAdd({
+  label,
+  max,
+  text,
+  onText,
+  onAdd,
+}: {
+  label: string;
+  max: number;
+  /** Held by the screen: a computer draws the same text in a box of its own. */
+  text: string;
+  onText: (text: string) => void;
+  onAdd: (text: string) => void;
+}) {
   const { t } = useTranslation();
-  const [text, setText] = useState('');
   return (
     <form
       className="ph-add"
@@ -613,12 +647,12 @@ export function PhoneAdd({ label, max, onAdd }: { label: string; max: number; on
         event.preventDefault();
         const value = text.trim();
         if (!value) return;
-        setText('');
+        onText('');
         onAdd(value);
       }}
     >
       <Plus aria-hidden="true" />
-      <input aria-label={label} placeholder={label} value={text} maxLength={max} enterKeyHint="done" onChange={(event) => setText(event.target.value)} />
+      <input aria-label={label} placeholder={label} value={text} maxLength={max} enterKeyHint="done" onChange={(event) => onText(event.target.value)} />
       {text.trim() && <button type="submit">{t('phone.add')}</button>}
     </form>
   );

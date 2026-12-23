@@ -38,10 +38,10 @@
   html.phone-ui .ap-page > .ap-meta, html.phone-ui .nt-sheet-approvals > .ap-meta { margin: 0; padding: 36px var(--sp-5); font-size: 0.875rem; text-align: center; }
   html.phone-ui .ap-error { padding: var(--sp-2) var(--sp-3); }
   html.phone-ui .ap-list { grid-template-columns: minmax(0, 1fr); gap: 0; border-bottom: 1px solid var(--line); }
-  html.phone-ui .ap-item { padding: var(--sp-2h) var(--sp-3); gap: var(--sp-1h); border: 0; border-radius: 0; box-shadow: none; }
+  html.phone-ui .ap-item { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2h) var(--sp-3); gap: var(--sp-1h); border: 0; border-radius: 0; box-shadow: none; }
   html.phone-ui .ap-item + .ap-item { border-top: 1px solid var(--line); }
   html.phone-ui .ap-head { gap: var(--sp-hair) var(--sp-1h); }
-  html.phone-ui .ap-head h2 { flex-basis: 100%; font-size: 0.9375rem; line-height: 1.25rem; }
+  html.phone-ui .ap-head h2 { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.25rem; }
   html.phone-ui .ap-summary { font-size: 0.875rem; line-height: 1.25rem; }
   html.phone-ui .ap-args summary { padding-block: var(--sp-2); }
   html.phone-ui .ap-note input { flex-basis: 100%; }

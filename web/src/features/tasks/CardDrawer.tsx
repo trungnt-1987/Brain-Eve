@@ -13,6 +13,7 @@ import { ApiError } from '../../api';
 import { Markdown } from '../../chat/Markdown';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneFold, PhoneItem, PhoneSelect, PhoneTick, RowMenu } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { NoteEditor } from '../../notes/NoteEditor';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
@@ -76,8 +77,8 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
   const [problem, setProblem] = useState<string | null>(null);
   const [links, setLinks] = useState<CardLink[]>([]);
   const [runs, setRuns] = useState<JobRun[]>([]);
-  const [labelDraft, setLabelDraft] = useState('');
-  const [subDraft, setSubDraft] = useState('');
+  const [labelDraft, setLabelDraft] = useKept(`card.${cardId}.label`, '');
+  const [subDraft, setSubDraft] = useKept(`card.${cardId}.subtask`, '');
   const [dragged, setDragged] = useState<number | null>(null);
   const [eveError, setEveError] = useState<string | null>(null);
   const phone = usePhone();
@@ -531,6 +532,8 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
           <PhoneAdd
             label={t('tasks.drawer.addSubtask')}
             max={300}
+            text={subDraft}
+            onText={setSubDraft}
             onAdd={(value) => setSubtasks([...subtasks, { text: value, done: false }])}
           />
         )}

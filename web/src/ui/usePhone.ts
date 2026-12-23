@@ -13,7 +13,14 @@ export const isPhone = (): boolean => typeof window.matchMedia === 'function' &&
    render, so that a form can hand its text over (useKept). */
 const listeners = new Set<() => void>();
 let list: MediaQueryList | null = null;
-const tell = () => listeners.forEach((listener) => listener());
+let turned = false;
+const tell = () => {
+  turned = true;
+  window.setTimeout(() => (turned = false));
+  listeners.forEach((listener) => listener());
+};
+/** Whether the layout is changing in this very render: what goes away and what comes is the same screen. */
+export const isTurning = (): boolean => turned;
 
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0 && typeof window.matchMedia === 'function') {
