@@ -504,5 +504,23 @@ def test_eve_notify_tells_a_title_to_its_own_project_only() -> None:
     assert of_a not in str(tools.run({"op": "status"}, b))
 
 
+def test_eve_notify_undo_gives_a_rule_back_to_its_project() -> None:
+    policy, _, _ = _policy()
+    tools = NotifyTools(policy)
+    a, b = (ProjectView(folder=p, project_id=p) for p in ("a", "b"))
+    of_b, of_a = "Gọi Khách B chốt nợ 900 triệu", "Gọi Khách B chốt nợ 7 triệu"
+    tools.run({"op": "mute", "group": "job", "kind": of_b}, b)
+    changed = tools.run({"op": "always", "group": "job", "kind": of_a}, a)
+    assert not isinstance(changed, str)
+    assert changed.undo is not None
+    undone = str(tools.run({"op": "undo", "id": changed.undo["id"]}, a))
+    assert of_b not in undone
+    assert [(r["rule"], r["label"], r["project"]) for r in policy.status()["rules"]] == [
+        ("mute", of_b, "b")
+    ]
+    assert of_b not in str(tools.run({"op": "status"}, a))
+    assert not isinstance(tools.run({"op": "unmute", "query": "Khách B"}, b), str)
+
+
 def test_eve_notify_is_registered(state: AppState) -> None:
     assert state.tooling.hub.find("eve_notify") is not None

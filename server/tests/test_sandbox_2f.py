@@ -466,6 +466,16 @@ def test_report_folder_and_validators(
         with pytest.raises(ToolError, match="no such"):
             tools.report({"action": "read", **linked}, CTX)
     assert "gia.md" not in str(tools.report({"action": "read", "run": run}, CTX))
+    # The same for the sandbox, which copies the run folder: also a link above it.
+    away = brain.root / "projects" / "kho"
+    (away / "run-1").mkdir(parents=True)
+    (base.parent.parent / "khach").symlink_to(away)
+    box = SandboxTools(
+        agent, skills=SkillStore(brain), workspaces=workspaces, brain=brain, max_timeout=60
+    )
+    with pytest.raises(ToolError, match="no such"):
+        box.job({"run": "exports/security-audit/khach/run-1", "command": "true"})
+    assert box.job({"run": run, "command": "true"}).inputs["run"] == base
     if shutil.which("node") is None:
         pytest.skip("node is not installed here")
     status = agent.status()

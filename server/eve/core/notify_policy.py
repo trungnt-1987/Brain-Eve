@@ -422,6 +422,7 @@ class NotifyPolicy:
         set_by: str,
         label: str = "",
         project: str | None = None,
+        was: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         change = {
             "id": uuid.uuid4().hex[:12],
@@ -436,6 +437,9 @@ class NotifyPolicy:
             "project": project,
             "undone": False,
         }
+        if was:
+            # Another place's rule was replaced: an undo gives it back its own title and project.
+            change["was"] = {"label": was.get("label") or "", "project": was.get("project")}
         data["changes"] = [*data["changes"], change][-CHANGES_KEEP:]
         return change
 
@@ -478,11 +482,12 @@ class NotifyPolicy:
         with self._lock:
             data = self._data()
             key = _key(group, sig)
-            current = (data["rules"].get(key) or {}).get("rule")
+            old = data["rules"].get(key) or {}
+            current = old.get("rule")
             if current == rule:
                 return None
             if rule is None:
-                old = data["rules"].pop(key, {})
+                data["rules"].pop(key, None)
                 label = label or str(old.get("label") or sig)
                 project = old.get("project")
             else:
@@ -506,6 +511,7 @@ class NotifyPolicy:
                 set_by=set_by,
                 label=label or sig,
                 project=project,
+                was=old if rule is not None else None,
             )
             self._save()
         self._tell(change)
@@ -532,11 +538,12 @@ class NotifyPolicy:
                     return None
                 before = change.get("from")
                 if before in ("mute", "always"):
+                    named = change.get("was") or change
                     data["rules"][target] = {
                         "rule": before,
                         "set_by": by,
-                        "label": str(change.get("label") or ""),
-                        "project": change.get("project"),
+                        "label": str(named.get("label") or ""),
+                        "project": named.get("project"),
                         "at": self._clock(),
                     }
                 else:
