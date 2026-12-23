@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
-import { useKept, useKeptNote } from '../../ui/useKept';
+import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { type ModelsAccount, type ModelsCard, sendSigninCallback, signinState, startBrowserSignin, startSignin, stopSignin } from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
@@ -51,7 +51,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
   const [error, setError] = useKeptNote(`${kept}.error`, '');
   const [way, setWay] = useKept<Way>(`${kept}.way`, 'device');
   /** The browser way: OpenAI's sign-in page, and the address pasted back. */
-  const [link, setLink] = useKept(`${kept}.link`, '');
+  const [link, setLink] = useKeptAnswer(`${kept}.link`, '');
   const [pasted, setPasted] = useKept(`${kept}.pasted`, '');
   const started = useRef(session !== '');
 

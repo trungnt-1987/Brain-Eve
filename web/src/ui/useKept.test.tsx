@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asTurningPhone } from '../test-phone';
-import { forgetKept, useForget, useKept } from './useKept';
+import { forgetKept, useForget, useKept, useKeptAnswer } from './useKept';
 import { usePhone } from './usePhone';
 
 let turn: (toPhone: boolean) => void;
@@ -146,6 +146,55 @@ describe('useKept', () => {
     expect(field()).toHaveValue('Báo giá');
     await act(async () => answer());
     expect(field()).toHaveValue('');
+  });
+
+  it('what the server gave goes with the form, also when it comes after the turn, and is forgotten with it', async () => {
+    let answer: (link: string) => void = () => undefined;
+    function SignIn() {
+      const [link, setLink] = useKeptAnswer<string | null>('test:link', null);
+      const start = () => void new Promise<string>((resolve) => (answer = resolve)).then(setLink);
+      return (
+        <>
+          <button type="button" onClick={start}>
+            Đăng nhập
+          </button>
+          <button type="button" onClick={() => setLink(null)}>
+            Thôi
+          </button>
+          {link && <a href={link}>Mở trang</a>}
+        </>
+      );
+    }
+    function Page({ open = true }: { open?: boolean }) {
+      const small = usePhone();
+      if (!open) return null;
+      return small ? (
+        <section>
+          <SignIn />
+        </section>
+      ) : (
+        <article>
+          <SignIn />
+        </article>
+      );
+    }
+    const user = userEvent.setup();
+    const link = () => screen.queryByRole('link', { name: 'Mở trang' });
+    const { rerender } = render(<Page />);
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    turn(false);
+    await act(async () => answer('https://example.com/a'));
+    expect(link()).toHaveAttribute('href', 'https://example.com/a');
+    turn(true);
+    expect(link()).toHaveAttribute('href', 'https://example.com/a');
+    await user.click(screen.getByRole('button', { name: 'Thôi' }));
+    expect(link()).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    await act(async () => answer('https://example.com/b'));
+    expect(link()).toHaveAttribute('href', 'https://example.com/b');
+    rerender(<Page open={false} />);
+    rerender(<Page />);
+    expect(link()).toBeNull();
   });
 
   it('a dialog closed on its side forgets what only the upright layout draws in it', () => {

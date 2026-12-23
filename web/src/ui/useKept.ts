@@ -175,6 +175,26 @@ export function useKept<T>(key: string, initial: T | (() => T), counts = true): 
   return [value, setValue];
 }
 
+/** What ``useKeptAnswer`` holds, by the token its form keeps. */
+const answers = new WeakMap<object, unknown>();
+
+/** For what the server or the browser gave a form (a sign-in link, a QR code, a picture's preview): it goes
+ * with the form as ``useKept`` does. It lies apart from what people type, so that no typed text can ever
+ * stand where an address is expected. */
+export function useKeptAnswer<T>(key: string, initial: T | (() => T)): [T, (value: T) => void] {
+  const [token, setToken] = useKept<object | null>(key, null, false);
+  const [first] = useState(initial);
+  const setAnswer = useCallback(
+    (value: T) => {
+      const next = {};
+      answers.set(next, value);
+      setToken((old) => ((old ? answers.get(old) : first) === value ? old : next));
+    },
+    [setToken, first],
+  );
+  return [token ? (answers.get(token) as T) : first, setAnswer];
+}
+
 /** A dialog closed for good also forgets what was open in it and only the other layout draws: the
  * entries whose key starts with ``prefix``. */
 export function useForget(prefix: string): void {

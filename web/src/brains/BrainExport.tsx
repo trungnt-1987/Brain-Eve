@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
-import { useKept, useKeptNote } from '../ui/useKept';
+import { useKept, useKeptAnswer, useKeptNote } from '../ui/useKept';
 import {
   type BrainInfo,
   type ExportJob,
@@ -32,7 +32,7 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
   const [kind, setKind] = useKept<ExportKind>(`brain.${brain.id}.export.kind`, 'knowledge');
   const [password, setPassword] = useKept(`brain.${brain.id}.export.password`, '');
   const [again, setAgain] = useKept(`brain.${brain.id}.export.again`, '');
-  const [job, setJob] = useKept<ExportJob | null>(`brain.${brain.id}.export.job`, null);
+  const [job, setJob] = useKeptAnswer<ExportJob | null>(`brain.${brain.id}.export.job`, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useKeptNote<string | null>(`brain.${brain.id}.export.kind.error`, null);
 

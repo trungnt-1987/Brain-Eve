@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { formatDate } from '../../ui/datetime';
-import { useKept, useKeptNote } from '../../ui/useKept';
+import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import {
   loginState,
   type ModelsAccount,
@@ -76,7 +76,7 @@ export function ClaudeSignIn({
   const calls = CALLS[step];
   // Turning the phone keeps the sign-in that is under way, with its link.
   const kept = `models.${card.id}.${account?.id ?? 'new'}.${step}`;
-  const [link, setLink] = useKept(`${kept}.link`, '');
+  const [link, setLink] = useKeptAnswer(`${kept}.link`, '');
   // The id of this box's sign-in: every look, code and cancel names it, so another tab or
   // account row never acts on it (security review of part (c)).
   const [session, setSession] = useKept(`${kept}.session`, '');

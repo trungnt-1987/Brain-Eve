@@ -31,7 +31,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { ActionSheet, useUnsaved } from '../../ui/Sheet';
 import { Toggletip } from '../../ui/Toggletip';
 import { useLongPress } from '../../ui/useLongPress';
-import { useKept, useKeptNote } from '../../ui/useKept';
+import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
@@ -514,7 +514,7 @@ function AgentForm({
   );
   const [form, setForm] = useKept<AgentInput>(`agent.${agent?.slug ?? 'new'}`, start);
   // undefined = keep the saved picture, null = remove it, Blob = a new one (with its preview).
-  const [picture, setPicture] = useKept<{ png: Blob | null; preview: string | null } | undefined>(`agent.${agent?.slug ?? 'new'}.picture`, undefined);
+  const [picture, setPicture] = useKeptAnswer<{ png: Blob | null; preview: string | null } | undefined>(`agent.${agent?.slug ?? 'new'}.picture`, undefined);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.error`, null);
   const [nameError, setNameError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.nameError`, null);

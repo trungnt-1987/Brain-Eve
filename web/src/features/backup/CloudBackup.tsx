@@ -28,7 +28,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
-import { useFileBox, useKept, useKeptNote } from '../../ui/useKept';
+import { useFileBox, useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
@@ -447,7 +447,8 @@ function TargetRow({
   const { t } = useTranslation();
   const [folder, setFolder] = useKept(`cloud.${target.provider}.folder`, 'Eve Brain Backup');
   const [asking, setAsking] = useKept<'connect' | 'disconnect' | null>(`cloud.${target.provider}.asking`, null);
-  const [flow, setFlow] = useKept<SignIn | null>(`cloud.${target.provider}.flow`, 
+  const [flow, setFlow] = useKeptAnswer<SignIn | null>(
+    `cloud.${target.provider}.flow`,
     () => data.flows.find((f) => f.provider === target.provider && f.purpose === 'connect') ?? null,
   );
   const [busy, setBusy] = useState(false);
