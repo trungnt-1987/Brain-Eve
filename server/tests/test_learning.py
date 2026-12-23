@@ -435,7 +435,8 @@ def test_owner_review_edit_delete_undo(state: AppState, owner_id: int, brain: Br
     assert brain.read(fw.path).frontmatter["reviewed_by"] == "trung"
     # QA4-009 (v0.1.28): an edit passes the secret check of every other learning write.
     for secret in (
-        "Token GitHub: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        # Put together here so that secret scanners do not take the made-up token for a real one.
+        "Token GitHub: ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789",
         "mật khẩu MISA: Sm@2026!xyz",
     ):
         with pytest.raises(SecretInMemoryError) as refused:
