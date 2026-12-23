@@ -29,3 +29,25 @@
 .rc-actions { gap: var(--sp-1); }
 .dt tr.rc-row-off td { color: var(--muted); }
 .rc-warn { font-size: var(--fs-sm); }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .rc-read { white-space: pre-wrap; }
+  .rc-read-warn { padding-top: 0; }
+  .rc-read-warn:empty { display: none; }
+  .rc-read-warn > .rc-warn { margin: 0 0 var(--sp-1); font-size: 13px; line-height: 18px; }
+  .rc-sheet .sheet-body > p { margin: 0; padding: var(--sp-hair) var(--sp-4) var(--sp-2h); }
+  .rc-sheet .sk-form { gap: var(--sp-2h); padding: 0 var(--sp-4); }
+  .rc-sheet .sk-form label > span { font-size: 13px; }
+  .rc-sheet .sk-form > p { margin: 0; font-size: 13px; line-height: 18px; }
+  .rc-sheet .rc-modes { gap: 0; padding: 0; border: 0; }
+  .rc-sheet .rc-modes legend { padding: 0; font-size: 13px; }
+  .rc-sheet .rc-modes label { align-items: center; padding: var(--sp-1) 0; }
+  .rc-sheet .rc-modes label b { font-size: 14px; font-weight: 500; }
+  .rc-sheet .rc-modes label .muted { display: block; font-size: 12.5px; line-height: 16px; }
+  /* The three numbers: the name at the left, a short field at the right. */
+  .rc-sheet .rc-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1h); }
+  .rc-sheet .rc-row label { grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: var(--sp-3); }
+  .rc-sheet .rc-row input { width: 100%; min-width: 0; }
+  .rc-foot { justify-content: flex-end; }
+}

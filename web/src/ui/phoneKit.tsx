@@ -612,3 +612,16 @@ export function PhoneAdd({ label, max, onAdd }: { label: string; max: number; on
   );
 }
 
+/** Name and value, one pair a line, under a text in a sheet. */
+export function PhoneFacts({ facts }: { facts: readonly (readonly [string, ReactNode])[] }) {
+  return (
+    <dl className="ph-facts">
+      {facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

@@ -398,7 +398,7 @@
   .tk-phone .tk-cal-head strong { font-size: 15px; font-weight: 600; }
   .tk-phone .tk-cal-large .tk-cal-grid { border-spacing: 0; }
   html.phone-ui .tk-phone .tk-cal .tk-cal-day { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 2px 3px; width: 100%; min-width: 0; min-height: 44px; padding: 3px 0 0; border: 0; background: none; font-size: 15px; }
-  .tk-phone .tk-cal .tk-cal-num { display: grid; place-items: center; width: 28px; height: 28px; margin: 0 6px; border-radius: 50%; }
+  .tk-phone .tk-cal .tk-cal-num { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: 0 calc(50% - 14px); border-radius: 50%; }
   .tk-phone .tk-cal .tk-cal-day.today .tk-cal-num { box-shadow: inset 0 0 0 1px var(--brand); color: var(--brand-strong); }
   .tk-phone .tk-cal .tk-cal-day.selected .tk-cal-num { background: var(--brand); color: var(--btn-ink); }
   .tk-phone .tk-cal-large .tk-cal-badge { width: 6px; height: 6px; background: var(--brand); }
@@ -410,6 +410,9 @@
   html.phone-ui :is(.tk-ph-job, .sheet) .tk-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
   .tk-ph-job .tk-sched-days, .tk-ph-job .tk-days { gap: var(--sp-2); }
   .tk-ph-job details > summary { font-size: 13px; }
+  .tk-ph-job form { gap: 0; }
+  .tk-ph-job :is(.tk-sched, .tk-due) { gap: var(--sp-2); font-size: 14px; }
+  html.phone-ui .tk-ph-job textarea { min-height: 72px; }
   /* One card: its title, a row for each field, then the text, the subtasks and the links. */
   html.phone-ui .tk-ph-title { display: block; width: 100%; min-height: 48px; padding: var(--sp-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); font-size: 17px; font-weight: 600; line-height: 24px; resize: none; field-sizing: content; }
   .tk-ph-title + .ph-list { border-top: 0; }

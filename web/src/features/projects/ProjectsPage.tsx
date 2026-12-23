@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { Archive, ArchiveRestore, FolderOpen, Pin, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, FolderOpen, Pin, PinOff, Plus, Settings2, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -9,6 +9,7 @@ import { useDialogKeys } from '../learning/dialog';
 import {
   createProject,
   listProjects,
+  patchProject,
   type Project,
   type ProjectsMeta,
   type ProjectView,
@@ -17,6 +18,11 @@ import {
 } from './api';
 import { EmptyState } from '../../ui/EmptyState';
 import { formatDay, PROJECT_ICONS, ProjectTile, projectError } from './common';
+import { fold } from '../../notes/search';
+import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneItem, PhoneTabs } from '../../ui/phoneKit';
+import { Sheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
 
@@ -31,6 +37,8 @@ export function ProjectsPage() {
   const projects = loaded?.view === view ? loaded.rows : null;
   const [meta, setMeta] = useState<ProjectsMeta | null>(null);
   const [creating, setCreating] = useState(false);
+  const phone = usePhone();
+  const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
 
@@ -73,8 +81,102 @@ export function ProjectsPage() {
     reload();
   }
 
+  async function change(project: Project, patch: { pinned?: boolean; archived?: boolean }) {
+    try {
+      await patchProject(project.id, patch);
+      setError(null);
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+    reload();
+  }
+
   const emptyText =
     view === 'active' ? t('projects.empty') : view === 'archived' ? t('projects.emptyArchived') : t('projects.emptyTrash');
+
+  const dialog = creating && meta && (
+    <CreateDialog
+      meta={meta}
+      onClose={() => setCreating(false)}
+      onCreated={(project) => {
+        setCreating(false);
+        void navigate(`/projects/${project.id}`);
+      }}
+    />
+  );
+
+  if (phone) {
+    const wanted = fold(query.trim());
+    const rows = (projects ?? []).filter((p) => !wanted || fold(`${p.name} ${p.description}`).includes(wanted));
+    return (
+      <section className="page projects">
+        <PhoneHead search={{ value: query, onChange: setQuery, label: t('projects.phone.search') }}>
+          <BarButton icon={Plus} main label={t('projects.new')} aria-haspopup="dialog" onClick={() => setCreating(true)} />
+        </PhoneHead>
+        <PhoneTabs<ProjectView>
+          label={t('nav.projects')}
+          value={view}
+          onChange={setView}
+          tabs={VIEWS.map((v) => ({ id: v, label: t(`projects.views.${v}`) }))}
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {rows.length > 0 ? (
+          <ul className="ph-list">
+            {rows.map((p) => (
+              <PhoneItem
+                key={p.id}
+                className="proj-ph"
+                mark={<ProjectTile icon={p.icon} color={p.color} />}
+                title={p.name}
+                sub={
+                  view === 'trash'
+                    ? p.purge_at && t('projects.purgeOn', { when: formatDay(p.purge_at) })
+                    : `${t('projects.counts', { chats: p.chats, documents: p.documents })} · ${formatDay(p.updated_at)}`
+                }
+                to={view === 'trash' ? undefined : `/projects/${p.id}`}
+                right={p.pinned && view !== 'trash' ? <Pin className="quiet proj-ph-pin" role="img" aria-label={t('projects.pinned')} /> : undefined}
+                menu={
+                  view === 'trash'
+                    ? [{ icon: ArchiveRestore, label: t('projects.restore'), onSelect: () => void restore(p) }]
+                    : [
+                        ...(p.archived
+                          ? []
+                          : [
+                              {
+                                icon: p.pinned ? PinOff : Pin,
+                                label: p.pinned ? t('projects.page.unpin') : t('projects.page.pin'),
+                                onSelect: () => void change(p, { pinned: !p.pinned }),
+                              },
+                            ]),
+                        {
+                          icon: p.archived ? ArchiveRestore : Archive,
+                          label: p.archived ? t('projects.page.unarchive') : t('projects.page.archive'),
+                          onSelect: () => void change(p, { archived: !p.archived }),
+                        },
+                        { icon: Settings2, label: t('projects.tabs.settings'), to: `/projects/${p.id}?tab=settings` },
+                      ]
+                }
+              />
+            ))}
+          </ul>
+        ) : (
+          <div className="ph-empty">
+            {projects === null ? t('common.loading') : wanted ? t('projects.phone.noMatch') : emptyText}
+            {projects !== null && !wanted && view === 'active' && (
+              <button type="button" onClick={() => setCreating(true)}>
+                {t('projects.createFirst')}
+              </button>
+            )}
+          </div>
+        )}
+        {dialog}
+      </section>
+    );
+  }
 
   return (
     <section className="page projects">
@@ -167,16 +269,7 @@ export function ProjectsPage() {
         ))}
       </ul>
 
-      {creating && meta && (
-        <CreateDialog
-          meta={meta}
-          onClose={() => setCreating(false)}
-          onCreated={(project) => {
-            setCreating(false);
-            void navigate(`/projects/${project.id}`);
-          }}
-        />
-      )}
+      {dialog}
     </section>
   );
 }
@@ -193,6 +286,7 @@ function CreateDialog({
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const phone = usePhone();
   const [icon, setIcon] = useState(meta.icons[0] ?? 'folder');
   const [color, setColor] = useState(meta.colors[0] ?? 'blue');
   const [busy, setBusy] = useState(false);
@@ -216,6 +310,78 @@ function CreateDialog({
     }
   }
 
+  const fields = (
+    <>
+      <label className="field">
+        <span>{t('projects.create.name')}</span>
+        <input ref={first} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>{t('projects.create.description')}</span>
+        <textarea rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <fieldset className="field">
+        <legend>{t('projects.create.icon')}</legend>
+        <div className="proj-icon-pick">
+          {meta.icons.map((id) => {
+            const Icon = PROJECT_ICONS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className={icon === id ? 'on' : undefined}
+                aria-pressed={icon === id}
+                aria-label={t(`projects.icons.${id}`, { defaultValue: id })}
+                title={t(`projects.icons.${id}`, { defaultValue: id })}
+                onClick={() => setIcon(id)}
+              >
+                {Icon ? <Icon aria-hidden="true" /> : id}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      <fieldset className="field">
+        <legend>{t('projects.create.color')}</legend>
+        <div className="proj-color-pick">
+          {meta.colors.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`proj-c-${id}${color === id ? ' on' : ''}`}
+              aria-pressed={color === id}
+              aria-label={t(`projects.colors.${id}`, { defaultValue: id })}
+              title={t(`projects.colors.${id}`, { defaultValue: id })}
+              onClick={() => setColor(id)}
+            />
+          ))}
+        </div>
+      </fieldset>
+      <div className="proj-preview">
+        <ProjectTile icon={icon} color={color} />
+        <strong>{name.trim() || t('projects.create.name')}</strong>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <Sheet title={t('projects.create.title')} className="fold" onClose={onClose}>
+        <form className="ph-form" onSubmit={(e) => void submit(e)}>
+          {fields}
+          <button type="submit" disabled={busy || !name.trim()}>
+            {t('projects.create.submit')}
+          </button>
+        </form>
+      </Sheet>
+    );
+  }
+
   return (
     <div className="proj-modal-wrap">
       <div className="proj-modal-scrim" aria-hidden="true" onClick={onClose} />
@@ -229,60 +395,7 @@ function CreateDialog({
         onSubmit={(e) => void submit(e)}
       >
         <h2 id="proj-create-title">{t('projects.create.title')}</h2>
-        <label className="field">
-          <span>{t('projects.create.name')}</span>
-          <input ref={first} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>{t('projects.create.description')}</span>
-          <textarea rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <fieldset className="field">
-          <legend>{t('projects.create.icon')}</legend>
-          <div className="proj-icon-pick">
-            {meta.icons.map((id) => {
-              const Icon = PROJECT_ICONS[id];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={icon === id ? 'on' : undefined}
-                  aria-pressed={icon === id}
-                  aria-label={t(`projects.icons.${id}`, { defaultValue: id })}
-                  title={t(`projects.icons.${id}`, { defaultValue: id })}
-                  onClick={() => setIcon(id)}
-                >
-                  {Icon ? <Icon aria-hidden="true" /> : id}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <fieldset className="field">
-          <legend>{t('projects.create.color')}</legend>
-          <div className="proj-color-pick">
-            {meta.colors.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={`proj-c-${id}${color === id ? ' on' : ''}`}
-                aria-pressed={color === id}
-                aria-label={t(`projects.colors.${id}`, { defaultValue: id })}
-                title={t(`projects.colors.${id}`, { defaultValue: id })}
-                onClick={() => setColor(id)}
-              />
-            ))}
-          </div>
-        </fieldset>
-        <div className="proj-preview">
-          <ProjectTile icon={icon} color={color} />
-          <strong>{name.trim() || t('projects.create.name')}</strong>
-        </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        {fields}
         <div className="proj-modal-actions">
           <button type="button" className="secondary" onClick={onClose}>
             {t('projects.create.cancel')}

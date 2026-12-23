@@ -3,7 +3,7 @@
 // The middle of a project page: the project's chats, and one chat with sources under each
 // answer and "Eve đã ghi nhớ: …" with Undo when Eve saves a project memory (round 5, Y3).
 import { confirm } from '../../ui/confirm';
-import { ArrowLeft, FileText, FolderInput, LogOut, MessageSquarePlus, NotebookText, Undo2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Cpu, FileText, FolderInput, LogOut, MessageCircle, MessageSquarePlus, NotebookText, Square, Undo2 } from 'lucide-react';
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -18,7 +18,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type ChatMessage, type Conversation, currentCsrfToken, listMessages, listProviders, type ProviderInfo } from '../../api';
-import { ComposerTools, contextTokens, type Effort, isEffort } from '../../chat/ComposerTools';
+import { ModelSheet } from '../../chat/ModelSheet';
+import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneItem } from '../../ui/phoneKit';
+import { Sheet } from '../../ui/Sheet';
+import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isEffort } from '../../chat/ComposerTools';
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
 import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
@@ -64,11 +68,14 @@ export function ProjectChat({
   activeId,
   onOpen,
   onChanged,
+  phone = false,
 }: {
   project: Project;
   activeId: string | null;
   onOpen: (conversationId: string | null) => void;
   onChanged: () => void;
+  /** A phone: the open chat takes the whole screen, with a bar of its own. */
+  phone?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [chats, setChats] = useState<Conversation[]>([]);
@@ -86,6 +93,7 @@ export function ProjectChat({
   // null = nothing picked, the chat keeps its own card (a new chat: the project's).
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [defaultProvider, setDefaultProvider] = useState('');
+  const [modelOpen, setModelOpen] = useState(false);
   const [picked, setPicked] = useState<{ chat: string | null; provider: string; model: string } | null>(null);
   const [effortPick, setEffortPick] = useState<{ chat: string | null; level: Effort | null } | null>(null);
   const socket = useRef<ChatSocket | null>(null);
@@ -413,6 +421,183 @@ export function ProjectChat({
     );
   }
 
+  const conversation = (
+    <div className="messages proj-messages" aria-live="polite">
+      {messages.map((m) => (
+        <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
+          {m.content &&
+            (m.role === 'assistant' ? <Markdown text={m.content} /> : <div className="msg-text">{m.content}</div>)}
+          {m.role === 'assistant' && (
+            <>
+              <MessageError message={m} />
+              {renderSources(m.meta?.sources)}
+              {renderMemories(m.meta?.memories)}
+              <MessageFooter message={m} />
+            </>
+          )}
+        </article>
+      ))}
+      {pending && (
+        <article className="msg msg-assistant msg-pending">
+          {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
+          {pending.tools.map((tool) => (
+            <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
+              <summary>
+                {t('chat.toolUsed', { name: tool.name })} · {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
+              </summary>
+              {tool.preview && <pre>{tool.preview}</pre>}
+            </details>
+          ))}
+          {pending.text ? <Markdown text={pending.text} /> : <div className="msg-text">…</div>}
+          {renderSources(pending.sources)}
+          {renderMemories(pending.memories)}
+        </article>
+      )}
+      <div ref={bottom} />
+    </div>
+  );
+  const question = confirming && (
+    <div className="confirm" role="alertdialog" aria-labelledby="proj-confirm-title">
+      <h3 id="proj-confirm-title">
+        {confirming.service
+          ? t('chat.confirm.serviceTitle', { service: confirming.service })
+          : t('chat.confirm.title', { name: confirming.tool })}
+      </h3>
+      <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
+      <p className="muted">
+        {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+      </p>
+      <pre>{confirming.arguments}</pre>
+      <div className="confirm-actions">
+        <button type="button" onClick={() => answer(true)}>
+          {t('chat.confirm.once')}
+        </button>
+        {confirming.max_minutes > 0 && (
+          <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
+            {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+          </button>
+        )}
+        <button type="button" onClick={() => answer(false)}>
+          {t('chat.confirm.deny')}
+        </button>
+      </div>
+    </div>
+  );
+  const tools: ComposerToolsProps = {
+    providers,
+    defaultProvider,
+    provider: shownCard.provider,
+    model: shownCard.model,
+    onPick: (provider, model) => setPicked({ chat: activeId, provider, model }),
+    effort,
+    baseEffort: projectEffort,
+    onEffort: (level) => setEffortPick({ chat: activeId, level }),
+    used: contextTokens(messages),
+    disabled: pending !== null,
+    locale: i18n.language === 'vi' ? 'vi-VN' : 'en-US',
+  };
+
+  if (phone) {
+    const title = current?.title || (activeId ? t('chat.untitled') : t('projects.chat.newChat'));
+    const talking = activeId !== null || pending !== null;
+    return (
+      <div className="proj-ph-chat" aria-label={t('projects.chat.title')} role="region">
+        {talking && (
+          <PhoneHead
+            title={title}
+            sub={project.name}
+            back={{ label: t('projects.chat.allChats'), onClick: () => onOpen(null) }}
+            bell={false}
+            noHelp
+            menu={current ? [{ icon: LogOut, label: t('projects.chat.moveOut'), onSelect: () => void moveOut(current) }] : []}
+          />
+        )}
+        <p className={connection === 'open' ? 'visually-hidden' : 'cx-ph-line'} role="status">
+          {t(`chat.connection.${connection}`)}
+        </p>
+        {talking ? (
+          conversation
+        ) : (
+          <div className="proj-ph-chats">
+            {chats.length === 0 ? (
+              <p className="ph-empty">{t('projects.phone.noChats')}</p>
+            ) : (
+              <ul className="ph-list">
+                {chats.map((c) => (
+                  <PhoneItem
+                    key={c.id}
+                    icon={MessageCircle}
+                    title={c.title || t('chat.untitled')}
+                    sub={formatWhen(c.updated_at)}
+                    onOpen={() => onOpen(c.id)}
+                    menu={[{ icon: LogOut, label: t('projects.chat.moveOut'), onSelect: () => void moveOut(c) }]}
+                    menuName={c.title || t('chat.untitled')}
+                  />
+                ))}
+              </ul>
+            )}
+            <button type="button" className={`ph-more${chats.length === 0 ? ' top' : ''}`} aria-haspopup="dialog" onClick={() => void openPicker()}>
+              <FolderInput aria-hidden="true" />
+              {t('projects.phone.addExisting')}
+            </button>
+          </div>
+        )}
+        {question}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <form className="cx-composer" onSubmit={send}>
+          <div className="cx-composer-box">
+            {providers.length > 0 && (
+              <BarButton icon={Cpu} className="quiet" label={t('chat.phone.model')} aria-haspopup="dialog" onClick={() => setModelOpen(true)} />
+            )}
+            <textarea
+              ref={input}
+              rows={1}
+              value={draft}
+              maxLength={32000}
+              aria-label={t('projects.chat.placeholder')}
+              placeholder={t('projects.chat.placeholder')}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onKey}
+            />
+            {pending ? (
+              <button type="button" className="cx-send stop" aria-label={t('chat.stop')} onClick={() => socket.current?.cancel()}>
+                <Square aria-hidden="true" />
+              </button>
+            ) : (
+              <button type="submit" className="cx-send" aria-label={t('chat.send')} disabled={!draft.trim() || connection !== 'open'}>
+                <ArrowUp aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </form>
+        {modelOpen && <ModelSheet {...tools} onClose={() => setModelOpen(false)} />}
+        {picking && (
+          <Sheet title={t('projects.chat.addExisting')} tall onClose={() => setPicking(null)}>
+            {picking.length === 0 ? (
+              <p className="ph-empty">{t('projects.chat.noOutside')}</p>
+            ) : (
+              <ul className="ph-list">
+                {picking.slice(0, 30).map((c) => (
+                  <PhoneItem
+                    key={c.id}
+                    icon={MessageCircle}
+                    title={c.title || t('chat.untitled')}
+                    sub={formatWhen(c.updated_at)}
+                    onOpen={() => void moveIn(c)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Sheet>
+        )}
+      </div>
+    );
+  }
+
   return (
     <section className="proj-chat panel" aria-label={t('projects.chat.title')}>
       <div className="proj-chat-head">
@@ -470,68 +655,10 @@ export function ProjectChat({
           </ul>
         </div>
       ) : (
-        <div className="messages proj-messages" aria-live="polite">
-          {messages.map((m) => (
-            <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              {m.content &&
-                (m.role === 'assistant' ? <Markdown text={m.content} /> : <div className="msg-text">{m.content}</div>)}
-              {m.role === 'assistant' && (
-                <>
-                  <MessageError message={m} />
-                  {renderSources(m.meta?.sources)}
-                  {renderMemories(m.meta?.memories)}
-                  <MessageFooter message={m} />
-                </>
-              )}
-            </article>
-          ))}
-          {pending && (
-            <article className="msg msg-assistant msg-pending">
-              {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
-              {pending.tools.map((tool) => (
-                <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
-                  <summary>
-                    {t('chat.toolUsed', { name: tool.name })} · {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
-                  </summary>
-                  {tool.preview && <pre>{tool.preview}</pre>}
-                </details>
-              ))}
-              {pending.text ? <Markdown text={pending.text} /> : <div className="msg-text">…</div>}
-              {renderSources(pending.sources)}
-              {renderMemories(pending.memories)}
-            </article>
-          )}
-          <div ref={bottom} />
-        </div>
+        conversation
       )}
 
-      {confirming && (
-        <div className="confirm" role="alertdialog" aria-labelledby="proj-confirm-title">
-          <h3 id="proj-confirm-title">
-            {confirming.service
-              ? t('chat.confirm.serviceTitle', { service: confirming.service })
-              : t('chat.confirm.title', { name: confirming.tool })}
-          </h3>
-          <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
-          <p className="muted">
-            {confirming.source} · {t(`tools.levels.${confirming.level}`)}
-          </p>
-          <pre>{confirming.arguments}</pre>
-          <div className="confirm-actions">
-            <button type="button" onClick={() => answer(true)}>
-              {t('chat.confirm.once')}
-            </button>
-            {confirming.max_minutes > 0 && (
-              <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
-                {t('chat.confirm.minutes', { count: confirming.max_minutes })}
-              </button>
-            )}
-            <button type="button" onClick={() => answer(false)}>
-              {t('chat.confirm.deny')}
-            </button>
-          </div>
-        </div>
-      )}
+      {question}
 
       {error && (
         <p className="error" role="alert">
@@ -564,19 +691,7 @@ export function ProjectChat({
         )}
         {providers.length > 0 && (
           <div className="cx-composer-bar proj-composer-bar">
-            <ComposerTools
-              providers={providers}
-              defaultProvider={defaultProvider}
-              provider={shownCard.provider}
-              model={shownCard.model}
-              onPick={(provider, model) => setPicked({ chat: activeId, provider, model })}
-              effort={effort}
-              baseEffort={projectEffort}
-              onEffort={(level) => setEffortPick({ chat: activeId, level })}
-              used={contextTokens(messages)}
-              disabled={pending !== null}
-              locale={i18n.language === 'vi' ? 'vi-VN' : 'en-US'}
-            />
+            <ComposerTools {...tools} />
           </div>
         )}
       </form>

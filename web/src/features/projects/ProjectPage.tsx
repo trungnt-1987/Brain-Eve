@@ -26,6 +26,9 @@ import { ProjectTile, projectError } from './common';
 import { DocumentsPanel, InstructionsPanel, MemoryPanel } from './panels';
 import { ProjectChat } from './ProjectChat';
 import { SettingsPanel } from './SettingsPanel';
+import { PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneTabs, PhoneWarn } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
 
@@ -50,6 +53,7 @@ export function ProjectPage() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [memoryTick, setMemoryTick] = useState(0);
+  const phone = usePhone();
 
   const tabParam = params.get('tab') === 'reminders' ? 'tasks' : params.get('tab');
   const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as Tab) : 'instructions';
@@ -106,7 +110,7 @@ export function ProjectPage() {
   const onChatChanged = useCallback(() => {
     load();
     setMemoryTick((n) => n + 1);
-  }, []);
+  }, [load]);
 
   async function toggle(patch: { pinned?: boolean; archived?: boolean }) {
     if (!project) return;
@@ -118,6 +122,14 @@ export function ProjectPage() {
     }
   }
 
+  if (missing && phone) {
+    return (
+      <section className="page">
+        <PhoneHead title={t('nav.projects')} back={{ label: t('projects.page.back'), onClick: () => void navigate('/projects') }} noHelp />
+        <p className="ph-empty">{t('projects.page.notFound')}</p>
+      </section>
+    );
+  }
   if (missing) {
     return (
       <section className="page">
@@ -129,6 +141,86 @@ export function ProjectPage() {
     );
   }
   if (!project || project.id !== projectId) return <p className="muted">…</p>;
+
+  if (phone) {
+    // Chats first; the other parts come from the address, so the phone's Back leaves them again.
+    const part: Tab | 'chats' = tabParam && (TABS as readonly string[]).includes(tabParam) ? (tabParam as Tab) : 'chats';
+    if (part === 'chats' && activeChat) {
+      return (
+        <section className="page proj-ph-page">
+          <ProjectChat project={project} activeId={activeChat} onOpen={openChat} onChanged={onChatChanged} phone />
+        </section>
+      );
+    }
+    if (part === 'settings') {
+      return (
+        <section className="page proj-ph-page">
+          <PhoneHead
+            title={t('projects.tabs.settings')}
+            sub={project.name}
+            back={{ label: t('projects.page.back'), onClick: () => setParam('tab', null) }}
+            bell={false}
+            partOnly
+          />
+          <SettingsPanel
+            key={project.id}
+            project={project}
+            meta={meta}
+            onSaved={setProject}
+            onTrashed={() => void navigate('/projects', { replace: true })}
+          />
+        </section>
+      );
+    }
+    return (
+      <section className={`page proj-ph-page${part === 'chats' ? ' chats' : ''}`}>
+        <PhoneHead
+          title={project.name}
+          sub={project.description || t('projects.phone.one')}
+          back={{ label: t('projects.page.back'), onClick: () => void navigate('/projects') }}
+          bell={false}
+          partOnly
+          menu={[
+            { icon: Settings, label: t('projects.tabs.settings'), onSelect: () => setParam('tab', 'settings') },
+            ...(project.archived
+              ? []
+              : [
+                  {
+                    icon: project.pinned ? PinOff : Pin,
+                    label: project.pinned ? t('projects.page.unpin') : t('projects.page.pin'),
+                    onSelect: () => void toggle({ pinned: !project.pinned }),
+                  },
+                ]),
+            {
+              icon: project.archived ? ArchiveRestore : Archive,
+              label: project.archived ? t('projects.page.unarchive') : t('projects.page.archive'),
+              onSelect: () => void toggle({ archived: !project.archived }),
+            },
+          ]}
+        />
+        <PhoneTabs<Tab | 'chats'>
+          label={t('projects.page.side')}
+          value={part}
+          onChange={(id) => setParam('tab', id === 'chats' ? null : id)}
+          tabs={(['chats', 'documents', 'instructions', 'memory', 'tasks'] as const).map((id) => ({
+            id,
+            label: id === 'chats' ? t('projects.phone.chats') : t(`projects.tabs.${id}`),
+          }))}
+        />
+        {project.archived && <PhoneWarn text={t('projects.phone.archived')}>{t('projects.page.archivedNote')}</PhoneWarn>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {part === 'chats' && <ProjectChat project={project} activeId={null} onOpen={openChat} onChanged={onChatChanged} phone />}
+        {part === 'instructions' && <InstructionsPanel project={project} />}
+        {part === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
+        {part === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
+        {part === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}
+      </section>
+    );
+  }
 
   return (
     <section className="proj-page">

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Right-hand tabs of a project page: instructions, documents and memory (round 5, W1-W4).
 import { confirm } from '../../ui/confirm';
-import { FileText, NotebookText, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { FileText, Link2, NotebookText, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { type DragEvent, type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -27,6 +27,11 @@ import {
   uploadDocument,
 } from './api';
 import { formatWhen, projectError } from './common';
+import { fold } from '../../notes/search';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneAdd, PhoneItem } from '../../ui/phoneKit';
+import { ActionSheet, Sheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 
 const MAX_INSTRUCTION_CHARS = 20000;
 const MAX_DOCUMENTS = 100;
@@ -40,6 +45,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const phone = usePhone();
 
   useEffect(() => {
     let active = true;
@@ -79,6 +85,36 @@ export function InstructionsPanel({ project }: { project: Project }) {
   }
 
   const changed = saved !== null && body !== saved.body;
+
+  if (phone) {
+    return (
+      <form className="proj-ph-instr" onSubmit={(e) => void save(e)}>
+        <PageNote text={t('projects.instructions.help')}>{null}</PageNote>
+        <textarea
+          aria-label={t('projects.tabs.instructions')}
+          maxLength={MAX_INSTRUCTION_CHARS}
+          placeholder={t('projects.instructions.placeholder')}
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value);
+            setStatus(null);
+          }}
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="proj-ph-foot">
+          <span>{t('projects.instructions.chars', { count: body.length, max: MAX_INSTRUCTION_CHARS })}</span>
+          {status && !changed && <span role="status">{status}</span>}
+          <button type="submit" disabled={busy || !changed}>
+            {t('projects.phone.save')}
+          </button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form className="proj-pane proj-instr-pane" onSubmit={(e) => void save(e)}>
@@ -143,6 +179,9 @@ export function DocumentsPanel({
   const [uploading, setUploading] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; summary: string } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const phone = usePhone();
+  /** Phone: what "Thêm tài liệu" is asking for. */
+  const [adding, setAdding] = useState<'menu' | 'note' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
   const input = useRef<HTMLInputElement | null>(null);
@@ -232,6 +271,185 @@ export function DocumentsPanel({
       setGoogleUrl('');
     });
     setGoogleBusy(false);
+  }
+
+  if (phone) {
+    const wanted = fold(notePath.trim());
+    const open = editing ? docs.find((d) => d.id === editing.id) : undefined;
+    return (
+      <>
+        <PageNote
+          text={
+            <>
+              <p>{t('projects.documents.help', { mb: Math.round(maxBytes / 1048576), max: MAX_DOCUMENTS })}</p>
+              <p>{t('projects.documents.notInGit')}</p>
+            </>
+          }
+        >
+          {null}
+        </PageNote>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          accept={accept}
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) void upload(e.target.files);
+          }}
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {uploading && (
+          <p className="muted" role="status">
+            {t('projects.documents.uploading', { name: uploading })}
+          </p>
+        )}
+        {docs.length === 0 ? (
+          <p className="ph-empty">{t('projects.documents.empty')}</p>
+        ) : (
+          <ul className="ph-list">
+            {docs.map((d) => (
+              <PhoneItem
+                key={d.id}
+                icon={d.kind === 'note' ? NotebookText : FileText}
+                title={d.name}
+                sub={
+                  <>
+                    {d.kind === 'note' ? t('projects.phone.note') : `${d.file_type.toUpperCase()} · ${sizeLabel(d.size_bytes)}`}
+                    {d.status === 'missing' ? <em> · {t('projects.documents.missing')}</em> : d.summary && ` · ${d.summary}`}
+                  </>
+                }
+                onOpen={d.kind === 'file' ? () => setEditing({ id: d.id, summary: d.summary }) : undefined}
+                to={d.kind === 'note' && d.note_path ? `/brain?note=${encodeURIComponent(d.note_path)}` : undefined}
+                menu={[
+                  ...(d.kind === 'file'
+                    ? [{ icon: Pencil, label: t('projects.documents.editSummary'), onSelect: () => setEditing({ id: d.id, summary: d.summary }) }]
+                    : []),
+                  '-' as const,
+                  {
+                    icon: Trash2,
+                    label: t('projects.documents.delete'),
+                    danger: true,
+                    onSelect: () => {
+                      void confirm({
+                        body: t('projects.documents.confirmDelete', { name: d.name }),
+                        confirmLabel: t('projects.documents.delete'),
+                        tone: 'danger',
+                      }).then((ok) => {
+                        if (ok) void run(() => deleteDocument(project.id, d.id));
+                      });
+                    },
+                  },
+                ].filter((item, index) => index > 0 || item !== '-')}
+                menuName={d.name}
+              />
+            ))}
+          </ul>
+        )}
+        <button type="button" className={`ph-more${docs.length === 0 ? ' top' : ''}`} aria-haspopup="dialog" onClick={() => setAdding('menu')}>
+          <Plus aria-hidden="true" />
+          {t('projects.phone.addDocument')}
+        </button>
+        {adding === 'menu' && (
+          <ActionSheet
+            title={t('projects.phone.addDocument')}
+            onClose={() => setAdding(null)}
+            items={[
+              { icon: Upload, label: t('projects.documents.upload'), sub: t('projects.phone.types'), onSelect: () => input.current?.click() },
+              { icon: NotebookText, label: t('projects.documents.linkNote'), onSelect: () => setAdding('note') },
+              { icon: Link2, label: t('projects.phone.google'), onSelect: () => setAdding('google') },
+            ]}
+          />
+        )}
+        {adding === 'note' && (
+          <Sheet
+            title={t('projects.documents.linkNote')}
+            tall
+            onClose={() => {
+              setAdding(null);
+              setNotePath('');
+            }}
+          >
+            <div className="ph-find">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('projects.documents.notePlaceholder')}
+                placeholder={t('projects.documents.notePlaceholder')}
+                value={notePath}
+                onChange={(e) => setNotePath(e.target.value)}
+              />
+            </div>
+            <ul className="ph-list">
+              {notes
+                .filter((n) => !wanted || fold(`${n.title} ${n.path}`).includes(wanted))
+                .slice(0, 40)
+                .map((n) => (
+                  <PhoneItem
+                    key={n.path}
+                    icon={NotebookText}
+                    title={n.title}
+                    sub={n.path}
+                    onOpen={() => {
+                      setAdding(null);
+                      setNotePath('');
+                      void run(() => linkNote(project.id, n.path));
+                    }}
+                  />
+                ))}
+            </ul>
+          </Sheet>
+        )}
+        {adding === 'google' && (
+          <Sheet title={t('projects.phone.google')} className="fold" onClose={() => setAdding(null)}>
+            <form
+              className="ph-form"
+              onSubmit={(e) => {
+                void addGoogle(e).then(() => setAdding(null));
+              }}
+            >
+              <input
+                type="url"
+                autoFocus
+                aria-label={t('projects.documents.googlePlaceholder')}
+                placeholder={t('projects.documents.googlePlaceholder')}
+                maxLength={600}
+                value={googleUrl}
+                onChange={(e) => setGoogleUrl(e.target.value)}
+              />
+              <p className="muted">{t('projects.documents.googleHelp')}</p>
+              <button type="submit" disabled={!googleUrl.trim() || googleBusy}>
+                {t('projects.documents.add')}
+              </button>
+            </form>
+          </Sheet>
+        )}
+        {editing && open && (
+          <Sheet title={open.name} className="fold" onClose={() => setEditing(null)}>
+            <form
+              className="ph-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  await patchDocument(project.id, open.id, editing.summary);
+                  setEditing(null);
+                });
+              }}
+            >
+              <label>
+                {t('projects.documents.summary')}
+                <textarea rows={4} maxLength={500} value={editing.summary} onChange={(e) => setEditing({ id: open.id, summary: e.target.value })} />
+              </label>
+              <button type="submit">{t('projects.documents.save')}</button>
+            </form>
+          </Sheet>
+        )}
+      </>
+    );
   }
 
   return (
@@ -406,6 +624,7 @@ export function DocumentsPanel({
 export function MemoryPanel({ project, refresh }: { project: Project; refresh: number }) {
   const { t } = useTranslation();
   const [items, setItems] = useState<ProjectMemory[]>([]);
+  const phone = usePhone();
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string; hash: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -433,6 +652,85 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
       setError(projectError(err, t));
     }
     reload();
+  }
+
+  if (phone) {
+    return (
+      <>
+        <PageNote text={t('projects.memory.help')}>{null}</PageNote>
+        <div className="proj-ph-add">
+          <PhoneAdd
+            label={t('projects.phone.remember')}
+            max={2000}
+            onAdd={(text) => void run(() => addMemory(project.id, text))}
+          />
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {items.length === 0 ? (
+          <p className="ph-empty">{t('projects.memory.empty')}</p>
+        ) : (
+          <ul className="ph-list">
+            {items.map((m) => (
+              <PhoneItem
+                key={m.id}
+                className="long three"
+                title={m.text}
+                sub={`${m.source === 'eve' ? t('projects.memory.byEve') : t('projects.memory.byOwner')} · ${formatWhen(m.created_at)}`}
+                onOpen={() => setEditing({ id: m.id, text: m.text, hash: m.content_hash })}
+                menu={[
+                  { icon: Pencil, label: t('projects.memory.edit'), onSelect: () => setEditing({ id: m.id, text: m.text, hash: m.content_hash }) },
+                  '-',
+                  {
+                    icon: Trash2,
+                    label: t('projects.memory.delete'),
+                    danger: true,
+                    onSelect: () => {
+                      void confirm({
+                        body: t('projects.memory.confirmDelete'),
+                        confirmLabel: t('projects.memory.delete'),
+                        tone: 'danger',
+                      }).then((ok) => {
+                        if (ok) void run(() => deleteMemory(project.id, m.id));
+                      });
+                    },
+                  },
+                ]}
+                menuName={m.text}
+              />
+            ))}
+          </ul>
+        )}
+        {editing && (
+          <Sheet title={t('projects.memory.edit')} className="fold" onClose={() => setEditing(null)}>
+            <form
+              className="ph-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  await editMemory(project.id, editing.id, editing.text, editing.hash);
+                  setEditing(null);
+                });
+              }}
+            >
+              <textarea
+                aria-label={t('projects.memory.edit')}
+                rows={5}
+                maxLength={2000}
+                value={editing.text}
+                onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+              />
+              <button type="submit" disabled={!editing.text.trim()}>
+                {t('projects.memory.save')}
+              </button>
+            </form>
+          </Sheet>
+        )}
+      </>
+    );
   }
 
   return (

@@ -116,7 +116,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
         setLinks(l);
         setRuns(r);
         setState('saved');
-        if (!c.description) setMode('edit');
+        if (!c.description && !phone) setMode('edit');
       })
       .catch((err) => {
         if (active && err instanceof ApiError && err.status === 404) setGone(true);
@@ -124,7 +124,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
     return () => {
       active = false;
     };
-  }, [cardId]);
+  }, [cardId, phone]);
 
   /** Send one change; changes never overlap, so each one carries the latest version. */
   const send = useCallback(
