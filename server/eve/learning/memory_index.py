@@ -45,6 +45,9 @@ OLD_KINDS = {
     "fact": "business",
     "preference": "preference",
 }
+#: Kinds about the person in general: all a chat inside a project may write here, as every
+#: project reads these memories (H5).
+OWNER_KINDS = ("user", "preference", "instruction")
 #: Who said it: the owner, a source the owner gave, or Eve itself (never trusted as fact).
 PROVENANCES = ("user", "source", "assistant")
 #: ``origin`` of a memory file Eve wrote: learned in the background, or asked in a chat (N3).

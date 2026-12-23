@@ -1132,16 +1132,20 @@ class TeamService:
         return view
 
     # ------------------------------------------------------------------ decisions
-    def decisions(self, team_id: str) -> list[dict[str, Any]]:
+    def decisions(self, team_id: str, jobs_of: set[int] | None = None) -> list[dict[str, Any]]:
+        """The pinned decisions. ``jobs_of``: a step of a project reads those the owner wrote and
+        those pinned from the answers of these jobs, not what another project's job said (H5)."""
         with self._db.session() as session:
-            rows = session.scalars(
-                select(TeamDecision)
+            rows = session.execute(
+                select(TeamDecision, TeamMessage.job_id)
+                .outerjoin(TeamMessage, TeamMessage.id == TeamDecision.message_id)
                 .where(TeamDecision.team_id == team_id, TeamDecision.removed_at.is_(None))
                 .order_by(TeamDecision.id)
             ).all()
             return [
                 {"id": r.id, "text": r.text, "message_id": r.message_id, "created_at": r.created_at}
-                for r in rows
+                for r, job in rows
+                if jobs_of is None or job is None or job in jobs_of
             ]
 
     def pin(

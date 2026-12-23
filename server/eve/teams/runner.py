@@ -704,7 +704,7 @@ class TeamRunner:
             name, purpose, leader = team.name, team.purpose, team.leader
             msg_rows = [(m.id, m.author, m.kind, m.text, dict(m.meta or {})) for m in msgs]
             job_rows = [(j.id, j.status, j.title) for j in jobs]
-        decisions = self.teams.decisions(team_id)
+        decisions = self.teams.decisions(team_id, jobs_of)
         lines = [f'\n\n# TEAM "{name}"']
         if purpose:
             lines.append(f"Mục tiêu: {purpose}")
@@ -1764,11 +1764,13 @@ class TeamRunner:
                 is not None
             )
 
-    def _docs_block(self, team_id: str, tools: bool) -> tuple[str, bool]:
+    def _docs_block(
+        self, team_id: str, tools: bool, view: ProjectView = ALL_PROJECTS
+    ) -> tuple[str, bool]:
         if self.docs is None:
             return "", False
         try:
-            return self.docs.block(team_id, tools=tools)
+            return self.docs.block(team_id, tools=tools, view=view)
         except Exception:  # a broken document never costs the turn
             logger.warning("team documents not loaded", exc_info=True)
             return "", False
@@ -2397,7 +2399,7 @@ class TeamRunner:
         system += INTERNAL_NOTE + block
         system += await asyncio.to_thread(self.skills_for, state.get("skill_source", ""))
         docs, docs_untrusted = await asyncio.to_thread(
-            self._docs_block, team_id, step.kind in ("work", "help")
+            self._docs_block, team_id, step.kind in ("work", "help"), view
         )
         system += docs
         untrusted = untrusted or docs_untrusted

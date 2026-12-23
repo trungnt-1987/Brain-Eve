@@ -1163,6 +1163,7 @@ class AppState:
                 proposals=improvements,
                 versions=lambda: _versions(core),
                 repo=settings.report_repo,
+                scope=scope.view,
             ),
         )
         tooling.hub.register(improve_tool(ImproveTool(improve)))

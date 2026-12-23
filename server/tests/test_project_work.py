@@ -8,6 +8,7 @@ import asyncio
 import json
 import re
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,7 +24,7 @@ from eve.jobs.service import JobAction
 from eve.mcp.guard import SecretGuard
 from eve.mcp.types import ToolContext
 from eve.projects.models import Project
-from eve.projects.scope import ProjectScope
+from eve.projects.scope import ALL_PROJECTS, NO_PROJECT, ProjectScope, origin_of
 from eve.providers.base import (
     Done,
     ProviderEvent,
@@ -340,6 +341,49 @@ def test_a_team_job_keeps_the_project_it_was_given_in(two: Two, model: Seq) -> N
     assert SECRET in two.call(giver, "eve_team", op="job", team=tid, job=job)
 
 
+def test_a_team_document_of_another_project_is_not_told(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    docs = state.team_runner.docs
+    assert docs is not None
+    docs.add_path(tid, two.note_b, actor="t")
+    docs.add_path(tid, "projects", actor="t")
+    docs.set_folder(tid, f"projects/{two.b.folder}")
+    for project, told in ((two.a.id, False), (two.b.id, True), (None, True)):
+        start = len(model.requests)
+        _give(two, two.chat(project), tid, "Làm báo giá")
+        seen = model.seen(start)
+        assert (f"{WORD} nằm trong {two.note_b}" in seen) is told
+        assert (two.b.folder in seen) is told
+
+
+def test_a_decision_pinned_from_another_projects_answer_is_not_told(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    model.answers = ["ok", f"Giá: {SECRET}", f"Tổng kết: {SECRET}"]
+    _give(two, two.chat(two.b.id), tid, "Báo giá Khách B")
+    with state.db.session() as session:
+        said = session.scalars(select(TeamMessage).where(TeamMessage.team_id == tid)).all()
+        pinned = next(m.id for m in said if SECRET in m.text)
+    state.teams.pin(tid, message_id=pinned, actor="t")
+    state.teams.pin(tid, text="Luôn ghi ngày hết hạn", actor="t")
+    for project, told in ((two.a.id, False), (two.b.id, True), (None, True)):
+        start = len(model.requests)
+        _give(two, two.chat(project), tid, "Việc mới")
+        seen = model.seen(start)
+        assert (SECRET in seen) is told
+        assert "Luôn ghi ngày hết hạn" in seen
+    assert len(state.teams.decisions(tid)) == 2
+
+
+def test_a_caller_with_no_place_gives_a_team_no_project(two: Two, model: Seq) -> None:
+    nowhere = replace(two.chat(), conversation_id=None)
+    assert origin_of(NO_PROJECT, nowhere) == {"scope": "unknown"}
+    assert two.state.team_runner.scope.of_work({"scope": "unknown"}) == NO_PROJECT
+    on_page = replace(nowhere, actor="team:1:x")
+    assert origin_of(ALL_PROJECTS, on_page) == {"scope": "", "project": ""}
+
+
 def test_a_team_job_whose_project_is_gone_teaches_nobody(two: Two, model: Seq) -> None:
     state = two.state
     tid = _team(two)
@@ -441,6 +485,26 @@ def test_a_common_memory_is_not_the_place_for_project_facts(two: Two) -> None:
         for p in learned
     ]
     assert sum("project_memory_save" in answer for answer in changed) == 1
+
+
+def test_eve_improve_writes_no_project_facts_for_every_project(two: Two) -> None:
+    inside, outside = two.chat(two.a.id), two.chat()
+    root = two.state.brain.root / "memory" / "learned"
+
+    def save(ctx: ToolContext, name: str, kind: str, **more: Any) -> str:
+        text = f"---\ntitle: {name}\ntype: {kind}\n---\n\nKhách A giảm 5 phần trăm\n"
+        change = more or {"content": text}
+        return two.call(ctx, "eve_improve", op="save", path=f"memory/learned/{name}.md", **change)
+
+    assert "project_memory_save" in save(inside, "gia", "business")
+    assert not (root / "gia.md").exists()
+    save(inside, "xung-ho", "preference")
+    save(outside, "gia", "business")
+    assert (root / "xung-ho.md").exists()
+    assert (root / "gia.md").exists()
+    # Neither by calling it something else first.
+    swap = [{"old": "type: business", "new": "type: preference"}]
+    assert "project_memory_save" in save(inside, "gia", "", edits=swap)
 
 
 # -- goals and check-backs ---------------------------------------------------------------------

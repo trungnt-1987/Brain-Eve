@@ -61,7 +61,7 @@ OPS = (
 UNATTENDED_OPS = frozenset({"list", "read", "lessons"})
 #: Kinds of memory a chat inside a project may still save for every project (H5): who the person
 #: is, how they like things, a standing order (that one waits for approval).
-OWNER_KINDS = ("user", "preference", "instruction")
+OWNER_KINDS = memory_index.OWNER_KINDS
 #: Callers that never get the tool: a team step, a customer chatbot.
 REFUSED_ACTORS = ("team:", "chatbot:")
 OUT_MAX = 7000

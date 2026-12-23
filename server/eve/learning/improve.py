@@ -51,8 +51,10 @@ from eve.brain.logs import is_log
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import EveError
+from eve.learning.memory_index import OLD_KINDS, OWNER_KINDS
 from eve.learning.safety import secret_findings
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
+from eve.projects.scope import ScopeOf
 
 logger = logging.getLogger("eve.learning.improve")
 
@@ -115,6 +117,8 @@ class Wiring:
     versions: Callable[[], tuple[str, str, bool]] | None = None
     #: ``owner/repo`` that "report" opens an issue on (``EVE_REPORT_REPO``).
     repo: str = ""
+    #: What the caller may see: a chat in a project writes no memory other projects read (H5).
+    scope: ScopeOf | None = None
 
 
 def _now() -> str:
@@ -610,7 +614,30 @@ class ImproveTool:
         )
 
     # ------------------------------------------------------------------ write ops
+    def _own_words(self, args: dict[str, Any], ctx: ToolContext) -> None:
+        """``memory/`` is read in every project: a chat inside one changes only what is about
+        the person in general, as with ``eve_memory`` (H5)."""
+        if self.wiring.scope is None or self.wiring.scope(ctx).project_id is None:
+            return
+        rel, kind = resolve(_str(args, "path", 400))
+        if kind != "memory":
+            return
+        texts = self.changes.compose(
+            rel, kind, args.get("content"), args.get("edits"), untrusted=False
+        )
+        for text in texts:
+            front = split_frontmatter(text)[0] if text else None
+            if front is None:
+                continue
+            of = str(front.get("type") or front.get("category") or "")
+            if OLD_KINDS.get(of, of) not in OWNER_KINDS:
+                raise ImproveError(
+                    "not saved: this chat belongs to a project and memory/ is read in EVERY "
+                    "project. Save what is about this project with project_memory_save"
+                )
+
     def _op_save(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+        self._own_words(args, ctx)
         out = self.changes.save(
             _str(args, "path", 400),
             content=args.get("content"),
@@ -659,6 +686,7 @@ class ImproveTool:
                 "nên thay đổi được gửi thành đề xuất trong Tự học > Chờ duyệt",
                 "nên không sửa gì; hãy đề xuất cho chủ trong tin nhắn",
             )
+        self._own_words(args, ctx)
         _, new = self.changes.compose(
             rel, kind, args.get("content"), args.get("edits"), untrusted=True
         )

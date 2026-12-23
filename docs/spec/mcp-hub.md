@@ -51,12 +51,12 @@ Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng
 
 | Phần | Cách giữ trong dự án |
 |---|---|
-| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. Góp ý cho tin thuộc việc của dự án khác bị bỏ. Dự án của nơi giao không còn thì bài học bị bỏ, không vào phạm vi chung của Team. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
+| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. Tài liệu, thư mục làm việc gắn cho Team mà nằm trong dự án khác và quyết định ghim từ câu trả lời của việc thuộc dự án khác thì bước đó không thấy. Góp ý cho tin thuộc việc của dự án khác bị bỏ. Dự án của nơi giao không còn thì bài học bị bỏ, không vào phạm vi chung của Team. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
 | Mục tiêu, mốc tự kiểm lại | Cột `project_id` (migration 0043) lấy từ hội thoại lúc giao. Trợ lý làm, ghi báo cáo trong hội thoại thuộc dự án đó; tiêu chí và điều kiện bảo vệ trỏ tới ghi chú dự án khác coi như ghi chú không có; danh sách trong hội thoại của dự án chỉ có việc của dự án |
 | Bài học của trợ lý | Phạm vi `project:<id>`: rút ra ở dự án nào thì chỉ nạp ở dự án đó, kể cả luật chủ dặn trong hội thoại của dự án |
 | Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án. Dự án bật "Chỉ dùng ghi nhớ của dự án" thì không ghi gì vào wiki chung. Việc soạn kỹ năng, trợ lý từ mẻ đó gắn với dự án |
 | Việc, nhắc việc tạo khi trò chuyện | Gắn với dự án của hội thoại |
-| `eve_memory` trong hội thoại của dự án | Ghi mới hay sửa ghi nhớ chung chỉ nhận chuyện về người dùng và cách làm việc; dữ liệu riêng dùng `project_memory_save` |
+| `eve_memory` trong hội thoại của dự án | Ghi mới hay sửa ghi nhớ chung chỉ nhận chuyện về người dùng và cách làm việc; dữ liệu riêng dùng `project_memory_save`. `eve_improve` với tệp trong `memory/` theo cùng quy tắc |
 
 Giới hạn: hội thoại ngoài dự án và trang Team đọc được mọi dự án nên điều rút ra ở đó (ghi nhớ, bài
 học, ghi chú) là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án

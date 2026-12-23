@@ -180,7 +180,8 @@ def given_from(origin: Mapping[str, Any] | None) -> str | None:
 def origin_of(view: ProjectView, ctx: ToolContext) -> dict[str, Any]:
     """The part of a Team job's ``origin`` that says where it was given from. A caller Eve
     cannot place leaves its project out, and is asked for again each time."""
-    out: dict[str, Any] = {"scope": scope_ref(ctx)}
+    # An empty scope means "given on the Team's own page": a caller with no place is not that.
+    out: dict[str, Any] = {"scope": scope_ref(ctx) or ("" if view.everything else "unknown")}
     if view.everything or view.project_id:
         out["project"] = view.project_id or ""
     return out

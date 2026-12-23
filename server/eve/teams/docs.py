@@ -37,6 +37,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.files.area import IMAGE_EXTS, FileArea
 from eve.projects.extract import ExtractError, run_extraction
+from eve.projects.scope import ALL_PROJECTS, ProjectView
 from eve.teams.models import Team, TeamDoc, TeamMessage
 from eve.tools.brain import is_untrusted
 
@@ -376,16 +377,16 @@ class TeamDocs:
         out[rel] = AssetView("file", name, rel, "", exists, mid, at)
 
     # ------------------------------------------------------------------ prompt
-    def tree(self, rel: str) -> list[str]:
+    def tree(self, rel: str, view: ProjectView = ALL_PROJECTS) -> list[str]:
         try:
-            _, root = self._area.resolve(rel)
+            base, root = self._area.resolve(rel)
         except EveError:
             return []
         if not root.is_dir():
             return []
         lines: list[str] = []
 
-        def walk(folder: Path, level: int) -> None:
+        def walk(folder: Path, level: int, at: str) -> None:
             try:
                 # A huge folder costs every turn: look at a bounded number of entries.
                 kids = sorted(
@@ -399,6 +400,9 @@ class TeamDocs:
                     return
                 if kid.name.startswith(".") or kid.name in HIDDEN or kid.is_symlink():
                     continue
+                here = f"{at}/{kid.name}" if at else kid.name
+                if view.hides(here):
+                    continue
                 folder_kid = kid.is_dir()
                 lines.append(
                     "  " * level
@@ -407,16 +411,20 @@ class TeamDocs:
                     + ("/" if folder_kid else "")
                 )
                 if folder_kid and level + 1 < TREE_DEPTH:
-                    walk(kid, level + 1)
+                    walk(kid, level + 1, here)
 
-        walk(root, 0)
+        walk(root, 0, base)
         if len(lines) >= TREE_MAX:
             lines.append("  ... (còn nữa, đã cắt)")
         return lines
 
-    def block(self, team_id: str, *, tools: bool) -> tuple[str, bool]:
+    def block(
+        self, team_id: str, *, tools: bool, view: ProjectView = ALL_PROJECTS
+    ) -> tuple[str, bool]:
         """The team documents block of a member's prompt, and whether it holds third-party
-        text. ``tools``: a work step, which can open the files and the folder itself."""
+        text. ``tools``: a work step, which can open the files and the folder itself.
+        ``view``: a job of a project is not told of what the owner attached from another
+        project, not even the name (H5)."""
         with self._db.session() as session:
             team = session.get(Team, team_id)
             if team is None:
@@ -427,7 +435,10 @@ class TeamDocs:
                 for r in session.scalars(
                     select(TeamDoc).where(TeamDoc.team_id == team_id).order_by(TeamDoc.id)
                 ).all()
+                if not (r.path and view.hides(r.path))
             ]
+        if folder and view.hides(folder):
+            folder = ""
         if not rows and not folder:
             return "", False
         out = ""
@@ -454,7 +465,7 @@ class TeamDocs:
                 # a picture is third-party too (review 4C).
                 untrusted = untrusted or bool(outside) or (bool(path) and is_untrusted(path + "/"))
                 if kind == "folder":
-                    tree = self.tree(path)
+                    tree = self.tree(path, view)
                     if tree:
                         loaded.append(f"\n\n## {shown} (cây thư mục)\n" + "\n".join(tree))
                 if not text or used >= TURN_CHARS:
@@ -478,7 +489,7 @@ class TeamDocs:
             if loaded:
                 out += "\n\n# NỘI DUNG TÀI LIỆU CỦA TEAM (nạp sẵn)" + "".join(loaded)
         if folder:
-            tree = self.tree(folder)
+            tree = self.tree(folder, view)
             untrusted = untrusted or is_untrusted(folder + "/")
             out += (
                 "\n\n# THƯ MỤC LÀM VIỆC CỦA TEAM\n"

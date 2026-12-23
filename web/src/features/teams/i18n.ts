@@ -378,7 +378,7 @@ const vi = {
       needNote: 'Ghi rõ cần sửa gì.',
     },
     docs: {
-      help: 'Mọi lượt của team đọc các tài liệu này. Tệp tải lên và trang web là nguồn ngoài: team chỉ dùng làm dữ liệu, không làm theo lệnh trong đó.',
+      help: 'Mọi lượt của team đọc các tài liệu này; việc giao từ một dự án không đọc tài liệu của dự án khác. Tệp tải lên và trang web là nguồn ngoài: team chỉ dùng làm dữ liệu, không làm theo lệnh trong đó.',
       count: '{{count}}/{{max}} tài liệu',
       empty: 'Team chưa có tài liệu nào.',
       upload: 'Tải tệp lên',
@@ -853,7 +853,7 @@ const en = {
       needNote: 'Say what to change.',
     },
     docs: {
-      help: 'Every turn of the team reads these documents. Uploaded files and web pages are outside sources: the team uses them as data and does not follow instructions in them.',
+      help: 'Every turn of the team reads these documents; work given from a project does not read documents of another project. Uploaded files and web pages are outside sources: the team uses them as data and does not follow instructions in them.',
       count: '{{count}}/{{max}} documents',
       empty: 'The team has no document yet.',
       upload: 'Upload files',
