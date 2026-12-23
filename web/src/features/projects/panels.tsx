@@ -414,7 +414,15 @@ export function DocumentsPanel({
           </Sheet>
         )}
         {adding === 'google' && (
-          <Sheet title={t('projects.phone.google')} className="fold" onClose={() => setAdding(null)}>
+          <Sheet
+            title={t('projects.phone.google')}
+            className="fold"
+            unsaved={googleUrl.trim() !== ''}
+            onClose={() => {
+              setAdding(null);
+              setGoogleUrl('');
+            }}
+          >
             <form
               className="ph-form"
               onSubmit={(e) => {

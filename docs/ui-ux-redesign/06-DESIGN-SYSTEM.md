@@ -192,12 +192,10 @@ Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit
 | Phần giải thích | Không nằm trên trang; mở bằng "⋯ > Giải thích trang này" |
 | Bộ lọc | Một hàng chip vuốt ngang |
 | Cỡ chữ | Mọi cỡ chữ và chiều cao dòng ghi bằng rem để theo Cài đặt > Hiển thị > Cỡ chữ; ô nhập ghi `max(16px, 1rem)` |
-| Thông báo của trang | Bọc trong `<Said>`: khi đang mở bảng trượt thì câu báo hiện ở đầu bảng, không bị che phía sau |
-| Chữ đang nhập | Bảng trượt có biểu mẫu tự hỏi lại trước khi đóng bằng cách chạm ra ngoài, chạm tay nắm, phím Esc hoặc nút Back. Phần không phải chữ (chọn ảnh, chọn mục) khai báo thêm: biểu mẫu nằm TRONG bảng trượt dùng `useUnsaved()`, biểu mẫu tự vẽ ra bảng trượt truyền `unsaved` cho `Sheet`; hộp riêng không phải bảng trượt dùng `useLeave()` |
-| Nút Back của trình duyệt | Đang mở bảng trượt thì Back đóng bảng trên cùng, trang bên dưới giữ nguyên (`ui/layers.ts`) |
-| Xoay máy | Chữ đang nhập trong biểu mẫu mà hai bố cục cùng vẽ thì giữ bằng `useKept(khoá, giá trị đầu)`, không dùng `useState` |
-| Câu báo của trang | Bọc bằng `<Said>`: đang có bảng trượt che trang thì câu mới hiện ngay trong bảng đó. Xoá câu cũ trước khi gửi lần nữa |
-| Xoay ngang máy | Biểu mẫu có ở cả hai bố cục dùng `useKept()` thay cho `useState()` để giữ chữ đang nhập khi đổi bố cục |
+| Thông báo của trang | Bọc trong `<Said>`: khi đang mở bảng trượt thì câu báo hiện ở đầu bảng, không bị che phía sau. Xoá câu cũ trước khi gửi lần nữa |
+| Chữ đang nhập | Bảng trượt có biểu mẫu tự hỏi lại trước khi đóng bằng cách chạm ra ngoài, chạm tay nắm, phím Esc hoặc nút Back. Phần không phải chữ (chọn ảnh, chọn mục) khai báo thêm: biểu mẫu nằm TRONG bảng trượt dùng `useUnsaved()`, biểu mẫu tự vẽ ra bảng trượt truyền `unsaved` cho `Sheet`; hộp riêng không phải bảng trượt dùng `useLeave()`. Chữ do trang giữ (không nằm trong biểu mẫu của bảng) phải xoá trong `onClose` hoặc `onLeave` |
+| Nút Back của trình duyệt | Đang mở bảng trượt, hộp riêng hoặc câu hỏi xác nhận thì Back đóng lớp trên cùng, trang bên dưới giữ nguyên (`ui/layers.ts`). Hộp riêng gọi `useLayer()`; hộp dùng `useDialogKeys()` đã có sẵn |
+| Xoay máy | Chữ đang nhập, mục đang mở trong biểu mẫu mà hai bố cục cùng vẽ thì giữ bằng `useKept(khoá, giá trị đầu)`, không dùng `useState`. Mỗi đối tượng một khoá (kèm id) |
 
 ---
 

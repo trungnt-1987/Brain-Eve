@@ -27,7 +27,7 @@ export function ConfirmDialog({
   const danger = options.tone === 'danger';
   const Icon = danger ? TriangleAlert : CircleHelp;
   const no = useCallback(() => onAnswer(false), [onAnswer]);
-  useDialogKeys(box, cancel, no);
+  useDialogKeys(box, cancel, no, true);
   return createPortal(
     <div
       className="cf-scrim"

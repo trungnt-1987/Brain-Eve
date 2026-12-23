@@ -490,6 +490,7 @@ function AgentForm({
   onOpenDocs?: () => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const providers = useProviders();
   // Chat tools turned off on the server: no tool level to choose (as the old in-chat picker).
   const toolsShown = usePersonaView()?.toolsEnabled !== false;
@@ -518,7 +519,9 @@ function AgentForm({
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const dirty = JSON.stringify(form) !== JSON.stringify(start) || picture !== undefined;
+  // Saved text comes back trimmed, and the keyboard of a phone leaves a space after a word it completes.
+  const told = (input: AgentInput) => JSON.stringify(input, phone ? (_, value: unknown) => (typeof value === 'string' ? value.trim() : value) : undefined);
+  const dirty = told(form) !== told(start) || picture !== undefined;
   useUnsaved(dirty);
 
   // The assistant changed behind the form (a document was attached): fields not touched follow.
@@ -788,9 +791,9 @@ function AgentPanel({
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rule, setRule] = useState('');
-  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
-  const [docs, setDocs] = useState(false);
+  const [rule, setRule] = useKept(`agent.${slug}.rule`, '');
+  const [editing, setEditing] = useKept<{ id: number; text: string } | null>(`agent.${slug}.lesson`, null);
+  const [docs, setDocs] = useKept(`agent.${slug}.docs`, false);
   const [jobs, setJobs] = useState<AgentJob[] | null>(null);
   const [jobsFailed, setJobsFailed] = useState(false);
 
@@ -996,7 +999,7 @@ function WorkflowPanel({
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useKept(`workflow.${flow.slug}.editing`, false);
   const [runs, setRuns] = useState<WorkflowRun[] | null>(null);
   const [open, setOpen] = useState<WorkflowRun | null>(null);
   const run = view?.run ?? null;

@@ -11,6 +11,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Approval, APPROVALS_CHANGED, type Decision, decideApproval, listApprovals, newClickKey } from './api';
 import './i18n';
@@ -24,8 +25,8 @@ function errorText(err: unknown): string {
 
 function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState<'request_changes' | 'reject' | null>(null);
-  const [note, setNote] = useState('');
+  const [asking, setAsking] = useKept<'request_changes' | 'reject' | null>(`approval.${item.id}.asking`, null);
+  const [note, setNote] = useKept(`approval.${item.id}.note`, '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // One key per decision on screen: pressing twice sends the same key.

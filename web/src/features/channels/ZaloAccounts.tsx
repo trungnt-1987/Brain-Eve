@@ -4,7 +4,7 @@
 // has a nickname the owner chooses, the name Zalo reports and its login state. Every logged-in
 // account serves Eve's Zalo tools; the one marked "Chat với Eve" is the one Eve answers through.
 import { MessageCircle, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { NameSheet, PhoneItem } from '../../ui/phoneKit';
@@ -45,7 +45,7 @@ export function ZaloAccounts({
   const phone = usePhone();
   const [accounts, setAccounts] = useState<ZaloAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ account?: ZaloAccount; auto?: boolean } | null>(
+  const [dialog, setDialog] = useKept<{ account?: ZaloAccount; auto?: boolean } | null>('zalo.dialog', 
     null,
   );
   const [editing, setEditing] = useKept<string | null>('zalo.renaming', null);
@@ -83,14 +83,14 @@ export function ZaloAccounts({
 
   // Switched on just now: straight to the QR code, unless an account is logged in already.
   // Each request opens the QR once: a language change (new `t`) does not reopen it.
-  const scanned = useRef(0);
+  const [scanned, setScanned] = useKept('zalo.scanned', 0);
   useEffect(() => {
-    if (!scanRequest || scanned.current === scanRequest) return undefined;
+    if (!scanRequest || scanned === scanRequest) return undefined;
     let active = true;
     listZaloAccounts()
       .then((next) => {
         if (!active) return;
-        scanned.current = scanRequest;
+        setScanned(scanRequest);
         setAccounts(next);
         setError(null);
         if (next.some((a) => a.state === 'logged_in')) return;
@@ -102,7 +102,7 @@ export function ZaloAccounts({
     return () => {
       active = false;
     };
-  }, [scanRequest, t]);
+  }, [scanRequest, scanned, setDialog, setScanned, t]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);

@@ -349,7 +349,6 @@ export function FilesPage() {
   }
 
   async function remove(entry: FileEntry) {
-    setNotice(null);
     // What git does not hold (a file above 25 MB, a folder kept out of the history) cannot be
     // undone: the question says so before the delete, not after (QA3-009).
     let lost: number;

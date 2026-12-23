@@ -379,8 +379,8 @@ function ChannelPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [mode, setMode] = useKept<Mode>(`channel.${ch.id}.mode`, null);
+  const [removing, setRemoving] = useKept<string | null>(`channel.${ch.id}.removing`, null);
   const [values, setValues] = useKept<Record<string, string>>(`channel.${ch.id}`, {});
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // Counts "Zalo switched on just now": the accounts list then goes to the QR code.

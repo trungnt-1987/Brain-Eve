@@ -57,8 +57,9 @@ import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/Sl
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
+import { KeptDetails } from '../../ui/KeptDetails';
 import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../ui/phoneKit';
-import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
 import { useKept } from '../../ui/useKept';
@@ -1371,7 +1372,7 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useKept<number | null>(`team.${team.id}.job`, null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -1450,7 +1451,7 @@ function JobRow({
   const { t } = useTranslation();
   const phone = usePhone();
   const [detail, setDetail] = useState<Job | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useKept<string | null>(`team.${team.id}.job.${job.id}.brief`, null);
   const live = ['queued', 'running', 'blocked'].includes(job.status);
   const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
   const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^(agent|chat):/, '')] ?? job.opened_by;
@@ -1559,7 +1560,7 @@ function JobRow({
           </Sheet>
         ) : null}
         {editing !== null ? (
-          <Sheet title={t('teams.job.edit')} className="fold" onClose={() => setEditing(null)}>
+          <Sheet title={t('teams.job.edit')} className="fold" unsaved={editing.trim() !== job.brief.trim()} onClose={() => setEditing(null)}>
             <div className="sheet-text ph-one tm-one">{editor}</div>
           </Sheet>
         ) : null}
@@ -1758,8 +1759,8 @@ function CriteriaFields({ form, onChange }: { form: CriterionDraft[]; onChange: 
 function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
   const { t } = useTranslation();
   const [data, setData] = useState<Acceptance | null | undefined>(undefined);
-  const [form, setForm] = useState<CriterionDraft[] | null>(null);
-  const [rounds, setRounds] = useState(2);
+  const [form, setForm] = useKept<CriterionDraft[] | null>(`team.${team.id}.job.${job.id}.criteria`, null);
+  const [rounds, setRounds] = useKept(`team.${team.id}.job.${job.id}.rounds`, 2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -1800,6 +1801,9 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
       setBusy(false);
     }
   }
+
+  const criteria = JSON.stringify(data ? data.criteria.map(draftOf) : [EMPTY_DRAFT]);
+  useUnsaved(form !== null && (JSON.stringify(form) !== criteria || rounds !== (data ? data.fix_rounds : 2)));
 
   if (data === undefined) return error ? <p className="error">{error}</p> : null;
   const byIdx = new Map((data?.last ?? []).map((c) => [c.idx, c]));
@@ -1990,35 +1994,64 @@ function UsageBlock({ usage }: { usage: Usage }) {
   );
 }
 
+interface PolicyDraft {
+  enabled: boolean;
+  migration: '' | 'retain' | 'observe';
+  reference: string;
+}
+
+function policyDraft(data: Quality | null): PolicyDraft {
+  const p = data?.policy;
+  return {
+    enabled: p?.enabled ?? false,
+    migration: p?.limit_migration_selected ? p.limit_migration : '',
+    reference: p ? String(p.reference_usd ?? '') : '',
+  };
+}
+
+interface TemplateDraft {
+  criteria: CriterionDraft[];
+  /** "Chủ xác nhận" of the final message. */
+  confirm: boolean;
+  rounds: number;
+}
+
+function templateDraft(data: Quality | null): TemplateDraft {
+  const tpl = data?.template;
+  const ofMessage = (c: Criterion) => c.kind === 'owner_confirm' && !c.path;
+  return {
+    criteria: tpl ? tpl.criteria.filter((c) => !ofMessage(c)).map(draftOf) : [],
+    confirm: tpl ? tpl.criteria.some(ofMessage) : true,
+    rounds: tpl ? tpl.fix_rounds : 2,
+  };
+}
+
 /** "Chất lượng và nghiệm thu" of a team (4E, owner table 7 E4, like the sample): the
  * opt-in policy, the one-time choice for the turn limit already set, a reference amount that is
  * only observed, the versioned default criteria, and the team's Model usage. */
 function QualitySection({ team }: { team: Team }) {
   const { t } = useTranslation();
   const [data, setData] = useState<Quality | null>(null);
-  const [enabled, setEnabled] = useState(false);
-  const [migration, setMigration] = useState<'' | 'retain' | 'observe'>('');
-  const [reference, setReference] = useState('');
-  const [form, setForm] = useState<CriterionDraft[] | null>(null);
-  const [rounds, setRounds] = useState(2);
-  const [message_, setMessage] = useState(false);
+  // What the owner changed and did not save yet; without it the form shows what the server holds.
+  const [policy, setPolicy] = useKept<PolicyDraft | null>(`team.${team.id}.policy`, null);
+  const [template, setTemplate] = useKept<TemplateDraft | null>(`team.${team.id}.template`, null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const archived = team.status !== 'active';
 
-  const take = useCallback((q: Quality) => {
-    setData(q);
-    setEnabled(q.policy.enabled);
-    setMigration(q.policy.limit_migration_selected ? q.policy.limit_migration : '');
-    setReference(q.policy.reference_usd === null ? '' : String(q.policy.reference_usd));
-  }, []);
+  const { enabled, migration, reference } = policy ?? policyDraft(data);
+  const change = (part: Partial<PolicyDraft>) => setPolicy({ enabled, migration, reference, ...part });
+  useUnsaved(
+    (policy !== null && JSON.stringify(policy) !== JSON.stringify(policyDraft(data))) ||
+      (template !== null && JSON.stringify(template) !== JSON.stringify(templateDraft(data))),
+  );
 
   useEffect(() => {
     let alive = true;
     getQuality(team.id)
       .then((q) => {
-        if (alive) take(q);
+        if (alive) setData(q);
       })
       .catch((err: unknown) => {
         if (alive) setError(message(err));
@@ -2026,14 +2059,14 @@ function QualitySection({ team }: { team: Team }) {
     return () => {
       alive = false;
     };
-  }, [team.id, take]);
+  }, [team.id]);
 
   async function run(work: () => Promise<Quality>, done: string) {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      take(await work());
+      setData(await work());
       setNotice(done);
     } catch (err) {
       setError(message(err));
@@ -2048,28 +2081,21 @@ function QualitySection({ team }: { team: Team }) {
       setError(t('teams.quality.invalid'));
       return;
     }
-    void run(
-      () =>
-        putQualityPolicy(team.id, {
-          enabled,
-          reference_usd: value,
-          ...(migration ? { limit_migration: migration } : {}),
-        }),
-      t('teams.quality.saved'),
-    );
-  }
-
-  function editTemplate() {
-    const tpl = data?.template;
-    setForm(tpl ? tpl.criteria.filter((c) => !(c.kind === 'owner_confirm' && !c.path)).map(draftOf) : []);
-    setMessage(tpl ? tpl.criteria.some((c) => c.kind === 'owner_confirm' && !c.path) : true);
-    setRounds(tpl ? tpl.fix_rounds : 2);
+    void run(async () => {
+      const q = await putQualityPolicy(team.id, {
+        enabled,
+        reference_usd: value,
+        ...(migration ? { limit_migration: migration } : {}),
+      });
+      setPolicy(null);
+      return q;
+    }, t('teams.quality.saved'));
   }
 
   function saveTemplate() {
-    if (!form) return;
-    const criteria = form.map(criterionOf);
-    if (message_) criteria.push({ kind: 'owner_confirm', label: '' });
+    if (!template) return;
+    const criteria = template.criteria.map(criterionOf);
+    if (template.confirm) criteria.push({ kind: 'owner_confirm', label: '' });
     if (!criteria.length) {
       setError(t('teams.quality.needCriteria'));
       return;
@@ -2079,11 +2105,11 @@ function QualitySection({ team }: { team: Team }) {
       const q = await putAcceptanceTemplate(team.id, {
         expected_version: tpl?.version ?? 0,
         criteria,
-        fix_rounds: rounds,
+        fix_rounds: template.rounds,
         expected_outputs: tpl?.expected_outputs ?? [],
         source_refs: (tpl?.source_refs ?? []).map(({ target, path, label }) => ({ target, path, label })),
       });
-      setForm(null);
+      setTemplate(null);
       return q;
     }, t('teams.quality.templateSaved'));
   }
@@ -2096,12 +2122,12 @@ function QualitySection({ team }: { team: Team }) {
       <p className="muted">{t('teams.quality.explain')}</p>
       <fieldset className="sk-form" disabled={archived || busy}>
         <label className="tm-check">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{' '}
+          <input type="checkbox" checked={enabled} onChange={(e) => change({ enabled: e.target.checked })} />{' '}
           {t('teams.quality.enable')}
         </label>
         <label>
           {t('teams.quality.limit_choice')}
-          <select value={migration} onChange={(e) => setMigration(e.target.value as '' | 'retain' | 'observe')}>
+          <select value={migration} onChange={(e) => change({ migration: e.target.value as PolicyDraft['migration'] })}>
             <option value="">{t('teams.quality.choose')}</option>
             <option value="observe">{t('teams.quality.observe')}</option>
             <option value="retain">{t('teams.quality.retain')}</option>
@@ -2112,7 +2138,7 @@ function QualitySection({ team }: { team: Team }) {
         ) : null}
         <label>
           {t('teams.quality.reference')}
-          <input type="number" min={0} step="any" value={reference} onChange={(e) => setReference(e.target.value)} />
+          <input type="number" min={0} step="any" value={reference} onChange={(e) => change({ reference: e.target.value })} />
         </label>
         <div className="tm-actions">
           <button type="button" onClick={savePolicy}>
@@ -2120,12 +2146,16 @@ function QualitySection({ team }: { team: Team }) {
           </button>
         </div>
       </fieldset>
-      <details>
-        <summary>
-          {t('teams.quality.template')}
-          {tpl ? ` · ${t('teams.quality.version', { version: tpl.version })}` : ''}
-        </summary>
-        {!form ? (
+      <KeptDetails
+        name={`team.${team.id}.template`}
+        summary={
+          <>
+            {t('teams.quality.template')}
+            {tpl ? ` · ${t('teams.quality.version', { version: tpl.version })}` : ''}
+          </>
+        }
+      >
+        {!template ? (
           <>
             {tpl ? (
               <ul className="tm-acc-list">
@@ -2140,7 +2170,7 @@ function QualitySection({ team }: { team: Team }) {
               <p className="muted">{t('teams.quality.noTemplate')}</p>
             )}
             {!archived ? (
-              <button type="button" className="secondary tm-small" disabled={busy} onClick={editTemplate}>
+              <button type="button" className="secondary tm-small" disabled={busy} onClick={() => setTemplate(templateDraft(data))}>
                 {t('teams.quality.editTemplate')}
               </button>
             ) : null}
@@ -2149,25 +2179,25 @@ function QualitySection({ team }: { team: Team }) {
           <div className="sk-form tm-acc-form">
             <p className="muted">{t('teams.accept.help')}</p>
             <label className="tm-check">
-              <input type="checkbox" checked={message_} onChange={(e) => setMessage(e.target.checked)} />{' '}
+              <input type="checkbox" checked={template.confirm} onChange={(e) => setTemplate({ ...template, confirm: e.target.checked })} />{' '}
               {t('teams.quality.confirmMessage')}
             </label>
-            <CriteriaFields form={form} onChange={setForm} />
+            <CriteriaFields form={template.criteria} onChange={(criteria) => setTemplate({ ...template, criteria })} />
             <label>
               {t('teams.accept.fixRounds')}
-              <input type="number" min={0} max={5} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+              <input type="number" min={0} max={5} value={template.rounds} onChange={(e) => setTemplate({ ...template, rounds: Number(e.target.value) })} />
             </label>
             <div className="tm-actions">
               <button type="button" disabled={busy} onClick={saveTemplate}>
                 {t('teams.quality.saveTemplate')}
               </button>
-              <button type="button" className="secondary" onClick={() => setForm(null)}>
+              <button type="button" className="secondary" onClick={() => setTemplate(null)}>
                 {t('teams.form.cancel')}
               </button>
             </div>
           </div>
         )}
-      </details>
+      </KeptDetails>
       <details>
         <summary>{t('teams.quality.usage')}</summary>
         <p className="muted">{t('teams.quality.usage_explain')}</p>
@@ -2199,7 +2229,8 @@ function AcceptanceDecide({
   onDone?: () => void;
 }) {
   const { t } = useTranslation();
-  const [note, setNote] = useState('');
+  const [note, setNote] = useKept(`team.${teamId}.job.${job}.verdict`, '');
+  useUnsaved(note.trim() !== '');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2843,7 +2874,7 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
 function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [note, setNote] = useState('');
+  const [note, setNote] = useKept(`team.${team.id}.approval.${row.id}`, '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One key per click: a retry of the same click (network) decides once.
@@ -2911,6 +2942,8 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
       <PhoneFold
         icon={ShieldCheck}
         title={row.title}
+        unsaved={note.trim() !== ''}
+        onLeave={() => setNote('')}
         sub={[t(`teams.approval.kind.${row.kind}`), t('teams.approval.job', { id: row.job_id }), formatDateTime(row.created_at)].join(' · ')}
       >
         <div className="sheet-text ph-one tm-one">{body}</div>
@@ -3749,8 +3782,8 @@ function SettingsDialog({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const unsaved =
-    name !== team.name ||
-    purpose !== team.purpose ||
+    name.trim() !== team.name.trim() ||
+    purpose.trim() !== team.purpose.trim() ||
     leader !== team.leader ||
     approval !== team.approval ||
     level !== team.level ||

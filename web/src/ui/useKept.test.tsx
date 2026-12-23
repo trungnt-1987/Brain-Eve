@@ -73,6 +73,32 @@ describe('useKept', () => {
     expect(field()).toHaveValue('Bảng giá');
   });
 
+  it('does not hand the text to a second form of the same name on the screen', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Form />);
+    await user.type(field(), ' 2027');
+    rerender(
+      <>
+        <Form />
+        <Form />
+      </>,
+    );
+    const [first, second] = screen.getAllByRole('textbox', { name: 'Tên' });
+    expect(first).toHaveValue('Bảng giá 2027');
+    expect(second).toHaveValue('Bảng giá');
+  });
+
+  it('forgets a form that lived through the turn once it closes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Form />);
+    await user.type(field(), ' 2027');
+    turn(false);
+    expect(field()).toHaveValue('Bảng giá 2027');
+    rerender(<p>Đã đóng</p>);
+    rerender(<Form />);
+    expect(field()).toHaveValue('Bảng giá');
+  });
+
   it('starts anew for another thing', async () => {
     const user = userEvent.setup();
     function Of({ id }: { id: string }) {

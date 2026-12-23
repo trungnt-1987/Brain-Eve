@@ -14,6 +14,7 @@ import { type FileEntry, searchFiles, uploadFile } from '../files/api';
 import { getGitHub, type GitHubRepo, type GitHubStatus, listGitHubRepos } from '../github/api';
 import { useDialogKeys } from '../learning/dialog';
 import { AgentAvatar } from '../../ui/Mascot';
+import { useKept } from '../../ui/useKept';
 import {
   addAgentFile,
   addAgentLink,
@@ -44,8 +45,8 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
   const box = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const [agent, setAgent] = useState<AgentDetail | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [mode, setMode] = useState<Mode>('search');
+  const [adding, setAdding] = useKept(`agent.${slug}.docs.adding`, false);
+  const [mode, setMode] = useKept<Mode>(`agent.${slug}.docs.mode`, 'search');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -352,8 +353,8 @@ function UploadBox({ slug, busy, act, left }: { slug: string; busy: string | nul
 
 function LinkForm({ busy, onAdd }: { busy: string | null; onAdd: (url: string, label: string) => Promise<void> }) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState('');
-  const [label, setLabel] = useState('');
+  const [url, setUrl] = useKept('agent.docs.url', '');
+  const [label, setLabel] = useKept('agent.docs.label', '');
   const ok = /^https?:\/\/\S{3,}$/i.test(url.trim());
   return (
     <form

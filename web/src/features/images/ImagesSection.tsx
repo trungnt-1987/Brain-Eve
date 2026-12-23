@@ -9,6 +9,7 @@ import { Link } from 'react-router';
 
 import { getImageSettings, type ImageSettings, type ImagesView, saveImageSettings } from '../../api';
 import { PageNote } from '../../shell/phone/PhoneBar';
+import { useKept } from '../../ui/useKept';
 import { Row, Rows, Segmented, useRowStatus } from '../settings/parts';
 
 const MAX_DAILY = 500;
@@ -52,7 +53,7 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
   const s = view.settings;
   const [dailyStatus, setDailyStatus] = useRowStatus();
   const [qualityStatus, setQualityStatus] = useRowStatus();
-  const [daily, setDaily] = useState(String(s.daily_max));
+  const [daily, setDaily] = useKept('images.daily', String(s.daily_max));
   const [busy, setBusy] = useState(false);
   const ids = { daily: useId(), quality: useId(), account: useId() };
 

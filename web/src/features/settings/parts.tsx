@@ -36,6 +36,8 @@ export function Row({
   labelId,
   extra,
   fold,
+  unsaved,
+  onLeave,
 }: {
   label: string;
   hint?: ReactNode;
@@ -46,6 +48,9 @@ export function Row({
   extra?: ReactNode;
   /** Phone only: the control is too big for one line, so the row shows this and opens it in a sheet. */
   fold?: ReactNode;
+  /** With ``fold``: a text the row holds is not saved yet, and what drops it (see ``PhoneFold``). */
+  unsaved?: boolean;
+  onLeave?: () => void;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -65,7 +70,7 @@ export function Row({
   );
   if (phone && fold !== undefined) {
     return (
-      <PhoneFold title={label} value={fold}>
+      <PhoneFold title={label} value={fold} unsaved={unsaved} onLeave={onLeave}>
         <span id={labelId} className="visually-hidden">
           {label}
         </span>

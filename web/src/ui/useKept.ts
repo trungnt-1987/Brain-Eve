@@ -3,24 +3,28 @@
 // useState for what a person is typing in a form that both layouts draw (v0.1.29). Turning a phone on
 // its side changes the layout, which draws the form anew: with a key of its own the text goes with it.
 // Closing the form or leaving the screen forgets it. Memory only, nothing is written to the browser.
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 
-import { isPhone } from './usePhone';
+import { isPhone, usePhone } from './usePhone';
 
 interface Entry {
   value: unknown;
   /** Who shows it now; null after a change of layout, until the form is drawn again. */
   owner: symbol | null;
+  /** The layout it was last shown in. */
+  phone: boolean;
 }
 
 const kept = new Map<string, Entry>();
 
 export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
+  const phone = usePhone();
   const [me] = useState(() => Symbol(key));
-  const [layout] = useState(isPhone);
   const start = (): { key: string; value: T } => {
     const entry = kept.get(key);
-    if (entry) return { key, value: entry.value as T };
+    // Handed over: nobody shows it, or the one that did is of the layout that goes away right now.
+    // A second form with the same key on one screen has a text of its own.
+    if (entry && (entry.owner === null || entry.phone !== isPhone())) return { key, value: entry.value as T };
     return { key, value: typeof initial === 'function' ? (initial as () => T)() : initial };
   };
   const [held, setHeld] = useState(start);
@@ -32,17 +36,20 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
     (next) => setHeld((old) => ({ key: old.key, value: typeof next === 'function' ? (next as (value: T) => T)(old.value) : next })),
     [],
   );
+  /** The layout this form was last drawn in: one that lives through a turn follows it. */
+  const layout = useRef(phone);
   useEffect(() => {
-    kept.set(key, { value, owner: me });
-  }, [key, value, me]);
+    layout.current = phone;
+    kept.set(key, { value, owner: me, phone });
+  }, [key, value, me, phone]);
   useEffect(
     () => () => {
       const entry = kept.get(key);
       if (entry?.owner !== me) return;
-      if (isPhone() === layout) kept.delete(key);
+      if (isPhone() === layout.current) kept.delete(key);
       else entry.owner = null;
     },
-    [key, me, layout],
+    [key, me],
   );
   return [value, setValue];
 }

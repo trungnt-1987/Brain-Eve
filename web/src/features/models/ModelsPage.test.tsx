@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { asPhone } from '../../test-phone';
+import { asPhone, asTurningPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
 import { accountStates, expiryLine, moved } from './common';
@@ -557,6 +557,28 @@ describe('Models on a phone (v0.1.29)', () => {
     expect(sheet.getAllByText('Key dự phòng').length).toBeGreaterThan(0);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps a key being typed when the phone is turned, there and back', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    renderPage();
+    const open = async () => {
+      await user.click(await screen.findByRole('button', { name: /^Anthropic API/ }));
+      await user.click(screen.getByRole('button', { name: /Thêm key/ }));
+    };
+    const key = () => {
+      const box = document.querySelector<HTMLInputElement>('input[type="password"]');
+      if (!box) throw new Error('no key box');
+      return box;
+    };
+    await open();
+    await user.type(key(), 'dang-go');
+    turn(false);
+    await waitFor(() => expect(key()).toHaveValue('dang-go'));
+    turn(true);
+    await waitFor(() => expect(key()).toHaveValue('dang-go'));
+    expect(key().closest('[role="dialog"]')).not.toBeNull();
   });
 
   it('says in the sheet why the background Model was not saved', async () => {

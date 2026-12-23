@@ -5,10 +5,11 @@
 // role profile, recent changes with undo, and Forget all. Message text here is customers' text:
 // shown as plain text only.
 import { confirm } from "../../ui/confirm";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
+import { useKept } from "../../ui/useKept";
 import {
   type Bot,
   type JudgeDecision,
@@ -36,20 +37,25 @@ export function JudgePanel({ bot, onClose, onChanged }: Props) {
   const { t } = useTranslation();
   const [data, setData] = useState<Panel | null>(null);
   const [onlySilent, setOnlySilent] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [profile, setProfile] = useState("");
+  const [editing, setEditing] = useKept(`judge.${bot.id}.editing`, false);
+  const [profile, setProfile] = useKept(`judge.${bot.id}.profile`, "");
+  // What is being written is not replaced by a fresh reading.
+  const writing = useRef(editing);
+  useEffect(() => {
+    writing.current = editing;
+  }, [editing]);
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
     judgePanel(bot.id, onlySilent)
       .then((d) => {
         setData(d);
-        setProfile(d.profile.text);
+        if (!writing.current) setProfile(d.profile.text);
       })
       .catch((err: unknown) =>
         setError(t("chatbots.failed", { message: errorText(err) })),
       );
-  }, [bot.id, onlySilent, t]);
+  }, [bot.id, onlySilent, setProfile, t]);
 
   useEffect(load, [load]);
 
@@ -282,6 +288,7 @@ export function JudgePanel({ bot, onClose, onChanged }: Props) {
                 e.preventDefault();
                 void act(async () => {
                   await judgeSaveProfile(bot.id, profile.trim());
+                  writing.current = false;
                   setEditing(false);
                 });
               }}

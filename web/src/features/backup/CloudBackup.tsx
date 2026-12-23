@@ -207,7 +207,7 @@ export function RestorePrompt({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useKept<File | null>(`restore.${source}.${name}.file`, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -259,8 +259,8 @@ export function useRestarting(): [boolean, string | null, () => void] {
 
 function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [code, setCode] = useState('');
-  const [fileCode, setFileCode] = useState<string | null>(null);
+  const [code, setCode] = useKept('recovery.code', '');
+  const [fileCode, setFileCode] = useKept<string | null>('recovery.fileCode', null);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
   const key = data.key;
@@ -341,8 +341,8 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
 
 function EncryptRow({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState(false);
-  const [risk, setRisk] = useState(false);
+  const [asking, setAsking] = useKept('cloud.encrypt.asking', false);
+  const [risk, setRisk] = useKept('cloud.encrypt.risk', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -443,16 +443,16 @@ function TargetRow({
   onRestarting: () => void;
 }) {
   const { t } = useTranslation();
-  const [folder, setFolder] = useState('Eve Brain Backup');
-  const [asking, setAsking] = useState<'connect' | 'disconnect' | null>(null);
-  const [flow, setFlow] = useState<SignIn | null>(
+  const [folder, setFolder] = useKept(`cloud.${target.provider}.folder`, 'Eve Brain Backup');
+  const [asking, setAsking] = useKept<'connect' | 'disconnect' | null>(`cloud.${target.provider}.asking`, null);
+  const [flow, setFlow] = useKept<SignIn | null>(`cloud.${target.provider}.flow`, 
     () => data.flows.find((f) => f.provider === target.provider && f.purpose === 'connect') ?? null,
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [archives, setArchives] = useState<CloudArchive[] | null>(null);
-  const [restoring, setRestoring] = useState<CloudArchive | null>(null);
+  const [restoring, setRestoring] = useKept<CloudArchive | null>(`cloud.${target.provider}.restoring`, null);
   const label = target.label;
   const needKey = data.encrypt && !data.key.confirmed;
 
@@ -474,7 +474,7 @@ function TargetRow({
       );
     }, SIGNIN_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [flow, label, onChange, t]);
+  }, [flow, label, onChange, setFlow, t]);
 
   async function confirm(totp: string) {
     setBusy(true);
@@ -666,7 +666,7 @@ function TargetRow({
 
 function ScheduleRow({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [time, setTime] = useState(data.schedule.time);
+  const [time, setTime] = useKept('cloud.schedule.time', data.schedule.time);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
 
@@ -728,7 +728,7 @@ function ScheduleRow({ data, onChange }: { data: CloudStatus; onChange: (next: C
 /** "Đã khôi phục…" with "go back", or "waiting for a restart". */
 export function RestoreBanner({ data, onRestarting }: { data: CloudStatus; onRestarting: () => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept('cloud.undo.asking', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());

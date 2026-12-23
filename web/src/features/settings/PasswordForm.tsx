@@ -18,7 +18,7 @@ import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
 import { PhoneItem } from '../../ui/phoneKit';
-import { useLeave } from '../../ui/Sheet';
+import { useErrorsInView, useLeave } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
@@ -87,6 +87,7 @@ function PasswordDialog({
   onDone: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -104,6 +105,7 @@ function PasswordDialog({
   useDialogKeys(box, first, () => {
     if (!busy) leave();
   });
+  useErrorsInView(box, phone);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

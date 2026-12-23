@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
+import { useKept } from '../../ui/useKept';
 import { type ModelsAccount, type ModelsCard, sendSigninCallback, signinState, startBrowserSignin, startSignin, stopSignin } from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
@@ -40,17 +41,19 @@ interface Props {
 
 export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart = false, onDone, onCancel }: Props) {
   const { t } = useTranslation();
-  const [session, setSession] = useState('');
-  const [code, setCode] = useState('');
-  const [label, setLabel] = useState('');
+  // Turning the phone keeps the sign-in that is under way, with its code or its link.
+  const kept = `models.${card.id}.${account?.id ?? 'new'}.signin`;
+  const [session, setSession] = useKept(`${kept}.session`, '');
+  const [code, setCode] = useKept(`${kept}.code`, '');
+  const [label, setLabel] = useKept(`${kept}.label`, '');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-  const [way, setWay] = useState<Way>('device');
+  const [way, setWay] = useKept<Way>(`${kept}.way`, 'device');
   /** The browser way: OpenAI's sign-in page, and the address pasted back. */
-  const [link, setLink] = useState('');
-  const [pasted, setPasted] = useState('');
-  const started = useRef(false);
+  const [link, setLink] = useKept(`${kept}.link`, '');
+  const [pasted, setPasted] = useKept(`${kept}.pasted`, '');
+  const started = useRef(session !== '');
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -78,7 +81,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
     } finally {
       setBusy(false);
     }
-  }, [account, card.id, label, t, way]);
+  }, [account, card.id, label, setCode, setLink, setPasted, setSession, t, way]);
 
   function clear() {
     setSession('');
@@ -144,7 +147,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [card.id, card.label, link, onDone, run, session, t]);
+  }, [card.id, card.label, link, onDone, run, session, setCode, setSession, t]);
 
   function cancel() {
     if (session) void stopSignin(card.id, session).catch(() => undefined);

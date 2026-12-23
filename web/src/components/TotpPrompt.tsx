@@ -6,10 +6,11 @@
 // ("none", for actions that only keep the confirm box, such as turning a plugin on).
 // With two-factor sign-in off (optional since v0.0.3 Đợt 5, 5B) "totp" asks for the password
 // or PIN instead, which the server then checks in its place.
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useTwoFactorOn } from '../auth/twoFactor';
+import { useKept } from '../ui/useKept';
 import './totp.css';
 
 export type ConfirmMode = 'totp' | 'secret' | 'none';
@@ -48,7 +49,7 @@ export function TotpPrompt({
   const { t } = useTranslation();
   const twoFactor = useTwoFactorOn();
   const mode: ConfirmMode = asked === 'totp' && !twoFactor ? 'secret' : asked;
-  const [code, setCode] = useState('');
+  const [code, setCode] = useKept(`totp:${title}`, '');
 
   const filled = mode === 'none' || (mode === 'secret' ? code.length > 0 : code.length === 6);
 

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { formatDate } from '../../ui/datetime';
+import { useKept } from '../../ui/useKept';
 import {
   loginState,
   type ModelsAccount,
@@ -73,15 +74,17 @@ export function ClaudeSignIn({
 }: Props) {
   const { t } = useTranslation();
   const calls = CALLS[step];
-  const [link, setLink] = useState('');
+  // Turning the phone keeps the sign-in that is under way, with its link.
+  const kept = `models.${card.id}.${account?.id ?? 'new'}.${step}`;
+  const [link, setLink] = useKept(`${kept}.link`, '');
   // The id of this box's sign-in: every look, code and cancel names it, so another tab or
   // account row never acts on it (security review of part (c)).
-  const [session, setSession] = useState('');
-  const [code, setCode] = useState('');
-  const [label, setLabel] = useState('');
+  const [session, setSession] = useKept(`${kept}.session`, '');
+  const [code, setCode] = useKept(`${kept}.code`, '');
+  const [label, setLabel] = useKept(`${kept}.label`, '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const started = useRef(false);
+  const started = useRef(session !== '');
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -97,7 +100,7 @@ export function ClaudeSignIn({
     } finally {
       setBusy(false);
     }
-  }, [account, calls, card.id, label, onFailed, t]);
+  }, [account, calls, card.id, label, onFailed, setCode, setLink, setSession, t]);
 
   useEffect(() => {
     if (!autoStart || started.current) return;
@@ -122,7 +125,7 @@ export function ClaudeSignIn({
         .catch(() => undefined);
     }, LOOK_MS);
     return () => window.clearInterval(timer);
-  }, [calls, card.id, link, session, t]);
+  }, [calls, card.id, link, session, setLink, setSession, t]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HOME_PATH } from '../shell/nav';
+import { useKept } from '../ui/useKept';
 import {
   finishImport,
   type ImportJob,
@@ -37,16 +38,16 @@ type Step = 'pick' | 'sending' | 'password' | 'working' | 'done' | 'failed';
 
 export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
   const { t } = useTranslation();
-  const [file, setFile] = useState<File | null>(null);
-  const [sealedFile, setSealedFile] = useState(false);
-  const [label, setLabel] = useState('');
-  const [password, setPassword] = useState('');
-  const [job, setJob] = useState<ImportJob | null>(null);
-  const [sent, setSent] = useState(0);
-  const [step, setStep] = useState<Step>('pick');
+  const [file, setFile] = useKept<File | null>('brain.import.file', null);
+  const [sealedFile, setSealedFile] = useKept('brain.import.sealedFile', false);
+  const [label, setLabel] = useKept('brain.import.label', '');
+  const [password, setPassword] = useKept('brain.import.password', '');
+  const [job, setJob] = useKept<ImportJob | null>('brain.import.job', null);
+  const [sent, setSent] = useKept('brain.import.sent', 0);
+  const [step, setStep] = useKept<Step>('brain.import.step', 'pick');
   const [error, setError] = useState<string | null>(null);
-  /** The upload stopped part way: "Tải tiếp" sends the rest. */
-  const [stalled, setStalled] = useState(false);
+  /** The upload stopped part way (also by turning the phone): "Tải tiếp" sends the rest. */
+  const [stalled, setStalled] = useState(step === 'sending');
   const input = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -76,7 +77,7 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
         });
     }, polling.ms);
     return () => window.clearTimeout(timer);
-  }, [job, maxBrains, onCreated, step, t]);
+  }, [job, maxBrains, onCreated, setJob, setStep, step, t]);
 
   async function pick(chosen: File | null) {
     setFile(chosen);

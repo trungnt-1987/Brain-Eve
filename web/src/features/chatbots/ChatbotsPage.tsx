@@ -550,8 +550,8 @@ function BotDetail({ bot, onChanged, part }: { bot: Bot; onChanged: () => void; 
   const { t } = useTranslation();
   const [chats, setChats] = useState<Chat[]>([]);
   const [stuck, setStuck] = useState<BotEvent[]>([]);
-  const [question, setQuestion] = useState("");
-  const [asGroup, setAsGroup] = useState(false);
+  const [question, setQuestion] = useKept(`bot.${bot.id}.question`, "");
+  const [asGroup, setAsGroup] = useKept(`bot.${bot.id}.asGroup`, false);
   const [trial, setTrial] = useState<TryResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -736,7 +736,12 @@ function BotsTab({
   const [judging, setJudging] = useState<string | null>(null);
   const [error, setError] = useState("");
   const phone = usePhone();
-  const [part, setPart] = useState<{ bot: string; part: DetailPart } | null>(null);
+  const [part, setPartNow] = useState<{ bot: string; part: DetailPart } | null>(null);
+  // The same bot stays open when the phone is turned: a sheet here, a part of its card there.
+  const setPart = (next: { bot: string; part: DetailPart } | null) => {
+    setPartNow(next);
+    setOpen(next?.bot ?? null);
+  };
 
   useEffect(() => {
     listAgents()
@@ -966,7 +971,10 @@ function BotsTab({
                 type="button"
                 className="secondary"
                 aria-expanded={open === b.id}
-                onClick={() => setOpen(open === b.id ? null : b.id)}
+                onClick={() => {
+                  setPartNow(null);
+                  setOpen(open === b.id ? null : b.id);
+                }}
               >
                 {t("chatbots.trial.title")} · {t("chatbots.pending.title")} ·{" "}
                 {t("chatbots.stuck.title")}
@@ -1388,6 +1396,11 @@ function ChannelsTab({
       )}
     </>
   );
+  /** "Bỏ thay đổi": the next form starts empty. */
+  function dropForm() {
+    setAdding(null);
+    for (const clear of [setToken, setTgLabel, setPageToken, setAppSecret, setMsLabel, setPagePick, setZaloPick]) clear("");
+  }
   if (phone) {
     return (
       <>
@@ -1484,7 +1497,7 @@ function ChannelsTab({
           <Sheet
             title={`${t("chatbots.channels.addTitle")}: ${t(`chatbots.channels.${KINDS.find((k) => k.id === kind)?.label ?? ""}`)}`}
             className="cb-sheet"
-            onClose={() => setAdding(null)}
+            onClose={dropForm}
           >
             {forms}
             {error && <p className="cb-error">{error}</p>}
@@ -1644,6 +1657,7 @@ export function ChatbotsPage() {
 
   useEffect(load, [load]);
 
+  // The keys keep the open tab, with what is typed in it, when the phone is turned.
   const phone = usePhone();
   if (phone) {
     const tabs = (
@@ -1661,9 +1675,9 @@ export function ChatbotsPage() {
     return (
       <div className="cb-page">
         {error && <p className="cb-error ph-pad">{error}</p>}
-        {tab === "inbox" && <InboxTab accounts={accounts} onNeedsYou={setNeedsYou} tabs={tabs} />}
-        {tab === "bots" && <BotsTab bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
-        {tab === "channels" && <ChannelsTab bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
+        {tab === "inbox" && <InboxTab key="inbox" accounts={accounts} onNeedsYou={setNeedsYou} tabs={tabs} />}
+        {tab === "bots" && <BotsTab key="bots" bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
+        {tab === "channels" && <ChannelsTab key="channels" bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
         {tab === "stats" && (
           <>
             {tabs}
@@ -1698,13 +1712,13 @@ export function ChatbotsPage() {
       </div>
       {error && <p className="cb-error">{error}</p>}
       {tab === "inbox" && (
-        <InboxTab accounts={accounts} onNeedsYou={setNeedsYou} />
+        <InboxTab key="inbox" accounts={accounts} onNeedsYou={setNeedsYou} />
       )}
       {tab === "bots" && (
-        <BotsTab bots={bots} accounts={accounts} onChanged={load} />
+        <BotsTab key="bots" bots={bots} accounts={accounts} onChanged={load} />
       )}
       {tab === "channels" && (
-        <ChannelsTab bots={bots} accounts={accounts} onChanged={load} />
+        <ChannelsTab key="channels" bots={bots} accounts={accounts} onChanged={load} />
       )}
       {tab === "stats" && <StatsTab accounts={accounts} />}
     </div>

@@ -126,6 +126,7 @@ export function BrainsPage() {
       setSheet(null);
       setBox(null);
       setEditing(null);
+      setLabel('');
     };
     const boxed = brains.find((b) => b.id === box?.id);
     const edited = brains.find((b) => b.id === editing);

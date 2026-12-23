@@ -254,6 +254,7 @@
   .tm-form .tm-check > span { min-width: 0; overflow-wrap: anywhere; }
   .tm-form .tm-check { align-items: center; font-size: 0.9375rem; }
   .tm-form .tm-check input { margin: 0; }
+  .ph-one .sk-form :is(.tm-quality, .tm-acc-form) .tm-check, .ph-one .sk-form.tm-acc-form .tm-check { display: flex; align-items: center; gap: var(--sp-2); font-size: 0.9375rem; }
   .tm-set .tm-end { margin-top: var(--sp-3); }
   .tm-one .sk-form { display: grid; gap: var(--sp-2h); }
   .tm-one .sk-form > p { margin: 0; }

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { type FolderListing, browseFolders, openFolder } from './api';
 import { brainError, LABEL_MAX } from './errors';
+import { useKept } from '../ui/useKept';
 
 export interface OpenFolderProps {
   full: boolean;
@@ -18,10 +19,10 @@ export interface OpenFolderProps {
 
 export function OpenFolder({ full, maxBrains, onCreated }: OpenFolderProps) {
   const { t } = useTranslation();
-  const [root, setRoot] = useState(0);
-  const [path, setPath] = useState('');
+  const [root, setRoot] = useKept('brain.folder.root', 0);
+  const [path, setPath] = useKept('brain.folder.path', '');
   const [listing, setListing] = useState<FolderListing | null>(null);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useKept('brain.folder.label', '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

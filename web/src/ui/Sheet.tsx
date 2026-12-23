@@ -8,6 +8,8 @@ import {
   createContext,
   isValidElement,
   type ReactNode,
+  type RefObject,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -28,6 +30,8 @@ import { isTurning, usePhone } from './usePhone';
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+
+const ERRORS = '[role="alert"], .error, .set-status.bad, .imp-note-bad, .lrn-note-bad, .sk-note-bad';
 
 /** The forms in the sheet that hold text not saved yet. */
 const Unsaved = createContext<Set<string> | null>(null);
@@ -52,8 +56,46 @@ function isTyped(el: EventTarget | null): el is Field {
   return Boolean(el.form?.querySelector('[type="submit"], button:not([type])'));
 }
 
-/** Sheets whose text was not saved when the phone was turned, by title: they ask the same after it. */
-const turnedDirty = new Set<string>();
+/** A field that saves itself when it is left does so before its form closes, also by Esc or Back. */
+function leaveField(box: HTMLElement | null): void {
+  const now = document.activeElement;
+  if (now instanceof HTMLElement && (!box || box.contains(now))) now.blur();
+}
+
+/** Sheets whose text was not saved when the phone was turned, by title: what each field held before the
+ * person typed in it. The fields are new after it, so they are known by their name. */
+const turnedDirty = new Map<string, Map<string, string>>();
+
+function typedFields(box: HTMLElement | null): Map<string, Field> {
+  const fields = new Map<string, Field>();
+  box?.querySelectorAll('input, textarea').forEach((el) => {
+    if (!isTyped(el)) return;
+    const name = el.getAttribute('aria-label') ?? el.labels?.[0]?.textContent ?? el.placeholder;
+    let key = name;
+    for (let n = 2; fields.has(key); n += 1) key = `${name} ${n}`;
+    fields.set(key, el);
+  });
+  return fields;
+}
+
+/** An error below the edge of a long form is brought into view: the person pressed a button and waits. */
+export function useErrorsInView(box: RefObject<HTMLElement | null>, on = true): void {
+  useEffect(() => {
+    if (!on || !box.current) return undefined;
+    const errors = new Set<Element>();
+    const look = () => {
+      const now = box.current?.querySelectorAll(ERRORS) ?? [];
+      const fresh = [...now].find((el) => !errors.has(el));
+      errors.clear();
+      now.forEach((el) => errors.add(el));
+      return fresh;
+    };
+    look();
+    const watch = new MutationObserver(() => look()?.scrollIntoView?.({ block: 'center' }));
+    watch.observe(box.current, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [box, on]);
+}
 
 function useAsk(): () => Promise<boolean> {
   const { t } = useTranslation();
@@ -67,22 +109,39 @@ function useAsk(): () => Promise<boolean> {
   };
 }
 
-/** For a form in a box of its own (not a sheet): on a phone, closing it by accident asks first too and
- * Back closes the box, not the screen. Elsewhere it is ``onClose`` as it is. */
+/** For a form in a box of its own (not a sheet): on a phone, closing it by accident asks first too.
+ * Elsewhere it is ``onClose`` as it is. */
 export function useLeave(dirty: boolean, onClose: () => void): () => void {
   const phone = usePhone();
   const ask = useAsk();
   const leave = async () => {
     if (!phone || !dirty || (await ask())) onClose();
   };
+  return () => void leave();
+}
+
+/** A box of its own over the screen (not a sheet): on a phone, Back closes the box and the screen under it
+ * stays. ``last``: a question, nothing comes over it. Tells whether the box is the one on top now. */
+export function useLayer(onClose: () => void, last = false): () => boolean {
+  const phone = usePhone();
   const id = useId();
   const over = useContext(Inside);
-  const close = useRef(leave);
+  const close = useRef(onClose);
   useEffect(() => {
-    close.current = leave;
+    close.current = onClose;
   });
-  useEffect(() => (phone ? addLayer({ id, over, close: () => void close.current() }) : undefined), [phone, id, over]);
-  return () => void leave();
+  useEffect(
+    () => {
+      if (!phone) return undefined;
+      const back = () => {
+        leaveField(null);
+        close.current();
+      };
+      return addLayer({ id, over, last, close: back });
+    },
+    [phone, id, over, last],
+  );
+  return useCallback(() => !phone || isOnTop(id), [phone, id]);
 }
 
 /** The sheets the caller is drawn in, outermost first. */
@@ -143,33 +202,50 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
   const remember = (el: EventTarget | null) => {
     if (isTyped(el) && !typed.current.get(el)?.touched) typed.current.set(el, { before: el.value, touched: false });
   };
-  /** Not saved when the phone was turned: the fields are new since, their first text is not known. */
-  const [fromTurn] = useState(() => unsaved === undefined && isTurning() && turnedDirty.has(title));
-  const [sentSince, setSentSince] = useState(false);
+  /** Not saved when the phone was turned, and the field is not drawn again yet. */
+  const [turned] = useState(() => new Map(isTurning() ? turnedDirty.get(title) : undefined));
   const holdsText = () => {
+    if (turned.size > 0) {
+      typedFields(box.current).forEach((el, key) => {
+        const before = turned.get(key);
+        if (before === undefined) return;
+        typed.current.set(el, { ...typed.current.get(el), before, touched: true });
+        turned.delete(key);
+      });
+    }
     // Sent with the main button is saved, unless the sheet shows an error.
-    const refused = Boolean(box.current?.querySelector('[role="alert"], .error'));
-    if (unsaved || forms.size > 0 || (fromTurn && (refused || !sentSince))) return true;
+    const refused = Boolean(box.current?.querySelector(ERRORS));
+    if (unsaved || forms.size > 0 || turned.size > 0) return true;
     return [...typed.current].some(
       ([el, { before, touched, sent }]) => touched && el.isConnected && el.value !== before && (refused || el.value !== sent),
     );
   };
   /** Esc, the scrim, the grip and Back: with unsaved text they ask first. */
   async function leave() {
-    if (!holdsText() || (await ask())) onClose();
+    if (holdsText()) {
+      if (!(await ask())) return;
+    } else leaveField(box.current);
+    onClose();
   }
   const holds = useRef(holdsText);
   useLayoutEffect(() => {
     holds.current = holdsText;
   });
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    const sheet = box.current;
+    const fields = typed.current;
+    return () => {
       // Before the fields go: turned to the other layout, or closed for good.
-      if (isTurning() && holds.current()) turnedDirty.add(title);
-      else if (!isTurning()) turnedDirty.delete(title);
-    },
-    [title],
-  );
+      turnedDirty.delete(title);
+      if (!isTurning() || !holds.current()) return;
+      const first = new Map(turned);
+      typedFields(sheet).forEach((el, key) => {
+        const field = fields.get(el);
+        if (field?.touched) first.set(key, field.before);
+      });
+      turnedDirty.set(title, first);
+    };
+  }, [title, turned]);
   const close = useRef(leave);
   useEffect(() => {
     close.current = leave;
@@ -216,22 +292,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     };
   }, [id, over]);
 
-  // An error below the edge of a long form is brought into view: the person pressed a button and waits.
-  useEffect(() => {
-    if (!box.current) return undefined;
-    const errors = new Set<Element>();
-    const look = () => {
-      const now = box.current?.querySelectorAll('[role="alert"], .error') ?? [];
-      const fresh = [...now].find((el) => !errors.has(el));
-      errors.clear();
-      now.forEach((el) => errors.add(el));
-      return fresh;
-    };
-    look();
-    const watch = new MutationObserver(() => look()?.scrollIntoView?.({ block: 'center' }));
-    watch.observe(box.current, { childList: true, subtree: true });
-    return () => watch.disconnect();
-  }, []);
+  useErrorsInView(box);
 
   return createPortal(
     <div className="sheet-wrap">
@@ -249,8 +310,9 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
           if (field) field.touched = true;
         }}
         onSubmitCapture={() => {
+          holdsText();
           typed.current.forEach((field, el) => (field.sent = el.value));
-          setSentSince(true);
+          turned.clear();
         }}
       >
         <button type="button" className="sheet-grip" aria-label={closeLabel ?? t('phone.close')} onClick={() => void leave()} />

@@ -10,13 +10,14 @@ import * as api from './api';
 import './i18n';
 import './improvement.css';
 import { NoteLine, PointerLine, useAct } from './VerifiedDialog';
+import { useKept } from '../../ui/useKept';
 
 const SURFACES = ['dm', 'team', 'workflow'] as const;
 
 export function AgentProcedures({ slug, others }: { slug: string; others: { slug: string; name: string }[] }) {
   const { t } = useTranslation();
   const [data, setData] = useState<{ procedures: api.Procedure[]; overlays: api.Pointer[]; bundles: api.Pointer[] } | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useKept(`agent.${slug}.procedure`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);

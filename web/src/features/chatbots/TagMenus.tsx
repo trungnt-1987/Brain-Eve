@@ -24,6 +24,8 @@ import {
   updateTag,
 } from "./api";
 import { plainError } from "./errors";
+import { useLayer, useLeave } from "../../ui/Sheet";
+import { useKept } from "../../ui/useKept";
 
 // Said in the owner's language, without the server's internal names (errors.ts).
 const errorText = plainError;
@@ -397,7 +399,7 @@ function ManageRow({
   run: (work: () => Promise<unknown>) => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(tag.name);
+  const [name, setName] = useKept(`tag.${tag.id}.name`, tag.name);
   return (
     <li className="ib-manage-row">
       <TagIcon color={tag.color} size={18} />
@@ -453,20 +455,27 @@ export function TagManager({
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [name, setName] = useState("");
-  const [color, setColor] = useState<string>(
+  const [name, setName] = useKept("tag.new.name", "");
+  const [color, setColor] = useKept<string>(
+    "tag.new.color",
     TAG_COLORS[tags.length % TAG_COLORS.length] ?? "blue",
   );
   const [synced, setSynced] = useState("");
+  const leave = useLeave(name.trim() !== "", onClose);
+  const onTop = useLayer(leave);
+  const close = useRef(leave);
+  useEffect(() => {
+    close.current = leave;
+  });
 
   useEffect(() => {
     box.current?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && onTop()) close.current();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  }, [onTop]);
 
   function run(work: () => Promise<unknown>) {
     setBusy(true);
@@ -480,7 +489,7 @@ export function TagManager({
   return createPortal(
     <div
       className="key-scrim"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => e.target === e.currentTarget && leave()}
     >
       <div
         className="key-dialog ib-manage"

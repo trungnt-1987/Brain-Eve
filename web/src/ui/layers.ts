@@ -9,6 +9,8 @@ export interface Layer {
   /** The layers it was opened from, outermost first. */
   over: readonly string[];
   close: () => void;
+  /** A question stands over everything, also over what appears after it. */
+  last?: boolean;
   /** Where it shows what the screen under it has to say. */
   slot?: HTMLElement | null;
 }
@@ -20,7 +22,9 @@ const tellWatchers = () => watchers.forEach((watcher) => watcher());
 export function addLayer(layer: Layer): () => void {
   // Two that appear at once (the phone was turned back): the inner one says so first, it stays on top.
   const inner = layers.findIndex((other) => other.over.includes(layer.id));
-  layers.splice(inner < 0 ? layers.length : inner, 0, layer);
+  const question = layer.last ? -1 : layers.findIndex((other) => other.last);
+  const at = [inner, question].filter((index) => index >= 0);
+  layers.splice(at.length > 0 ? Math.min(...at) : layers.length, 0, layer);
   tellWatchers();
   return () => {
     layers.splice(layers.indexOf(layer), 1);

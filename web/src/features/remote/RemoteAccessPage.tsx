@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
+import { useKept } from '../../ui/useKept';
 import { disableRemote, enableRemote, getRemote, type RemoteAccess } from './api';
 import './i18n';
 import './remote.css';
@@ -20,10 +21,10 @@ const POLL_MS = 3000;
 export function RemoteAccessPage() {
   const { t } = useTranslation();
   const [data, setData] = useState<RemoteAccess | null>(null);
-  const [mode, setMode] = useState<'quick' | 'token'>('quick');
-  const [token, setToken] = useState('');
-  const [host, setHost] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [mode, setMode] = useKept<'quick' | 'token'>('remote.mode', 'quick');
+  const [token, setToken] = useKept('remote.token', '');
+  const [host, setHost] = useKept('remote.host', '');
+  const [asking, setAsking] = useKept('remote.asking', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export function RemoteAccessPage() {
       alive = false;
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [waiting]);
+  }, [setMode, waiting]);
 
   function message(err: unknown): string {
     if (!(err instanceof ApiError)) return t('channels.failed', { defaultValue: 'Error' });

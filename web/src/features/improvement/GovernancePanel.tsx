@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneSelect } from '../../ui/phoneKit';
 import { Said } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { listAgents } from '../partners/api';
 import * as api from './api';
@@ -32,7 +33,7 @@ export function GovernancePanel() {
   const [needs, setNeeds] = useState<api.Need[]>([]);
   const [procs, setProcs] = useState<api.Procedure[]>([]);
   const [imports, setImports] = useState<api.Procedure[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useKept<string[]>('imp.gov.picked', []);
   const [names, setNames] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);

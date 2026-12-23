@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../api';
 import { Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import {
@@ -78,12 +79,13 @@ export function ZaloLoginDialog({
   const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement & HTMLButtonElement>(null);
-  const [nickname, setNickname] = useState('');
-  const [step, setStep] = useState<Step>('intro');
-  const [current, setCurrent] = useState<ZaloAccount | null>(account ?? null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(autoStart);
-  const started = useRef(false);
+  const [nickname, setNickname] = useKept('zalo.login.nickname', '');
+  const [step, setStep] = useKept<Step>('zalo.login.step', 'intro');
+  const [current, setCurrent] = useKept<ZaloAccount | null>('zalo.login.current', account ?? null);
+  const [message, setMessage] = useKept<string | null>('zalo.login.message', null);
+  // Drawn again after the phone was turned: the login that runs goes on.
+  const started = useRef(step !== 'intro');
+  const [busy, setBusy] = useState(autoStart && step === 'intro');
   const closing = useRef(false);
   // Closed while the request is on its way: close once it answers (and cancel what it made).
   const closeAfter = useRef(false);
@@ -111,7 +113,7 @@ export function ZaloLoginDialog({
     const nextStep = stepOf(next);
     setStep(nextStep);
     if (nextStep === 'error') setMessage(zaloReason(next.reason ?? 'login_failed', t));
-  }, [t]);
+  }, [setCurrent, setMessage, setStep, t]);
 
   async function start() {
     setBusy(true);
@@ -168,7 +170,7 @@ export function ZaloLoginDialog({
         });
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [polling, currentId, show, t]);
+  }, [currentId, polling, setMessage, setStep, show, t]);
 
   // Logged in: show it for a moment, then close by itself.
   useEffect(() => {

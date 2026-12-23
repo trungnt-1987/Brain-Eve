@@ -384,7 +384,7 @@ function ServerCard({
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [mode, setMode] = useState<'delete' | 'disconnect' | 'rekey' | 'connect' | null>(null);
+  const [mode, setMode] = useKept<'delete' | 'disconnect' | 'rekey' | 'connect' | null>(`mcp.${server.id}.mode`, null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const secrets = [...server.header_keys, ...server.env_keys];
@@ -638,8 +638,8 @@ function RekeyForm({
 }) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<ServerConfig | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [asking, setAsking] = useState(false);
+  const [values, setValues] = useKept<Record<string, string>>(`mcp.${server.id}.rekey`, {});
+  const [asking, setAsking] = useKept(`mcp.${server.id}.rekeying`, false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = t('connections.rekeyTitle', { name: server.name });
@@ -772,7 +772,7 @@ function CatalogCard({
   const phone = usePhone();
   const [values, setValues] = useKept<Record<string, string>>(`mcp.add.${entry.id}.values`, {});
   const [id, setId] = useKept(`mcp.add.${entry.id}.id`, entry.id);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(`mcp.add.${entry.id}.asking`, false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const steps = t(`connections.catalog.${entry.id}.steps`, { returnObjects: true }) as unknown;
@@ -896,7 +896,19 @@ function CatalogCard({
         }
       >
         {open ? (
-          <Sheet title={entry.name} tall className="fold conn-sheet" onClose={onClose}>
+          <Sheet
+            title={entry.name}
+            tall
+            className="fold conn-sheet"
+            unsaved={!added && (id !== entry.id || Object.values(values).some((text) => text.trim() !== ''))}
+            onClose={() => {
+              setValues({});
+              setId(entry.id);
+              setAsking(false);
+              setError(null);
+              onClose();
+            }}
+          >
             <div className="sheet-text ph-one">
               <p>{t(`connections.catalog.${entry.id}.desc`)}</p>
               {facts}
@@ -962,7 +974,7 @@ function ServerForm({
   const [trust, setTrust] = useKept(`${kept}.trust`, server?.trust_annotations ?? false);
   const [enabled, setEnabled] = useKept(`${kept}.enabled`, server?.enabled ?? true);
   useUnsaved([id, name, url, command].some((v, i) => v !== [server?.id, server?.name, server?.url, server?.command].map((x) => x ?? '')[i]));
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(`${kept}.asking`, false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // UI-049: "Lưu" stays pressable; each wrong field says why under itself.

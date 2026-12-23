@@ -9,10 +9,11 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
-import { asTurningPhone } from '../test-phone';
+import { asPhone, asTurningPhone } from '../test-phone';
+import { confirm } from './confirm';
 import { noteStep } from './layers';
 import { ConfirmHost } from './ConfirmDialog';
-import { ActionSheet, Said, Sheet, type SheetEntry, useLeave, useUnsaved } from './Sheet';
+import { ActionSheet, Said, Sheet, type SheetEntry, useLayer, useLeave, useUnsaved } from './Sheet';
 import { useKept } from './useKept';
 import { usePhone } from './usePhone';
 
@@ -295,6 +296,12 @@ describe('Sheet', () => {
     expect(screen.getByRole('textbox', { name: 'Tên' })).toHaveValue('Báo giá');
     await user.click(scrim());
     expect(onClose).not.toHaveBeenCalled();
+    // As it was before the first letter: nothing to lose, nothing to ask.
+    turn(false);
+    turn(true);
+    await user.clear(screen.getByRole('textbox', { name: 'Tên' }));
+    await user.click(scrim());
+    expect(onClose).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
 
@@ -380,6 +387,45 @@ describe('Sheet', () => {
       // The router never heard of it.
       expect(left).not.toHaveBeenCalled();
       window.removeEventListener('popstate', left);
+    });
+
+    it('closes a box of its own over a sheet, not the sheet under it, and only on a phone', async () => {
+      const under = vi.fn();
+      const box = vi.fn();
+      function Box() {
+        useLayer(box);
+        return <p>Hộp</p>;
+      }
+      const Both = () => (
+        <Sheet title="Dưới" onClose={under}>
+          <Box />
+        </Sheet>
+      );
+      const turn = asTurningPhone();
+      render(<Both />);
+      window.history.back();
+      await waitFor(() => expect(box).toHaveBeenCalledOnce());
+      await act(backed);
+      expect(window.location.pathname).toBe('/tasks');
+      expect(under).not.toHaveBeenCalled();
+      turn(false);
+      window.history.back();
+      await waitFor(() => expect(under).toHaveBeenCalledOnce());
+      expect(box).toHaveBeenCalledOnce();
+      vi.unstubAllGlobals();
+    });
+
+    it('answers no to a question that is open', async () => {
+      asPhone();
+      render(<ConfirmHost />);
+      const answer = confirm({ body: 'Xoá bot này?' });
+      await screen.findByRole('alertdialog');
+      window.history.back();
+      await expect(answer).resolves.toBe(false);
+      await act(backed);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(window.location.pathname).toBe('/tasks');
+      vi.unstubAllGlobals();
     });
 
     it('asks before typed text is lost, and leaves the screen when no sheet is open', async () => {

@@ -28,6 +28,7 @@ import {
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useKept } from '../../ui/useKept';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 /** The only address the browser is sent to, whatever the server said. */
@@ -53,7 +54,7 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ThreadsStatus | null>(null);
   const [signin, setSignin] = useState<ThreadsSignin | null>(null);
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useKept('threads.form', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     readReturn() === 'expired' ? t('threads.expiredSignin') : null,
@@ -246,7 +247,7 @@ function AccountRow({
 }) {
   const { t } = useTranslation();
   const name = `@${account.username}`;
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useKept('threads.leaving', false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -358,9 +359,9 @@ function AccountRow({
 
 function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [appId, setAppId] = useKept('threads.app.id', '');
+  const [appSecret, setAppSecret] = useKept('threads.app.secret', '');
+  const [asking, setAsking] = useKept('threads.app.asking', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stored = status.accounts.length > 0;

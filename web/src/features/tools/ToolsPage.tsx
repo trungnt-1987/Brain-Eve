@@ -16,6 +16,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
 import { ActionSheet, Said } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { SandboxLine, useSandboxStatus } from '../audit/AuditPanel';
 import {
@@ -137,7 +138,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [level, setLevel] = useState<'all' | ToolLevel | 'off'>('all');
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useKept<Pending | null>('tools.pending', null);
   const [totpError, setTotpError] = useState<string | null>(null);
   const phone = usePhone();
   const [sources, setSources] = useState(false);
@@ -461,8 +462,8 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [enabling, setEnabling] = useState<PluginInfo | null>(null);
-  const [ack, setAck] = useState(false);
+  const [enabling, setEnabling] = useKept<PluginInfo | null>('plugins.enabling', null);
+  const [ack, setAck] = useKept('plugins.ack', false);
   const [totpError, setTotpError] = useState<string | null>(null);
 
   const load = useCallback(async (scan = false) => {

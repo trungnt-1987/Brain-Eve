@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { DeviceCode } from '../../components/DeviceCode';
+import { useKept } from '../../ui/useKept';
 import { ConnLogo } from '../mcp/ConnLogo';
 import { ConnTab } from '../mcp/ConnTabs';
 import {
@@ -42,12 +43,12 @@ export function GitHubCard() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<GitHubStatus | null>(null);
   const [failed, setFailed] = useState(false);
-  const [mode, setMode] = useState<'connect' | 'disconnect' | 'signin' | null>(null);
-  const [token, setToken] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [mode, setMode] = useKept<'connect' | 'disconnect' | 'signin' | null>('github.mode', null);
+  const [token, setToken] = useKept('github.token', '');
+  const [asking, setAsking] = useKept('github.asking', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signin, setSignin] = useState<Signin | null>(null);
+  const [signin, setSignin] = useKept<Signin | null>('github.signin', null);
   const [signinReason, setSigninReason] = useState<string | null>(null);
   const [justConnected, setJustConnected] = useState(false);
 
@@ -105,7 +106,7 @@ export function GitHubCard() {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [signin, load]);
+  }, [load, setSignin, signin]);
 
   function stopSignin() {
     setSignin(null);

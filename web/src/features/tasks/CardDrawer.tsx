@@ -14,7 +14,7 @@ import { Markdown } from '../../chat/Markdown';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneFold, PhoneItem, PhoneSelect, PhoneTick, RowMenu } from '../../ui/phoneKit';
 import { useKept } from '../../ui/useKept';
-import { usePhone } from '../../ui/usePhone';
+import { isPhone, usePhone } from '../../ui/usePhone';
 import { NoteEditor } from '../../notes/NoteEditor';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
 import type { Project } from '../projects/api';
@@ -117,7 +117,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
         setLinks(l);
         setRuns(r);
         setState('saved');
-        if (!c.description && !phone) setMode('edit');
+        if (!c.description && !isPhone()) setMode('edit');
       })
       .catch((err) => {
         if (active && err instanceof ApiError && err.status === 404) setGone(true);
@@ -125,7 +125,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
     return () => {
       active = false;
     };
-  }, [cardId, phone]);
+  }, [cardId]);
 
   /** Send one change; changes never overlap, so each one carries the latest version. */
   const send = useCallback(
@@ -438,7 +438,12 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
               onChange={(x) => void send({ project_id: x || null })}
             />
           )}
-          <PhoneFold title={t('tasks.drawer.labels')} value={card.labels.join(', ') || t('tasks.phone.none')}>
+          <PhoneFold
+            title={t('tasks.drawer.labels')}
+            value={card.labels.join(', ') || t('tasks.phone.none')}
+            unsaved={labelDraft.trim() !== ''}
+            onLeave={() => setLabelDraft('')}
+          >
             <form className="ph-form" onSubmit={addLabel}>
               {card.labels.length > 0 && (
                 <div className="tk-ph-labels">

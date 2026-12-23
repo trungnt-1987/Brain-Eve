@@ -35,6 +35,7 @@ import i18n from "../../i18n";
 import { PhoneHead } from "../../shell/phone/PhoneBar";
 import { formatDateTime, formatTime } from "../../ui/datetime";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
+import { useKept } from "../../ui/useKept";
 import { useLongPress } from "../../ui/useLongPress";
 import { usePhone } from "../../ui/usePhone";
 import {
@@ -332,16 +333,20 @@ function ChatPane({
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [older, setOlder] = useState<InboxMessage[]>([]);
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [text, setText] = useKept(`inbox.${id}.text`, "");
+  const [files, setFiles] = useKept<File[]>(`inbox.${id}.files`, []);
   const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const [draftText, setDraftText] = useState("");
+  // The draft of the AI as the owner changed it; a newer one replaces it.
+  const [draft, setDraft] = useKept(`inbox.${id}.draft`, { at: "", text: "" });
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  // The phone layout: the panels beside the chat are sheets; turned on its side, the open one stays open.
+  const [sheet, setSheet] = useKept<"info" | "advisor" | "tags" | null>(`inbox.${id}.sheet`, null);
   // The Thông tin panel is open on a wide screen unless it was hidden; the choice is remembered.
   const [showInfo, setShowInfo] = useState(() => {
+    if (sheet === "info" || sheet === "advisor") return true;
     try {
       const saved = window.localStorage.getItem(INFO_KEY);
       if (saved === "1" || saved === "0") return saved === "1";
@@ -350,7 +355,8 @@ function ChatPane({
     }
     return window.innerWidth > 1100;
   });
-  const toggleInfo = () =>
+  const toggleInfo = () => {
+    setSheet(null);
     setShowInfo((open) => {
       try {
         window.localStorage.setItem(INFO_KEY, open ? "0" : "1");
@@ -359,11 +365,9 @@ function ChatPane({
       }
       return !open;
     });
-  const draftAt = useRef("");
-  // The phone layout: the panels beside the chat and the actions of a message are sheets.
+  };
   const phone = usePhone();
   const press = useLongPress();
-  const [sheet, setSheet] = useState<"info" | "advisor" | "tags" | null>(null);
   const [picked, setPicked] = useState<InboxMessage | null>(null);
 
   // `background`: the timed refresh (it must not count as the owner being active).
@@ -376,16 +380,14 @@ function ChatPane({
         .then(([d, m]) => {
           setDetail(d);
           setMessages(m);
-          if (d.draft && d.draft.at !== draftAt.current) {
-            draftAt.current = d.draft.at;
-            setDraftText(d.draft.text);
-          }
+          const { draft: written } = d;
+          if (written) setDraft((old) => (old.at === written.at ? old : { at: written.at, text: written.text }));
           if (d.unread > 0)
             void markRead(id, true, background).then(() => onListChanged());
         })
         .catch((err: unknown) => setMsg(errorText(err)));
     },
-    [id, onListChanged],
+    [id, onListChanged, setDraft],
   );
 
   useEffect(() => {
@@ -673,11 +675,11 @@ function ChatPane({
               </p>
             )}
             <textarea
-              value={draftText}
+              value={draft.text}
               rows={4}
               maxLength={8000}
               aria-label={t("chatbots.inbox.draft.title")}
-              onChange={(e) => setDraftText(e.target.value)}
+              onChange={(e) => setDraft((old) => ({ ...old, text: e.target.value }))}
             />
             <label className="cb-check">
               <input
@@ -691,13 +693,13 @@ function ChatPane({
               <button
                 type="button"
                 className="primary"
-                disabled={busy || !draftText.trim()}
+                disabled={busy || !draft.text.trim()}
                 onClick={() =>
                   void act(async () => {
                     const out = await draftAction(
                       id,
                       "send",
-                      draftText,
+                      draft.text,
                       learn,
                     );
                     return out.learned
@@ -1057,6 +1059,7 @@ function ChatPane({
         <InfoPanel
           key={detail.id}
           detail={detail}
+          start={sheet === "advisor" ? sheet : undefined}
           onChanged={load}
           onUseMessage={(m) => setText(m)}
         />

@@ -466,7 +466,7 @@ export function NameSheet({
   const value = text ?? own;
   const setValue = onText ?? setOwn;
   return (
-    <Sheet title={title} className="fold" onClose={onClose}>
+    <Sheet title={title} className="fold" unsaved={value.trim() !== start.trim()} onClose={onClose}>
       <form
         className="ph-form"
         onSubmit={(event) => {

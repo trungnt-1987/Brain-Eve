@@ -21,6 +21,7 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
@@ -58,13 +59,13 @@ export function BackupPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<string | null>(null);
+  const [asking, setAsking] = useKept<string | null>('backup.asking', null);
   const [askError, setAskError] = useState<string | null>(null);
   const phone = usePhone();
   const seen = useRef<string | null>(null);
   const [cloud, setCloud, cloudFailed] = useCloudStatus();
   const [restarting, restartSlow, startRestarting] = useRestarting();
-  const [restoring, setRestoring] = useState<string | null>(null);
+  const [restoring, setRestoring] = useKept<string | null>('backup.restoring', null);
 
   const load = useCallback(async (background = false) => {
     try {

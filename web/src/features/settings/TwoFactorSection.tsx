@@ -19,6 +19,7 @@ import {
   type TwoFactorStart,
 } from '../../api';
 import { RecoveryCodes } from '../../components/RecoveryCodes';
+import { useKept } from '../../ui/useKept';
 import './i18n';
 
 interface Props {
@@ -45,9 +46,9 @@ function errorText(err: unknown, t: TFunction): string {
 export function TwoFactorSection({ session, onSessionChange }: Props) {
   const { t } = useTranslation();
   const id = useId();
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
+  const [step, setStep] = useKept<Step>('twoFactor.step', { kind: 'idle' });
+  const [password, setPassword] = useKept('twoFactor.password', '');
+  const [code, setCode] = useKept('twoFactor.code', '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const on = Boolean(session.two_factor);

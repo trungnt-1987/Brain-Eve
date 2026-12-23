@@ -205,7 +205,6 @@
 
   /* ---- dialogs come up from the bottom edge, like the sheets ---- */
   html.phone-ui :is(.key-scrim, .cf-scrim) { place-items: end stretch; padding: 0; }
-  html.phone-ui .cf-scrim { z-index: 90; }
   html.phone-ui :is(.key-dialog, .cf-dialog) { width: 100%; max-width: none; max-height: calc(100dvh - 40px); border: 0; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   html.phone-ui .key-dialog-head { min-height: 48px; padding: 0 var(--sp-1) 0 var(--sp-4); }
   html.phone-ui .key-dialog-head h2 { min-width: 0; font-size: 1rem; }

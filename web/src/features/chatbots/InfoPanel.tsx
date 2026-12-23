@@ -25,6 +25,7 @@ import {
 } from "./api";
 import { plainError } from "./errors";
 import { Toggletip } from "../../ui/Toggletip";
+import { useKept } from "../../ui/useKept";
 
 /** How long the profile waits after the last key before it saves itself. */
 export const AUTOSAVE_MS = 1000;
@@ -58,6 +59,7 @@ const FACT_FIELDS: Record<FactKey, { field: "xung_ho" | "phone" | "email"; max: 
 
 /** One fact with its pencil always shown: Enter or ✓ saves, Esc or ✕ puts the old value back. */
 export function FactRow({
+  name,
   label,
   value,
   maxLength,
@@ -65,6 +67,8 @@ export function FactRow({
   note,
   onSave,
 }: {
+  /** The chat and the field, to keep what is typed when the phone is turned. */
+  name: string;
   label: string;
   value: string;
   maxLength: number;
@@ -74,7 +78,7 @@ export function FactRow({
   onSave: (value: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useKept<string | null>(`inbox.${name}`, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pen = useRef<HTMLButtonElement>(null);
@@ -179,7 +183,7 @@ export function FactRow({
 /** "Hồ sơ khách hàng": saves itself a second after the last key, and when the box is left. */
 function ProfileCard({ detail }: { detail: ConversationDetail }) {
   const { t } = useTranslation();
-  const [text, setText] = useState(detail.profile.notes ?? "");
+  const [text, setText] = useKept(`inbox.${detail.id}.profile`, detail.profile.notes ?? "");
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [error, setError] = useState("");
   const saved = useRef(detail.profile.notes ?? "");
@@ -192,7 +196,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
     if (typing.current || incoming === saved.current) return;
     saved.current = incoming;
     setText(incoming);
-  }, [incoming]);
+  }, [incoming, setText]);
 
   const flush = useCallback(
     (value: string) => {
@@ -291,7 +295,7 @@ function InfoTab({
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
-  const [note, setNote] = useState(detail.note);
+  const [note, setNote] = useKept(`inbox.${detail.id}.note`, detail.note);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const isPrivate = detail.chat_type === "private";
@@ -335,6 +339,22 @@ function InfoTab({
     }
   }
 
+  // Closed without leaving the box (Back, Esc, the sheet pulled down): the note is still saved.
+  const noted = useRef({ now: note, saved: detail.note, tell: onChanged });
+  useEffect(() => {
+    noted.current = { ...noted.current, now: note, tell: onChanged };
+  });
+  useEffect(() => {
+    noted.current.saved = detail.note;
+  }, [detail.note]);
+  const keepNote = useCallback(() => {
+    const { now, saved, tell } = noted.current;
+    if (now === saved) return null;
+    noted.current.saved = now;
+    return saveNote(detail.id, now).then(tell);
+  }, [detail.id]);
+  useEffect(() => () => void keepNote()?.catch(() => undefined), [keepNote]);
+
   async function saveFact(key: FactKey, value: string) {
     await saveContact(detail.id, { [FACT_FIELDS[key].field]: value });
     onChanged();
@@ -349,6 +369,7 @@ function InfoTab({
           </div>
           <dl className="ib-facts-list">
             <FactRow
+              name={`${detail.id}.name`}
               label={t("chatbots.inbox.info.name")}
               value={name.name_owner || name.name || detail.title}
               maxLength={60}
@@ -363,6 +384,7 @@ function InfoTab({
             {(Object.keys(FACT_FIELDS) as FactKey[]).map((key) => (
               <FactRow
                 key={key}
+                name={`${detail.id}.${key}`}
                 label={t(`chatbots.inbox.info.${key}`)}
                 value={detail.profile[FACT_FIELDS[key].field] ?? ""}
                 maxLength={FACT_FIELDS[key].max}
@@ -387,7 +409,8 @@ function InfoTab({
           placeholder={t("chatbots.inbox.info.note")}
           onChange={(e) => setNote(e.target.value)}
           onBlur={() => {
-            if (note !== detail.note) void act(() => saveNote(detail.id, note));
+            const saving = keepNote();
+            if (saving) void act(() => saving);
           }}
         />
         {isPrivate && rules.length > 0 && (
@@ -434,7 +457,7 @@ function AdvisorTab({
 }) {
   const { t } = useTranslation();
   const [notes, setNotes] = useState<AgentNote[]>([]);
-  const [ask, setAsk] = useState("");
+  const [ask, setAsk] = useKept(`inbox.${detail.id}.ask`, "");
   const [answer, setAnswer] = useState<{ message: string; lesson: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");

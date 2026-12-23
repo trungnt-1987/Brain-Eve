@@ -27,6 +27,7 @@ import {
 import { formatTime } from '../../ui/datetime';
 import { useDismiss } from '../../ui/useDismiss';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
+import { useKept } from '../../ui/useKept';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
 import { ClaudeConnect } from './ClaudeConnect';
 import { ClaudeSignIn } from './ClaudeSignIn';
@@ -73,7 +74,7 @@ export function CardPanel({
   busy,
 }: Props) {
   const { t } = useTranslation();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useKept(`models.${card.id}.adding`, false);
   const role = roleName(position, t);
   const plan = card.kind === 'plan';
   const states = accountStates(card);
@@ -339,8 +340,8 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
     setMenu(false);
     if (fromKey) menuOpener.current?.focus();
   });
-  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | 'login' | null>(null);
-  const [label, setLabel] = useState(account.label);
+  const [mode, setMode] = useKept<'key' | 'rename' | 'remove' | 'signin' | 'login' | null>(`models.${card.id}.${account.id}.mode`, null);
+  const [label, setLabel] = useKept(`models.${card.id}.${account.id}.label`, account.label);
   const plan = card.kind === 'plan';
   const claude = plan && !card.oauth;
   const name = accountName(account, t, plan);
@@ -470,7 +471,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
       {mode === 'key' && (
         <KeyForm
           card={card}
-          change
+          change={account.id}
           onCancel={() => setMode(null)}
           onSubmit={async (value, _label, expires, ack) => {
             const ok = await run(() => changeKey(card.id, account.id, { value, expires_at: expires, ack }), t('models.account.added'));
@@ -501,8 +502,8 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
 
 interface KeyFormProps {
   card: ModelsCard;
-  /** Changing the key of an account: no name. */
-  change?: boolean;
+  /** Changing the key of this account: no name. */
+  change?: string;
   /** Show the card's notice even once acknowledged (connecting the card). */
   notice?: boolean;
   onCancel?: () => void;
@@ -515,12 +516,13 @@ interface KeyFormProps {
  * tick box, also on a card connected with ``eve secret set``. */
 export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormProps) {
   const { t } = useTranslation();
+  const kept = `models.${card.id}.${change ?? 'new'}`;
   const plan = card.kind === 'plan';
-  const [value, setValue] = useState('');
-  const [label, setLabel] = useState('');
-  const [expires, setExpires] = useState(plan ? inOneYear() : '');
+  const [value, setValue] = useKept(`${kept}.value`, '');
+  const [label, setLabel] = useKept(`${kept}.label`, '');
+  const [expires, setExpires] = useKept(`${kept}.expires`, plan ? inOneYear() : '');
   const [busy, setBusy] = useState(false);
-  const [ack, setAck] = useState(false);
+  const [ack, setAck] = useKept(`${kept}.ack`, false);
   const [valueError, setValueError] = useState('');
   const needsAck = Boolean(card.notice) && !card.notice_acked;
   const text = card.notice ? t(`models.notice.${card.id}`, { defaultValue: card.notice }) : null;

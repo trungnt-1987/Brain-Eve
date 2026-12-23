@@ -42,6 +42,7 @@ import {
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useKept } from '../../ui/useKept';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 const DOCS_URL = 'https://developers.facebook.com/docs/messenger-platform/get-started';
@@ -79,7 +80,7 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<MetaStatus | null>(null);
   const [signin, setSignin] = useState<MetaSignin | null>(null);
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useKept('meta.form', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     readReturn() === 'expired' ? t('meta.expiredSignin') : null,
@@ -251,7 +252,7 @@ function PickPages({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string[]>(() => signin.pages.map((p) => p.id));
+  const [chosen, setChosen] = useKept<string[]>('meta.pages', () => signin.pages.map((p) => p.id));
   return (
     <div className="conn-confirm gg-ready">
       <p role="status">{t('meta.ready')}</p>
@@ -301,7 +302,7 @@ function PageRow({
   act: (run: () => Promise<MetaStatus>) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useKept('meta.leaving', false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -458,10 +459,10 @@ function PageRow({
 
 function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [basic, setBasic] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [appId, setAppId] = useKept('meta.app.id', '');
+  const [appSecret, setAppSecret] = useKept('meta.app.secret', '');
+  const [basic, setBasic] = useKept('meta.app.basic', false);
+  const [asking, setAsking] = useKept('meta.app.asking', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stored = status.app_id !== null;

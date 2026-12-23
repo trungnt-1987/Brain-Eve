@@ -31,7 +31,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
@@ -45,6 +45,7 @@ import { useBrains } from '../brains/BrainsContext';
 import { OpenFolder } from '../brains/OpenFolder';
 import '../brains/brains.css';
 import { Sheet } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { HOME_PATH, screenForPath } from './nav';
 
@@ -126,11 +127,11 @@ export function BrainPicker() {
   const { t } = useTranslation();
   const { current, brains, maxBrains, reload } = useBrains();
   const location = useLocation();
-  const [open, setOpen] = useState(false);
-  const [row, setRow] = useState<RowForm>(null);
-  const [foot, setFoot] = useState<FootForm>(null);
+  const [open, setOpen] = useKept('brains.picker.open', false);
+  const [row, setRow] = useKept<RowForm>('brains.picker.row', null);
+  const [foot, setFoot] = useKept<FootForm>('brains.picker.foot', null);
   const [reorder, setReorder] = useState<string[] | null>(null);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useKept('brains.picker.label', '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [known, setKnown] = useState<Record<string, Counts>>({});
@@ -157,6 +158,15 @@ export function BrainPicker() {
       live = false;
     };
   }, [current.id]);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setRow(null);
+    setFoot(null);
+    setReorder(null);
+    setLabel('');
+    setStatus(null);
+  }, [setFoot, setLabel, setOpen, setRow]);
 
   // Opening: focus the first row; ask every Brain's counts, one after another.
   useEffect(() => {
@@ -185,16 +195,7 @@ export function BrainPicker() {
       document.removeEventListener('pointerdown', onPointer);
     };
     // brains: a new list (after a change) asks again for the new rows only (cached).
-  }, [open, brains, phone]);
-
-  function close() {
-    setOpen(false);
-    setRow(null);
-    setFoot(null);
-    setReorder(null);
-    setLabel('');
-    setStatus(null);
-  }
+  }, [open, brains, phone, close]);
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {

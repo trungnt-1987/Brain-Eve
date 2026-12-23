@@ -342,7 +342,7 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
   const [exp, setExp] = useState<api.Experiment | null>(null);
   const [text, setText] = useKept(`imp.${id}.text`, '');
   const [hypothesis, setHypothesis] = useKept(`imp.${id}.hypothesis`, '');
-  const [region, setRegion] = useState({ start: '', end: '' });
+  const [region, setRegion] = useKept(`imp.${id}.region`, { start: '', end: '' });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);
@@ -499,10 +499,10 @@ function CandidateItem({
 function ApplyForm({ cand, target }: { cand: api.Candidate; target: api.Target }) {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<{ slug: string; name: string }[]>([]);
-  const [agent, setAgent] = useState('');
-  const [pct, setPct] = useState('');
+  const [agent, setAgent] = useKept(`imp.apply.${cand.candidate_id}.agent`, '');
+  const [pct, setPct] = useKept(`imp.apply.${cand.candidate_id}.pct`, '');
   const [procs, setProcs] = useState<api.Procedure[]>([]);
-  const [proc, setProc] = useState('');
+  const [proc, setProc] = useKept(`imp.apply.${cand.candidate_id}.proc`, '');
   const { busy, note, act } = useAct(() => undefined);
 
   useEffect(() => {
@@ -713,8 +713,8 @@ export function parseRoutingCases(text: string): unknown[] {
 function RoutingTab({ target }: { target: api.Target }) {
   const { t } = useTranslation();
   const [data, setData] = useState<{ candidates: api.RoutingCandidate[]; overlays: api.Pointer[] } | null>(null);
-  const [description, setDescription] = useState('');
-  const [cases, setCases] = useState('');
+  const [description, setDescription] = useKept(`imp.${target.target_id}.description`, '');
+  const [cases, setCases] = useKept(`imp.${target.target_id}.cases`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);

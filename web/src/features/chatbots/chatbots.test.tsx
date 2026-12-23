@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { setCsrfToken } from "../../api";
 import i18n from "../../i18n";
-import { asPhone, PhoneScreen } from "../../test-phone";
+import { asPhone, asTurningPhone, PhoneScreen } from "../../test-phone";
 import { jsonResponse, routedFetch } from "../../test-utils";
 import type {
   Account,
@@ -293,6 +293,7 @@ beforeEach(async () => {
     "POST /api/chatbot-inbox/7/read": record("read", null),
     "POST /api/chatbot-inbox/7/contact": record("contact", {}),
     "POST /api/chatbot-inbox/7/pins": record("pins", null),
+    "POST /api/chatbot-inbox/7/note": record("note", null),
     "POST /api/chatbot-inbox/7/reply": record("reply", { taken_over: true }),
     "GET /api/chatbot-inbox/channels": () =>
       jsonResponse(200, [
@@ -1241,6 +1242,31 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Danh sách" }));
     expect(await screen.findByRole("button", { name: /Chị Lan/ })).toBeInTheDocument();
+  });
+
+  it("keeps the open chat and a reply being typed when the phone is turned", async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    phonePage("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    await user.type(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" }), "Dạ còn ạ");
+    turn(false);
+    expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
+    turn(true);
+    expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
+    expect(posted.filter((p) => p.path === "reply")).toEqual([]);
+  });
+
+  it("saves the note about a customer when its sheet is closed with Esc", async () => {
+    const user = userEvent.setup();
+    phonePage("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    await user.click(await screen.findByRole("button", { name: "Thao tác của trang" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Thông tin khách/ }));
+    await user.type(await screen.findByPlaceholderText("Ghi chú của bạn (chỉ bạn thấy)"), "Khách quen");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(posted.filter((p) => p.path === "note").map((p) => p.body)).toEqual([{ note: "Khách quen" }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps the actions of a bot in its menu, the delete one last and red", async () => {

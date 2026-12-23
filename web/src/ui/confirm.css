@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* The confirm dialog (Cổng 3, v0.1.8). Cards are flat, the edge is the line, no halo. */
-.cf-scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: var(--sp-4); background: var(--scrim); }
+.cf-scrim { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: var(--sp-4); background: var(--scrim); }
 .cf-dialog {
   display: grid; justify-items: start; gap: var(--sp-2); width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow: auto;
   padding: var(--sp-4h); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-pop);

@@ -24,6 +24,7 @@ import {
   startGoogle,
 } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useKept } from '../../ui/useKept';
 
 /** Google's page that makes the OAuth client and switches the APIs on in one go. */
 const SETUP_URL =
@@ -70,8 +71,8 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [signin, setSignin] = useState<GoogleSignin | null>(null);
   /** The account whose sign-in is being renewed, "new" for one more, null when closed. */
-  const [form, setForm] = useState<GoogleAccount | 'new' | null>(null);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  const [form, setForm] = useKept<GoogleAccount | 'new' | null>(`google.${view}.form`, null);
+  const [leaving, setLeaving] = useKept<string | null>(`google.${view}.leaving`, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     readReturn() === 'expired' ? t('google.expiredSignin') : null,
@@ -291,13 +292,14 @@ function GoogleForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
+  const kept = `google.form.${account?.email ?? 'new'}`;
+  const [clientId, setClientId] = useKept(`${kept}.id`, '');
+  const [clientSecret, setClientSecret] = useKept(`${kept}.secret`, '');
   // Everything is ticked to begin with; signing in again starts from what the account has.
-  const [chosen, setChosen] = useState<string[]>(
+  const [chosen, setChosen] = useKept<string[]>(`${kept}.chosen`, 
     () => (account && account.services.length > 0 ? account.services : status.services.map((s) => s.id)),
   );
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(`${kept}.asking`, false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
