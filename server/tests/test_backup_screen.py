@@ -340,3 +340,38 @@ def test_list_skips_vanished_and_create_drops_partials(
     monkeypatch.setattr(Path, "stat", flaky)
     names = [b.path.name for b in archive.list_backups(service.backup_dir)]
     assert names == [backup.path.name]
+
+
+def test_status_never_says_idle_next_to_a_log_that_lacks_the_jobs_last_lines(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job that ends while the status is being put together (v0.1.28).
+
+    The job writes its audit lines, then clears the running mark. A status that read the log
+    first and the mark afterwards could answer "nothing runs" with a target that had no copy
+    yet; the screen stops asking at that point and kept showing it.
+    """
+    state.settings.backup_primary_remote = "gdrive-crypt:eve"
+    audit = state.core.audit
+    screen = screen_module.BackupScreen(state.settings, audit, state.core.backup.service)
+    job = screen_module.JobView(kind="backup", actor="trung", started_at=datetime.now(UTC))
+    screen._running = job
+    read_log = audit.latest
+
+    def job_ends_right_after_the_log_is_read(*args: Any, **kwargs: Any) -> Any:
+        events = read_log(*args, **kwargs)
+        audit.record(
+            "backup.push", "success", actor="trung", details={"remote": "gdrive-crypt:eve"}
+        )
+        job.ok, job.finished_at = True, datetime.now(UTC)
+        screen._last["backup"], screen._running = job, None
+        return events
+
+    monkeypatch.setattr(audit, "latest", job_ends_right_after_the_log_is_read)
+    first = screen.status()
+    assert first.running is not None  # still "running": the screen asks again
+    assert first.targets[0]["last_push"] is None
+    monkeypatch.setattr(audit, "latest", read_log)
+    second = screen.status()
+    assert second.running is None
+    assert second.targets[0]["last_push"]["ok"] is True

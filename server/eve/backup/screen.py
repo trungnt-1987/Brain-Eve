@@ -150,6 +150,11 @@ class BackupScreen:
     def status(self, now: datetime | None = None) -> BackupStatus:
         """Read the folder and the audit log; never runs rclone."""
         now = now or datetime.now(UTC)
+        # The job state is read BEFORE the audit log. A job writes its audit lines and only then
+        # clears ``_running``; read the other way round, an answer could say "no job running"
+        # next to a log that still lacked the job's last lines, and the screen, which stops
+        # asking once nothing runs, kept showing a target without its copy.
+        running, last_jobs = self._running, dict(self._last)
         events = self.audit.latest(_ACTIONS)
         last_backup = last_test = None
         tested: dict[str, bool] = {}
@@ -227,8 +232,8 @@ class BackupScreen:
             archives=archives,
             targets=targets,
             rclone_config=config.is_file(),
-            running=self._running,
-            last_jobs=dict(self._last),
+            running=running,
+            last_jobs=last_jobs,
             wait_seconds=self.wait_seconds(),
         )
 
