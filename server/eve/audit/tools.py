@@ -142,6 +142,16 @@ class AuditTools:
                 found.append(int(match.group(1)))
         return sorted(found)
 
+    def _linked(self, rel: str) -> bool:
+        """Whether any part of ``rel`` is a link: it could lead to the folder of another project
+        or out of the Brain, so a report is never read through one."""
+        path = self.brain.root
+        for part in rel.split("/"):
+            path = path / part
+            if path.is_symlink():
+                return True
+        return False
+
     def report(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
         action = str(args.get("action") or "")
         actor = ctx.actor or "eve"
@@ -165,7 +175,7 @@ class AuditTools:
                 undo={"kind": "commit", "sha": commit} if commit else None,
             )
         run = run_folder(str(args.get("run") or ""))
-        if not (self.brain.root / run).is_dir():
+        if self._linked(run) or not (self.brain.root / run).is_dir():
             raise ToolError("no such run; start one with action=start_run")
         if action == "write":
             rel = _check_file(str(args.get("file") or ""))
@@ -203,7 +213,7 @@ class AuditTools:
             if ".." in rel.split("/") or not _FILE.match(rel):
                 raise ToolError("file must be a plain relative path")
             path = self.brain.root / run / rel
-            if path.is_symlink() or not path.is_file():
+            if self._linked(f"{run}/{rel}") or not path.is_file():
                 raise ToolError("no such file in this run")
             return path.read_text(encoding="utf-8", errors="replace")[:READ_MAX]
         if action == "validate":

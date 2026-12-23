@@ -455,6 +455,17 @@ def test_report_folder_and_validators(
     assert isinstance(wrote, Receipt)
     assert wrote.undo
     assert "findings.json" in str(tools.report({"action": "read", "run": run}, CTX))
+    # A link inside the folder leads nowhere, whichever part of the path it is.
+    other = brain.root / "projects" / "khach-b"
+    other.mkdir(parents=True)
+    (other / "gia.md").write_text("37 phần trăm", encoding="utf-8")
+    base = brain.root / run
+    (base / "agents").symlink_to(other)
+    (base.parent / "run-9").symlink_to(other)
+    for linked in ({"run": run, "file": "agents/gia.md"}, {"run": run[:-1] + "9"}):
+        with pytest.raises(ToolError, match="no such"):
+            tools.report({"action": "read", **linked}, CTX)
+    assert "gia.md" not in str(tools.report({"action": "read", "run": run}, CTX))
     if shutil.which("node") is None:
         pytest.skip("node is not installed here")
     status = agent.status()

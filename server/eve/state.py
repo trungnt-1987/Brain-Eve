@@ -1098,7 +1098,7 @@ class AppState:
             tooling.hub.add_provider(ZaloTools(zalo, brain, scope=scope.view))  # M12a, 3D
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
-        tooling.hub.register(NotifyTools(core.notify_policy).tool())
+        tooling.hub.register(NotifyTools(core.notify_policy, scope=scope.view).tool())
         # The checklist card of "Kế hoạch việc dài" (v0.1.0); the owner switches it in the "+" menu.
         tooling.hub.register(plan_tool())
         # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
