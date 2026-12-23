@@ -124,7 +124,7 @@ export function UpdateBlocked({ apply, following, id }: { apply: ApplyInfo; foll
   const blocked = following ? null : apply.update_blocked;
   if (!blocked || blocked === 'no_update') return null;
   return (
-    <p className="muted" id={id}>
+    <p className="muted upd-blocked" id={id}>
       {reason(blocked, 'blocked')}
       {blocked === 'cooldown' && apply.cooldown_until && ` ${t('update.apply.until', { time: formatDateTime(apply.cooldown_until) })}`}
     </p>

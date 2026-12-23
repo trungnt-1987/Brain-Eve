@@ -605,13 +605,16 @@ export function InfoPanel({
   detail,
   onChanged,
   onUseMessage,
+  start = "info",
 }: {
   detail: ConversationDetail;
+  /** The tab to open on. */
+  start?: "info" | "advisor";
   onChanged: () => void;
   onUseMessage: (text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"info" | "advisor">("info");
+  const [tab, setTab] = useState<"info" | "advisor">(start);
   const base = useId();
   // "Bàn với Trợ lý" needs a bot on the chat.
   const tabs: readonly ("info" | "advisor")[] = detail.bot_id ? ["info", "advisor"] : ["info"];

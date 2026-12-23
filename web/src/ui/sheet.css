@@ -50,13 +50,15 @@ button.sheet-grip:focus-visible::before { background: var(--brand-strong); opaci
   text-decoration: none;
 }
 :is(button, a).sheet-row.two { min-height: 50px; }
-:is(button, a).sheet-row > svg { width: 19px; height: 19px; flex: none; color: var(--muted); }
+/* A mark (a tag, a logo) keeps its own colour; an icon follows the row. */
+:is(button, a).sheet-row > svg { width: 19px; height: 19px; flex: none; }
+.sheet-row > .sheet-icon { color: var(--muted); }
 .sheet-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sheet-row-text small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
 :is(button, a).sheet-row:active { background: var(--surface-2); }
 :is(button, a).sheet-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
 :is(button, a).sheet-row.on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
-:is(button, a).sheet-row.on > svg { color: var(--brand); }
+.sheet-row.on > .sheet-icon, .sheet-tick { color: var(--brand); }
 :is(button, a).sheet-row.danger, :is(button, a).sheet-row.danger > svg { color: var(--err); }
 @media (prefers-reduced-motion: no-preference) {
   .sheet-scrim { animation: sheet-fade 140ms ease-out; }

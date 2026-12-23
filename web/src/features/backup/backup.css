@@ -114,7 +114,6 @@
   html.phone-ui .bk-actions { flex-wrap: nowrap; background: var(--surface); }
   html.phone-ui .bk-run { flex: 1; min-width: 0; }
   html.phone-ui .bk-run button { width: 100%; padding-inline: var(--sp-2); white-space: nowrap; }
-  .bk-more { border-top: 0; }
   .sheet .cl-box, .sheet .bk-target { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; }
   .sheet .cl-box > h4 { display: none; }
   .sheet .bk-target > svg { display: none; }

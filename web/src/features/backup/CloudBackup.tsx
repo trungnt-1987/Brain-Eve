@@ -800,7 +800,7 @@ export function CloudBackup({
             <PhoneFold
               key={target.provider}
               icon={target.connected ? Cloud : CloudOff}
-              title={t(`backup.provider.${target.provider}`)}
+              title={target.label}
               value={t(target.connected ? 'cloud.phone.connected' : 'cloud.phone.notConnected')}
             >
               <ul className="bk-list">

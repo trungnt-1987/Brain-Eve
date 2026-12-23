@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { SettingsHead } from '../features/settings/SettingsHead';
 import { HOME_PATH } from '../shell/nav';
 import { BarButton } from '../shell/phone/PhoneBar';
-import { PhoneItem } from '../ui/phoneKit';
+import { PhoneFold, PhoneItem } from '../ui/phoneKit';
 import { ActionSheet, Sheet } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
@@ -201,7 +201,11 @@ export function BrainsPage() {
           ))}
         </ol>
         {!sheet && !edited && said}
-        <BrainTrash full={full} maxBrains={maxBrains} version={trashVersion} onRestored={reload} />
+        <ul className="ph-list">
+          <PhoneFold icon={Trash2} title={t('brains.trash.title')}>
+            <BrainTrash full={full} maxBrains={maxBrains} version={trashVersion} onRestored={reload} />
+          </PhoneFold>
+        </ul>
         {sheet === 'add' && (
           <ActionSheet
             title={t('brains.phone.addTitle', { count: brains.length, max: maxBrains })}

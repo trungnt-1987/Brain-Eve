@@ -6,9 +6,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Bot } from "lucide-react";
 import { ChannelLogo } from "../channels/ChannelLogo";
 
+import { PhoneHead } from "../../shell/phone/PhoneBar";
 import { DataTable } from "../../ui/DataTable";
+import { PhoneChips, PhoneItem, PhonePickChip } from "../../ui/phoneKit";
+import { usePhone } from "../../ui/usePhone";
 import { type Account, getInsights, type Insights } from "./api";
 import { channelName as channelLabel } from "./errors";
 
@@ -150,6 +154,101 @@ export function StatsTab({ accounts }: { accounts: Account[] }) {
   const botName = (id: string) =>
     (id && data?.bot_names[id]) || t("chatbots.stats.noBot");
   const empty = !now || (now.customer === 0 && now.ai === 0 && now.owner === 0);
+
+  if (usePhone()) {
+    const cell = (label: string, value: string, n?: number | null, b?: number | null, beforeText?: string, lower?: boolean) => (
+      <div>
+        <b>
+          {value}
+          {beforeText !== undefined && n !== b && (
+            <>
+              {" "}
+              <Delta now={n ?? null} before={b ?? null} text={beforeText} lowerIsBetter={lower} />
+            </>
+          )}
+        </b>
+        <span>{label}</span>
+      </div>
+    );
+    return (
+      <>
+        <PhoneHead />
+        <PhoneChips<string>
+          label={t("chatbots.stats.period")}
+          value={String(days)}
+          onChange={(d) => setDays(Number(d))}
+          chips={DAYS.map((d) => ({ id: String(d), label: t(`chatbots.stats.days.${d}`) }))}
+          end={
+            accounts.length > 1 ? (
+              <span className="st-ph-pick">
+                <PhonePickChip
+                  label={t("chatbots.stats.allAccounts")}
+                  plain=""
+                  value={account}
+                  onChange={setAccount}
+                  options={[
+                    { value: "", label: t("chatbots.stats.allAccounts") },
+                    ...accounts.map((a) => ({ value: a.id, label: a.label, sub: channelLabel(a.channel, a.channel_name) })),
+                  ]}
+                />
+              </span>
+            ) : undefined
+          }
+        />
+        {error && <p className="cb-error ph-pad">{error}</p>}
+        {!data && !error && <p className="ph-empty" role="status">{t("common.loading")}</p>}
+        {now && before && (
+          <>
+            <div className="ph-kv">
+              {cell(t("chatbots.stats.customer"), String(now.customer), now.customer, before.customer, String(before.customer))}
+              {cell(t("chatbots.stats.ai"), String(now.ai), now.ai, before.ai, String(before.ai))}
+              {cell(t("chatbots.stats.owner"), String(now.owner), now.owner, before.owner, String(before.owner))}
+            </div>
+            <div className="ph-kv">
+              {cell(t("chatbots.stats.chats"), String(now.chats), now.chats, before.chats, String(before.chats))}
+              {cell(t("chatbots.stats.needsYou"), String(data.needs_you))}
+              {cell(t("chatbots.stats.wait"), wait(now.wait_avg_s), now.wait_avg_s, before.wait_avg_s, wait(before.wait_avg_s), true)}
+            </div>
+            {now.truncated && <p className="cb-muted ph-pad">{t("chatbots.stats.truncated")}</p>}
+            {empty ? (
+              <p className="ph-empty">{t("chatbots.stats.none")}</p>
+            ) : (
+              <>
+                <h3 className="ph-h">{t("chatbots.stats.byChannel")}</h3>
+                <ul className="ph-list">
+                  {Object.entries(now.by_channel)
+                    .sort(([, x], [, y]) => y.customer - x.customer)
+                    .map(([id, v]) => (
+                      <PhoneItem
+                        key={id || "none"}
+                        mark={<ChannelLogo id={id} className="cb-ph-logo" />}
+                        title={channelName(id)}
+                        sub={t("chatbots.phone.split", { ai: v.ai, owner: v.owner })}
+                        right={<span className="ph-val">{v.customer.toLocaleString()}</span>}
+                      />
+                    ))}
+                </ul>
+                <h3 className="ph-h">{t("chatbots.stats.byBot")}</h3>
+                <ul className="ph-list">
+                  {Object.entries(now.by_bot)
+                    .sort(([, x], [, y]) => y.ai - x.ai)
+                    .map(([id, v]) => (
+                      <PhoneItem
+                        key={id || "none"}
+                        icon={Bot}
+                        title={botName(id)}
+                        sub={t("chatbots.phone.split", { ai: v.ai, owner: v.owner })}
+                        right={<span className="ph-val">{(v.ai + v.owner).toLocaleString()}</span>}
+                      />
+                    ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="cb-tab">

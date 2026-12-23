@@ -162,7 +162,7 @@ export function SheetRows({ items, onClose }: { items: readonly SheetEntry[]; on
         const className = `sheet-row${item.sub ? ' two' : ''}${item.danger ? ' danger' : ''}${item.checked ? ' on' : ''}`;
         const inner = (
           <>
-            {item.mark ?? (Icon && <Icon aria-hidden="true" />)}
+            {item.mark ?? (Icon && <Icon className="sheet-icon" aria-hidden="true" />)}
             <span className="sheet-row-text">
               <span>{item.label}</span>
               {item.sub && <small>{item.sub}</small>}

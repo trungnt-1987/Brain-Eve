@@ -129,6 +129,34 @@ function WhatsNew({ info }: { info: UpdateInfo }) {
   const { newer } = info;
   // Counted from the server's checkout to each tag, so the newest one holds them all.
   const migrations = newer[0]?.migrations ?? null;
+  const phone = usePhone();
+  const before = (
+    <ul>
+      <li>
+        <Info aria-hidden="true" />
+        <span>{t('update.news.safety')}</span>
+      </li>
+      {migrations !== null && (
+        <li>
+          <Info aria-hidden="true" />
+          <span>
+            {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
+          </span>
+        </li>
+      )}
+      <li>
+        <Info aria-hidden="true" />
+        <span>{t('update.news.downtime')}</span>
+      </li>
+      {info.more_newer && (
+        <li>
+          <TriangleAlert aria-hidden="true" />
+          <span>{t('update.news.cut', { count: newer.length })}</span>
+        </li>
+      )}
+      <Notes releases={newer} />
+    </ul>
+  );
   return (
     <section className="panel upd-news" aria-labelledby={`${id}-w`}>
       <h3 id={`${id}-w`}>
@@ -159,34 +187,17 @@ function WhatsNew({ info }: { info: UpdateInfo }) {
         );
       })}
       {newer.length > NEWS_RELEASES && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
-      <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
-        <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
-        <ul>
-          <li>
-            <Info aria-hidden="true" />
-            <span>{t('update.news.safety')}</span>
-          </li>
-          {migrations !== null && (
-            <li>
-              <Info aria-hidden="true" />
-              <span>
-                {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
-              </span>
-            </li>
-          )}
-          <li>
-            <Info aria-hidden="true" />
-            <span>{t('update.news.downtime')}</span>
-          </li>
-          {info.more_newer && (
-            <li>
-              <TriangleAlert aria-hidden="true" />
-              <span>{t('update.news.cut', { count: newer.length })}</span>
-            </li>
-          )}
-          <Notes releases={newer} />
-        </ul>
-      </div>
+      {phone && (
+        <PhoneWarn text={t('update.news.before')}>
+          <div className="upd-before">{before}</div>
+        </PhoneWarn>
+      )}
+      {!phone && (
+        <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
+          <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
+          {before}
+        </div>
+      )}
     </section>
   );
 }

@@ -172,4 +172,8 @@
   .upd-said:not(:empty) { padding-block: var(--sp-2); }
   html.phone-ui .upd-run { padding: var(--sp-3); }
   .sheet .upd-timeline .upd-head h3, .sheet .upd-tl-head { display: none; }
+  .upd-blocked { padding: 0 var(--sp-3) var(--sp-2); background: var(--surface); font-size: 13px; line-height: 18px; }
+  .upd-news .ph-warn { margin: 0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)); }
+  .sheet .upd-before { padding: 0; border: 0; background: none; }
+  .sheet .upd-before ul { gap: var(--sp-2); }
 }

@@ -351,7 +351,7 @@ export function BackupPage() {
         ) : (
           cloudFailed && <p className="error ph-pad">{t('cloud.loadFailed')}</p>
         )}
-        <ul className="ph-list bk-more">
+        <ul className="ph-list">
           {data.targets.length > 0 && (
             <PhoneFold icon={Cloud} title={t('backup.targets')} value={data.targets.length}>
               {targets}

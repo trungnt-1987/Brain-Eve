@@ -58,6 +58,8 @@
 
   /* ---- one icon: 40 by 44, nothing drawn around it ---- */
   :is(button, a).pb-ib { position: relative; display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); }
+  /* As wide as itself: 44 px around it would stick out of the screen at the right edge. */
+  :is(button, a).pb-ib::after { width: 100%; }
   :is(button, a).pb-ib > svg { width: 21px; height: 21px; }
   :is(button, a).pb-ib.quiet { color: var(--muted); }
   :is(button, a).pb-ib.main { color: var(--brand); }
@@ -130,6 +132,7 @@
   .ph-li > button:is(.secondary, .tint) { margin-right: var(--sp-2); }
 
   /* ---- small heads between lists ---- */
+  html.phone-ui .ph-h { margin: 0; font-size: 12px; line-height: 1.2; }
   .ph-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-3h) var(--sp-3) 7px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.2; }
   .ph-h > :is(a, button) { position: relative; min-height: 0; padding: 0; border: 0; background: none; color: var(--brand-strong); font-size: 12px; font-weight: 600; line-height: 1.2; text-decoration: none; }
   .ph-h > :is(a, button)::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(100% + 12px); min-width: 44px; height: 44px; transform: translate(-50%, -50%); }
@@ -261,6 +264,8 @@
 
   /* ---- a card of the computer layout: a white band edge to edge, its name small above the text ---- */
   html.phone-ui .content .page { gap: 0; }
+  html.phone-ui .content :is(.page, .set-embed, .set-body, .panel:is(.set-voice, .set-images, .set-display)) > :is(p.muted, p.error) { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: 13px; line-height: 18px; }
+  .ph-list + .ph-list { border-top: 0; }
   html.phone-ui .content .panel { padding: var(--sp-2h) var(--sp-3) var(--sp-3); border-width: 1px 0; border-radius: 0; box-shadow: none; }
   html.phone-ui .content .panel + .panel { border-top: 0; }
   html.phone-ui .content .panel > h3:first-child { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; }

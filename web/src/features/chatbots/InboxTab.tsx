@@ -7,18 +7,36 @@ import {
   Fragment,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, MessageSquareText, PanelRight, Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  MessageSquareReply,
+  MessageSquareText,
+  PanelRight,
+  Paperclip,
+  SendHorizontal,
+  Settings2,
+  Sparkles,
+  Tag as TagGlyph,
+  UserRound,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api";
 import i18n from "../../i18n";
 
+import { PhoneHead } from "../../shell/phone/PhoneBar";
 import { formatDateTime, formatTime } from "../../ui/datetime";
+import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
+import { useLongPress } from "../../ui/useLongPress";
+import { usePhone } from "../../ui/usePhone";
 import {
   type Account,
   aiReply,
@@ -44,11 +62,12 @@ import {
   type Who,
 } from "./api";
 import { Avatar } from "./Avatar";
-import { ChatMenu } from "./ChatMenu";
+import { ChatMenu, chatEntries, useChatActions } from "./ChatMenu";
 import { dayLabel, placeMessages } from "./grouping";
 import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
 import { MessageMedia } from "./MessageMedia";
+import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
   MoreMenu,
   TagFilter,
@@ -296,6 +315,7 @@ function ChatPane({
   tags,
   refreshKey,
   onBack,
+  onGone,
   onListChanged,
   onManageTags,
 }: {
@@ -303,6 +323,8 @@ function ChatPane({
   tags: Tag[];
   refreshKey: number;
   onBack: () => void;
+  /** Deleted, left or marked unread from the phone's "⋯". */
+  onGone: (id: number) => void;
   onListChanged: () => void;
   onManageTags: () => void;
 }) {
@@ -338,6 +360,11 @@ function ChatPane({
       return !open;
     });
   const draftAt = useRef("");
+  // The phone layout: the panels beside the chat and the actions of a message are sheets.
+  const phone = usePhone();
+  const press = useLongPress();
+  const [sheet, setSheet] = useState<"info" | "advisor" | "tags" | null>(null);
+  const [picked, setPicked] = useState<InboxMessage | null>(null);
 
   // `background`: the timed refresh (it must not count as the owner being active).
   const load = useCallback(
@@ -405,6 +432,15 @@ function ChatPane({
     if (el) el.scrollTop = el.scrollHeight;
   }, [newest, opened]);
 
+  const chatActions = useChatActions({
+    onChanged: () => {
+      load();
+      onListChanged();
+    },
+    onGone,
+    onError: setMsg,
+  });
+
   // A run may return the line to show when it is done (it wins over `done`).
   async function act(run: () => Promise<unknown>, done = "") {
     setBusy(true);
@@ -469,9 +505,11 @@ function ChatPane({
     });
   }
 
+  const back = { label: t("chatbots.inbox.back"), onClick: onBack };
   if (!detail) {
     return (
-      <section className="ib-chat">
+      <section className={`ib-chat${phone ? " ib-phone" : ""}`}>
+        <PhoneHead title="" sub="" back={back} bell={false} full noHelp />
         <p className="cb-muted">{msg}</p>
       </section>
     );
@@ -480,6 +518,436 @@ function ChatPane({
   // Pictures and files can be sent on Zalo cá nhân only for now.
   const canAttach = detail.channel === "zalo_personal";
   const lastIn = [...all].reverse().find((m) => m.direction === "in");
+  /** The customer wrote last and a bot serves the chat: the A.I. can be asked to answer. */
+  const canAskAi = (m: InboxMessage | undefined) =>
+    Boolean(detail.bot_id) && m !== undefined && m.id === lastIn?.id && all[all.length - 1]?.id === m.id;
+  const askAi = () =>
+    void act(async () => {
+      const out = await aiReply(id, true);
+      return out.silent ? t("chatbots.inbox.silentResult") : "";
+    });
+  // A private chat on a phone names the sender once, beside the time (the customer is the title).
+  const named = !phone || detail.chat_type !== "private";
+  const thread = (
+    <div className="ib-thread">
+      {detail.pins.length > 0 && (
+        <div className="ib-pinbar">
+          <PinnedList
+            pins={detail.pins}
+            customer={detail.title}
+            busy={busy}
+            onUnpin={(messageId) =>
+              void act(() => pinMessage(id, messageId, false))
+            }
+          />
+        </div>
+      )}
+      <ol className={`ib-messages${named ? "" : " ib-alone"}`} ref={listEnd}>
+        {messages.length >= 50 && (
+          <li className="ib-older">
+            <button
+              type="button"
+              className="link"
+              onClick={() =>
+                void listMessages(id, all[0]?.id ?? 0).then((rows) =>
+                  setOlder((prev) => [...rows, ...prev]),
+                )
+              }
+            >
+              {t("chatbots.inbox.more")}
+            </button>
+          </li>
+        )}
+        {placeMessages(all).map(({ message: m, newDay, runStart, runEnd }) => (
+          <Fragment key={m.id}>
+          {newDay && (
+            <li className="ib-day" role="separator">
+              <span>
+                {dayLabel(m.at, {
+                  today: t("chatbots.inbox.today"),
+                  yesterday: t("chatbots.inbox.yesterday"),
+                  english: i18n.language === "en",
+                })}
+              </span>
+            </li>
+          )}
+          <li
+            className={`ib-msg ib-${m.direction}${runStart ? " ib-run-start" : ""}${runEnd ? " ib-run-end" : ""}`}
+            {...(phone ? press(() => setPicked(m)) : {})}
+          >
+            {m.direction === "in" && runStart && named && (
+              <Avatar
+                name={m.sender_name}
+                src={
+                  detail.chat_type === "private"
+                    ? detail.avatar
+                    : (m.sender_avatar ?? "")
+                }
+                size={32}
+                className="ib-msg-avatar"
+              />
+            )}
+            {runStart && named && (
+              <span className="ib-sender">
+                {m.direction === "in"
+                  ? m.sender_name
+                  : m.direction === "owner"
+                    ? t("chatbots.inbox.you")
+                    : t("chatbots.inbox.bot")}
+              </span>
+            )}
+            {m.media ? (
+              <MessageMedia media={m.media} />
+            ) : (
+              <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+            )}
+            {m.error && (
+              <span className="cb-error">
+                {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+              </span>
+            )}
+            {(runEnd || m.pinned) && (
+              <span className="ib-msg-time">
+                {m.pinned ? "📌 " : ""}
+                {!named && runEnd && m.direction !== "in" && (
+                  <>
+                    {m.direction === "owner" ? t("chatbots.inbox.you") : t("chatbots.inbox.bot")}
+                    {" · "}
+                  </>
+                )}
+                {runEnd && (
+                  <time dateTime={m.at} title={formatDateTime(m.at)}>
+                    {formatTime(m.at)}
+                  </time>
+                )}
+              </span>
+            )}
+            {phone ? (
+              // Holding the bubble does the same; this one is for a screen reader and a keyboard.
+              <button
+                type="button"
+                className="ib-msg-more"
+                aria-haspopup="dialog"
+                aria-label={t("chatbots.phone.messageMenu", {
+                  text: shortPreview(m.text || m.kind).slice(0, 60),
+                })}
+                onClick={() => setPicked(m)}
+              />
+            ) : (
+              <span className="ib-msg-actions">
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => void act(() => pinMessage(id, m.id, !m.pinned))}
+                >
+                  {m.pinned
+                    ? t("chatbots.inbox.menu.unpinMessage")
+                    : t("chatbots.inbox.menu.pinMessage")}
+                </button>
+              </span>
+            )}
+            {!phone && canAskAi(m) && (
+              <span className="ib-msg-ask">
+                <button type="button" className="link" disabled={busy} onClick={askAi}>
+                  {t("chatbots.inbox.askAi")}
+                </button>
+              </span>
+            )}
+          </li>
+          </Fragment>
+        ))}
+      </ol>
+      <div className="ib-foot">
+        {detail.draft && (
+          <div
+            className="ib-draft"
+            role="region"
+            aria-label={t("chatbots.inbox.draft.title")}
+          >
+            <h3>{t("chatbots.inbox.draft.title")}</h3>
+            {detail.draft.instruction && (
+              <p className="cb-muted">
+                {t("chatbots.inbox.draft.order", {
+                  order: detail.draft.instruction,
+                })}
+              </p>
+            )}
+            <textarea
+              value={draftText}
+              rows={4}
+              maxLength={8000}
+              aria-label={t("chatbots.inbox.draft.title")}
+              onChange={(e) => setDraftText(e.target.value)}
+            />
+            <label className="cb-check">
+              <input
+                type="checkbox"
+                checked={learn}
+                onChange={(e) => setLearn(e.target.checked)}
+              />
+              {t("chatbots.inbox.draft.learn")}
+            </label>
+            <div className="cb-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !draftText.trim()}
+                onClick={() =>
+                  void act(async () => {
+                    const out = await draftAction(
+                      id,
+                      "send",
+                      draftText,
+                      learn,
+                    );
+                    return out.learned
+                      ? t("chatbots.inbox.draft.learned")
+                      : "";
+                  })
+                }
+              >
+                {t("chatbots.inbox.draft.send")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  const order = window.prompt(
+                    t("chatbots.inbox.draft.rewritePrompt"),
+                  );
+                  if (order?.trim())
+                    void act(() => aiReply(id, false, order.trim()));
+                }}
+              >
+                {t("chatbots.inbox.draft.rewrite")}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => void act(() => draftAction(id, "discard"))}
+              >
+                {t("chatbots.inbox.draft.discard")}
+              </button>
+            </div>
+          </div>
+        )}
+        <form
+          className="ib-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const body = text.trim();
+            if (files.length > 0) {
+              void sendFiles(id, body);
+              return;
+            }
+            if (!body) return;
+            void act(async () => {
+              const out = await ownerReply(id, body);
+              setText("");
+              return out.taken_over ? t("chatbots.inbox.takenOver") : "";
+            });
+          }}
+        >
+          <div className="ib-box">
+            {files.length > 0 && (
+              <ul className="ib-files">
+                {files.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    <Paperclip aria-hidden="true" />
+                    <span className="ib-file-name">{f.name}</span>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      aria-label={t("chatbots.inbox.removeFile", { name: f.name })}
+                      onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="ib-box-row">
+              {canAttach && (
+                <>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    multiple
+                    hidden
+                    data-testid="ib-file-input"
+                    onChange={(e) => {
+                      addFiles([...(e.target.files ?? [])]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="ib-tool"
+                    disabled={busy}
+                    title={t("chatbots.inbox.attachHint")}
+                    aria-label={t("chatbots.inbox.attach")}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <Paperclip aria-hidden="true" />
+                  </button>
+                </>
+              )}
+              <textarea
+                ref={box}
+                value={text}
+                rows={1}
+                maxLength={8000}
+                placeholder={t("chatbots.inbox.composer")}
+                aria-label={t("chatbots.inbox.composer")}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={(e) => {
+                  // A picture copied from anywhere goes into the list instead of the box.
+                  const pictures = [...e.clipboardData.files].filter((f) =>
+                    f.type.startsWith("image/"),
+                  );
+                  if (canAttach && pictures.length > 0) {
+                    e.preventDefault();
+                    addFiles(pictures);
+                  }
+                }}
+              />
+              {detail.bot_id && (
+                <button
+                  type="button"
+                  className="ib-tool ib-tool-ai"
+                  disabled={busy || !text.trim()}
+                  title={t("chatbots.inbox.draftHint")}
+                  aria-label={t("chatbots.inbox.draftFromOrder")}
+                  onClick={() =>
+                    void act(async () => {
+                      await aiReply(id, false, text.trim());
+                      setText("");
+                    })
+                  }
+                >
+                  <Sparkles aria-hidden="true" />
+                  <span>{t("chatbots.inbox.draftFromOrder")}</span>
+                </button>
+              )}
+              <button
+                type="submit"
+                className="ib-send"
+                disabled={busy || (!text.trim() && files.length === 0)}
+                title={t("chatbots.inbox.send")}
+                aria-label={t("chatbots.inbox.send")}
+              >
+                <SendHorizontal aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {!phone && detail.bot_id && detail.mode === "ai" && (
+            <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
+          )}
+        </form>
+        {msg && <p className="cb-muted">{msg}</p>}
+      </div>
+    </div>
+  );
+
+  if (phone) {
+    const menu: SheetEntry[] = [
+      { icon: UserRound, label: t("chatbots.phone.customer"), onSelect: () => setSheet("info") },
+      ...(detail.bot_id
+        ? [{ icon: Sparkles, label: t("chatbots.inbox.info.tab.advisor"), onSelect: () => setSheet("advisor") }]
+        : []),
+      ...(canAskAi(lastIn)
+        ? [{ icon: MessageSquareReply, label: t("chatbots.phone.askLast"), disabled: busy, onSelect: askAi }]
+        : []),
+      {
+        icon: TagGlyph,
+        label: detail.tags.length
+          ? t("chatbots.phone.tagsOf", { names: detail.tags.map((x) => x.name).join(", ") })
+          : t("chatbots.inbox.tag.filter"),
+        onSelect: () => setSheet("tags"),
+      },
+      ...(detail.bot_id
+        ? [
+            {
+              icon: Bot,
+              label: t("chatbots.inbox.aiHere"),
+              checked: detail.ai_allowed,
+              disabled: busy,
+              onSelect: () => void act(() => setAi(id, !detail.ai_allowed)),
+            },
+          ]
+        : []),
+      ...chatEntries(chatActions.list(detail), chatActions.busy),
+    ];
+    return (
+      <section className="ib-chat ib-phone" aria-label={detail.title}>
+        <PhoneHead
+          title={detail.title}
+          sub={detail.account_label}
+          back={back}
+          bell={false}
+          full
+          noHelp
+          menu={menu}
+          menuTitle={detail.title}
+        >
+          {detail.bot_id && (
+            <ModeChip detail={detail} busy={busy} onPick={(m) => void act(() => setMode(id, m))} />
+          )}
+        </PhoneHead>
+        {!detail.bot_id && <p className="ib-ph-line">{t("chatbots.inbox.noBot")}</p>}
+        {thread}
+        {(sheet === "info" || sheet === "advisor") && (
+          <Sheet title={detail.title} tall className="ib-ph-info" onClose={() => setSheet(null)}>
+            <InfoPanel
+              key={detail.id}
+              detail={detail}
+              start={sheet}
+              onChanged={load}
+              onUseMessage={(m) => {
+                setText(m);
+                setSheet(null);
+              }}
+            />
+          </Sheet>
+        )}
+        {sheet === "tags" && (
+          <ActionSheet
+            title={t("chatbots.inbox.tag.filter")}
+            onClose={() => setSheet(null)}
+            items={[
+              ...(tags.length === 0 ? [{ note: t("chatbots.inbox.tag.none") }] : []),
+              ...tags.map((tag): SheetEntry => {
+                const on = detail.tags.some((x) => x.id === tag.id);
+                return {
+                  id: String(tag.id),
+                  mark: <TagIcon color={tag.color} size={19} />,
+                  label: tag.name,
+                  checked: on,
+                  stay: true,
+                  disabled: busy,
+                  onSelect: () => void act(() => setChatTag(id, tag.id, !on)),
+                };
+              }),
+              "-",
+              { icon: Settings2, label: t("chatbots.inbox.tag.manage"), onSelect: onManageTags },
+            ]}
+          />
+        )}
+        {picked && (
+          <MessageSheet
+            message={picked}
+            onClose={() => setPicked(null)}
+            onPin={() => void act(() => pinMessage(id, picked.id, !picked.pinned))}
+            onAsk={canAskAi(picked) ? askAi : undefined}
+          />
+        )}
+      </section>
+    );
+  }
   return (
     <section
       className={`ib-chat${showInfo ? " ib-with-info" : ""}`}
@@ -582,324 +1050,7 @@ function ChatPane({
           <p className="cb-muted">{t("chatbots.inbox.noBot")}</p>
         )}
         <div className="ib-body">
-          <div className="ib-thread">
-            {detail.pins.length > 0 && (
-              <div className="ib-pinbar">
-                <PinnedList
-                  pins={detail.pins}
-                  customer={detail.title}
-                  busy={busy}
-                  onUnpin={(messageId) =>
-                    void act(() => pinMessage(id, messageId, false))
-                  }
-                />
-              </div>
-            )}
-            <ol className="ib-messages" ref={listEnd}>
-              {messages.length >= 50 && (
-                <li className="ib-older">
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() =>
-                      void listMessages(id, all[0]?.id ?? 0).then((rows) =>
-                        setOlder((prev) => [...rows, ...prev]),
-                      )
-                    }
-                  >
-                    {t("chatbots.inbox.more")}
-                  </button>
-                </li>
-              )}
-              {placeMessages(all).map(({ message: m, newDay, runStart, runEnd }) => (
-                <Fragment key={m.id}>
-                {newDay && (
-                  <li className="ib-day" role="separator">
-                    <span>
-                      {dayLabel(m.at, {
-                        today: t("chatbots.inbox.today"),
-                        yesterday: t("chatbots.inbox.yesterday"),
-                        english: i18n.language === "en",
-                      })}
-                    </span>
-                  </li>
-                )}
-                <li
-                  className={`ib-msg ib-${m.direction}${runStart ? " ib-run-start" : ""}${runEnd ? " ib-run-end" : ""}`}
-                >
-                  {m.direction === "in" && runStart && (
-                    <Avatar
-                      name={m.sender_name}
-                      src={
-                        detail.chat_type === "private"
-                          ? detail.avatar
-                          : (m.sender_avatar ?? "")
-                      }
-                      size={32}
-                      className="ib-msg-avatar"
-                    />
-                  )}
-                  {runStart && (
-                    <span className="ib-sender">
-                      {m.direction === "in"
-                        ? m.sender_name
-                        : m.direction === "owner"
-                          ? t("chatbots.inbox.you")
-                          : t("chatbots.inbox.bot")}
-                    </span>
-                  )}
-                  {m.media ? (
-                    <MessageMedia media={m.media} />
-                  ) : (
-                    <span className="ib-text">{m.text || `[${m.kind}]`}</span>
-                  )}
-                  {m.error && (
-                    <span className="cb-error">
-                      {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
-                    </span>
-                  )}
-                  {(runEnd || m.pinned) && (
-                    <span className="ib-msg-time">
-                      {m.pinned ? "📌 " : ""}
-                      {runEnd && (
-                        <time dateTime={m.at} title={formatDateTime(m.at)}>
-                          {formatTime(m.at)}
-                        </time>
-                      )}
-                    </span>
-                  )}
-                  <span className="ib-msg-actions">
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() =>
-                        void act(() => pinMessage(id, m.id, !m.pinned))
-                      }
-                    >
-                      {m.pinned
-                        ? t("chatbots.inbox.menu.unpinMessage")
-                        : t("chatbots.inbox.menu.pinMessage")}
-                    </button>
-                  </span>
-                  {detail.bot_id &&
-                    m.id === lastIn?.id &&
-                    all[all.length - 1]?.id === m.id && (
-                      <span className="ib-msg-ask">
-                        <button
-                          type="button"
-                          className="link"
-                          disabled={busy}
-                          onClick={() =>
-                            void act(async () => {
-                              const out = await aiReply(id, true);
-                              return out.silent
-                                ? t("chatbots.inbox.silentResult")
-                                : "";
-                            })
-                          }
-                        >
-                          {t("chatbots.inbox.askAi")}
-                        </button>
-                      </span>
-                    )}
-                </li>
-                </Fragment>
-              ))}
-            </ol>
-            <div className="ib-foot">
-              {detail.draft && (
-                <div
-                  className="ib-draft"
-                  role="region"
-                  aria-label={t("chatbots.inbox.draft.title")}
-                >
-                  <h3>{t("chatbots.inbox.draft.title")}</h3>
-                  {detail.draft.instruction && (
-                    <p className="cb-muted">
-                      {t("chatbots.inbox.draft.order", {
-                        order: detail.draft.instruction,
-                      })}
-                    </p>
-                  )}
-                  <textarea
-                    value={draftText}
-                    rows={4}
-                    maxLength={8000}
-                    aria-label={t("chatbots.inbox.draft.title")}
-                    onChange={(e) => setDraftText(e.target.value)}
-                  />
-                  <label className="cb-check">
-                    <input
-                      type="checkbox"
-                      checked={learn}
-                      onChange={(e) => setLearn(e.target.checked)}
-                    />
-                    {t("chatbots.inbox.draft.learn")}
-                  </label>
-                  <div className="cb-actions">
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy || !draftText.trim()}
-                      onClick={() =>
-                        void act(async () => {
-                          const out = await draftAction(
-                            id,
-                            "send",
-                            draftText,
-                            learn,
-                          );
-                          return out.learned
-                            ? t("chatbots.inbox.draft.learned")
-                            : "";
-                        })
-                      }
-                    >
-                      {t("chatbots.inbox.draft.send")}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        const order = window.prompt(
-                          t("chatbots.inbox.draft.rewritePrompt"),
-                        );
-                        if (order?.trim())
-                          void act(() => aiReply(id, false, order.trim()));
-                      }}
-                    >
-                      {t("chatbots.inbox.draft.rewrite")}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => void act(() => draftAction(id, "discard"))}
-                    >
-                      {t("chatbots.inbox.draft.discard")}
-                    </button>
-                  </div>
-                </div>
-              )}
-              <form
-                className="ib-composer"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const body = text.trim();
-                  if (files.length > 0) {
-                    void sendFiles(id, body);
-                    return;
-                  }
-                  if (!body) return;
-                  void act(async () => {
-                    const out = await ownerReply(id, body);
-                    setText("");
-                    return out.taken_over ? t("chatbots.inbox.takenOver") : "";
-                  });
-                }}
-              >
-                <div className="ib-box">
-                  {files.length > 0 && (
-                    <ul className="ib-files">
-                      {files.map((f, i) => (
-                        <li key={`${f.name}-${i}`}>
-                          <Paperclip aria-hidden="true" />
-                          <span className="ib-file-name">{f.name}</span>
-                          <button
-                            type="button"
-                            className="link"
-                            disabled={busy}
-                            aria-label={t("chatbots.inbox.removeFile", { name: f.name })}
-                            onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
-                          >
-                            <X aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="ib-box-row">
-                    {canAttach && (
-                      <>
-                        <input
-                          ref={fileInput}
-                          type="file"
-                          multiple
-                          hidden
-                          data-testid="ib-file-input"
-                          onChange={(e) => {
-                            addFiles([...(e.target.files ?? [])]);
-                            e.target.value = "";
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="ib-tool"
-                          disabled={busy}
-                          title={t("chatbots.inbox.attachHint")}
-                          aria-label={t("chatbots.inbox.attach")}
-                          onClick={() => fileInput.current?.click()}
-                        >
-                          <Paperclip aria-hidden="true" />
-                        </button>
-                      </>
-                    )}
-                    <textarea
-                      ref={box}
-                      value={text}
-                      rows={1}
-                      maxLength={8000}
-                      placeholder={t("chatbots.inbox.composer")}
-                      aria-label={t("chatbots.inbox.composer")}
-                      onChange={(e) => setText(e.target.value)}
-                      onPaste={(e) => {
-                        // A picture copied from anywhere goes into the list instead of the box.
-                        const pictures = [...e.clipboardData.files].filter((f) =>
-                          f.type.startsWith("image/"),
-                        );
-                        if (canAttach && pictures.length > 0) {
-                          e.preventDefault();
-                          addFiles(pictures);
-                        }
-                      }}
-                    />
-                    {detail.bot_id && (
-                      <button
-                        type="button"
-                        className="ib-tool ib-tool-ai"
-                        disabled={busy || !text.trim()}
-                        title={t("chatbots.inbox.draftHint")}
-                        aria-label={t("chatbots.inbox.draftFromOrder")}
-                        onClick={() =>
-                          void act(async () => {
-                            await aiReply(id, false, text.trim());
-                            setText("");
-                          })
-                        }
-                      >
-                        <Sparkles aria-hidden="true" />
-                        <span>{t("chatbots.inbox.draftFromOrder")}</span>
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      className="ib-send"
-                      disabled={busy || (!text.trim() && files.length === 0)}
-                      title={t("chatbots.inbox.send")}
-                      aria-label={t("chatbots.inbox.send")}
-                    >
-                      <SendHorizontal aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                {detail.bot_id && detail.mode === "ai" && (
-                  <p className="cb-muted">{t("chatbots.inbox.sendHint")}</p>
-                )}
-              </form>
-              {msg && <p className="cb-muted">{msg}</p>}
-            </div>
-          </div>
+          {thread}
         </div>
       </div>
       {showInfo && (
@@ -918,9 +1069,12 @@ function ChatPane({
 export function InboxTab({
   accounts,
   onNeedsYou,
+  tabs = null,
 }: {
   accounts: Account[];
   onNeedsYou: (n: number) => void;
+  /** The tabs of the page: on a phone they stand above the list, never above an open chat. */
+  tabs?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [filter, setFilterNow] = useState<InboxFilter>({});
@@ -934,9 +1088,13 @@ export function InboxTab({
   // Only the answer to the newest request is shown (a slow older one must not overwrite it).
   const loadSeq = useRef(0);
   const [page, setPage] = useState<InboxPage | null>(null);
-  const [tags, setTags] = useState<Tag[]>([]);
+  const [chatTags, setTags] = useState<Tag[]>([]);
   const [managing, setManaging] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const phone = usePhone();
+  const press = useLongPress();
+  // On a phone the open chat is a screen of its own: it is in the address, so Back returns here.
+  const [open, setOpen] = useChatInAddress(phone);
+  const [held, setHeld] = useState<Conversation | null>(null);
   // Counts changes made from the list's "⋯" menu: the open chat reads itself again.
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState("");
@@ -1044,6 +1202,104 @@ export function InboxTab({
   useEffect(loadTags, [loadTags]);
 
   const counts = page?.who_counts;
+  const gone = (id: number) => {
+    if (open === id) setOpen(null);
+  };
+  const changed = () => {
+    reload();
+    setRefreshKey((n) => n + 1);
+  };
+  const rowActions = useChatActions({ onChanged: changed, onGone: gone, onError: setError });
+  const manager = managing && (
+    <TagManager
+      tags={chatTags}
+      onClose={() => setManaging(false)}
+      onChanged={() => {
+        loadTags();
+        reload();
+      }}
+    />
+  );
+  const loadMore = page && page.items.length < page.total && (
+    <li className="ib-loadmore">
+      <span className="cb-muted" role="status">
+        {t("chatbots.inbox.shown", {
+          n: page.items.length,
+          total: page.total,
+        })}
+      </span>
+      <button
+        type="button"
+        className="ib-loadmore-btn"
+        disabled={growing}
+        onClick={() => {
+          setGrowing(true);
+          setWant(page.items.length + ROWS_STEP);
+        }}
+      >
+        {t("chatbots.inbox.loadMore")}
+      </button>
+    </li>
+  );
+  if (phone && open !== null) {
+    return (
+      <>
+        <ChatPane
+          key={open}
+          id={open}
+          tags={chatTags}
+          refreshKey={refreshKey}
+          onBack={() => setOpen(null)}
+          onGone={gone}
+          onListChanged={reload}
+          onManageTags={() => setManaging(true)}
+        />
+        {manager}
+      </>
+    );
+  }
+  if (phone) {
+    return (
+      <section aria-label={t("chatbots.tab.inbox")}>
+        <PhoneHead
+          search={{
+            value: filter.q ?? "",
+            label: t("chatbots.inbox.search"),
+            onChange: (q) => setFilter({ ...filter, q }),
+          }}
+          menu={[
+            { icon: Settings2, label: t("chatbots.inbox.tag.manage"), onSelect: () => setManaging(true) },
+          ]}
+        />
+        {tabs}
+        <InboxChips
+          filter={filter}
+          onChange={setFilter}
+          counts={counts}
+          tags={chatTags}
+          accounts={accounts}
+          waiting={page?.you_by_account ?? {}}
+          onManage={() => setManaging(true)}
+        />
+        {error && <p className="cb-error ph-pad">{error}</p>}
+        {page && page.items.length === 0 && <p className="ph-empty">{t("chatbots.inbox.empty")}</p>}
+        <ul className="ph-list ib-ph-list">
+          {page?.items.map((c) => (
+            <PhoneRow key={c.id} c={c} onOpen={() => setOpen(c.id)} press={press(() => setHeld(c))} />
+          ))}
+          {loadMore}
+        </ul>
+        {held && (
+          <ActionSheet
+            title={held.title}
+            items={chatEntries(rowActions.list(held), rowActions.busy)}
+            onClose={() => setHeld(null)}
+          />
+        )}
+        {manager}
+      </section>
+    );
+  }
   return (
     <div
       ref={pageRef}
@@ -1076,7 +1332,7 @@ export function InboxTab({
             ))}
           </div>
           <TagFilter
-            tags={tags}
+            tags={chatTags}
             selected={filter.tags ?? []}
             onChange={(ids) => setFilter({ ...filter, tags: ids })}
             onManage={() => setManaging(true)}
@@ -1141,35 +1397,12 @@ export function InboxTab({
               c={c}
               active={c.id === open}
               onPick={setOpen}
-              onChanged={() => {
-                reload();
-                setRefreshKey((n) => n + 1);
-              }}
-              onGone={(gone) => setOpen((now) => (now === gone ? null : now))}
+              onChanged={changed}
+              onGone={gone}
               onError={setError}
             />
           ))}
-          {page && page.items.length < page.total && (
-            <li className="ib-loadmore">
-              <span className="cb-muted" role="status">
-                {t("chatbots.inbox.shown", {
-                  n: page.items.length,
-                  total: page.total,
-                })}
-              </span>
-              <button
-                type="button"
-                className="ib-loadmore-btn"
-                disabled={growing}
-                onClick={() => {
-                  setGrowing(true);
-                  setWant(page.items.length + ROWS_STEP);
-                }}
-              >
-                {t("chatbots.inbox.loadMore")}
-              </button>
-            </li>
-          )}
+          {loadMore}
         </ul>
       </section>
       <div
@@ -1190,9 +1423,10 @@ export function InboxTab({
         <ChatPane
           key={open}
           id={open}
-          tags={tags}
+          tags={chatTags}
           refreshKey={refreshKey}
           onBack={() => setOpen(null)}
+          onGone={gone}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}
         />
@@ -1201,16 +1435,7 @@ export function InboxTab({
           <p className="cb-muted">{t("chatbots.inbox.pick")}</p>
         </section>
       )}
-      {managing && (
-        <TagManager
-          tags={tags}
-          onClose={() => setManaging(false)}
-          onChanged={() => {
-            loadTags();
-            reload();
-          }}
-        />
-      )}
+      {manager}
     </div>
   );
 }
