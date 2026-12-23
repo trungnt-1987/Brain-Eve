@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ZaloAccount } from './api';
 import './i18n';
@@ -155,5 +156,47 @@ describe('ZaloAccounts', () => {
     render(<ZaloAccounts />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Zalo cá nhân đang bật ở bộ não "Công việc".');
     expect(screen.getByRole('button', { name: 'Thêm tài khoản' })).toBeDisabled();
+  });
+});
+
+describe('ZaloAccounts on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  it('has one row per account and its actions behind "⋯"', async () => {
+    const user = userEvent.setup();
+    render(<ZaloAccounts />);
+    await user.click(await screen.findByRole('button', { name: 'Thao tác khác: Kho' }));
+    const rows = within(screen.getByRole('dialog', { name: 'Kho' })).getAllByRole('button');
+    expect(rows.slice(1).map((r) => r.textContent)).toEqual(['Dùng để chat với Eve', 'Đổi tên', 'Xoá']);
+    await user.click(screen.getByRole('button', { name: 'Đổi tên' }));
+    const field = screen.getByLabelText('Tên gợi nhớ (tuỳ chọn)');
+    await user.clear(field);
+    await user.type(field, 'Kho 2');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(calls(`PUT ${BASE}/${KHO.id}/name`)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('asks before it removes an account', async () => {
+    const user = userEvent.setup();
+    render(<ZaloAccounts />);
+    await user.click(await screen.findByRole('button', { name: 'Thao tác khác: Kho' }));
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    expect(calls(`DELETE ${BASE}/${KHO.id}`)).toHaveLength(0);
+    await user.click(within(screen.getByRole('dialog', { name: 'Xoá Kho' })).getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(calls(`DELETE ${BASE}/${KHO.id}`)).toHaveLength(1));
+  });
+
+  it('shows the login in a sheet and cancels it when the sheet closes', async () => {
+    const user = userEvent.setup();
+    render(<ZaloAccounts />);
+    await screen.findByText('Kho');
+    await user.click(screen.getByRole('button', { name: 'Thêm tài khoản' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Kết nối Zalo cá nhân' }));
+    await user.click(sheet.getByRole('button', { name: 'Tôi hiểu rủi ro, hiện mã QR' }));
+    expect(await sheet.findByText('Đang tạo mã QR…')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(calls(`POST ${BASE}/${NEW.id}/cancel`)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

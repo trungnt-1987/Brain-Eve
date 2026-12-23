@@ -9,6 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
+import { asPhone, PhoneScreen } from '../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import { loadDisplay, resetDisplay } from '../ui/display';
 import { BrainPage } from './BrainPage';
@@ -491,5 +492,25 @@ describe('BrainPage over the graph (v0.0.3 2D)', () => {
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đồ thị' })).toBeNull();
     expect(screen.getByText('Đồ thị đang tắt trong Cài đặt > Hiển thị.')).toBeInTheDocument();
+  });
+});
+
+describe('Second Brain on a phone (v0.1.29)', () => {
+  it('starts with the list; a note opens over it', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/brain']}>
+        <PhoneScreen title="Second Brain">
+          <Routes>
+            <Route path="/brain" element={<BrainPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ }));
+    expect(await screen.findByText(/Ngưỡng ở/)).toBeInTheDocument();
+    expect(calls('GET', `/api/brain/notes/${B.path}`)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Ngưỡng cảnh báo.*notes/ })).not.toBeInTheDocument();
   });
 });

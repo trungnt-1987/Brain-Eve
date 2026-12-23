@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setBrain, setCsrfToken, type Conversation } from '../../api';
 import i18n from '../../i18n';
 import type { LearnedMemory, LearningSettings, LearningStatus, Proposal, Run } from '../../learningApi';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../../test-utils';
 import { UNDO_MS } from '../tasks/UndoToasts';
 import { ChatMemories } from './ChatMemories';
@@ -784,5 +785,27 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     panel();
     expect(await screen.findByText('Eve chưa nhớ điều gì từ cuộc này.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: 'Mở trang Tự học' }));
+  });
+});
+
+describe('Tự học on a phone (v0.1.29)', () => {
+  it('puts the state, its switch and the tabs on top, the help in the menu of the bar', async () => {
+    asPhone();
+    setup([], [proposal()]);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setBrain(BRAIN.id);
+    render(
+      <MemoryRouter initialEntries={['/learning']}>
+        <PhoneScreen title="Tự học">
+          <LearningPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('switch', { name: /[Tt]ự học/ })).toBeChecked();
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(3);
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(screen.getByRole('button', { name: 'Giải thích trang này' }));
+    expect(screen.getByRole('dialog', { name: /Tự học/ })).toBeInTheDocument();
   });
 });

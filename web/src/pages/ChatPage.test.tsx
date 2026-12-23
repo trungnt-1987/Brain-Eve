@@ -9,6 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
 import { socketUrl } from '../chat/socket';
+import { asPhone, PhoneScreen } from '../test-phone';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
 import { ChatPage } from './ChatPage';
 
@@ -1343,5 +1344,26 @@ describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
     await user.click(dialog.getByRole('button', { name: 'Tạo ảnh' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('Không tạo được ảnh. Lý do: not available on this plan');
     expect(screen.getByRole('dialog', { name: 'Tạo ảnh' })).toBeInTheDocument();
+  });
+});
+
+describe('Trò chuyện on a phone (v0.1.29)', () => {
+  it('keeps the conversations and the side column in sheets of the top bar', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Trò chuyện">
+          <ChatPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    const bar = within(screen.getByRole('banner'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(bar.getByRole('button', { name: /Lịch sử/ }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 });

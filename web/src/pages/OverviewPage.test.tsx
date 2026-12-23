@@ -9,6 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
 import { at, channel, job } from '../overview/fixtures';
+import { asPhone, PhoneScreen } from '../test-phone';
 import { jsonResponse, routedFetch, SESSION } from '../test-utils';
 import { OverviewPage } from './OverviewPage';
 
@@ -325,5 +326,25 @@ describe('OverviewPage', () => {
     renderPage();
     expect(await within(card('Kết nối chatbot')).findByText('Chưa tải được.')).toBeInTheDocument();
     expect(await screen.findByText('Eve 0.0.1')).toBeInTheDocument();
+  });
+});
+
+describe('Tổng quan on a phone (v0.1.29)', () => {
+  it('has no layout editing; what is shown is chosen in a sheet', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/overview']}>
+        <PhoneScreen title="Tổng quan">
+          <OverviewPage session={SESSION} />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('region', { name: 'Việc cần xử lý' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /[Tt]uỳ chỉnh/ })).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(screen.getByRole('button', { name: 'Chọn mục hiển thị' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Việc cần xử lý' }));
+    expect(screen.queryByRole('region', { name: 'Việc cần xử lý' })).not.toBeInTheDocument();
   });
 });

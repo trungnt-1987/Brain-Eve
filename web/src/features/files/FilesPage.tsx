@@ -288,7 +288,7 @@ export function FilesPage() {
   useEffect(() => {
     const view = viewRef.current;
     if (!filePath || !view || !window.matchMedia?.('(max-width: 1199px)').matches) return;
-    view.scrollIntoView({ block: 'start' });
+    view.scrollIntoView?.({ block: 'start' });
     view.focus({ preventScroll: true });
   }, [filePath, shownPath, binary, gone]);
 

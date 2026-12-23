@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { CatalogEntry, ServerInfo } from './api';
 import { problemText, ConnectionsPage, needsServerTotp } from './ConnectionsPage';
@@ -387,5 +388,46 @@ describe('ConnectionsPage', () => {
     expect(top.firstElementChild).toHaveClass('conn-logo');
     expect(top.lastElementChild).toHaveClass('conn-tag');
     expect(top.lastElementChild).toHaveTextContent('Tài liệu');
+  });
+});
+
+describe('ConnectionsPage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  function show(view: 'mine' | 'library' = 'mine') {
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Kết nối MCP">
+          <ConnectionsPage view={view} />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    return userEvent.setup();
+  }
+
+  it('a connection is a row; its actions open in a sheet, removing it last', async () => {
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'n8n nội bộ' }));
+    expect(sheet.getAllByRole('button').at(-1)).toHaveTextContent('Xoá');
+    await user.click(sheet.getByRole('button', { name: 'Ngắt kết nối' }));
+    // It asks in the same sheet before anything happens.
+    expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(0);
+    await user.click(sheet.getByRole('button', { name: 'Ngắt kết nối' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(1));
+  });
+
+  it('finds an entry of the library from the search icon and adds it from its sheet', async () => {
+    const user = show('library');
+    await screen.findByRole('button', { name: 'Thêm Microsoft Learn' });
+    await user.click(screen.getByRole('button', { name: 'Tìm máy chủ MCP' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'learn');
+    await user.click(screen.getByRole('button', { name: 'Thêm Microsoft Learn' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Microsoft Learn' }));
+    await user.click(sheet.getByRole('button', { name: 'Thêm' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));
+    await user.clear(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'không có');
+    expect(screen.getByText('Không có kết nối nào khớp.')).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { setCsrfToken } from "../../api";
 import i18n from "../../i18n";
+import { asPhone, PhoneScreen } from "../../test-phone";
 import { jsonResponse, routedFetch } from "../../test-utils";
 import type {
   Account,
@@ -1214,5 +1215,42 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     const chat = await screen.findByRole("region", { name: "Chị Lan" });
     await within(chat).findByText("Còn hàng size M không?");
     expect(within(chat).queryByRole("button", { name: "Đính kèm ảnh hoặc tệp" })).toBeNull();
+  });
+});
+
+describe("Chatbot on a phone (v0.1.29)", () => {
+  beforeEach(asPhone);
+
+  function phonePage(path: string) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <PhoneScreen title="Chatbot">
+          <ChatbotsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+  }
+
+  it("shows the chats as rows; opening one leaves the list and the arrow comes back", async () => {
+    const user = userEvent.setup();
+    phonePage("/chatbots");
+    const chat = await screen.findByRole("button", { name: /Chị Lan/ });
+    await user.click(chat);
+    expect((await screen.findAllByText("Còn hàng size M không?")).length).toBeGreaterThan(0);
+    // The conversation has the screen for itself: no list beside it.
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Danh sách" }));
+    expect(await screen.findByRole("button", { name: /Chị Lan/ })).toBeInTheDocument();
+  });
+
+  it("keeps the actions of a bot in its menu, the delete one last and red", async () => {
+    const user = userEvent.setup();
+    phonePage("/chatbots?tab=bots");
+    expect(await screen.findByRole("switch", { name: /Nhi/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Thao tác khác: Nhi" }));
+    const rows = within(screen.getByRole("dialog", { name: "Nhi" })).getAllByRole("button");
+    expect(rows.at(-1)).toHaveClass("danger");
+    await user.click(within(screen.getByRole("dialog", { name: "Nhi" })).getByRole("button", { name: /^Thử/ }));
+    expect(await screen.findByRole("dialog", { name: /Thử/ })).toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { TasksPage } from '../tasks/TasksPage';
 import { ProjectPage } from './ProjectPage';
@@ -429,5 +430,24 @@ describe('global Tasks page', () => {
     await user.selectOptions(screen.getByLabelText('Dự án'), 'none');
     expect(screen.queryByText('Đổi VLAN')).toBeNull();
     expect(screen.getByText('Mua chuột')).toBeInTheDocument();
+  });
+});
+
+describe('Dự án on a phone (v0.1.29)', () => {
+  it('lists projects as rows with pin and archive in the menu of each', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/projects']}>
+        <PhoneScreen title="Dự án">
+          <ProjectsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: /^Mạng văn phòng/ })).toHaveAttribute('href', `/projects/${PID}`);
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác: Mạng văn phòng' }));
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, pinned: false }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Mạng văn phòng' })).getByRole('button', { name: 'Bỏ ghim' }));
+    await waitFor(() => expect(callsTo('PATCH', `/api/projects/${PID}`)).toHaveLength(1));
   });
 });

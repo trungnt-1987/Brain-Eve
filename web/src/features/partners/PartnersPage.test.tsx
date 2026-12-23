@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { agentToolMode, PartnersPage, sortRows } from './PartnersPage';
 
@@ -181,12 +182,22 @@ describe('PartnersPage', () => {
     expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c1')[1]?.[1]?.body))).toEqual({ title: 'Bài hai' });
   });
 
-  it('opens the form on a phone, where the right column is closed', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }) as MediaQueryList);
-    page();
+  it('on a phone picks an assistant and creates one from the title of the top bar (v0.1.29)', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /Tạo trợ lý/ }));
-    expect(document.querySelector('.cx')).toHaveAttribute('data-panel', 'side');
+    const title = document.querySelector('.pb-sub-btn') as HTMLElement;
+    await user.click(title);
+    const list = within(screen.getByRole('dialog'));
+    expect(await list.findByRole('button', { name: 'Thao tác khác: Người viết' })).toBeInTheDocument();
+    await user.click(list.getByRole('button', { name: /Tạo trợ lý/ }));
+    expect(await screen.findByLabelText('Tên')).toBeInTheDocument();
   });
 
   it('creates an assistant from the form', async () => {

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { request, setCsrfToken } from '../../api';
 import { postSession } from '../../auth/sessionChannel';
 import i18n from '../../i18n';
+import { asPhone } from '../../test-phone';
 import { jsonResponse, routedFetch, SESSION, THIS_DEVICE } from '../../test-utils';
 import { DeviceList } from './DeviceList';
 import { PasswordForm } from './PasswordForm';
@@ -604,5 +605,20 @@ describe('Phím tắt', () => {
     await user.click(screen.getByRole('link', { name: 'Xem trong Cài đặt' }));
     expect(where()).toBe('/settings/shortcuts');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Cài đặt on a phone (v0.1.29)', () => {
+  beforeEach(asPhone);
+
+  it('lists the sections as tiles; a section opens by itself, without the list', async () => {
+    const user = userEvent.setup();
+    renderSettings('/settings');
+    const list = await screen.findByRole('navigation', { name: 'Các mục cài đặt' });
+    expect(where()).toBe('/settings');
+    expect(within(list).getByRole('button', { name: 'Đăng xuất' })).toHaveClass('danger');
+    await user.click(within(list).getByRole('link', { name: 'Tài khoản' }));
+    expect(where()).toBe('/settings/account');
+    expect(screen.queryByRole('navigation', { name: 'Các mục cài đặt' })).not.toBeInTheDocument();
   });
 });

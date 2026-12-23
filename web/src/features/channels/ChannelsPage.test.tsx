@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { SecretInfo } from '../credentials/api';
 import type { ChannelInfo } from './api';
@@ -508,5 +509,51 @@ describe('ChannelsPage', () => {
     await user.selectOptions(who, 'eve');
     await waitFor(() => expect(calls('PUT /api/channels/telegram/agent')).toHaveLength(1));
     expect(body('PUT /api/channels/telegram/agent')).toEqual({ agent: 'eve' });
+  });
+});
+
+describe('ChannelsPage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  async function open(label: string) {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Kênh nhắn tin">
+          <ChannelsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: label }));
+    return user;
+  }
+
+  it('picks a channel from the chips and saves a token with the password in a sheet', async () => {
+    const user = await open('Telegram');
+    expect(screen.getByRole('button', { name: 'Telegram' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('tab')).toBeNull();
+    await user.type(screen.getByLabelText('Mã bot (token)'), '123456789:AA-fake-for-tests');
+    await user.click(screen.getByRole('button', { name: /^Lưu/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Lưu thông tin kết nối Telegram' }));
+    await user.type(sheet.getByLabelText('Mật khẩu hoặc mã PIN'), 'mat-khau-thu');
+    await user.click(sheet.getByRole('button', { name: /^Lưu/ }));
+    await waitFor(() => expect(calls('PUT /api/secrets')).toHaveLength(1));
+    expect(body('PUT /api/secrets')).toEqual({
+      values: { 'channel.telegram.bot_token': '123456789:AA-fake-for-tests' },
+      code: 'mat-khau-thu',
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the guide and the webhook address behind rows', async () => {
+    const user = await open('WhatsApp');
+    expect(screen.queryByText(/API Setup/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Hướng dẫn thiết lập' }));
+    expect(within(screen.getByRole('dialog', { name: 'Hướng dẫn thiết lập' })).getByText(/API Setup/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Webhook (nâng cao)' }));
+    await user.click(screen.getByRole('button', { name: 'Đổi đường dẫn' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Đổi đường dẫn' })).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(calls('POST /api/channels/whatsapp/rotate-path')).toHaveLength(1));
   });
 });

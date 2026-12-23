@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
 import { accountStates, expiryLine, moved } from './common';
@@ -539,5 +540,22 @@ describe('ModelsPage', () => {
     api.queue('GET /api/models/page', jsonResponse(500, { error: { code: 'internal_error', message: 'x' } }));
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được trang Models.');
+  });
+});
+
+describe('Models on a phone (v0.1.29)', () => {
+  beforeEach(asPhone);
+
+  it('has one row per provider; its Model and keys open in a sheet', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const row = await screen.findByRole('button', { name: /^Anthropic API/ });
+    expect(row).toHaveTextContent('claude-opus-5-5');
+    expect(screen.queryByText('Key dự phòng')).not.toBeInTheDocument();
+    await user.click(row);
+    const sheet = within(screen.getByRole('dialog', { name: 'Anthropic API' }));
+    expect(sheet.getAllByText('Key dự phòng').length).toBeGreaterThan(0);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

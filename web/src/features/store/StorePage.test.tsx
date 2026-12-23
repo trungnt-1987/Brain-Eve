@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { StoreItem, StorePlan } from './api';
 import { StorePage } from './StorePage';
@@ -424,5 +425,24 @@ describe('StorePage', () => {
     expect(await screen.findByText('Cần danh mục trên mạng')).toBeInTheDocument();
     const first = ITEMS[0] as { name: { vi: string } };
     expect(screen.getByRole('button', { name: `Xem và cài ${first.name.vi}` })).toBeDisabled();
+  });
+});
+
+describe('StorePage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  it('a pack is a row; its details and the install button open in a sheet', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Eve Store">
+          <StorePage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    const sheet = within(await screen.findByRole('dialog'));
+    await user.click(await sheet.findByRole('button', { name: /^Cài/ }));
+    await waitFor(() => expect(calls('POST /api/store/items/seo/install')).toHaveLength(1));
   });
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { Team } from './api';
 import { TeamsPage } from './TeamsPage';
@@ -536,5 +537,26 @@ describe('TeamsPage', () => {
     expect(bodies(`PUT /api/teams/${TID}/acceptance-template`)).toEqual([
       { expected_version: 0, criteria: [{ kind: 'owner_confirm', label: '' }], fix_rounds: 2, expected_outputs: [], source_refs: [] },
     ]);
+  });
+});
+
+describe('Team on a phone (v0.1.29)', () => {
+  it('lists teams as rows; a team opens over the list and the arrow comes back', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/teams']}>
+        <PhoneScreen title="Team">
+          <TeamsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const row = await screen.findByRole('button', { name: /^Marketing/ });
+    expect(row).toHaveTextContent('2 thành viên');
+    await user.click(row);
+    expect(await screen.findByText('Viết 3 bài')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Marketing.*thành viên/ })).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Danh sách team' }));
+    expect(await screen.findByRole('button', { name: /^Marketing/ })).toBeInTheDocument();
   });
 });
