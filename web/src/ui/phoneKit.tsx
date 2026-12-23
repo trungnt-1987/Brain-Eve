@@ -152,18 +152,22 @@ export function PhoneChips<T extends string>({
   chips,
   value,
   onChange,
+  lead,
   end,
 }: {
   label: string;
   chips: readonly PhoneChip<T>[];
   value: T | readonly T[];
   onChange: (id: T) => void;
+  /** A chip of its own in front of the choices (it opens a list). */
+  lead?: ReactNode;
   end?: ReactNode;
 }) {
   const on = (id: T) => (Array.isArray(value) ? value.includes(id) : value === id);
   return (
     <div className="ph-strip">
       <div className="ph-chips" role="group" aria-label={label}>
+        {lead}
         {chips.map((chip) => (
           <button key={chip.id} type="button" className="ph-chip" aria-pressed={on(chip.id)} onClick={() => onChange(chip.id)}>
             {chip.label}

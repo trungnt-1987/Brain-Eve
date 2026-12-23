@@ -3,8 +3,8 @@
 // "Eve đã nhớ" (round 11, H2/H3): what Eve learned, grouped by kind, with a search box. A card
 // opens a drawer on the right to correct the text (saved as you type, like notes), undo the
 // learning or delete it; a delete waits 8 seconds behind "Hoàn tác" before it is sent.
-import { Search, Sparkles, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { BookOpen, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -19,8 +19,12 @@ import {
   type Migration,
 } from '../../learningApi';
 import { fold } from '../../notes/search';
+import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDate } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
+import { PhoneChips, PhoneFacts, PhoneItem } from '../../ui/phoneKit';
+import { Sheet, SheetRows } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import type { Undo } from '../tasks/UndoToasts';
 
 /** The kinds the server learns (eve/learning/extract.py), in the order the page shows them. */
@@ -44,7 +48,7 @@ export function sourceLink(memory: LearnedMemory): string | null {
   return first === null ? `/chat?c=${c}` : `/chat?c=${c}&m=${first}`;
 }
 
-function Source({ memory }: { memory: LearnedMemory }) {
+function Source({ memory, plain = false }: { memory: LearnedMemory; /** Only the name of the chat. */ plain?: boolean }) {
   const { t } = useTranslation();
   if (!memory.conversation_id) return null;
   const to = sourceLink(memory);
@@ -52,7 +56,7 @@ function Source({ memory }: { memory: LearnedMemory }) {
   const title = memory.conversation_title || t('learn.activity.runUntitled');
   return (
     <Link to={to} onClick={(e) => e.stopPropagation()}>
-      {t('learn.memories.from', { title })}
+      {plain ? title : t('learn.memories.from', { title })}
     </Link>
   );
 }
@@ -75,6 +79,7 @@ interface DrawerProps {
 
 function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProps) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [text, setText] = useState(memory.body ?? '');
   const [state, setState] = useState<SaveState>('saved');
   const [touched, setTouched] = useState(false);
@@ -139,9 +144,11 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    // The sheet of a phone answers Esc by itself.
+    if (phone) return;
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, phone]);
 
   const level = confidenceLevel(memory.confidence);
   const saveText: Record<SaveState, string> = {
@@ -151,6 +158,53 @@ function MemoryDrawer({ memory, onClose, onSaved, onDelete, onUndo }: DrawerProp
     conflict: t('learn.drawer.conflict'),
     error: problem === SECRET ? t('learn.drawer.secret') : t('learn.drawer.error', { message: problem ?? '' }),
   };
+  if (phone) {
+    return (
+      <Sheet title={memory.title} className="lrn-one" onClose={onClose}>
+        {memory.exists ? (
+          <div className="lrn-one-text">
+            <textarea
+              rows={6}
+              aria-label={t('learn.drawer.body')}
+              value={text}
+              maxLength={20000}
+              onChange={(e) => typed(e.target.value)}
+              onBlur={() => void save()}
+            />
+            {touched && (
+              <p className={`tk-save tk-save-${state}`} role="status">
+                {saveText[state]}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="sheet-text lrn-fail">{t('learn.memories.missing')}</p>
+        )}
+        <PhoneFacts
+          facts={[
+            [t('learn.phone.kind'), t(`learning.category.${memory.category}`, { defaultValue: memory.category })],
+            [t('learn.phone.trust'), <span className={`lrn-conf lrn-conf-${level}`}>{t(`learn.memories.confidence.${level}`)}</span>],
+            [t('learn.phone.at'), formatDate(memory.created_at)],
+            ...(memory.conversation_id ? ([[t('learn.phone.from'), <Source memory={memory} plain />]] as [string, ReactNode][]) : []),
+            [t('learn.drawer.path'), <code>{memory.path}</code>],
+          ]}
+        />
+        <SheetRows
+          onClose={onClose}
+          items={[
+            ...(memory.exists
+              ? [{ icon: BookOpen, label: t('learn.drawer.openNote'), to: `/brain?note=${encodeURIComponent(memory.path)}` }]
+              : []),
+            ...(memory.status === 'active'
+              ? [{ icon: Undo2, label: t('learn.phone.undo'), sub: t('learn.drawer.undoHint'), onSelect: () => onUndo(base.current) }]
+              : []),
+            '-',
+            { icon: Trash2, label: t('learn.drawer.delete'), danger: true, onSelect: () => onDelete(base.current) },
+          ]}
+        />
+      </Sheet>
+    );
+  }
   return (
     <aside className="tk-drawer lrn-drawer" aria-label={t('learn.drawer.title')}>
       <div className="tk-drawer-bar">
@@ -224,6 +278,7 @@ interface Props {
 
 export function MemoriesTab({ memories, setMemories, undo, initial = null }: Props) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
   const [openId, setOpenId] = useState<number | null>(initial);
@@ -292,6 +347,65 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
     },
     [setMemories, t, undo],
   );
+
+  const drawer = open && (
+    <MemoryDrawer
+      key={open.id}
+      memory={open}
+      onClose={close}
+      onSaved={saved}
+      onDelete={remove}
+      onUndo={(m) => void revert(m)}
+    />
+  );
+
+  if (phone) {
+    return (
+      <>
+        <PhoneHead search={{ value: query, onChange: setQuery, label: t('learn.memories.search') }} />
+        <MigrationNote />
+        {memories.length > 0 && (
+          <PhoneChips
+            label={t('learn.phone.kinds')}
+            value={category}
+            onChange={setCategory}
+            chips={[
+              { id: 'all', label: t('learn.memories.all'), count: found.length },
+              ...kinds.map((k) => ({ id: k.id, label: t(`learning.category.${k.id}`, { defaultValue: k.id }), count: k.count })),
+            ]}
+          />
+        )}
+        {note && (
+          <p className="error" role="alert">
+            {note}
+          </p>
+        )}
+        {memories.length === 0 && <p className="ph-empty">{t('learn.memories.empty')}</p>}
+        {memories.length > 0 && groups.length === 0 && <p className="ph-empty">{t('learn.memories.noMatch')}</p>}
+        {groups.map((group) => (
+          <section key={group.id} aria-labelledby={`lrn-g-${group.id}`}>
+            <h2 className={category === 'all' ? 'ph-h' : 'visually-hidden'} id={`lrn-g-${group.id}`}>
+              {t(`learning.category.${group.id}`, { defaultValue: group.id })}
+            </h2>
+            <ul className="ph-list">
+              {group.items.map((m) => (
+                <PhoneItem
+                  key={m.id}
+                  title={m.title}
+                  sub={m.body ?? t('learn.memories.missing')}
+                  wrap
+                  openLabel={t('learn.memories.open', { title: m.title })}
+                  onOpen={() => setOpenId(m.id)}
+                  go
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {drawer}
+      </>
+    );
+  }
 
   return (
     <div className={open ? 'lrn-memories lrn-with-drawer' : 'lrn-memories'}>
@@ -381,16 +495,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
           </section>
         ))}
       </div>
-      {open && (
-        <MemoryDrawer
-          key={open.id}
-          memory={open}
-          onClose={close}
-          onSaved={saved}
-          onDelete={remove}
-          onUndo={(m) => void revert(m)}
-        />
-      )}
+      {drawer}
     </div>
   );
 }

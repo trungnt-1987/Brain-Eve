@@ -130,6 +130,12 @@ const vi = {
       transfer: 'Đề xuất cho Trợ lý khác',
       bundles: 'Gói đang dùng',
     },
+    phone: {
+      on: 'Bật',
+      onHint: 'Gợi ý, mọi thay đổi chờ duyệt',
+      live: 'Đang áp dụng',
+      packages: 'Xuất, nhập gói quy trình',
+    },
     gov: {
       tab: 'Cải tiến',
       policy: 'Cải tiến có kiểm chứng',
@@ -295,6 +301,12 @@ const en: typeof vi = {
       empty: 'No procedures yet.',
       transfer: 'Offer to another assistant',
       bundles: 'Bundles in use',
+    },
+    phone: {
+      on: 'On',
+      onHint: 'Suggest; every change waits for approval',
+      live: 'Applied now',
+      packages: 'Export, import procedures',
     },
     gov: {
       tab: 'Improvement',

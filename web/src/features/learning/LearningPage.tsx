@@ -5,6 +5,7 @@
 // Links: ?tab=review|memories|lessons|activity, ?proposal=<id> (from a notice, H8).
 // M12 (owner, 02/12): the on/off switch sits on the summary line, after the state, with a green
 // dot while learning is on and a red one while it is off (it was "Tạm dừng tự học" in Hoạt động).
+import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -19,7 +20,10 @@ import {
   type LearningStatus,
   type Proposal,
 } from '../../learningApi';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneItem, PhoneSwitch, PhoneTabs, PhoneWarn } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { GovernancePanel } from '../improvement/GovernancePanel';
@@ -44,6 +48,7 @@ function Summary({
   onSettings: (settings: LearningSettings) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // "paused" is this Brain's switch; "off" is the server's setting, which the switch cannot change.
@@ -59,6 +64,37 @@ function Summary({
     } finally {
       setSaving(false);
     }
+  }
+
+  if (phone) {
+    const last = status.last_run_at ? t('learn.phone.last', { when: formatDateTime(status.last_run_at) }) : t('learn.summary.never');
+    return (
+      <>
+        <ul className="ph-list lrn-ph-top">
+          <PhoneItem
+            mark={<Sparkles className={state === 'on' ? undefined : 'quiet'} aria-hidden="true" />}
+            title={t(`learn.phone.${state}`)}
+            sub={`${last} · ${t('learn.summary.kept', { count: kept })}`}
+            right={
+              <PhoneSwitch
+                label={t('learn.summary.switch')}
+                checked={status.enabled && !status.paused}
+                disabled={saving || !status.enabled}
+                onChange={(on) => void flip(on)}
+              />
+            }
+          />
+        </ul>
+        {state === 'off' && <PhoneWarn text={t('learn.phone.offShort')}>{t('learn.activity.offHint')}</PhoneWarn>}
+        {!status.vault_is_git && <PhoneWarn text={t('learn.phone.noGit')}>{t('learn.summary.noGit')}</PhoneWarn>}
+        {failed && (
+          <p className="error" role="alert">
+            {failed}
+          </p>
+        )}
+        <PageNote text={t('learn.summary.switchHint')}>{null}</PageNote>
+      </>
+    );
   }
 
   return (
@@ -113,6 +149,7 @@ export function LearningPage() {
   // Chosen once, when the page opens: a tab does not jump away when the last proposal is handled.
   const [firstTab, setFirstTab] = useState<Tab>('memories');
   const undo = useUndo();
+  const phone = usePhone();
 
   useEffect(() => {
     let active = true;
@@ -187,6 +224,37 @@ export function LearningPage() {
   }
 
   const id = (name: Tab) => `lrn-tab-${name}`;
+  const content = (
+    <>
+      {tab === 'review' && <ReviewTab proposals={proposals} focus={focus} onChange={changed} />}
+      {tab === 'memories' && (
+        <MemoriesTab memories={memories} setMemories={setMemories} undo={undo} initial={initialMemory} />
+      )}
+      {tab === 'lessons' && <LessonsTab />}
+      {tab === 'activity' && <ActivityTab status={status} onSettings={adopt} />}
+      {tab === 'improve' && <GovernancePanel />}
+    </>
+  );
+  if (phone) {
+    return (
+      <section className="page lrn-ph">
+        <Summary status={status} kept={memories.length} onSettings={adopt} />
+        <PhoneTabs
+          label={t('learn.tabs.label')}
+          value={tab}
+          onChange={show}
+          tabs={TABS.map((name) => ({
+            id: name,
+            label: t(`learn.tabs.${name}`),
+            count: name === 'review' ? pending.length : name === 'memories' ? memories.length : null,
+            alert: name === 'review',
+          }))}
+        />
+        {content}
+        <UndoToasts undo={undo} />
+      </section>
+    );
+  }
   return (
     <section className="lrn-page panel" aria-labelledby="lrn-page-title">
       <h2 className="visually-hidden" id="lrn-page-title">
@@ -218,13 +286,7 @@ export function LearningPage() {
         ))}
       </div>
       <div id="lrn-tabpanel" role="tabpanel" aria-labelledby={id(tab)}>
-        {tab === 'review' && <ReviewTab proposals={proposals} focus={focus} onChange={changed} />}
-        {tab === 'memories' && (
-          <MemoriesTab memories={memories} setMemories={setMemories} undo={undo} initial={initialMemory} />
-        )}
-        {tab === 'lessons' && <LessonsTab />}
-        {tab === 'activity' && <ActivityTab status={status} onSettings={adopt} />}
-        {tab === 'improve' && <GovernancePanel />}
+        {content}
       </div>
       <UndoToasts undo={undo} />
     </section>

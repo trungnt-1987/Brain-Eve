@@ -7,10 +7,13 @@ import { useTranslation } from 'react-i18next';
 
 import { type EveOneSync, getEveOne, setEveOne } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFold } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { runJob } from '../tasks/api';
 
 export function EveOneCard() {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [info, setInfo] = useState<EveOneSync | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export function EveOneCard() {
 
   if (!info) return null;
   const jobId = info.job_id;
-  return (
+  const card = (
     <section className="lrn-card" aria-labelledby="lrn-eveone-title">
       <div className="lrn-card-head">
         <h3 id="lrn-eveone-title">{t('learn.l2.eveone')}</h3>
@@ -70,5 +73,12 @@ export function EveOneCard() {
         </p>
       )}
     </section>
+  );
+  return phone ? (
+    <PhoneFold title={t('learn.l2.eveone')} value={t(info.on ? 'learn.phone.yes' : 'learn.phone.no')}>
+      {card}
+    </PhoneFold>
+  ) : (
+    card
   );
 }

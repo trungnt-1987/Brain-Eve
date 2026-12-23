@@ -26,3 +26,13 @@
 .imp-file > input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .imp-gov > section { display: grid; gap: var(--sp-1h); }
 .imp-apply { border-top: 1px dashed var(--line); }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .imp-sheet { display: grid; justify-items: start; gap: var(--sp-2h); }
+  .imp-sheet > p { margin: 0; font-size: 13px; line-height: 18px; }
+  .imp-sheet .imp-list:empty { display: none; }
+  .imp-sheet .imp-file { margin-left: 0; }
+  html.phone-ui .content .imp-note { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: 13px; }
+  .imp-sheet .imp-file { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--ink); font-size: 14px; font-weight: 500; }
+}
