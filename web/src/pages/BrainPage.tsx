@@ -448,6 +448,10 @@ export function BrainPage() {
   const titleOf = useCallback((path: string) => byPath.get(path)?.title ?? path, [byPath]);
 
   // ---- opening notes -----------------------------------------------------------------------
+  const inAddress = useRef<string | null>(null);
+  useEffect(() => {
+    inAddress.current = params.get('note');
+  }, [params]);
   /** Put a note that was just read in the panel, and its path in the address. */
   const show = useCallback(
     (next: Note) => {
@@ -459,7 +463,8 @@ export function BrainPage() {
         return value;
       });
       // On a phone the note is a screen of its own: the phone's Back returns to the list.
-      setParams((p) => (p.get('note') === next.path ? p : new URLSearchParams({ note: next.path })), { replace: !phone });
+      // A link to the note already has it there: a second entry would make that Back do nothing.
+      if (inAddress.current !== next.path) setParams(new URLSearchParams({ note: next.path }), { replace: !phone });
       canvas.current?.reveal(next.path);
     },
     [setParams, phone],

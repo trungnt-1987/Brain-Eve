@@ -45,7 +45,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
   const [draft, setDraft] = useKept<string | null>(`project.${project.id}.instructions`, null);
   const [saved, setSaved] = useState<{ body: string; hash: string } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKept<string | null>(`project.${project.id}.instructionsError`, null);
   const [busy, setBusy] = useState(false);
   const phone = usePhone();
   const body = draft ?? saved?.body ?? '';
@@ -63,7 +63,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
     return () => {
       active = false;
     };
-  }, [project.id, t]);
+  }, [project.id, t, setError]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -188,7 +188,8 @@ export function DocumentsPanel({
   const phone = usePhone();
   /** Phone: what "Thêm tài liệu" is asking for. */
   const [adding, setAdding] = useKept<'menu' | 'note' | 'google' | null>(`project.${project.id}.adding`, null);
-  const [error, setError] = useState<string | null>(null);
+  // Kept over a turn of the phone: an answer that comes later is said in the screen drawn since.
+  const [error, setError] = useKept<string | null>(`project.${project.id}.docsError`, null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
   const input = useRef<HTMLInputElement | null>(null);
   const maxBytes = meta?.max_file_bytes ?? 20 * 1024 * 1024;
@@ -206,7 +207,7 @@ export function DocumentsPanel({
     return () => {
       active = false;
     };
-  }, [project.id, version, t, maxBytes]);
+  }, [project.id, version, t, maxBytes, setError]);
 
   useEffect(() => {
     let active = true;
@@ -276,6 +277,7 @@ export function DocumentsPanel({
     await run(async () => {
       await addGoogleDocument(project.id, url);
       setGoogleUrl('');
+      setAdding(null);
     });
     setGoogleBusy(false);
   }
@@ -425,9 +427,7 @@ export function DocumentsPanel({
           >
             <form
               className="ph-form"
-              onSubmit={(e) => {
-                void addGoogle(e).then(() => setAdding(null));
-              }}
+              onSubmit={(e) => void addGoogle(e)}
             >
               <input
                 type="url"
@@ -644,7 +644,7 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
   const phone = usePhone();
   const [draft, setDraft] = useKept(`project.${project.id}.remember`, '');
   const [editing, setEditing] = useKept<{ id: string; text: string; hash: string } | null>(`project.${project.id}.memory`, null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKept<string | null>(`project.${project.id}.memoryError`, null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
@@ -659,7 +659,7 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
     return () => {
       active = false;
     };
-  }, [project.id, version, refresh, t]);
+  }, [project.id, version, refresh, t, setError]);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);

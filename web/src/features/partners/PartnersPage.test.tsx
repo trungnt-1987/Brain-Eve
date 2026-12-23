@@ -346,6 +346,32 @@ describe('PartnersPage', () => {
     expect(JSON.parse(String(calls('POST', '/api/agents/viet-bai/links')[0]?.[1]?.body))).toMatchObject({ url: 'https://eveone.vn' });
   });
 
+  it('on a phone, asks before a pasted link is dropped with the documents panel', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(await screen.findByRole('button', { name: /^Cài đặt trợ lý/ }));
+    await user.click(await screen.findByRole('button', { name: /Mở tài liệu/ }));
+    const panel = await screen.findByRole('dialog', { name: /Tài liệu của Người viết/ });
+    await user.click(within(panel).getByRole('button', { name: 'Thêm tài liệu' }));
+    await user.click(within(panel).getByRole('tab', { name: 'Dán link' }));
+    await user.type(within(panel).getByLabelText('Địa chỉ https://'), 'https://eveone.vn');
+    const ask = answerConfirm(false, true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(within(panel).getByLabelText('Địa chỉ https://')).toHaveValue('https://eveone.vn');
+    await user.click(within(panel).getByRole('button', { name: 'Đóng' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Tài liệu của Người viết/ })).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   it('says GitHub is not connected instead of listing repositories', async () => {
     fetchApi.queue('GET /api/github', jsonResponse(200, { connected: false, state: 'none', login: null, kind: null, backup_uses_it: false }));
     page('/partners?p=agent:viet-bai');

@@ -5,7 +5,7 @@
 // it. Four ways to add: a file of the Brain, a file from this computer, a link, a GitHub
 // repository (a snapshot each chat reads).
 import { FileText, FolderOpen, GitBranch, Link2, Lock, Pin, PinOff, Plus, Search, UploadCloud, X } from 'lucide-react';
-import { type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,6 +14,7 @@ import { type FileEntry, searchFiles, uploadFile } from '../files/api';
 import { getGitHub, type GitHubRepo, type GitHubStatus, listGitHubRepos } from '../github/api';
 import { useDialogKeys } from '../learning/dialog';
 import { AgentAvatar } from '../../ui/Mascot';
+import { useLeave } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import {
   addAgentFile,
@@ -50,7 +51,10 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  useDialogKeys(box, closeBtn, onClose);
+  // The text of the link form is only on this page until "Gắn link".
+  const [linkTyped, setLinkTyped] = useState(false);
+  const leave = useLeave(linkTyped, onClose);
+  useDialogKeys(box, closeBtn, leave);
 
   const load = useCallback(async () => {
     try {
@@ -92,12 +96,12 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
   const have = new Set(files.map((f) => f.path));
 
   return createPortal(
-    <div className="pt-docs-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="pt-docs-scrim" onPointerDown={(e) => e.target === e.currentTarget && leave()}>
       <div className="pt-docs" role="dialog" aria-modal="true" aria-labelledby="pt-docs-title" ref={box} tabIndex={-1}>
         <header className="pt-docs-head">
           {agent && <AgentAvatar slug={agent.slug} avatar={agent.avatar} avatarUrl={agent.avatar_url} size={32} />}
           <h2 id="pt-docs-title">{t('partners.docs.title', { name: agent?.name ?? '' })}</h2>
-          <button type="button" className="cx-icon" ref={closeBtn} onClick={onClose} aria-label={t('partners.docs.close')}>
+          <button type="button" className="cx-icon" ref={closeBtn} onClick={leave} aria-label={t('partners.docs.close')}>
             <X aria-hidden="true" />
           </button>
         </header>
@@ -144,6 +148,7 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
               {mode === 'link' && (
                 <LinkForm
                   busy={busy}
+                  onTyped={setLinkTyped}
                   onAdd={(url, label) =>
                     act('link', async () => {
                       await addAgentLink(slug, url, label);
@@ -351,10 +356,24 @@ function UploadBox({ slug, busy, act, left }: { slug: string; busy: string | nul
   );
 }
 
-function LinkForm({ busy, onAdd }: { busy: string | null; onAdd: (url: string, label: string) => Promise<void> }) {
+function LinkForm({
+  busy,
+  onTyped,
+  onAdd,
+}: {
+  busy: string | null;
+  onTyped: (typed: boolean) => void;
+  onAdd: (url: string, label: string) => Promise<void>;
+}) {
   const { t } = useTranslation();
   const [url, setUrl] = useKept('agent.docs.url', '');
   const [label, setLabel] = useKept('agent.docs.label', '');
+  const typed = url.trim() !== '' || label.trim() !== '';
+  // Before the next key: a Back pressed right after the first letter asks too.
+  useLayoutEffect(() => {
+    onTyped(typed);
+    return () => onTyped(false);
+  }, [onTyped, typed]);
   const ok = /^https?:\/\/\S{3,}$/i.test(url.trim());
   return (
     <form

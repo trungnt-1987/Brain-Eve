@@ -451,6 +451,55 @@ describe('Dự án on a phone (v0.1.29)', () => {
     await waitFor(() => expect(callsTo('PATCH', `/api/projects/${PID}`)).toHaveLength(1));
   });
 
+  const project = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <PhoneScreen title="Dự án">
+          <Routes>
+            <Route path="/projects/:projectId" element={<ProjectPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+  /** An answer that waits until the test lets it go. */
+  function later(route: string, response: Response) {
+    let go: () => void = () => undefined;
+    fetchApi.queue(route, new Promise<Response>((resolve) => (go = () => resolve(response))));
+    return () => act(async () => go());
+  }
+
+  it('says that a save failed also when the phone was turned meanwhile, and keeps the form open', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=documents`);
+    const refused = jsonResponse(422, { error: { code: 'invalid_document', message: 'x', details: { reason: 'google_private' } } });
+    const answer = later(`POST /api/projects/${PID}/documents/google`, refused);
+    await user.click(await screen.findByRole('button', { name: /^Thêm tài liệu/ }));
+    await user.click(await screen.findByRole('button', { name: /^Dán liên kết Google/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Google/ }), 'https://docs.google.com/document/d/1/edit');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
+    turn(false);
+    turn(true);
+    await answer();
+    expect(await screen.findByText(/Bất kỳ ai có đường liên kết/, { selector: '[role=alert]' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Google/ })).toHaveValue('https://docs.google.com/document/d/1/edit');
+  });
+
+  it('keeps "Tên, biểu tượng, màu" open with the reason when it was not saved', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=settings`);
+    await user.click(await screen.findByRole('button', { name: /^Tên, biểu tượng, màu/ }));
+    const name = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' });
+    await user.type(name, ' 2');
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, name: 'Mạng văn phòng 2' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('keeps what is typed when the phone is turned, and asks before it is dropped', async () => {
     const turn = asTurningPhone();
     const user = userEvent.setup();

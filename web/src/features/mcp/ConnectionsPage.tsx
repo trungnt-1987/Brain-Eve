@@ -572,7 +572,9 @@ function ServerCard({
         t(`connections.status.${statusOf(server)}`),
         t('connections.level', { level: t(`tools.levels.${server.default_level}`) }),
       ].join(' · ')}
-      onSheet={() => setMode(null)}
+      onSheet={(on) => {
+        if (!on) setMode(null);
+      }}
     >
     {(close) => (
       <div role="article" className="conn-card" aria-label={server.name}>

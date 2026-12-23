@@ -695,7 +695,10 @@ function SkillEditor({
   const [description, setDescription] = useKept(`${kept}.description`, start?.description ?? '');
   const [body, setBody] = useKept(`${kept}.body`, start?.body ?? t('skills.bodyTemplate'));
   const unsaved =
-    name !== (start?.name ?? '') || description !== (start?.description ?? '') || body !== (start?.body ?? t('skills.bodyTemplate'));
+    name !== (start?.name ?? '') ||
+    group !== (start?.group ?? t('skills.defaultGroup')) ||
+    description !== (start?.description ?? '') ||
+    body !== (start?.body ?? t('skills.bodyTemplate'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);

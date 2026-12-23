@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
@@ -512,6 +512,34 @@ describe('Second Brain on a phone (v0.1.29)', () => {
     expect(await screen.findByText(/Ngưỡng ở/)).toBeInTheDocument();
     expect(calls('GET', `/api/brain/notes/${B.path}`)).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^Ngưỡng cảnh báo.*notes/ })).not.toBeInTheDocument();
+  });
+
+  it('a link to a note is one step back, also when it opens the note', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    function From() {
+      return <Link to={`/brain?note=${encodeURIComponent(A.path)}`}>Mở ghi chú</Link>;
+    }
+    function Back() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate(-1)}>Lùi</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/partners']}>
+        <PhoneScreen title="Second Brain">
+          <Back />
+          <Routes>
+            <Route path="/partners" element={<From />} />
+            <Route path="/brain" element={<BrainPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('link', { name: 'Mở ghi chú' }));
+    await waitFor(() => expect(calls('GET', `/api/brain/notes/${A.path}`)).toHaveLength(1));
+    await screen.findByText(A.title, { selector: 'h1, h2, input, .pb-title, .pb-title *' });
+    await user.click(screen.getByRole('button', { name: 'Lùi' }));
+    expect(await screen.findByRole('link', { name: 'Mở ghi chú' })).toBeInTheDocument();
   });
 
   it('searches in the graph too and lists what Eve can do in "⋯"', async () => {

@@ -255,6 +255,19 @@ describe('SkillsPage on a phone (v0.1.29)', () => {
     return userEvent.setup();
   }
 
+  it('asks before the group of a skill being written is dropped', async () => {
+    const ask = answerConfirm(true);
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Thêm kỹ năng' }));
+    await user.click(await screen.findByRole('button', { name: 'Tự viết' }));
+    const group = await screen.findByLabelText('Nhóm');
+    await user.clear(group);
+    await user.type(group, 'Kho');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it('switches a skill on its row and removes it from its sheet after asking', async () => {
     const ask = answerConfirm(true);
     const user = open();

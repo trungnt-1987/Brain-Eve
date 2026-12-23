@@ -184,7 +184,29 @@ describe('useKept', () => {
     rerender(<OnlyPhone drawn />);
     expect(field()).toHaveValue('Bảng giá 2027');
     turn(false);
+    rerender(<OnlyPhone drawn={false} />);
+    turn(true);
     act(() => void vi.advanceTimersByTime(9000));
+    rerender(<OnlyPhone drawn />);
+    expect(field()).toHaveValue('Bảng giá');
+    vi.useRealTimers();
+  });
+
+  it('keeps a form that one layout does not show, however long the phone stays turned', () => {
+    vi.useFakeTimers();
+    function OnlyPhone() {
+      return usePhone() ? <Form /> : <p>Không có biểu mẫu</p>;
+    }
+    render(<OnlyPhone />);
+    fireEvent.change(field(), { target: { value: 'Bảng giá 2027' } });
+    turn(false);
+    act(() => void vi.advanceTimersByTime(60_000));
+    turn(true);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(field()).toHaveValue('Bảng giá 2027');
+    // Another page: nobody comes back for it.
+    turn(false);
+    forgetKept();
     turn(true);
     expect(field()).toHaveValue('Bảng giá');
     vi.useRealTimers();

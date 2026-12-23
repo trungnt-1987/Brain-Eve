@@ -51,7 +51,8 @@ export function SettingsPanel({
   const [icon, setIcon] = useKept(`${kept}.icon`, project.icon);
   const [color, setColor] = useKept(`${kept}.color`, project.color);
   const [status, setStatus] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Kept over a turn of the phone: an answer that comes later is said in the screen drawn since.
+  const [error, setError] = useKept<string | null>(`${kept}.error`, null);
   const [trashing, setTrashing] = useState(false);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -77,16 +78,18 @@ export function SettingsPanel({
       onSaved(next);
       setError(null);
       setStatus(saved ? t('projects.settings.saved') : null);
+      return true;
     } catch (err) {
       setStatus(null);
       setError(projectError(err, t));
+      return false;
     }
   }
 
-  function saveGeneral(event: FormEvent) {
+  async function saveGeneral(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return;
-    void apply({ name: name.trim(), description: description.trim(), icon, color });
+    if (!name.trim()) return false;
+    return apply({ name: name.trim(), description: description.trim(), icon, color });
   }
 
   async function confirmTrash(event: FormEvent) {
@@ -200,8 +203,8 @@ export function SettingsPanel({
               <form
                 className="ph-form"
                 onSubmit={(e) => {
-                  saveGeneral(e);
-                  close();
+                  // Refused: the sheet stays with the text and says why.
+                  void saveGeneral(e).then((saved) => saved && close());
                 }}
               >
                 {general}
@@ -301,7 +304,7 @@ export function SettingsPanel({
 
   return (
     <div className="proj-pane proj-settings">
-      <form className="proj-group" onSubmit={saveGeneral}>
+      <form className="proj-group" onSubmit={(e) => void saveGeneral(e)}>
         <h3>{t('projects.settings.general')}</h3>
         {general}
         <div className="proj-row">

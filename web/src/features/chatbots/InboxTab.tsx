@@ -67,6 +67,7 @@ import { ChatMenu, chatEntries, useChatActions } from "./ChatMenu";
 import { dayLabel, placeMessages } from "./grouping";
 import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
+import { forgetNote, isOvertaken, noteTime, useFailedNotes } from "./noteDrafts";
 import { MessageMedia } from "./MessageMedia";
 import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
@@ -319,7 +320,6 @@ function ChatPane({
   onGone,
   onListChanged,
   onManageTags,
-  onError,
 }: {
   id: number;
   tags: Tag[];
@@ -329,11 +329,12 @@ function ChatPane({
   onGone: (id: number) => void;
   onListChanged: () => void;
   onManageTags: () => void;
-  /** Something was not saved after the chat closed. */
-  onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
+  /** When it was asked for (``noteTime``): an answer overtaken by a newer one is not shown. */
+  const [asked, setAsked] = useState(0);
+  const newestAsked = useRef(0);
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [older, setOlder] = useState<InboxMessage[]>([]);
   const [text, setText] = useKept(`inbox.${id}.text`, "");
@@ -376,11 +377,15 @@ function ChatPane({
   // `background`: the timed refresh (it must not count as the owner being active).
   const load = useCallback(
     (background = false) => {
+      const time = noteTime();
       Promise.all([
         getConversation(id, background),
         listMessages(id, 0, background),
       ])
         .then(([d, m]) => {
+          if (time < newestAsked.current) return;
+          newestAsked.current = time;
+          setAsked(time);
           setDetail(d);
           setMessages(m);
           const { draft: written } = d;
@@ -437,18 +442,8 @@ function ChatPane({
     if (el) el.scrollTop = el.scrollHeight;
   }, [newest, opened]);
 
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
-  }, []);
-  const [noteError, setNoteError] = useState("");
-  const noteSaved = (note: string) => {
-    setNoteError("");
-    setDetail((old) => old && { ...old, note });
-    load();
-  };
-  const notSaved = (message: string) => (here.current ? setNoteError(message) : onError(message));
+  // The note was not saved and its box is closed: said here.
+  const unsaved = useFailedNotes().find(([chat]) => chat === id)?.[1];
 
   const chatActions = useChatActions({
     onChanged: () => {
@@ -867,9 +862,11 @@ function ChatPane({
           )}
         </form>
         {msg && <p className="cb-muted">{msg}</p>}
-        {noteError && (
+        {unsaved && (
           <p className="cb-error" role="alert">
-            {noteError}
+            {isOvertaken(unsaved, detail.note)
+              ? t("chatbots.inbox.info.noteWaits")
+              : t("chatbots.inbox.info.noteFailed", { message: unsaved.error })}
           </p>
         )}
       </div>
@@ -928,10 +925,9 @@ function ChatPane({
             <InfoPanel
               key={detail.id}
               detail={detail}
+              asked={asked}
               start={sheet}
               onChanged={load}
-              onNote={noteSaved}
-              onError={notSaved}
               onUseMessage={(m) => {
                 setText(m);
                 setSheet(null);
@@ -1082,10 +1078,9 @@ function ChatPane({
         <InfoPanel
           key={detail.id}
           detail={detail}
+          asked={asked}
           start={sheet === "advisor" ? sheet : undefined}
           onChanged={load}
-          onNote={noteSaved}
-          onError={notSaved}
           onUseMessage={(m) => setText(m)}
         />
       )}
@@ -1231,6 +1226,7 @@ export function InboxTab({
 
   const counts = page?.who_counts;
   const gone = (id: number) => {
+    forgetNote(id);
     if (open === id) setOpen(null);
   };
   const changed = () => {
@@ -1238,6 +1234,19 @@ export function InboxTab({
     setRefreshKey((n) => n + 1);
   };
   const rowActions = useChatActions({ onChanged: changed, onGone: gone, onError: setError });
+  const unsavedNotes = useFailedNotes()
+    .filter(([id]) => id !== open)
+    .map(([id, note]) => (
+      <div key={id} className="cb-error ib-unsaved" role="alert">
+        <p>{t("chatbots.inbox.info.noteFailedOf", { who: note.who, message: note.error })}</p>
+        <button type="button" className="link" onClick={() => setOpen(id)}>
+          {t("chatbots.inbox.info.noteOpen")}
+        </button>
+        <button type="button" className="link" onClick={() => forgetNote(id)}>
+          {t("chatbots.inbox.info.noteDrop")}
+        </button>
+      </div>
+    ));
   const manager = managing && (
     <TagManager
       tags={chatTags}
@@ -1281,7 +1290,6 @@ export function InboxTab({
           onGone={gone}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}
-          onError={setError}
         />
         {manager}
       </>
@@ -1311,6 +1319,7 @@ export function InboxTab({
           onManage={() => setManaging(true)}
         />
         {error && <p className="cb-error ph-pad">{error}</p>}
+        {unsavedNotes.length > 0 && <div className="ph-pad">{unsavedNotes}</div>}
         {page && page.items.length === 0 && <p className="ph-empty">{t("chatbots.inbox.empty")}</p>}
         <ul className="ph-list ib-ph-list">
           {page?.items.map((c) => (
@@ -1416,6 +1425,7 @@ export function InboxTab({
           />
         </div>
         {error && <p className="cb-error">{error}</p>}
+        {unsavedNotes}
         {page && page.items.length === 0 && (
           <p className="cb-muted">{t("chatbots.inbox.empty")}</p>
         )}
@@ -1458,7 +1468,6 @@ export function InboxTab({
           onGone={gone}
           onListChanged={reload}
           onManageTags={() => setManaging(true)}
-          onError={setError}
         />
       ) : (
         <section className="ib-chat ib-empty">

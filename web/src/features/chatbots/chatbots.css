@@ -67,6 +67,10 @@
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+/* A note that was not saved, said above the list: what happened, then the two ways on. */
+.ib-unsaved > p { margin: 0 0 var(--sp-1); }
+.ib-unsaved > .link + .link { margin-left: var(--sp-3); }
+html.phone-ui .ib-unsaved > .link { padding-inline: 0; color: var(--accent); }
 .cb-error {
   margin: 0;
   color: var(--err);

@@ -8,7 +8,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone } from '../../test-phone';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { ZaloAccount } from './api';
 import './i18n';
 import { ZaloAccounts } from './ZaloAccounts';
@@ -175,6 +175,17 @@ describe('ZaloAccounts on a phone (v0.1.29)', () => {
     await user.click(screen.getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(calls(`PUT ${BASE}/${KHO.id}/name`)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('asks before the name of a new account is dropped', async () => {
+    const ask = answerConfirm(true);
+    const user = userEvent.setup();
+    render(<ZaloAccounts />);
+    await user.click(await screen.findByRole('button', { name: 'Thêm tài khoản' }));
+    await user.type(screen.getByLabelText('Tên gợi nhớ (tuỳ chọn)'), 'Kho 3');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it('asks before it removes an account', async () => {

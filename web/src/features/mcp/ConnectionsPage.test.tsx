@@ -9,7 +9,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { CatalogEntry, ServerInfo } from './api';
 import { problemText, ConnectionsPage, needsServerTotp } from './ConnectionsPage';
 
@@ -448,7 +448,16 @@ describe('ConnectionsPage on a phone (v0.1.29)', () => {
     turn(false);
     await user.click(await screen.findByRole('tab', { name: /GitHub/ }));
     turn(true);
-    expect(await screen.findByRole('button', { name: /^n8n nội bộ/ })).toBeInTheDocument();
+    const row = await screen.findByRole('button', { name: /^n8n nội bộ/ });
     expect(screen.queryByRole('dialog')).toBeNull();
+    // Opened again, it still holds the text; closed, it starts anew.
+    await user.click(row);
+    expect(await screen.findByLabelText('Authorization')).toHaveValue('k-moi');
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: /^n8n nội bộ/ }));
+    expect(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Authorization')).toBeNull();
   });
 });

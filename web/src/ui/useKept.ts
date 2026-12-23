@@ -114,5 +114,11 @@ export function forgetKept(prefix = ''): void {
   });
 }
 
-// Turned, and the form did not come back: it was closed in the other layout. Later it opens empty.
-afterTurn(() => forgetKept());
+// Back in the layout that showed a form, and it did not come back: it was closed in the meantime. Later it
+// opens empty. One that only the other layout shows waits, however long the phone stays turned.
+afterTurn(() => {
+  const phone = isPhone();
+  kept.forEach((entry, key) => {
+    if (entry.owner === null && entry.phone === phone) kept.delete(key);
+  });
+});

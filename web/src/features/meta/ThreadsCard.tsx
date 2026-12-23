@@ -134,7 +134,10 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
       pill={view === 'library' && accounts.length === 0 ? t('meta.connect') : undefined}
       waiting={ready || failed || error !== null}
       editing={form}
-      onSheet={(on) => setForm(on && view === 'library' && accounts.length === 0)}
+      onSheet={(on) => {
+        if (!on) setForm(false);
+        else if (view === 'library' && accounts.length === 0) setForm(true);
+      }}
     >
     <section
       className={`conn-card gg-card${form ? ' is-open' : ''}`}

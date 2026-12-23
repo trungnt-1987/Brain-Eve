@@ -76,7 +76,7 @@ export function withoutBrainPrefix(url: string): string {
 /** fetch mock answering by "METHOD path" (or "METHOD path?query", see routeOf); queued answers
  * first, then the defaults. */
 export function routedFetch(defaults: Record<string, Handler> = {}) {
-  const queues = new Map<string, Response[]>();
+  const queues = new Map<string, (Response | Promise<Response>)[]>();
   // The display choices this fake server keeps; a PATCH changes only the fields it names.
   let displaySaved: object = DISPLAY_DEFAULTS;
   const fn = vi.fn<typeof fetch>((input, init) => {
@@ -105,7 +105,8 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
   });
   return {
     fn,
-    queue(key: string, response: Response) {
+    /** ``response`` may be a promise: an answer that comes later. */
+    queue(key: string, response: Response | Promise<Response>) {
       const list = queues.get(key) ?? [];
       list.push(response);
       queues.set(key, list);

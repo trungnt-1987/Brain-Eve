@@ -168,7 +168,10 @@ function CasesTab({ target }: { target: api.Target }) {
   const [family, setFamily] = useKept(`${kept}.family`, '');
   const [split, setSplit] = useKept(`${kept}.split`, 'tuning');
   const [criteria, setCriteria] = useKept(`${kept}.criteria`, [{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
-  useUnsaved([input, title, family].some((text) => text.trim() !== ''));
+  // The criteria stay for the next case: those of the last one added are saved.
+  const wanted = criteria.map((c) => c.value.trim()).join('\n').trim();
+  const [added, setAdded] = useKept(`${kept}.added`, '');
+  useUnsaved([input, title, family].some((text) => text.trim() !== '') || (wanted !== '' && wanted !== added));
 
   useEffect(() => {
     let live = true;
@@ -184,6 +187,7 @@ function CasesTab({ target }: { target: api.Target }) {
       setInput('');
       setTitle('');
       setFamily('');
+      setAdded(wanted);
     }, t('imp.done'));
   }
 

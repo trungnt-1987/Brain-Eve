@@ -12,6 +12,7 @@ import { TotpPrompt } from '../../components/TotpPrompt';
 import { ApiError } from '../../api';
 import { type ChannelInfo, cancelOAuth, finishOAuth, getOAuth, type OAuthStatus, startOAuth } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useUnsaved } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 
 /** What the server said when the platform sent the browser back here (done or expired). */
@@ -51,6 +52,8 @@ export function OAuthConnect({
     readReturn(ch.id) === 'expired' ? t('channels.oauth.expired') : null,
   );
   const [notice, setNotice] = useState<string | null>(null);
+  // Once connected, what was typed is on the server.
+  useUnsaved(notice === null && [appId, appSecret, oaKey].some((text) => text.trim() !== ''));
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(

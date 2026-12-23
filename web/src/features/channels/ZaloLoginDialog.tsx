@@ -273,7 +273,7 @@ export function ZaloLoginDialog({
   );
   if (phone) {
     return (
-      <Sheet title={t('channels.zalo.dialog.title')} tall className="fold" closeLabel={t('channels.zalo.dialog.close')} onClose={close}>
+      <Sheet title={t('channels.zalo.dialog.title')} tall className="fold" closeLabel={t('channels.zalo.dialog.close')} unsaved={step === 'intro' && nickname.trim() !== ''} onClose={close}>
         <div className="sheet-text ph-one">{body}</div>
         <div className="ph-row ph-foot">{foot}</div>
       </Sheet>
