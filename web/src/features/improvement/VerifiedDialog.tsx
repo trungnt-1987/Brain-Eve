@@ -5,12 +5,13 @@
 // starts, approval of an exact change, applying to one assistant (optionally a canary), and a
 // routing description for the main chat.
 import { confirm } from '../../ui/confirm';
-import { BadgeCheck, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { BadgeCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDialogKeys } from '../learning/dialog';
+import { PhoneTabs } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
+import { SheetDialog } from '../learning/SheetDialog';
 import { listAgents } from '../partners/api';
 import * as api from './api';
 import './i18n';
@@ -62,10 +63,7 @@ export function NoteLine({ note }: { note: Note | null }) {
 
 export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLButtonElement>(null);
-  useDialogKeys(box, first, onClose);
+  const phone = usePhone();
   const [policy, setPolicy] = useState<api.Policy | null>(null);
   const [target, setTarget] = useState<api.Target | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>('cases');
@@ -87,60 +85,62 @@ export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: st
     };
   }, [slug, version, setNote]);
 
-  return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="key-dialog sk-dialog imp-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
-        <div className="key-dialog-head">
-          <h2 id={titleId}>
-            <BadgeCheck aria-hidden="true" />
-            {t('imp.title', { name })}
-          </h2>
-          <button type="button" className="ibtn" ref={first} onClick={onClose} aria-label={t('imp.close')}>
-            <X aria-hidden="true" />
+  return (
+    <SheetDialog
+      title={t('imp.title', { name })}
+      icon={BadgeCheck}
+      onClose={onClose}
+      closeLabel={t('imp.close')}
+      box="sk-dialog imp-dialog"
+      body="sk-dialog-body"
+    >
+      <p className="muted">{t('imp.hint')}</p>
+      {policy?.mode === 'off' && <p className="imp-warn">{t('imp.off')}</p>}
+      <NoteLine note={note} />
+      {target === undefined && <p className="muted">{t('imp.loading')}</p>}
+      {target === null && (
+        <div className="imp-row">
+          <span>{t('imp.notTracked')}</span>
+          <button type="button" className="btn primary" disabled={busy || policy?.mode === 'off'} onClick={() => void act(() => api.capture('skill', slug), t('imp.done'))}>
+            {t('imp.track')}
           </button>
         </div>
-        <div className="key-dialog-body sk-dialog-body">
-          <p className="muted">{t('imp.hint')}</p>
-          {policy?.mode === 'off' && <p className="imp-warn">{t('imp.off')}</p>}
-          <NoteLine note={note} />
-          {target === undefined && <p className="muted">{t('imp.loading')}</p>}
-          {target === null && (
-            <div className="imp-row">
-              <span>{t('imp.notTracked')}</span>
-              <button type="button" className="btn primary" disabled={busy || policy?.mode === 'off'} onClick={() => void act(() => api.capture('skill', slug), t('imp.done'))}>
-                {t('imp.track')}
-              </button>
-            </div>
-          )}
-          {target && target.drift === 'changed' && (
-            <div className="imp-row imp-warn">
-              <span>{t('imp.drift')}</span>
-              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.capture('skill', slug, target.generation), t('imp.done'))}>
-                {t('imp.recapture')}
-              </button>
-            </div>
-          )}
-          {target && (
-            <>
-              <div className="tabs" role="tablist" aria-label={t('imp.open')}>
-                {TABS.map((name_) => (
-                  <button key={name_} type="button" role="tab" aria-selected={tab === name_} className={tab === name_ ? 'on' : undefined} onClick={() => setTab(name_)}>
-                    {t(`imp.tabs.${name_}`)}
-                  </button>
-                ))}
-              </div>
-              <div role="tabpanel">
-                {tab === 'cases' && <CasesTab target={target} />}
-                {tab === 'experiments' && <ExperimentsTab target={target} />}
-                {tab === 'live' && <LiveTab target={target} />}
-                {tab === 'routing' && <RoutingTab target={target} />}
-              </div>
-            </>
-          )}
+      )}
+      {target && target.drift === 'changed' && (
+        <div className="imp-row imp-warn">
+          <span>{t('imp.drift')}</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.capture('skill', slug, target.generation), t('imp.done'))}>
+            {t('imp.recapture')}
+          </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+      {target && (
+        <>
+          {phone ? (
+            <PhoneTabs
+              label={t('imp.open')}
+              value={tab}
+              onChange={setTab}
+              tabs={TABS.map((id) => ({ id, label: t(`imp.tabs.${id}`) }))}
+            />
+          ) : (
+            <div className="tabs" role="tablist" aria-label={t('imp.open')}>
+              {TABS.map((name_) => (
+                <button key={name_} type="button" role="tab" aria-selected={tab === name_} className={tab === name_ ? 'on' : undefined} onClick={() => setTab(name_)}>
+                  {t(`imp.tabs.${name_}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="tabpanel">
+            {tab === 'cases' && <CasesTab target={target} />}
+            {tab === 'experiments' && <ExperimentsTab target={target} />}
+            {tab === 'live' && <LiveTab target={target} />}
+            {tab === 'routing' && <RoutingTab target={target} />}
+          </div>
+        </>
+      )}
+    </SheetDialog>
   );
 }
 

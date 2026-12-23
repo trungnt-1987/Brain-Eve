@@ -327,4 +327,14 @@
   .ph-facts dt { flex: none; color: var(--muted); }
   .ph-facts dd { flex: 1; min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
   .ph-row > :is(button, a).grow { min-height: 36px; justify-content: center; }
+  /* ---- texts and fields of a long sheet, one under the other, with its buttons kept in view ---- */
+  .ph-one { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2h); }
+  .ph-one > :is(p, ul, ol, dl, h3, h4, details) { margin: 0; }
+  .ph-one p.muted { font-size: 13px; line-height: 18px; }
+  .ph-one :is(h3, h4) { font-size: 14px; font-weight: 600; }
+  .ph-one textarea { width: 100%; border-color: var(--line-strong); }
+  .ph-one summary { min-height: 36px; align-content: center; font-size: 14px; }
+  .ph-foot { position: sticky; bottom: calc(-1 * var(--sp-hair)); z-index: 2; justify-content: flex-end; background: var(--surface); border-top: 1px solid var(--line); }
+  /* What pressing the row does, drawn like a small button. */
+  .ph-pill { display: inline-flex; align-items: center; flex: none; height: 28px; margin-right: var(--sp-3); padding: 0 var(--sp-2h); border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-strong); font-size: 13px; font-weight: 600; }
 }

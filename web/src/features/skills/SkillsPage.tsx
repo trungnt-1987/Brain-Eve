@@ -11,28 +11,31 @@ import { confirm } from '../../ui/confirm';
 import {
   Download,
   FilePlus2,
+  Plus,
+  Store,
   MessageSquarePlus,
   Pencil,
   Search,
   ShieldCheck,
   Trash2,
   Upload,
-  X,
   BadgeCheck,
   Copy,
   FlaskConical,
   Sparkles,
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDate } from '../../ui/datetime';
+import { PhoneChips, PhoneItem, PhoneSwitch, usePart } from '../../ui/phoneKit';
+import { ActionSheet, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
-import { useDialogKeys } from '../learning/dialog';
+import { SheetDialog } from '../learning/SheetDialog';
 import '../tasks/i18n';
 import { usePhone } from '../tasks/phone';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -86,6 +89,9 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const [auditing, setAuditing] = useState(false);
   const [improving, setImproving] = useState<SkillSummary | null>(null);
   const [verifying, setVerifying] = useState<SkillSummary | null>(null);
+  /** Phone: the "+" sheet, and the skill whose sheet is open. */
+  const [adding, setAdding] = useState(false);
+  const [reading, setReading] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -147,6 +153,13 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
     });
   }
 
+  function copy(skill: SkillSummary) {
+    void run(skill.slug, async () => {
+      const made = await copySkill(skill.slug);
+      await edit(made.slug);
+    });
+  }
+
   async function edit(slug: string) {
     try {
       setEditing({ mode: 'edit', skill: await getSkill(slug) });
@@ -167,7 +180,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const total = skills?.length ?? 0;
   const on = skills?.filter((s) => s.enabled).length ?? 0;
 
-  /** The switch and the icon buttons of one skill, the same in the table and in the phone list. */
+  /** The switch and the icon buttons of one skill in the table. */
   function renderActions(skill: SkillSummary) {
     return (
       <div className="sk-actions">
@@ -204,12 +217,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
             disabled={busy === skill.slug}
             title={t('skills.copy')}
             aria-label={t('skills.copyNamed', { name: skill.name })}
-            onClick={() =>
-              void run(skill.slug, async () => {
-                const made = await copySkill(skill.slug);
-                await edit(made.slug);
-              })
-            }
+            onClick={() => copy(skill)}
           >
             <Copy aria-hidden="true" />
           </button>
@@ -290,7 +298,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   }
 
   // v0.1.10 (doc 07 section 10): on a computer or tablet the skills are one shared table; a
-  // phone keeps the list of cards, which has room for the description.
+  // phone has one row per skill, and a sheet with the description and the actions (v0.1.29).
   const columns: Column<SkillSummary>[] = [
     {
       id: 'name',
@@ -334,6 +342,128 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   ];
   const tableRows = groups.flatMap(([, rows]) => rows);
 
+  const byChat = () => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } });
+  const picker = (
+    <input
+      ref={importInput}
+      type="file"
+      hidden
+      accept={IMPORT_TYPES}
+      data-testid="skill-import"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) void pickImport(file);
+      }}
+    />
+  );
+  const dialogs = (
+    <>
+      {editing && (
+        <SkillEditor
+          editing={editing}
+          groups={[...new Set((skills ?? []).map((s) => s.group))]}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+      {preview && (
+        <ImportDialog
+          preview={preview}
+          onClose={() => setPreview(null)}
+          onDone={(name, enabled) => {
+            setPreview(null);
+            setNotice(null);
+            undo.push({ text: t(enabled ? 'skills.import.done' : 'skills.import.doneOff', { name }) });
+            void load();
+          }}
+        />
+      )}
+      {auditing && <AuditPanel onClose={() => setAuditing(false)} />}
+      {improving && (
+        <ImproveDialog slug={improving.slug} name={improving.name} onClose={() => setImproving(null)} />
+      )}
+      {verifying && (
+        <VerifiedDialog slug={verifying.slug} name={verifying.name} onClose={() => setVerifying(null)} />
+      )}
+      <UndoToasts undo={undo} />
+    </>
+  );
+
+  if (phone) {
+    const read = skills?.find((s) => s.slug === reading) ?? null;
+    return (
+      <section className="page">
+        <PhoneHead search={{ value: query, onChange: setQuery, label: t('skills.search') }}>
+          <BarButton icon={Plus} main label={t('skills.add')} onClick={() => setAdding(true)} />
+        </PhoneHead>
+        <PageNote text={t('skills.help')}>{null}</PageNote>
+        {skills !== null && skills.length > 0 ? (
+          <>
+            <PageNote text={t('skills.count', { on, total })}>{null}</PageNote>
+            <PhoneChips
+              label={t('skills.groups')}
+              value={group ?? ''}
+              onChange={(id) => setGroup(id === '' ? null : id)}
+              chips={[{ id: '', label: t('skills.all'), count: total }, ...allGroups.map(([id, count]) => ({ id, label: id, count }))]}
+            />
+          </>
+        ) : null}
+        {failed ?? notice ? (
+          <p className="error" role="alert">
+            {failed ?? notice}
+          </p>
+        ) : null}
+        {skills === null && !failed ? (
+          <p className="ph-empty" role="status">
+            {t('common.loading')}
+          </p>
+        ) : null}
+        {skills !== null && groups.length === 0 ? (
+          <p className="ph-empty">{t(skills.length === 0 ? 'skills.empty' : 'skills.noMatch')}</p>
+        ) : null}
+        <PhoneSkills
+          key={group ?? ''}
+          skills={tableRows}
+          busy={busy}
+          onOpen={(skill) => setReading(skill.slug)}
+          onSwitch={(skill, enabled) => void run(skill.slug, () => setSkillEnabled(skill.slug, enabled))}
+        />
+        {picker}
+        {adding ? (
+          <ActionSheet
+            title={t('skills.add')}
+            onClose={() => setAdding(false)}
+            items={[
+              { icon: MessageSquarePlus, label: t('skills.byChat'), onSelect: byChat },
+              { icon: FilePlus2, label: t('skills.phone.write'), onSelect: () => setEditing({ mode: 'new' }) },
+              { icon: Upload, label: t('skills.import.button'), onSelect: () => importInput.current?.click() },
+              { icon: Store, label: t('skills.phone.store'), to: '/store' },
+            ]}
+          />
+        ) : null}
+        {read ? (
+          <SkillSheet
+            skill={read}
+            busy={busy === read.slug}
+            usage={usage(read)}
+            onClose={() => setReading(null)}
+            onAudit={owner && read.slug === AUDIT_SKILL && read.enabled ? () => setAuditing(true) : undefined}
+            onEdit={() => void edit(read.slug)}
+            onCopy={() => copy(read)}
+            onImprove={() => setImproving(read)}
+            onVerify={() => setVerifying(read)}
+            onRemove={() => void remove(read)}
+          />
+        ) : null}
+        {dialogs}
+      </section>
+    );
+  }
+
   return (
     <section className="page sk-page">
       <div className="sk-toolbar">
@@ -355,7 +485,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
           <button
             type="button"
             className="secondary sk-btn"
-            onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}
+            onClick={byChat}
           >
             <MessageSquarePlus aria-hidden="true" />
             {t('skills.byChat')}
@@ -364,18 +494,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
             <Upload aria-hidden="true" />
             {t('skills.import.button')}
           </button>
-          <input
-            ref={importInput}
-            type="file"
-            hidden
-            accept={IMPORT_TYPES}
-            data-testid="skill-import"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void pickImport(file);
-            }}
-          />
+          {picker}
           <button type="button" className="sk-btn" onClick={() => setEditing({ mode: 'new' })}>
             <FilePlus2 aria-hidden="true" />
             {t('skills.add')}
@@ -421,7 +540,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
           </nav>
           <div className="sk-lists">
             {groups.length === 0 && <p className="muted">{t('skills.noMatch')}</p>}
-            {!phone && groups.length > 0 && (
+            {groups.length > 0 && (
               <DataTable<SkillSummary>
                 id="skills"
                 label={t('skills.tableLabel')}
@@ -433,76 +552,114 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                 defaultSort={{ id: 'name', dir: 'asc' }}
               />
             )}
-            {phone && groups.map(([name, rows]) => (
-              <section key={name} className="sk-group" aria-label={name}>
-                <h2>
-                  {name} <span className="muted">({rows.length})</span>
-                </h2>
-                <ul className="sk-list">
-                  {rows.map((skill) => (
-                    <li key={skill.slug} className={skill.enabled ? 'sk-item' : 'sk-item off'}>
-                      <div className="sk-main">
-                        <div className="sk-title">
-                          <Sparkles aria-hidden="true" />
-                          <b>{skill.name}</b>
-                          <code className="muted">{skill.slug}</code>
-                          {skill.readonly && <span className="sbadge brand plain">{t('skills.system')}</span>}
-                        </div>
-                        <p className="sk-desc">{skill.description}</p>
-                        <p className="muted sk-meta">{usage(skill)}</p>
-                      </div>
-                      {renderActions(skill)}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
           </div>
         </div>
       )}
 
-      {editing && (
-        <SkillEditor
-          editing={editing}
-          groups={[...new Set((skills ?? []).map((s) => s.group))]}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void load();
-          }}
-        />
-      )}
-      {preview && (
-        <ImportDialog
-          preview={preview}
-          onClose={() => setPreview(null)}
-          onDone={(name, enabled) => {
-            setPreview(null);
-            setNotice(null);
-            undo.push({ text: t(enabled ? 'skills.import.done' : 'skills.import.doneOff', { name }) });
-            void load();
-          }}
-        />
-      )}
-      {auditing && <AuditPanel onClose={() => setAuditing(false)} />}
-      {improving && (
-        <ImproveDialog slug={improving.slug} name={improving.name} onClose={() => setImproving(null)} />
-      )}
-      {verifying && (
-        <VerifiedDialog slug={verifying.slug} name={verifying.name} onClose={() => setVerifying(null)} />
-      )}
-      <UndoToasts undo={undo} />
+      {dialogs}
     </section>
   );
 }
 
-function Dialog({
-  title,
-  onClose,
-  children,
-  foot,
-  first,
+/** The skills on a phone: the name, what it is for, the switch. */
+function PhoneSkills({
+  skills,
+  busy,
+  onOpen,
+  onSwitch,
 }: {
+  skills: readonly SkillSummary[];
+  busy: string | null;
+  onOpen: (skill: SkillSummary) => void;
+  onSwitch: (skill: SkillSummary, on: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { part, more } = usePart(skills);
+  return (
+    <>
+      <ul className="ph-list">
+        {part.map((skill) => (
+          <PhoneItem
+            key={skill.slug}
+            mark={<Sparkles className={skill.enabled ? undefined : 'quiet'} aria-hidden="true" />}
+            title={skill.name}
+            sub={skill.description}
+            onOpen={() => onOpen(skill)}
+            right={
+              <PhoneSwitch
+                label={t('skills.enabledFor', { name: skill.name })}
+                checked={skill.enabled}
+                disabled={busy === skill.slug}
+                onChange={(on) => onSwitch(skill, on)}
+              />
+            }
+          />
+        ))}
+      </ul>
+      {more}
+    </>
+  );
+}
+
+/** One skill on a phone: the whole description, how it is used, and what can be done with it. */
+function SkillSheet({
+  skill,
+  busy,
+  usage,
+  onClose,
+  onAudit,
+  onEdit,
+  onCopy,
+  onImprove,
+  onVerify,
+  onRemove,
+}: {
+  skill: SkillSummary;
+  busy: boolean;
+  usage: ReactNode;
+  onClose: () => void;
+  onAudit?: () => void;
+  onEdit: () => void;
+  onCopy: () => void;
+  onImprove: () => void;
+  onVerify: () => void;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  const items: SheetEntry[] = [];
+  if (onAudit) items.push({ icon: ShieldCheck, label: t('audit.open'), onSelect: onAudit });
+  if (skill.readonly) items.push({ icon: Copy, label: t('skills.copy'), disabled: busy, onSelect: onCopy });
+  else {
+    items.push(
+      { icon: Pencil, label: t('skills.edit'), onSelect: onEdit },
+      { icon: FlaskConical, label: t('skills.improve.open'), onSelect: onImprove },
+      { icon: BadgeCheck, label: t('imp.open'), onSelect: onVerify },
+      { icon: Download, label: t('skills.export'), onSelect: () => saveSkillFile(skill.slug) },
+      '-',
+      { icon: Trash2, label: t('skills.delete'), danger: true, disabled: busy, onSelect: onRemove },
+    );
+  }
+  return (
+    <Sheet title={skill.name} onClose={onClose}>
+      <p className="sheet-text">{skill.description}</p>
+      <p className="sheet-note sk-meta">
+        <span>{skill.readonly ? t('skills.system') : skill.group}</span>
+        {usage}
+      </p>
+      <SheetRows items={items} onClose={onClose} />
+    </Sheet>
+  );
+}
+
+/** The browser saves the .zip, as the download link of the table does. */
+function saveSkillFile(slug: string) {
+  const link = document.createElement('a');
+  link.href = exportUrl(slug);
+  link.download = `${slug}.zip`;
+  link.click();
+}
+
+function Dialog(props: {
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -510,33 +667,8 @@ function Dialog({
   first: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  useDialogKeys(box, first, onClose);
-  return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="key-dialog sk-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        ref={box}
-        tabIndex={-1}
-      >
-        <div className="key-dialog-head">
-          <h2 id={titleId}>
-            <Sparkles aria-hidden="true" />
-            {title}
-          </h2>
-          <button type="button" className="ibtn" onClick={onClose} aria-label={t('skills.close')}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        <div className="key-dialog-body sk-dialog-body">{children}</div>
-        <div className="sk-dialog-foot">{foot}</div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <SheetDialog icon={Sparkles} closeLabel={t('skills.close')} box="sk-dialog" body="sk-dialog-body" footClass="sk-dialog-foot" {...props} />
   );
 }
 

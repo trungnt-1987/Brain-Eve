@@ -91,3 +91,14 @@
   .sk-groups button { min-height: var(--ctl-sm); padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-full); gap: var(--sp-1h); }
   .sk-groups button[aria-pressed='true'] { border-color: var(--brand-strong); }
 }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .sk-dialog-body.ph-one { padding-top: 0; }
+  .ph-one .sk-form { gap: var(--sp-2h); }
+  .ph-one .sk-form label { display: grid; gap: 3px; font-size: 13px; }
+  .ph-one .sk-form textarea { font-size: 16px; }
+  .ph-one .sk-form .sk-body { font-size: 14px; }
+  .ph-one .sk-improve-runs li { padding: var(--sp-2) 0; border-width: 0 0 1px; border-radius: 0; }
+  .ph-one .sk-preview { grid-template-columns: 84px minmax(0, 1fr); font-size: 14px; }
+}

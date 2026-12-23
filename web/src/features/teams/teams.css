@@ -220,3 +220,60 @@
   .tm-back { display: inline-flex; }
   .tm-help { display: block; }
 }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* The chat fills the screen between the tabs and the bottom bar; the other tabs scroll with it. */
+  .tm-ph.chatting { display: flex; flex-direction: column; height: calc(100dvh - 48px - env(safe-area-inset-top) - var(--bottom-bar)); margin-bottom: -12px; }
+  .tm-ph > .ph-tabs { flex: none; }
+  .tm-ph .tm-msgs { gap: var(--sp-2h); padding: var(--sp-3); }
+  html.phone-ui .tm-ph .tm-msg { max-width: 92%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 15px; line-height: 22px; }
+  html.phone-ui .tm-ph .tm-msg.mine { max-width: 84%; padding: 7px 11px; border-radius: 16px 16px 4px 16px; background: var(--brand-soft); }
+  .tm-ph .tm-msg.mine .tm-msg-head strong { display: none; }
+  .tm-ph .tm-msg.mine .tm-msg-head time { margin-left: 0; }
+  html.phone-ui .tm-ph .tm-msg.sys { max-width: 100%; text-align: center; font-size: 13px; line-height: 18px; }
+  .tm-ph .tm-msg-text { margin-top: 0; }
+  .tm-ph .tm-msg-head { gap: 6px; }
+  .tm-ph .tm-msg-head .sbadge { padding: 0 6px; font-size: 11px; line-height: 18px; }
+  .tm-ph .tm-typing { padding: var(--sp-1) var(--sp-3); font-size: 13px; }
+  .tm-ph .tm-proposal { text-align: left; }
+  .tm-ph .tm-chat > .cx-composer { flex: none; }
+  .tm-ph .tm-chat .cx-composer textarea { field-sizing: content; max-height: 40dvh; }
+  .tm-ph .tm-clips { margin: 0 var(--sp-2); }
+  .tm-ph-job { display: flex; align-items: center; gap: var(--sp-1h); min-height: 28px; margin: 0 var(--sp-2); padding-left: var(--sp-2h); border-radius: var(--r-full); background: var(--brand-soft); color: var(--brand-strong); font-size: 13px; font-weight: 500; }
+  .tm-ph-job > svg { width: 15px; height: 15px; }
+  html.phone-ui .tm-ph-job > button { width: 32px; height: 28px; min-height: 0; margin-left: auto; padding: 0; border: 0; background: none; color: inherit; }
+  .tm-ph-job > button svg { width: 15px; height: 15px; }
+  .ph-li > .ph-n { flex: none; }
+
+  /* ---- forms and long texts in a sheet ---- */
+  .tm-form .sk-form { gap: var(--sp-2h); padding: 0 var(--sp-4) var(--sp-3); }
+  .tm-form .sk-form label, .tm-one .sk-form label { font-size: 13px; }
+  .tm-form .tm-pick { max-height: none; gap: 0; padding: 0; border: 0; }
+  .tm-form .tm-check { align-items: center; font-size: 15px; }
+  .tm-form .tm-check input { margin: 0; }
+  .tm-set .tm-end { margin-top: var(--sp-3); }
+  .tm-one .sk-form { display: grid; gap: var(--sp-2h); }
+  .tm-one .sk-form > p { margin: 0; }
+  .tm-one .sk-form { padding: 0; }
+  .tm-one .tm-note { font-size: 13px; line-height: 18px; }
+  .tm-one .tm-output { max-height: none; font-size: 14px; line-height: 20px; }
+  .tm-one .tm-actions > button { flex: 1; }
+  .tm-one .tm-small { min-height: 32px; font-size: 13px; }
+  .tm-one .tm-quality { margin: 0; }
+  .tm-one .tm-quality > h3 { display: none; }
+  .tm-one .tm-quality fieldset { margin: 0; border: 0; }
+  .tm-one .tm-member-list li { min-height: 44px; border-width: 0 0 1px; border-radius: 0; padding: 0; font-size: 15px; }
+  .tm-one .tm-member-list:empty { display: none; }
+  .tm-one .tm-caps { gap: var(--sp-2); grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; }
+  .tm-one .tm-cap { grid-template-columns: minmax(0, 1fr) 104px; }
+  .tm-one .tm-cap > span:empty { display: none; }
+  .tm-one .tm-cap > .tm-check { grid-column: 1; grid-row: 2; min-height: 28px; font-size: 13px; }
+  .tm-one .tm-cap > :is(input[type='number'], select) { grid-column: 2; grid-row: 1 / span 2; width: 100%; min-width: 0; align-self: center; }
+  .tm-one .tm-cap { padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); row-gap: 0; align-items: center; }
+  .tm-one .tm-cap > label { font-size: 14px; line-height: 19px; }
+  .tm-one .tm-cap:not(:has(.tm-check)) > label { grid-row: 1 / span 2; }
+  .tm-one .tm-goal-form { gap: var(--sp-1h); max-width: none; }
+  .tm-one .tm-goal-form > label { font-size: 13px; }
+  .tm-one .tm-note { padding-left: 0; }
+}

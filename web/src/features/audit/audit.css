@@ -18,3 +18,12 @@
 .audit-model { display: grid; gap: var(--sp-1); padding-top: var(--sp-1h); border-top: 1px solid var(--line); }
 .audit-model p { margin: 0; font-size: var(--fs-md); }
 .audit-model select { max-width: 100%; }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .ph-one .audit-list li { flex-wrap: wrap; padding: var(--sp-2) 0; border-width: 0 0 1px; border-radius: 0; }
+  .ph-one .audit-list li > button.primary { flex: 1; }
+  .ph-one .audit-model { padding-top: 0; border: 0; font-size: 13px; }
+  .ph-one .audit-model p { font-size: 13px; line-height: 18px; }
+  .ph-one .audit-model select { width: 100%; }
+}
