@@ -14,6 +14,7 @@ coordinates the Trợ lý and workflows of this Brain, and a Model of its own fo
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from eve.agents.lessons import LessonStore, split_markers
+from eve.agents.lessons import PROJECT_SCOPE, InvalidLessonError, LessonStore, split_markers
 from eve.agents.models import PersonaState
 from eve.agents.store import Agent, AgentStore, check_slug
 from eve.chat.models import ChatMessage, Conversation
@@ -85,6 +86,8 @@ class PersonaTurn:
     #: The assistant that may learn from this turn, and the lesson scope.
     agent: str | None = None
     context: str | None = None
+    #: The project the turn works in: what it teaches stays there (H5).
+    project_id: str | None = None
     name: str = ""
     #: The assistant's own thinking level; used when the chat did not pick one.
     effort: str | None = None
@@ -153,10 +156,12 @@ class PersonaService:
         learn: bool = True,
         surface: str = "dm",
         started_at: datetime | None = None,
+        project_id: str | None = None,
     ) -> tuple[str, bool]:
         """The block an assistant's turn adds to Eve's prompt, and whether it holds
         third-party text. ``surface`` (dm, team, workflow) picks the procedure the owner
-        applied there (5H, M5); ``started_at`` keeps a chat that began earlier on what it had."""
+        applied there (5H, M5); ``started_at`` keeps a chat that began earlier on what it had;
+        ``project_id``: the turn also gets the lessons of its own project (H5)."""
         skills = ", ".join(agent.skills) or "(chưa gán kỹ năng)"
         text = (
             "\n\n# Vai trò của bạn trong cuộc trò chuyện này\n"
@@ -174,7 +179,7 @@ class PersonaService:
         text += f"\n\n## Bộ nhớ của bạn (tệp {self.agents.memory_path(agent.slug)})\n" + (
             memory[:8000] if memory else "(chưa có gì)"
         )
-        text += self.lessons.prompt_block(agent.slug, context)
+        text += self.lessons.prompt_block(agent.slug, context, project_id)
         text += self._procedure(agent.slug, surface, started_at)
         if learn:
             text += LEARN_BLOCK
@@ -205,8 +210,14 @@ class PersonaService:
             ]
         return "\n".join(lines)
 
-    def turn(self, persona: str | None, started_at: datetime | None = None) -> PersonaTurn | None:
-        """What a turn adds; None for the main chat and for a workflow chat."""
+    def turn(
+        self,
+        persona: str | None,
+        started_at: datetime | None = None,
+        project_id: str | None = None,
+    ) -> PersonaTurn | None:
+        """What a turn adds; None for the main chat and for a workflow chat. ``project_id``:
+        the project of the chat."""
         kind = kind_of(persona)
         if kind is None or kind[0] == "workflow" or persona is None:
             return None
@@ -222,7 +233,11 @@ class PersonaService:
         agent = self.agents.get(kind[1])
         context = f"dm:{agent.slug}"
         system, untrusted = self.agent_system(
-            agent, context, learn=self._learning(), started_at=started_at
+            agent,
+            context,
+            learn=self._learning(),
+            started_at=started_at,
+            project_id=project_id,
         )
         return PersonaTurn(
             persona,
@@ -232,6 +247,7 @@ class PersonaService:
             untrusted=untrusted,
             agent=agent.slug,
             context=context,
+            project_id=project_id,
             name=agent.name,
             effort=agent.reasoning or None,
             repos=tuple((r.repo, r.ref) for r in agent.repos),
@@ -270,7 +286,9 @@ class PersonaService:
 
         Nothing is stored from a chat that read third-party content (SR-01), or when
         self-learning is off: the lines are only removed. ``owner_rules`` is False where no
-        owner is talking (a workflow step): rules then become lessons, as in ma_nguon-mau."""
+        owner is talking (a workflow step): rules then become lessons, as in ma_nguon-mau.
+        Inside a project both stay with the project: the assistant's memory file is read by
+        its chats in every other project (H5)."""
         lessons, rules, clean = split_markers(text)
         if turn is None or turn.agent is None or turn.context is None:
             return Learned(clean)
@@ -279,11 +297,22 @@ class PersonaService:
         receipts: list[dict[str, Any]] = []
         if not owner_rules:
             lessons, rules = lessons + rules, []
-        for view in self.lessons.record_self(turn.agent, turn.context, lessons, [ref]):
+        scope = f"{PROJECT_SCOPE}{turn.project_id}" if turn.project_id else turn.context
+        here = " (chỉ trong dự án này)" if turn.project_id else ""
+        learned = [
+            (view, "đã học") for view in self.lessons.record_self(turn.agent, scope, lessons, [ref])
+        ]
+        if turn.project_id and rules:
+            for rule in rules:
+                with contextlib.suppress(InvalidLessonError):
+                    view = self.lessons.add(turn.agent, scope, rule, source="owner", refs=[ref])
+                    learned.append((view, "ghi nhớ luật"))
+            rules = []
+        for view, verb in learned:
             receipts.append(
                 {
                     "tool": "lesson",
-                    "label": f"{turn.name} đã học: {view.text}",
+                    "label": f"{turn.name} {verb}{here}: {view.text}",
                     "undo": {"kind": "lesson", "agent": turn.agent, "id": view.id},
                 }
             )

@@ -132,6 +132,8 @@ class SecretGuard:
     def check_path(self, raw: str) -> str | None:
         """Return why ``raw`` is refused, or None when it may be used."""
         text = raw.strip()
+        if "\0" in text:
+            return "a path cannot hold a NUL character"
         if text.lower().startswith("file:"):
             text = re.sub(r"^file:(//)?", "", text, flags=re.IGNORECASE)
         reason = self._reason_for_parts(_parts(text))

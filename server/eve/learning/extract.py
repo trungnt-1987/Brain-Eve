@@ -417,13 +417,15 @@ def _extras(item: dict[str, Any], category: str, title: str, forced: str = "") -
         # only a memory Eve wrote can be replaced; the owner's own files are never touched (N3)
         if path.startswith(LEARNED_PREFIX) and ".." not in path and "\\" not in path:
             supersedes = path
+    scope = str(item.get("scope", "") or "").strip().lower()
     return {
         "hook": hook or title,
         "why": why,
         "apply": apply,
         "provenance": provenance,
         "supersedes": supersedes,
-        "scope": "project" if str(item.get("scope", "") or "").lower() == "project" else "user",
+        # "" when the Model named no scope: a chat of a project then keeps it for itself (H5).
+        "scope": scope if scope in ("project", "user") else "",
     }
 
 

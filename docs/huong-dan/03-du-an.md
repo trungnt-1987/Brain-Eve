@@ -39,6 +39,12 @@ ghi nguồn dưới câu trả lời.
   chú của dự án đó; ghi chú của dự án khác coi như không tồn tại. Hội thoại ngoài dự án đọc được mọi
   dự án. Việc theo lịch gắn với dự án và việc Team nhận từ hội thoại theo phạm vi của nơi giao việc.
   Chatbot trả lời khách không đọc được dự án nào.
+- Việc trợ lý làm nền cũng ở trong dự án nơi giao việc: mục tiêu, mốc tự kiểm lại, bài học rút ra,
+  kết quả việc theo lịch, việc Team. Muốn một luật áp dụng cho mọi dự án thì dặn trợ lý trong hội
+  thoại ngoài dự án hoặc sửa ở trang Trợ lý.
+- Hội thoại ngoài dự án đọc được mọi dự án nên điều Eve học từ đó dùng chung. Dữ liệu riêng của một
+  dự án nên hỏi ngay trong dự án đó.
+- Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ, không tự chuyển vào dự án.
 - Ghi chú Eve tạo khi trò chuyện nằm ở ghi chú chung (`notes/`) nên mọi dự án đọc được. Điều chỉ
   dành cho một dự án thì dặn Eve "hãy nhớ…" để lưu vào **Ghi nhớ** của dự án.
 - Dự án trong **Thùng rác** khôi phục được; hết hạn thì bị xoá hẳn cùng tài liệu.

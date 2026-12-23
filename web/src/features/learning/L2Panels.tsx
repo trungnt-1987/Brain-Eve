@@ -246,7 +246,7 @@ export function AutoFixCard({ settings, saving, onChange }: Props) {
   );
 }
 
-const WHERES: (LessonWhere | '')[] = ['', 'all', 'dm', 'team', 'customers'];
+const WHERES: (LessonWhere | '')[] = ['', 'all', 'dm', 'team', 'project', 'customers'];
 
 /** "Bài học" (K5): every assistant's lessons in chats, teams and with customers. */
 export function LessonsTab() {
@@ -321,7 +321,7 @@ export function LessonsTab() {
                 title={row.text}
                 sub={[
                   row.agent_name,
-                  row.team_name || t(`learn.l2.wheres.${row.where}`),
+                  row.team_name || row.project_name || t(`learn.l2.wheres.${row.where}`),
                   t(`learn.l2.sources.${row.source}`, { defaultValue: row.source }),
                 ].join(' · ')}
                 menu={[
@@ -396,7 +396,7 @@ export function LessonsTab() {
                   <td>{row.text}</td>
                   <td>
                     {t(`learn.l2.wheres.${row.where}`)}
-                    {row.team_name && <small className="lrn-meta"> · {row.team_name}</small>}
+                    {(row.team_name || row.project_name) && <small className="lrn-meta"> · {row.team_name || row.project_name}</small>}
                   </td>
                   <td>
                     {t(`learn.l2.sources.${row.source}`, { defaultValue: row.source })}

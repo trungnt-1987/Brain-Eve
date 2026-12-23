@@ -22,11 +22,16 @@ from eve.jobs.service import JobAction
 from eve.mcp.guard import SecretGuard
 from eve.mcp.types import Mode, ToolContext, ToolError
 from eve.meta.tools import PHOTO_EXTS, PHOTO_MAX, PageTools
-from eve.projects.scope import ALL_PROJECTS, NO_PROJECT, ProjectScope, ProjectView, scope_ref
+from eve.projects.scope import (
+    ALL_PROJECTS,
+    NO_PROJECT,
+    ProjectScope,
+    ProjectView,
+    scope_ref,
+    work_ref,
+)
 from eve.providers.base import ToolCall
 from eve.state import AppState
-from eve.teams.models import TeamJob
-from eve.teams.runner import _scope_of
 from eve.tools.brain import BrainTools
 from eve.tools.files import FileTools
 from tests.fakes import FakeProvider
@@ -199,7 +204,9 @@ def test_a_job_reads_the_project_it_belongs_to(two: Two) -> None:
     jobs = state.jobs.jobs
     own = jobs.create("a", schedule, JobAction.PROMPT, "x", actor="t", project_id=two.a.id)
     free = jobs.create("b", schedule, JobAction.PROMPT, "x", actor="t")
-    assert view(state, conversation_id=f"job:{own.id}:1") == ProjectView(folder=two.a.folder)
+    assert view(state, conversation_id=f"job:{own.id}:1") == ProjectView(
+        folder=two.a.folder, project_id=two.a.id
+    )
     assert view(state, conversation_id=f"job:{free.id}:1") == ALL_PROJECTS
     # Work on a card of a project follows the card when the job itself names none.
     with state.db.session() as session:
@@ -207,7 +214,9 @@ def test_a_job_reads_the_project_it_belongs_to(two: Two) -> None:
         row = session.get(ScheduledJob, free.id)
         assert row is not None
         row.card_id = "the"
-    assert view(state, conversation_id=f"job:{free.id}:1") == ProjectView(folder=two.b.folder)
+    assert view(state, conversation_id=f"job:{free.id}:1") == ProjectView(
+        folder=two.b.folder, project_id=two.b.id
+    )
 
 
 def test_a_scheduled_prompt_does_not_read_another_project(two: Two) -> None:
@@ -252,16 +261,13 @@ def test_a_team_reads_what_the_chat_that_gave_the_job_may_read(
 
 
 def test_where_a_team_job_comes_from() -> None:
-    def job(origin: dict[str, Any] | None) -> str | None:
-        return _scope_of(TeamJob(origin=origin))
-
-    assert job(None) is None
-    assert job({"report_to": "conv:abc", "scope": "abc"}) == "abc"
-    assert job({"report_to": "", "scope": "job:1:2"}) == "job:1:2"
-    assert job({"report_to": "", "scope": ""}) is None  # handed on by a team on its own page
+    assert work_ref(None) is None
+    assert work_ref({"report_to": "conv:abc", "scope": "abc"}) == "abc"
+    assert work_ref({"report_to": "", "scope": "job:1:2"}) == "job:1:2"
+    assert work_ref({"report_to": "", "scope": ""}) is None  # handed on by a team on its own page
     # Given before v0.1.29: the chat it reports to, else a caller nobody can place.
-    assert job({"report_to": "conv:abc"}) == "abc"
-    assert job({"report_to": ""}) == "unknown"
+    assert work_ref({"report_to": "conv:abc"}) == "abc"
+    assert work_ref({"report_to": ""}) == "unknown"
 
 
 def test_a_team_that_hands_work_on_keeps_the_first_chat() -> None:

@@ -23,8 +23,21 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Float, Index, Integer, String, Text, UniqueConstraint, false
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Float,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    delete,
+    false,
+    select,
+    update,
+)
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from eve.core.db import Base, utcnow
 
@@ -85,6 +98,8 @@ class AgentCheckback(Base):
     status: Mapped[str] = mapped_column(String(12), default="waiting")
     #: Set from a chat that held third-party text: the wake that reads it is untrusted too.
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The project of the chat it was set in; None outside every project (H5).
+    project_id: Mapped[str | None] = mapped_column(String(32), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(default=None)
 
@@ -137,6 +152,8 @@ class Goal(Base):
     written_hash: Mapped[str] = mapped_column(String(80), default="")
     outside_told_hash: Mapped[str] = mapped_column(String(80), default="")
     conversation_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    #: The project of the chat the goal was given in; None outside every project (H5).
+    project_id: Mapped[str | None] = mapped_column(String(32), default=None)
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # --- 2C K7: frame, guards, maker/reviewer pair, method lane (as in ma_nguon-mau A2-A5) ---
     #: understanding, relevant_quote, horizon, stage, mode, assumptions, constraints, targets,
@@ -341,3 +358,36 @@ class PresentationLesson(Base):
     evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+def forget_project(session: Session, project_id: str) -> None:
+    """A project deleted for good takes its goals (drafts, products, log) and its check-backs
+    with it: they hold what was written about the project (H5)."""
+    goals = list(session.scalars(select(Goal.id).where(Goal.project_id == project_id)))
+    if goals:
+        for table in (
+            GoalRevision,
+            GoalSubmission,
+            GoalConfirmation,
+            GoalReview,
+            MethodTrial,
+            GoalEvent,
+            MessageFeedback,
+        ):
+            session.execute(delete(table).where(table.goal_id.in_(goals)))
+        refs = [f"goal:{g}" for g in goals]
+        session.execute(delete(PulseOpportunity).where(PulseOpportunity.source_ref.in_(refs)))
+        session.execute(delete(Goal).where(Goal.id.in_(goals)))
+    session.execute(delete(AgentCheckback).where(AgentCheckback.project_id == project_id))
+
+
+def leave_project(session: Session, project_id: str, agent: str) -> None:
+    """The chats of ``agent`` were taken out of the project: its goals and check-backs go with
+    them, outside every project."""
+    for table in (Goal, AgentCheckback):
+        session.execute(
+            update(table)
+            .where(table.project_id == project_id, table.agent == agent)
+            .values(project_id=None)
+            .execution_options(synchronize_session=False)
+        )

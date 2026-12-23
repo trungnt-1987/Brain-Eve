@@ -19,7 +19,7 @@ a note that does not exist.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,10 +33,22 @@ from eve.mcp.types import ToolContext
 from eve.projects.models import Project
 
 PROJECTS_DIR = "projects"
-#: The daily log holds every chat of the Brain, those of all projects included.
+#: Files Eve writes by itself that mix the work of every project: the daily chat log, the log of
+#: the loops, the raw run log of each assistant (``memory/agents/<name>/runs/``).
 CHAT_LOG = ("memory", "conversations")
+LOOP_LOG = ("loops", "log")
 #: Work of the whole Brain: loops, their check, workflow runs outside a chat.
 WHOLE_BRAIN = ("loop:", "loop-check:", "run:")
+#: Work that keeps its project by itself: a goal, a check-back.
+PROJECT_REF = "project:"
+
+
+def is_log(path: str) -> bool:
+    """Whether the vault-relative ``path`` is in a log Eve writes by itself about all its work."""
+    low = [p.casefold() for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
+    if tuple(low[:2]) in (CHAT_LOG, LOOP_LOG):
+        return True
+    return low[:2] == ["memory", "agents"] and len(low) > 3 and low[3] == "runs"
 
 
 @dataclass(frozen=True)
@@ -45,6 +57,16 @@ class ProjectView:
 
     folder: str | None = None
     everything: bool = False
+    #: The project itself, for rows that carry a project id (goals, check-backs, Team jobs).
+    project_id: str | None = None
+
+    def shares(self, project_id: str | None) -> bool:
+        """Whether a row made for ``project_id`` (None: outside every project) is this call's
+        business. Work of the whole Brain may rest on any project, so a chat inside a project
+        does not see it either."""
+        if self.everything:
+            return True
+        return self.project_id is not None and self.project_id == project_id
 
     def hides(self, path: str) -> bool:
         """Whether the vault-relative ``path`` (a note, a file or a folder) must stay unseen."""
@@ -53,7 +75,7 @@ class ProjectView:
         parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
         # Compared without case: a disk that ignores case would open "Projects/x" too.
         low = [p.casefold() for p in parts]
-        if tuple(low[:2]) == CHAT_LOG:
+        if is_log(path):
             return True
         if len(parts) < 2 or low[0] != PROJECTS_DIR:
             return False
@@ -83,10 +105,16 @@ class ProjectScope:
     def view(self, ctx: ToolContext) -> ProjectView:
         actor = ctx.actor or ""
         ref = ctx.scope_ref or ctx.conversation_id or ""
-        if actor.startswith("chatbot:") or ref.startswith("chatbot"):
+        if actor.startswith("chatbot:"):
             return NO_PROJECT
         if actor.startswith("team:") and not ctx.scope_ref:
             return ALL_PROJECTS  # work the owner gave on the Team's own page
+        return self.of(ref)
+
+    def of(self, ref: str) -> ProjectView:
+        """The view of a chat id, a job's ``job:<id>:<run>`` or :func:`project_ref`."""
+        if ref.startswith("chatbot"):
+            return NO_PROJECT
         if ref.startswith(WHOLE_BRAIN):
             return ALL_PROJECTS
         with self._db.session() as session:
@@ -96,11 +124,22 @@ class ProjectScope:
             if project is None:
                 return ALL_PROJECTS
             folder = session.scalar(select(Project.folder).where(Project.id == project))
-        return ProjectView(folder=folder) if folder else NO_PROJECT
+        return ProjectView(folder=folder, project_id=project) if folder else NO_PROJECT
+
+    def of_project(self, project_id: str | None) -> ProjectView:
+        """The view of work that keeps its project: a goal, a check-back."""
+        return ALL_PROJECTS if project_id is None else self.of(project_ref(project_id))
+
+    def of_work(self, origin: Mapping[str, Any] | None) -> ProjectView:
+        """The view of a Team job, by the ``origin`` the job keeps."""
+        ref = work_ref(origin)
+        return ALL_PROJECTS if ref is None else self.of(ref)
 
     @staticmethod
     def _project_of(session: Any, ref: str) -> tuple[bool, str | None]:
-        """``(known, project id)`` of a chat id or of a job's ``job:<id>:<run>``."""
+        """``(known, project id)`` of a chat id, a job's ``job:<id>:<run>`` or a project."""
+        if ref.startswith(PROJECT_REF):
+            return True, ref[len(PROJECT_REF) :]
         if ref.startswith("job:"):
             job = session.get(ScheduledJob, ref.split(":")[1])
             if job is None:
@@ -124,6 +163,21 @@ class ProjectScope:
             return view.hides(rel.as_posix())
 
         return hidden
+
+
+def project_ref(project_id: str) -> str:
+    """The ``scope_ref`` of work that belongs to one project, whatever chat it runs in."""
+    return f"{PROJECT_REF}{project_id}"
+
+
+def work_ref(origin: Mapping[str, Any] | None) -> str | None:
+    """The chat or job a Team job was given from; None for work the owner gave on the Team's
+    page. A job given before v0.1.29 has only the chat it reports to."""
+    if origin is None:
+        return None
+    if "scope" in origin:
+        return str(origin["scope"]) or None
+    return str(origin.get("report_to") or "").removeprefix("conv:") or "unknown"
 
 
 def scope_ref(ctx: ToolContext) -> str:

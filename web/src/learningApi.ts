@@ -313,7 +313,7 @@ export interface AutoInfo {
 }
 export const getAuto = () => request<AutoInfo>('GET', '/api/learning/auto');
 
-export type LessonWhere = 'all' | 'dm' | 'team' | 'customers';
+export type LessonWhere = 'all' | 'dm' | 'team' | 'customers' | 'project';
 export interface LessonRow {
   id: number;
   agent: string;
@@ -321,6 +321,8 @@ export interface LessonRow {
   scope: string;
   where: LessonWhere;
   team_name: string;
+  /** Set for a lesson of one project: the assistant uses it there only. */
+  project_name?: string;
   kind: string;
   text: string;
   source: string;

@@ -1132,6 +1132,7 @@ class AppState:
                         about_set=lambda uid, text: core.auth.set_about(uid, text, via="chat"),
                         lessons=lessons,
                         agents=agents,
+                        scope=scope.view,
                     ),
                 )
             )

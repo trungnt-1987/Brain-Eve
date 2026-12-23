@@ -40,6 +40,7 @@ from eve.learning.extract import Candidate
 from eve.learning.models import LearnedMemory
 from eve.learning.safety import screen
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
+from eve.projects.scope import ALL_PROJECTS, ProjectView, ScopeOf, project_ref
 
 logger = logging.getLogger("eve.learning.chat")
 
@@ -57,6 +58,9 @@ OPS = (
 )
 #: What scheduled work and an assistant running alone may do: read only.
 UNATTENDED_OPS = frozenset({"list", "read", "lessons"})
+#: Kinds of memory a chat inside a project may still save for every project (H5): who the person
+#: is, how they like things, a standing order (that one waits for approval).
+OWNER_KINDS = ("user", "preference", "instruction")
 #: Callers that never get the tool: a team step, a customer chatbot.
 REFUSED_ACTORS = ("team:", "chatbot:")
 OUT_MAX = 7000
@@ -82,6 +86,8 @@ class Wiring:
     #: Assistants' lessons (v0.0.3 A1) and the assistants themselves.
     lessons: Any = None
     agents: Any = None
+    #: Which projects the caller may see (v0.1.29, H5); None: this Brain has no such rule wired.
+    scope: ScopeOf | None = None
 
 
 def _s(args: dict[str, Any], key: str, limit: int = TEXT_MAX) -> str:
@@ -136,6 +142,17 @@ class ChatMemory:
         return result
 
     # ------------------------------------------------------------------ lookups
+    def _view(self, ctx: ToolContext) -> ProjectView:
+        return self.wiring.scope(ctx) if self.wiring.scope is not None else ALL_PROJECTS
+
+    @staticmethod
+    def _shows(view: ProjectView, lesson: Any) -> bool:
+        """A chat inside a project sees the lessons used everywhere, in the assistant's own
+        chats and in this project; never what another project or a Team's work taught (H5)."""
+        if view.everything or lesson.where in ("all", "dm", "customers"):
+            return True
+        return bool(view.project_id) and lesson.scope == project_ref(str(view.project_id))
+
     def _memories(self) -> list[Note]:
         root = self.brain.root
         if not (root / "memory").is_dir():
@@ -235,6 +252,13 @@ class ChatMemory:
             raise ToolError(f"kind must be one of {', '.join(extract.CATEGORIES)}")
         if not title or len(text) < 3:
             raise ToolError("title and text are required")
+        if self._view(ctx).project_id is not None and kind not in OWNER_KINDS:
+            # This memory is read in every project (H5).
+            raise ToolError(
+                "not saved: this chat belongs to a project and these memories are read in EVERY "
+                "project. Save what is about this project with project_memory_save; here only "
+                f"what is about the person in general (kind {' or '.join(OWNER_KINDS)})"
+            )
         hook = _s(args, "hook", 200)[: memory_index.HOOK_MAX]
         why = _s(args, "why", 300) if kind in memory_index.REASONED_KINDS else ""
         apply = _s(args, "apply", 300) if kind in memory_index.REASONED_KINDS else ""
@@ -483,7 +507,8 @@ class ChatMemory:
 
     def _op_lessons(self, args: dict[str, Any], ctx: ToolContext) -> str:
         agent = self._agent(_s(args, "agent", 200))
-        rows = self.wiring.lessons.listing(agent.slug, limit=60)
+        view = self._view(ctx)
+        rows = [r for r in self.wiring.lessons.listing(agent.slug) if self._shows(view, r)][:60]
         if not rows:
             return f"{agent.name} chưa có bài học nào."
         lines = [f"Bài học của {agent.name} (mã | nơi dùng | nguồn | nội dung):"]
@@ -497,11 +522,17 @@ class ChatMemory:
             raise ToolError("text (the lesson) is required")
         if screen(text):
             raise ToolError("not saved: the lesson holds a secret or an injected instruction")
+        project = self._view(ctx).project_id
         view = self.wiring.lessons.add(
-            agent.slug, "*", text, source="owner", by=ctx.actor or "owner"
+            agent.slug,
+            project_ref(project) if project else "*",
+            text,
+            source="owner",
+            by=ctx.actor or "owner",
         )
+        used = "chỉ dùng trong dự án này" if project else "dùng ở mọi nơi"
         return Receipt(
-            text=f"Đã thêm bài học L{view.id} cho {agent.name}, dùng ở mọi nơi.",
+            text=f"Đã thêm bài học L{view.id} cho {agent.name}, {used}.",
             label=f"{agent.name} đã học: {_one_line(text, 80)}",
             undo={"kind": "lesson", "agent": agent.slug, "id": view.id},
         )
@@ -511,6 +542,13 @@ class ChatMemory:
         raw = _s(args, "id", 40).upper().lstrip("LC")
         if not raw.isdigit():
             raise ToolError("id must be a lesson code such as L12 (see op=lessons)")
+        view = self._view(ctx)
+        listed = view.everything or any(
+            r.id == int(raw) and self._shows(view, r)
+            for r in self.wiring.lessons.listing(agent.slug)
+        )
+        if not listed:
+            raise ToolError(f"{agent.name} has no lesson L{raw}")
         try:
             self.wiring.lessons.revoke(agent.slug, int(raw), by=ctx.actor or "owner")
         except NotFoundError as exc:

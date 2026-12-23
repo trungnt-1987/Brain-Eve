@@ -1,0 +1,589 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""What Eve does in the background for one project stays in that project (v0.1.29, H5)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+
+from eve.chat.models import ChatMessage, Conversation
+from eve.core.db import utcnow
+from eve.jobs.models import JobRun, KanbanCard, ScheduledJob
+from eve.jobs.schedule import Schedule
+from eve.jobs.service import JobAction
+from eve.mcp.guard import SecretGuard
+from eve.mcp.types import ToolContext
+from eve.projects.scope import ProjectScope, is_log
+from eve.providers.base import (
+    Done,
+    ProviderEvent,
+    ProviderRequest,
+    TextDelta,
+    ToolCall,
+    ToolCallEvent,
+    Usage,
+    UsageEvent,
+)
+from eve.resonance.models import AgentCheckback, Goal, GoalSubmission
+from eve.state import AppState
+from eve.workflows.store import Step
+from tests.fakes import FakeProvider
+from tests.test_agents import make_agent
+from tests.test_chat import owner_id, reply
+from tests.test_learning_l2 import LATER
+from tests.test_project_scope import LOG, WORD, Two, two
+from tests.test_teams import brain, drain
+
+__all__ = ["brain", "owner_id", "two"]
+
+SECRET = "ma kho BX-991"
+
+
+class Seq(FakeProvider):
+    """Gives its answers in turn, tool calls included, whatever the round."""
+
+    def __init__(self, answers: list[str | ToolCall] | None = None) -> None:
+        super().__init__([])
+        self.answers = list(answers or [])
+
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        self.requests.append(request)
+        answer = self.answers.pop(0) if self.answers else "ok"
+        yield ToolCallEvent(answer) if isinstance(answer, ToolCall) else TextDelta(answer)
+        yield UsageEvent(Usage(10, 2))
+        yield Done(stop_reason="end_turn", usage=Usage(), model=str(request.model))
+
+    def seen(self, start: int = 0) -> str:
+        return "\n".join(
+            "\n".join([r.system or "", *(str(m) for m in r.messages)])
+            for r in self.requests[start:]
+        )
+
+
+def read(path: str) -> ToolCall:
+    return ToolCall(id="r", name="brain_read", arguments={"path": path})
+
+
+@pytest.fixture
+def model(two: Two) -> Seq:
+    provider = Seq()
+    two.state.chat.registry.override("fake", lambda: provider)
+    return provider
+
+
+def says(state: AppState, ctx: ToolContext, text: str) -> None:
+    with state.db.session() as session:
+        session.add(
+            ChatMessage(
+                conversation_id=ctx.conversation_id, role="user", content=text, status="complete"
+            )
+        )
+
+
+def written_in(state: AppState, project: str | None) -> str:
+    """Everything an assistant wrote in the chats of one project (None: outside)."""
+    with state.db.session() as session:
+        rows = session.scalars(
+            select(ChatMessage.content)
+            .join(Conversation, Conversation.id == ChatMessage.conversation_id)
+            .where(ChatMessage.role == "assistant", Conversation.project_id.is_(project))
+            if project is None
+            else select(ChatMessage.content)
+            .join(Conversation, Conversation.id == ChatMessage.conversation_id)
+            .where(ChatMessage.role == "assistant", Conversation.project_id == project)
+        )
+        return "\n".join(rows)
+
+
+# -- logs --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "log"),
+    [
+        (LOG, True),
+        ("loops/log/2026-12-23.md", True),
+        ("memory/agents/ban-hang/runs/2026-12-23.md", True),
+        ("Memory/Agents/ban-hang/Runs", True),
+        ("memory/agents/ban-hang/MEMORY.md", False),
+        ("loops/don-kho.md", False),
+        ("memory/runs/x.md", False),
+    ],
+)
+def test_the_logs_of_all_work(path: str, log: bool) -> None:
+    assert is_log(path) is log
+
+
+def test_a_project_chat_reads_no_log_of_other_work(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Tóm tắt", provider="fake")
+    model.answers = [read(two.note_b), f"Tóm tắt {WORD}: {SECRET}"]
+    state.workflows.save(
+        "tt", name="TT", description="", group="", actor="t",
+        steps=[Step(agent=slug, task="tóm tắt")], agent_exists=state.agents.exists,
+    )  # fmt: skip
+
+    async def run() -> None:
+        async for _ in state.workflow_runner.run(state.workflows.get("tt"), "", user_id=two.owner):
+            pass
+
+    asyncio.run(run())
+    state.loops.store.append_log("2026-12-23", f"{WORD} vòng lặp: {SECRET}")
+    inside = two.found(two.chat(two.a.id))
+    assert inside == {two.note_a, "notes/chung.md"}
+    outside = two.found(two.chat())
+    assert any("/runs/" in p for p in outside)
+    assert any(p.startswith("loops/log/") for p in outside)
+
+
+def test_eve_improve_never_touches_a_log(two: Two) -> None:
+    for ctx in (two.chat(two.a.id), two.chat()):
+        answers = {
+            two.call(ctx, "eve_improve", op="save", path=LOG, edits=[{"old": guess, "new": "x"}])
+            for guess in ("Khách B", "không có chữ này")
+        }
+        assert len(answers) == 1  # the answer does not tell which guess was right
+        assert "log" in answers.pop()
+    assert "Khách B" in (two.state.brain.root / LOG).read_text(encoding="utf-8")
+
+
+# -- teams -------------------------------------------------------------------------------------
+
+
+def _team(two: Two) -> str:
+    slug = make_agent(two.state, "Đối chứng", provider="fake")
+    return two.state.teams.create("Marketing", purpose="x", members=[slug], actor="t").id
+
+
+def _give(two: Two, ctx: ToolContext, tid: str, objective: str) -> str:
+    out = two.call(ctx, "eve_team", op="dispatch", team=tid, objective=objective)
+    found = re.search(r"Job: #(\d+)", out)
+    assert found is not None, out
+    drain(two.state)
+    return found.group(1)
+
+
+def test_a_team_job_of_another_project_is_a_job_that_does_not_exist(two: Two, model: Seq) -> None:
+    tid = _team(two)
+    model.answers = ["ok", read(two.note_b), f"Giá: {SECRET}", f"Tổng kết: {SECRET}"]
+    given = two.chat(two.b.id)
+    job = _give(two, given, tid, "Báo giá mật cho Khách B")
+
+    def ask(ctx: ToolContext, ref: str) -> str:
+        return two.call(ctx, "eve_team", op="job", team=tid, job=ref)
+
+    assert SECRET in ask(given, job)
+    assert SECRET in ask(two.chat(two.b.id), job)
+    assert SECRET in ask(two.chat(), job)
+    assert ask(two.chat(two.a.id), job) == ask(two.chat(two.a.id), "9999")
+
+
+def test_a_team_step_hears_nothing_of_another_project(two: Two, model: Seq) -> None:
+    tid = _team(two)
+    model.answers = ["ok", read(two.note_b), f"Giá: {SECRET}", f"Tổng kết: {SECRET}"]
+    _give(two, two.chat(two.b.id), tid, "Báo giá mật cho Khách B")
+
+    def heard(ctx: ToolContext, objective: str) -> str:
+        start = len(model.requests)
+        _give(two, ctx, tid, objective)
+        return model.seen(start)
+
+    a = heard(two.chat(two.a.id), "Báo giá Khách A")
+    assert "Báo giá Khách A" in a
+    assert SECRET not in a
+    assert "Báo giá mật" not in a
+    assert SECRET in heard(two.chat(two.b.id), "Gửi lại báo giá")
+    assert SECRET in heard(two.chat(), "Tổng hợp các báo giá")
+
+
+def test_what_a_team_learns_in_a_project_stays_there(two: Two, model: Seq) -> None:
+    state = two.state
+    tid = _team(two)
+    model.answers = ["ok", f"Xong.\nEVE_LESSON: Bài học {SECRET}", "Tổng kết"]
+    _give(two, two.chat(two.b.id), tid, "Báo giá Khách B")
+    [lesson] = state.lessons.overview(where="project")
+    assert lesson.scope == f"project:{two.b.id}"
+    assert SECRET in lesson.text
+
+    def loaded(ctx: ToolContext) -> bool:
+        start = len(model.requests)
+        _give(two, ctx, tid, f"Việc {start}")
+        return SECRET in model.seen(start)
+
+    assert not loaded(two.chat(two.a.id))
+    assert loaded(two.chat(two.b.id))
+
+
+def test_notes_of_teammates_on_another_project_are_kept_back(two: Two, model: Seq) -> None:
+    state = two.state
+    runner = state.team_runner
+    tid = _team(two)
+    [slug] = [m.slug for m in state.teams.get(tid).members]
+    a, b = (int(_give(two, two.chat(p.id), tid, f"Báo giá {p.name}")) for p in (two.a, two.b))
+    with state.db.session() as session:
+        for job in (None, a, b):
+            runner.peers.record(
+                session, team_id=tid, receiver=slug, author="x", author_role="teammate",
+                message_id=1, job_id=job, note=f"góp ý {job}", nonce=str(job), turn_ref="x",
+                untrusted=False,
+            )  # fmt: skip
+
+    def notes(jobs_of: set[int] | None) -> list[str]:
+        return re.findall(r'"(góp ý \w+)"', runner.peers.block(tid, slug, str, jobs_of)[0])
+
+    view = ProjectScope(state.db).of_project(two.a.id)
+    assert notes(runner._same_project(tid, view, a)) == [f"góp ý {a}"]
+    assert notes(None) == ["góp ý None", f"góp ý {a}", f"góp ý {b}"]
+
+
+# -- lessons of assistants ---------------------------------------------------------------------
+
+
+def test_a_lesson_of_a_project_chat_is_loaded_in_that_project_only(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Bán hàng", provider="fake")
+    persona = f"agent:{slug}"
+    model.answers = [f"Xong.\nEVE_LESSON: Học {SECRET}\nEVE_RULE: Luật {SECRET}"]
+    events = reply(state, two.owner, "soạn", project_id=two.b.id, persona=persona)
+    labels = [e["label"] for e in events if e["type"] == "receipt"]
+    assert len(labels) == 2
+    assert all("chỉ trong dự án này" in label for label in labels)
+    assert SECRET not in state.agents.memory(slug)  # this file is read in every chat
+    assert {(v.where, v.source) for v in state.lessons.listing(slug)} == {
+        ("project", "self"),
+        ("project", "owner"),
+    }
+
+    def loaded(project: str | None) -> bool:
+        start = len(model.requests)
+        reply(state, two.owner, "chào", project_id=project, persona=persona)
+        return SECRET in model.seen(start)
+
+    assert not loaded(two.a.id)
+    assert not loaded(None)
+    assert loaded(two.b.id)
+
+    def listed(ctx: ToolContext) -> bool:
+        return SECRET in two.call(ctx, "eve_memory", op="lessons", agent=slug)
+
+    assert not listed(two.chat(two.a.id))
+    assert listed(two.chat(two.b.id))
+    assert listed(two.chat())
+    lesson = state.lessons.listing(slug)[0]
+    out = two.call(
+        two.chat(two.a.id), "eve_memory", op="lesson_revoke", agent=slug, id=str(lesson.id)
+    )
+    assert f"no lesson L{lesson.id}" in out
+
+
+def test_a_lesson_outside_projects_is_loaded_everywhere(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Bán hàng", provider="fake")
+    model.answers = ["Xong.\nEVE_LESSON: Gọi khách trước mười giờ"]
+    reply(state, two.owner, "soạn", persona=f"agent:{slug}")
+    start = len(model.requests)
+    reply(state, two.owner, "chào", project_id=two.a.id, persona=f"agent:{slug}")
+    assert "Gọi khách trước mười giờ" in model.seen(start)
+
+
+def test_a_lesson_added_by_talking_in_a_project_belongs_to_it(two: Two) -> None:
+    slug = make_agent(two.state, "Bán hàng", provider="fake")
+    for ctx, where in ((two.chat(two.a.id), "project"), (two.chat(), "all")):
+        two.call(ctx, "eve_memory", op="lesson_add", agent=slug, text=f"điều học {where}")
+    assert {(v.text, v.where) for v in two.state.lessons.listing(slug)} == {
+        ("điều học project", "project"),
+        ("điều học all", "all"),
+    }
+
+
+def test_the_owners_emoji_in_a_project_teaches_that_project(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Bán hàng", provider="fake")
+    model.answers = [f"Khách B dùng {SECRET}"]
+    events = reply(state, two.owner, "soạn", project_id=two.b.id, persona=f"agent:{slug}")
+    message = next(e["message_id"] for e in events if e.get("message_id"))
+    state.auto.react(two.owner, message, "❤️", None)
+    [lesson] = state.lessons.listing(slug)
+    assert lesson.where == "project"
+
+
+def test_a_common_memory_is_not_the_place_for_project_facts(two: Two) -> None:
+    state = two.state
+    inside = two.chat(two.a.id)
+    fact = {"title": "Giá khách A", "text": "Khách A được giảm 5 phần trăm"}
+    refused = two.call(inside, "eve_memory", op="remember", kind="business", **fact)
+    assert "project_memory_save" in refused
+    assert not list((state.brain.root / "memory").glob("learned/*.md"))
+    about = {"title": "Xưng hô", "text": "Người dùng thích được gọi bằng tên"}
+    two.call(inside, "eve_memory", op="remember", kind="preference", **about)
+    two.call(two.chat(), "eve_memory", op="remember", kind="business", **fact)
+    assert len(list((state.brain.root / "memory").glob("learned/*.md"))) == 2
+
+
+# -- goals and check-backs ---------------------------------------------------------------------
+
+
+def _goal(two: Two, ctx: ToolContext, **more: Any) -> str:
+    says(two.state, ctx, "soạn báo giá")
+    args: dict[str, Any] = {
+        "action": "set",
+        "title": "Soạn báo giá",
+        "relevant_quote": "soạn báo giá",
+        "criteria": [
+            {
+                "description": "đủ dài",
+                "evaluator": "artifact_contract",
+                "params": {"min_chars": 3},
+            }
+        ],
+        **more,
+    }
+    return two.call(ctx, "eve_goal", **args)
+
+
+def test_a_goal_works_and_reports_in_its_own_project(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    b, a = two.chat(two.b.id, f"agent:{slug}"), two.chat(two.a.id, f"agent:{slug}")
+    _goal(two, b)
+    says(state, a, "chào")  # the newest chat of the assistant is now in another project
+    model.answers = [read(two.note_b), f"Báo giá: {SECRET}"]
+    asyncio.run(state.goals._wake(1))
+    assert f"{WORD} nằm trong {two.note_b}" in model.seen()  # it reads its own project
+    assert SECRET in written_in(state, two.b.id)
+    assert SECRET not in written_in(state, two.a.id) + written_in(state, None)
+
+
+def test_a_goal_given_in_a_project_does_not_read_another_one(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    _goal(two, two.chat(two.a.id, f"agent:{slug}"))
+    says(state, two.chat(None, f"agent:{slug}"), "chào")
+    model.answers = [read(two.note_b), "không đọc được"]
+    asyncio.run(state.goals._wake(1))
+    assert "no note at" in model.seen()
+    assert f"{WORD} nằm trong {two.note_b}" not in model.seen()
+
+
+def test_a_criterion_on_a_note_of_another_project_tells_nothing(two: Two) -> None:
+    goals = two.state.goals
+    text = {"must_contain": [WORD]}
+    criteria = [
+        {"id": "c1", "evaluator": "artifact_contract", "params": {"path": two.note_b, **text}},
+        {
+            "id": "c2",
+            "evaluator": "artifact_contract",
+            "params": {"path": f"projects/{two.b.folder}/memory/khong-co.md", **text},
+        },
+        {"id": "c3", "evaluator": "artifact_contract", "params": {"path": two.note_a, **text}},
+        {"id": "c4", "evaluator": "artifact_contract", "params": {"path": LOG, **text}},
+    ]
+    inside = goals._code_results(criteria, "x", "", two.a.id)
+    assert [inside[c][0] for c in ("c1", "c2", "c3", "c4")] == [
+        "not_met",
+        "not_met",
+        "met",
+        "not_met",
+    ]
+    assert inside["c1"][1].startswith("chưa có ")
+    assert goals._code_results(criteria, "x", "")["c1"][0] == "met"
+    row = Goal(guards=[{"id": "g", "params": {"path": two.note_b, **text}}], project_id=two.a.id)
+    assert "không còn ghi chú" in goals._observe_guards(row)[0]["reason"]
+
+
+def test_goals_and_checkbacks_of_another_project_are_not_listed(two: Two) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    persona = f"agent:{slug}"
+    b, a, out = two.chat(two.b.id, persona), two.chat(two.a.id, persona), two.chat(None, persona)
+    assert "Goal #1 set" in _goal(two, b, title=f"Việc {SECRET}")
+    at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    assert "#1 set" in two.call(b, "eve_checkback", action="set", at=at, note=f"xem {SECRET}")
+    for tool in ("eve_goal", "eve_checkback"):
+        assert SECRET in two.call(b, tool, action="list")
+        assert SECRET in two.call(out, tool, action="list")
+        assert SECRET not in two.call(a, tool, action="list")
+    assert "not found" in two.call(a, "eve_checkback", action="cancel", id=1)
+    says(state, a, "đổi mục tiêu")
+    assert "not found" in two.call(
+        a, "eve_goal", action="update", goal_id=1, title="x", relevant_quote="đổi mục tiêu"
+    )
+    assert "not found" in two.call(a, "eve_submit_deliverable", goal_id=1, content="nội dung")
+    assert "Submitted" in two.call(b, "eve_submit_deliverable", goal_id=1, content="nội dung")
+
+
+def _due(state: AppState, slug: str) -> tuple[str, str, list[Any]]:
+    state.auto.set_auto(slug, True, confirmed=True, actor="t")
+    with state.db.session() as session:
+        for n, row in enumerate(
+            session.scalars(select(AgentCheckback).order_by(AgentCheckback.id))
+        ):
+            row.due_at = datetime.now(UTC) - timedelta(minutes=10 - n)
+    found = state.auto.due()
+    assert found is not None
+    return found
+
+
+def test_a_checkback_wakes_in_its_own_project(two: Two, model: Seq) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    a = two.chat(two.a.id, f"agent:{slug}")
+    at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    two.call(a, "eve_checkback", action="set", at=at, note="xem giá A")
+    two.call(
+        two.chat(two.b.id, f"agent:{slug}"), "eve_checkback", action="set", at=at, note="xem B"
+    )
+    says(state, two.chat(None, f"agent:{slug}"), "chào")
+    found = _due(state, slug)
+    assert [c.note for c in found[2]] == ["xem giá A"]  # never two projects in one wake
+    model.answers = [read(two.note_b), f"[NHẮC] {SECRET}"]
+    asyncio.run(state.auto.wake(*found))
+    assert "no note at" in model.seen()
+    assert SECRET in written_in(state, two.a.id)
+    assert SECRET not in written_in(state, None) + written_in(state, two.b.id)
+    following = state.auto.due()
+    assert following is not None
+    assert [c.note for c in following[2]] == ["xem B"]
+
+
+def test_the_rhythm_of_auto_uses_a_chat_outside_projects(two: Two) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    inside = two.chat(two.a.id, f"agent:{slug}")
+    says(state, inside, "chào")
+    agent = state.agents.get(slug)
+    own = state.auto.own_chat(agent)
+    assert own != inside.conversation_id
+    assert state.auto.own_chat(agent) == own
+    assert state.auto.own_chat(agent, two.a.id) == inside.conversation_id
+    assert ProjectScope(state.db).of(own).everything
+
+
+def test_work_of_a_project_waits_in_the_trash_and_goes_with_it(two: Two) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    b = two.chat(two.b.id, f"agent:{slug}")
+    _goal(two, b)
+    two.call(b, "eve_submit_deliverable", goal_id=1, content="nội dung")
+    at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    two.call(b, "eve_checkback", action="set", at=at, note="xem")
+    state.lessons.add(slug, f"project:{two.b.id}", "điều riêng", source="self")
+    _due(state, slug)
+    assert state.goals.due() == 1
+    state.projects.trash(two.owner, two.b.id, actor="t")
+    assert state.goals.due() is None
+    due = state.auto.due()
+    assert due is None or due[2] == []
+    state.projects.restore(two.owner, two.b.id, actor="t")
+    assert state.goals.due() == 1
+    state.projects.purge(two.b.id, actor="t")
+    with state.db.session() as session:
+        for table in (Goal, GoalSubmission, AgentCheckback):
+            assert session.scalars(select(table)).all() == []
+    assert state.lessons.listing(slug) == []
+
+
+def test_work_follows_the_chats_taken_out_of_a_project(two: Two) -> None:
+    state = two.state
+    slug = make_agent(state, "Trợ lý", provider="fake")
+    _goal(two, two.chat(two.b.id, f"agent:{slug}"))
+    state.projects.trash(two.owner, two.b.id, actor="t", detach_persona=f"agent:{slug}")
+    assert state.goals.get(1).project_id is None
+    assert state.goals.due() == 1
+
+
+# -- learning ----------------------------------------------------------------------------------
+
+
+def _memory(ids: list[int], **more: Any) -> str:
+    memory = {
+        "title": "Giá của Khách B",
+        "content": f"Khách B được giảm 37 phần trăm, {SECRET}",
+        "category": "business",
+        "confidence": 0.95,
+        "message_ids": ids,
+        "hook": "Khách B giảm 37 phần trăm",
+        **more,
+    }
+    return json.dumps({"memories": [memory], "wiki": []}, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("scope", [{}, {"scope": "dự án"}, {"scope": "Project "}, {"scope": None}])
+def test_a_memory_without_a_clear_scope_stays_in_the_project(
+    two: Two, model: Seq, scope: dict[str, Any]
+) -> None:
+    state = two.state
+    events = reply(state, two.owner, f"Khách B dùng {SECRET} nhé", project_id=two.b.id)
+    ids = [events[0]["user_message_id"]]
+    model.answers = [_memory(ids, provenance="user", **scope)]
+    result = asyncio.run(state.learning.extract(events[0]["conversation_id"]))
+    assert result.written == [f"project:{two.b.id}"]
+    assert any(SECRET in m.text for m in state.projects.memories(two.owner, two.b.id))
+    assert SECRET not in two.call(two.chat(two.a.id), "brain_search", query="BX-991")
+
+
+def test_results_of_a_projects_tasks_are_learned_in_that_project(two: Two, model: Seq) -> None:
+    state = two.state
+    jobs, learner = state.jobs.jobs, state.learning
+    soon = Schedule.build("once", timezone="UTC", run_at=datetime.now(UTC) + timedelta(days=1))
+    made = [
+        jobs.create(name, soon, JobAction.PROMPT, "đọc", provider="fake", project_id=pid)
+        for name, pid in (("Việc B", two.b.id), ("Việc A", two.a.id), ("Việc chung", None))
+    ]
+    model.answers = ["ngày đầu không có gì mới, chỉ ghi lại cho đủ số ký tự"]
+    asyncio.run(jobs.run_job(made[0].id, manual=True))
+    asyncio.run(learner.learn_tasks(now=utcnow() + LATER))  # reading starts from here
+    long = "một kết quả đủ dài để được đọc lại khi Eve tự học"
+    model.answers = [f"{SECRET}, {long}", long, f"thêm: {long}"]
+    for job in made:
+        asyncio.run(jobs.run_job(job.id, manual=True))
+    with state.db.session() as session:
+        runs = list(session.scalars(select(JobRun.id).order_by(JobRun.id)))[-3:]
+    picked, through, project = learner.pending_tasks(now=utcnow() + LATER)
+    assert ([p[0] for p in picked], through, project) == ([runs[0]], runs[0], two.b.id)
+    model.answers = [_memory([runs[0]], scope="user", provenance="source")]
+    result = asyncio.run(learner.learn_tasks(now=utcnow() + LATER))
+    assert result.written == [f"project:{two.b.id}"]
+    for expected in (two.a.id, None):  # the next batches go on where this one ended
+        assert learner.pending_tasks(now=utcnow() + LATER)[2] == expected
+        model.answers = ['{"memories": [], "wiki": []}']
+        asyncio.run(learner.learn_tasks(now=utcnow() + LATER))
+    assert learner.pending_tasks(now=utcnow() + LATER)[1] is None
+    assert SECRET not in two.call(two.chat(two.a.id), "brain_search", query="BX-991")
+
+
+# -- smaller ways around -----------------------------------------------------------------------
+
+
+def test_a_linked_folder_is_searched_under_its_real_name(two: Two) -> None:
+    root = two.state.brain.root
+    (root / "notes" / "tat").symlink_to(root / "projects" / two.b.folder)
+    (root / "wiki").mkdir(exist_ok=True)
+    (root / "wiki" / "moi").symlink_to(root / "projects")
+    inside = two.chat(two.a.id)
+    assert two.found(inside, folder="notes/tat") == set()
+    assert two.found(inside, folder="wiki/moi") == {two.note_a}
+    assert two.found(two.chat(), folder="notes/tat") == {two.note_b}
+
+
+def test_tasks_and_reminders_of_a_project_chat_belong_to_the_project(two: Two) -> None:
+    at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    for ctx, title in ((two.chat(two.a.id), "trong"), (two.chat(), "ngoài")):
+        assert "Created task" in two.call(ctx, "task_create", title=title)
+        assert "Reminder set" in two.call(ctx, "reminder_create", text=title, at=at)
+    with two.state.db.session() as session:
+        cards = {(c.title, c.project_id) for c in session.scalars(select(KanbanCard))}
+        jobs = {(j.name, j.project_id) for j in session.scalars(select(ScheduledJob))}
+    assert cards == jobs == {("trong", two.a.id), ("ngoài", None)}
+
+
+def test_a_path_with_a_nul_character_is_refused() -> None:
+    assert SecretGuard().check_arguments({"path": "a\0b"}, ("path",)) is not None

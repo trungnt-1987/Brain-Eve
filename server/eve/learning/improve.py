@@ -52,6 +52,7 @@ from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import EveError
 from eve.learning.safety import secret_findings
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
+from eve.projects.scope import is_log
 
 logger = logging.getLogger("eve.learning.improve")
 
@@ -162,6 +163,10 @@ def resolve(path: str) -> tuple[str, str]:
             f"{rel} is outside what an improvement may change (agents/, skills/, workflows/, "
             "loops/, memory/). Notes go through the note tools, settings through their screens."
         )
+    if is_log(rel):
+        # Eve's own logs hold the work of every project; an edit that needs the old text
+        # would also tell what is in them (H5).
+        raise ImproveError(f"{rel} is a log Eve writes by itself; it is never changed")
     if kind == "skill" and len(parts) < 3:
         raise ImproveError("a skill lives in a folder: skills/<slug>/SKILL.md")
     return rel, kind

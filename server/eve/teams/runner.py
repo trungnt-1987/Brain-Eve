@@ -46,6 +46,7 @@ from eve.core.log import redact_text
 from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
+from eve.projects.scope import ALL_PROJECTS, ProjectScope, ProjectView, project_ref, work_ref
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
 from eve.teams.docs import TeamDocs, flat_line
@@ -139,6 +140,8 @@ TICK_SECONDS = 2.0
 SLOTS_PLAN = 3
 SLOTS_API = 6
 RECENT_MESSAGES = 20
+#: How many earlier jobs are looked at to find those of the same project (H5).
+SAME_PROJECT_JOBS = 200
 RECENT_CHARS = 8000
 INPUT_CHARS = 4000
 INPUTS_CHARS = 16000
@@ -373,6 +376,7 @@ class TeamRunner:
         #: Teammates' notes (5G): what each (team, assistant) turn was shown, marked as seen
         #: once the turn's answer stands.
         self.peers = PeerNotes(self._db, clock)
+        self.scope = ProjectScope(self._db)
         self._peer_shown: dict[tuple[str, str], list[int]] = {}
         teams.kick = self.kick
         teams.acceptance.kick = self.kick
@@ -656,25 +660,47 @@ class TeamRunner:
         except (NotFoundError, EveError):
             return None
 
-    def _context(self, team_id: str) -> tuple[str, bool]:
-        """The team block every turn reads, and whether the chat holds third-party text."""
+    def _same_project(self, team_id: str, view: ProjectView, job_id: int) -> set[int] | None:
+        """The jobs of the team a step of ``job_id`` may hear about: those of its own project;
+        None when it may hear about all of them (H5)."""
+        if view.everything:
+            return None
+        kept = {job_id}
+        with self._db.session() as session:
+            rows = session.execute(
+                select(TeamJob.id, TeamJob.origin)
+                .where(TeamJob.team_id == team_id, TeamJob.id != job_id)
+                .order_by(TeamJob.id.desc())
+                .limit(SAME_PROJECT_JOBS)
+            ).all()
+        views: dict[str | None, ProjectView] = {}
+        for other, origin in rows:
+            ref = work_ref(origin)
+            if ref not in views:
+                views[ref] = self.scope.of_work(origin)
+            if not views[ref].everything and view.shares(views[ref].project_id):
+                kept.add(int(other))
+        return kept
+
+    def _context(self, team_id: str, jobs_of: set[int] | None = None) -> tuple[str, bool]:
+        """The team block every turn reads, and whether the chat holds third-party text.
+
+        ``jobs_of``: a step of a job given from a project reads the messages and the titles of
+        these jobs only, never what the team did for another project (H5)."""
         with self._db.session() as session:
             team = session.get(Team, team_id)
             if team is None:
                 raise NotFoundError("team not found")
             members = self.teams._members(session, team_id)
+            said = select(TeamMessage).where(TeamMessage.team_id == team_id)
+            given = select(TeamJob).where(TeamJob.team_id == team_id)
+            if jobs_of is not None:
+                said = said.where(TeamMessage.job_id.in_(jobs_of))
+                given = given.where(TeamJob.id.in_(jobs_of))
             msgs = session.scalars(
-                select(TeamMessage)
-                .where(TeamMessage.team_id == team_id)
-                .order_by(TeamMessage.id.desc())
-                .limit(RECENT_MESSAGES)
+                said.order_by(TeamMessage.id.desc()).limit(RECENT_MESSAGES)
             ).all()
-            jobs = session.scalars(
-                select(TeamJob)
-                .where(TeamJob.team_id == team_id)
-                .order_by(TeamJob.id.desc())
-                .limit(8)
-            ).all()
+            jobs = session.scalars(given.order_by(TeamJob.id.desc()).limit(8)).all()
             name, purpose, leader = team.name, team.purpose, team.leader
             msg_rows = [(m.id, m.author, m.kind, m.text, dict(m.meta or {})) for m in msgs]
             job_rows = [(j.id, j.status, j.title) for j in jobs]
@@ -717,17 +743,30 @@ class TeamRunner:
             lines += list(reversed(chat))
         return "\n".join(lines), untrusted
 
-    async def _system(self, agent: Agent, team_id: str) -> tuple[str, bool]:
+    async def _system(
+        self,
+        agent: Agent,
+        team_id: str,
+        view: ProjectView = ALL_PROJECTS,
+        jobs_of: set[int] | None = None,
+    ) -> tuple[str, bool]:
         persona = self.persona
         if persona is None:
             raise EveError("assistants are not available")
         text, untrusted = await asyncio.to_thread(
-            persona.agent_system, agent, team_scope(team_id), learn=False, surface="team"
+            persona.agent_system,
+            agent,
+            team_scope(team_id),
+            learn=False,
+            surface="team",
+            project_id=view.project_id,
         )
         # 5G (H6, like ma_nguon-mau): lessons of a team turn go to THIS team's scope only.
         if persona._learning():
             text += TEAM_LEARN_BLOCK
-        block, shown = await asyncio.to_thread(self.peers.block, team_id, agent.slug, self._label)
+        block, shown = await asyncio.to_thread(
+            self.peers.block, team_id, agent.slug, self._label, jobs_of
+        )
         self._peer_shown[(team_id, agent.slug)] = shown
         return text + block + "\n\n" + PEER_HINT, untrusted
 
@@ -739,16 +778,24 @@ class TeamRunner:
         return clean, lessons + rules
 
     def _keep_lessons(
-        self, team_id: str, slug: str, lessons: list[str], refs: list[str], untrusted: bool
+        self,
+        team_id: str,
+        slug: str,
+        lessons: list[str],
+        refs: list[str],
+        untrusted: bool,
+        view: ProjectView = ALL_PROJECTS,
     ) -> None:
         """Store a team turn's lessons in the team's scope, once its answer stands, while
         learning is on. Like ma_nguon-mau, a turn that read third-party text learns too (table
-        5G, G3); the owner revokes a lesson in Tự học > Bài học."""
+        5G, G3); the owner revokes a lesson in Tự học > Bài học. What a job of a project taught
+        stays with that project (H5)."""
         persona = self.persona
         if not lessons or persona is None or not persona._learning():
             return
         try:
-            persona.lessons.record_self(slug, team_scope(team_id), lessons, refs)
+            scope = project_ref(view.project_id) if view.project_id else team_scope(team_id)
+            persona.lessons.record_self(slug, scope, lessons, refs)
         except Exception:  # a lesson never costs the turn its answer
             logger.warning("team lesson not stored", exc_info=True)
 
@@ -1928,7 +1975,7 @@ class TeamRunner:
                 "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
-                "scope": _scope_of(job),
+                "scope": work_ref(job.origin),
                 "skill_source": self._skill_source(session, job),
             }
 
@@ -2138,7 +2185,7 @@ class TeamRunner:
     def _job_scope(self, job_id: int) -> str | None:
         with self._db.session() as session:
             job = session.get(TeamJob, job_id)
-            return _scope_of(job) if job is not None else None
+            return work_ref(job.origin) if job is not None else None
 
     async def _run_approved(self, job_id: int, team_id: str) -> None:
         hub = self.hub
@@ -2326,8 +2373,14 @@ class TeamRunner:
         agent = self._agent(step.agent)
         if agent is None:
             raise EveError(f"the assistant {step.agent} no longer exists")
-        system, untrusted = await self._system(agent, team_id)
-        block, tainted = await asyncio.to_thread(self._context, team_id)
+        view = (
+            ALL_PROJECTS
+            if state["scope"] is None
+            else await asyncio.to_thread(self.scope.of, state["scope"])
+        )
+        jobs_of = await asyncio.to_thread(self._same_project, team_id, view, job_id)
+        system, untrusted = await self._system(agent, team_id, view, jobs_of)
+        block, tainted = await asyncio.to_thread(self._context, team_id, jobs_of)
         untrusted = untrusted or tainted or bool(state.get("untrusted"))
         system += INTERNAL_NOTE + block
         system += await asyncio.to_thread(self.skills_for, state.get("skill_source", ""))
@@ -2412,7 +2465,7 @@ class TeamRunner:
             # Only an answer that still stands teaches (a cancelled or edited job's does not).
             refs = [f"team-turn:{turn_id}", f"team-job:{job_id}", f"team-step:{step.id}"]
             await asyncio.to_thread(
-                self._keep_lessons, team_id, agent.slug, lessons, refs, untrusted
+                self._keep_lessons, team_id, agent.slug, lessons, refs, untrusted, view
             )
             await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
         return result
@@ -2741,17 +2794,6 @@ def _conv(team_id: str, job_id: int) -> str:
     """The id the Hub keeps a job's tool results under (32 characters). The team's random id
     is part of it, so a job id used again after a team is deleted never reads the old job's."""
     return uuid.uuid5(uuid.NAMESPACE_URL, f"eve-team-job:{team_id}:{job_id}").hex
-
-
-def _scope_of(job: TeamJob) -> str | None:
-    """The chat or job this work was given from (:mod:`eve.projects.scope`); None for work the
-    owner gave on the Team's page. A job given before v0.1.29 has only the chat it reports to."""
-    origin = job.origin
-    if origin is None:
-        return None
-    if "scope" in origin:
-        return str(origin["scope"]) or None
-    return str(origin.get("report_to") or "").removeprefix("conv:") or "unknown"
 
 
 __all__ = ["OWNER", "TeamRunner", "directives"]

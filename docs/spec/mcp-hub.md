@@ -41,7 +41,22 @@ theo dòng dữ liệu của cuộc trò chuyện, không theo điều Model nó
 | Chatbot trả lời khách, nơi gọi không xác định được | Không dự án nào |
 
 Phần bị ẩn trả lời đúng câu của ghi chú hoặc tệp không tồn tại. Nơi gọi bị giới hạn cũng không đọc
-được `memory/conversations/` vì nhật ký ngày chép lời của mọi hội thoại. Plugin và máy chủ MCP ngoài
+được các nhật ký Eve tự ghi vì chúng chép việc của mọi dự án: `memory/conversations/`,
+`memory/agents/<trợ lý>/runs/`, `loops/log/`. `eve_improve` không sửa các nhật ký này ở bất cứ đâu.
+
+Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng sang dự án khác:
+
+| Phần | Cách giữ trong dự án |
+|---|---|
+| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
+| Mục tiêu, mốc tự kiểm lại | Cột `project_id` (migration 0043) lấy từ hội thoại lúc giao. Trợ lý làm, ghi báo cáo trong hội thoại thuộc dự án đó; tiêu chí và điều kiện bảo vệ trỏ tới ghi chú dự án khác coi như ghi chú không có; danh sách trong hội thoại của dự án chỉ có việc của dự án |
+| Bài học của trợ lý | Phạm vi `project:<id>`: rút ra ở dự án nào thì chỉ nạp ở dự án đó, kể cả luật chủ dặn trong hội thoại của dự án |
+| Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án |
+| Việc, nhắc việc tạo khi trò chuyện | Gắn với dự án của hội thoại |
+
+Giới hạn: hội thoại ngoài dự án đọc được mọi dự án nên điều nó rút ra (ghi nhớ, bài học, ghi chú)
+là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
+khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ. Plugin và máy chủ MCP ngoài
 tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
 
 **Việc nền (v0.0.3 B4).** Việc chạy theo lịch dùng `BackgroundTools`: chỉ công cụ `readonly`,

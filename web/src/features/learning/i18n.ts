@@ -96,7 +96,7 @@ const vi = {
       lessonRevoke: 'Thu hồi',
       lessonRevokeConfirm: 'Thu hồi bài học này?',
       lessonRevoked: 'Đã thu hồi bài học.',
-      wheres: { any: 'Mọi nơi', all: 'Mọi nơi (chung)', dm: 'Chat riêng', team: 'Team', customers: 'Với khách' },
+      wheres: { any: 'Mọi nơi', all: 'Mọi nơi (chung)', dm: 'Chat riêng', team: 'Team', project: 'Trong dự án', customers: 'Với khách' },
       sources: { owner: 'Chủ dặn', self: 'Tự rút ra', teammate: 'Đồng đội', leader: 'Điều phối', review: 'Tự rà soát' },
     },
     tabs: {
@@ -458,7 +458,7 @@ const en: typeof vi = {
       lessonRevoke: 'Revoke',
       lessonRevokeConfirm: 'Revoke this lesson?',
       lessonRevoked: 'Lesson revoked.',
-      wheres: { any: 'Anywhere', all: 'Everywhere (shared)', dm: 'Private chat', team: 'Team', customers: 'With customers' },
+      wheres: { any: 'Anywhere', all: 'Everywhere (shared)', dm: 'Private chat', team: 'Team', project: 'In a project', customers: 'With customers' },
       sources: { owner: 'Owner', self: 'Self', teammate: 'Teammate', leader: 'Coordinator', review: 'Self-review' },
     },
     tabs: {

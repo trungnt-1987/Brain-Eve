@@ -41,7 +41,8 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
-from eve.projects.scope import scope_ref
+from eve.projects.scope import ProjectScope, scope_ref, work_ref
+from eve.teams.models import TeamJob
 from eve.teams.service import TeamService, TeamView
 
 logger = logging.getLogger(__name__)
@@ -116,6 +117,7 @@ class TeamTools:
         self.teams = teams
         self.agents = agents
         self._db = db
+        self.scope = ProjectScope(db)
 
     # ------------------------------------------------------------------ helpers
     def _line(self, team: TeamView) -> str:
@@ -164,6 +166,20 @@ class TeamTools:
         with self._db.session() as session:
             found = session.get(Conversation, ctx.conversation_id)
         return f"conv:{ctx.conversation_id}" if found is not None else ""
+
+    def _foreign(self, ctx: ToolContext, job_id: int) -> bool:
+        """Whether a job belongs to another project than the caller's: it then answers like a
+        job that does not exist (H5). The place that gave the job may always follow it."""
+        view = self.scope.view(ctx)
+        if view.everything:
+            return False
+        with self._db.session() as session:
+            row = session.get(TeamJob, job_id)
+            origin = row.origin if row is not None else None
+        given = work_ref(origin)
+        if given is not None and given == scope_ref(ctx):
+            return False
+        return not view.shares(self.scope.of_work(origin).project_id)
 
     # ------------------------------------------------------------------ ops
     def run(self, op: str, args: dict[str, Any], ctx: ToolContext) -> str:
@@ -250,6 +266,8 @@ class TeamTools:
             if not ref.lstrip("#").isdigit() and _s(args.get("request_id"), 80):
                 ref = correlation(ctx, team.id, "", _s(args.get("request_id"), 80))
             job = self.teams.job_by_ref(team.id, ref)
+            if self._foreign(ctx, job.id):
+                raise NotFoundError("job not found")
             if actor.startswith("channel:"):
                 # A channel reply leaves Eve: the state only, never the job's text (SR-01).
                 return (

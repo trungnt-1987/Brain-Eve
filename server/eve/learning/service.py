@@ -34,7 +34,7 @@ from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.log import redact_text
-from eve.jobs.models import JobRun, ScheduledJob
+from eve.jobs.models import JobRun, KanbanCard, ScheduledJob
 from eve.learning import capabilities, conversation_log, extract, memory_index, wiki_pages
 from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.curator import CURATOR_ID, Curator
@@ -717,10 +717,12 @@ class LearningService:
 
     def pending_tasks(
         self, *, now: datetime | None = None
-    ) -> tuple[list[tuple[int, str, str, str]], int | None]:
+    ) -> tuple[list[tuple[int, str, str, str]], int | None, str | None]:
         """Finished task runs not read yet and quiet for the idle time: (run id, task name,
-        status, output) of those worth reading (at most ``TASK_MAX``), and the last run id
-        looked at (the watermark moves past short ones too). ``None`` when nothing is new."""
+        status, output) of those worth reading (at most ``TASK_MAX``), the last run id looked
+        at (the watermark moves past short ones too; ``None`` when nothing is new) and the
+        project they belong to. One batch never mixes projects: it ends before the first run
+        of another one, and the next batch goes on from there (H5)."""
         now = now or utcnow()
         cutoff = now - timedelta(minutes=self.prefs().idle_minutes)
         with self._db.session() as session:
@@ -733,14 +735,14 @@ class LearningService:
                 )
             )
             if busy is not None:
-                return [], None
+                return [], None, None
             if mark == 0 and not session.scalar(
                 select(LearningRun.id).where(LearningRun.conversation_id == TASKS_ID).limit(1)
             ):
                 # First look after the upgrade: start from now, never from every old result
                 # (security review 5F, #4). The empty run marks where reading starts.
                 last = session.scalar(select(func.max(JobRun.id)))
-                return [], (int(last) if last else None)
+                return [], (int(last) if last else None), None
             rows = session.execute(
                 select(
                     JobRun.id,
@@ -748,8 +750,10 @@ class LearningService:
                     JobRun.status,
                     JobRun.output,
                     ScheduledJob.provider,
+                    func.coalesce(ScheduledJob.project_id, KanbanCard.project_id),
                 )
                 .join(ScheduledJob, ScheduledJob.id == JobRun.job_id)
+                .outerjoin(KanbanCard, KanbanCard.id == ScheduledJob.card_id)
                 .where(
                     JobRun.id > mark,
                     JobRun.finished_at.is_not(None),
@@ -761,24 +765,34 @@ class LearningService:
                 .limit(50)
             ).all()
         if not rows:
-            return [], None
+            return [], None, None
         picked: list[tuple[int, str, str, str]] = []
+        project: str | None = None
+        looked = 0
         through = rows[-1][0]
         learner = self._settings.learning_provider or self.registry.main() or ""
-        for run_id, name, status, output, provider in rows:
+        for run_id, name, status, output, provider, of_project in rows:
             if len(picked) >= TASK_MAX:
                 through = picked[-1][0]
                 break
+            if picked and of_project != project:
+                through = looked
+                break
+            looked = int(run_id)
             if provider and _local(provider) and not _local(learner):
                 continue  # a task kept on the owner's machine never goes to the cloud (R52)
+            if of_project and (self.project_info is None or not self.project_info(of_project)):
+                continue  # a project in the trash teaches nothing
             if len(str(name or "")) + len(str(output or "").strip()) >= 40:
                 picked.append((int(run_id), str(name or ""), str(status), str(output or "")))
-        return picked, int(through)
+                project = of_project
+        return picked, int(through), project
 
     async def learn_tasks(self, *, now: datetime | None = None) -> RunResult:
         """One batch over the newest results of background tasks (H3). Learned like a chat, as in
-        ma_nguon-mau (5F keep/remove table, F3); their memories carry provenance "source"."""
-        picked, through = await asyncio.to_thread(self.pending_tasks, now=now)
+        ma_nguon-mau (5F keep/remove table, F3); their memories carry provenance "source".
+        What the tasks of a project found is remembered in that project only (H5)."""
+        picked, through, project_id = await asyncio.to_thread(self.pending_tasks, now=now)
         if through is None:
             return RunResult(TASKS_ID, "nothing_new")
         provider = self._settings.learning_provider or self.registry.main()
@@ -788,6 +802,13 @@ class LearningService:
         if not picked:
             await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
             return RunResult(TASKS_ID, "empty")
+        project = None
+        if project_id is not None and self.project_info is not None:
+            info = await asyncio.to_thread(self.project_info, project_id)
+            if info is None:
+                await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
+                return RunResult(TASKS_ID, "empty")
+            project = (project_id, info[0], True)
         lines = []
         sources: dict[int, str] = {}
         for job_run, name, status, output in picked:
@@ -806,7 +827,7 @@ class LearningService:
                 sources,
                 "eve",
                 trigger="auto",
-                batch=_Batch(tasks=True),
+                batch=_Batch(project=project, tasks=True),
             )  # type: ignore[return-value]
         except asyncio.CancelledError:
             self._abort_run(run_id, "stopped", "stopped")
@@ -1704,7 +1725,9 @@ class LearningService:
                     )
                     continue
                 try:
-                    if project is not None and (project[2] or candidate.scope == "project"):
+                    # Only what the Model clearly calls the owner's own goes into the common
+                    # memory every project reads; anything unclear stays here (H5).
+                    if project is not None and (project[2] or candidate.scope != "user"):
                         if suggest or candidate.category == "instruction":
                             # "Đề xuất" and instructions wait in "Chờ duyệt", as a memory of
                             # the project itself (5F keep/remove table, F8)
