@@ -37,7 +37,7 @@ export function GovernancePanel() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, setNote, act } = useAct(reload);
+  const { busy, note, setNote, act } = useAct(reload, 'imp.gov.note');
 
   useEffect(() => {
     let live = true;

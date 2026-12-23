@@ -20,7 +20,7 @@ export function AgentProcedures({ slug, others }: { slug: string; others: { slug
   const [text, setText] = useKept(`agent.${slug}.procedure`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `agent.${slug}.procedure.note`);
 
   useEffect(() => {
     let live = true;

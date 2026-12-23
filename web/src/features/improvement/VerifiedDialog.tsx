@@ -74,7 +74,7 @@ export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: st
   const [tab, setTab] = useKept<Tab>(`imp.${slug}.tab`, 'cases');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, setNote, act } = useAct(reload);
+  const { busy, note, setNote, act } = useAct(reload, `imp.${slug}.said`);
 
   useEffect(() => {
     let live = true;
@@ -352,6 +352,15 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload, `imp.${id}.note`);
+  const [staged, setStaged] = useKeptNote(`imp.${id}.staged`, { text: '', hypothesis: '' });
+  const cands = exp?.candidates ?? [];
+  const open = exp?.status !== 'closed';
+  useUnsaved(
+    exp !== null &&
+      open &&
+      cands.length < 2 &&
+      (![exp.base_text, staged.text, ''].includes(text) || (hypothesis.trim() !== '' && hypothesis !== staged.hypothesis)),
+  );
 
   useEffect(() => {
     let live = true;
@@ -369,8 +378,6 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
   }, [id, version, setText]);
 
   if (!exp) return <p className="muted">{t('imp.loading')}</p>;
-  const cands = exp.candidates ?? [];
-  const open = exp.status !== 'closed';
 
   return (
     <div className="imp-pane">
@@ -411,7 +418,12 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
               <input value={hypothesis} maxLength={2000} onChange={(e) => setHypothesis(e.target.value)} />
             </label>
             <div className="imp-row">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.stageCandidate(id, text, hypothesis), t('imp.done'))}>
+              <button type="button" className="btn primary" disabled={busy} onClick={() =>
+                  void act(async () => {
+                    await api.stageCandidate(id, text, hypothesis);
+                    setStaged({ text, hypothesis });
+                  }, t('imp.done'))
+                }>
                 {t('imp.exp.addCandidate')}
               </button>
               <button
@@ -612,11 +624,13 @@ function LiveTab({ target }: { target: api.Target }) {
   const [pointers, setPointers] = useState<api.Pointer[]>([]);
   const [grants, setGrants] = useState<api.Grant[]>([]);
   const [canary, setCanary] = useState<api.Canary | null>(null);
-  const [agent, setAgent] = useState('');
-  const [pct, setPct] = useState('10');
+  const [agent, setAgent] = useKept(`imp.${target.target_id}.live.agent`, '');
+  const [pct, setPct] = useKept(`imp.${target.target_id}.live.pct`, '10');
+  const [granted, setGranted] = useKeptNote(`imp.${target.target_id}.live.granted`, '');
+  useUnsaved(agent !== '' && `${agent} ${pct}` !== granted);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${target.target_id}.live.note`);
 
   useEffect(() => {
     let live = true;
@@ -689,7 +703,17 @@ function LiveTab({ target }: { target: api.Target }) {
       <div className="imp-row">
         <input aria-label={t('imp.exp.agent')} placeholder={t('imp.exp.agent')} value={agent} onChange={(e) => setAgent(e.target.value.trim())} />
         <input aria-label="%" inputMode="numeric" value={pct} onChange={(e) => setPct(e.target.value.replace(/\D/g, '').slice(0, 2))} />
-        <button type="button" className="btn imp-small" disabled={busy || !agent || !pct} onClick={() => void act(() => api.addGrant(target.target_id, agent, Number(pct)), t('imp.done'))}>
+        <button
+          type="button"
+          className="btn imp-small"
+          disabled={busy || !agent || !pct}
+          onClick={() =>
+            void act(async () => {
+              await api.addGrant(target.target_id, agent, Number(pct));
+              setGranted(`${agent} ${pct}`);
+            }, t('imp.done'))
+          }
+        >
           {t('imp.live.grant')}
         </button>
       </div>
@@ -724,6 +748,8 @@ function RoutingTab({ target }: { target: api.Target }) {
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload, `imp.${target.target_id}.note`);
+  const [judged, setJudged] = useKeptNote(`imp.${target.target_id}.judged`, { description: '', cases: '' });
+  useUnsaved((description.trim() !== '' && description !== judged.description) || (cases.trim() !== '' && cases !== judged.cases));
 
   useEffect(() => {
     let live = true;
@@ -755,7 +781,12 @@ function RoutingTab({ target }: { target: api.Target }) {
         type="button"
         className="btn primary"
         disabled={busy || !description.trim() || !cases.trim()}
-        onClick={() => void act(() => api.evaluateRouting(target.target_id, description, parseRoutingCases(cases)), t('imp.done'))}
+        onClick={() =>
+          void act(async () => {
+            await api.evaluateRouting(target.target_id, description, parseRoutingCases(cases));
+            setJudged({ description, cases });
+          }, t('imp.done'))
+        }
       >
         {t('imp.routing.evaluate')}
       </button>

@@ -22,16 +22,16 @@ export function TeamTrialsPanel({ teamId }: { teamId: string }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const [data, setData] = useState<{ pins: api.TeamPin[]; trials: api.TeamTrial[] } | null>(null);
-  const [job, setJob] = useState('');
-  const [baseline, setBaseline] = useState('');
+  const [job, setJob] = useKept(`imp.team.${teamId}.job`, '');
+  const [baseline, setBaseline] = useKept(`imp.team.${teamId}.baseline`, '');
   const [candidate, setCandidate] = useKept(`imp.team.${teamId}.candidate`, '');
-  const [kind, setKind] = useState<'procedure' | 'skill'>('procedure');
+  const [kind, setKind] = useKept<'procedure' | 'skill'>(`imp.team.${teamId}.kind`, 'procedure');
   const [ref, setRef] = useKept(`imp.team.${teamId}.ref`, '');
-  const [result, setResult] = useState<string>('unknown');
+  const [result, setResult] = useKept<string>(`imp.team.${teamId}.result`, 'unknown');
   const [noteText, setNoteText] = useKept(`imp.team.${teamId}.note`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.team.${teamId}.said`);
 
   useEffect(() => {
     let live = true;
