@@ -448,6 +448,7 @@ function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: Pe
               <h3 id="pt-core">{t('partners.core.model')}</h3>
               <ModelSelect
                 id="pt-core-model"
+                labelledBy="pt-core"
                 providers={providers}
                 provider={core?.provider ?? ''}
                 model={core?.model ?? ''}

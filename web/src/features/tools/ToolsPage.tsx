@@ -280,7 +280,6 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
                     {tool.description && ` · ${tool.description}`}
                   </>
                 }
-                openLabel={`${tool.name}, ${t('tools.level')}: ${t(`tools.levels.${tool.level}`)}`}
                 onOpen={() => setOpened(tool.name)}
                 right={
                   <label className="switch">

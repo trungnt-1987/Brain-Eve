@@ -308,7 +308,7 @@ describe('StorePage', () => {
   it('shows what a pack adds with its digest and installs with that digest', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(await dialog.findByText('Chuyên gia SEO')).toBeInTheDocument();
     expect(dialog.getByText(DIGEST)).toBeInTheDocument();
@@ -338,7 +338,7 @@ describe('StorePage', () => {
   it('shows what an assistant will be told before it is installed (SEC-01)', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(await dialog.findByRole('button', { name: 'Xem nội dung Chuyên gia SEO' }));
     // Plain text: a tag in the pack is shown, never rendered.
@@ -368,7 +368,7 @@ describe('StorePage', () => {
   it('closes the dialog with Esc and writes nothing', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -440,7 +440,7 @@ describe('StorePage on a phone (v0.1.29)', () => {
         </PhoneScreen>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     const sheet = within(await screen.findByRole('dialog'));
     await user.click(await sheet.findByRole('button', { name: /^Cài/ }));
     await waitFor(() => expect(calls('POST /api/store/items/seo/install')).toHaveLength(1));

@@ -43,6 +43,7 @@ interface PhoneItemProps {
   /** Pressing the row; without either the row is plain text. */
   onOpen?: () => void;
   to?: string;
+  /** What the press does, read out after the text of the row. */
   openLabel?: string;
   /** What stands at the right: a value, a switch, a button. */
   right?: ReactNode;
@@ -78,17 +79,18 @@ export function PhoneItem({
     <>
       <b>{title}</b>
       {sub && <small className={wrap ? 'l2' : undefined}>{sub}</small>}
+      {openLabel && <span className="visually-hidden"> {openLabel}</span>}
     </>
   );
   return (
     <li id={id} className={`ph-li${sub ? ' two' : ''}${!mark && !Icon ? ' plain' : ''}${className ? ` ${className}` : ''}`}>
       {mark ?? (Icon && <Icon aria-hidden="true" />)}
       {to ? (
-        <Link to={to} className="ph-main" aria-label={openLabel} aria-current={current ? 'true' : undefined}>
+        <Link to={to} className="ph-main" aria-current={current ? 'true' : undefined}>
           {text}
         </Link>
       ) : onOpen ? (
-        <button type="button" className="ph-main" aria-label={openLabel} aria-current={current ? 'true' : undefined} onClick={onOpen}>
+        <button type="button" className="ph-main" aria-current={current ? 'true' : undefined} onClick={onOpen}>
           {text}
         </button>
       ) : (

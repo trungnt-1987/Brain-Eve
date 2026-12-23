@@ -55,7 +55,17 @@ Trình duyệt chỉ cho dùng micro, thông báo đẩy (push) và cài ứng d
 
 ### Làm sao dùng Eve trên điện thoại?
 Từ khoá: Eve trên điện thoại, mobile, Android, iPhone, cài Eve lên máy, thêm vào màn hình chính, PWA.
-Mở địa chỉ HTTPS của Eve trong Chrome (Android) hoặc Safari (iPhone), đăng nhập. Android: vào menu Thêm, cuộn cuối menu, chạm "Cài Eve lên máy", hoặc menu ⋮ của Chrome > Cài đặt ứng dụng / Thêm vào màn hình chính. iPhone: Chia sẻ > Thêm vào Màn hình chính. Màn hình chính sẽ có biểu tượng "Eve Brain" và mở toàn màn hình. Chưa có HTTPS thì vẫn xem được bằng trình duyệt qua LAN nhưng không cài được ứng dụng.
+Mở địa chỉ HTTPS của Eve trong Chrome (Android) hoặc Safari (iPhone), đăng nhập. Android: chạm Thêm ở thanh dưới rồi chạm "Cài Eve lên máy", hoặc menu ⋮ của Chrome > Cài đặt ứng dụng / Thêm vào màn hình chính. iPhone: Chia sẻ > Thêm vào Màn hình chính. Màn hình chính sẽ có biểu tượng "Eve Brain" và mở toàn màn hình. Chưa có HTTPS thì vẫn xem được bằng trình duyệt qua LAN nhưng không cài được ứng dụng.
+
+### Giao diện trên điện thoại bố trí thế nào, các nút nằm ở đâu?
+Từ khoá: giao diện điện thoại, giao diện mobile, nút ba chấm, dấu ba chấm, menu Thêm, giữ tin nhắn, không thấy nút, tìm nút ở đâu, phần giải thích.
+Có từ v0.1.29, chỉ áp dụng cho màn hình hẹp như điện thoại; máy tính và máy tính bảng giữ nguyên.
+- Thanh trên: tên màn hình, dòng nhỏ bên dưới là tên Bộ não đang mở (chạm để đổi Bộ não). Bên phải là biểu tượng tìm kiếm, dấu cộng (tạo mới), chuông và dấu ba chấm "⋯". Màn hình con có mũi tên quay lại ở bên trái.
+- Dấu ba chấm "⋯" ở thanh trên chứa các thao tác ít dùng của màn hình và dòng "Giải thích trang này" (phần chữ giải thích trước đây nằm ngay trên trang).
+- Dấu ba chấm ở cuối một dòng chứa các thao tác của dòng đó; thao tác xoá luôn nằm cuối, màu đỏ. Với tin nhắn và cuộc chat có thể chạm giữ để mở cùng menu.
+- Chuông mở bảng có hai thẻ: Thông báo và Phê duyệt.
+- Thanh dưới: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan. Thêm mở menu gồm mọi màn hình còn lại; hàng cuối có nút sáng hoặc tối, ngôn ngữ, Khoá và Cài đặt hệ thống.
+- Trong cuộc chat với khách (Chatbot > Hội thoại) thanh dưới ẩn đi để nhường chỗ; chạm mũi tên quay lại để hiện lại.
 
 ### Ứng dụng đã cài (PWA) có thêm gì và hoạt động ra sao khi mất mạng?
 Từ khoá: PWA, mất kết nối, bản cập nhật, Tải lại, chế độ ngoại tuyến, màn chờ.
@@ -67,4 +77,4 @@ Cần HTTPS. Vào Cài đặt hệ thống > Thông báo, mục thiết bị nà
 
 ### Mất điện thoại hoặc cần đăng xuất một thiết bị thì làm gì?
 Từ khoá: mất điện thoại, đăng xuất thiết bị, thiết bị đang đăng nhập, khoá Eve, bảo vệ tài khoản.
-Từ máy khác vào Cài đặt hệ thống > Tài khoản và bảo mật > Thiết bị đang đăng nhập, đăng xuất thiết bị đó, rồi Đổi mật khẩu. Trên điện thoại còn có nút Khoá (mở lại bằng PIN) và nút Ẩn nội dung ở thanh trên để che màn hình khi cần.
+Từ máy khác vào Cài đặt hệ thống > Tài khoản và bảo mật > Thiết bị đang đăng nhập, đăng xuất thiết bị đó, rồi Đổi mật khẩu. Trên điện thoại còn có nút Khoá (mở lại bằng PIN) ở hàng cuối của menu Thêm.

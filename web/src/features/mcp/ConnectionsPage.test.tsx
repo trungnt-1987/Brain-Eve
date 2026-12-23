@@ -189,7 +189,7 @@ describe('ConnectionsPage', () => {
     renderPage('library');
     await screen.findByText('Microsoft Learn');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
-    const form = screen.getByRole('form', { name: 'Thêm Microsoft Learn' });
+    const form = screen.getByRole('form', { name: /Thêm Microsoft Learn$/ });
     await user.click(within(form).getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));
     expect(body('POST /api/mcp/servers/from-catalog')).toEqual({ catalog_id: 'mslearn', id: 'mslearn', values: {} });
@@ -419,10 +419,10 @@ describe('ConnectionsPage on a phone (v0.1.29)', () => {
 
   it('finds an entry of the library from the search icon and adds it from its sheet', async () => {
     const user = show('library');
-    await screen.findByRole('button', { name: 'Thêm Microsoft Learn' });
+    await screen.findByRole('button', { name: /Thêm Microsoft Learn$/ });
     await user.click(screen.getByRole('button', { name: 'Tìm máy chủ MCP' }));
     await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'learn');
-    await user.click(screen.getByRole('button', { name: 'Thêm Microsoft Learn' }));
+    await user.click(screen.getByRole('button', { name: /Thêm Microsoft Learn$/ }));
     const sheet = within(screen.getByRole('dialog', { name: 'Microsoft Learn' }));
     await user.click(sheet.getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));

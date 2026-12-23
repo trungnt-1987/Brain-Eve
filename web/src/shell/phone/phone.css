@@ -11,7 +11,7 @@
     --ctl-md: 32px;
     --ctl-lg: 36px;
     --btn-px: 12px;
-    --bottom-bar: calc(48px + var(--bottom-bar-lift) + env(safe-area-inset-bottom));
+    --bottom-bar: calc(49px + var(--bottom-bar-lift) + env(safe-area-inset-bottom));
     scroll-padding-top: 56px;
   }
   /* A search box or a form that opens the keyboard at less than 16 px makes an iPhone zoom in. */
@@ -23,8 +23,8 @@
 
   /* ---- press area: 44 px around a control that is drawn smaller ----
      Zero weight, so a control that is placed by its own class keeps its place. */
-  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn) { position: relative; }
-  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn)::after {
+  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn, a.conn-link, a.cx-side-link, label.btn) { position: relative; }
+  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn, a.conn-link, a.cx-side-link, label.btn)::after {
     content: '';
     position: absolute;
     top: 50%;
@@ -194,7 +194,7 @@
   html.phone-ui button.tint { border-color: transparent; background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
   html.phone-ui .switch { width: 36px; height: 20px; }
   html.phone-ui .switch span::after { top: 2px; left: 2px; }
-  html.phone-ui .switch input { inset: -12px -4px; width: 44px; height: 44px; }
+  html.phone-ui .switch input { inset: -12px -4px; width: 44px; max-width: none; height: 44px; }
   html.phone-ui .empty-state { padding: 36px var(--sp-4); border: 0; }
   html.phone-ui .toggletip-btn { width: 24px; height: 24px; }
 

@@ -389,6 +389,8 @@
   .ph-pick .pal-sw { display: inline-flex; vertical-align: -3px; }
   .pal-sw i { width: 14px; height: 14px; }
   .set-line { flex-wrap: wrap; padding-right: var(--sp-1); }
+  .set-line > select { min-width: 44px; }
+  html.phone-ui .voice-test { padding-inline: var(--sp-3); }
   .set-line > .ph-main { flex: 1 1 0; }
   .set-line > .ph-main b { white-space: normal; }
   .set-line .set-status { min-width: 0; font-size: 12.5px; line-height: 17px; }
@@ -402,9 +404,16 @@
   .set-line > .set-text { color: var(--muted); font-size: 14px; }
   .set-line > .set-number { width: 84px; text-align: right; }
   .set-line > .switch { margin-right: var(--sp-2); }
-  .set-line .nt-switch { margin-right: var(--sp-hair); }
+  .set-line .set-name label { color: inherit; font: inherit; }
+  /* The switch of the other rows, 36 by 20 inside its clear border: 14 - 4 and 22 - 12 leave a round of 10. */
+  html.phone-ui .nt-switch { width: 44px; height: 44px; margin-right: var(--sp-1); border: solid transparent; border-width: 12px 4px; border-radius: 14px / 22px; background-color: var(--line-strong); background-clip: padding-box; box-shadow: none; }
+  html.phone-ui .nt-switch:checked { background-color: var(--brand); }
+  html.phone-ui .nt-switch::after { top: 2px; left: 2px; }
+  html.phone-ui .nt-switch:checked::after { transform: translateX(16px); }
   /* A list the browser draws itself reads like the other values. */
-  html.phone-ui :is(.set-line, .nt-settings .nt-filter-groups) select { display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; width: auto; max-width: 62%; min-height: 44px; height: 44px; padding: 0 6px 0 0; border: 0; border-radius: 0; background-color: transparent; background-position: right 8px center; box-shadow: none; color: var(--muted); font-size: 14px; text-align: right; text-align-last: right; text-overflow: ellipsis; }
+  html.phone-ui :is(.set-line, .nt-settings .nt-filter-groups) select { display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; width: auto; max-width: 62%; min-height: 44px; height: 44px; padding: 0 6px 0 0; border: 0; border-radius: 0; background-color: transparent; background-position: right 8px center; box-shadow: none; color: var(--muted); font-size: 14px; line-height: 17px; text-align: right; text-align-last: right; text-overflow: ellipsis; }
+  /* "(UTC+07:00) Asia/Ho Chi Minh" is too long for one line. */
+  html.phone-ui .set-line > .set-zone { white-space: normal; }
   html.phone-ui .set-line .set-control select { max-width: 100%; margin-right: calc(-1 * var(--sp-2)); }
   html.phone-ui :is(.set-line, .nt-settings .nt-filter-groups) select::picker-icon { flex: none; margin: 0; rotate: -90deg; }
   html.phone-ui .nt-settings .nt-filter-groups { gap: 0; background: var(--surface); border-block: 1px solid var(--line); }

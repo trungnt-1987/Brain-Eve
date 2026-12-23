@@ -149,7 +149,7 @@ export function BrainsPage() {
                   .join(' · ') || t('brains.phone.ready')
               }
               onOpen={b.id === current.id ? undefined : () => openBrain(b.id, HOME_PATH)}
-              openLabel={`${t('brains.open')}: ${b.label}`}
+              openLabel={t('brains.open')}
               menuName={b.label}
               menu={[
                 {

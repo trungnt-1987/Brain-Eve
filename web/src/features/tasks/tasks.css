@@ -394,7 +394,7 @@
   /* The month from edge to edge: a dot for the cards due, one for what Eve runs. */
   .tk-phone .tk-calendar { display: block; }
   .tk-phone .tk-cal { padding: 0 var(--sp-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); }
-  .tk-phone .tk-cal-head { height: 44px; margin: 0; }
+  .tk-phone .tk-cal-head { height: 44px; margin: 0; padding-inline: var(--sp-1); }
   .tk-phone .tk-cal-head strong { font-size: 15px; font-weight: 600; }
   .tk-phone .tk-cal-large .tk-cal-grid { border-spacing: 0; }
   html.phone-ui .tk-phone .tk-cal .tk-cal-day { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 2px 3px; width: 100%; min-width: 0; min-height: 44px; padding: 3px 0 0; border: 0; background: none; font-size: 15px; }

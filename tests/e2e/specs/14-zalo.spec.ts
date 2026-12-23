@@ -122,9 +122,13 @@ test('zalo personal: several accounts, QR dialog over the dimmed page', async ({
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await page.screenshot({ path: `${SHOTS}/6-ba-tai-khoan.png`, fullPage: true });
 
-  // Phone width: the dialog fits.
+  // Phone width (v0.1.29): the channels are chips there, not tabs, so the list stands on its own;
+  // the same dialog comes up as a sheet that fits.
   await page.setViewportSize({ width: 390, height: 844 });
-  await list.getByRole('button', { name: 'Thêm tài khoản' }).click();
+  await page
+    .getByRole('region', { name: 'Tài khoản Zalo' })
+    .getByRole('button', { name: 'Thêm tài khoản' })
+    .click();
   await expect(dialog).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/7-dien-thoai.png` });
   await page.keyboard.press('Escape');

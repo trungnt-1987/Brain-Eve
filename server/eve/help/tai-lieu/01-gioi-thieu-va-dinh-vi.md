@@ -54,4 +54,4 @@ Có. Giao diện có tiếng Việt và English, đổi bằng nút VI/EN ở ch
 
 ### Eve có dùng được trên điện thoại không?
 Từ khoá: điện thoại, mobile, PWA, ứng dụng, cài như app, Android, iPhone.
-Có. Giao diện thích ứng với màn hình nhỏ (thanh dưới có 5 ô: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan) và có thể "Cài Eve lên máy" như ứng dụng web (PWA). Micro và thông báo đẩy trên điện thoại cần trang HTTPS (ví dụ qua Truy cập từ xa hoặc Cloudflare Tunnel). Chi tiết ở file 05.
+Có. Giao diện thích ứng với màn hình nhỏ (thanh dưới có 5 ô: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan; từ v0.1.29 mỗi màn hình được bố trí riêng cho điện thoại) và có thể "Cài Eve lên máy" như ứng dụng web (PWA). Micro và thông báo đẩy trên điện thoại cần trang HTTPS (ví dụ qua Truy cập từ xa hoặc Cloudflare Tunnel). Chi tiết ở file 05.

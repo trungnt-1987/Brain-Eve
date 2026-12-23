@@ -789,6 +789,7 @@
   .cx-ph-meta { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 14px; text-align: right; }
   .cx-ph-emoji { justify-self: start; padding: 1px var(--sp-1h); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); font-size: 13px; line-height: 18px; }
   html.phone-ui .cx-ph-more.pb-ib { width: 36px; height: 28px; margin-left: -8px; }
+  html.phone-ui .cx-ph-more.pb-ib::after { width: 44px; }
   html.phone-ui .cx-ph-more.pb-ib > svg { width: 18px; height: 18px; }
   .cx-ph-react { display: flex; justify-content: space-between; padding: var(--sp-1) var(--sp-4) var(--sp-2); }
   html.phone-ui .cx-ph-react button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 22px; line-height: 1; }

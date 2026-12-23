@@ -394,7 +394,6 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
                   title={m.title}
                   sub={m.body ?? t('learn.memories.missing')}
                   wrap
-                  openLabel={t('learn.memories.open', { title: m.title })}
                   onOpen={() => setOpenId(m.id)}
                   go
                 />

@@ -89,14 +89,14 @@ Những phần có trên mọi màn hình. Đây là phần chính của PR10b.
 
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
-| B1 | **Thanh dưới 5 nút.** Từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Chạm lần lượt Dự án, Nhiệm vụ, Làm việc, Tổng quan. | Mỗi nút mở đúng màn hình, nút của màn đang mở được tô màu. Thanh dưới không che nội dung cuối trang. |
-| B2 | **Thanh trên.** (1) Nhìn thanh trên ở vài màn hình. (2) Chạm tên Brain. | Tên Brain hiện đủ, không bị cắt. Chạm vào mở danh sách Brain. Chuông, sáng/tối, Ẩn nội dung, Khoá đều chạm trúng. Không có nút Cài đặt ở đây (Cài đặt nằm trong Thêm). |
-| B3 | **Menu “Thêm”.** (1) Chạm Thêm, cuộn menu xuống cuối, chạm một mục. (2) Mở lại, đóng bằng nút X; mở lại, đóng bằng cách chạm vùng tối bên phải. | Menu phủ gần hết màn hình và cuộn được. Chọn một mục thì menu đóng và mở đúng màn. Cả hai cách đóng đều được. |
-| B4 | **Chuông và số chưa đọc.** Chạm chuông ở thanh trên, xem rồi đóng hộp. | Hộp Thông báo mở và đóng được. Số trên chuông bằng số tin chưa đọc trong hộp. |
+| B1 | **Thanh dưới 5 nút.** Từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan. Chạm lần lượt Dự án, Nhiệm vụ, Trò chuyện, Tổng quan. | Mỗi nút mở đúng màn hình, nút của màn đang mở được tô màu. Thanh dưới không che nội dung cuối trang. |
+| B2 | **Thanh trên.** (1) Nhìn thanh trên ở vài màn hình. (2) Chạm tên Bộ não dưới tên màn hình. (3) Chạm “⋯” > “Giải thích trang này”. | Có tên màn hình, tên Bộ não và nhiều nhất 4 biểu tượng, cái nào cũng chạm trúng. Chạm tên Bộ não mở danh sách Bộ não. Phần giải thích mở trong bảng trượt từ dưới lên. |
+| B3 | **Menu “Thêm”.** (1) Chạm Thêm rồi chạm một mục. (2) Mở lại, đóng bằng thanh nhỏ ở mép trên; mở lại, đóng bằng cách chạm vùng tối phía trên. | Menu trượt từ dưới lên, thấy đủ các mục. Chọn một mục thì menu đóng và mở đúng màn. Cả hai cách đóng đều được. |
+| B4 | **Chuông và số chưa đọc.** Chạm chuông ở thanh trên, xem hai thẻ Thông báo và Phê duyệt rồi đóng. | Bảng Thông báo mở và đóng được. Số trên chuông bằng số tin chưa đọc cộng số việc chờ duyệt. |
 | B5 | **Vùng chạm.** Dùng ngón cái bấm nhanh các nút nhỏ: công tắc ở Cài đặt > Thông báo, “Xem tất cả” ở Tổng quan, các nút trên thanh trên. | Trúng ngay lần đầu, không bấm nhầm nút bên cạnh. |
 | B6 | **Bàn phím ảo.** Mở Trò chuyện, chạm ô nhập tin, gõ một câu có dấu. | Ô nhập nằm ngay trên bàn phím, không bị bàn phím hay thanh dưới che. Gõ tiếng Việt có dấu bình thường. |
 | B7 | **Xoay ngang.** Bật xoay màn hình của Android, xoay ngang ở Tổng quan và Nhiệm vụ, rồi xoay lại. | Bố cục không vỡ, không phải kéo ngang cả trang. |
-| B8 | **Nền sáng và nền tối.** Chạm nút mặt trăng (hoặc mặt trời) ở thanh trên, rồi chạm lại. | Cả giao diện đổi màu, chữ vẫn rõ, giống ảnh mẫu nền tối. |
+| B8 | **Nền sáng và nền tối.** Chạm Thêm, chạm nút mặt trăng (hoặc mặt trời) ở hàng cuối, rồi chạm lại. | Cả giao diện đổi màu, chữ vẫn rõ, giống ảnh mẫu nền tối. |
 | B9 | **Nút Quay lại của Android.** Mở Nhiệm vụ, rồi Second Brain, rồi bấm Quay lại (hoặc vuốt từ mép màn hình). | Về lại Nhiệm vụ, không thoát khỏi Eve. |
 
 ### M. Từng màn hình
@@ -106,11 +106,11 @@ Mỗi màn chỉ cần đọc qua và làm một thao tác. Chỉ thử trên m�
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
 | M1 | **Tổng quan.** Cuộn hết trang. Gõ thử vào ô “Hỏi nhanh Eve”, không gửi. | Các thẻ xếp một cột, chữ không chồng nhau, không tràn ra ngoài thẻ. |
-| M2 | **Trò chuyện.** (1) Mở danh sách hội thoại bằng nút bên trái tiêu đề, rồi đóng lại. (2) Chạm ô nhập tin (chưa cần gửi). | Danh sách mở và đóng được, ô nhập và nút chọn mô hình nằm trọn trên thanh dưới. Máy chủ chưa kết nối Model nào thì chỉ kiểm bố cục. |
+| M2 | **Trò chuyện.** (1) Mở lịch sử bằng biểu tượng đồng hồ ở thanh trên, rồi đóng lại. (2) Chạm dòng Model dưới tiêu đề. (3) Chạm ô nhập tin (chưa cần gửi). | Lịch sử và bảng chọn Model mở, đóng được; ô nhập nằm trọn trên thanh dưới. Máy chủ chưa kết nối Model nào thì chỉ kiểm bố cục. |
 | M3 | **Dự án.** (1) Chạm “Dự án mới”, đặt tên “Thử điện thoại”, mở dự án. (2) Xoá dự án vào Thùng rác, rồi xoá hẳn trong Thùng rác. | Mọi nút chạm được, hộp xác nhận xoá hiện đủ trên màn hình. |
-| M4 | **Nhiệm vụ.** (1) Thêm việc “Thử điện thoại”. (2) Đổi giữa Bảng, Danh sách, Lịch. (3) Chạm việc vừa thêm để mở chi tiết, đóng lại, rồi xoá việc. | Ba cách xem đều hiện đúng; chi tiết mở phủ cả màn hình và đóng được. |
+| M4 | **Nhiệm vụ.** (1) Thêm việc “Thử điện thoại”. (2) Mở Tất cả, Hôm nay và Lịch. (3) Chạm việc vừa thêm để mở chi tiết, quay lại, rồi xoá việc bằng “⋯” của dòng đó. | Các danh sách hiện đúng; chi tiết phủ cả màn hình, mũi tên quay lại đúng danh sách. |
 | M5 | **Second Brain.** (1) Chạm “Ghi chú mới”, gõ vài dòng, chờ chữ “Đã lưu”. (2) Chuyển sang Đồ thị: kéo bằng một ngón, phóng to bằng hai ngón. (3) Xoá ghi chú vừa tạo. | Ghi chú tự lưu. Đồ thị kéo và phóng được, trang không cuộn theo khi kéo đồ thị. |
-| M6 | **Cài đặt > Hệ thống > Công cụ.** Vuốt ngang trong bảng công cụ. | Bảng cuộn ngang để thấy cột Mức quyền và Bật; cả trang thì không bị kéo ngang theo. |
+| M6 | **Cài đặt > Hệ thống > Công cụ.** Vuốt ngang hàng chip Mức quyền, chạm một công cụ. | Mỗi công cụ một dòng có công tắc; chạm dòng mở bảng chọn Mức quyền; cả trang không bị kéo ngang. |
 | M7 | **Kết nối (thẻ MCP, Kênh nhắn tin, Webhook) và Cài đặt > Hệ thống > Bộ não.** Mở từng màn qua Thêm và đọc qua. Không đổi cấu hình gì. | Không có chữ hay nút chồng lên nhau, không có gì tràn ra ngoài màn hình. |
 | M8 | **Cài đặt.** (1) Mở Thêm > Cài đặt. (2) Chạm một mục, rồi chạm “‹ Cài đặt” để quay lại. | Danh sách các mục hiện trước; chạm mục nào mở mục đó; nút quay lại về danh sách. |
 | M9 | **Cài đặt > Hiển thị: cỡ chữ.** Chọn cỡ chữ lớn nhất, xem Tổng quan và Nhiệm vụ, rồi đặt lại cỡ cũ. | Chữ to hơn, bố cục không vỡ, thanh dưới vẫn đọc được. |
@@ -122,7 +122,7 @@ Phần của PR10a. Chrome chỉ cho cài ứng dụng và nhận thông báo đ
 
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
-| A1 | **Cài Eve lên điện thoại.** (1) Mở Thêm, cuộn xuống cuối menu, chạm “Cài Eve lên máy”. (2) Nếu không có nút đó: menu ⋮ của Chrome > “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Màn hình chính có biểu tượng Eve, tên “Eve”. |
+| A1 | **Cài Eve lên điện thoại.** (1) Mở Thêm, chạm “Cài Eve lên máy”. (2) Nếu không có nút đó: menu ⋮ của Chrome > “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Màn hình chính có biểu tượng Eve, tên “Eve”. |
 | A2 | **Mở từ biểu tượng.** Đóng Chrome, chạm biểu tượng Eve trên màn hình chính. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Eve mở toàn màn hình, không có thanh địa chỉ; vẫn còn đăng nhập. |
 | A3 | **Mất kết nối khi đang dùng.** (1) Đang mở Eve (bản đã cài), trên máy tính bỏ đánh dấu “Enable port forwarding” ở chrome://inspect. (2) Chờ khoảng 10 giây, rồi đánh dấu lại. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Hiện dải “Mất kết nối với máy chủ Eve. Đang thử lại…” và nút “Thử lại ngay”. Bật lại thì dải tự biến mất, không phải đăng nhập lại. |
 | A4 | **Mở Eve khi máy chủ không trả lời.** (1) Đóng hẳn Eve (vuốt bỏ khỏi danh sách ứng dụng gần đây). (2) Tắt chuyển cổng như A3, rồi mở Eve từ biểu tượng. (3) Bật lại chuyển cổng. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Thay vì trang đăng nhập, Eve hiện màn chờ “Chưa kết nối được máy chủ Eve. Eve tự thử lại khi có mạng.” Bật lại thì Eve tự vào. |
@@ -140,8 +140,7 @@ Cài đặt của Android có tên mục khác nhau theo hãng máy; không tìm
 | T1 | **Giảm chuyển động.** (1) Android: Cài đặt > Hỗ trợ tiếp cận > bật “Xoá hiệu ứng động” (Remove animations). (2) Mở Eve, mở và đóng menu Thêm. Thử xong thì tắt lại nếu anh không dùng. | Menu hiện và tắt ngay, không trượt. |
 | T2 | **Cỡ chữ của Chrome.** (1) Chrome > Cài đặt > Hỗ trợ tiếp cận > Tỷ lệ văn bản: 150%. (2) Xem Tổng quan và Cài đặt, rồi đặt lại 100%. | Chữ to hơn, không có chữ bị cắt hay chồng nhau. |
 | T3 | **TalkBack.** (1) Bật TalkBack, vuốt sang phải qua thanh dưới. (2) Tắt TalkBack theo cách đã bật (ví dụ giữ cả hai phím âm lượng 3 giây nếu đã đặt phím tắt). *Tuỳ chọn.* | Đọc đúng tên từng nút; chuông ở thanh trên đọc cả số chưa đọc; “Thêm” đọc là “Thêm, mở toàn bộ menu”. |
-| T4 | **Ẩn nội dung.** Chạm nút “Ẩn nội dung” (con mắt gạch chéo) ở thanh trên, rồi “Hiện nội dung”. | Cả màn hình kể cả thanh dưới bị che, không lộ số chưa đọc. “Hiện nội dung” mở lại đúng chỗ cũ. |
-| T5 | **Khoá.** Chạm nút Khoá ở thanh trên, mở lại bằng PIN (hoặc mật khẩu và mã 2 lớp nếu chưa đặt PIN). | Hiện màn “Eve đang khoá”, thanh dưới cũng bị che. Mở khoá xong dùng tiếp bình thường. |
+| T5 | **Khoá.** Chạm Thêm, chạm nút Khoá ở hàng cuối, mở lại bằng PIN (hoặc mật khẩu và mã 2 lớp nếu chưa đặt PIN). | Hiện màn “Eve đang khoá”, thanh dưới cũng bị che. Mở khoá xong dùng tiếp bình thường. |
 | T6 | **Kết thúc phiên điện thoại từ máy tính.** (1) Trên máy tính: Eve > Cài đặt > Tài khoản, kết thúc phiên của điện thoại. (2) Trên điện thoại, chạm một mục bất kỳ. | Điện thoại về trang đăng nhập. |
 
 ### D. Dọn dẹp sau khi thử (bắt buộc)
@@ -158,7 +157,7 @@ Cài đặt của Android có tên mục khác nhau theo hãng máy; không tìm
 
 Ghi màn hình, thao tác và điều thấy được. Ảnh chụp lỗi phải cắt hoặc che thông tin thật và không
 đưa vào kho mã. Lỗi chặn việc dùng (không đăng nhập
-được, mất dữ liệu, lộ nội dung khi Ẩn nội dung hoặc Khoá) thì không phát hành cho tới khi sửa xong.
+được, mất dữ liệu, lộ nội dung khi Khoá) thì không phát hành cho tới khi sửa xong.
 
 ## 5. Ghi kết quả
 

@@ -17,6 +17,7 @@ Các quyết định của chủ sở hữu được áp dụng trong tài liệ
 | 15/12 08:59 | Khi focus không có quầng mờ. Chỉ đường viền của chính ô đổi màu và đậm lên. |
 | 15/12 09:00 | Danh sách thả xuống theo kiểu thẻ bo góc, mục có biểu tượng, mục đang chọn chữ đậm. |
 | 15/12 09:15 | A2: gom menu thành 4 phần. A3: trên điện thoại, nút Khoá màn hình chuyển vào menu tài khoản. A4: mật độ bảng mặc định là "Vừa", Eve nhớ lựa chọn theo từng bảng. |
+| 23/12 08:30 | Điện thoại (≤ 720 px) có bố cục riêng, xem mục 8.1. Máy tính và máy tính bảng giữ nguyên. |
 
 ---
 
@@ -176,6 +177,20 @@ Thang z-index (sửa UI-030): `--z-sticky` 10 · `--z-drawer` 40 · `--z-dropdow
 | ≤ 480 px | Như trên | Ẩn nút Khoá màn hình, chuyển vào menu tài khoản (A3) | 44 px |
 
 Breakpoint: chỉ dùng 3 mốc 480 / 820 / 1.200 px (hiện có 12 mốc). Màn Tổng quan: 4 thẻ KPI kiểu Bento (bo 12 px, số liệu 20 px) trên lưới 12 cột. Từ 1.199 px trở xuống còn 2 cột.
+
+### 8.1. Bố cục điện thoại (v0.1.29, khung ≤ 720 px)
+
+Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit.tsx` (hàng, tab, chip, ô, công tắc) và `web/src/ui/Sheet.tsx` (bảng trượt từ dưới lên). Mỗi màn hình tự rẽ nhánh bằng `usePhone()`.
+
+| Thành phần | Quy cách |
+|---|---|
+| Thanh trên | Cao 48 px: tên màn hình, tên Bộ não; tối đa 4 biểu tượng 40 × 44 px (tìm, dấu cộng, chuông, "⋯"). Màn hình con có mũi tên quay lại |
+| Thanh dưới | 48 px cộng 8 px lề; ẩn trong cuộc chat với khách |
+| Nút, chip, ô nhập | Vẽ 32, 28 và 36 px; vùng bấm của nút và chip vẫn cao 44 px nhờ `::after`. Ô nhập dùng chữ 16 px để iPhone không tự phóng to |
+| Hàng | 44 px (một dòng), 52 px (hai dòng), 58 px (có ảnh đại diện), chạy sát hai mép |
+| Thao tác | Một thao tác chính trên thanh trên, phần còn lại trong "⋯". Mục xoá đứng cuối, màu đỏ, có vạch ngăn |
+| Phần giải thích | Không nằm trên trang; mở bằng "⋯ > Giải thích trang này" |
+| Bộ lọc | Một hàng chip vuốt ngang |
 
 ---
 

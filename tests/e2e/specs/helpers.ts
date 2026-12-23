@@ -46,19 +46,21 @@ export function wrongTotp(secret: string): string {
   }
 }
 
-/** Open the drawer on a phone (it holds the whole menu, behind "More" in the bottom bar). */
-export async function openDrawer(page: Page): Promise<void> {
-  const more = page
-    .getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ })
+/** The bar at the bottom of a phone; hidden on a computer. */
+const bottomBar = (page: Page): Locator => page.getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ });
+
+/** Open the menu sheet on a phone (v0.1.29), behind "More" in the bottom bar. */
+export async function openMenu(page: Page): Promise<void> {
+  const more = bottomBar(page)
     .getByRole('button', { name: /^(More, open the full menu|Thêm, mở toàn bộ menu)$/ });
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
 }
 
 /** Switch the UI language and wait until the page shows it. */
 export async function useEnglish(page: Page): Promise<void> {
-  // VI/EN button at the foot of the sidebar (M12).
+  // VI/EN button at the foot of the sidebar (M12), of the menu sheet on a phone.
   if ((await page.locator('html').getAttribute('lang')) !== 'en') {
-    await openDrawer(page);
+    await openMenu(page);
     await page.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }).click();
   }
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -74,14 +76,16 @@ export function watchErrors(page: Page): () => void {
   return () => expect(problems, problems.join('\n')).toEqual([]);
 }
 
-/** Follow a sidebar link; on a phone the sidebar is a drawer behind "More" in the bottom bar.
+/** Follow a sidebar link; on a phone the screen is in the bottom bar or in the menu sheet behind "More".
  * Settings is "System settings" / "Cài đặt hệ thống" at the foot (a plain link since M12 03/12). */
 export async function goTo(page: Page, name: string): Promise<void> {
   if (name === 'Settings' || name === 'Cài đặt') {
-    await openDrawer(page);
+    await openMenu(page);
     await page.getByRole('link', { name: /^(System settings|Cài đặt hệ thống)( \((new version|có bản mới)\))?$/ }).click();
+  } else if (await bottomBar(page).getByRole('link', { name, exact: true }).isVisible()) {
+    await bottomBar(page).getByRole('link', { name, exact: true }).click();
   } else {
-    await openDrawer(page);
+    await openMenu(page);
     await page
       .getByRole('navigation', { name: /^(Main navigation|Điều hướng chính)$/ })
       .getByRole('link', { name, exact: true })
@@ -100,12 +104,14 @@ export async function goToConnections(page: Page, tab: 'Connected' | 'MCP librar
   await expect(link).toHaveAttribute('aria-current', 'page');
 }
 
-/** Open one section of Settings (M9 PR9): on a phone the section list comes first. */
+/** Open one section of Settings (M9 PR9): on a phone the section list comes first, as tiles with
+ * shorter names (v0.1.29). */
 export async function goToSettings(page: Page, section: string): Promise<void> {
   await goTo(page, 'Settings');
+  const tile = section === 'Account and security' && (await bottomBar(page).isVisible()) ? 'Account' : section;
   await page
     .getByRole('navigation', { name: 'Settings sections' })
-    .getByRole('link', { name: section, exact: true })
+    .getByRole('link', { name: tile, exact: true })
     .click();
   await expect(page.getByRole('heading', { level: 2, name: section, exact: true }).first()).toBeAttached();
 }

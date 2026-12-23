@@ -181,7 +181,7 @@ describe('Công cụ on a phone (v0.1.29)', () => {
     renderPage();
     await user.click(await screen.findByRole('switch', { name: 'Bật web_fetch' }));
     expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
-    await user.click(screen.getByRole('button', { name: /^web_fetch, / }));
+    await user.click(screen.getByRole('button', { name: /^web_fetch/ }));
     const sheet = within(screen.getByRole('dialog', { name: 'web_fetch' }));
     await user.click(sheet.getByRole('button', { name: /^An toàn/ }));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));

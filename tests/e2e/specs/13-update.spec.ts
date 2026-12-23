@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { openDrawer, openEnglish, watchErrors } from './helpers';
+import { openMenu, openEnglish, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
 // The server runs the code's own version; the fixture's new release is the next patch
@@ -25,7 +25,7 @@ test('update: red dot, the new version and check again', async ({ page }) => {
   await openEnglish(page);
   // The dot is on "System settings" (M9.2), a plain link to Settings since M12 (03/12); there the
   // section "Updates" carries it too.
-  await openDrawer(page);
+  await openMenu(page);
   await page.getByRole('link', { name: 'System settings (new version)' }).click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Updates (new version)' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();
