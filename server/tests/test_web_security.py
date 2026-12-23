@@ -157,16 +157,30 @@ def test_websocket_checks(client: TestClient) -> None:
         pass
 
 
+def _csp_sources(policy: str) -> dict[str, list[str]]:
+    """A Content-Security-Policy header as directive -> its list of sources."""
+    parsed: dict[str, list[str]] = {}
+    for directive in policy.split(";"):
+        name, *sources = directive.split()
+        parsed[name] = sources
+    return parsed
+
+
 def test_docs_get_their_own_csp(settings: Settings, db: Database, vault: Vault) -> None:
     # The API reference is opt-in since v0.1.28 (EVE_API_DOCS, SEC1-001).
     app, _ = build_app(settings.model_copy(update={"api_docs": True}), db, vault)
     with TestClient(app, base_url="http://localhost") as client:
         docs = client.get("/api/docs")
         assert docs.status_code == 200
-        assert "https://cdn.jsdelivr.net" in docs.headers["content-security-policy"]
-        assert "frame-ancestors 'none'" in docs.headers["content-security-policy"]
+        allowed = _csp_sources(docs.headers["content-security-policy"])
+        cdn = [
+            name for name, sources in allowed.items() if sources.count("https://cdn.jsdelivr.net")
+        ]
+        assert cdn, allowed
+        assert allowed["frame-ancestors"] == ["'none'"]
         api = client.get("/api/health")
-        assert "cdn.jsdelivr.net" not in api.headers["content-security-policy"]
+        own = _csp_sources(api.headers["content-security-policy"])
+        assert not [s for sources in own.values() for s in sources if "jsdelivr" in s]
 
 
 def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:
