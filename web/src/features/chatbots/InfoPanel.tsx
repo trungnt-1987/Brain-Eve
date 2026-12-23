@@ -25,7 +25,7 @@ import {
 import { plainError } from "./errors";
 import { forgetNote, isOvertaken, isSettled, keepMine, sendNote, showNoteBox, typeNote, useNoteDraft } from "./noteDrafts";
 import { Toggletip } from "../../ui/Toggletip";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 
 /** How long the profile waits after the last key before it saves itself. */
 export const AUTOSAVE_MS = 1000;
@@ -80,7 +80,7 @@ export function FactRow({
   const { t } = useTranslation();
   const [draft, setDraft] = useKept<string | null>(`inbox.${name}`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`inbox.${name}.error`, "");
   const pen = useRef<HTMLButtonElement>(null);
   // After an edit the focus goes back to the pencil, not to the page.
   const close = () => {
@@ -185,7 +185,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
   const { t } = useTranslation();
   const [text, setText] = useKept(`inbox.${detail.id}.profile`, detail.profile.notes ?? "");
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`inbox.${detail.id}.profile.error`, "");
   const saved = useRef(detail.profile.notes ?? "");
   const timer = useRef<number | null>(null);
   const typing = useRef(false);
@@ -221,7 +221,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
           typing.current = false;
         });
     },
-    [detail.id],
+    [detail.id, setError],
   );
 
   // The panel can go without a blur (the chat left the list, another page): what was typed in
@@ -345,9 +345,6 @@ function InfoTab({
   const settled = draft !== undefined && isSettled(draft, detail.note, asked);
   const note = draft && !settled ? draft.text : detail.note;
   const overtaken = isOvertaken(draft, detail.note);
-  useEffect(() => {
-    if (settled) forgetNote(detail.id);
-  }, [detail.id, settled]);
   // Only what the owner typed is sent, never the text on screen: it can be older than the server's. A
   // note that was changed elsewhere since waits for the owner's choice.
   const keepNote = useRef(() => {});
@@ -484,7 +481,7 @@ function AdvisorTab({
   const [ask, setAsk] = useKept(`inbox.${detail.id}.ask`, "");
   const [answer, setAnswer] = useState<{ message: string; lesson: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useKeptNote(`inbox.${detail.id}.ask.msg`, "");
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const isPrivate = detail.chat_type === "private";

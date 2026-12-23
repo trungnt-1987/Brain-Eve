@@ -31,7 +31,7 @@ import { fold } from '../../notes/search';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneItem } from '../../ui/phoneKit';
 import { ActionSheet, Said, Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 const MAX_INSTRUCTION_CHARS = 20000;
@@ -44,7 +44,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
   // What is typed, null while it is the saved text.
   const [draft, setDraft] = useKept<string | null>(`project.${project.id}.instructions`, null);
   const [saved, setSaved] = useState<{ body: string; hash: string } | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useKeptNote<string | null>(`project.${project.id}.instructions.status`, null);
   const [error, setError] = useKept<string | null>(`project.${project.id}.instructionsError`, null);
   const [busy, setBusy] = useState(false);
   const phone = usePhone();

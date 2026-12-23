@@ -8,7 +8,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asTurningPhone } from '../../test-phone';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { GoogleSignin, GoogleStatus } from './api';
 import { GoogleCard } from './GoogleCard';
 
@@ -83,6 +83,23 @@ describe('GoogleCard', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await open();
     expect(screen.queryByText(/^Ngắt kết nối chu@example.com/)).toBeNull();
+  });
+
+  it('on a phone, asks before the client is lost while the PIN is asked for', async () => {
+    const turn = asTurningPhone();
+    turn(true);
+    const ask = answerConfirm(false, true);
+    const user = userEvent.setup();
+    render(<GoogleCard view="library" />);
+    await user.click(await screen.findByRole('button', { name: /Google Workspace/ }));
+    await user.type(screen.getByLabelText('Client ID'), '123-abc.apps.googleusercontent.com');
+    await user.type(screen.getByLabelText('Client secret'), 'typed-secret');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập Google' }));
+    await user.keyboard('{Escape}');
+    expect(ask).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('ticks every service to begin with and needs the client before signing in', async () => {

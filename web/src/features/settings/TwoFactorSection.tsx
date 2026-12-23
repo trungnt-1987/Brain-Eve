@@ -19,7 +19,7 @@ import {
   type TwoFactorStart,
 } from '../../api';
 import { RecoveryCodes } from '../../components/RecoveryCodes';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import './i18n';
 
 interface Props {
@@ -50,7 +50,7 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
   const [password, setPassword] = useKept('twoFactor.password', '');
   const [code, setCode] = useKept('twoFactor.code', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('twoFactor.step.status', null);
   const on = Boolean(session.two_factor);
   const left = session.recovery_left ?? 0;
 

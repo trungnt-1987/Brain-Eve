@@ -7,11 +7,11 @@
 // paste a token (Claude), an API key (tested before it is saved; DeepSeek first shows where the
 // data goes and needs "Tôi đã hiểu"), or a gateway's address. Written for Eve.
 import { ChevronDown, ChevronRight, Circle } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
@@ -205,8 +205,8 @@ export function EndpointForm({ card, run, busy, onDone, addressOnly, suggested }
   const prefilled = !card.endpoint && Boolean(suggested) && url === suggested;
   const [key, setKey] = useKept(`${kept}.key`, '');
   const [names, setNames] = useKept(`${kept}.names`, card.custom_models.join(', '));
-  const [urlError, setUrlError] = useState('');
-  const [keyError, setKeyError] = useState('');
+  const [urlError, setUrlError] = useKeptNote(`${kept}.urlError`, '');
+  const [keyError, setKeyError] = useKeptNote(`${kept}.keyError`, '');
   const keyNeeded = !addressOnly && !card.key_optional && !card.connected;
   const models = names
     .split(',')

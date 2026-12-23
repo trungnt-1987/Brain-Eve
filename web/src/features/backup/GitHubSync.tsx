@@ -23,7 +23,7 @@ import {
 } from './api';
 import { FieldError, invalidProps } from '../../ui/FieldError';
 import { useUnsaved } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** Same rule as the server (github_sync.repo_url): https://github.com/<account>/<repo>, nothing else. */
 const GITHUB_REPO = /^https:\/\/github\.com\/[^/\s?#@:]+\/[^\s?#]+$/;
@@ -94,7 +94,7 @@ export function GitHubSync() {
 
   // UI-048: a malformed address is named under its field before anything is sent (the server
   // refuses it too, with the same rule).
-  const [urlError, setUrlError] = useState('');
+  const [urlError, setUrlError] = useKeptNote('ghsync.draft.urlError', '');
   const save = (extra: GitHubSyncInput = {}) => {
     const bad = url.trim() !== '' && !GITHUB_REPO.test(url.trim());
     setUrlError(bad ? t('ghsync.urlBad') : '');

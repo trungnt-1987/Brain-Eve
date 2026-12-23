@@ -14,12 +14,16 @@ export const isPhone = (): boolean => typeof window.matchMedia === 'function' &&
 const listeners = new Set<() => void>();
 let list: MediaQueryList | null = null;
 let turned = false;
+/** The person pressed something since the phone was turned. */
+let acted = false;
+for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, () => (acted = true), true);
 /** A screen drawn anew reads its data first: until then its forms are not back. */
 const SETTLE_MS = 8000;
 const settled = new Set<() => void>();
 let settling: number | undefined;
 const tell = () => {
   turned = true;
+  acted = false;
   window.setTimeout(() => (turned = false));
   window.clearTimeout(settling);
   settling = window.setTimeout(() => {
@@ -32,6 +36,8 @@ const tell = () => {
 export const isTurning = (): boolean => turned;
 /** Whether it changed a moment ago: the screen may still be coming back. */
 export const justTurned = (): boolean => settling !== undefined;
+/** What shows up now comes back by itself after a turn; nobody opened it. */
+export const comesBack = (): boolean => justTurned() && !acted;
 /** Run ``run`` each time a screen had the time to come back after a change of layout. */
 export const afterTurn = (run: () => void): void => void settled.add(run);
 

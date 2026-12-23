@@ -18,7 +18,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
 import { Said, useUnsaved } from '../../ui/Sheet';
 import { PhoneChoice, PhoneFold, PhoneItem } from '../../ui/phoneKit';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { Segmented } from './parts';
 import { DeviceList } from './DeviceList';
@@ -280,7 +280,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
   const [again, setAgain] = useKept('pin.again', '');
   const [totp, setTotp] = useKept('pin.code', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('pin.mode.status', null);
   const digits = (value: string) => value.replace(/\D/g, '').slice(0, 6);
 
   function reset(next: typeof mode) {
@@ -427,7 +427,7 @@ function AboutSection() {
   const [max, setMax] = useKept('about.max', 4000);
   const [loaded, setLoaded] = useKept('about.loaded', false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('about.text.status', null);
   // The two address fields keep what is typed, even empty, while the profile line follows them.
   const [addr, setAddr] = useKept('about.addr', { self: '', owner: '' });
   useUnsaved(text !== saved);

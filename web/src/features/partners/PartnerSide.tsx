@@ -31,7 +31,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { ActionSheet, useUnsaved } from '../../ui/Sheet';
 import { Toggletip } from '../../ui/Toggletip';
 import { useLongPress } from '../../ui/useLongPress';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
@@ -516,8 +516,8 @@ function AgentForm({
   // undefined = keep the saved picture, null = remove it, Blob = a new one (with its preview).
   const [picture, setPicture] = useKept<{ png: Blob | null; preview: string | null } | undefined>(`agent.${agent?.slug ?? 'new'}.picture`, undefined);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [error, setError] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.error`, null);
+  const [nameError, setNameError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.nameError`, null);
   const formRef = useRef<HTMLFormElement>(null);
   // Saved text comes back trimmed, and the keyboard of a phone leaves a space after a word it completes.
   const told = (input: AgentInput) => JSON.stringify(input, phone ? (_, value: unknown) => (typeof value === 'string' ? value.trim() : value) : undefined);
@@ -790,7 +790,7 @@ function AgentPanel({
   const { t } = useTranslation();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`agent.${slug}.rule.error`, null);
   const [rule, setRule] = useKept(`agent.${slug}.rule`, '');
   const [editing, setEditing] = useKept<{ id: number; text: string } | null>(`agent.${slug}.lesson`, null);
   const [docs, setDocs] = useKept(`agent.${slug}.docs`, false);
@@ -806,7 +806,7 @@ function AgentPanel({
     } catch (err) {
       setError(message(err));
     }
-  }, [slug]);
+  }, [slug, setError]);
 
   useEffect(() => {
     let live = true;
@@ -820,7 +820,7 @@ function AgentPanel({
     return () => {
       live = false;
     };
-  }, [slug]);
+  }, [slug, setError]);
 
   // A finished answer may have taught a lesson: the list shows it.
   const chatsSeen = view?.chats.map((c) => c.updated_at).join('|');
@@ -1244,7 +1244,7 @@ function WorkflowEditor({
   }));
   /** An existing workflow opens with every step folded, a new one with its step open (sample). */
   const [unfolded, setUnfolded] = useKept<boolean[]>(`${kept}.unfolded`, () => form.steps.map(() => !flow));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const [saving, setSaving] = useState(false);
   const [untouched] = useKept(`${kept}.untouched`, () => JSON.stringify(form));
   useUnsaved(JSON.stringify(form) !== untouched);

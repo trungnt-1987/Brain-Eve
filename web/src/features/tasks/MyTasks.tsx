@@ -33,7 +33,7 @@ import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { useDisplay } from '../../ui/display';
 import { PhoneAdd, PhoneChips, PhoneItem, PhonePickChip, PhoneTile } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { fold } from '../../notes/search';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
@@ -149,8 +149,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const [draft, setDraft] = useKept(`task.new.${projectId ?? ''}`, '');
   const [query, setQuery] = useState('');
   // "Thêm" with an empty box says so under the box (UI-044) instead of doing nothing.
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useKeptNote<string | null>(`task.new.${projectId ?? ''}.draftError`, null);
+  const [error, setError] = useKeptNote<string | null>(`task.new.${projectId ?? ''}.error`, null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The note about a customer between the first key and the server (v0.1.29).
+import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { saveNote } from "./api";
-import { forgetNote, isOvertaken, isSettled, keepMine, type NoteDraft, noteTime, sendNote, typeNote } from "./noteDrafts";
+import { forgetNote, isOvertaken, isSettled, keepMine, type NoteDraft, noteTime, sendNote, typeNote, useFailedNotes, useSettledNote } from "./noteDrafts";
 
 vi.mock("./api", () => ({ saveNote: vi.fn() }));
 
@@ -48,6 +49,23 @@ describe("noteDrafts", () => {
     expect(isOvertaken(failed({ text: "Khách quen " }), "Khách quen")).toBe(false);
     expect(isOvertaken(failed({ text: "Khách quen nữa", known: ["Cũ", "Khách quen "] }), "Khách quen")).toBe(false);
     expect(isOvertaken(failed({}), "Của người khác")).toBe(true);
+  });
+
+  it("is done with a note the server had after all, also when its box is closed, and says it in the owner's language", async () => {
+    save.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    typeNote(chat("Cũ"), "Khách quen");
+    sendNote(7, () => undefined);
+    await settle();
+    const { result, rerender } = renderHook(
+      ({ note }) => {
+        useSettledNote(7, note, noteTime());
+        return useFailedNotes();
+      },
+      { initialProps: { note: "Cũ" } },
+    );
+    expect(result.current.map(([, draft]) => draft.error)).toEqual(["Chưa kết nối được máy chủ Eve"]);
+    rerender({ note: "Khách quen" });
+    expect(result.current).toEqual([]);
   });
 
   it("sends the text of the box once the owner chose it", async () => {

@@ -13,7 +13,7 @@ import { ApiError } from '../../api';
 import { Markdown } from '../../chat/Markdown';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneAdd, PhoneFold, PhoneItem, PhoneSelect, PhoneTick, RowMenu } from '../../ui/phoneKit';
-import { useForget, useKept } from '../../ui/useKept';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { isPhone, usePhone } from '../../ui/usePhone';
 import { NoteEditor } from '../../notes/NoteEditor';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
@@ -81,7 +81,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
   const [labelDraft, setLabelDraft] = useKept(`card.${cardId}.label`, '');
   const [subDraft, setSubDraft] = useKept(`card.${cardId}.subtask`, '');
   const [dragged, setDragged] = useState<number | null>(null);
-  const [eveError, setEveError] = useState<string | null>(null);
+  const [eveError, setEveError] = useKeptNote<string | null>(`card.${cardId}.label.eveError`, null);
   const phone = usePhone();
   const [eveAt, setEveAt] = useState<string | null>(null);
 

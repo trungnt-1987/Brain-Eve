@@ -23,11 +23,12 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { sentNow, wasSaved } from '../sending';
 import { confirm } from './confirm';
 import { addLayer, hasSlot, isOnTop, topSlot, watchLayers } from './layers';
 import './sheet.css';
 import { typedBefore } from './useKept';
-import { isTurning, justTurned, usePhone } from './usePhone';
+import { comesBack, isTurning, justTurned, usePhone } from './usePhone';
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
@@ -163,13 +164,13 @@ function words(node: unknown): string {
  * at the top of that sheet, where the person is looking, until the sheet closes; otherwise in its place. */
 export function Said({ children }: { children: ReactNode }) {
   const inside = useInSheet();
-  const [late] = useState(justTurned);
+  const [late] = useState(comesBack);
   const text = words(children);
   const [place, setPlace] = useState(() => ({ text, slot: topSlot() }));
   if (place.text !== text) setPlace({ text, slot: topSlot() });
-  // The phone was turned back: the sheet that covers the screen is drawn after it.
+  // The phone was turned back: the sheet that covered the screen is drawn after it.
   const cover = useSyncExternalStore(watchLayers, topSlot);
-  if (!place.slot && cover && late && justTurned()) setPlace({ text, slot: cover });
+  if (!place.slot && cover && late && comesBack()) setPlace({ text, slot: cover });
   const { slot } = place;
   const covered = useSyncExternalStore(watchLayers, () => slot !== null && hasSlot(slot));
   return slot && covered && !inside ? createPortal(children, slot) : children;
@@ -203,7 +204,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
   const [forms] = useState(() => new Set<string>());
   /** What each field held before the person typed in it: any form in a sheet is covered this way,
    * ``useUnsaved`` is for what is not typed (a choice, a picture, a list). */
-  const typed = useRef(new Map<Field, { before: string; touched: boolean; sent?: string }>());
+  const typed = useRef(new Map<Field, { before: string; touched: boolean; sent?: { text: string; at: number } }>());
   const remember = (el: EventTarget | null) => {
     if (!isTyped(el) || typed.current.get(el)?.touched) return;
     const old = typedBefore(el.value);
@@ -224,11 +225,11 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
     }
     // Typed while the phone was on its side.
     typedFields(box.current).forEach(remember);
-    // Sent with the main button is saved, unless the sheet shows an error.
+    // Sent with the main button is saved, unless the server refused it or the sheet shows an error.
     const refused = Boolean(box.current?.querySelector(ERRORS));
     if (forms.size > 0 || turned.size > 0) return true;
     return [...typed.current].some(
-      ([el, { before, touched, sent }]) => touched && el.isConnected && el.value !== before && (refused || el.value !== sent),
+      ([el, { before, touched, sent }]) => touched && el.isConnected && el.value !== before && (refused || el.value !== sent?.text || !wasSaved(sent.at)),
     );
   };
   /** Esc, the scrim, the grip and Back: with unsaved text they ask first. */
@@ -323,7 +324,7 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
         }}
         onSubmitCapture={() => {
           holdsText();
-          typed.current.forEach((field, el) => (field.sent = el.value));
+          typed.current.forEach((field, el) => (field.sent = { text: el.value, at: sentNow() }));
           turned.clear();
         }}
       >

@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { NameSheet, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import {
   type ZaloAccount,
@@ -44,7 +44,7 @@ export function ZaloAccounts({
   const { t } = useTranslation();
   const phone = usePhone();
   const [accounts, setAccounts] = useState<ZaloAccount[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('zalo.dialog.error', null);
   const [dialog, setDialog] = useKept<{ account?: ZaloAccount; auto?: boolean } | null>('zalo.dialog', 
     null,
   );
@@ -65,7 +65,7 @@ export function ZaloAccounts({
     } catch (err) {
       setError(zaloError(err, t));
     }
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     let active = true;
@@ -79,7 +79,7 @@ export function ZaloAccounts({
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   // Switched on just now: straight to the QR code, unless an account is logged in already.
   // Each request opens the QR once: a language change (new `t`) does not reopen it.
@@ -102,7 +102,7 @@ export function ZaloAccounts({
     return () => {
       active = false;
     };
-  }, [scanRequest, scanned, setDialog, setScanned, t]);
+  }, [scanRequest, scanned, setDialog, setScanned, t, setError]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);

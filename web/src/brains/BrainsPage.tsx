@@ -26,7 +26,7 @@ import { HOME_PATH } from '../shell/nav';
 import { BarButton } from '../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem } from '../ui/phoneKit';
 import { ActionSheet, Said, Sheet } from '../ui/Sheet';
-import { useKept } from '../ui/useKept';
+import { useKept, useKeptNote } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
 import { BrainDelete } from './BrainDelete';
@@ -46,14 +46,16 @@ type RowBox = { id: string; kind: 'delete' | 'export' } | null;
 export function BrainsPage() {
   const { t } = useTranslation();
   const { current, brains, maxBrains, reload } = useBrains();
-  const [status, setStatus] = useState<Status>(null);
+  const [status, setStatus] = useKeptNote<Status>('brains.rename.status', null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useKept('brains.rename', '');
   const [label, setLabel] = useKept('brains.new', '');
   const [box, setBox] = useState<RowBox>(null);
   const [trashVersion, setTrashVersion] = useState(0);
-  const [sheet, setSheet] = useState<'add' | 'create' | 'import' | 'folder' | null>(null);
+  /** Each opening is an object of its own: an answer that comes late closes the sheet that asked, not one
+   * opened since. */
+  const [sheet, setSheet] = useState<{ kind: 'add' | 'create' | 'import' | 'folder' } | null>(null);
   const phone = usePhone();
   const full = brains.length >= maxBrains;
 
@@ -77,7 +79,7 @@ export function BrainsPage() {
 
   async function created(name: string) {
     await reload();
-    setSheet(null);
+    setSheet((now) => (now === sheet ? null : now));
     setStatus({ ok: true, text: t('brains.created', { name }) });
   }
 
@@ -109,13 +111,13 @@ export function BrainsPage() {
   async function create(event: FormEvent) {
     event.preventDefault();
     if (!(await run(() => createBrain(label), t('brains.created', { name: label.trim() })))) return;
-    setLabel('');
-    setSheet(null);
+    setLabel((now) => (now === label ? '' : now));
+    setSheet((now) => (now === sheet ? null : now));
   }
 
   async function rename(event: FormEvent, brain: BrainInfo) {
     event.preventDefault();
-    if (await run(() => renameBrain(brain.id, name), t('brains.saved'))) setEditing(null);
+    if (await run(() => renameBrain(brain.id, name), t('brains.saved'))) setEditing((now) => (now === brain.id ? null : now));
   }
 
   if (phone) {
@@ -137,7 +139,7 @@ export function BrainsPage() {
     return (
       <div className="page">
         <SettingsHead id="brains">
-          <BarButton icon={Plus} label={t('brains.phone.add')} main aria-haspopup="dialog" onClick={() => setSheet('add')} />
+          <BarButton icon={Plus} label={t('brains.phone.add')} main aria-haspopup="dialog" onClick={() => setSheet({ kind: 'add' })} />
         </SettingsHead>
         <PageIntro text={t('brains.lead')} more={`${t('brains.leadMore')} ${t('brains.pauseHelp')}`} />
         <ol className="ph-list" aria-label={t('brains.listTitle')}>
@@ -213,32 +215,21 @@ export function BrainsPage() {
             <BrainTrash full={full} maxBrains={maxBrains} version={trashVersion} onRestored={reload} />
           </PhoneFold>
         </ul>
-        {sheet === 'add' && (
+        {sheet?.kind === 'add' && (
           <ActionSheet
             title={t('brains.phone.addTitle', { count: brains.length, max: maxBrains })}
             onClose={() => setSheet(null)}
             items={[
-              { icon: Plus, label: t('brains.createTitle'), disabled: full, onSelect: () => setSheet('create') },
-              { icon: Upload, label: t('brains.imp.title'), disabled: full, onSelect: () => setSheet('import') },
-              { icon: FolderOpen, label: t('brains.fold.title'), disabled: full, onSelect: () => setSheet('folder') },
+              { icon: Plus, label: t('brains.createTitle'), disabled: full, onSelect: () => setSheet({ kind: 'create' }) },
+              { icon: Upload, label: t('brains.imp.title'), disabled: full, onSelect: () => setSheet({ kind: 'import' }) },
+              { icon: FolderOpen, label: t('brains.fold.title'), disabled: full, onSelect: () => setSheet({ kind: 'folder' }) },
               ...(full ? [{ note: t('brains.error.brain_limit', { max: maxBrains }) }] : []),
             ]}
           />
         )}
-        {sheet === 'create' && (
+        {sheet?.kind === 'create' && (
           <Sheet title={t('brains.createTitle')} onClose={close}>
-            <form
-              className="brains-create ph-form"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => createBrain(label), t('brains.created', { name: label.trim() })).then((ok) => {
-                  if (!ok) return;
-                  setLabel('');
-                  setSheet(null);
-                });
-              }}
-            >
+            <form className="brains-create ph-form" noValidate onSubmit={(event) => void create(event)}>
               <label>
                 {t('brains.name')}
                 <input value={label} maxLength={LABEL_MAX} autoComplete="off" autoFocus onChange={(e) => setLabel(e.target.value)} />
@@ -250,7 +241,7 @@ export function BrainsPage() {
             </form>
           </Sheet>
         )}
-        {sheet === 'import' && (
+        {sheet?.kind === 'import' && (
           <Sheet title={t('brains.imp.title')} onClose={close}>
             <div className="ph-form">
               <p className="muted">{t('brains.imp.lead')}</p>
@@ -258,7 +249,7 @@ export function BrainsPage() {
             </div>
           </Sheet>
         )}
-        {sheet === 'folder' && (
+        {sheet?.kind === 'folder' && (
           <Sheet title={t('brains.fold.title')} onClose={close}>
             <div className="ph-form">
               <p className="muted">{t('brains.fold.lead')}</p>

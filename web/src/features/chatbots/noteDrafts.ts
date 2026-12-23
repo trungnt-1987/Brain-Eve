@@ -3,8 +3,9 @@
 // The owner's note about a customer, from the first key until the server has it (v0.1.29). It lives outside
 // the panel: the panel may be closed, or drawn anew because the phone was turned, while a save is on its
 // way or after it was refused. Memory only, one note per conversation.
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
+import i18n from "../../i18n";
 import { type ConversationDetail, saveNote } from "./api";
 import { plainError } from "./errors";
 
@@ -75,6 +76,16 @@ const same = (a: string, b: string) => a.trim() === b.trim();
 export const isSettled = (draft: NoteDraft, note: string, asked: number): boolean =>
   (draft.state === "saved" && asked > draft.at) || (draft.state === "failed" && same(draft.text, note));
 
+/** The conversation on screen has the note after all (the answer of a save was lost), or newer data came
+ * after a save: the draft has done its work, also when the note box is closed. */
+export function useSettledNote(id: number, note: string | undefined, asked: number): void {
+  const draft = useNoteDraft(id);
+  const settled = draft !== undefined && note !== undefined && isSettled(draft, note, asked);
+  useEffect(() => {
+    if (settled) forgetNote(id);
+  }, [id, settled]);
+}
+
 /** Not saved, and meanwhile the note was changed elsewhere: the owner chooses which one stays. */
 export const isOvertaken = (draft: NoteDraft | undefined, note: string): boolean =>
   draft?.state === "failed" && !same(draft.text, note) && !draft.known.some((text) => same(text, note));
@@ -117,7 +128,8 @@ async function fly(id: number, saved: () => void): Promise<void> {
     if (!draft.known.includes(text)) put(id, { ...draft, known: [...draft.known, text] });
     const error = await saveNote(id, text).then(
       () => null,
-      (err: unknown) => plainError(err),
+      // No answer at all: the browser says so in English.
+      (err: unknown) => (err instanceof TypeError ? i18n.t("chatbots.err.noAnswer") : plainError(err)),
     );
     const now = drafts.get(id);
     if (!now) break;

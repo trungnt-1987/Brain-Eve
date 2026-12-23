@@ -809,6 +809,31 @@ describe('Tự học on a phone (v0.1.29)', () => {
     expect(screen.getByRole('dialog', { name: /Tự học/ })).toBeInTheDocument();
   });
 
+  it('asks before a proposal is lost that the server refused', async () => {
+    asPhone();
+    setup([], []);
+    api.queue('POST /api/learning/proposals', jsonResponse(400, { error: { code: 'x', message: 'Đường dẫn không hợp lệ' } }));
+    const ask = answerConfirm(false);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setBrain(BRAIN.id);
+    render(
+      <MemoryRouter initialEntries={['/learning?tab=review']}>
+        <PhoneScreen title="Tự học">
+          <LearningPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(screen.getByRole('button', { name: 'Tạo đề xuất thủ công' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Tạo đề xuất thủ công' }));
+    await user.type(sheet.getByRole('textbox', { name: 'Tên đề xuất' }), 'Quy trình đổi trả');
+    await user.click(sheet.getByRole('button', { name: 'Tạo đề xuất' }));
+    expect(await sheet.findByRole('alert')).toHaveClass('lrn-note-bad');
+    await user.keyboard('{Escape}');
+    expect(ask).toHaveBeenCalledOnce();
+    expect(sheet.getByRole('textbox', { name: 'Tên đề xuất' })).toHaveValue('Quy trình đổi trả');
+  });
+
   it('keeps the memory being corrected when the phone is turned, also when it could not be saved', async () => {
     const turn = asTurningPhone();
     setup([memory()], []);

@@ -13,7 +13,7 @@ import { ApiError } from '../../api';
 import { type ChannelInfo, cancelOAuth, finishOAuth, getOAuth, type OAuthStatus, startOAuth } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
 import { useUnsaved } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** What the server said when the platform sent the browser back here (done or expired). */
 function readReturn(id: string): string | null {
@@ -48,7 +48,7 @@ export function OAuthConnect({
   const [oaKey, setOaKey] = useKept(`oauth.${ch.id}.oaKey`, '');
   const [asking, setAsking] = useKept(`oauth.${ch.id}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>(`oauth.${ch.id}.appId.error`, () =>
     readReturn(ch.id) === 'expired' ? t('channels.oauth.expired') : null,
   );
   const [notice, setNotice] = useState<string | null>(null);

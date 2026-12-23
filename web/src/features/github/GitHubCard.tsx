@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { DeviceCode } from '../../components/DeviceCode';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { ConnLogo } from '../mcp/ConnLogo';
 import { ConnTab } from '../mcp/ConnTabs';
 import {
@@ -47,7 +47,7 @@ export function GitHubCard() {
   const [token, setToken] = useKept('github.token', '');
   const [asking, setAsking] = useKept('github.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('github.mode.error', null);
   const [signin, setSignin] = useKept<Signin | null>('github.signin', null);
   const [signinReason, setSigninReason] = useState<string | null>(null);
   const [justConnected, setJustConnected] = useState(false);

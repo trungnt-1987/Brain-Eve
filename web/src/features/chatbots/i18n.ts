@@ -287,6 +287,7 @@ const vi = {
     },
     failed: "Chưa làm được: {{message}}",
     err: {
+      noAnswer: "Chưa kết nối được máy chủ Eve",
       unreachable: "Máy chủ Eve chưa kết nối được tới nền tảng nhắn tin. Kiểm tra mạng của máy chủ rồi thử lại.",
       unreachableNamed: "Máy chủ Eve chưa kết nối được tới {{platform}}. Kiểm tra mạng của máy chủ rồi thử lại.",
       channelNotSet: "Kênh này đang tắt hoặc chưa thiết lập xong. Mở trang Kênh nhắn tin để bật kênh rồi thử lại.",
@@ -839,6 +840,7 @@ const en = {
     },
     failed: "Could not do it: {{message}}",
     err: {
+      noAnswer: "Cannot reach the Eve server",
       unreachable: "The Eve server cannot reach the messaging platform. Check the server's network and try again.",
       unreachableNamed: "The Eve server cannot reach {{platform}}. Check the server's network and try again.",
       channelNotSet: "This channel is off or not fully set up. Open Messaging channels, turn it on and try again.",

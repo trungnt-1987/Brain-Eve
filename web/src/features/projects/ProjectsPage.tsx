@@ -22,7 +22,7 @@ import { fold } from '../../notes/search';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneItem, PhoneTabs } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
@@ -40,7 +40,7 @@ export function ProjectsPage() {
   const [creating, setCreating] = useKept('project.creating', false);
   const phone = usePhone();
   const [query, setQuery] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('project.creating.error', null);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function ProjectsPage() {
     return () => {
       active = false;
     };
-  }, [view, version, t]);
+  }, [view, version, t, setError]);
 
   async function restore(project: Project) {
     setError(null);
@@ -301,7 +301,7 @@ function CreateDialog({
   const [icon, setIcon] = useKept('project.new.icon', meta.icons[0] ?? 'folder');
   const [color, setColor] = useKept('project.new.color', meta.colors[0] ?? 'blue');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('project.new.name.error', null);
 
   // Like the other dialogs: the focus starts in the name box, Tab stays inside, Esc closes and
   // the focus goes back to the button that opened the dialog (QA7-010).

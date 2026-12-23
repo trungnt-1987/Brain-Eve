@@ -5,6 +5,7 @@
 // Closing the form or leaving the screen forgets it. Memory only, nothing is written to the browser.
 import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 
+import { sentNow } from '../sending';
 import { afterTurn, isPhone, usePhone } from './usePhone';
 
 interface Entry {
@@ -17,8 +18,8 @@ interface Entry {
   line: symbol;
   /** What it held before the person typed in it; missing: nothing was typed. */
   before?: { value: unknown };
-  /** What it held when the form was sent last. */
-  sent?: { value: unknown };
+  /** What it held when the form was sent last, and when that was. */
+  sent?: { value: unknown; at: number };
   /** Shown in both layouts since the form was opened. */
   turned: boolean;
   /** Changes it in the form that shows it now. */
@@ -56,7 +57,7 @@ document.addEventListener(
     if (!(event.target instanceof HTMLFormElement)) return;
     const texts = [...event.target.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].map((el) => el.value);
     kept.forEach((entry) => {
-      if (entry.before && texts.some((text) => placesOf(entry.value, text).length > 0)) entry.sent = { value: entry.value };
+      if (entry.before && texts.some((text) => placesOf(entry.value, (one) => one === text).length > 0)) entry.sent = { value: entry.value, at: sentNow() };
     });
   },
   true,
@@ -69,20 +70,31 @@ function textAt(value: unknown, path: readonly string[]): string {
   return typeof at === 'string' ? at : '';
 }
 
-function placesOf(value: unknown, text: string, path: readonly string[] = []): (readonly string[])[] {
-  if (typeof value === 'string') return value === text ? [path] : [];
+function placesOf(value: unknown, is: (text: string) => boolean, path: readonly string[] = []): (readonly string[])[] {
+  if (typeof value === 'string') return is(value) ? [path] : [];
   if (!value || typeof value !== 'object' || path.length > 3) return [];
-  return Object.entries(value).flatMap(([step, inner]) => placesOf(inner, text, [...path, step]));
+  return Object.entries(value).flatMap(([step, inner]) => placesOf(inner, is, [...path, step]));
+}
+
+/** What a value held before the person typed, once the form itself set another one: opened for another
+ * thing, saved or cleared, nothing typed is left of it. */
+function beforeOf<T>(old: T, next: T, before: { value: T } | undefined): { value: T } | undefined {
+  if (!before) return undefined;
+  const left = placesOf(old, () => true).some((path) => {
+    const text = textAt(old, path);
+    return text !== textAt(before.value, path) && text === textAt(next, path);
+  });
+  return left ? before : undefined;
 }
 
 /** ``text`` was typed in a form before the phone was turned: what stood there before that and what was
  * sent since. A sheet drawn after the turn did not see the person type it. */
-export function typedBefore(text: string): { before: string; sent?: string } | null {
+export function typedBefore(text: string): { before: string; sent?: { text: string; at: number } } | null {
   for (const { value, before, sent, owner, turned } of kept.values()) {
     if (!turned || !before || owner === null) continue;
-    for (const path of placesOf(value, text)) {
+    for (const path of placesOf(value, (one) => one === text)) {
       const old = textAt(before.value, path);
-      if (old !== text) return { before: old, ...(sent && { sent: textAt(sent.value, path) }) };
+      if (old !== text) return { before: old, ...(sent && { sent: { text: textAt(sent.value, path), at: sent.at } }) };
     }
   }
   return null;
@@ -90,7 +102,10 @@ export function typedBefore(text: string): { before: string; sent?: string } | n
 
 const apply = <T>(next: SetStateAction<T>, value: T): T => (typeof next === 'function' ? (next as (value: T) => T)(value) : next);
 
-export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
+/** For what a form says ("not saved: …"): it goes with the form too, but nobody typed it. */
+export const useKeptNote = <T>(key: string, initial: T | (() => T)) => useKept(key, initial, false);
+
+export function useKept<T>(key: string, initial: T | (() => T), counts = true): [T, Dispatch<SetStateAction<T>>] {
   const phone = usePhone();
   const [me] = useState(() => Symbol(key));
   const start = (): Held<T> => {
@@ -112,15 +127,21 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
     const gone = left.current;
     if (!gone) {
       const byHand = typing;
-      setHeld((old) => ({ ...old, value: apply(next, old.value), before: old.before ?? (byHand ? { value: old.value } : undefined) }));
+      setHeld((old) => {
+        const value = apply(next, old.value);
+        if (byHand && counts) return { ...old, value, before: old.before ?? { value: old.value } };
+        return { ...old, value, before: beforeOf(old.value, value, old.before) };
+      });
       return;
     }
     // An answer that came after the phone was turned ("saved, close the form") goes to the form drawn since.
     const entry = kept.get(gone.key);
     if (entry?.line !== gone.line) return;
-    if (entry.owner === null) entry.value = apply(next, entry.value as T);
-    else entry.change(next);
-  }, []);
+    if (entry.owner !== null) return entry.change(next);
+    const value = apply(next, entry.value as T);
+    entry.before = beforeOf(entry.value, value, entry.before);
+    entry.value = value;
+  }, [counts]);
   /** The layout this form was last drawn in: one that lives through a turn follows it. */
   const layout = useRef(phone);
   useEffect(() => {
@@ -134,7 +155,7 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, Dispatch<Se
       phone,
       line,
       before,
-      sent: same?.sent,
+      sent: before && same?.sent,
       turned: same !== undefined && (same.turned || same.phone !== phone),
       change: (next) => setValue(next as SetStateAction<T>),
     });

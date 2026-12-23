@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatDateTime } from "../../ui/datetime";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 import {
   type Bot,
   type JudgeDecision,
@@ -44,7 +44,7 @@ export function JudgePanel({ bot, onClose, onChanged }: Props) {
   useEffect(() => {
     writing.current = editing;
   }, [editing]);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`judge.${bot.id}.editing.error`, "");
 
   const load = useCallback(() => {
     judgePanel(bot.id, onlySilent)
@@ -55,7 +55,7 @@ export function JudgePanel({ bot, onClose, onChanged }: Props) {
       .catch((err: unknown) =>
         setError(t("chatbots.failed", { message: errorText(err) })),
       );
-  }, [bot.id, onlySilent, setProfile, t]);
+  }, [bot.id, onlySilent, setProfile, t, setError]);
 
   useEffect(load, [load]);
 

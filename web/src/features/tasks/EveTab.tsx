@@ -33,7 +33,7 @@ import { useDisplay } from '../../ui/display';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhoneSwitch, PhoneTile, PhoneWarn } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { type BackupStatus, getBackup } from '../backup/api';
 import { type ChannelInfo, listChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
@@ -105,7 +105,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`job.editing.${projectId ?? ''}.error`, null);
   const [editing, setEditing] = useKept<Editing>(`job.editing.${projectId ?? ''}`, null);
   const [menu, setMenu] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'calendar'>(readView);
@@ -146,7 +146,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     return () => {
       active = false;
     };
-  }, [version, projectId]);
+  }, [version, projectId, setError]);
 
   // The job a notice points to opens once the list has it; a job that is gone shows nothing.
   const linkedJob = askedJob ? jobs.find((j) => j.id === askedJob) : undefined;

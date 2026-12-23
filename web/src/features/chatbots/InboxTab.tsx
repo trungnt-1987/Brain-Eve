@@ -35,7 +35,7 @@ import i18n from "../../i18n";
 import { PhoneHead } from "../../shell/phone/PhoneBar";
 import { formatDateTime, formatTime } from "../../ui/datetime";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 import { useLongPress } from "../../ui/useLongPress";
 import { usePhone } from "../../ui/usePhone";
 import {
@@ -67,7 +67,7 @@ import { ChatMenu, chatEntries, useChatActions } from "./ChatMenu";
 import { dayLabel, placeMessages } from "./grouping";
 import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
-import { forgetNote, isOvertaken, noteTime, useFailedNotes } from "./noteDrafts";
+import { forgetNote, isOvertaken, noteTime, useFailedNotes, useSettledNote } from "./noteDrafts";
 import { MessageMedia } from "./MessageMedia";
 import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
@@ -345,7 +345,7 @@ function ChatPane({
   const [draft, setDraft] = useKept(`inbox.${id}.draft`, { at: "", text: "" });
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useKeptNote(`inbox.${id}.text.msg`, "");
   // The phone layout: the panels beside the chat are sheets; turned on its side, the open one stays open.
   const [sheet, setSheet] = useKept<"info" | "advisor" | "tags" | null>(`inbox.${id}.sheet`, null);
   // The Thông tin panel is open on a wide screen unless it was hidden; the choice is remembered.
@@ -395,7 +395,7 @@ function ChatPane({
         })
         .catch((err: unknown) => setMsg(errorText(err)));
     },
-    [id, onListChanged, setDraft],
+    [id, onListChanged, setDraft, setMsg],
   );
 
   useEffect(() => {
@@ -442,6 +442,7 @@ function ChatPane({
     if (el) el.scrollTop = el.scrollHeight;
   }, [newest, opened]);
 
+  useSettledNote(id, detail?.note, asked);
   // The note was not saved and its box is closed: said here.
   const unsaved = useFailedNotes().find(([chat]) => chat === id)?.[1];
 

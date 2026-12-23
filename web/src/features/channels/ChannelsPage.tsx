@@ -64,7 +64,7 @@ import {
   PhoneWarn,
 } from "../../ui/phoneKit";
 import { Said, Sheet } from "../../ui/Sheet";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 import { usePhone } from "../../ui/usePhone";
 import { keepSelectedTabInView } from "../../ui/tabs";
 
@@ -377,7 +377,7 @@ function ChannelPanel({
   const { t } = useTranslation();
   const phone = usePhone();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`channel.${ch.id}.mode.error`, null);
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useKept<Mode>(`channel.${ch.id}.mode`, null);
   const [removing, setRemoving] = useKept<string | null>(`channel.${ch.id}.removing`, null);

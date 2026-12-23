@@ -45,7 +45,7 @@ import { useBrains } from '../brains/BrainsContext';
 import { OpenFolder } from '../brains/OpenFolder';
 import '../brains/brains.css';
 import { Sheet } from '../ui/Sheet';
-import { useKept } from '../ui/useKept';
+import { useKept, useKeptNote } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { HOME_PATH, screenForPath } from './nav';
 
@@ -133,7 +133,7 @@ export function BrainPicker() {
   const [reorder, setReorder] = useState<string[] | null>(null);
   const [label, setLabel] = useKept('brains.picker.label', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('brains.picker.open.status', null);
   const [known, setKnown] = useState<Record<string, Counts>>({});
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -166,7 +166,7 @@ export function BrainPicker() {
     setReorder(null);
     setLabel('');
     setStatus(null);
-  }, [setFoot, setLabel, setOpen, setRow]);
+  }, [setFoot, setLabel, setOpen, setRow, setStatus]);
 
   // Opening: focus the first row; ask every Brain's counts, one after another.
   useEffect(() => {
@@ -237,8 +237,8 @@ export function BrainPicker() {
   async function rename(event: FormEvent, brain: BrainInfo) {
     event.preventDefault();
     if (await run(() => renameBrain(brain.id, label), t('brains.saved'))) {
-      setRow(null);
-      setLabel('');
+      setRow((now) => (now === row ? null : now));
+      setLabel((now) => (now === label ? '' : now));
     }
   }
 

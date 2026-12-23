@@ -9,13 +9,14 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
+import { follow } from '../sending';
 import { asPhone, asTurningPhone } from '../test-phone';
 import { answerConfirm } from '../test-utils';
 import { confirm } from './confirm';
 import { noteStep } from './layers';
 import { ConfirmHost } from './ConfirmDialog';
 import { ActionSheet, Said, Sheet, type SheetEntry, useLayer, useLeave, useUnsaved } from './Sheet';
-import { useKept } from './useKept';
+import { useKept, useKeptNote } from './useKept';
 import { usePhone } from './usePhone';
 
 beforeEach(async () => {
@@ -171,12 +172,27 @@ describe('Sheet', () => {
     await user.click(scrim());
     expect(await screen.findByText('Đã đóng')).toBeInTheDocument();
     unmount();
-    const onSave = vi.fn();
+    const onSave = vi.fn(() => void follow(Promise.resolve()));
     render(<Form onSave={onSave} />);
     await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' mới{Enter}');
     expect(onSave).toHaveBeenCalledOnce();
     await user.click(scrim());
     expect(await screen.findByText('Đã đóng')).toBeInTheDocument();
+  });
+
+  it('asks when the server refused what was sent, however the form says so, or when nothing went out yet', async () => {
+    const user = userEvent.setup();
+    const refuse = () => void follow(Promise.reject(new Error('400'))).catch(() => undefined);
+    const { unmount } = render(<Form onSave={refuse} />);
+    await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' mới{Enter}');
+    await user.click(scrim());
+    expect(screen.queryByText('Đã đóng')).toBeNull();
+    unmount();
+    // The main button only opened the next step (a PIN).
+    render(<Form />);
+    await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' mới{Enter}');
+    await user.click(scrim());
+    expect(screen.queryByText('Đã đóng')).toBeNull();
   });
 
   it('still asks when what was sent could not be saved, or when a choice was made', async () => {
@@ -308,22 +324,35 @@ describe('Sheet', () => {
 
   describe('text typed while the phone was on its side', () => {
     const onClose = vi.fn();
-    const onSave = vi.fn();
+    const onSave = vi.fn((): Promise<unknown> => Promise.resolve());
     function Form() {
       // The name was read from the server a moment after the form opened: nobody typed that.
       const [form, setForm] = useKept<{ name: string } | null>('test:side', null);
+      const [error, setError] = useKeptNote('test:side.error', '');
       return (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSave();
+            follow(onSave()).catch(() => setError('Máy chủ từ chối'));
           }}
         >
           <button type="button" onClick={() => setForm({ name: 'Báo giá' })}>
             Đọc
           </button>
-          <input aria-label="Tên" value={form?.name ?? ''} onChange={(e) => setForm({ name: e.target.value })} />
+          <button type="button" onClick={() => setForm({ name: 'Hợp đồng' })}>
+            Mở tên khác
+          </button>
+          <input
+            aria-label="Tên"
+            value={form?.name ?? ''}
+            onChange={(e) => {
+              setForm({ name: e.target.value });
+              setError('');
+            }}
+          />
+          <input aria-label="Ghi chú" />
           <button type="submit">Lưu</button>
+          {error && <p>{error}</p>}
         </form>
       );
     }
@@ -386,6 +415,41 @@ describe('Sheet', () => {
       await user.click(scrim());
       expect(ask).toHaveBeenCalledOnce();
     });
+
+    it('asks when the server refused it, and says why, also when the answer comes after the turn', async () => {
+      const user = userEvent.setup();
+      const ask = answerConfirm(false);
+      let refuse: () => void = () => undefined;
+      onSave.mockImplementationOnce(() => new Promise((_, no) => (refuse = () => no(new Error('400')))));
+      render(<Screen />);
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), 'Đơn hàng{Enter}');
+      turn(true);
+      await act(async () => refuse());
+      expect(screen.getByText('Máy chủ từ chối')).toBeInTheDocument();
+      await user.click(scrim());
+      expect(ask).toHaveBeenCalledOnce();
+      turn(false);
+      turn(true);
+      expect(screen.getByText('Máy chủ từ chối')).toBeInTheDocument();
+      // The turn is over before the screen goes: nothing of it is left for the next one.
+      await act(() => new Promise((done) => setTimeout(done)));
+    });
+
+    it('asks nothing when the form was opened for another thing since, or for a message that typing took away', async () => {
+      const user = userEvent.setup();
+      const ask = answerConfirm(false);
+      render(<Screen />);
+      await user.click(screen.getByRole('button', { name: 'Đọc' }));
+      onSave.mockRejectedValueOnce(new Error('400'));
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), ' 2027{Enter}');
+      expect(await screen.findByText('Máy chủ từ chối')).toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', { name: 'Tên' }), '!');
+      await user.click(screen.getByRole('button', { name: 'Mở tên khác' }));
+      turn(true);
+      await user.click(scrim());
+      expect(ask).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledOnce();
+    });
   });
 
   it('shows a message in the sheet that comes back after the phone was turned', async () => {
@@ -413,6 +477,42 @@ describe('Sheet', () => {
     expect(within(screen.getByRole('article')).getByRole('alert')).toBeInTheDocument();
     turn(true);
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Không lưu được');
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves a message in its place when the person opens another sheet after the turn', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    function Screen() {
+      const phone = usePhone();
+      const [open, setOpen] = useState(false);
+      const failed = (
+        <Said>
+          <p role="alert">Không xoá được</p>
+        </Said>
+      );
+      return phone ? (
+        <main>
+          {failed}
+          <button type="button" onClick={() => setOpen(true)}>
+            Sửa
+          </button>
+          {open && (
+            <Sheet title="Sửa ghi nhớ" onClose={() => undefined}>
+              <p>Ghi nhớ 2</p>
+            </Sheet>
+          )}
+        </main>
+      ) : (
+        <article>{failed}</article>
+      );
+    }
+    render(<Screen />);
+    turn(false);
+    turn(true);
+    await user.click(screen.getByRole('button', { name: 'Sửa' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('alert')).toHaveTextContent('Không xoá được');
     vi.unstubAllGlobals();
   });
 

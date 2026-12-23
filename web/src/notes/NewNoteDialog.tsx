@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { currentOptions, formatDate } from '../ui/datetime';
 import { Sheet } from '../ui/Sheet';
-import { useKept } from '../ui/useKept';
+import { useKept, useKeptNote } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { cleanFolder, freePath, linkStem, slugOf } from './paths';
 import { ApiError } from '../api';
@@ -44,7 +44,7 @@ export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onC
   const [name, setName] = useKept('note.new.name', fromLink ?? '');
   const [folder, setFolder] = useKept('note.new.folder', 'notes');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('note.new.name.error', null);
   const box = useRef<HTMLFormElement>(null);
   const phone = usePhone();
 

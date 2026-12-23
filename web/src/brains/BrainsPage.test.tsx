@@ -62,6 +62,33 @@ afterEach(() => {
 });
 
 describe('BrainsPage', () => {
+  it('on a phone, an answer that comes late leaves the sheet opened since and its text', async () => {
+    asTurningPhone();
+    let answer: () => void = () => undefined;
+    api.queue('POST /api/brains', new Promise((resolve) => (answer = () => resolve(jsonResponse(201, WORK)))));
+    const user = userEvent.setup();
+    render(
+      <PhoneScreen title="Bộ não">
+        <MemoryRouter>
+          <BrainsPage />
+        </MemoryRouter>
+      </PhoneScreen>,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole('button', { name: 'Thêm bộ não' }));
+      await user.click(screen.getByRole('button', { name: /^Tạo bộ não/ }));
+    };
+    await open();
+    await user.type(screen.getByLabelText('Tên bộ não'), 'Công ty');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await user.keyboard('{Escape}');
+    await open();
+    await user.type(screen.getByLabelText('Tên bộ não'), 'Gia đình');
+    answer();
+    expect(await screen.findByRole('status')).toHaveTextContent('Công ty');
+    expect(screen.getByLabelText('Tên bộ não')).toHaveValue('Gia đình');
+  });
+
   it('a Brain made while the phone was on its side: its sheet does not open again', async () => {
     const turn = asTurningPhone();
     api.queue('POST /api/brains', jsonResponse(201, WORK));

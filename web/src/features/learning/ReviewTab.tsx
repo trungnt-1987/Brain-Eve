@@ -19,7 +19,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneItem } from '../../ui/phoneKit';
 import { Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
@@ -303,7 +303,7 @@ function ManualForm({
     rationale: '',
     action: 'write' as 'write' | 'delete',
   });
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.manual.note', null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -316,10 +316,10 @@ function ManualForm({
         body: form.action === 'write' ? form.body : null,
       });
       setForm({ ...form, title: '', body: '', rationale: '' });
-      setNote(t('learn.review.outcome.draft'));
+      setNote({ ok: true, text: t('learn.review.outcome.draft') });
       onCreated(created);
     } catch (error) {
-      setNote(errorText(error));
+      setNote({ ok: false, text: errorText(error) });
     }
   }
 
@@ -360,8 +360,8 @@ function ManualForm({
           {t('learning.form.submit')}
         </button>
         {note && (
-          <p className="lrn-meta" role="status">
-            {note}
+          <p className={onClose && !note.ok ? 'lrn-note lrn-note-bad' : 'lrn-meta'} role={note.ok ? 'status' : 'alert'}>
+            {note.text}
           </p>
         )}
       </div>
@@ -405,7 +405,7 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
   const [writing, setWriting] = useKept('learn.writing', false);
   const [working, setWorking] = useState<{ id: string; action: ProposalAction } | null>(null);
   const [confirming, setConfirming] = useState<Proposal | null>(null);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.writing.note', null);
   const pending = proposals.filter(isPending);
   const done = proposals.filter((p) => !isPending(p));
   const focusDone = focus !== null && done.some((p) => p.id === focus);

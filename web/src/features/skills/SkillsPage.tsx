@@ -37,7 +37,7 @@ import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../..
 import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { SheetDialog } from '../learning/SheetDialog';
 import '../tasks/i18n';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../tasks/phone';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { VerifiedDialog } from '../improvement/VerifiedDialog';
@@ -700,13 +700,13 @@ function SkillEditor({
     description !== (start?.description ?? '') ||
     body !== (start?.body ?? t('skills.bodyTemplate'));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const first = useRef<HTMLInputElement>(null);
   const listId = useId();
   const tooLong = description.trim().length > DESC_MAX;
   const formRef = useRef<HTMLFormElement>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [descError, setDescError] = useState<string | null>(null);
+  const [nameError, setNameError] = useKeptNote<string | null>(`${kept}.nameError`, null);
+  const [descError, setDescError] = useKeptNote<string | null>(`${kept}.descError`, null);
 
   async function save() {
     // UI-045: Save stays pressable; a missing field gets a line under it and the cursor.

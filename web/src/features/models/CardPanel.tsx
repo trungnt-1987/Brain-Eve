@@ -27,7 +27,7 @@ import {
 import { formatTime } from '../../ui/datetime';
 import { useDismiss } from '../../ui/useDismiss';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
 import { ClaudeConnect } from './ClaudeConnect';
 import { ClaudeSignIn } from './ClaudeSignIn';
@@ -523,7 +523,7 @@ export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormPro
   const [expires, setExpires] = useKept(`${kept}.expires`, plan ? inOneYear() : '');
   const [busy, setBusy] = useState(false);
   const [ack, setAck] = useKept(`${kept}.ack`, false);
-  const [valueError, setValueError] = useState('');
+  const [valueError, setValueError] = useKeptNote(`${kept}.valueError`, '');
   const needsAck = Boolean(card.notice) && !card.notice_acked;
   const text = card.notice ? t(`models.notice.${card.id}`, { defaultValue: card.notice }) : null;
 

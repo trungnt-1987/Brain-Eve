@@ -12,7 +12,7 @@ import { createJob, type Job, type JobRun, jobRuns, patchJob, type ToolMode } fr
 import { clockOf, dayKey, zoneOrDevice } from './dates';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSeg, PhoneSelect, PhoneSwitch } from '../../ui/phoneKit';
-import { useForget, useKept } from '../../ui/useKept';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { jobErrorMessage } from './errors';
 import { draftToSchedule, type ScheduleDraft, ScheduleEditor } from './ScheduleEditor';
@@ -51,7 +51,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const [name, setName] = useKept(`${kept}.name`, job?.name ?? '');
   const [payload, setPayload] = useKept(`${kept}.payload`, job?.payload ?? '');
   const [draft, setDraft] = useKept<ScheduleDraft>(`${kept}.schedule`, () => draftOf(job));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const [runs, setRuns] = useState<JobRun[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [level, setLevel] = useKept<ToolMode>(`${kept}.level`, job?.tool_mode ?? 'full');

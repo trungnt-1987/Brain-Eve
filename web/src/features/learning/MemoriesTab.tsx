@@ -34,7 +34,7 @@ import { formatDate } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneFacts, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet, SheetRows } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import type { Undo } from '../tasks/UndoToasts';
 
@@ -295,7 +295,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
   const [openId, setOpenId] = useKept<number | null>('learn.memory.open', initial);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useKeptNote<string | null>('learn.memory.open.note', null);
 
   const words = fold(query.trim());
   const found = useMemo(
@@ -358,7 +358,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
         setNote(t('learn.failed', { message: err instanceof Error ? err.message : String(err) }));
       }
     },
-    [setMemories, setOpenId, t, undo],
+    [setMemories, setOpenId, t, undo, setNote],
   );
 
   const drawer = open && (

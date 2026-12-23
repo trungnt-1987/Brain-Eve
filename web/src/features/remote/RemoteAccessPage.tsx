@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { disableRemote, enableRemote, getRemote, type RemoteAccess } from './api';
 import './i18n';
 import './remote.css';
@@ -26,7 +26,7 @@ export function RemoteAccessPage() {
   const [host, setHost] = useKept('remote.host', '');
   const [asking, setAsking] = useKept('remote.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('remote.mode.error', null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 

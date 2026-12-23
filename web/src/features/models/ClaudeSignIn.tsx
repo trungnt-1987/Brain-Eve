@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { formatDate } from '../../ui/datetime';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import {
   loginState,
   type ModelsAccount,
@@ -83,7 +83,7 @@ export function ClaudeSignIn({
   const [code, setCode] = useKept(`${kept}.code`, '');
   const [label, setLabel] = useKept(`${kept}.label`, '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useKeptNote(`${kept}.error`, '');
   const started = useRef(session !== '');
 
   const start = useCallback(async () => {
@@ -100,7 +100,7 @@ export function ClaudeSignIn({
     } finally {
       setBusy(false);
     }
-  }, [account, calls, card.id, label, onFailed, setCode, setLink, setSession, t]);
+  }, [account, calls, card.id, label, onFailed, setCode, setLink, setSession, t, setError]);
 
   useEffect(() => {
     if (!autoStart || started.current) return;
@@ -125,7 +125,7 @@ export function ClaudeSignIn({
         .catch(() => undefined);
     }, LOOK_MS);
     return () => window.clearInterval(timer);
-  }, [calls, card.id, link, session, setLink, setSession, t]);
+  }, [calls, card.id, link, session, setLink, setSession, t, setError]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

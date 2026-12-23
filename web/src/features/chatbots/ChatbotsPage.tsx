@@ -18,7 +18,7 @@ import {
 } from "../../ui/FieldError";
 import { PhoneItem, PhoneTabs } from "../../ui/phoneKit";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 import { usePhone } from "../../ui/usePhone";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
@@ -132,9 +132,9 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   useEffect(loadLabels, [loadLabels]);
   const [aliases, setAliases] = useKept(`${kept}.aliases`, (bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [nameError, setNameError] = useState("");
-  const [agentError, setAgentError] = useState("");
+  const [error, setError] = useKeptNote(`${kept}.error`, "");
+  const [nameError, setNameError] = useKeptNote(`${kept}.nameError`, "");
+  const [agentError, setAgentError] = useKeptNote(`${kept}.agentError`, "");
 
   const needsRisk =
     (RAISED.includes(level) && bot?.level !== level) ||
@@ -554,7 +554,7 @@ function BotDetail({ bot, onChanged, part }: { bot: Bot; onChanged: () => void; 
   const [asGroup, setAsGroup] = useKept(`bot.${bot.id}.asGroup`, false);
   const [trial, setTrial] = useState<TryResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`bot.${bot.id}.question.error`, "");
 
   const load = useCallback(() => {
     Promise.all([listChats(bot.id, true), stuckEvents(bot.id)])
@@ -565,7 +565,7 @@ function BotDetail({ bot, onChanged, part }: { bot: Bot; onChanged: () => void; 
       .catch((err: unknown) =>
         setError(t("chatbots.failed", { message: errorText(err) })),
       );
-  }, [bot.id, t]);
+  }, [bot.id, t, setError]);
 
   useEffect(load, [load]);
 
@@ -734,7 +734,7 @@ function BotsTab({
   const [editing, setEditing] = useKept<Bot | "new" | null>("bot.editing", null);
   const [open, setOpen] = useState<string | null>(null);
   const [judging, setJudging] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote("bot.editing.error", "");
   const phone = usePhone();
   const [part, setPartNow] = useState<{ bot: string; part: DetailPart } | null>(null);
   // The same bot stays open when the phone is turned: a sheet here, a part of its card there.
@@ -1068,7 +1068,7 @@ function ChannelsTab({
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
   const [kind, setKind] = useState<AddKind>("telegram");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote("bot.account.token.error", "");
   // Phone: "+" asks for the kind of channel, then its form comes up in a sheet.
   const phone = usePhone();
   const [adding, setAdding] = useState<"kind" | "form" | null>(null);

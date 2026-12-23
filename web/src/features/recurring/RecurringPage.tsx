@@ -37,7 +37,7 @@ import { formatDateTime } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { PhoneFacts, PhoneItem, PhoneSwitch, PhoneTabs, usePart } from '../../ui/phoneKit';
 import { Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import '../skills/skills.css';
@@ -875,7 +875,7 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
   }));
   const [form, setForm] = useKept<LoopInput>(`loop.${row?.slug ?? 'new'}`, start);
   const [askFull, setAskFull] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`loop.${row?.slug ?? 'new'}.error`, null);
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   type Wrong = { name?: string; task?: string; interval?: string };

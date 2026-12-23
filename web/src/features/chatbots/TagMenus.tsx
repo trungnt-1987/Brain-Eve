@@ -25,7 +25,7 @@ import {
 } from "./api";
 import { plainError } from "./errors";
 import { useLayer, useLeave } from "../../ui/Sheet";
-import { useKept } from "../../ui/useKept";
+import { useKept, useKeptNote } from "../../ui/useKept";
 
 // Said in the owner's language, without the server's internal names (errors.ts).
 const errorText = plainError;
@@ -454,7 +454,7 @@ export function TagManager({
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote("tag.new.name.error", "");
   const [name, setName] = useKept("tag.new.name", "");
   const [color, setColor] = useKept<string>(
     "tag.new.color",

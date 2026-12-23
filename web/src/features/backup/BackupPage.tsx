@@ -21,7 +21,7 @@ import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
@@ -56,11 +56,11 @@ export function BackupPage() {
   const { t } = useTranslation();
   const [data, setData] = useState<BackupStatus | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('backup.asking.error', null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useKept<string | null>('backup.asking', null);
-  const [askError, setAskError] = useState<string | null>(null);
+  const [askError, setAskError] = useKeptNote<string | null>('backup.asking.askError', null);
   const phone = usePhone();
   const seen = useRef<string | null>(null);
   const [cloud, setCloud, cloudFailed] = useCloudStatus();
@@ -112,7 +112,7 @@ export function BackupPage() {
       setError(t(key, { summary: newest.summary }));
       setNotice(null);
     }
-  }, [data, t]);
+  }, [data, t, setError]);
 
   async function run(kind: JobKind) {
     setBusy(true);

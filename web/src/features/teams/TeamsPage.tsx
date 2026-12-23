@@ -62,7 +62,7 @@ import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../
 import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
-import { useForget, useKept } from '../../ui/useKept';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
@@ -592,7 +592,7 @@ function ChatPane({
   const [slashOff, setSlashOff] = useState<number | null>(null);
   const [asJob, setAsJob] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.box.error`, null);
   // Files sent with the next message (the clip, like ma_nguon-mau's team box, table 5 F3):
   // uploaded into the team's folder at once, attached to the team when the message goes.
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
@@ -635,7 +635,7 @@ function ChatPane({
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(poll, MESSAGE_POLL);
 
@@ -1373,7 +1373,7 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const phone = usePhone();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [open, setOpen] = useKept<number | null>(`team.${team.id}.job`, null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.job.error`, null);
 
   const load = useCallback(async () => {
     try {
@@ -1381,7 +1381,7 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(load, 5000);
 
@@ -1762,7 +1762,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
   const [form, setForm] = useKept<CriterionDraft[] | null>(`team.${team.id}.job.${job.id}.criteria`, null);
   const [rounds, setRounds] = useKept(`team.${team.id}.job.${job.id}.rounds`, 2);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.job.${job.id}.criteria.error`, null);
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
@@ -1771,7 +1771,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id, job.id]);
+  }, [team.id, job.id, setError]);
 
   usePoll(load, 5000);
 
@@ -2037,7 +2037,7 @@ function QualitySection({ team }: { team: Team }) {
   const [template, setTemplate] = useKept<TemplateDraft | null>(`team.${team.id}.template`, null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.policy.error`, null);
   const archived = team.status !== 'active';
 
   const { enabled, migration, reference } = policy ?? policyDraft(data);
@@ -2059,7 +2059,7 @@ function QualitySection({ team }: { team: Team }) {
     return () => {
       alive = false;
     };
-  }, [team.id]);
+  }, [team.id, setError]);
 
   async function run(work: () => Promise<Quality>, done: string) {
     setBusy(true);
@@ -2233,7 +2233,7 @@ function AcceptanceDecide({
   useUnsaved(note.trim() !== '');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${teamId}.job.${job}.verdict.error`, null);
   const keys = useRef<Record<string, string>>({});
   const noteId = useId();
 
@@ -2295,7 +2295,7 @@ function DocsPane({ team }: { team: Team }) {
   const [adding, setAdding] = useKept<'menu' | 'brain' | 'link' | null>(`team.${team.id}.adding`, null);
   const uploadId = useId();
   const [data, setData] = useState<TeamDocs | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.adding.error`, null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FileEntry[] | null>(null);
@@ -2313,7 +2313,7 @@ function DocsPane({ team }: { team: Team }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(load, 15000);
 
@@ -2330,7 +2330,7 @@ function DocsPane({ team }: { team: Team }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, setError]);
 
   async function run(label: string, work: () => Promise<unknown>) {
     setError(null);
@@ -2876,7 +2876,7 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
   const phone = usePhone();
   const [note, setNote] = useKept(`team.${team.id}.approval.${row.id}`, '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.approval.${row.id}.error`, null);
   // One key per click: a retry of the same click (network) decides once.
   const keys = useRef<Record<string, string>>({});
   const noteId = useId();
@@ -3283,7 +3283,10 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const phone = usePhone();
   const [page, setPage] = useState<MandatePage | null>(null);
   const [form, setForm] = useKept<GoalForm | null>(`team.${team.id}.goal`, null);
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setError] = useKeptNote<string | null>(`team.${team.id}.goal.error`, null);
+  /** The page could not be read; the next reading that works takes this back, not what was refused. */
+  const [unread, setUnread] = useState<string | null>(null);
+  const error = refused ?? unread;
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const archived = team.status === 'archived';
@@ -3294,9 +3297,9 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
       const next = await getMandate(team.id);
       setPage(next);
       setForm((old) => old ?? goalForm(next.mandate));
-      setError(null);
+      setUnread(null);
     } catch (err) {
-      setError(message(err));
+      setUnread(message(err));
     }
   }, [team.id, setForm]);
 
@@ -3665,7 +3668,7 @@ function CreateDialog({
   const [members, setMembers] = useKept<string[]>('team.new.members', []);
   const [leader, setLeader] = useKept('team.new.leader', '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('team.new.name.error', null);
   const lead = members.includes(leader) ? leader : members[0] ?? '';
 
   async function save() {
@@ -3783,7 +3786,7 @@ function SettingsDialog({
   const [decision, setDecision] = useKept(`${kept}.decision`, '');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const unsaved =
     name.trim() !== team.name.trim() ||
     purpose.trim() !== team.purpose.trim() ||

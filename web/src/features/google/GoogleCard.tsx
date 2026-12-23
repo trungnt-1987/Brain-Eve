@@ -24,7 +24,8 @@ import {
   startGoogle,
 } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
-import { useKept } from '../../ui/useKept';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** Google's page that makes the OAuth client and switches the APIs on in one go. */
 const SETUP_URL =
@@ -74,7 +75,7 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
   const [form, setForm] = useKept<GoogleAccount | 'new' | null>(`google.${view}.form`, null);
   const [leaving, setLeaving] = useKept<string | null>(`google.${view}.leaving`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>(`google.${view}.form.error`, () =>
     readReturn() === 'expired' ? t('google.expiredSignin') : null,
   );
 
@@ -307,7 +308,11 @@ function GoogleForm({
   );
   const [asking, setAsking] = useKept(`${kept}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
+  // Not saved until the provider's window opens, also while the PIN or the code is asked for.
+  const typed = clientId + clientSecret;
+  const [sent, setSent] = useKeptNote(`${kept}.sent`, '');
+  useUnsaved(typed !== '' && typed !== sent);
   const [copied, setCopied] = useState(false);
   const stored = status.client_id !== null;
   const redirect = status.redirect_url;
@@ -334,6 +339,7 @@ function GoogleForm({
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
+      setSent(typed);
       openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));

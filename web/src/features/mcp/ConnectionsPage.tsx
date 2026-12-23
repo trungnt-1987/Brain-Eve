@@ -16,7 +16,7 @@ import { ApiError } from '../../api';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
@@ -116,7 +116,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
     [onServers],
   );
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('mcp.form.error', null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useKept<{ mode: 'add' } | { mode: 'edit'; server: ServerInfo } | null>('mcp.form', null);
   const [adding, setAdding] = useKept<string | null>('mcp.adding', null);
@@ -140,7 +140,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
     return () => {
       active = false;
     };
-  }, [t, setServers]);
+  }, [t, setServers, setError]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -386,7 +386,7 @@ function ServerCard({
   const phone = usePhone();
   const [mode, setMode] = useKept<'delete' | 'disconnect' | 'rekey' | 'connect' | null>(`mcp.${server.id}.mode`, null);
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`mcp.${server.id}.mode.error`, null);
   const secrets = [...server.header_keys, ...server.env_keys];
   const stdio = server.transport === 'stdio';
   const locked = busy || working;
@@ -643,7 +643,7 @@ function RekeyForm({
   const [values, setValues] = useKept<Record<string, string>>(`mcp.${server.id}.rekey`, {});
   const [asking, setAsking] = useKept(`mcp.${server.id}.rekeying`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`mcp.${server.id}.rekey.error`, null);
   const title = t('connections.rekeyTitle', { name: server.name });
 
   useEffect(() => {
@@ -658,7 +658,7 @@ function RekeyForm({
     return () => {
       active = false;
     };
-  }, [server.id, t]);
+  }, [server.id, t, setError]);
 
   const keys = [
     ...Object.keys(config?.headers ?? {}).map((key) => ({ key, where: 'headers' as const })),
@@ -776,7 +776,7 @@ function CatalogCard({
   const [id, setId] = useKept(`mcp.add.${entry.id}.id`, entry.id);
   const [asking, setAsking] = useKept(`mcp.add.${entry.id}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`mcp.add.${entry.id}.values.error`, null);
   const steps = t(`connections.catalog.${entry.id}.steps`, { returnObjects: true }) as unknown;
 
   async function send(code?: string) {
@@ -978,9 +978,9 @@ function ServerForm({
   useUnsaved([id, name, url, command].some((v, i) => v !== [server?.id, server?.name, server?.url, server?.command].map((x) => x ?? '')[i]));
   const [asking, setAsking] = useKept(`${kept}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   // UI-049: "Lưu" stays pressable; each wrong field says why under itself.
-  const [bad, setBad] = useState<Record<string, string>>({});
+  const [bad, setBad] = useKeptNote<Record<string, string>>(`${kept}.bad`, {});
 
   const [loaded, setLoaded] = useKept(`${kept}.loaded`, false);
   useEffect(() => {

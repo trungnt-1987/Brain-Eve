@@ -24,7 +24,7 @@ import { PROJECT_ICONS, ProjectTile, projectError } from './common';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSelect, PhoneSwitch, PhoneWarn } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 
 // No 'full': it asks nothing, so it is picked in each chat, never kept on a project.
@@ -50,11 +50,11 @@ export function SettingsPanel({
   const [description, setDescription] = useKept(`${kept}.description`, project.description);
   const [icon, setIcon] = useKept(`${kept}.icon`, project.icon);
   const [color, setColor] = useKept(`${kept}.color`, project.color);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useKeptNote<string | null>(`${kept}.status`, null);
   // Kept over a turn of the phone: an answer that comes later is said in the screen drawn since.
   const [error, setError] = useKept<string | null>(`${kept}.error`, null);
   const [trashing, setTrashing] = useKept(`${kept}.trashing`, false);
-  const [trashError, setTrashError] = useState<string | null>(null);
+  const [trashError, setTrashError] = useKeptNote<string | null>(`${kept}.trashError`, null);
   const [code, setCode] = useKept(`${kept}.trashCode`, '');
   const [busy, setBusy] = useState(false);
   const card = project.provider ? providers.find((e) => e.id === project.provider) : undefined;

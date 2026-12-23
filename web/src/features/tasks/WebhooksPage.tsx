@@ -20,7 +20,7 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneFacts, PhoneItem } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
@@ -66,9 +66,9 @@ export function WebhooksPage() {
   const [scheme, setScheme] = useState<Webhook['scheme']>('eve');
   const [action, setAction] = useState<Webhook['action']>('inbox');
   const [secret, setSecret] = useState<WebhookSecret | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('webhook.new.error', null);
   const [open, setOpen] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameError, setNameError] = useKeptNote<string | null>('webhook.new.nameError', null);
   const [loaded, setLoaded] = useState(false);
 
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -88,7 +88,7 @@ export function WebhooksPage() {
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, setError]);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);

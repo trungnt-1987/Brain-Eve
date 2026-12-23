@@ -18,7 +18,7 @@ import {
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
 import { KeptDetails } from '../../ui/KeptDetails';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { SheetDialog } from '../learning/SheetDialog';
 
 const POLL_MS = 5000;
@@ -45,7 +45,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
   const [examples, setExamples] = useKept(`skill.${slug}.examples`, '');
   const [stored, setStored] = useState('');
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>(`skill.${slug}.examples.note`, null);
   const [version, setVersion] = useState(0);
   const running = info?.runs.some((r) => r.state === 'running') ?? false;
 
@@ -57,7 +57,7 @@ export function ImproveDialog({ slug, name, onClose }: { slug: string; name: str
     return () => {
       active = false;
     };
-  }, [slug, version]);
+  }, [slug, version, setNote]);
 
   useEffect(() => {
     if (!running) return undefined;

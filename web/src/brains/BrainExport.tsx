@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
-import { useKept } from '../ui/useKept';
+import { useKept, useKeptNote } from '../ui/useKept';
 import {
   type BrainInfo,
   type ExportJob,
@@ -34,7 +34,7 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
   const [again, setAgain] = useKept(`brain.${brain.id}.export.again`, '');
   const [job, setJob] = useKept<ExportJob | null>(`brain.${brain.id}.export.job`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`brain.${brain.id}.export.kind.error`, null);
 
   // Poll the server until the file is ready or failed.
   useEffect(() => {
@@ -48,7 +48,7 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
         });
     }, polling.ms);
     return () => window.clearTimeout(timer);
-  }, [job, maxBrains, setJob, t]);
+  }, [job, maxBrains, setJob, t, setError]);
 
   async function start(code = '') {
     setBusy(true);

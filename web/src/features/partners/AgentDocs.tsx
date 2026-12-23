@@ -15,7 +15,7 @@ import { getGitHub, type GitHubRepo, type GitHubStatus, listGitHubRepos } from '
 import { useDialogKeys } from '../learning/dialog';
 import { AgentAvatar } from '../../ui/Mascot';
 import { useLeave } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import {
   addAgentFile,
   addAgentLink,
@@ -48,7 +48,7 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [adding, setAdding] = useKept(`agent.${slug}.docs.adding`, false);
   const [mode, setMode] = useKept<Mode>(`agent.${slug}.docs.mode`, 'search');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`agent.${slug}.docs.adding.error`, null);
   const [busy, setBusy] = useState<string | null>(null);
 
   // The text of the link form is only on this page until "Gắn link".
@@ -62,7 +62,7 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
     } catch (err) {
       setError(message(err));
     }
-  }, [slug]);
+  }, [slug, setError]);
   useEffect(() => {
     let live = true;
     getAgent(slug)
@@ -71,7 +71,7 @@ export function AgentDocsDrawer({ slug, onClose, onChanged }: { slug: string; on
     return () => {
       live = false;
     };
-  }, [slug]);
+  }, [slug, setError]);
 
   async function act(label: string, work: () => Promise<unknown>) {
     setError(null);

@@ -28,7 +28,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
-import { useFileBox, useKept } from '../../ui/useKept';
+import { useFileBox, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
@@ -131,7 +131,7 @@ export function RecoveryKeyActions({
   const { t } = useTranslation();
   const [asking, setAsking] = useKept<'file' | 'code' | null>('recovery.asking', null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('recovery.asking.error', null);
   const [shown, setShown] = useKept<string | null>('recovery.shown', null);
 
   async function confirm(secret: string, totp: string) {
@@ -211,7 +211,7 @@ export function RestorePrompt({
   const box = useRef<HTMLInputElement>(null);
   useFileBox(box, file);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`restore.${source}.${name}.file.error`, null);
 
   async function go(totp: string) {
     setBusy(true);
@@ -263,7 +263,7 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
   const { t } = useTranslation();
   const [code, setCode] = useKept('recovery.code', '');
   const [fileCode, setFileCode] = useKept<string | null>('recovery.fileCode', null);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [msg, setMsg] = useKeptNote<Msg>('recovery.code.msg', null);
   const [busy, setBusy] = useState(false);
   const key = data.key;
 
@@ -346,7 +346,7 @@ function EncryptRow({ data, onChange }: { data: CloudStatus; onChange: (next: Cl
   const [asking, setAsking] = useKept('cloud.encrypt.asking', false);
   const [risk, setRisk] = useKept('cloud.encrypt.risk', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('cloud.encrypt.asking.error', null);
 
   async function set(on: boolean, totp?: string) {
     setBusy(true);
@@ -451,8 +451,8 @@ function TargetRow({
     () => data.flows.find((f) => f.provider === target.provider && f.purpose === 'connect') ?? null,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [error, setError] = useKeptNote<string | null>(`cloud.${target.provider}.folder.error`, null);
+  const [msg, setMsg] = useKeptNote<Msg>(`cloud.${target.provider}.folder.msg`, null);
   const [archives, setArchives] = useState<CloudArchive[] | null>(null);
   const [restoring, setRestoring] = useKept<CloudArchive | null>(`cloud.${target.provider}.restoring`, null);
   const label = target.label;
@@ -476,7 +476,7 @@ function TargetRow({
       );
     }, SIGNIN_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [flow, label, onChange, setFlow, t]);
+  }, [flow, label, onChange, setFlow, t, setMsg]);
 
   async function confirm(totp: string) {
     setBusy(true);
@@ -669,7 +669,7 @@ function TargetRow({
 function ScheduleRow({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
   const [time, setTime] = useKept('cloud.schedule.time', data.schedule.time);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [msg, setMsg] = useKeptNote<Msg>('cloud.schedule.time.msg', null);
   const [busy, setBusy] = useState(false);
 
   async function save(enabled: boolean, at: string) {
@@ -732,7 +732,7 @@ export function RestoreBanner({ data, onRestarting }: { data: CloudStatus; onRes
   const { t } = useTranslation();
   const [asking, setAsking] = useKept('cloud.undo.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('cloud.undo.asking.error', null);
   const [now] = useState(() => Date.now());
   const done = data.restore_done;
   const recent = done && now - Date.parse(done.at) < DONE_BANNER_DAYS * 86_400_000;

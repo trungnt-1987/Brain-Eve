@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { useLeave } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { ApiError, type SessionInfo } from '../../api';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
 import { useDialogKeys } from '../learning/dialog';
@@ -175,7 +175,7 @@ export function ProfileDialog({ session, onClose, onSaved }: DialogProps) {
   const [picture, setPicture] = useKept<Blob | null | undefined>('profile.picture', undefined);
   const [preview, setPreview] = useKept<string | null>('profile.preview', null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('profile.name.error', null);
 
   const leave = useLeave(name !== (session.display_name ?? '') || picture !== undefined, onClose);
   useDialogKeys(box, first, () => {

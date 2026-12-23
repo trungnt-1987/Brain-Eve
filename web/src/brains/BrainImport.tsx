@@ -9,7 +9,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HOME_PATH } from '../shell/nav';
-import { useFileBox, useKept } from '../ui/useKept';
+import { useFileBox, useKept, useKeptNote } from '../ui/useKept';
 import {
   finishImport,
   type ImportJob,
@@ -45,7 +45,7 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
   const [job, setJob] = useKept<ImportJob | null>('brain.import.job', null);
   const [sent, setSent] = useKept('brain.import.sent', 0);
   const [step, setStep] = useKept<Step>('brain.import.step', 'pick');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('brain.import.file.error', null);
   /** The upload stopped part way (also by turning the phone): "Tải tiếp" sends the rest. */
   const [stalled, setStalled] = useState(step === 'sending');
   const input = useRef<HTMLInputElement>(null);
@@ -79,7 +79,7 @@ export function BrainImport({ full, maxBrains, onCreated }: BrainImportProps) {
         });
     }, polling.ms);
     return () => window.clearTimeout(timer);
-  }, [job, maxBrains, onCreated, setJob, setStep, step, t]);
+  }, [job, maxBrains, onCreated, setJob, setStep, step, t, setError]);
 
   async function pick(chosen: File | null) {
     setFile(chosen);

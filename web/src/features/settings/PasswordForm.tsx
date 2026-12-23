@@ -19,7 +19,7 @@ import { changePassword } from './settingsApi';
 import { strength } from './strength';
 import { PhoneItem } from '../../ui/phoneKit';
 import { useErrorsInView, useLeave } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 
@@ -98,7 +98,7 @@ function PasswordDialog({
   const twoFactor = useTwoFactorOn();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('password.current.status', null);
 
   // Esc closes (not while saving), Tab stays inside, the focus goes back to the button.
   const leave = useLeave([current, next, again, totp].some((text) => text !== ''), onClose);

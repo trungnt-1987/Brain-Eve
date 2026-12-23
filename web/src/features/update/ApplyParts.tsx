@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { formatDateTime } from '../../ui/datetime';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import {
   applyUpdate,
   type ApplyInfo,
@@ -223,7 +223,7 @@ export function RollbackPanel({ apply, following, onAsked }: { apply: ApplyInfo;
   const reason = useReason();
   const [open, setOpen] = useKept('update.rollback', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('update.rollback.error', null);
   const offer = apply.rollback;
   if (!offer) return null;
   const blocked = following ? 'running' : apply.rollback_blocked;

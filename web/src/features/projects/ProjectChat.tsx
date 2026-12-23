@@ -22,7 +22,7 @@ import { ModelSheet } from '../../chat/ModelSheet';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneItem } from '../../ui/phoneKit';
 import { Sheet } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isEffort } from '../../chat/ComposerTools';
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
@@ -86,7 +86,7 @@ export function ProjectChat({
   const [draft, setDraft] = useKept(`project.${project.id}.chat`, '');
   const [pending, setPending] = useState<Pending | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`project.${project.id}.chat.error`, null);
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
   const [undone, setUndone] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState<Conversation[] | null>(null);
@@ -164,7 +164,7 @@ export function ProjectChat({
     return () => {
       active = false;
     };
-  }, [activeId, t]);
+  }, [activeId, t, setError]);
 
   const handleEvent = useCallback(
     (event: ServerEvent) => {
@@ -244,7 +244,7 @@ export function ProjectChat({
           break;
       }
     },
-    [showMessages, onChanged, t],
+    [showMessages, onChanged, t, setError],
   );
 
   useEffect(() => {

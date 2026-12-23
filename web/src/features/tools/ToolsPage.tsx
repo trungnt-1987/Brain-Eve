@@ -16,7 +16,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
 import { ActionSheet, Said } from '../../ui/Sheet';
-import { useKept } from '../../ui/useKept';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { SandboxLine, useSandboxStatus } from '../audit/AuditPanel';
 import {
@@ -133,13 +133,13 @@ interface Pending {
 function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   const { t } = useTranslation();
   const [tools, setTools] = useState<ToolInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('tools.pending.error', null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [level, setLevel] = useState<'all' | ToolLevel | 'off'>('all');
   const [pending, setPending] = useKept<Pending | null>('tools.pending', null);
-  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpError, setTotpError] = useKeptNote<string | null>('tools.pending.totpError', null);
   const phone = usePhone();
   const [sources, setSources] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
@@ -157,7 +157,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     if (tools) onCount(tools.length);
@@ -460,11 +460,11 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
 function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
   const { t } = useTranslation();
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('plugins.enabling.error', null);
   const [busy, setBusy] = useState(false);
   const [enabling, setEnabling] = useKept<PluginInfo | null>('plugins.enabling', null);
   const [ack, setAck] = useKept('plugins.ack', false);
-  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpError, setTotpError] = useKeptNote<string | null>('plugins.enabling.totpError', null);
 
   const load = useCallback(async (scan = false) => {
     const rows = await (scan ? rescanPlugins() : listPlugins());
@@ -483,7 +483,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     if (plugins) onCount(plugins.length);
