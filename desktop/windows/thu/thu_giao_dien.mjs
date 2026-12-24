@@ -17,9 +17,8 @@ let failed = 0;
 
 const errors = [];
 let browser, page;
-/** Take hold of the window. Again after each reload: the first thing the page then does is to
- * tell the window it is ready, with an address the window refuses, and Playwright waits for the
- * end of that journey for ever. */
+/** Take hold of the window. Again after a reload or a lock: the page tells the window of those
+ * with an address the window refuses, and Playwright waits for the end of that journey for ever. */
 async function attach() {
   await browser?.close();
   // noDefaults: Playwright would take the downloads for itself and keep the page "in front".
@@ -301,7 +300,9 @@ if (part === 'first') {
     await sleep(5000);
     await attach();
     await page.locator('.topbar').waitFor();
-    await page.locator('.topbar-actions button').last().click();
+    await page.evaluate(() => [...document.querySelectorAll('.topbar-actions button')].at(-1).click());
+    await sleep(1500);
+    await attach(); // the page has told the window that it is locked
     await page.locator('.pin-input').waitFor();
     await until(() => pages().length === 1); // the files close with the lock
     await sleep(400);
