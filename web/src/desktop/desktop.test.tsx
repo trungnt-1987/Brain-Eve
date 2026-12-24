@@ -326,6 +326,19 @@ describe('a newer version', () => {
     expect(await screen.findByRole('status')).toBeTruthy();
   });
 
+  it('says once that a hidden version did not work', async () => {
+    await offered();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ẩn thông báo của bản này' }));
+    cleanup();
+    await offered({ ...newer, phase: 'failed', problem: 'disk' }); // tried from the settings
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo của bản này' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    await offered({ ...newer, phase: 'failed', problem: 'disk' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says why it did not work and that Eve still runs', async () => {
     await offered({ ...newer, phase: 'failed', problem: 'disk' });
     const alert = await screen.findByRole('alert');

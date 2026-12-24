@@ -86,8 +86,8 @@ pub fn reason(english: bool, state: &Value) -> String {
     match (kind, english) {
         ("disk", false) => format!("ổ đĩa sắp đầy, còn {} MB. Eve cần ít nhất {} MB trống. Dữ liệu vẫn còn nguyên.", number("free_mb"), number("need_mb").max(1)),
         ("disk", true) => format!("the disk is nearly full, {} MB left. Eve needs at least {} MB. The data is untouched.", number("free_mb"), number("need_mb").max(1)),
-        ("private", false) => "Windows không cho đặt quyền riêng cho thư mục dữ liệu, nên Eve chưa ghi gì vào đó. Chọn thư mục khác bằng cách cài lại Eve.".into(),
-        ("private", true) => "Windows did not let Eve close the data folder to other accounts, so Eve wrote nothing there. Install Eve again to choose another folder.".into(),
+        ("private", false) => format!("thư mục dữ liệu ({}) chưa kín: nó hoặc một tệp trong đó thuộc tài khoản Windows khác. Eve chưa mở dữ liệu. Cách xử lý ở mục Dữ liệu của hướng dẫn trên trang tải về.", state["home"].as_str().unwrap_or("")),
+        ("private", true) => format!("the data folder ({}) is not private: it or a file in it belongs to another Windows account. Eve did not open the data. The Data section of the guide on the download page says what to do.", state["home"].as_str().unwrap_or("")),
         ("away", false) => format!("không thấy ổ đĩa chứa dữ liệu ({}). Gắn lại ổ đó rồi bấm Thử lại.", state["home"].as_str().unwrap_or("")),
         ("away", true) => format!("the disk with the data is not there ({}). Connect it, then press Try again.", state["home"].as_str().unwrap_or("")),
         ("key", false) => "không tìm thấy khoá mã hoá trong thư mục keys. Mở thư mục dữ liệu, chép Tệp khoá khôi phục (eve-tep-khoa-khoi-phuc-….json) vào đó rồi bấm Khôi phục bản sao lưu.".into(),

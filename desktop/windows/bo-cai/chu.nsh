@@ -60,6 +60,7 @@
   !insertmacro W Inside "Thư mục dữ liệu và thư mục phần mềm không được nằm trong nhau, vì mỗi lần cập nhật sẽ thay toàn bộ thư mục phần mềm." "The data folder and the program folder must not be inside each other, because every update replaces the whole program folder."
   !insertmacro W OneDrive "Không đặt dữ liệu trong OneDrive: tệp đang mở mà bị đồng bộ thì có thể hỏng. Chọn thư mục khác." "Do not keep the data in OneDrive: files that are synced while in use can be damaged. Choose another folder."
   !insertmacro W NoRoom "Ổ đĩa không đủ chỗ trống. Cần khoảng $NeedText GB." "There is not enough room on the disk. About $NeedText GB are needed."
+  !insertmacro W NoRoomData "Ổ $3 chứa thư mục dữ liệu sắp đầy. EveBrain cần ít nhất 1,5 GB trống ở đó." "Drive $3 with the data folder is nearly full. EveBrain needs at least 1.5 GB there."
   !insertmacro W StillOpen "EveBrain hoặc một tệp của nó đang mở. Đóng EveBrain rồi thử lại." "EveBrain or one of its files is still open. Close EveBrain, then try again."
   !insertmacro W Failed "Chưa cài được. Bản đang có và dữ liệu vẫn còn nguyên." "The installation did not work. What was there before and the data are untouched."
 

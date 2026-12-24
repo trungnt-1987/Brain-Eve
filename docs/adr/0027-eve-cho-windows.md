@@ -68,15 +68,18 @@ làm nặng máy.
      Một chương trình nhỏ (`desktop/windows/thu-muc`) lo phần NSIS không làm được: tạo thư mục kín ngay
      từ đầu, xoá mà không đi theo liên kết, từ chối thư mục của tài khoản khác, nhận ra thư mục cha mà
      tài khoản khác đổi tên được. Eve kiểm lại thư mục dữ liệu mỗi lần mở.
-   - Bản mới được bung ở thư mục bên cạnh rồi mới đổi tên thay bản cũ. Mất điện giữa chừng thì lần
-     cài sau nhận lại bản cũ.
+   - Trong thư mục phần mềm, chương trình nằm ở `app`. Bản mới bung ở `moi`, bản cũ chờ ở `cu` rồi mới
+     đổi tên thay nhau, tất cả bên trong thư mục đã kín nên tài khoản khác không chen vào được. Mất
+     điện giữa chừng thì lần cài sau nhận lại bản cũ. Tệp `.evebrain` đánh dấu thư mục của bộ cài.
    - **Tự cập nhật.** Windows không biết ai làm ra tệp chưa ký, nên Eve tự kiểm: chỉ tin thẻ git
      `windows-vX.Y.Z` ký bằng khoá phát hành, nội dung ghi kích thước và SHA-256 của bộ cài. Khoá công
      khai nằm trong Eve. Eve hỏi GitHub
      hai lần mỗi ngày, chỉ tải và cài khi người dùng bấm. Không bao giờ hạ phiên bản.
+   - Chứng thực được tạo ngay trong job dựng bộ cài, trước khi đem tệp đi cài thử ở một máy khác.
    - **Trước khi ký,** máy của chủ dự án kiểm chứng thực nguồn gốc (attestation) của bộ cài: đúng workflow
      của kho này, đúng commit mà tag `eve-vX.Y.Z` do chủ dự án ký đang chỉ tới. Ai chiếm được tài khoản
-     GitHub thì thay được tệp trên trang Release nhưng không qua được bước này.
+     GitHub thì thay được tệp trên trang Release nhưng không qua được bước này. Script ký cũng được lấy
+     từ chính tag đó, không lấy từ nhánh.
    - Tự khởi động cùng Windows mặc định tắt.
 10. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
     container Linux.

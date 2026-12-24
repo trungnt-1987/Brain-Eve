@@ -52,8 +52,9 @@ LOOK_S = 60.0
 CHECK_GAP_S = 20.0
 #: "Tối nay": from 22:00 to 6:00 by the computer's clock.
 NIGHT = (22, 6)
-#: Room that must be left over on every disk.
-SPARE = 500_000_000
+#: Room that must be left over on every disk: Eve does not start with less than MIN_FREE_MB
+#: (start.py), and the old program is deleted only after the new one started.
+SPARE = 1_600_000_000
 PIECE = 1 << 20
 
 When = Literal["now", "tonight"]

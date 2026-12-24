@@ -23,9 +23,9 @@ $commit = Invoke-Git rev-parse "eve-v$Version^{commit}"
 foreach ($name in "EveBrain-windows.json", "EveBrain-windows.sigstore.json", "EveBrain-Setup.exe") {
     Invoke-WebRequest "$release/$name" -OutFile "$folder/$name" -UseBasicParsing
 }
-# GitHub's own machines made both files from that commit with that workflow. Somebody who took over
+# One of GitHub's own machines made both files from that commit with that workflow. Somebody who took over
 # the GitHub account can change the files on the release page, but not this.
-$workflow = "trungnt-1987/Brain-Eve/.github/workflows/windows-release.yml"
+$workflow = "trungnt-1987/Brain-Eve/.github/workflows/windows-package.yml"
 foreach ($name in "EveBrain-Setup.exe", "EveBrain-windows.json") {
     & gh attestation verify "$folder/$name" --bundle "$folder/EveBrain-windows.sigstore.json" --repo trungnt-1987/Brain-Eve --signer-workflow $workflow --signer-digest $commit --source-digest $commit --source-ref "refs/tags/eve-v$Version" --deny-self-hosted-runners
     if ($LASTEXITCODE) { throw "$name không phải do GitHub tạo từ đúng mã nguồn đã ký. Không ký, không mở tệp này." }

@@ -12,7 +12,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 |---|---|
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
-| Đĩa trống | Khoảng 2 GB lúc cài, 2,5 GB lúc cập nhật. Sau đó phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu |
+| Đĩa trống | Khoảng 3 GB lúc cài, 3,5 GB lúc cập nhật. Phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
 | WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
 | Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
@@ -29,14 +29,12 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 
 | Thư mục | Mặc định | Ghi chú |
 |---|---|---|
-| Phần mềm | `C:\Users\<tên>\AppData\Local\Programs\EveBrain` | Được thay toàn bộ mỗi lần cập nhật |
+| Phần mềm | `C:\Users\<tên>\AppData\Local\Programs\EveBrain` | Chương trình nằm trong thư mục con `app`, được thay toàn bộ mỗi lần cập nhật |
 | Dữ liệu | `C:\Users\<tên>\EveBrain` | Hội thoại, ghi chú, tệp, bản sao lưu. Được giữ khi cập nhật hoặc gỡ |
 
 Cả hai phải nằm trên ổ cứng của máy (NTFS). Bộ cài không nhận ổ mạng, USB, thư mục OneDrive. Muốn dùng ổ
 khác thì chọn một thư mục mới ngay trong ổ đĩa, ví dụ `D:\EveBrain`. Bộ cài hỏi lại khi tài khoản Windows
-khác trên máy có thể đổi tên thư mục chứa nơi vừa chọn. Nó từ chối thư mục của tài khoản khác: sau khi cài lại
-Windows, quản trị viên cần lấy lại quyền sở hữu thư mục dữ liệu cũ (**Properties > Security > Advanced >
-Owner > Change**, tick **Replace owner on subcontainers and objects**) rồi mới chọn được.
+khác trên máy có thể đổi tên thư mục chứa nơi vừa chọn. Nó từ chối thư mục của tài khoản khác.
 
 **Kiểm tệp tải về** (không bắt buộc): chạy `Get-FileHash EveBrain-Setup.exe` trong PowerShell rồi so với
 tệp `EveBrain-Setup.exe.sha256` trên trang Releases.
@@ -96,6 +94,11 @@ Mọi dữ liệu nằm ở thư mục chọn lúc cài, xem lại ở **Cài đ
 | Chuyển sang máy khác | Tạo bản sao lưu kèm **Tệp khoá khôi phục**, cài Eve ở máy mới rồi khôi phục |
 | Đổi chỗ thư mục dữ liệu | Thoát hẳn Eve, gỡ EveBrain, chuyển cả thư mục sang chỗ mới, chạy lại bộ cài rồi chọn thư mục đó ở ô **Thư mục dữ liệu** |
 | Gỡ Eve | **Settings > Apps > Installed apps > EveBrain > Uninstall**. Thư mục dữ liệu được giữ lại, muốn xoá hết thì tự xoá thư mục |
+
+**Eve báo thư mục dữ liệu chưa kín, hoặc bộ cài báo thư mục thuộc tài khoản khác.** Thường gặp sau khi cài lại
+Windows, hoặc khi chép dữ liệu bằng một tài khoản khác. Nếu chắc chắn đó là dữ liệu của mình, lấy lại quyền
+sở hữu bằng tài khoản quản trị: bấm phải thư mục dữ liệu, **Properties > Security > Advanced**, dòng **Owner** chọn
+**Change**, nhập tài khoản đang dùng, tick **Replace owner on subcontainers and objects**, bấm **OK** rồi mở lại Eve.
 
 Không đặt thư mục này trong OneDrive hay phần mềm đồng bộ khác: tệp dữ liệu đang mở có thể hỏng.
 

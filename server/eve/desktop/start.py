@@ -147,7 +147,7 @@ def prepare(home: Path) -> None:
         except (OSError, subprocess.SubprocessError) as exc:
             # Asked again at the next start: never "it worked the second time" while the folder
             # is open to other accounts.
-            raise CannotStartError("private") from exc
+            raise CannotStartError("private", home=str(home)) from exc
         closed.touch()
     for name in FOLDERS:
         (home / name).mkdir(exist_ok=True)

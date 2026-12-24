@@ -120,7 +120,7 @@ fn run_once(app: &AppHandle, restore: bool) -> io::Result<End> {
     if !eve.updating.load(SeqCst) {
         // The setup had ended the Eve before this one and could not put the new one in place.
         if let Some(code) = reg::text(reg::EVE, UPDATE_CODE).and_then(|code| code.parse().ok()) {
-            say_update_ended(&address, code);
+            aside(app, move |_, eve| say_update_ended(eve, code));
         }
     }
     Ok(listen(app, &address))
@@ -244,7 +244,7 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
             win::set_autostart(event["on"] == true);
             report(&eve, address);
         }
-        "update" if word("file") == SETUP => update(app, address.clone(), event["night"] == true),
+        "update" if word("file") == SETUP => update(app, event["night"] == true),
         "settings" => {
             let level = kept::settings(&eve.home).1;
             if let Some(core) = eve.core.lock().unwrap().as_ref() {
@@ -260,7 +260,7 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
 /// goes on, then asks this program to end and starts the new one. When it returns to a program
 /// that still runs, it did not work: the server hears why.
 /// `night`: nobody is there to answer it.
-fn update(app: &AppHandle, address: Address, night: bool) {
+fn update(app: &AppHandle, night: bool) {
     aside(app, move |app, eve| {
         if eve.updating.swap(true, SeqCst) {
             return;
@@ -274,16 +274,21 @@ fn update(app: &AppHandle, address: Address, night: bool) {
             setup.arg("/NIGHT");
         }
         let code = setup.status().ok().and_then(|status| status.code()).unwrap_or(-1);
+        // The setup knows more than NSIS lets it say with its exit code.
+        let code = reg::text(reg::EVE, UPDATE_CODE).and_then(|code| code.parse().ok()).unwrap_or(code);
         eve.updating.store(false, SeqCst);
         if !eve.quitting.load(SeqCst) {
-            say_update_ended(&address, code);
+            say_update_ended(eve, code);
         }
     });
 }
 
-fn say_update_ended(address: &Address, code: i32) {
-    for _ in 0..10 {
-        if address.post("/api/desktop/shell/update", json!({ "code": code })).is_ok_and(|answer| answer.status == 204) {
+/// To the server that runs now: it may have started again while the setup ran.
+fn say_update_ended(eve: &Eve, code: i32) {
+    for _ in 0..180 {
+        let address = eve.address.lock().unwrap().clone();
+        let said = address.and_then(|address| address.post("/api/desktop/shell/update", json!({ "code": code })).ok());
+        if said.is_some_and(|answer| answer.status == 204) || eve.quitting.load(SeqCst) {
             break;
         }
         std::thread::sleep(Duration::from_secs(1));

@@ -9,6 +9,10 @@
 ; folders, the Start menu and HKEY_CURRENT_USER. The new program is unpacked beside the old one
 ; and the two change places by a rename, so a setup that is cut short leaves a working EveBrain.
 ;
+; Program folder:  app  the program,  moi  a new one while it is unpacked,  cu  the old one until it
+; is deleted. The folder around them is closed to other accounts before anything is put in it and
+; stays while they change places: nobody else can ever stand in for one of them.
+;
 ; /S /UPDATE [/TRAY] [/NIGHT]   an update started by EveBrain itself, which opens again. Only new
 ;                      terms are asked about; with /NIGHT nobody is there and it ends with 4
 ; /S /ACCEPT [/DATA=<folder>] [/D=<folder>]   installs without a window; /ACCEPT agrees to the terms
@@ -32,8 +36,11 @@ Unicode true
   !define TERMS 1
 !endif
 
-; So much is left over when the program is in place.
-!define /math ROOM_MB ${NEED_MB} + 500
+; Left over when the program is in place, in MB: Eve wants 1024 to start (MIN_FREE_MB in start.py).
+!define SPARE_MB 1500
+!define /math ROOM_MB ${NEED_MB} + ${SPARE_MB}
+; Says that a folder is one of ours.
+!define MARK ".evebrain"
 
 Name "${NAME}"
 Caption "${NAME} ${VERSION}"
@@ -82,6 +89,7 @@ Var Night
 Var Code ; why it does not go on
 Var Loose ; a folder above one of the two is open to other accounts
 Var Stopped ; the old EveBrain was asked to end
+Var LooseDisk
 Var Second ; the chosen folder holds another EveBrain than the one Windows knows
 Var Agreed
 Var AgreedNow ; in this very run, not with an earlier version
@@ -158,7 +166,13 @@ UninstPage custom un.DonePage
 
 !macro Shared Un
   Function ${Un}SetLanguage
+    IntOp $R8 ${ROOM_MB} * 10
+    IntOp $R8 $R8 / 1024
+    IntOp $R9 $R8 % 10
+    IntOp $R8 $R8 / 10
+    StrCpy $NeedText "$R8,$R9"
     ${If} $Lang == "en"
+      StrCpy $NeedText "$R8.$R9"
       StrCpy $LANGUAGE ${LANG_ENGLISH}
     ${Else}
       StrCpy $LANGUAGE ${LANG_VIETNAMESE}
@@ -537,7 +551,8 @@ Function PickData
   nsDialogs::SelectFolderDialog "$W_PickData" ""
   Pop $0
   ${If} $0 != "error"
-    ${IfNot} ${FileExists} "$0\data\core.db" ; data of before, under whatever name
+    Call IsData
+    ${If} $1 = 0 ; data of before stays where it is, under whatever name
       Call OwnFolder
     ${EndIf}
     ${NSD_SetText} $FieldB "$0"
@@ -631,6 +646,17 @@ Function HasFiles
   FindClose $2
 FunctionEnd
 
+; Whether the folder $0 was a data folder of Eve, also one that never got as far as a database:
+; $1 is 1 or 0.
+Function IsData
+  StrCpy $1 0
+  ${If} ${FileExists} "$0\data\core.db"
+  ${OrIf} ${FileExists} "$0\.rieng"
+  ${OrIf} ${FileExists} "$0\window.json"
+    StrCpy $1 1
+  ${EndIf}
+FunctionEnd
+
 ; Whether $0 is $1 or lies inside it: $2 is 1 or 0.
 Function IsInside
   StrCpy $2 0
@@ -648,6 +674,7 @@ Function CheckOwner
     StrCpy $9 "$W_OtherUser"
   ${ElseIf} $R9 == 2
     StrCpy $Loose 1
+    StrCpy $LooseDisk $0 2
   ${ElseIf} $R9 != 0
     StrCpy $9 "$W_NoRight"
   ${EndIf}
@@ -664,7 +691,7 @@ Function CheckFolders
     Return
   ${EndIf}
   StrCpy $INSTDIR $0
-  StrLen $1 "$INSTDIR.moi\"
+  StrLen $1 "$INSTDIR\moi\"
   IntOp $1 $1 + ${LONGEST}
   ${If} $1 > 258
     StrCpy $9 "$W_TooLong"
@@ -677,15 +704,12 @@ Function CheckFolders
     ${EndIf}
     Call HasFiles
     ${If} $1 = 1
-      ; An EveBrain that Windows forgot is replaced, anything else is not touched.
-      ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
-      ${OrIfNot} ${FileExists} "$INSTDIR\Uninstall.exe"
-        StrCpy $9 "$W_NotOurs"
-        Return
-      ${EndIf}
+    ${AndIfNot} ${FileExists} "$INSTDIR\${MARK}" ; an EveBrain that Windows forgot is replaced
+      StrCpy $9 "$W_NotOurs"
+      Return
     ${EndIf}
   ${EndIf}
-  StrCpy $0 "$INSTDIR.moi"
+  StrCpy $0 "$INSTDIR\moi"
   Call CheckRight
   ${If} $9 != ""
     Return
@@ -709,9 +733,11 @@ Function CheckFolders
     ${EndIf}
     Call HasFiles
     ${If} $1 = 1
-    ${AndIfNot} ${FileExists} "$Data\data\core.db"
-      StrCpy $9 "$W_NotOurs"
-      Return
+      Call IsData
+      ${If} $1 = 0
+        StrCpy $9 "$W_NotOurs"
+        Return
+      ${EndIf}
     ${EndIf}
     Call CheckRight
     ${If} $9 != ""
@@ -745,6 +771,15 @@ Function CheckFolders
   ${If} $4 < ${ROOM_MB}
     StrCpy $Code 6
     StrCpy $9 "$W_NoRoom"
+    Return
+  ${EndIf}
+  StrCpy $0 $Data
+  Call LookAtDisk
+  ${If} $4 < ${SPARE_MB}
+  ${AndIf} $4 <> 0 ; a disk that is not there now
+    Call Words ; the sentence names the disk
+    StrCpy $Code 6
+    StrCpy $9 "$W_NoRoomData"
   ${EndIf}
 FunctionEnd
 
@@ -760,7 +795,7 @@ Function FolderLeave
     Abort
   ${EndIf}
   ${If} $Loose == 1
-    StrCpy $3 $INSTDIR 2
+    StrCpy $3 $LooseDisk
     Call Words ; the sentence names the disk
     MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$W_OpenAbove" IDYES +2
     Abort
@@ -781,15 +816,15 @@ Function Failed
     WriteRegStr HKCU "${KEY}" "UpdateCode" "$Code"
   ${EndIf}
   ${If} $Second == 1
-    StrCpy $0 "$INSTDIR.cu"
-    StrCpy $1 "$INSTDIR"
+    StrCpy $0 "$INSTDIR\cu"
+    StrCpy $1 "$INSTDIR\app"
     StrCpy $2 40
     Call MoveFolder
   ${EndIf}
   ${If} $Old != ""
-  ${AndIfNot} ${FileExists} "$Old\${EXE}"
-    StrCpy $0 "$Old.cu"
-    StrCpy $1 "$Old"
+  ${AndIfNot} ${FileExists} "$Old\app\${EXE}"
+    StrCpy $0 "$Old\cu"
+    StrCpy $1 "$Old\app"
     StrCpy $2 40
     Call MoveFolder
   ${EndIf}
@@ -797,7 +832,11 @@ Function Failed
   ${AndIf} $Stopped == 1
     Call OpenAgain ; nobody asked for an EveBrain that is gone
   ${EndIf}
-  !insertmacro Folder "" remove "$INSTDIR.moi"
+  !insertmacro Folder "" remove "$INSTDIR\moi"
+  ${IfNot} ${FileExists} "$INSTDIR\app\${EXE}"
+    Delete "$INSTDIR\${MARK}"
+    RMDir "$INSTDIR"
+  ${EndIf}
   ${If} $DataFixed != 1
     RMDir "$Data" ; made a moment ago, only when it is empty
   ${EndIf}
@@ -814,25 +853,25 @@ FunctionEnd
 ; After an update, as it was: with its window or in the tray.
 Function OpenAgain
   StrCpy $0 $Old
-  ${If} ${FileExists} "$INSTDIR\${EXE}"
+  ${If} ${FileExists} "$INSTDIR\app\${EXE}"
     StrCpy $0 $INSTDIR
   ${EndIf}
   ${If} $Tray == 1
-    Exec '"$0\${EXE}" --tray'
+    Exec '"$0\app\${EXE}" --tray'
   ${Else}
-    Exec '"$0\${EXE}"'
+    Exec '"$0\app\${EXE}"'
   ${EndIf}
 FunctionEnd
 
-; The EveBrain in the folder $0 ends and makes room: its folder becomes $0.cu.
+; The EveBrain in the folder $0 ends and makes room: "app" becomes "cu".
 Function StepAside
   StrCpy $R2 $0
   ${Do}
     StrCpy $Stopped 1
-    Exec '"$R2\${EXE}" --quit'
-    !insertmacro Folder "" remove "$R2.cu"
-    StrCpy $0 "$R2"
-    StrCpy $1 "$R2.cu"
+    Exec '"$R2\app\${EXE}" --quit'
+    !insertmacro Folder "" remove "$R2\cu"
+    StrCpy $0 "$R2\app"
+    StrCpy $1 "$R2\cu"
     StrCpy $2 50
     Call MoveFolder
     ${IfNot} ${Errors}
@@ -849,16 +888,32 @@ Section
   DetailPrint "$W_Unpacking"
   SetDetailsPrint none
   DeleteRegValue HKCU "${KEY}" "UpdateCode"
+  ; Only this account, Windows and administrators may change the program and open the data. In the
+  ; user's own folder that is so already; on another disk everybody could. Whose the folder is, and
+  ; who may take it away, is asked again now that nobody else can put anything in it.
+  !insertmacro Folder "" close "$INSTDIR"
+  ${If} $R9 == 0
+    !insertmacro Folder "" look "$INSTDIR"
+    ${If} $R9 == 2
+      ${If} $Loose == 1 ; the user said yes
+      ${OrIf} $INSTDIR == $Old
+        StrCpy $R9 0
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ${If} $R9 != 0
+    !insertmacro Fail 2 "$W_NoRight"
+  ${EndIf}
+  FileOpen $0 "$INSTDIR\${MARK}" w
+  FileClose $0
   ; What a setup that was cut short left behind.
-  !insertmacro Folder "" remove "$INSTDIR.moi"
+  !insertmacro Folder "" remove "$INSTDIR\moi"
   StrCpy $0 $INSTDIR
   Call LookAtDisk
   ${If} $4 < ${ROOM_MB}
     !insertmacro Fail 6 "$W_NoRoom"
   ${EndIf}
-  ; Only this account, Windows and administrators may change the program and open the data. In the
-  ; user's own folder that is so already; on another disk everybody could.
-  !insertmacro Folder "" make "$INSTDIR.moi"
+  !insertmacro Folder "" make "$INSTDIR\moi"
   ${If} $R9 != 0
     !insertmacro Fail 2 "$W_Failed"
   ${EndIf}
@@ -871,12 +926,12 @@ Section
     ${EndIf}
   ${EndIf}
   ClearErrors
-  SetOutPath "$INSTDIR.moi"
+  SetOutPath "$INSTDIR\moi"
   File /r "${APP}\*.*"
-  WriteUninstaller "$INSTDIR.moi\Uninstall.exe"
+  WriteUninstaller "$INSTDIR\moi\Uninstall.exe"
   SetOutPath $TEMP ; nothing may hold the folder now
   ${If} ${Errors}
-  ${OrIfNot} ${FileExists} "$INSTDIR.moi\${EXE}"
+  ${OrIfNot} ${FileExists} "$INSTDIR\moi\${EXE}"
     !insertmacro Fail 2 "$W_Failed"
   ${EndIf}
 
@@ -888,14 +943,13 @@ Section
     StrCpy $0 $Old
     Call StepAside
   ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\${EXE}"
+  ${If} ${FileExists} "$INSTDIR\app\${EXE}"
     StrCpy $0 $INSTDIR
     Call StepAside
     StrCpy $Second 1
   ${EndIf}
-  RMDir "$INSTDIR" ; an empty folder somebody made
-  StrCpy $0 "$INSTDIR.moi"
-  StrCpy $1 "$INSTDIR"
+  StrCpy $0 "$INSTDIR\moi"
+  StrCpy $1 "$INSTDIR\app"
   StrCpy $2 40
   Call MoveFolder
   ${If} ${Errors}
@@ -917,14 +971,14 @@ Section
 
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
+  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\app\${EXE}"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "${AUTHOR}"
   WriteRegStr HKCU "${UNKEY}" "Contact" "${EMAIL}"
   WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "${SITE}"
   WriteRegStr HKCU "${UNKEY}" "HelpLink" "${SITE}"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "${UNKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\app\Uninstall.exe"'
+  WriteRegStr HKCU "${UNKEY}" "QuietUninstallString" '"$INSTDIR\app\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
   IntOp $0 ${NEED_MB} * 1024
@@ -932,19 +986,19 @@ Section
 
   ; Whose notices these are, and what a pressed one opens. Eve takes only its own pages from it.
   WriteRegStr HKCU "${SENDER}" "DisplayName" "${NAME}"
-  WriteRegStr HKCU "${SENDER}" "IconUri" "$INSTDIR\icon.png"
+  WriteRegStr HKCU "${SENDER}" "IconUri" "$INSTDIR\app\icon.png"
   WriteRegStr HKCU "${SCHEME}" "" "URL:${NAME}"
   WriteRegStr HKCU "${SCHEME}" "URL Protocol" ""
-  WriteRegStr HKCU "${SCHEME}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "${SCHEME}\shell\open\command" "" '"$INSTDIR\app\${EXE}" "%1"'
   ReadRegStr $0 HKCU "${RUNKEY}" "${NAME}"
   ${If} $0 != ""
-    WriteRegStr HKCU "${RUNKEY}" "${NAME}" '"$INSTDIR\${EXE}" --tray'
+    WriteRegStr HKCU "${RUNKEY}" "${NAME}" '"$INSTDIR\app\${EXE}" --tray'
   ${EndIf}
 
-  SetOutPath "$INSTDIR" ; where the shortcuts start the program
-  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+  SetOutPath "$INSTDIR\app" ; where the shortcuts start the program
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\app\${EXE}"
   ${If} $WantShortcut == 1
-    CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
+    CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\app\${EXE}"
   ${ElseIf} $Updating != 1
     Delete "$DESKTOP\${NAME}.lnk"
   ${EndIf}
@@ -954,17 +1008,29 @@ Section
     Call OpenAgain
   ${EndIf}
   ${If} $Old != ""
-    !insertmacro Folder "" remove "$Old.cu"
+    !insertmacro Folder "" remove "$Old\cu"
   ${EndIf}
   ${If} $Second == 1
-    !insertmacro Folder "" remove "$INSTDIR.cu"
+    !insertmacro Folder "" remove "$INSTDIR\cu"
+  ${EndIf}
+  ${If} $Old != ""
+  ${AndIf} $Old != $INSTDIR
+    Delete "$Old\${MARK}"
+    RMDir "$Old"
   ${EndIf}
   ClearErrors
 SectionEnd
 
 ; A file could not be written: the disk filled up, say.
 Function .onInstFailed
-  !insertmacro Folder "" remove "$INSTDIR.moi"
+  ${If} $Updating == 1
+    StrCpy $0 $INSTDIR
+    Call LookAtDisk
+    ${If} $4 < 100 ; NSIS itself always ends with 2 here
+      WriteRegStr HKCU "${KEY}" "UpdateCode" "6"
+    ${EndIf}
+  ${EndIf}
+  !insertmacro Folder "" remove "$INSTDIR\moi"
 FunctionEnd
 
 ; -- page 4: what now -----------------------------------------------------------------------------
@@ -1012,8 +1078,8 @@ FunctionEnd
 Function DoneLeave
   ${NSD_GetState} $Tick $WantRun
   ${If} $WantRun == ${BST_CHECKED}
-    SetOutPath "$INSTDIR"
-    Exec '"$INSTDIR\${EXE}"'
+    SetOutPath "$INSTDIR\app"
+    Exec '"$INSTDIR\app\${EXE}"'
     SetOutPath $TEMP
   ${EndIf}
 FunctionEnd
@@ -1038,11 +1104,6 @@ Function .onInit
   File "/oname=$PLUGINSDIR\en.txt" "${TEXTS}\dieu-khoan.en.txt"
   File "/oname=$PLUGINSDIR\thu-muc.exe" "${FOLDERS}"
 
-  IntOp $0 ${ROOM_MB} * 10
-  IntOp $0 $0 / 1024
-  IntOp $1 $0 / 10
-  IntOp $2 $0 % 10
-  StrCpy $NeedText "$1,$2"
   Call SetLanguage
 
   ${IfNot} ${RunningX64}
@@ -1060,10 +1121,16 @@ Function .onInit
 
   ReadRegStr $Old HKCU "${KEY}" "Program"
   ${If} $Old != ""
-  ${AndIfNot} ${FileExists} "$Old\${EXE}"
+    !insertmacro Folder "" look "$Old"
+    ${If} $R9 == 3 ; ours is gone, and another account put its own there
+      StrCpy $Old ""
+    ${EndIf}
+  ${EndIf}
+  ${If} $Old != ""
+  ${AndIfNot} ${FileExists} "$Old\app\${EXE}"
     ; Cut short between the two renames: the old program is still there under its other name.
-    ${If} ${FileExists} "$Old.cu\${EXE}"
-      Rename "$Old.cu" "$Old"
+    ${If} ${FileExists} "$Old\cu\${EXE}"
+      Rename "$Old\cu" "$Old\app"
     ${Else}
       StrCpy $Old ""
     ${EndIf}
@@ -1176,10 +1243,11 @@ Function un.onInit
   ${EndIf}
   Call un.SetLanguage
   ReadRegStr $Data HKCU "${KEY}" "Data"
+  ${un.GetParent} "$INSTDIR" $INSTDIR ; this program is in "app"
   ; Everything in this folder goes away: only ever the folder the setup made.
   ReadRegStr $0 HKCU "${KEY}" "Program"
   ${If} $0 != $INSTDIR
-  ${OrIfNot} ${FileExists} "$INSTDIR\${EXE}"
+  ${OrIfNot} ${FileExists} "$INSTDIR\app\${EXE}"
     MessageBox MB_OK|MB_ICONSTOP "$W_UnNotHere" /SD IDOK
     SetErrorLevel 2
     Quit
@@ -1242,10 +1310,10 @@ Section "Uninstall"
   SetDetailsPrint none
   SetOutPath $TEMP
   ${Do}
-    ExecWait '"$INSTDIR\${EXE}" --quit'
-    !insertmacro Folder "un." remove "$INSTDIR.cu"
-    StrCpy $0 "$INSTDIR"
-    StrCpy $1 "$INSTDIR.cu"
+    ExecWait '"$INSTDIR\app\${EXE}" --quit'
+    !insertmacro Folder "un." remove "$INSTDIR\cu"
+    StrCpy $0 "$INSTDIR\app"
+    StrCpy $1 "$INSTDIR\cu"
     StrCpy $2 50
     Call un.MoveFolder
     ${IfNot} ${Errors}
@@ -1257,7 +1325,10 @@ Section "Uninstall"
     again:
   ${Loop}
   DetailPrint "$W_Removing"
-  !insertmacro Folder "un." remove "$INSTDIR.cu"
+  !insertmacro Folder "un." remove "$INSTDIR\cu"
+  !insertmacro Folder "un." remove "$INSTDIR\moi"
+  Delete "$INSTDIR\${MARK}"
+  RMDir "$INSTDIR"
   !insertmacro Folder "un." remove "$LOCALAPPDATA\vn.eveone.evebrain" ; what the window keeps for itself: caches
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"

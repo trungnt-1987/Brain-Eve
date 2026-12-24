@@ -149,15 +149,19 @@ export function UpdateLine() {
   const { version } = state;
   const busy = isBusy(state);
   const plan = state.when === 'tonight';
-  if (!busy && (hidden === version || (plan && !planned))) return null;
+  const problem = state.phase === 'failed' && state.problem;
+  // Hidden before it was tried: that it failed is still said once.
+  const tried = `${version} failed`;
+  if (!busy && (hidden === tried || (hidden === version && !problem) || (plan && !planned))) return null;
 
   const hide = () => {
+    const what = problem ? tried : version;
     try {
-      window.localStorage.setItem(HIDDEN_KEY, version);
+      window.localStorage.setItem(HIDDEN_KEY, what);
     } catch {
       // private storage is off: hidden until the next start
     }
-    setHidden(version);
+    setHidden(what);
   };
   const pick = (when: WindowsUpdate['when']) => {
     setPlanned(when === 'tonight');
@@ -188,7 +192,6 @@ export function UpdateLine() {
       </div>
     );
   }
-  const problem = state.phase === 'failed' && state.problem;
   return (
     <div className="nudge-band dk-update" role={problem ? 'alert' : 'status'}>
       <p>

@@ -10,12 +10,13 @@
 //! remove <folder>   delete it; a link goes away, what it points to stays
 //!
 //! Exit codes: 0 fine, 1 it did not work, 2 a folder above it is open to other accounts,
-//! 3 the folder belongs to another account or is a link.
+//! 3 the folder, or for "close" something in it, belongs to another account, or it is a link.
 #![cfg(windows)]
 
 use std::io;
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -23,7 +24,7 @@ use std::time::Duration;
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SetNamedSecurityInfoW,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetNamedSecurityInfoW,
     SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows::Win32::Security::{
@@ -32,7 +33,8 @@ use windows::Win32::Security::{
     PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD, WRITE_DAC, WRITE_OWNER,
+    CreateDirectoryW, DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -103,10 +105,16 @@ struct Rights {
     allowed: Vec<(String, u32)>,
 }
 
+/// Of the folder or file itself: when it is a link, of the link and not of where it leads.
 fn rights(folder: &Path) -> io::Result<Rights> {
     let (mut owner, mut list, mut all) = (PSID::default(), std::ptr::null_mut::<ACL>(), PSECURITY_DESCRIPTOR::default());
     let what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
-    unsafe { GetNamedSecurityInfoW(&wide(folder), SE_FILE_OBJECT, what, Some(&mut owner), None, Some(&mut list), None, &mut all) }.ok()?;
+    let itself = std::fs::OpenOptions::new()
+        .access_mode(READ_CONTROL.0)
+        .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+        .open(folder)?;
+    let handle = HANDLE(itself.as_raw_handle());
+    unsafe { GetSecurityInfo(handle, SE_FILE_OBJECT, what, Some(&mut owner), None, Some(&mut list), None, Some(&mut all)) }.ok()?;
     let _free = Local(HLOCAL(all.0));
     let (mut control, mut revision) = (0u16, 0u32);
     unsafe { GetSecurityDescriptorControl(all, &mut control, &mut revision) }?;
@@ -199,6 +207,25 @@ fn make(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether something inside belongs to another account: who owns a file may always change who
+/// opens it. Does not follow links.
+fn holds_others(folder: &Path, me: &str) -> io::Result<bool> {
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(next) = waiting.pop() {
+        for entry in std::fs::read_dir(next)? {
+            let entry = entry?;
+            if !trusted(&rights(&entry.path())?.owner, me) {
+                return Ok(true);
+            }
+            let about = entry.metadata()?; // of a link itself
+            if about.is_dir() && about.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
+                waiting.push(entry.path());
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Give the folder its rights and pass them on to what is inside.
 fn protect(folder: &Path, me: &str, administrators: bool) -> io::Result<()> {
     let (rights, _free) = private(me, administrators)?;
@@ -226,6 +253,10 @@ pub fn close(folder: &Path) -> io::Result<i32> {
     // Without the administrators first: they stand for "all of it is done", also when this
     // program is cut short.
     protect(folder, &me, false)?;
+    // Nobody else can put anything in it from here on.
+    if holds_others(folder, &me)? {
+        return Ok(NOT_OURS);
+    }
     // What is inside loses the rights of its own. /L: links themselves, not where they lead.
     if std::fs::read_dir(folder)?.next().is_some() {
         let system = std::env::var_os("SYSTEMROOT").unwrap_or_else(|| r"C:\Windows".into());
@@ -316,6 +347,20 @@ mod tests {
             assert!(found.allowed.iter().all(|(sid, _)| trusted(sid, &me().unwrap())), "{one:?}: {:?}", found.allowed);
         }
         assert_eq!(std::fs::read_to_string(top.join("keys").join("master.key")).unwrap(), "x");
+        remove(&top).unwrap();
+    }
+
+    #[test]
+    fn a_file_of_another_account_inside_is_not_accepted() {
+        let top = place("người khác");
+        std::fs::create_dir_all(top.join("keys")).unwrap();
+        std::fs::write(top.join("keys").join("master.key"), "x").unwrap();
+        icacls(&top.join("keys").join("master.key"), &["/setowner", "*S-1-5-32-545"]);
+        for _ in 0..2 {
+            assert_eq!(close(&top).unwrap(), NOT_OURS, "also when it is asked again");
+        }
+        icacls(&top.join("keys").join("master.key"), &["/setowner", "*S-1-5-32-544"]);
+        assert_eq!(close(&top).unwrap(), FINE);
         remove(&top).unwrap();
     }
 

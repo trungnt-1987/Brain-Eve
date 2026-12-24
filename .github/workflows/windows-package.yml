@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve for Windows: build the window and the setup, install it on a clean GitHub machine, use it,
-# let it update itself and remove it. No secret, no release, no write access.
+# let it update itself and remove it. No secret, no release, no write access to the repository.
 name: Windows package
 
 on:
@@ -31,6 +31,10 @@ jobs:
   package:
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # the attestation below; it says which branch or tag it comes from
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,18 +61,46 @@ jobs:
           "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
           pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
           desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -Quick:$${{ inputs.keep != true }}
-      # Before the trial, which runs a program from npm next to the finished setup.
+      # Says that this very job made both files, before anything else touches them. The owner's
+      # computer checks it before the update is signed (desktop/windows/ky-ban.ps1).
+      - id: attest
+        if: inputs.keep
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/goi/EveBrain-Setup.exe
+            ${{ runner.temp }}/goi/EveBrain-windows.json
       - if: inputs.keep
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: Copy-Item $env:BUNDLE $env:RUNNER_TEMP/goi/EveBrain-windows.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bo-cai
           path: |
             ${{ runner.temp }}/goi/EveBrain-Setup.exe
-            ${{ runner.temp }}/goi/EveBrain-windows.json
+            ${{ runner.temp }}/goi/EveBrain-windows*.json
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
-      - name: Install, use and remove
+
+  # On a machine of its own: what runs here cannot touch the files that are released.
+  trial:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bo-cai
+          path: ${{ runner.temp }}/goi
+      - name: Install, use, update and remove
         run: |
           npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1
           desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh

@@ -9,7 +9,7 @@ if (-not $env:GITHUB_ACTIONS) { throw "Only for the throw-away machines of GitHu
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
-$program = "C:\Phần mềm\EveBrain"
+$program = "C:\Phần mềm\EveBrain" # with the program itself in "app"
 $data = "C:\Dữ liệu của Lan\EveBrain"
 $next = "9.9.9"
 
@@ -45,21 +45,12 @@ function Show-Use([string]$When) {
 function Use-Window([string]$Part) {
     # Out-Host keeps the lines in order with ours; the exit code says whether every step passed.
     Push-Location $env:RUNNER_TEMP
-    node "$PSScriptRoot/thu_giao_dien.mjs" $Part $Pictures $program | Out-Host
+    node "$PSScriptRoot/thu_giao_dien.mjs" $Part $Pictures "$program\app" | Out-Host
     if ($LASTEXITCODE) { $script:problems++ }
     Pop-Location
 }
 $problems = 0
 $app = "$Out/app"
-
-"== Programs of the package"
-$text = "Xin chào, đây là giọng đọc của Eve."
-$text | & "$app/python/python.exe" -I -X utf8 "$app/piper/piper.py" --model "$app/piper/voices/vi_VN-vais1000-medium.onnx" --output_file "$env:RUNNER_TEMP/thu.wav" 2>&1 | Select-Object -Last 3
-"piper: {0:N0} KB of sound" -f ((Get-Item "$env:RUNNER_TEMP/thu.wav").Length / 1KB)
-foreach ($one in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--version"), @("rclone/rclone.exe", "version"), @("tunnel/cloudflared.exe", "--version"), @("codex/codex.exe", "--version")) {
-    "$($one[0]): $(& "$app/$($one[0])" $one[1] 2>&1 | Select-Object -First 1)"
-    if ($LASTEXITCODE) { $problems++ }
-}
 
 # Test only: lets thu_giao_dien.mjs press the buttons of the real window. These machines run
 # everything elevated, where WebView2 reads the policies of the machine, not of the user.
@@ -72,12 +63,25 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $setup = Start-Process "$Out\EveBrain-Setup.exe" "/S /ACCEPT /DATA=$data /D=$program" -PassThru -Wait
 "Installed in {0:N1} s, exit code {1}" -f $clock.Elapsed.TotalSeconds, $setup.ExitCode
 if ($setup.ExitCode) { throw "the setup failed" }
-$info = (Get-Item "$program\EveBrain.exe").VersionInfo
+# The same program again, for the version it updates to.
+Copy-Item "$program/app" $app -Recurse
+Remove-Item "$app/Uninstall.exe"
+
+"== Programs of the package"
+$text = "Xin chào, đây là giọng đọc của Eve."
+$text | & "$app/python/python.exe" -I -X utf8 "$app/piper/piper.py" --model "$app/piper/voices/vi_VN-vais1000-medium.onnx" --output_file "$env:RUNNER_TEMP/thu.wav" 2>&1 | Select-Object -Last 3
+"piper: {0:N0} KB of sound" -f ((Get-Item "$env:RUNNER_TEMP/thu.wav").Length / 1KB)
+foreach ($one in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--version"), @("rclone/rclone.exe", "version"), @("tunnel/cloudflared.exe", "--version"), @("codex/codex.exe", "--version")) {
+    "$($one[0]): $(& "$app/$($one[0])" $one[1] 2>&1 | Select-Object -First 1)"
+    if ($LASTEXITCODE) { $problems++ }
+}
+
+$info = (Get-Item "$program\app\EveBrain.exe").VersionInfo
 "EveBrain.exe: $($info.ProductName) $($info.ProductVersion) | $($info.CompanyName) | $($info.LegalCopyright)"
 
 function Start-Eve {
     $clock.Restart()
-    Start-Process "$program\EveBrain.exe"
+    Start-Process "$program\app\EveBrain.exe"
     while ($clock.Elapsed.TotalSeconds -lt 120) {
         Start-Sleep -Milliseconds 300
         $script:shell = Get-Process EveBrain -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -96,7 +100,7 @@ Save-Screen "cua-so"
 Use-Window "first"
 $shell.Refresh()
 "Still running in the tray: $(-not $shell.HasExited)"
-Start-Process "$program\EveBrain.exe"  # a second start shows the first
+Start-Process "$program\app\EveBrain.exe"  # a second start shows the first
 Start-Sleep 20
 Show-Use "window open"
 # MainWindowHandle may be a helper window of the same program. 16 is WM_CLOSE.
@@ -137,7 +141,7 @@ function Edit-Eve([string]$Folder, [string]$Version) {
     if ($LASTEXITCODE) { throw "the changed Eve cannot be read" }
 }
 ssh-keygen -q -t ed25519 -N "" -C thu -f "$Out/khoa-thu"
-Edit-Eve $program
+Edit-Eve "$program\app"
 Edit-Eve $app $next
 $clock.Restart()
 $site = "$Out/trang/releases"
@@ -172,14 +176,14 @@ Start-Sleep 6
 Use-Window "updated"
 if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++ }
 Stop-Process -Id $server.Id -Force
-$beside = @(Get-ChildItem (Split-Path $program))
-"Beside the program: $($beside.Name -join ', ')"; if ($beside.Count -ne 1) { $problems++ }
+$beside = @(Get-ChildItem $program -Force)
+"In the program folder: $($beside.Name -join ', ')"; if (($beside.Name -join " ") -ne ".evebrain app") { $problems++ }
 "In the updates folder: $((Get-ChildItem "$data/updates").Name -join ', ')"
 
 "== Removal"
-Start-Process "$program\Uninstall.exe" "/S" -Wait
-foreach ($i in 1..120) { if (-not (Test-Path $program) -and -not (Test-Path "$program.cu")) { break }; Start-Sleep -Milliseconds 500 }
-"Program gone: $(-not (Test-Path $program) -and -not (Test-Path "$program.cu"))"; if (Test-Path $program) { $problems++ }
+Start-Process "$program\app\Uninstall.exe" "/S" -Wait
+foreach ($i in 1..120) { if (-not (Test-Path $program)) { break }; Start-Sleep -Milliseconds 500 }
+"Program gone: $(-not (Test-Path $program))"; if (Test-Path $program) { $problems++ }
 "Data kept after removal: $(Test-Path "$data/data/core.db")"
 } finally { Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue }
 if ($left.Count -or $problems) { exit 1 }

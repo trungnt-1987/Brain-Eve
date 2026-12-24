@@ -4,8 +4,9 @@
 # 1. The owner pushes the signed tag eve-vX.Y.Z: the setup is built from that commit and put on
 #    the release with the text that describes it and GitHub's attestation of where both come from.
 #    Nobody's Eve takes it yet.
-# 2. The owner's computer checks the attestation (desktop/windows/ky-ban.ps1). They try the setup, sign that text as the tag windows-vX.Y.Z and pushes that: the tag is
-#    checked and put on the release too. From then on Eve for Windows offers the version.
+# 2. The owner's computer checks the attestation (desktop/windows/ky-ban.ps1). The owner tries the
+#    setup, signs that text as the tag windows-vX.Y.Z and pushes that: the tag is checked and put on
+#    the release too. From then on Eve for Windows offers the version.
 # Only this run's own token; it may write a release and nothing else, and only in the last job.
 name: Phát hành cho Windows
 
@@ -60,6 +61,10 @@ jobs:
     name: Tạo bộ cài
     needs: check
     if: needs.check.outputs.kind == 'eve'
+    permissions:
+      contents: read
+      id-token: write # the attestation of the setup, made in the job that builds it
+      attestations: write
     uses: ./.github/workflows/windows-package.yml
     with:
       keep: true
@@ -71,8 +76,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # add files to the release of this tag only
-      id-token: write # the attestation: this workflow, this commit, these files
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,16 +84,9 @@ jobs:
         with:
           name: bo-cai
           path: goi
-      - id: attest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            goi/EveBrain-Setup.exe
-            goi/EveBrain-windows.json
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: eve-v${{ needs.check.outputs.version }}
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           set -euo pipefail
           # "Phát hành" makes the page from the same tag, long before the setup is built.
@@ -104,7 +100,6 @@ jobs:
             exit 0
           fi
           (cd goi && sha256sum EveBrain-Setup.exe | tee EveBrain-Setup.exe.sha256)
-          cp "$BUNDLE" goi/EveBrain-windows.sigstore.json
           cp desktop/windows/bo-cai/dieu-khoan.vi.txt goi/Dieu-khoan-su-dung.txt
           cp desktop/windows/bo-cai/dieu-khoan.en.txt goi/Terms-of-use.txt
           cp docs/PRIVACY.md goi/Quyen-rieng-tu-Privacy.md

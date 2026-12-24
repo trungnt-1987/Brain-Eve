@@ -39,7 +39,7 @@ foreach ($name in "dieu-khoan.vi.txt", "dieu-khoan.en.txt") {
 $files = Get-ChildItem $App -Recurse -Force
 $longest = ($files | ForEach-Object { $_.FullName.Length - $App.Length - 1 } | Measure-Object -Maximum).Maximum
 $bytes = ($files | Where-Object { -not $_.PSIsContainer } | Measure-Object Length -Sum).Sum
-# C:\Users\<20 letters>\AppData\Local\Programs\EveBrain.moi\ leaves this much of Windows' 260.
+# C:\Users\<20 letters>\AppData\Local\Programs\EveBrain\moi\ leaves this much of Windows' 260.
 if ($longest -gt 190) { throw "a path of $longest letters inside the program is too long" }
 
 $options = @("/V2", "/WX", "/INPUTCHARSET", "UTF8", "/DAPP=$App", "/DTEXTS=$work", "/DFOLDERS=$folders", "/DOUT=$Out", "/DVERSION=$Version", "/DLONGEST=$longest", "/DNEED_MB=$([Math]::Ceiling($bytes / 1MB))")

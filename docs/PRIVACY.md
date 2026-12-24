@@ -36,7 +36,7 @@ Việc Eve Brain sử dụng và chuyển giao thông tin nhận từ các API c
 Eve có thể kết nối các dịch vụ bạn chọn (Microsoft OneDrive, GitHub, nhà cung cấp Models AI, Telegram, Zalo, v.v.). Mỗi dịch vụ có chính sách riêng của nhà cung cấp. Dữ liệu chỉ được gửi tới dịch vụ đó khi bạn bật tính năng tương ứng.
 
 ### 6. Quyền của bạn và liên hệ
-Bạn toàn quyền xem, xuất, xoá dữ liệu trên bản cài của mình, và ngắt mọi kết nối. Câu hỏi về quyền riêng tư: mở một Issue tại https://github.com/trungnt-1987/Brain-Eve/issues hoặc báo lỗ hổng theo [SECURITY.md](../SECURITY.md).
+Bạn toàn quyền xem, xuất, xoá dữ liệu trên bản cài của mình cũng như ngắt mọi kết nối. Câu hỏi về quyền riêng tư: mở một Issue tại https://github.com/trungnt-1987/Brain-Eve/issues hoặc báo lỗ hổng theo [SECURITY.md](../SECURITY.md).
 
 Khi chính sách thay đổi, ngày "Cập nhật lần cuối" ở đầu trang sẽ đổi và lịch sử thay đổi nằm trong lịch sử Git của tệp này.
 
