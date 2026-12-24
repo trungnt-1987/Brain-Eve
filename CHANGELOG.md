@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.30] - 2026-12-24
+
 ### Thêm
 
 - **Cuộc họp:** ghi âm ngay trong Eve hoặc tải tệp có sẵn, lưu vào Họp chung hoặc một dự án. Gửi từng đoạn trong lúc họp nên mất mạng, đóng trang hay khoá màn hình không làm mất phần đã ghi. Đánh dấu Quan trọng, Quyết định, Việc cần làm; nghe lại từ đoạn đã đánh dấu.
