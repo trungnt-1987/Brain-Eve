@@ -1,0 +1,550 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Eve for Windows (ADR 0027): the window's key, tickets, the account without a password, the
+lock, the settings page and the start command. Runs on Linux too: nothing here is Windows only."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve import __version__
+from eve.auth.models import AuthSession, User
+from eve.auth.passwords import WeakPasswordError
+from eve.auth.service import DESKTOP_AGENT, WeakPinError
+from eve.core import hostos
+from eve.core.config import Settings
+from eve.core.db import utcnow
+from eve.core.errors import ConflictError
+from eve.desktop import start
+from eve.desktop.helpers import Helper, Helpers
+from eve.desktop.host import LOCKED_TITLE, Desktop, account_name, read_settings, unknown_password
+from eve.desktop.sizes import folder_mb
+from eve.jobs.push import PushMessage
+from eve.providers.claude_login import ClaudeLogin, ClaudeSessions, LoginStatus
+from eve.providers.claude_signin import SignInFailedError
+from eve.state import AppState
+
+KEY = secrets.token_hex(32)
+PORT = 8123
+BASE = f"http://127.0.0.1:{PORT}"
+SHELL = {"X-Eve-Desktop": KEY}
+PIN = "493817"
+PASSWORD = "mat khau rieng cua Eve 27"
+
+
+@pytest.fixture
+def desktop(state: AppState, tmp_path: Path) -> Desktop:
+    home = tmp_path / "Eve Brain"
+    home.mkdir()
+    state.core.desktop = Desktop(KEY, home, state.auth, port=PORT)
+    return state.core.desktop
+
+
+@pytest.fixture
+def window(app_and_state: tuple[object, AppState], desktop: Desktop) -> Iterator[TestClient]:
+    """The page in the Eve window: this computer, this address."""
+    with TestClient(
+        app_and_state[0],  # type: ignore[arg-type]
+        base_url=BASE,
+        headers={"Origin": BASE},
+        client=("127.0.0.1", 50001),
+    ) as client:
+        yield client
+
+
+def enter(window: TestClient) -> dict[str, object]:
+    """What the window does when it starts. Returns the session."""
+    ticket = window.post("/api/desktop/shell/ticket", headers=SHELL)
+    assert ticket.status_code == 200, ticket.text
+    opened = window.get(ticket.json()["path"], follow_redirects=False)
+    assert opened.status_code == 303, opened.text
+    assert opened.headers["location"] == "/"
+    session: dict[str, object] = window.get("/api/auth/session").json()
+    window.headers["X-CSRF-Token"] = str(session["csrf_token"])
+    return session
+
+
+def protect(window: TestClient) -> None:
+    body = {"pin": PIN, "password": PASSWORD}
+    assert window.post("/api/desktop/protect", json=body).status_code == 204
+
+
+# -- who may ask ----
+
+
+def test_nothing_is_there_without_the_window(client: TestClient) -> None:
+    for path in ("/api/desktop/shell/events", "/api/desktop/open?ticket=x"):
+        assert client.get(path, headers=SHELL).status_code == 404
+
+
+@pytest.mark.parametrize("key", [None, "", KEY[:-1], KEY + "0", "é"])
+def test_the_wrong_key_finds_nothing(window: TestClient, key: str | None) -> None:
+    headers = {} if key is None else {"X-Eve-Desktop": key.encode("latin-1")}
+    answer = window.post("/api/desktop/shell/ticket", headers=headers)
+    assert answer.status_code == 404
+
+
+def test_the_key_does_not_work_through_remote_access(window: TestClient) -> None:
+    """cloudflared connects from this computer too: the Host tells it apart."""
+    for host in ("eve.local", "192.168.1.5"):
+        answer = window.get("/api/desktop/shell/events", headers={**SHELL, "Host": host})
+        assert answer.status_code == 404
+        ticket = window.post("/api/desktop/shell/ticket", headers=SHELL).json()["path"]
+        assert window.get(ticket, headers={"Host": host}).status_code == 404
+
+
+def test_a_ticket_works_once_and_for_thirty_seconds(state: AppState, tmp_path: Path) -> None:
+    now = [100.0]
+    desktop = Desktop(KEY, tmp_path, state.auth, port=PORT, clock=lambda: now[0])
+    first, second = desktop.ticket(), desktop.ticket()
+    desktop.open(first)
+    with pytest.raises(Exception, match="used or ran out"):
+        desktop.open(first)
+    now[0] += 31
+    with pytest.raises(Exception, match="used or ran out"):
+        desktop.open(second)
+
+
+# -- the account ----
+
+
+def test_the_first_window_makes_the_owner(window: TestClient, state: AppState) -> None:
+    session = enter(window)
+    assert (session["desktop"], session["no_secret"], session["first_run"]) == (True, True, True)
+    assert session["welcome"] is False
+    assert session["lock_minutes"] == 0
+    assert state.auth.has_owner()
+    assert window.post("/api/desktop/first-run/done").status_code == 204
+    assert window.get("/api/auth/session").json()["first_run"] is False
+    assert enter(window)["username"] == session["username"]  # the same account next time
+
+
+def test_account_names_from_windows_names() -> None:
+    assert account_name("Nguyễn Văn Đức") == "nguyen.van.duc"
+    assert account_name("PC-Của-Tôi") == "pc.cua.toi"
+    assert account_name("An") == "eve.an"
+    assert account_name("田中") == "eve"
+    assert account_name("x" * 90) == "x" * 64
+    assert len(unknown_password("eve")) == 64
+
+
+def test_no_secret_needs_no_confirmation_until_there_is_one(
+    window: TestClient, state: AppState
+) -> None:
+    enter(window)
+    user = 1
+    state.auth.confirm_secret(user, "-")
+    state.auth.confirm_totp(user, "-")
+    protect(window)
+    with pytest.raises(Exception, match="not valid"):
+        state.auth.confirm_secret(user, "-")
+    state.auth.confirm_secret(user, PIN)
+    state.auth.confirm_secret(user, PASSWORD)
+
+
+def test_the_first_pin_comes_with_a_password(window: TestClient, state: AppState) -> None:
+    enter(window)
+    answer = window.put("/api/auth/pin", json={"pin": PIN, "totp": "-"})
+    assert answer.status_code == 409
+    with pytest.raises(WeakPinError):
+        state.auth.protect(1, "111111", PASSWORD)
+    with pytest.raises(WeakPasswordError):
+        state.auth.protect(1, PIN, "ngan")
+    protect(window)
+    with pytest.raises(ConflictError):
+        state.auth.protect(1, "583920", PASSWORD + " moi")
+
+
+def test_remote_access_needs_a_password_first(window: TestClient) -> None:
+    enter(window)
+    answer = window.post("/api/remote-access/enable", json={"mode": "quick", "code": "-"})
+    assert answer.status_code == 400
+    assert "choose a password first" in answer.text
+
+
+def test_a_browser_cannot_pass_for_the_window(window: TestClient, state: AppState) -> None:
+    enter(window)
+    protect(window)
+    name = window.get("/api/auth/session").json()["username"]
+    window.cookies.clear()
+    answer = window.post(
+        "/api/auth/login",
+        json={"username": name, "password": PASSWORD},
+        headers={"User-Agent": DESKTOP_AGENT + "9"},
+    )
+    assert answer.status_code == 200
+    assert answer.json()["desktop"] is False
+    assert window.get("/api/desktop").status_code == 403
+
+
+# -- the lock ----
+
+
+def lock(window: TestClient, reason: str = "user") -> bool:
+    answer = window.post("/api/desktop/shell/lock", headers=SHELL, json={"reason": reason})
+    return bool(answer.json()["locked"])
+
+
+def test_without_a_pin_nothing_locks(window: TestClient) -> None:
+    enter(window)
+    assert lock(window) is False
+    window.post("/api/auth/lock")
+    assert window.get("/api/auth/session").json()["locked"] is False
+
+
+def test_closing_and_opening_does_not_unlock(window: TestClient, state: AppState) -> None:
+    enter(window)
+    protect(window)
+    assert enter(window)["locked"] is False
+    assert lock(window) is True
+    assert enter(window)["locked"] is True
+    # Wrong PINs end the session; the next window is locked all the same.
+    codes = [window.post("/api/auth/unlock", json={"pin": "000000"}).status_code for _ in range(5)]
+    assert codes[-1] == 401
+    assert enter(window)["locked"] is True
+    # A sign-in elsewhere cleans up ended sessions, but not what this one remembers.
+    state.auth.purge_expired()
+    assert enter(window)["locked"] is True
+    assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
+    window.headers["X-CSRF-Token"] = window.get("/api/auth/session").json()["csrf_token"]
+    assert enter(window)["locked"] is False
+
+
+def test_signed_out_from_another_device_opens_locked(window: TestClient, state: AppState) -> None:
+    enter(window)
+    protect(window)
+    with state.core.db.session() as session:
+        session.query(AuthSession).update({"revoked_at": utcnow()})
+    assert enter(window)["locked"] is True
+
+
+def test_an_idle_window_opens_locked(window: TestClient, state: AppState) -> None:
+    enter(window)
+    protect(window)
+    state.auth.set_lock_minutes(1, 5)
+    with state.core.db.session() as session:
+        session.query(AuthSession).update({"last_seen_at": utcnow() - timedelta(minutes=9)})
+    assert state.auth.desktop_locked() is True
+    assert enter(window)["locked"] is True
+
+
+def test_restored_data_opens_locked(state: AppState, tmp_path: Path) -> None:
+    first_open(state, tmp_path)
+    state.auth.protect(1, PIN, PASSWORD)
+    with state.core.db.session() as session:
+        session.query(AuthSession).delete()
+    again = Desktop(KEY, tmp_path, state.auth, port=PORT, start_locked=True)
+    again.open(again.ticket())
+    assert state.auth.desktop_locked() is True
+
+
+def first_open(state: AppState, home: Path) -> Desktop:
+    desktop = Desktop(KEY, home, state.auth, port=PORT)
+    desktop.open(desktop.ticket())
+    return desktop
+
+
+def test_windows_locks_eve_only_when_wanted(window: TestClient) -> None:
+    enter(window)
+    refused = window.patch("/api/desktop", json={"lock_with_windows": True})
+    assert refused.status_code == 403
+    protect(window)
+    assert lock(window, "windows") is False
+    assert window.patch("/api/desktop", json={"lock_with_windows": True}).status_code == 200
+    assert lock(window, "windows") is True
+
+
+# -- notices and events ----
+
+
+def test_a_notice_keeps_its_words_to_itself_while_locked(
+    window: TestClient, state: AppState, desktop: Desktop
+) -> None:
+    enter(window)
+    protect(window)
+    state.core.push.on_this_computer = desktop.notice
+    seen: list[dict[str, object]] = []
+    desktop.emit = lambda kind, **data: seen.append({"kind": kind, **data})  # type: ignore[method-assign]
+    message = PushMessage("Hẹn khám", "Bác sĩ An, 15:00", url="/b/x/tasks", tag="inbox-1")
+    asyncio.run(state.core.push.send_all(message))
+    lock(window)
+    asyncio.run(state.core.push.send_all(message))
+    assert seen[0]["title"] == "Hẹn khám"
+    assert seen[0]["url"] == "/b/x/tasks"
+    assert seen[1] == {
+        "kind": "notice",
+        "title": LOCKED_TITLE,
+        "body": "",
+        "url": "",
+        "tag": "locked",
+    }
+
+
+def test_events_wait_and_never_get_lost(desktop: Desktop) -> None:
+    async def listen() -> None:
+        last, found = await desktop.events(0, wait=0.05)
+        assert found == []
+        desktop.emit("report")  # between two questions
+        last, found = await desktop.events(last, wait=1)
+        assert [e["kind"] for e in found] == ["report"]
+        threading.Timer(0.1, desktop.emit, ("show",), {"what": "log"}).start()
+        began = time.monotonic()
+        last, found = await desktop.events(last, wait=5)
+        assert found == [{"kind": "show", "what": "log"}]
+        assert time.monotonic() - began < 2
+        assert (await desktop.events(0, wait=0.05))[1] == []  # a new window skips the past
+
+    asyncio.run(listen())
+
+
+# -- the settings page ----
+
+
+def test_settings_are_saved_for_the_window(window: TestClient, desktop: Desktop) -> None:
+    enter(window)
+    shown = window.get("/api/desktop").json()
+    assert (shown["close"], shown["level"], shown["limit_mb"]) == (None, "balanced", 2048)
+    assert shown["version"] == __version__
+    shown = window.patch("/api/desktop", json={"close": "tray", "level": "save"}).json()
+    assert (shown["close"], shown["limit_mb"]) == ("tray", 1024)
+    assert read_settings(desktop.home).level == "save"
+    assert window.patch("/api/desktop", json={"level": "max"}).status_code == 422
+    (desktop.home / "windows.json").write_text("{ broken", encoding="utf-8")
+    assert read_settings(desktop.home).close is None
+
+
+def test_a_locked_window_changes_nothing(window: TestClient) -> None:
+    enter(window)
+    protect(window)
+    lock(window)
+    assert window.get("/api/desktop").status_code == 423
+    assert window.post("/api/desktop/show/data").status_code == 423
+
+
+def test_folder_size(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "b").write_bytes(b"x" * 3_200_000)
+    assert folder_mb(tmp_path) == 3
+
+
+# -- Claude Code's own window ----
+
+
+@pytest.mark.skipif(os.name != "posix", reason="runs a fake command (POSIX)")
+def test_claude_signs_in_in_its_own_window(tmp_path: Path) -> None:
+    fake = tmp_path / "claude"
+    go = tmp_path / "go"
+    fake.write_text(
+        f"#!{sys.executable}\nimport os,time,pathlib\n"
+        f"while not pathlib.Path({str(go)!r}).exists(): time.sleep(.02)\n"
+        "pathlib.Path(os.environ['CLAUDE_CONFIG_DIR'], '.credentials.json').write_text('{}')\n"
+    )
+    fake.chmod(0o755)
+
+    def status(cli: str, folder: Path) -> LoginStatus:
+        return LoginStatus((folder / ".credentials.json").exists(), email="a@b.vn", plan="Max")
+
+    login = ClaudeLogin(ClaudeSessions(tmp_path / "s"), cli=lambda: str(fake), status=status)
+    run = login.start_window()
+    assert login.finish_window(run) is None
+    with pytest.raises(SignInFailedError):
+        login.finish_window("another")
+    go.touch()
+    deadline = time.monotonic() + 10
+    while (result := login.finish_window(run)) is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert result is not None
+    assert result.email == "a@b.vn"
+    assert (result.folder / ".credentials.json").is_file()
+    # Stopped before it finished: nothing stays behind.
+    go.unlink()
+    run = login.start_window()
+    login.stop(run)
+    assert [p.name for p in (tmp_path / "s").iterdir()] == [result.folder.name]
+
+
+# -- side programs ----
+
+
+def test_side_programs_follow_their_switch(tmp_path: Path) -> None:
+    wanted: list[str | None] = [None]
+    now = [0.0]
+    helper = Helper(
+        "demo",
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        tmp_path,
+        dict(os.environ),
+        lambda: wanted[0],
+    )
+    helpers = Helpers(tmp_path, [helper], clock=lambda: now[0])
+    helpers.step()
+    assert helper.proc is None
+    wanted[0] = "a"
+    helpers.step()
+    first = helper.proc
+    assert first is not None
+    wanted[0] = "b"
+    helpers.step()  # another secret: a fresh start
+    assert first.poll() is not None
+    assert helper.proc is not None
+    helper.proc.kill()
+    helper.proc.wait()
+    helpers.step()
+    assert helper.proc is None  # it waits before it tries again
+    now[0] += 4
+    helpers.step()
+    assert helper.proc is not None
+    wanted[0] = None
+    helpers.step()
+    assert helper.proc is None
+
+
+# -- the start command ----
+
+
+def start_eve(home: Path, app: Path, port: int, *more: str) -> subprocess.Popen[bytes]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EVE_")}
+    command = [sys.executable, "-m", "eve", "desktop", "--home", str(home), "--app", str(app)]
+    proc = subprocess.Popen(  # noqa: S603
+        [*command, "--port", str(port), *more],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env={
+            **env,
+            "EVE_BRAIN_MIN_FREE_MB": "0",
+            "PYTHONPATH": str(Path(start.__file__).parents[2]),
+        },
+        cwd=home.parent,
+    )
+    assert proc.stdin is not None
+    proc.stdin.write(KEY.encode() + b"\n")
+    proc.stdin.flush()
+    return proc
+
+
+def ask(port: int, path: str, method: str = "GET") -> dict[str, object]:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        method=method,
+        headers={**SHELL, "Origin": f"http://127.0.0.1:{port}"},
+    )
+    with urllib.request.urlopen(request, timeout=5) as answer:  # noqa: S310
+        found: dict[str, object] = json.load(answer)
+        return found
+
+
+def wait_up(port: int, proc: subprocess.Popen[bytes]) -> None:
+    for _ in range(300):
+        assert proc.poll() is None, proc.communicate()[0].decode()[-3000:]
+        try:
+            ask(port, "/api/health")
+            return
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError("eve did not start")
+
+
+def test_start_serve_and_stop_with_the_window(tmp_path: Path) -> None:
+    home, port = tmp_path / "Eve Brain", start.free_port()
+    for again in (False, True):
+        proc = start_eve(home, tmp_path / "app", port)
+        wait_up(port, proc)
+        assert ask(port, "/api/desktop/shell/ticket", "POST")["path"]
+        assert json.loads((home / "start.json").read_text())["phase"] == "serving"
+        assert proc.stdin is not None
+        proc.stdin.close()  # the window ended
+        assert proc.wait(15) == start.STOPPED
+        assert (home / "backups").is_dir()
+        assert list((home / "backups").glob("*.tar.gz")) == [], again
+    assert (home / "keys" / "master.key").is_file()
+    assert start.last_version(home) == __version__
+
+
+def test_an_upgrade_makes_a_backup_first(settings: Settings, tmp_path: Path) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    backups = settings.resolved_backup_dir
+    assert not list(backups.glob("*.tar.gz"))
+    (home / "version.json").write_text('{"version": "0.0.9"}', encoding="utf-8")
+    assert start.ready_data(settings, home) is False
+    assert len(list(backups.glob("*.tar.gz"))) == 1
+    assert start.last_version(home) == __version__
+
+
+def test_it_refuses_rather_than_harms(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    (home / "version.json").write_text('{"version": "99.0.0"}', encoding="utf-8")
+    with pytest.raises(start.CannotStartError, match="newer"):
+        start.ready_data(settings, home)
+    settings.resolved_master_key_file.unlink()
+    with pytest.raises(start.CannotStartError, match="key"):
+        start.ready_data(settings, home)
+    monkeypatch.setattr(start, "MIN_FREE_MB", 10**9)
+    with pytest.raises(start.CannotStartError) as caught:
+        start.prepare(home)
+    assert caught.value.reason == "disk"
+
+
+def test_restore_the_newest_good_backup(settings: Settings) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    with pytest.raises(start.CannotStartError, match="no_backup"):
+        start.restore_latest(settings)
+    from eve.__main__ import _backup_service
+
+    made = _backup_service().create()[0].path
+    broken = made.with_name(made.name.replace(made.name[11:15], "2099"))
+    broken.write_bytes(b"not an archive")
+    assert start.restore_latest(settings) in {made.name}
+    assert start.ready_data(settings, home) is True
+
+
+def test_a_wrong_key_line_stops_the_command() -> None:
+    import io
+
+    for line in (b"", b"abc\n", b"Z" * 64 + b"\n"):
+        with pytest.raises(SystemExit):
+            start.read_key(io.BytesIO(line))
+    assert start.read_key(io.BytesIO(KEY.encode() + b"\n")) == KEY
+
+
+def test_a_restore_asks_the_window_for_a_restart(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[bool] = []
+    monkeypatch.setattr(hostos, "stop_hook", lambda: asked.append(True))
+    hostos.stop_self()
+    assert asked == [True]
+
+
+def test_only_the_owner_row_changes(state: AppState, tmp_path: Path) -> None:
+    first_open(state, tmp_path)
+    with state.core.db.session() as session:
+        users = session.query(User).all()
+        assert [u.role for u in users] == ["owner"]
+        assert users[0].pin_hash is None
+
+
+def test_environment_points_into_the_two_folders(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    (app / "web").mkdir(parents=True)
+    env = start.environment(tmp_path / "home", app, port=1, zalo_port=2)
+    assert env["EVE_WEB_DIR"] == str(app / "web")
+    assert "EVE_CODEX_BIN" not in env  # not in this package: Eve's own default stays
+    assert env["EVE_ZALO_PERSONAL_URL"] == "http://127.0.0.1:2"

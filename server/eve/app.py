@@ -37,6 +37,7 @@ from eve.core.config import Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
+from eve.desktop.routes import router as desktop_router
 from eve.files.routes import router as files_router
 from eve.github.routes import router as github_router
 from eve.gworkspace.routes import router as google_router
@@ -109,8 +110,10 @@ def create_fastapi(core: CoreState) -> FastAPI:
         daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
         # Remote access (v0.1.0): webhooks follow the tunnel's address when it changes.
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
+        tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote]
+        if core.helpers is not None:  # Eve for Windows: no containers to do this
+            tasks.append(asyncio.create_task(core.helpers.run(), name="eve-helpers"))
         yield
-        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily, remote)
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -195,6 +198,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(audit_router)
     app.include_router(voice_router)
     app.include_router(images_router)
+    app.include_router(desktop_router)
     if settings.web_dir is not None:
         install_web_files(app, settings.web_dir)  # last: it answers what no route took
     return app

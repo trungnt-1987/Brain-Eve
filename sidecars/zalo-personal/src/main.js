@@ -30,14 +30,14 @@ function ownSecret() {
 
 /** Until the owner switches Zalo cá nhân on, only the health check answers: the container stays
  * healthy and idle, and Zalo is never contacted. */
-function waitForLink(file, port) {
+function waitForLink(file, port, host) {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
       const ok = req.method === 'GET' && req.url === '/health';
       res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(ok ? { ok: true, linked: false } : { error: 'not_linked' }));
     });
-    server.listen(port, '0.0.0.0', () => log('info', 'waiting for Eve to switch Zalo on', { port }));
+    server.listen(port, host, () => log('info', 'waiting for Eve to switch Zalo on', { port }));
     const timer = setInterval(() => {
       const link = readLink(file);
       if (!link) return;
@@ -50,13 +50,15 @@ function waitForLink(file, port) {
 
 async function main() {
   const port = Number(setting('PORT', '3000'));
+  // Eve for Windows sets 127.0.0.1: there is no container network around it.
+  const host = setting('HOST', '0.0.0.0');
   const linkFile = setting('EVE_LINK_FILE', '/link/link.json');
   let secret = ownSecret();
   let webhookPath = setting('EVE_WEBHOOK_PATH', '');
   const linkedSecret = !secret;
   const linkedPath = !webhookPath;
   if (linkedSecret || linkedPath) {
-    const link = readLink(linkFile) ?? (await waitForLink(linkFile, port));
+    const link = readLink(linkFile) ?? (await waitForLink(linkFile, port, host));
     if (linkedSecret) secret = link.secret;
     if (linkedPath) webhookPath = link.webhookPath;
   }
@@ -96,7 +98,7 @@ async function main() {
     },
   });
   await accounts.load();
-  buildServer({ accounts, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
+  buildServer({ accounts, secret }).listen(port, host, () => log('info', 'listening', { port }));
   await accounts.start();
   await accounts.pruneHistory();
   setInterval(() => void accounts.pruneHistory(), 3_600_000).unref();

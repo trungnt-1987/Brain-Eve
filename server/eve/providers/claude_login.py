@@ -246,6 +246,8 @@ class _Run:
     #: The folder went to :meth:`ClaudeSessions.adopt`: the reader must not remove it.
     kept: bool = False
     stdin_lock: threading.Lock = field(default_factory=threading.Lock)
+    #: Runs in a window of its own (Eve for Windows): nothing to read or type.
+    window: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
 
 
@@ -402,6 +404,75 @@ class ClaudeLogin:
                 run.done = True
             elif run.code_sent and any(word in said for word in _REFUSED):
                 run.refused = _last_words(run.output)
+
+    # ---- in a window of its own (Eve for Windows, ADR 0027) --------------------------------
+
+    def start_window(self, *, account: str | None = None, label: str = "") -> str:
+        """Run the sign-in in Claude Code's own window: it opens the browser and takes the
+        answer itself, so there is no code to copy and Eve sees neither link nor answer.
+        Returns the sign-in's id; :meth:`finish_window` tells when it is over."""
+        cli = self._cli()
+        if not cli:
+            raise SignInUnavailableError("Claude Code is not installed")
+        with self._starting:
+            self.stop()
+            folder = self.sessions.new_folder()
+            env = _env(folder)
+            env.pop("BROWSER", None)
+            try:
+                proc = subprocess.Popen(  # noqa: S603  # nosec B603  # fixed argv, no shell
+                    [cli, "auth", "login", "--claudeai"],
+                    env=env,
+                    cwd=str(folder),
+                    close_fds=True,
+                    creationflags=hostos.NEW_CONSOLE,
+                )
+            except OSError as exc:
+                self.sessions.discard(folder)
+                raise SignInUnavailableError(
+                    f"Claude Code could not start: {type(exc).__name__}"
+                ) from exc
+            run = _Run(
+                proc=proc,
+                folder=folder,
+                started=self._clock(),
+                account=account,
+                label=label,
+                window=True,
+            )
+            with self._lock:
+                self._run = run
+            threading.Thread(
+                target=self._watch, args=(run,), daemon=True, name="eve-claude-window"
+            ).start()
+        return run.id
+
+    def _watch(self, run: _Run) -> None:
+        """Wait for the window to close, or close it when the sign-in is stopped."""
+        while run.proc.poll() is None and not run.ended:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                run.proc.wait(timeout=TICK_S)
+        _reap(run)
+        with self._lock:
+            run.done = not run.ended
+            keep = run.kept
+        if run.ended and not keep:
+            self.sessions.discard(run.folder)
+        run.finished.set()
+
+    def finish_window(self, run_id: str) -> LoginResult | None:
+        """The saved session once the window closed by itself; ``None`` while it is open.
+        Raises :class:`SignInFailedError` when it closed without one."""
+        with self._lock:
+            run = self._run
+        if run is None or not run.window or not secrets.compare_digest(run.id, run_id):
+            raise SignInFailedError("this sign-in has ended", reason="ended")
+        if self._expired(run):
+            self._end(run)
+            raise SignInFailedError("this sign-in has ended", reason="ended")
+        if not run.finished.is_set():
+            return None
+        return self._confirm(run)
 
     # ---- the code -----------------------------------------------------------------------
 

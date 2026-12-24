@@ -71,6 +71,8 @@ from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
+from eve.desktop.helpers import Helpers
+from eve.desktop.host import Desktop
 from eve.files.area import FileArea
 from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
@@ -199,6 +201,10 @@ class CoreState:
     remote: RemoteAccess = field(init=False)
     #: Eve Store (v0.1.24): the catalog of packs, fetched once for every Brain.
     store_catalog: StoreCatalog = field(init=False)
+    #: The window that started this server: only in Eve for Windows (ADR 0027).
+    desktop: Desktop | None = None
+    #: Zalo cá nhân and the tunnel as programs of this computer: only in Eve for Windows.
+    helpers: Helpers | None = None
 
     def __post_init__(self) -> None:
         self.store_catalog = StoreCatalog(

@@ -142,6 +142,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_desktop(args: argparse.Namespace) -> int:
+    """Eve for Windows (ADR 0027)."""
+    from eve.desktop.start import run
+
+    return run(args)
+
+
 def _sqlite_exists(url: str) -> bool:
     from eve.backup.archive import sqlite_path
 
@@ -598,6 +605,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host")
     serve.add_argument("--port", type=int)
     serve.set_defaults(func=cmd_serve)
+
+    desktop = sub.add_parser("desktop", help="Eve for Windows: started by its window only")
+    desktop.add_argument("--home", required=True)
+    desktop.add_argument("--app", required=True)
+    desktop.add_argument("--port", type=int, required=True)
+    desktop.add_argument("--restore-latest", action="store_true")
+    desktop.set_defaults(func=cmd_desktop)
 
     db = sub.add_parser("db", help="database migrations")
     db.add_argument("action", choices=["current", "upgrade", "downgrade"])

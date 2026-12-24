@@ -193,6 +193,8 @@ class PushService:
         self.allowed_hosts = allowed_hosts
         self.timeout = timeout
         self._key: ec.EllipticCurvePrivateKey | None = None
+        #: Also shows each notice on this computer (Eve for Windows, ADR 0027).
+        self.on_this_computer: Callable[[PushMessage], None] | None = None
         self.client_factory: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(
             timeout=self.timeout, follow_redirects=False
         )
@@ -283,6 +285,8 @@ class PushService:
 
     async def send_all(self, message: PushMessage, *, ttl: int = 3600) -> int:
         """Send to every subscription. Returns how many push services accepted it."""
+        if self.on_this_computer is not None:
+            self.on_this_computer(message)
         with self._db.session() as session:
             rows = [
                 (r.id, r.endpoint, r.p256dh, r.auth)

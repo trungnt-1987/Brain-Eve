@@ -103,6 +103,12 @@ class SessionResponse(BaseModel):
     welcome: bool = False
     #: The installer made the password: suggest changing it.
     generated_password: bool = False
+    #: The window of Eve for Windows (ADR 0027).
+    desktop: bool = False
+    #: No password and no PIN yet: confirmation boxes only show their button.
+    no_secret: bool = False
+    #: Show the three steps of the first start on Windows.
+    first_run: bool = False
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -121,6 +127,9 @@ class SessionResponse(BaseModel):
             recovery_left=info.recovery_left,
             welcome=info.welcome,
             generated_password=info.generated_password,
+            desktop=info.desktop,
+            no_secret=info.no_secret,
+            first_run=info.first_run,
         )
 
 
@@ -198,7 +207,7 @@ BackgroundSessionDep = Annotated[SessionInfo, Depends(background_session)]
 AnySessionDep = Annotated[SessionInfo, Depends(any_session)]
 
 
-def _set_cookie(
+def set_session_cookie(
     response: Response, request: Request, state: AppState, token: str, expires_at: datetime
 ) -> None:
     """The cookie lives exactly as long as the session row on the server."""
@@ -232,7 +241,7 @@ def login(
         user_agent=request.headers.get("user-agent"),
         replaces=hash_token(old) if old and old.isascii() else None,
     )
-    _set_cookie(response, request, state, result.token, result.expires_at)
+    set_session_cookie(response, request, state, result.token, result.expires_at)
     return SessionResponse.of(state.auth.validate(result.token))
 
 
@@ -315,7 +324,7 @@ def unlock(
     else:
         raise EveError("send the PIN or the password")
     if isinstance(result, UnlockResult):
-        _set_cookie(response, request, state, result.token, result.expires_at)
+        set_session_cookie(response, request, state, result.token, result.expires_at)
         return SessionResponse.of(result.info)
     return SessionResponse.of(result)
 
@@ -626,7 +635,7 @@ def change_password(
     result, ended = state.auth.change_password(
         info.session_id, body.current_password, body.new_password, body.totp, ip=ip
     )
-    _set_cookie(response, request, state, result.token, result.expires_at)
+    set_session_cookie(response, request, state, result.token, result.expires_at)
     base = SessionResponse.of(result.info)
     return PasswordResponse(**base.model_dump(), sessions_ended=ended)
 

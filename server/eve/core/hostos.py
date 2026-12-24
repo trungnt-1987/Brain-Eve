@@ -37,6 +37,9 @@ O_CLOEXEC: int = getattr(os, "O_CLOEXEC", 0)
 #: Unset on Windows, where ``TerminateProcess`` is the only way to end a program.
 SIGKILL: signal.Signals = getattr(signal, "SIGKILL", signal.SIGTERM)
 
+#: ``creationflags`` that give a child program a window of its own. Nothing on Linux.
+NEW_CONSOLE: int = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+
 #: What a Windows program needs from the system. No user data and no secret.
 _SYSTEM_ENV = (
     "SYSTEMROOT",
@@ -50,6 +53,16 @@ _SYSTEM_ENV = (
     "PROCESSOR_ARCHITECTURE",
 )
 _LOCK_POLL_S = 0.05
+#: Set by Eve for Windows: ends the server the polite way (there is no SIGTERM to catch).
+stop_hook: Callable[[], None] | None = None
+
+
+def stop_self() -> None:
+    """Ask this server to stop; whoever started it (Docker, the Eve window) starts it again."""
+    if stop_hook is not None:
+        stop_hook()
+    else:
+        os.kill(os.getpid(), signal.SIGTERM)
 
 
 def open_fd(path: str | os.PathLike[str], flags: int, mode: int = 0o600) -> int:
