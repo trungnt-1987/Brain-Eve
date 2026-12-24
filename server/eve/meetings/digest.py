@@ -484,7 +484,8 @@ _SPELT_IN_MONTH = rf"(?:(?:hai|ba|hăm|băm) (?:{_ONE.replace('|năm', '')})|{_S
 _SPELT_MONTH = re.compile(rf"\btháng ({_SPELT})\b(?! lần| mươi| mười)")
 #: Of a day only where nothing else can follow: "mỗi ngày một lần" is none.
 _SPELT_DAY = re.compile(
-    rf"(?<=\bngày )(?!mốt\b)({_SPELT_IN_MONTH})(?= tháng (?:\d|sau\b|tới\b)|$)"
+    r"(?<=\bngày )(?<!vài ngày )(?<!mấy ngày )(?!mốt\b)"
+    rf"({_SPELT_IN_MONTH})(?= tháng (?:\d|sau\b|tới\b)|$)"
     rf"|(?<=\bmùng )({_SPELT})\b|(?<=\bmồng )({_SPELT})\b"
     rf"|(?<!thứ )\b({_SPELT_IN_MONTH})(?= tháng \d)"
 )
@@ -554,7 +555,7 @@ _DOUBT = re.compile(
 #: không gửi là trễ", "trước thứ sáu em nghỉ".
 _AFTER_IT = re.compile(
     rf"\b(?:quá|qua|hết|để quá|để qua) ;.*?\b(?:trễ|muộn|chậm|lỡ|phạt|nghỉ)\b"
-    rf"|\b{_NOT} (?:\w+ ){{1,2}}(?:là|thì|coi như) (?:trễ|muộn|chậm|lỡ|phạt)\b"
+    rf"|\b{_NOT} (?!kịp|xong|nổi)(?:\w+ ){{1,2}}(?:là|thì|coi như) (?:trễ|muộn|chậm|lỡ|phạt)\b"
     r"|\btrước (?:khi (?:\w+ )?nghỉ )?;(?: \w+)? nghỉ\b|\btrước khi (?:\w+ )?nghỉ ;"
 )
 #: "thứ sáu, nếu không kịp em báo": what then, not whether.
@@ -582,12 +583,12 @@ _MAI_DOES = (
 )
 _MAI = re.compile(
     rf"(?:(?:trước|để|đến|chậm nhất|là) )*(?:{_MAI_DOES}"
-    rf"(?i:(?: (?:lại|xong|luôn|sớm|tiếp|{_WHAT}|{_TO}))*)"
+    rf"(?i:(?: (?:(?<!báo )(?<!gọi )lại|xong|luôn|ngay|sớm|tiếp|file|{_WHAT}|{_TO}))*)"
     r"|mai,? (?:không|đừng) (?:được |để )*(?:trễ|muộn|chậm|quên|lỡ|lùi|hoãn)(?: nữa)?)"
     r"(?i:(?: (?:nhé|nha|nhá|ạ|đấy|đó|anh|chị|em))*)[ .!]*"
 )
 #: One of two things to do: "mai em gửi, thứ sáu anh duyệt".
-_MAI_TOO = re.compile(rf"(?:^|[,;.] ?){_MAI_DOES}")
+_MAI_TOO = re.compile(rf"(?:^|[,;.] ?)(?:(?:để|đến|sang|thì) )*{_MAI_DOES}")
 #: The whole phrase, or "20" could be how many: "nộp 28 tháng này".
 _HAND_IN = re.compile(r"(?:(?:em|anh|chị|mình|phải|sẽ) )*(?:gửi|nộp|trình) (\d\d tháng này)")
 _NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;")

@@ -328,7 +328,11 @@ function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, 
   /** Phone: the sheets of the tag in force and of its new name, and of the times to mute for. */
   const [tagSheet, setTagSheet] = useState<'menu' | 'rename' | null>(null);
   const [muting, setMuting] = useState<string | null>(null);
-  const { query, setQuery, filter, setFilter, scrolledRef } = look;
+  const { query, setQuery, setFilter, scrolledRef } = look;
+  const groups = useMemo(() => [...new Set((workflows ?? []).map((w) => w.group))].sort(), [workflows]);
+  // The tag or group may be gone meanwhile: its last assistant was changed in its chat.
+  const sorts = tab === 'agents' ? ['-', ...(data?.tags ?? []).map((x) => x.name)] : groups;
+  const filter = sorts.includes(look.filter) ? look.filter : '';
   const rowsBox = useRef<HTMLDivElement | null>(null);
   const filled = data !== null;
   useLayoutEffect(() => {
@@ -366,7 +370,6 @@ function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, 
       })),
     );
   }, [data, filter, q, t]);
-  const groups = useMemo(() => [...new Set((workflows ?? []).map((w) => w.group))].sort(), [workflows]);
   const flowRows = useMemo(() => {
     const list = (workflows ?? []).filter(
       (w) => (!filter || w.group === filter) && (!q || fold(`${w.name} ${w.slug} ${w.description} ${w.group}`).includes(q)),

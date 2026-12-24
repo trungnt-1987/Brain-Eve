@@ -259,7 +259,7 @@
 
   /* ---- "Thêm": every screen, four in a row ---- */
   .mn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 var(--sp-1h); }
-  .mn-item { display: grid; justify-items: center; align-content: center; gap: 6px; height: 74px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: min(0.8125rem, 3.8vw); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
+  .mn-item { display: grid; justify-items: center; align-content: center; gap: 6px; height: 74px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: min(0.8125rem, 3.7vw); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
   .mn-item svg { width: 28px; height: 28px; color: var(--brand); }
   .mn-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; overflow: hidden; line-height: 1.25; }
   .mn-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }

@@ -243,6 +243,7 @@ a.pt-job:hover { border-color: var(--brand); }
 /* Only the rows scroll: the tabs, search and filter stay on top and "Tạo trợ lý" / "Nhập" stay at
    the bottom, also when the list opens over the chat on a tablet. */
 .pt-list { overflow: hidden; }
+.pt-list > .pt-tabs { flex: none; }
 .pt-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
 
 /* v0.1.16 #14/#17: one row per field (label left, control right) and grouped sections.
@@ -316,7 +317,8 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
   /* A reminder may stand above it (AccountNudges). */
   .content > .nudge-band:has(~ .pt-ph-list.page) { flex: none; margin: var(--sp-2) var(--sp-3); }
   .pt-ph-list.page { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-  .app:has(.pt-ph-list.page) .tk-toasts { bottom: calc(16px + 65px + var(--bottom-bar)); }
+  /* A message stands over the two buttons; with a sheet open it goes to the top (phone.css). */
+  html:has(.pt-ph-list.page):not(:has(.sheet-wrap, .key-scrim, .cf-scrim)) :is(.tk-toasts, .nt-toasts) { bottom: calc(16px + 65px + var(--bottom-bar)); }
   .pt-ph-list.page > * { flex: none; }
   .pt-ph-list.page > .pt-ph-rows { flex: 1 1 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
   .pt-ph-list.page > .ph-find { padding-block: var(--sp-2h) var(--sp-1); }
@@ -347,4 +349,10 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
   .pt-ph-list.page { flex: none; }
   .pt-ph-list.page > .pt-ph-rows { flex: none; overflow: visible; }
   .app.phone .content:has(> .pt-ph-list.page) { height: auto; padding-bottom: var(--bottom-bar); }
+}
+/* The same with a reminder above the list, which takes the room of a few rows. */
+@media (max-width: 720px) and (max-height: 640px) {
+  .nudge-band ~ .pt-ph-list.page { flex: none; }
+  .nudge-band ~ .pt-ph-list.page > .pt-ph-rows { flex: none; overflow: visible; }
+  .app.phone .content:has(> .nudge-band):has(> .pt-ph-list.page) { height: auto; padding-bottom: var(--bottom-bar); }
 }
