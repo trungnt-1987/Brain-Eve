@@ -279,6 +279,28 @@ describe('PartnersPage', () => {
     await waitFor(() => expect(calls('POST', '/api/agents/viet-bai/lessons/7/restore')).toHaveLength(1));
   });
 
+  it('drops the filter of a tag that is gone, also for when the tag exists again (v0.1.31)', async () => {
+    page();
+    const user = userEvent.setup();
+    const filter = await screen.findByRole('combobox', { name: 'Tất cả trợ lý' });
+    const pin = async () => {
+      const before = calls('GET', '/api/agents').length;
+      await user.click(await screen.findByRole('button', { name: 'Thao tác với Người viết' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Ghim lên đầu' }));
+      await waitFor(() => expect(calls('GET', '/api/agents').length).toBeGreaterThan(before));
+    };
+    fetchApi.fn.mockClear();
+    await waitFor(() => expect(within(filter).getAllByRole('option').length).toBeGreaterThan(2));
+    await user.selectOptions(filter, 'Marketing');
+    fetchApi.queue('GET /api/agents', jsonResponse(200, { agents: [{ ...AGENT, tags: [] }], tags: [], core: CORE }));
+    await pin();
+    await waitFor(() => expect(filter).toHaveValue(''));
+    expect(screen.getByRole('button', { name: 'Thao tác với Người viết' })).toBeInTheDocument();
+    await pin();
+    await waitFor(() => expect(within(filter).getAllByRole('option').length).toBeGreaterThan(2));
+    expect(filter).toHaveValue('');
+  });
+
   it('asks before deleting an assistant, as in the sample', async () => {
     const confirm = answerConfirm(false);
     page();
