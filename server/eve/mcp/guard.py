@@ -64,6 +64,7 @@ SECRET_NAMES: tuple[str, ...] = (
     "rclone.conf",
     "master.key",
     "master.key.*",
+    "eve-tep-khoa-khoi-phuc-*.json",
     "eve.db",
     "eve.db-*",
     "shadow",
@@ -120,6 +121,12 @@ def _looks_like_path(text: str) -> bool:
         r"^[A-Za-z]:[\\/]", text
     ):
         return True
+    if hostos.WINDOWS:
+        # Also with blanks, as in the folder "Eve Brain".
+        if "\\" in text or re.match(r"^[A-Za-z]:.*/", text):
+            return True
+        if "/" in text and _is_secret_name(_parts(text)[-1]):
+            return True
     if " " in text:
         return False
     return "/" in text or "\\" in text or _is_secret_name(text.rsplit("/", 1)[-1])
@@ -158,7 +165,7 @@ class SecretGuard:
                 text = text[1:]  # file:///C:/...
             elif hostos.WINDOWS and raw.strip()[5:7] == "//" and not text.startswith("/"):
                 return "network places are not allowed"  # file://server/share
-        if hostos.WINDOWS and re.match(r"^[\\/]{2}", text):
+        if hostos.WINDOWS and re.match(r"^[\\/]([\\/]|\?\?[\\/])", text):
             # Before anything touches the disk: only asking about a share already sends the
             # owner's Windows sign-in to the server that holds it.
             return "network and device places are not allowed"

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import configparser
+import contextlib
 import json
 import os
 import shutil
@@ -396,6 +397,87 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     assert blob.read_text(encoding="ascii") == "enc:sau"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert restore.done(settings) is None
+
+
+@pytest.mark.parametrize("keys", [False, True])
+@pytest.mark.parametrize("undo", [False, True])
+def test_a_restore_that_was_cut_off_goes_on_where_it_stopped(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, keys: bool, undo: bool
+) -> None:
+    """The power goes, or a virus scanner holds a file, at every single step."""
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    backup, _ = core.backup.service.create(actor="t")
+    note.write_text("sau\n", encoding="utf-8")
+    master, brain_key = (
+        settings.resolved_master_key_file,
+        settings.brain_keys_dir / f"{brain.id}.key",
+    )
+    kept = {path: path.read_text(encoding="utf-8") for path in (master, brain_key)}
+    recovery = restore.RecoveryFile("x", kept[master], {brain.id: kept[brain_key]})
+    core.brains.close()
+    core.db.dispose()
+    monkeypatch.setattr(restore, "HELD_TRIES", 1)
+    really, cut, steps = os.replace, 0, 0
+
+    def replace(src: Path, dst: Path) -> None:
+        nonlocal steps
+        if Path(dst).suffix != ".json":
+            steps += 1
+            if steps == cut:
+                raise PermissionError(32, "held by another program")
+        really(src, dst)
+
+    monkeypatch.setattr(restore.os, "replace", replace)
+    for cut in range(1, 12):
+        steps = -99
+        restore.stage(settings, backup.path, recovery if keys else None, actor="t", source="local")
+        if undo:
+            restore.apply_pending(settings)
+            restore.ask_undo(settings, actor="t")
+        steps = 0
+        with contextlib.suppress(PermissionError):
+            restore.apply_pending(settings)
+        done_at_once = steps < cut
+        assert restore.swapping(settings) != done_at_once
+        restore.unstage(settings)  # cannot be forgotten half way
+        restore.apply_pending(settings)
+        assert not restore.swapping(settings)
+        assert (settings.data_dir / "core.db").is_file()
+        assert note.exists() == undo
+        assert {path: path.read_text(encoding="utf-8") for path in kept} == kept
+        if done_at_once:
+            break  # every step had its turn
+        if not undo:
+            steps = -99
+            restore.ask_undo(settings, actor="t")
+            assert restore.apply_pending(settings) == "undo"
+            assert note.exists()
+    else:
+        raise AssertionError("more steps than this test cuts")
+
+
+def test_a_cut_off_restore_without_its_files_goes_back(state: AppState) -> None:
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    backup, _ = core.backup.service.create(actor="t")
+    note.write_text("sau\n", encoding="utf-8")
+    core.brains.close()
+    core.db.dispose()
+    info = restore.stage(settings, backup.path, None, actor="t", source="local")
+    aside = settings.data_dir / f"{restore.BEFORE}{info['stamp']}"
+    aside.mkdir()
+    (settings.data_dir / "brains").rename(aside / "brains")
+    (settings.data_dir / "core.db").rename(aside / "core.db")
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.write_text(json.dumps({**info, "phase": "out", "aside": info["stamp"]}), "utf-8")
+    shutil.rmtree(settings.resolved_backup_dir / restore.STAGING)
+    assert restore.apply_pending(settings) is None
+    assert note.exists()
+    assert (settings.data_dir / "core.db").is_file()
+    assert restore.pending(settings) is None
 
 
 def test_a_restore_from_another_machine_needs_its_keys(state: AppState, tmp_path: Path) -> None:

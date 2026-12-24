@@ -32,7 +32,8 @@ Mặc định ai mở được tài khoản Windows thì mở được Eve. Mu�
 hoặc khi Windows khoá màn hình. Các việc nhạy cảm cũng hỏi lại mã PIN hoặc mật khẩu.
 
 Hãy giữ mật khẩu Eve ở nơi an toàn: quên cả mã PIN lẫn mật khẩu thì không mở được dữ liệu từ trong Eve.
-Phải đặt mật khẩu trước khi bật **Truy cập từ xa**.
+Phải đặt mật khẩu trước khi bật **Truy cập từ xa**. Trên chính máy này, Eve chỉ mở bằng cửa sổ
+Eve Brain, trình duyệt không đăng nhập được. Từ thiết bị khác thì đăng nhập bằng mật khẩu qua Truy cập từ xa.
 
 ## 4. Cài đặt riêng của Windows
 
@@ -58,6 +59,11 @@ Mọi dữ liệu nằm ở `C:\Users\<tên>\Eve Brain`. Chỉ tài khoản đó
 
 Không đặt thư mục này trong OneDrive hay phần mềm đồng bộ khác: tệp dữ liệu đang mở có thể hỏng.
 
+Máy tắt giữa lúc đang khôi phục bản sao lưu thì lần mở sau Eve tự làm tiếp. Tên tệp và thư mục theo quy
+tắc của Windows: không kết thúc bằng dấu chấm, không dùng các tên `CON`, `NUL`, `COM1`...
+
+Tệp người khác gửi tới Eve cần được cẩn thận như tệp đính kèm trong thư: chỉ mở khi biết người gửi.
+
 ## 6. Khi Eve không mở được
 
 Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì cửa sổ nêu lý do kèm các nút:
@@ -66,7 +72,7 @@ Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì c
 |---|---|
 | Thử lại | Sau khi đã xử lý lý do trên màn hình, ví dụ đĩa đầy |
 | Khôi phục bản sao lưu | Dữ liệu hỏng. Eve dùng bản sao lưu tốt gần nhất, dữ liệu đang có được cất riêng |
-| Mở thư mục dữ liệu | Màn hình báo thiếu khoá: chép **Tệp khoá khôi phục** (`eve-tep-khoa-khoi-phuc-….json`) vào thư mục này rồi bấm Khôi phục bản sao lưu |
+| Mở thư mục dữ liệu | Màn hình báo thiếu khoá: chép **Tệp khoá khôi phục** (`eve-tep-khoa-khoi-phuc-….json`) vào thư mục này rồi bấm Khôi phục bản sao lưu. Dùng xong Eve cất tệp này vào thư mục `keys` |
 | Mở nhật ký | Gửi kèm khi báo lỗi. Nhật ký không chứa mật khẩu và API key |
 
 ## 7. Khác với bản trên máy chủ

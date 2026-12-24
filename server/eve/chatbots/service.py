@@ -351,7 +351,7 @@ class Chatbots:
                 states = {a["id"]: a for a in await self.zalo.adapter.accounts()}
                 found = states.get(account.external_id)
                 if found is None:
-                    error = "Tài khoản Zalo này không còn đăng nhập trên máy chủ"
+                    error = "Tài khoản Zalo này không còn đăng nhập trong Eve"
                 elif found.get("state") in {"logged_out", "qr", "scanned"}:
                     # "logged_in" is the good state; "unknown" is only the moment after a restart.
                     error = "Zalo: tài khoản chưa đăng nhập (đăng nhập lại ở Kênh nhắn tin)"

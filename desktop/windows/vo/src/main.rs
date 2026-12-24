@@ -175,10 +175,12 @@ fn arrived(app: &AppHandle, arguments: &[String]) {
 fn main() {
     let home = match kept::home() {
         Ok(home) => home,
-        Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows."),
+        // Without it nobody knows the language either.
+        Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows.\n\nWindows did not say where the user's folder is."),
     };
+    let english = kept::Kept::load(&home).english;
     if tauri::webview_version().is_err() {
-        win::warn(if kept::Kept::load(&home).english {
+        win::warn(if english {
             "Eve needs the Microsoft Edge WebView2 Runtime to show its window. Microsoft's download page opens after OK. Install it, then open Eve again."
         } else {
             "Eve cần Microsoft Edge WebView2 Runtime để hiện cửa sổ. Trang tải của Microsoft sẽ mở sau khi bấm OK. Cài xong rồi mở lại Eve."
@@ -233,6 +235,7 @@ fn main() {
         .build(tauri::generate_context!());
     let app = match app {
         Ok(app) => app,
+        Err(error) if english => return win::warn(&format!("Eve could not open its window. {error}")),
         Err(error) => return win::warn(&format!("Eve chưa mở được cửa sổ. {error}")),
     };
     app.run(|app, event| match event {

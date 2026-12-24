@@ -5,6 +5,7 @@
 // the package. thu_goi.ps1 opens WebView2's debugging port for it with a test-only policy.
 // Usage: node thu_giao_dien.mjs <first|second> <picture folder>
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -47,15 +48,30 @@ async function until(what, ms = 15_000) {
     await sleep(250);
   }
 }
+const pwsh = (command) =>
+  execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', timeout: 30_000 }).trim();
+/** What Windows says of the main window. The page cannot tell: the debugging port keeps it "seen". */
+const placed = () =>
+  pwsh(`$m = '[DllImport("user32.dll")] public static extern bool '
+    Add-Type -Name W -Namespace U -MemberDefinition ($m + 'IsIconic(System.IntPtr h);' + $m + 'IsZoomed(System.IntPtr h);')
+    $h = (Get-Process EveBrain)[0].MainWindowHandle
+    if ($h -eq 0) { 'hidden' } elseif ([U.W]::IsIconic($h)) { 'minimized' } elseif ([U.W]::IsZoomed($h)) { 'maximized' } else { 'normal' }`);
 /** What a click on the taskbar does to a window that was put down there. */
 const fromTaskbar = () =>
-  execFileSync('pwsh', [
-    '-NoProfile',
-    '-Command',
-    `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int how);'
-     [U.W]::ShowWindow((Get-Process EveBrain)[0].MainWindowHandle, 9)`,
-  ]);
-const seen = () => page.evaluate(() => document.visibilityState === 'visible');
+  pwsh(`Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int how);'
+    [void][U.W]::ShowWindow((Get-Process EveBrain)[0].MainWindowHandle, 9)`);
+/** Whether the page draws again: ten frames in a row. */
+const draws = () =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        let left = 10;
+        const frame = () => (left-- ? requestAnimationFrame(frame) : done(true));
+        requestAnimationFrame(frame);
+        setTimeout(() => done(false), 5000);
+      }),
+  );
+const zaloRuns = () => pwsh(`@(Get-Process node -ErrorAction SilentlyContinue | Where-Object Path -like '*EveOne.EveBrain*').Count`) !== '0';
 const pages = () => browser.contexts()[0].pages();
 /** A request of the page itself: its cookie, its origin, its CSRF token. */
 const call = (method, url, body) =>
@@ -67,12 +83,29 @@ const call = (method, url, body) =>
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
         body: body === null ? undefined : JSON.stringify(body),
       });
+      const text = await answer.text();
       const type = answer.headers.get('content-type') ?? '';
-      const data = type.includes('json') ? await answer.json() : (await answer.arrayBuffer()).byteLength;
-      return { status: answer.status, data };
+      return { status: answer.status, data: text && type.includes('json') ? JSON.parse(text) : text.length };
     },
     [method, url, body ?? null],
   );
+/** Put a file in the owner's folder the way the Files screen does. Returns its path. */
+const upload = (name, base64) =>
+  page.evaluate(
+    async ([name, base64]) => {
+      const session = await (await fetch('/api/auth/session')).json();
+      const answer = await fetch(`/api/files/upload?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': session.csrf_token },
+        body: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+      });
+      const said = await answer.json();
+      if (answer.status !== 201) throw new Error(JSON.stringify(said));
+      return said.path;
+    },
+    [name, base64],
+  );
+const openWindow = (url) => page.evaluate((url) => void window.open(url), url);
 
 if (part === 'first') {
   await check('cửa sổ mở thẳng vào lần đầu dùng, không có trang đăng nhập', async () => {
@@ -81,20 +114,23 @@ if (part === 'first') {
     await picture('1-lan-dau');
   });
   await check('nút Phóng to rồi Khôi phục', async () => {
-    const width = () => page.evaluate(() => window.outerWidth);
-    const before = await width();
+    const before = placed();
     await page.locator('.dk-buttons button').nth(1).click();
-    const full = await until(async () => (await width()) > before && width());
+    await until(() => placed() === 'maximized');
     await page.locator('.dk-buttons button').nth(1).click();
-    await until(async () => (await width()) === before);
-    return `${before} thành ${full} rồi về ${before}`;
+    await until(() => placed() === 'normal');
+    return before;
   });
   await check('nút Thu nhỏ, rồi mở lại từ thanh tác vụ thì thấy lại nội dung', async () => {
     await page.locator('.dk-buttons button').first().click();
-    await until(async () => !(await seen()));
-    await sleep(1500);
-    fromTaskbar();
-    await until(seen);
+    try {
+      await until(() => placed() === 'minimized');
+      await sleep(1500);
+    } finally {
+      fromTaskbar(); // whatever happened: the next steps need the window
+    }
+    await until(() => placed() === 'normal');
+    if (!(await draws())) throw new Error('the page stands still');
     await picture('1a-mo-lai-tu-thanh-tac-vu');
   });
   await check('nút đóng hỏi một lần: Esc thì không đóng nữa', async () => {
@@ -130,13 +166,29 @@ if (part === 'first') {
       const got = await call('GET', '/api/channels/zalo_personal/session');
       return got.status === 200 && JSON.stringify(got.data);
     }, 40_000);
+    if (!zaloRuns()) throw new Error('its program is not there');
     await call('PUT', '/api/channels/zalo_personal/enabled', { enabled: false });
+    await until(() => !zaloRuns(), 20_000);
     return made.slice(0, 160);
   });
-  await check('tệp mở ở cửa sổ riêng', async () => {
-    await page.evaluate(() => void window.open('/api/desktop'));
-    const file = await until(() => pages().find((one) => one !== page && one.url().endsWith('/api/desktop')));
-    return `${pages().length} cửa sổ, ${file.url().replace(/:\d+/, '')}`;
+  await check('ảnh mở ở cửa sổ riêng', async () => {
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const at = encodeURIComponent(await upload('ảnh thử.png', dot));
+    await openWindow(`/api/files/raw?path=${at}`);
+    const shown = await until(() => pages().find((one) => one !== page && one.url().includes('/api/files/raw')));
+    await sleep(1500);
+    if (!pages().includes(shown)) throw new Error('it closed by itself');
+    return `${pages().length} cửa sổ`;
+  });
+  await check('tệp chỉ để lưu thì vào thư mục Downloads, không để lại cửa sổ trống', async () => {
+    const before = pages().length;
+    const at = encodeURIComponent(await upload('báo cáo thử.txt', Buffer.from('Xin chào').toString('base64')));
+    await openWindow(`/api/files/raw?path=${at}&download=true`);
+    const saved = path.join(process.env.USERPROFILE, 'Downloads', 'báo cáo thử.txt');
+    await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào');
+    await until(() => pages().length === before);
+    await page.locator('.topbar').waitFor();
+    return saved;
   });
   await check('Cài đặt, mục Eve trên Windows', async () => {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'settings' } })));
@@ -170,7 +222,7 @@ if (part === 'first') {
   });
   await check('nút đóng thu Eve xuống khay', async () => {
     await page.locator('.dk-buttons button.x').click();
-    await until(() => page.evaluate(() => document.visibilityState === 'hidden'));
+    await until(() => placed() === 'hidden');
   });
 }
 if (part === 'second') {

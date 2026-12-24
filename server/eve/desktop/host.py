@@ -35,6 +35,7 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import parse_qs
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -43,6 +44,7 @@ from eve.auth import passwords
 from eve.auth.service import AuthService, LoginResult
 from eve.core.errors import AuthenticationError, ConflictError
 from eve.jobs.push import PushMessage
+from eve.security.web import from_here
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +120,8 @@ class Desktop:
         self._reported = asyncio.Event()
         self._ending = False
         self._first = True
+        #: The cookies this server gave out on this computer, as hashes.
+        self._cookies: deque[bytes] = deque(maxlen=8)
         # A cookie of the last run is worth nothing: between two runs another program of this
         # computer may have stood at Eve's address and been given it.
         auth.forget_desktop_cookies()
@@ -129,12 +133,27 @@ class Desktop:
         given = hashlib.sha256((presented or "").encode("utf-8", "replace")).digest()
         return hmac.compare_digest(self._key, given)
 
-    def is_shell(self, scope: Mapping[str, Any]) -> bool:
-        """A request of the window program itself, for the general request limit."""
-        if not scope.get("path", "").startswith("/api/desktop/shell/"):
+    def gave(self, token: str) -> None:
+        """This cookie was handed to a page on this computer."""
+        self._cookies.append(hashlib.sha256(token.encode()).digest())
+
+    def is_own(self, scope: Mapping[str, Any]) -> bool:
+        """A request of Eve's own window, by its key, its ticket or its cookie. The general
+        limit counts per address, and every program of this computer has the same one."""
+        if not from_here(scope):
             return False
-        given = [v for k, v in scope.get("headers", []) if k == b"x-eve-desktop"]
-        return len(given) == 1 and self.key_ok(given[0].decode("latin-1"))
+        headers = scope.get("headers", [])
+        path = scope.get("path", "")
+        if path.startswith("/api/desktop/shell/"):
+            given = [v for k, v in headers if k == b"x-eve-desktop"]
+            return len(given) == 1 and self.key_ok(given[0].decode("latin-1"))
+        if path == "/api/desktop/open":
+            asked = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("ticket", [])
+            with self._lock:
+                return len(asked) == 1 and self._tickets.get(asked[0], 0) > self._clock()
+        crumbs = b";".join(v for k, v in headers if k == b"cookie")[:8192].split(b";")
+        values = [crumb.partition(b"=")[2].strip() for crumb in crumbs if b"eve_session" in crumb]
+        return any(hashlib.sha256(value).digest() in self._cookies for value in values[:4])
 
     def ticket(self) -> str:
         """One use, 30 seconds."""

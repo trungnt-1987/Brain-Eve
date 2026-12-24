@@ -44,7 +44,8 @@ jobs:
         run: cargo test --release --locked --manifest-path desktop/windows/vo/Cargo.toml
       - name: Package
         run: |
-          pip install uv==0.14.0
+          "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
+          pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
           desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -SelfSign
       - name: Install, use and remove
         run: |

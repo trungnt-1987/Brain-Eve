@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -32,12 +33,13 @@ from eve.auth.models import AuthSession, User
 from eve.auth.passwords import WeakPasswordError
 from eve.auth.service import DESKTOP_AGENT, WeakPinError
 from eve.backup.cloud import new_code, show_code
+from eve.channels.zalo_personal import write_link
 from eve.core import hostos, load
 from eve.core.config import Settings
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError
 from eve.desktop import routes, start
-from eve.desktop.helpers import Helper, Helpers
+from eve.desktop.helpers import Helper, Helpers, Reserved, zalo_helper
 from eve.desktop.host import LOCKED_TITLES, Desktop, account_name, read_settings, unknown_password
 from eve.desktop.returns import back_to_eve
 from eve.desktop.sizes import folder_mb
@@ -189,14 +191,18 @@ def test_a_browser_cannot_pass_for_the_window(window: TestClient, state: AppStat
     protect(window)
     name = window.get("/api/auth/session").json()["username"]
     window.cookies.clear()
-    answer = window.post(
-        "/api/auth/login",
-        json={"username": name, "password": PASSWORD},
-        headers={"User-Agent": DESKTOP_AGENT + "9"},
-    )
-    assert answer.status_code == 200
+    sign_in = {"username": name, "password": PASSWORD}
+    agent = {"User-Agent": DESKTOP_AGENT + "9"}
+    # On this computer Eve opens in its window: no password is even looked at.
+    refused = window.post("/api/auth/login", json=sign_in, headers=agent)
+    assert refused.status_code == 403
+    # Through Remote access the password works, without the powers of the window.
+    away = {"Host": "eve.local", "Origin": "http://eve.local", **agent}
+    answer = window.post("/api/auth/login", json=sign_in, headers=away)
+    assert answer.status_code == 200, answer.text
     assert answer.json()["desktop"] is False
-    assert window.get("/api/desktop").status_code == 403
+    window.headers["Cookie"] = answer.headers["set-cookie"].split(";")[0]
+    assert window.get("/api/desktop", headers=away).status_code == 403
 
 
 # -- the lock ----
@@ -317,9 +323,51 @@ def test_other_programs_cannot_use_up_the_tries_of_the_window(
     ticket = window.post("/api/desktop/shell/ticket", headers=SHELL).json()["path"]
     assert window.get(ticket, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 404
     state.core.api_limiter.limit = 1
-    assert window.get("/api/health").status_code == 429
+    anyone = {"Cookie": ""}
+    window.get("/api/health", headers=anyone)
+    assert window.get("/api/health", headers=anyone).status_code == 429
+    assert window.get("/api/desktop").status_code == 200  # the window itself, by its cookie
+    protect(window)
+    lock(window, "user")
+    assert window.post("/api/auth/unlock", json={"pin": PIN}).status_code == 200
+    assert window.get("/api/desktop").status_code == 200  # and by the one it got just now
+    fresh = window.post("/api/desktop/shell/ticket", headers=SHELL).json()["path"]
+    assert window.get(fresh, headers=anyone, follow_redirects=False).status_code == 303
     assert window.post("/api/desktop/shell/ticket", headers=SHELL).status_code == 200
     assert window.post("/api/desktop/shell/ticket").status_code == 429
+
+
+def test_other_programs_cannot_lock_the_password_of_the_window(
+    window: TestClient, state: AppState
+) -> None:
+    owner = str(enter(window)["username"])
+    protect(window)
+    tries = [
+        window.post(
+            "/api/auth/login",
+            json={"username": owner, "password": "sai mat khau", "totp": ""},
+            headers={"CF-Connecting-IP": f"203.0.113.{n}", "Cookie": ""},
+        ).status_code
+        for n in range(30)
+    ]
+    assert set(tries) <= {403, 429}
+    with state.core.db.session() as session:
+        assert session.query(User).one().failed_logins == 0
+    lock(window, "user")
+    assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
+
+
+def test_the_way_of_remote_access_still_says_who_asks(state: AppState) -> None:
+    from eve.security.web import from_here
+
+    def scope(host: bytes, client: str = "127.0.0.1") -> dict[str, object]:
+        return {"client": (client, 5), "headers": [(b"host", host)]}
+
+    assert from_here(scope(b"127.0.0.1:8137"))
+    assert from_here(scope(b"localhost"))
+    assert not from_here(scope(b"abc.trycloudflare.com"))
+    assert not from_here(scope(b"127.0.0.1", "192.168.1.9"))
+    assert not from_here({"client": None, "headers": []})
 
 
 # -- notices and events ----
@@ -512,6 +560,62 @@ def test_side_programs_follow_their_switch(tmp_path: Path) -> None:
     assert helper.proc is None
 
 
+def test_zalo_runs_only_while_a_brain_uses_it(state: AppState, tmp_path: Path) -> None:
+    (tmp_path / "zalo-link").mkdir()
+    write_link(tmp_path / "zalo-link", "a" * 64, "/webhooks/zalo_personal/" + "b" * 32)
+    on = [False]
+    helper = zalo_helper(tmp_path, tmp_path, eve_port=1, door=Reserved(), on=lambda: on[0])
+    assert helper.wanted() is None  # switched off, though its link is still there
+    on[0] = True
+    assert helper.wanted() == "a" * 64
+
+    assert state.core.zalo_on() is False
+    state.chatbots.store.add_account(
+        channel="zalo_personal", external_id="acc_1", label="Shop", actor="chu"
+    )
+    assert state.core.zalo_on() is True
+
+
+def test_nobody_else_gets_the_port_of_a_side_program(tmp_path: Path) -> None:
+    door = Reserved()
+    wanted: list[str | None] = [None]
+    code = (
+        "import socket, sys, time; s = socket.create_server(('127.0.0.1', int(sys.argv[1])));"
+        "open('up', 'w').close(); time.sleep(60)"
+    )
+    helper = Helper(
+        "demo",
+        [sys.executable, "-c", code, str(door.port)],
+        tmp_path,
+        dict(os.environ),
+        lambda: wanted[0],
+        door=door,
+    )
+    helpers = Helpers(tmp_path, [helper])
+
+    def taken() -> bool:
+        with socket.socket() as other:
+            try:
+                other.bind(("127.0.0.1", door.port))
+            except OSError:
+                return True
+        return False
+
+    helpers.step()
+    assert taken()
+    wanted[0] = "a"
+    helpers.step()
+    for _ in range(100):
+        if (tmp_path / "up").exists():
+            break
+        time.sleep(0.1)
+    assert (tmp_path / "up").exists()
+    wanted[0] = None
+    helpers.step()
+    helpers.step()
+    assert taken()
+
+
 # -- the start command ----
 
 
@@ -547,6 +651,12 @@ def ask(port: int, path: str, method: str = "GET") -> dict[str, object]:
         return found
 
 
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
 def wait_up(home: Path, proc: subprocess.Popen[bytes]) -> int:
     """The way the window does it: the port is in ``start.json``, never guessed."""
     for _ in range(600):
@@ -561,7 +671,7 @@ def wait_up(home: Path, proc: subprocess.Popen[bytes]) -> int:
 
 
 def test_start_serve_and_stop_with_the_window(tmp_path: Path) -> None:
-    home, port = tmp_path / "Eve Brain", start.free_port()
+    home, port = tmp_path / "Eve Brain", free_port()
     for again in (False, True):
         proc = start_eve(home, tmp_path / "app", port)
         assert wait_up(home, proc) == port
@@ -637,6 +747,18 @@ def test_a_failed_upgrade_makes_one_backup_only(
     assert start.last_version(home) == "0.0.9"
 
 
+def back_up() -> Path:
+    """Like the program's own command, which ends and lets go of the database after it."""
+    from eve.__main__ import _backup_service
+
+    service = _backup_service()
+    try:
+        return service.create()[0].path
+    finally:
+        assert service.core_db is not None
+        service.core_db.dispose()
+
+
 def mark(archive_or_db: Path, revision: str) -> None:
     with contextlib.closing(sqlite3.connect(archive_or_db)) as db, db:
         db.execute("UPDATE alembic_version SET version_num = ?", (revision,))
@@ -645,11 +767,11 @@ def mark(archive_or_db: Path, revision: str) -> None:
 def test_a_restore_that_did_not_finish_is_finished_later(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from eve.__main__ import _backup_service, cmd_db
+    from eve.__main__ import cmd_db
 
     home = settings.data_dir.parent
     start.ready_data(settings, home)
-    _backup_service().create()
+    back_up()
     start.restore_latest(settings, home)
 
     def broken(args: object) -> None:
@@ -664,13 +786,11 @@ def test_a_restore_that_did_not_finish_is_finished_later(
 
 
 def test_data_of_a_newer_eve_goes_back_to_a_backup_that_fits(settings: Settings) -> None:
-    from eve.__main__ import _backup_service
-
     home = settings.data_dir.parent
     start.ready_data(settings, home)
-    good = _backup_service().create()[0].path
+    good = back_up()
     mark(settings.data_dir / "core.db", "c9999_future")
-    newer = _backup_service().create()[0].path
+    newer = back_up()
     if newer == good:  # both in the same second
         pytest.skip("one archive only")
     (home / "version.json").write_text('{"version": "99.0.0"}', encoding="utf-8")
@@ -681,14 +801,17 @@ def test_data_of_a_newer_eve_goes_back_to_a_backup_that_fits(settings: Settings)
     assert start.last_version(home) == __version__
 
 
-def test_a_lost_key_comes_back_from_the_recovery_file(settings: Settings) -> None:
-    from eve.__main__ import _backup_service
-
+@pytest.mark.parametrize("damaged", [False, True])
+def test_a_lost_key_comes_back_from_the_recovery_file(settings: Settings, damaged: bool) -> None:
     home, key = settings.data_dir.parent, settings.resolved_master_key_file
     start.ready_data(settings, home)
-    _backup_service().create()
+    back_up()
     kept = key.read_text("utf-8")
-    key.unlink()
+    key.write_bytes(b"" if damaged else b"x")
+    if not damaged:
+        key.unlink()
+    with pytest.raises(start.CannotStartError, match="key"):
+        start.ready_data(settings, home)
     with pytest.raises(start.CannotStartError, match="key"):
         start.restore_latest(settings, home)
     keys = {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")}
@@ -698,6 +821,76 @@ def test_a_lost_key_comes_back_from_the_recovery_file(settings: Settings) -> Non
     start.restore_latest(settings, home)
     assert start.ready_data(settings, home) is True
     assert key.read_text("utf-8") == kept
+    # Every key in plain text: not left where tools may read.
+    assert not list(home.glob("*.json*khoa*")) + list(home.glob("eve-tep-khoa-*"))
+    assert len(list(key.parent.glob("eve-tep-khoa-*"))) == 1
+
+
+def test_the_recovery_file_also_brings_back_the_key_of_one_brain(state: AppState) -> None:
+    settings = state.core.settings
+    home = settings.data_dir.parent
+    state.core.backup.service.create(actor="t")
+    state.core.brains.close()
+    state.core.db.dispose()
+    keys = {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")}
+    text = {
+        "format": "eve-recovery/1",
+        "code": show_code(new_code()),
+        "master_key": settings.resolved_master_key_file.read_text("utf-8"),
+        "brain_keys": keys,
+    }
+    for path in settings.brain_keys_dir.glob("*.key"):
+        path.unlink()
+    with pytest.raises(start.CannotStartError, match="no_backup"):
+        start.restore_latest(settings, home)
+    (home / "eve-tep-khoa-khoi-phuc-20261224.json").write_text(json.dumps(text), encoding="utf-8")
+    start.restore_latest(settings, home)
+    assert start.ready_data(settings, home) is True
+    assert {p.stem for p in settings.brain_keys_dir.glob("*.key")} == set(keys)
+
+
+def test_a_restore_that_was_cut_off_is_finished_not_started_over(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.backup import restore
+
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    kept = settings.resolved_master_key_file.read_text("utf-8")
+    back_up()
+    start.restore_latest(settings, home)
+    monkeypatch.setattr(restore, "HELD_TRIES", 1)
+    really = os.replace
+
+    def held(src: Path, dst: Path) -> None:
+        if Path(dst) == settings.data_dir / "core.db":
+            raise PermissionError(32, "held by another program")
+        really(src, dst)
+
+    monkeypatch.setattr(restore.os, "replace", held)
+    with pytest.raises(PermissionError):
+        start.ready_data(settings, home)
+    monkeypatch.setattr(restore.os, "replace", really)
+    start.restore_latest(settings, home)  # the button of the error page
+    assert start.ready_data(settings, home) is True
+    assert settings.resolved_master_key_file.read_text("utf-8") == kept
+
+
+def test_data_that_is_gone_is_not_started_over(settings: Settings) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    (settings.data_dir / "core.db").unlink()
+    with pytest.raises(start.CannotStartError, match="data"):
+        start.ready_data(settings, home)
+
+
+def test_a_newer_eve_that_failed_half_way_is_noticed(settings: Settings) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    mark(settings.data_dir / "core.db", "c9999_future")
+    with pytest.raises(start.CannotStartError, match="newer") as caught:
+        start.ready_data(settings, home)
+    assert caught.value.details["data"] == ""
 
 
 def test_the_folder_is_closed_before_anything_is_in_it(
@@ -738,9 +931,7 @@ def test_restore_the_newest_good_backup(settings: Settings) -> None:
     start.ready_data(settings, home)
     with pytest.raises(start.CannotStartError, match="no_backup"):
         start.restore_latest(settings, home)
-    from eve.__main__ import _backup_service
-
-    made = _backup_service().create()[0].path
+    made = back_up()
     broken = made.with_name(made.name.replace(made.name[11:15], "2099"))
     broken.write_bytes(b"not an archive")
     assert start.restore_latest(settings, home) in {made.name}

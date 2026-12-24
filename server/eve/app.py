@@ -54,7 +54,7 @@ from eve.remote.routes import router as remote_router
 from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
-from eve.security.web import client_ip, install_web_security
+from eve.security.web import client_ip, from_here, install_web_security
 from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.store.routes import router as store_router
@@ -237,7 +237,8 @@ def build_app(
         core.api_limiter,
         extra_hosts=core.remote.hosts,
         extra_origins=core.remote.origins,
-        unlimited=lambda scope: core.desktop is not None and core.desktop.is_shell(scope),
+        unlimited=lambda scope: core.desktop is not None and core.desktop.is_own(scope),
+        direct=lambda scope: core.desktop is not None and from_here(scope),
     )
     return secured, core.brains.default()
 

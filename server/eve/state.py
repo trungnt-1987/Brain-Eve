@@ -425,6 +425,19 @@ class CoreState:
             ticks += 1
             await asyncio.sleep(every)
 
+    def zalo_on(self) -> bool:
+        """Whether any Brain uses Zalo cá nhân: as the owner's channel or for a chatbot."""
+        for info in self.brains.infos():
+            try:
+                brain = self.brains.get(info.id)
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+            if brain.channels.get("zalo_personal").enabled or any(
+                account.channel == "zalo_personal" for account in brain.chatbots.store.accounts()
+            ):
+                return True
+        return False
+
     def scheduled_backup(self, now: datetime | None = None) -> bool:
         """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
         machine that was off at that time runs it once when it is back."""

@@ -1448,7 +1448,7 @@
     "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
     "totpHelp": "This connection lets Eve use tools that can change your data (Eve asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
-    "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
+    "oauthLater": "After adding, press Sign in on the connection card. This kind of sign-in needs a public address of Eve: turn on Settings > Remote access first.",
     "catalog": {
       "mslearn": {
         "desc": "Search Microsoft's official documentation: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Read-only, no account needed."

@@ -24,6 +24,9 @@ describe('the texts of Eve for Windows', () => {
     const all = texts(i18n.getResourceBundle(language, 'translation') as Tree).filter(([key]) => !LEFT_ALONE.test(key) && !THEIRS.test(key));
     expect(all.length).toBeGreaterThan(2000);
     expect(all.filter(([, text]) => SERVER_TALK.test(text) || SERVER[language].test(text))).toEqual([]);
+    // Connections speak of the servers of others, never of Eve's own.
+    const others = texts(i18n.getResourceBundle(language, 'translation') as Tree).filter(([key]) => key.startsWith('connections.'));
+    expect(others.filter(([, text]) => SERVER_TALK.test(text) || /máy chủ Eve|Eve('s)? server/i.test(text))).toEqual([]);
   });
 
   it('reach a screen that loads later', () => {

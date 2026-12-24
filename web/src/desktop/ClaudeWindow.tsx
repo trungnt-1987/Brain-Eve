@@ -4,11 +4,14 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ApiError } from '../api';
 import { claudeState, startClaude, stopClaude } from './bridge';
 import './desktop.css';
 import './i18n';
 
 const POLL_MS = 2000;
+/** The sign-in that is open: another screen may be looked at while it waits. */
+let open: string | null = null;
 
 interface Props {
   /** Said next to the button until there is something newer. */
@@ -19,7 +22,7 @@ interface Props {
 
 export function ClaudeWindow({ help = '', onDone, onWaiting }: Props) {
   const { t } = useTranslation();
-  const [run, setRun] = useState<string | null>(null);
+  const [run, keepRun] = useState(open);
   const [said, setSaid] = useState('');
 
   useEffect(() => onWaiting?.(run !== null), [run, onWaiting]);
@@ -34,13 +37,21 @@ export function ClaudeWindow({ help = '', onDone, onWaiting }: Props) {
           if (now.state === 'done') onDone();
           else setSaid(t('desktop.first.claudeEnded'));
         },
-        () => undefined,
+        (err: unknown) => {
+          // Eve started again meanwhile: it knows nothing of that window any more.
+          if (err instanceof ApiError && err.status === 404) setRun(null);
+        },
       );
     }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [run, onDone, t]);
 
-  async function open() {
+  function setRun(next: string | null) {
+    open = next;
+    keepRun(next);
+  }
+
+  async function start() {
     setSaid('');
     try {
       setRun((await startClaude()).run);
@@ -55,7 +66,7 @@ export function ClaudeWindow({ help = '', onDone, onWaiting }: Props) {
         {run === null ? said || help : t('desktop.first.claudeWait')}
       </p>
       {run === null ? (
-        <button type="button" className="secondary" onClick={() => void open()}>
+        <button type="button" className="secondary" onClick={() => void start()}>
           {t('desktop.first.claudeOpen')}
         </button>
       ) : (

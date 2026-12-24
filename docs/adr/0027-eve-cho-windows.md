@@ -28,20 +28,29 @@ làm nặng máy.
 4. **Đăng nhập** (W5). Tài khoản Windows là lớp bảo vệ ban đầu: cửa sổ đổi một vé dùng một lần, sống
    30 giây, lấy phiên. Muốn khoá Eve thì đặt mã PIN kèm mật khẩu Eve. Từ lúc đó các bước nhạy cảm
    hỏi lại PIN hoặc mật khẩu. Truy cập từ xa chỉ bật được khi đã có mật khẩu. Phiên của cửa sổ hết
-   hiệu lực mỗi lần lõi khởi động lại; đã có PIN thì mỗi lần mở Eve đều bắt đầu ở màn hình khoá. Khoá
+   hiệu lực mỗi lần lõi khởi động lại. Trình duyệt trên chính máy này không đăng nhập bằng mật khẩu
+   được: nếu cho phép thì phần mềm khác có thể thử sai liên tục để khoá mật khẩu của chủ. Từ xa vẫn
+   đăng nhập như bản máy chủ. Đã có PIN thì mỗi lần mở Eve đều bắt đầu ở màn hình khoá. Khoá
    theo thời gian không dùng để tắt sẵn, vì Windows đã tự khoá màn hình và Eve khoá theo.
 5. **Dữ liệu** ở `%USERPROFILE%\Eve Brain`, ngoài gói cài: gỡ Eve không mất dữ liệu. Thư mục chỉ cho
    tài khoản đó, nhóm quản trị và Windows mở. Trước khi phiên bản mới đổi dữ liệu, Eve tự sao lưu.
    Phiên bản cũ hơn dữ liệu thì từ chối mở. Tên tệp kiểu Windows có thể đánh lừa (`GIT~1`, `CON`, dấu
    chấm cuối, `:`) bị từ chối ở mọi chỗ nhận tên tệp (`hostos.plain_name`).
+   Khôi phục đổi chỗ từng phần dữ liệu và ghi lại đang ở bước nào: máy tắt giữa chừng thì lần mở sau
+   làm tiếp, không trộn hai bộ dữ liệu. Phần này dùng chung với bản Linux. Thiếu khoá thì Eve báo
+   thiếu khoá, không tự tạo khoá mới đè lên dữ liệu cũ; tệp khoá khôi phục chép vào thư mục dữ liệu
+   được chuyển vào `keys` sau khi dùng.
 6. **Khi lõi lỗi**, cửa sổ thử lại ba lần, sau đó hiện trang nêu lý do với nút Thử lại, Khôi phục bản
    sao lưu và Mở nhật ký. Lõi im quá 120 giây coi là treo thì được khởi động lại.
+   Giới hạn số yêu cầu không tính cửa sổ của Eve, để phần mềm khác trên máy không làm cửa sổ bị chặn.
+   Trên Windows, Eve chỉ tin địa chỉ người dùng do Cloudflare báo khi yêu cầu đến qua Truy cập từ xa.
 7. **Ba mức dùng máy.** Mức đặt giới hạn bộ nhớ, CPU và số việc nền cùng lúc bằng Job Object. Vòng lặp
    nền trên Windows thức dậy ít hơn ba lần so với máy chủ.
 8. **Thành phần đóng kèm** (`desktop/windows/thanh-phan.py`): Git, Node.js, rclone, cloudflared,
    Codex, Piper và giọng đọc, Zalo cá nhân. Mỗi tệp ghim phiên bản và SHA-256; thư viện Python, Rust,
    Node đều có tệp khoá kèm mã băm. Chương trình phụ chỉ
-   chạy khi tính năng của nó đang bật. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
+   chạy khi tính năng của nó đang bật. Lúc Zalo tắt, Eve vẫn giữ cổng của nó để không phần mềm nào
+   đứng vào nhận dữ liệu thay. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
    cửa sổ của chính nó.
 9. **Gói MSIX** cho Microsoft Store (W6). Tự khởi động cùng Windows mặc định tắt. Kênh phát hành cụ
    thể chưa chốt.
@@ -65,6 +74,8 @@ làm nặng máy.
   Dữ liệu mật trong đó vẫn mã hoá bằng khoá chính, nhưng khoá nằm cùng thư mục.
 - SmartScreen của WebView2 để tắt: cửa sổ chỉ mở Eve trên chính máy này, còn bật lên thì địa chỉ các
   trang được gửi về Microsoft. Trang ngoài luôn mở bằng trình duyệt của người dùng, nơi có SmartScreen.
+  Vì vậy tệp người khác gửi qua Chatbot hay Hộp thư, khi lưu từ Eve, không được WebView2 chấm uy tín;
+  Microsoft Defender và cảnh báo của Windows khi mở tệp vẫn làm việc.
 - Khôi phục một bản sao lưu tạo trước khi đặt PIN thì Eve trở lại lúc chưa có PIN, mở ra không khoá.
   Người khôi phục được bản đó đã mở được thư mục dữ liệu của tài khoản Windows ấy.
 - Máy GitHub là Windows Server. Trước khi phát hành phải thử trên Windows 10 22H2 và Windows 11 thật.

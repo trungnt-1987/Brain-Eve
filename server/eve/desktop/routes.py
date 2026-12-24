@@ -30,7 +30,7 @@ from eve.core.errors import (
 from eve.desktop.host import LEVEL_MB, LEVEL_TURNS, Desktop, DesktopReport, Level
 from eve.desktop.sizes import folder_mb
 from eve.providers.claude_login import LoginState
-from eve.security.web import client_ip, host_without_port
+from eve.security.web import client_ip, from_here
 from eve.state import AppState, CoreState, get_core, get_state
 
 router = APIRouter(prefix="/api/desktop", tags=["desktop"])
@@ -47,17 +47,8 @@ def _desktop(request: Request, core: CoreDep) -> Desktop:
     return core.desktop
 
 
-def _here(request: Request) -> bool:
-    """The request was made on this computer, to this computer."""
-    client = request.client.host if request.client else ""
-    return client == "127.0.0.1" and host_without_port(request.headers.get("host", "")) in {
-        "127.0.0.1",
-        "localhost",
-    }
-
-
 def _shell(request: Request, desktop: Annotated[Desktop, Depends(_desktop)]) -> Desktop:
-    if not _here(request) or not desktop.key_ok(request.headers.get(KEY_HEADER)):
+    if not from_here(request.scope) or not desktop.key_ok(request.headers.get(KEY_HEADER)):
         raise NotFoundError("not found")
     return desktop
 
@@ -135,7 +126,7 @@ def open_window(
     ticket: Annotated[str, Query(min_length=1, max_length=128)],
 ) -> Response:
     """Trade the ticket for the session cookie and go to Eve's first page."""
-    if not _here(request) or request.headers.get("sec-fetch-site") == "cross-site":
+    if not from_here(request.scope) or request.headers.get("sec-fetch-site") == "cross-site":
         raise NotFoundError("not found")
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
     response = RedirectResponse("/", status_code=303)

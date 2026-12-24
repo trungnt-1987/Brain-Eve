@@ -5,7 +5,8 @@
 use crate::kept::{self, Bounds, Close};
 use crate::{open, order, quit, tell, text, win, Eve};
 use serde_json::json;
-use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
@@ -140,6 +141,9 @@ fn view(app: &AppHandle, url: Url) {
     std::thread::spawn(move || {
         let label = format!("{VIEW}{}", NUMBER.fetch_add(1, SeqCst));
         let (inside, main) = (app.clone(), app.clone());
+        // Something is on show here. A file that is only to be saved never gets that far.
+        let shows = Arc::new(AtomicBool::new(false));
+        let showing = shows.clone();
         let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
             .title("Eve Brain")
             .inner_size(980.0, 720.0)
@@ -157,7 +161,15 @@ fn view(app: &AppHandle, url: Url) {
                 win::open_address(&url);
                 NewWindowResponse::Deny
             })
+            .on_page_load(move |_, load| {
+                if load.url().scheme() != "about" {
+                    showing.store(true, SeqCst);
+                }
+            })
             .on_download(move |view, event| {
+                if shows.load(SeqCst) {
+                    return true; // "Save picture as", or the save button of a PDF
+                }
                 // Not something to look at: the main window saves it, this one is not needed.
                 if let DownloadEvent::Requested { url, .. } = event {
                     go(&main, url.as_str());

@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import stat
+import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -69,6 +70,21 @@ def fake_bin(folder: Path, scenario: dict[str, Any]) -> Path:
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     (folder / "scenario.json").write_text(json.dumps(scenario))
     return script
+
+
+def running(pid: int) -> bool:
+    if os.name == "nt":  # there os.kill(pid, 0) is Ctrl+C, not a question
+        table = subprocess.run(  # noqa: S603
+            ["tasklist", "/NH", "/FO", "CSV", "/FI", f"PID eq {pid}"],  # noqa: S607
+            capture_output=True,
+            check=True,
+        )
+        return f'"{pid}"'.encode() in table.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def log(folder: Path) -> list[dict[str, Any]]:
@@ -354,15 +370,11 @@ def test_stopping_while_codex_starts_leaves_nothing_running(tmp_path: Path) -> N
 
     asyncio.run(flow())
     pid = next(e["pid"] for e in log(tmp_path / "bin") if e["kind"] == "pid")
-    gone = False
     for _ in range(40):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            gone = True
+        if not running(pid):
             break
         time.sleep(0.05)
-    assert gone
+    assert not running(pid)
     assert server._lanes == {}
 
 

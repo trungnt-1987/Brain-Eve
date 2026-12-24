@@ -642,7 +642,7 @@ class TeamRunner:
                     if job is not None and job.status in ("queued", "running"):
                         job.status, job.blocked = "blocked", "restart"
                         job.blocked_note = (
-                            "Máy chủ khởi động lại nhiều lần giữa chừng phần này; bấm Thử lại "
+                            "Eve khởi động lại nhiều lần giữa chừng phần này; bấm Thử lại "
                             "để chạy tiếp."
                         )
                     out["stopped"] += 1
@@ -2453,7 +2453,7 @@ class TeamRunner:
                     self._block,
                     job_id,
                     "no_tools",
-                    "công cụ của Model đang tắt trên máy chủ nên team không làm việc được.",
+                    "công cụ của Model đang tắt nên team không làm việc được.",
                 )
                 return "blocked"
             steps = await self._steps(agent)

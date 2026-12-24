@@ -572,8 +572,7 @@ class ExternalServers:
 
         if not self.oauth_redirect_url:
             raise McpServerError(
-                "OAuth MCP servers need a public address: turn on Settings > Remote access "
-                "(or set EVE_PUBLIC_URL)"
+                "OAuth MCP servers need a public address: turn on Settings > Remote access"
             )
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")

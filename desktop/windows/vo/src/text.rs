@@ -78,6 +78,10 @@ pub fn phase(english: bool, phase: &str) -> &'static str {
 pub fn reason(english: bool, state: &Value) -> String {
     let number = |name: &str| state[name].as_i64().unwrap_or(0);
     let name = |name: &str| state[name].as_str().unwrap_or("").chars().take(20).collect::<String>();
+    let version = |field: &str| match name(field) {
+        known if known.is_empty() => known,
+        known => format!(" ({known})"),
+    };
     let kind = if state["phase"] == "failed" { state["reason"].as_str().unwrap_or("") } else { "" };
     match (kind, english) {
         ("disk", false) => format!("ổ đĩa sắp đầy, còn {} MB. Eve cần ít nhất {} MB trống. Dữ liệu vẫn còn nguyên.", number("free_mb"), number("need_mb").max(1)),
@@ -86,8 +90,8 @@ pub fn reason(english: bool, state: &Value) -> String {
         ("private", true) => "Windows did not let Eve close the Eve Brain folder to other accounts, so Eve wrote nothing there.".into(),
         ("key", false) => "không tìm thấy khoá mã hoá trong thư mục keys. Mở thư mục dữ liệu, chép Tệp khoá khôi phục (eve-tep-khoa-khoi-phuc-….json) vào đó rồi bấm Khôi phục bản sao lưu.".into(),
         ("key", true) => "the encryption key is missing from the keys folder. Open the data folder, copy the recovery key file (eve-tep-khoa-khoi-phuc-….json) into it, then press Restore a backup.".into(),
-        ("newer", false) => format!("dữ liệu đã được mở bằng {}, mới hơn bản đang cài. Cần cập nhật Eve. Dữ liệu vẫn còn nguyên.", format!("Eve {}", name("data")).trim_end()),
-        ("newer", true) => format!("the data was opened by {}, newer than this one. Update Eve. The data is untouched.", format!("Eve {}", name("data")).trim_end()),
+        ("newer", false) => format!("dữ liệu đã được mở bằng một bản Eve{} mới hơn bản đang cài. Cần cập nhật Eve. Dữ liệu vẫn còn nguyên.", version("data")),
+        ("newer", true) => format!("the data was opened by a newer Eve{} than this one. Update Eve. The data is untouched.", version("data")),
         ("no_backup", false) => "chưa có bản sao lưu nào dùng được trong thư mục backups.".into(),
         ("no_backup", true) => "there is no usable backup in the backups folder.".into(),
         ("data", false) => "không mở được dữ liệu. Eve đã tự thử lại 3 lần. Chi tiết nằm trong nhật ký.".into(),

@@ -196,7 +196,14 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
     guard = SecretGuard(default_protected(home / "data", home / "keys" / "master.key"))
     with monkeypatch.context() as patch:
         patch.setattr(SecretGuard, "_resolve", lambda path: pytest.fail("asked the disk"))
-        for place in (r"\\server\share\x", "//server/share", r"\\?\C:\x", "file://server/share/x"):
+        for place in (
+            r"\\server\share\x",
+            "//server/share",
+            r"\\?\C:\x",
+            "file://server/share/x",
+            r"\/server/a b",
+            r"\??\UNC\server\x",
+        ):
             assert guard.check_path(place), place
     for secret in (
         str(home / "tunnel" / "config.json"),
@@ -209,6 +216,21 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         r"D:\cu\master.key.",
     ):
         assert guard.check_path(secret), secret
+        assert guard.check_arguments({"x": secret}), secret
+    # A tool from elsewhere does not say which of its arguments are paths.
+    for other in (
+        r"\Users\An Ngo\Eve Brain\keys\master.key",
+        r"..\Eve Brain\keys\master.key",
+        r".\Eve Brain\keys\master.key",
+        r"C:Eve Brain\keys\master.key",
+        "C:/Users/An Ngo/Eve Brain/keys/master.key",
+        "Eve Brain/keys/master.key",
+        r"\/evil.example/share/a b",
+        str(home / "eve-tep-khoa-khoi-phuc-20261224.json"),
+    ):
+        assert guard.check_arguments({"x": other}), other
+    for text in ("Hẹn 9:30, xem a/b", "Q: hỏi gì/ở đâu", r"dòng 1\n dòng 2", "đọc kỹ .env là gì"):
+        assert guard.check_arguments({"x": text}) is None, text
     fine = ("https://example.com/a/b", "origin/main~1", "owner/repo:tag", r"C:\Users\lan\a.txt")
     for text in (*fine, str(home / "work" / "a.md")):
         assert guard.check_arguments({"x": text}) is None, text

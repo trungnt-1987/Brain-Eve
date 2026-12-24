@@ -14,8 +14,9 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -188,6 +189,17 @@ def client_ip(scope: Scope, trusted_header: str | None) -> str:
             return value.split(",")[0].strip()[:64]
     client = scope.get("client")
     return str(client[0]) if client else "unknown"
+
+
+def from_here(scope: Mapping[str, Any]) -> bool:
+    """Asked on this computer, by this computer's own name: not through Remote access."""
+    client = scope.get("client") or ("",)
+    hosts = [v for k, v in scope.get("headers", []) if k.lower() == b"host"]
+    return (
+        client[0] == "127.0.0.1"
+        and len(hosts) == 1
+        and host_without_port(hosts[0].decode("latin-1")) in {"127.0.0.1", "localhost"}
+    )
 
 
 async def _reject(send: Send, status: int, code: str, message: str) -> None:
@@ -382,8 +394,8 @@ class RateLimitMiddleware:
         self.app = app
         self.limiter = limiter
         self.trusted_header = trusted_header
-        #: The program that watches Eve on Windows: other programs of the same computer share
-        #: its address, and must not be able to make Eve look dead to it.
+        #: Eve's own window on Windows: other programs of the same computer share its address,
+        #: and must not be able to use up its requests.
         self.unlimited = unlimited
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -422,9 +434,18 @@ class ProxyHeaderGuardMiddleware:
     mis-set tunnel route) could pick its own IP for the login and webhook rate limits.
     """
 
-    def __init__(self, app: ASGIApp, header: str | None, cidrs: Iterable[str]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        header: str | None,
+        cidrs: Iterable[str],
+        direct: Callable[[Scope], bool] | None = None,
+    ) -> None:
         self.app = app
         self.header = header.lower().encode() if header else None
+        #: Eve for Windows: the proxy and every other program share this computer's address, so
+        #: a request that did not come through the proxy is told by its Host.
+        self.direct = direct
         self.networks = [ipaddress.ip_network(c, strict=False) for c in cidrs]
 
     def _trusted(self, scope: Scope) -> bool:
@@ -440,7 +461,7 @@ class ProxyHeaderGuardMiddleware:
             scope["type"] in ("http", "websocket")
             and self.header
             and self.networks
-            and not self._trusted(scope)
+            and (not self._trusted(scope) or (self.direct is not None and self.direct(scope)))
         ):
             headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != self.header]
             scope = {**scope, "headers": headers}
@@ -455,6 +476,7 @@ def install_web_security(
     extra_hosts: Callable[[], Iterable[str]] | None = None,
     extra_origins: Callable[[], Iterable[str]] | None = None,
     unlimited: Callable[[Scope], bool] | None = None,
+    direct: Callable[[Scope], bool] | None = None,
 ) -> ASGIApp:
     """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin.
 
@@ -469,5 +491,5 @@ def install_web_security(
         wrapped, settings.allowed_hosts, extra=extra_hosts, derive=settings.auto_hosts
     )
     return ProxyHeaderGuardMiddleware(
-        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
+        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs, direct
     )

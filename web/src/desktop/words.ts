@@ -13,6 +13,18 @@ const AGAIN: Record<string, Pair> = {
     'Eve chưa ghi được vào thư mục làm việc. Kiểm tra quyền của thư mục work trong Eve Brain.',
     'Eve cannot write to the working folder. Check the permissions of the work folder in Eve Brain.',
   ],
+  'chat.repo.privacy': [
+    'Eve tải một bản sao chỉ-đọc của repository về máy này để đọc. Với repository riêng tư, phần mã Eve đọc sẽ được gửi tới Model đang dùng.',
+    'Eve downloads a read-only copy of the repository to this computer to read it. For a private repository, the code Eve reads is sent to the Model in use.',
+  ],
+  'connections.stdioWarn': [
+    'Máy chủ stdio chạy lệnh ngay trên máy này, với quyền của Eve. Lệnh npx cần Node.js, lệnh uvx cần uv: cài trong Windows trước. Thêm hoặc sửa máy chủ stdio cần mật khẩu hoặc mã PIN.',
+    "A stdio server runs a command on this computer with Eve's rights. npx commands need Node.js and uvx commands need uv: install them in Windows first. Adding or editing a stdio server needs the password or PIN.",
+  ],
+  'connections.totpStdio': [
+    'Lệnh stdio chạy trên máy này. Nhập mật khẩu hoặc mã PIN để xác nhận.',
+    'The stdio command runs on this computer. Enter the password or PIN to confirm.',
+  ],
   'brain.picker.limit': ['Đã đủ {{max}} bộ não.', '{{max}} brains already.'],
   'brains.trash.full': [
     'Đã đủ {{max}} bộ não nên chưa khôi phục được. Xoá một bộ não trước.',
@@ -23,6 +35,10 @@ const AGAIN: Record<string, Pair> = {
   'brains.error.open_folder_off': ['Bản Eve cho Windows chưa mở được thư mục có sẵn.', 'Eve for Windows cannot open an existing folder yet.'],
   'brains.fold.title': ['Mở thư mục có sẵn trên máy này', 'Open a folder on this computer'],
   'brains.fold.off': ['Bản Eve cho Windows chưa có phần này.', 'Eve for Windows does not have this yet.'],
+  'files.errors.invalid_name': [
+    'Tên này không dùng được. Tên không được để trống, không bắt đầu hoặc kết thúc bằng dấu chấm, không chứa các ký tự / \\ : * ? " < > | và không phải tên riêng của Windows như CON, NUL, COM1.',
+    'This name cannot be used. A name cannot be empty, start or end with a dot, contain / \\ : * ? " < > | or be a name Windows keeps for itself, such as CON, NUL or COM1.',
+  ],
   'overview.edit.saveError': [
     'Chưa lưu được bố cục. Thay đổi vẫn hiện trên trang này, Eve sẽ thử lại khi có thay đổi tiếp.',
     'The layout could not be saved. Your changes stay on this page; saving is tried again on your next change.',
@@ -170,6 +186,7 @@ const PHRASES: { vi: Rule[]; en: Rule[] } = {
     [/trình duyệt này/g, 'máy này'],
   ],
   en: [
+    [/kept in (the|this) (Eve )?(server|browser)/g, 'kept on this computer'],
     [/on (the|this|its own) (Eve )?server/g, 'on this computer'],
     [/from the server/g, 'from this computer'],
     [/leave the server/g, 'leave this computer'],

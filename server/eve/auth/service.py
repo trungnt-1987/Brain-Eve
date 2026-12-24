@@ -493,9 +493,9 @@ class AuthService:
             "user.totp_reset", "success", actor="cli", target=name, details={"off": True}
         )
         self._alert(
-            "Xác thực 2 lớp vừa bị tắt từ máy chủ",
-            f"Tài khoản {name}: lệnh trên máy chủ đã tắt xác thực 2 lớp và đăng xuất mọi thiết "
-            "bị. Nếu không phải bạn làm, đổi mật khẩu và bật lại ngay.",
+            "Xác thực 2 lớp vừa bị tắt trên máy chạy Eve",
+            f"Tài khoản {name}: lệnh trên máy chạy Eve đã tắt xác thực 2 lớp và đăng xuất mọi "
+            "thiết bị. Nếu không phải bạn làm, đổi mật khẩu và bật lại ngay.",
             warn=True,
         )
 
@@ -2051,7 +2051,8 @@ class AuthService:
             "Mật khẩu vừa được đặt lại bằng mã khôi phục",
             f"Tài khoản {user.username}: mật khẩu mới đã được đặt từ trang đăng nhập bằng một mã "
             f"khôi phục (còn {left} mã) và mọi thiết bị đã bị đăng xuất. Nếu không phải bạn làm, "
-            "tạo lại bộ mã khôi phục ngay khi đăng nhập được, hoặc tắt xác thực 2 lớp từ máy chủ.",
+            "tạo lại bộ mã khôi phục ngay khi đăng nhập được, hoặc tắt xác thực 2 lớp trên máy "
+            "chạy Eve.",
             warn=True,
         )
 

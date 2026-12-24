@@ -666,7 +666,7 @@ class CloudBackup:
             flow.status, flow.message = "error", exc.message
         except Exception:
             logger.exception("cloud sign-in failed")
-            flow.status, flow.message = "error", "Lỗi không mong đợi, xem nhật ký máy chủ."
+            flow.status, flow.message = "error", "Lỗi không mong đợi, xem nhật ký của Eve."
 
     def _token_json(self, body: dict[str, Any], old_refresh: str = "") -> str:
         expiry = datetime.now(UTC) + timedelta(seconds=int(body.get("expires_in", 3600)))

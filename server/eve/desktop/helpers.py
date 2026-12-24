@@ -15,6 +15,7 @@ import contextlib
 import json
 import logging
 import os
+import socket
 import subprocess  # nosec B404  # fixed argv, no shell
 import sys
 import time
@@ -36,6 +37,35 @@ STOP_S = 5.0
 _PASSED = ("PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "LANG", "TZ")
 
 
+class Reserved:
+    """A port on this computer that stays Eve's while the program that will use it is off: no
+    other program may stand there and be told what was meant for it."""
+
+    def __init__(self) -> None:
+        self.port = 0
+        self._held: socket.socket | None = None
+        self.take()
+
+    def take(self) -> None:
+        if self._held is not None:
+            return
+        held = socket.socket()
+        if sys.platform == "win32":
+            held.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            held.bind(("127.0.0.1", self.port))
+        except OSError:  # the program that had it is still letting go: at the next stop then
+            held.close()
+            return
+        self.port = int(held.getsockname()[1])
+        self._held = held
+
+    def free(self) -> None:
+        if self._held is not None:
+            self._held.close()
+            self._held = None
+
+
 @dataclass
 class Helper:
     """One side program: when it should run, and how."""
@@ -46,6 +76,7 @@ class Helper:
     env: dict[str, str]
     #: What the program was asked to do, or ``None`` for "off". It starts again when it changes.
     wanted: Callable[[], str | None]
+    door: Reserved | None = None
     proc: subprocess.Popen[bytes] | None = None
     running_for: str | None = None
     failures: int = 0
@@ -60,12 +91,16 @@ def _environment(home: Path, **extra: str) -> dict[str, str]:
     return env
 
 
-def zalo_helper(app: Path, home: Path, *, eve_port: int, port: int) -> Helper:
-    """Zalo cá nhân: runs once Eve wrote its link (the channel was switched on)."""
+def zalo_helper(
+    app: Path, home: Path, *, eve_port: int, door: Reserved, on: Callable[[], bool]
+) -> Helper:
+    """Zalo cá nhân: runs while a Brain uses it. Its link stays when the channel is switched off,
+    so the link alone says nothing."""
     link, data = home / "zalo-link", home / "zalo-data"
 
     def wanted() -> str | None:
-        return read_link(link).get("secret") or None
+        secret = read_link(link).get("secret")
+        return secret if secret and on() else None
 
     return Helper(
         name="zalo-personal",
@@ -75,12 +110,13 @@ def zalo_helper(app: Path, home: Path, *, eve_port: int, port: int) -> Helper:
             data,
             NODE_ENV="production",
             HOST="127.0.0.1",
-            PORT=str(port),
+            PORT=str(door.port),
             DATA_DIR=str(data),
             EVE_LINK_FILE=str(link / "link.json"),
             EVE_URL=f"http://127.0.0.1:{eve_port}",
         ),
         wanted=wanted,
+        door=door,
     )
 
 
@@ -120,6 +156,8 @@ class Helpers:
     def _start(self, helper: Helper, wanted: str) -> None:
         helper.started = self.clock()
         helper.running_for = wanted
+        if helper.door is not None:
+            helper.door.free()
         try:
             with (self.log / f"{helper.name}.log").open("ab") as out:
                 helper.proc = subprocess.Popen(  # noqa: S603  # nosec B603  # fixed argv, no shell
@@ -166,6 +204,8 @@ class Helpers:
     def step(self) -> None:
         """One look at every switch and every program (blocking)."""
         for helper in self.items:
+            if helper.proc is None and helper.door is not None:
+                helper.door.take()
             wanted = helper.wanted()
             if helper.proc is not None and helper.proc.poll() is not None:
                 logger.warning("%s ended with code %s", helper.name, helper.proc.returncode)

@@ -14,6 +14,10 @@ Live data cannot be swapped while the server has it open, so a restore has two h
    Backup screen offers "Quay lại dữ liệu trước khi khôi phục", which swaps them back the same
    way (``restore-undo.json``).
 
+A swap can be cut off at any point (the power goes, a virus scanner holds a file on Windows).
+Every part moves with one rename, and the request file says how far the swap got (``phase``), so
+the next start goes on where this one stopped. Nothing may open the data in between.
+
 Only the parts an archive holds are swapped; settings files beside them (GitHub sync, cloud
 backup) stay as they are.
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import errno
 import json
 import logging
 import os
@@ -29,6 +34,8 @@ import shutil
 import sqlite3
 import tarfile
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +58,10 @@ DONE = "restore-done.json"
 STAGING = ".khoi-phuc"
 BEFORE = ".truoc-khoi-phuc-"
 MAX_RECOVERY_BYTES = 256 * 1024
+#: What a restore replaces in the data folder.
+PARTS = ("core.db", "core.db-wal", "core.db-shm", PROFILE_FILE, IMPROVEMENT_DIR, "brains")
+#: How long a file another program holds is asked for again (Windows only).
+HELD_TRIES, HELD_S = 20, 0.25
 #: One restore is prepared at a time (owner screen and first setup alike).
 _LOCK = threading.Lock()
 
@@ -84,17 +95,18 @@ def read_recovery(raw: bytes) -> RecoveryFile:
     code = normalize_code(str(data.get("code", "")))
     master = str(data.get("master_key", ""))
     keys = data.get("brain_keys") or {}
-    if not code or not _fernet_lines(master) or not isinstance(keys, dict):
+    if not code or not usable_key(master) or not isinstance(keys, dict):
         raise RestoreError("Tệp khoá khôi phục bị hỏng hoặc thiếu phần.")
     brain_keys = {}
     for brain_id, key in keys.items():
-        if not valid_brain_id(str(brain_id)) or not _fernet_lines(str(key)):
+        if not valid_brain_id(str(brain_id)) or not usable_key(str(key)):
             raise RestoreError("Tệp khoá khôi phục có khoá bộ não không hợp lệ.")
         brain_keys[str(brain_id)] = str(key)
     return RecoveryFile(code=code, master_key=master, brain_keys=brain_keys)
 
 
-def _fernet_lines(text: str) -> bool:
+def usable_key(text: str) -> bool:
+    """One or more keys, as in ``master.key``."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines or len(lines) > 10:
         return False
@@ -227,28 +239,116 @@ def _stage(
     return info
 
 
-def _move(src: Path, dst: Path) -> None:
-    if src.exists() or src.is_symlink():
-        dst.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        shutil.move(str(src), str(dst))
+def _held(work: Callable[[], object]) -> None:
+    """Do it, asking again for a file that another program holds for a moment."""
+    for left in reversed(range(HELD_TRIES if hostos.WINDOWS else 1)):
+        try:
+            work()
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(HELD_S)
 
 
-def _swap_out(settings: Settings, stamp: str) -> tuple[Path, Path]:
-    """Move the live data and keys aside; return where they went."""
-    data, keys = settings.data_dir, settings.resolved_master_key_file.parent
-    old_data, old_keys = data / f"{BEFORE}{stamp}", keys / f"{BEFORE}{stamp}"
-    for name in ("core.db", "core.db-wal", "core.db-shm", PROFILE_FILE, IMPROVEMENT_DIR, "brains"):
-        _move(data / name, old_data / name)
-    _move(settings.resolved_master_key_file, old_keys / "master.key")
-    _move(settings.brain_keys_dir, old_keys / "brains")
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        hostos.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _put(src: Path, dst: Path, *, keep: bool = False) -> None:
+    """Move ``src`` to ``dst`` (or copy it, with ``keep``). ``dst`` appears whole or not at all,
+    so one that is there already was put there before this swap was cut off."""
+    if dst.exists() or not (src.exists() or src.is_symlink()):
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not keep:
+        try:
+            _held(lambda: os.replace(src, dst))
+            return
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:  # Docker: data and backups are two volumes
+                raise
+    part = dst.with_name(f".{dst.name}.dang-chep")
+    _remove(part)
+    if src.is_dir():
+        shutil.copytree(src, part, symlinks=True)
+    else:
+        shutil.copy2(src, part)
+    _held(lambda: os.replace(part, dst))
+    if not keep:
+        # All of it is at ``dst`` by now: what stays here is only in the way.
+        with contextlib.suppress(OSError):
+            _remove(src)
+
+
+def _swap(
+    settings: Settings,
+    marker: Path,
+    info: dict[str, Any],
+    *,
+    new_data: dict[str, Path],
+    new_keys: Path | None,
+    aside: str,
+) -> tuple[Path, Path] | None:
+    """Live data and keys go aside, the new ones come in; returns where the old ones went.
+    ``marker`` is the request file: it keeps how far this got. Without ``new_keys`` the keys of
+    this machine stay, with a copy beside the data they belong to. ``None``: the new data is
+    gone, and what was there before is back."""
+    data, key, brain_keys = (
+        settings.data_dir,
+        settings.resolved_master_key_file,
+        settings.brain_keys_dir,
+    )
+    if not info.get("phase"):
+        while any((place / f"{BEFORE}{aside}").exists() for place in (data, key.parent)):
+            aside += "x"
+        info |= {"phase": "out", "aside": aside}
+        _write(marker, info)
+    name = f"{BEFORE}{info['aside']}"
+    old_data, old_keys = data / name, key.parent / name
+    keys = ((key, old_keys / "master.key"), (brain_keys, old_keys / "brains"))
+    arrived = info["phase"] == "in" and (data / "core.db").exists()
+    if not arrived and not new_data["core.db"].exists():
+        for part in PARTS:
+            _put(old_data / part, data / part)
+        for live, old in keys:
+            _put(old, live, keep=True)
+        marker.unlink(missing_ok=True)
+        logger.error("restore: the staged files are gone, the data from before is back")
+        return None
+    if info["phase"] == "out":
+        for part in PARTS:
+            _put(data / part, old_data / part)
+        for live, old in keys:
+            _put(live, old, keep=new_keys is None)
+        info["phase"] = "in"
+        _write(marker, info)
+    for part, source in new_data.items():
+        _put(source, data / part)
+    if new_keys is not None:
+        _put(new_keys / "master.key", key)
+        _put(new_keys / "brains", brain_keys)
+    else:
+        brain_keys.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _end_sessions(data / "core.db")
     return old_data, old_keys
+
+
+def swapping(settings: Settings) -> bool:
+    """A swap was cut off: the data is in two places, and only a start may touch it."""
+    backups = settings.resolved_backup_dir
+    return any((_read(backups / name) or {}).get("phase") for name in (PENDING, UNDO))
 
 
 def apply_pending(settings: Settings) -> str | None:
     """Swap staged data in (or back out). Runs before anything opens a database."""
     backups = settings.resolved_backup_dir
+    info = pending(settings)
     undo = _read(backups / UNDO)
-    if undo is not None:
+    if undo is not None and not (info or {}).get("phase"):
         if not undo.get("asked_at"):
             # Written by v0.1.27 or older, where asking always ended in an error answer and
             # left this file behind (QA1-002). The owner was told that nothing happened, so
@@ -257,42 +357,40 @@ def apply_pending(settings: Settings) -> str | None:
             logger.warning("restore undo: dropped a request left by an older version")
             return None
         return _undo(settings, undo)
-    info = pending(settings)
     if info is None:
         return None
     stamp = str(info.get("stamp", ""))
     folder = backups / STAGING / stamp
-    if not stamp or not (folder / "data" / "core" / "core.db").is_file():
-        (backups / PENDING).unlink(missing_ok=True)
-        logger.error("restore: staged files are gone, nothing swapped")
+    core = folder / "data" / "core"
+    with_keys = info.get("keys") is True
+    if not info.get("phase"):
+        if not stamp or not (core / "core.db").is_file():
+            (backups / PENDING).unlink(missing_ok=True)
+            logger.error("restore: staged files are gone, nothing swapped")
+            return None
+        if not with_keys and not settings.resolved_master_key_file.is_file():
+            (backups / PENDING).unlink(missing_ok=True)
+            logger.error("restore: this machine has no master key to keep, nothing swapped")
+            return None
+    old = _swap(
+        settings,
+        backups / PENDING,
+        info,
+        new_data={
+            "core.db": core / "core.db",
+            PROFILE_FILE: core / PROFILE_FILE,
+            IMPROVEMENT_DIR: core / IMPROVEMENT_DIR,
+            "brains": folder / "data" / "brains",
+        },
+        new_keys=folder / "keys" if with_keys else None,
+        aside=stamp,
+    )
+    if old is None:
         return None
-    same_machine = not (folder / "keys").is_dir()
-    if same_machine and not settings.resolved_master_key_file.is_file():
-        (backups / PENDING).unlink(missing_ok=True)
-        logger.error("restore: this machine has no master key to keep, nothing swapped")
-        return None
-    old_data, old_keys = _swap_out(settings, stamp)
-    data = settings.data_dir
-    _move(folder / "data" / "core" / "core.db", data / "core.db")
-    _move(folder / "data" / "core" / PROFILE_FILE, data / PROFILE_FILE)
-    _move(folder / "data" / "core" / IMPROVEMENT_DIR, data / IMPROVEMENT_DIR)
-    _move(folder / "data" / "brains", data / "brains")
-    if (folder / "keys").is_dir():
-        _move(folder / "keys" / "master.key", settings.resolved_master_key_file)
-        _move(folder / "keys" / "brains", settings.brain_keys_dir)
-    else:
-        # Same machine: the keys come back as they were.
-        settings.brain_keys_dir.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        shutil.copy2(old_keys / "master.key", settings.resolved_master_key_file)
-        if (old_keys / "brains").is_dir():
-            shutil.copytree(old_keys / "brains", settings.brain_keys_dir, dirs_exist_ok=True)
-        else:
-            settings.brain_keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _end_sessions(data / "core.db")
-    hostos.rmtree(backups / STAGING, ignore_errors=True)
-    result = {**info, "old_data": old_data.name, "old_keys": old_keys.name}
-    _write(backups / DONE, result)
+    result = {k: v for k, v in info.items() if k not in ("phase", "aside")}
+    _write(backups / DONE, {**result, "old_data": old[0].name, "old_keys": old[1].name})
     (backups / PENDING).unlink(missing_ok=True)
+    hostos.rmtree(backups / STAGING, ignore_errors=True)
     logger.warning("restore applied", extra={"archive": info.get("archive")})
     return str(info.get("archive"))
 
@@ -322,7 +420,10 @@ def ask_undo(settings: Settings, *, actor: str) -> dict[str, Any]:
 def unstage(settings: Settings) -> None:
     """Forget a restore or an undo that waits for a restart which is not coming: nothing may
     be swapped at some later start without the owner knowing (QA1-002). Live data is untouched;
-    the data from before a finished restore stays where it is, so the undo can be asked again."""
+    the data from before a finished restore stays where it is, so the undo can be asked again.
+    One that was cut off half way cannot be forgotten: the next start finishes it."""
+    if swapping(settings):
+        return
     backups = settings.resolved_backup_dir
     (backups / UNDO).unlink(missing_ok=True)
     if (backups / PENDING).is_file():
@@ -334,22 +435,31 @@ def _undo(settings: Settings, info: dict[str, Any]) -> str | None:
     backups = settings.resolved_backup_dir
     old_data = settings.data_dir / str(info.get("old_data", ""))
     old_keys = settings.resolved_master_key_file.parent / str(info.get("old_keys", ""))
-    (backups / UNDO).unlink(missing_ok=True)
-    if not old_data.name.startswith(BEFORE) or not (old_data / "core.db").is_file():
+    if not old_data.name.startswith(BEFORE) or not (
+        info.get("phase") or (old_data / "core.db").is_file()
+    ):
+        (backups / UNDO).unlink(missing_ok=True)
         logger.error("restore undo: the data from before is gone")
         return None
     # What the restore brought is kept aside too, never deleted.
-    _swap_out(settings, f"{_stamp()}-da-khoi-phuc")
-    _move(old_data / "core.db", settings.data_dir / "core.db")
-    _move(old_data / PROFILE_FILE, settings.data_dir / PROFILE_FILE)
-    _move(old_data / IMPROVEMENT_DIR, settings.data_dir / IMPROVEMENT_DIR)
-    _move(old_data / "brains", settings.data_dir / "brains")
-    _move(old_keys / "master.key", settings.resolved_master_key_file)
-    _move(old_keys / "brains", settings.brain_keys_dir)
+    swapped = _swap(
+        settings,
+        backups / UNDO,
+        info,
+        new_data={
+            name: old_data / name for name in ("core.db", PROFILE_FILE, IMPROVEMENT_DIR, "brains")
+        },
+        new_keys=old_keys
+        if (old_keys / "master.key").exists() or info.get("phase") == "in"
+        else None,
+        aside=f"{_stamp()}-da-khoi-phuc",
+    )
+    if swapped is None:
+        return None
     with contextlib.suppress(OSError):
         old_data.rmdir()
         old_keys.rmdir()
-    _end_sessions(settings.data_dir / "core.db")
     (backups / DONE).unlink(missing_ok=True)
+    (backups / UNDO).unlink(missing_ok=True)
     logger.warning("restore taken back")
     return "undo"

@@ -206,7 +206,7 @@ def _pair_reason(exc: Exception) -> str:
     text = str(exc)
     if "cannot reach" in text:
         return (
-            "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chủ Eve), "
+            "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chạy Eve), "
             "chưa cấp mã ghép. Thử lại sau ít phút."
         )
     if "not accepted" in text or re.search(r"HTTP 40[134]\b", text):

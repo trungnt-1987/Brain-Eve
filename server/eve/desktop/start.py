@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import json
 import logging
 import os
@@ -206,18 +207,22 @@ def ready_data(settings: Settings, home: Path) -> bool:
     restored, before = history.get("restored") is True, last_version(home)
     key = settings.resolved_master_key_file
     core_db = settings.data_dir / "core.db"
-    if not key.exists():
-        if core_db.exists():
+    if not _has_key(key):
+        if core_db.exists() or any((settings.data_dir / "brains").glob("*/brain.db")):
             # A new key would make every saved password and token unreadable for good.
             raise CannotStartError("key")
+        key.unlink(missing_ok=True)
         vault.init_master_key(key)
+    if not core_db.exists() and before:
+        raise CannotStartError("data")  # it was there: never start over without a word
+    newer = bool(before) and _number(before) > _number(__version__)
+    if core_db.exists() and (newer or not _known(core_db, settings.data_dir / "brains")):
+        # A newer Eve that failed half way left no version of its own.
+        raise CannotStartError("newer", data=before if newer else "", program=__version__)
     if core_db.exists() and before == __version__:
+        if "saved_for" in history:  # back from a newer Eve: its next try gets a new backup
+            _remember(home, version=__version__)
         return False  # opened by this very version: nothing to migrate
-    if core_db.exists() and (
-        (before and _number(before) > _number(__version__))
-        or not _known(core_db, settings.data_dir / "brains")
-    ):
-        raise CannotStartError("newer", data=before, program=__version__)
     from eve.__main__ import _backup_service, cmd_db
 
     if core_db.exists() and not restored and history.get("saved_for") != __version__:
@@ -233,13 +238,31 @@ def ready_data(settings: Settings, home: Path) -> bool:
     return restored
 
 
+def _has_key(path: Path) -> bool:
+    from eve.backup.restore import usable_key
+
+    try:
+        return usable_key(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def _recovery(home: Path) -> RecoveryFile | None:
-    """The recovery file the owner copied into "Eve Brain", the newest first."""
+    """The recovery file the owner copied into "Eve Brain", the newest first. It holds every
+    key as plain text: from now on it waits in the keys folder, where no tool may read."""
     from eve.backup.restore import RestoreError, read_recovery
 
-    for path in sorted(home.glob(RECOVERY_FILES), reverse=True):
+    keys = home / "keys"
+    for path in [
+        *sorted(home.glob(RECOVERY_FILES), reverse=True),
+        *sorted(keys.glob(RECOVERY_FILES), reverse=True),
+    ]:
         with contextlib.suppress(OSError, RestoreError):
-            return read_recovery(path.read_bytes())
+            found = read_recovery(path.read_bytes())
+            if path.parent != keys:
+                with contextlib.suppress(OSError):
+                    os.replace(path, keys / path.name)
+            return found
     return None
 
 
@@ -249,21 +272,28 @@ def restore_latest(settings: Settings, home: Path) -> str:
     from eve.backup import restore
     from eve.backup.archive import list_backups
 
-    recovery = None
-    if not settings.resolved_master_key_file.is_file():
-        recovery = _recovery(home)
-        if recovery is None:
-            raise CannotStartError("key")
+    if restore.swapping(settings):
+        return ""  # one was cut off half way: this start finishes it first
+    recovery = _recovery(home)
+    ways: list[RecoveryFile | None] = [recovery] if recovery else []
+    if _has_key(settings.resolved_master_key_file):
+        ways.insert(0, None)  # with the keys that are here
+    elif not ways:
+        raise CannotStartError("key")
     # A backup that was put in place and still did not start is not tried a second time.
     last = restore.done(settings) if _history(home).get("restored") is True else None
     failed = str(last.get("archive")) if last else ""
     problem: Exception | None = None
-    for item in list_backups(settings.resolved_backup_dir):  # the newest first
-        if failed and item.path.name >= failed:
-            continue
+    items = [
+        (item, way)
+        for item in list_backups(settings.resolved_backup_dir)  # the newest first
+        if not failed or item.path.name < failed
+        for way in ways
+    ]
+    for item, way in items:
         try:
             restore.unstage(settings)
-            info = restore.stage(settings, item.path, recovery, actor="windows", source="local")
+            info = restore.stage(settings, item.path, way, actor="windows", source="local")
         except restore.RestoreError as exc:
             problem = exc
             continue
@@ -272,12 +302,6 @@ def restore_latest(settings: Settings, home: Path) -> str:
             return item.path.name
         restore.unstage(settings)
     raise CannotStartError("no_backup") from problem
-
-
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 def listen(wanted: int) -> socket.socket:
@@ -337,8 +361,13 @@ def _failures(home: Path) -> Iterator[None]:
         print(f"eve desktop: cannot start: {exc.reason} {exc.details}", file=sys.stderr)
         raise SystemExit(CANNOT_START) from exc
     except (*broken, SQLAlchemyError, CommandError) as exc:
-        reason = "disk" if isinstance(exc, OSError) and exc.errno == 28 else "data"
-        write_state(home, "failed", reason=reason)
+        full = isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+        full = full or "database or disk is full" in str(exc)
+        if full:
+            free = shutil.disk_usage(home).free // 1_048_576
+            write_state(home, "failed", reason="disk", free_mb=free, need_mb=MIN_FREE_MB)
+        else:
+            write_state(home, "failed", reason="data")
         logger.exception("eve desktop: cannot start")
         raise SystemExit(CANNOT_START) from exc
 
@@ -354,9 +383,11 @@ def run(args: Namespace) -> int:
         prepare(home)
         write_state(home, "starting")
         door = listen(args.port)
-        port, zalo_port = int(door.getsockname()[1]), free_port()
-        os.environ.update(environment(home, app, port=port, zalo_port=zalo_port))
+        from eve.desktop.helpers import Helpers, Reserved, tunnel_helper, zalo_helper
         from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_TURNS, read_settings
+
+        port, zalo_door = int(door.getsockname()[1]), Reserved()
+        os.environ.update(environment(home, app, port=port, zalo_port=zalo_door.port))
 
         level = read_settings(home).level
         load.background.limit = LEVEL_TURNS[level]
@@ -373,7 +404,6 @@ def run(args: Namespace) -> int:
         import uvicorn
 
         from eve.app import build_app
-        from eve.desktop.helpers import Helpers, tunnel_helper, zalo_helper
         from eve.desktop.host import Desktop
 
         class Server(uvicorn.Server):
@@ -405,7 +435,7 @@ def run(args: Namespace) -> int:
         [
             helper
             for helper in (
-                zalo_helper(app, home, eve_port=port, port=zalo_port),
+                zalo_helper(app, home, eve_port=port, door=zalo_door, on=core.zalo_on),
                 tunnel_helper(app, home, eve_port=port),
             )
             if Path(helper.argv[-1]).exists()

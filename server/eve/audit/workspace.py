@@ -331,6 +331,8 @@ class AuditWorkspaces:
         parts = PurePosixPath(rel).parts if rel else ()
         if any(p in ("", ".", "..") for p in parts) or rel.startswith("/") or len(rel) > 400:
             raise WorkspaceError("path must be relative to the code folder")
+        if not all(hostos.plain_name(p) for p in parts):
+            raise WorkspaceError("this is another name of a file: use the one in the tree")
         full = ws.code / rel if rel else ws.code
         for parent in [full, *full.parents]:
             if parent == ws.code:
