@@ -13,6 +13,11 @@ function Save-Screen([string]$Name) {
     $picture = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
     [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
     $picture.Save("$Pictures/$Name.png")
+    # A small copy in the job log too, readable where the artifact store is not.
+    $small = [System.Drawing.Bitmap]::new($picture, 1024, [int](1024 * $area.Height / $area.Width))
+    $bytes = [System.IO.MemoryStream]::new()
+    $small.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "PICTURE $Name $([Convert]::ToBase64String($bytes.ToArray()))"
 }
 function Get-Family([int]$Id) {
     $all = Get-CimInstance Win32_Process
@@ -35,16 +40,19 @@ Add-AppxPackage (Get-Item "$Out/*.msix").FullName
 $package = Get-AppxPackage EveOne.EveBrain.Trial
 "Installed in {0:N1} s as {1}" -f $clock.Elapsed.TotalSeconds, $package.PackageFullName
 
-$clock.Restart()
-Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"
-$port = $null
-while (-not $port -and $clock.Elapsed.TotalSeconds -lt 120) {
-    Start-Sleep -Milliseconds 300
-    $shell = Get-Process EveBrain -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $shell) { continue }
-    $ids = @(Get-Family $shell.Id | Where-Object Name -eq python | ForEach-Object Id)
-    $port = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -in $ids | Select-Object -First 1
+function Start-Eve {
+    $clock.Restart()
+    Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"
+    while ($clock.Elapsed.TotalSeconds -lt 120) {
+        Start-Sleep -Milliseconds 300
+        $script:shell = Get-Process EveBrain -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $shell) { continue }
+        $ids = @(Get-Family $shell.Id | Where-Object Name -eq python | ForEach-Object Id)
+        $port = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -in $ids | Select-Object -First 1
+        if ($port) { return $port }
+    }
 }
+$port = Start-Eve
 Get-Content "$env:USERPROFILE/Eve Brain/data/eve.log" -Tail 15 -ErrorAction SilentlyContinue
 if (-not $port) { Save-Screen "loi"; throw "Eve did not start in 120 s" }
 "Server listening after {0:N1} s on {1}" -f $clock.Elapsed.TotalSeconds, $port.LocalAddress
@@ -66,6 +74,11 @@ Stop-Process -Id $shell.Id -Force
 Start-Sleep 5
 $left = @($family | Where-Object { $_.Id -ne $shell.Id -and -not $_.HasExited })
 "Left running after the program is killed: $($left.Count) $($left.Name -join ', ')"
+
+$port = Start-Eve
+"Second start: listening after {0:N1} s" -f $clock.Elapsed.TotalSeconds
+Stop-Process -Id $shell.Id -Force
+Start-Sleep 3
 
 Remove-AppxPackage $package.PackageFullName
 "Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/data/core.db")"

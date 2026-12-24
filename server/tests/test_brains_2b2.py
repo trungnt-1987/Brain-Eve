@@ -29,6 +29,7 @@ from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
+from eve.core import hostos
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
 from eve.learning.models import LearnedMemory
@@ -740,7 +741,7 @@ def test_opened_folder_that_changed(
     registry = state.core.registry
 
     # vault.git lost: a new history starts outside the folder, never the folder's own .git.
-    shutil.rmtree(outside)
+    hostos.rmtree(outside)
     again = BrainManager(state.core, AppState.build)
     try:
         again.open_all()

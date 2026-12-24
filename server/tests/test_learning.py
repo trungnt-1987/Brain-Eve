@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -16,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from eve.brain.context import BrainContext
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError, NotFoundError
 from eve.learning import extract, harness
@@ -344,7 +344,7 @@ def test_extract_writes_memories_and_is_idempotent(
 def test_extract_requires_git_vault_and_enabled(state: AppState, owner_id: int) -> None:
     cid = _chat(state, owner_id, "Một câu")
     learner = _learner(state, _answer())
-    shutil.rmtree(state.brain.root / ".git")  # a Brain opens with a git vault; take it away
+    hostos.rmtree(state.brain.root / ".git")  # a Brain opens with a git vault; take it away
     with pytest.raises(LearningDisabledError):
         asyncio.run(learner.extract(cid))
     state.brain.init()
@@ -816,7 +816,7 @@ def test_sweep_survives_failures_and_missing_git(
     cid = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
     later = utcnow() + timedelta(minutes=16)
-    shutil.rmtree(state.brain.root / ".git")
+    hostos.rmtree(state.brain.root / ".git")
     assert asyncio.run(learner.sweep(now=later)) == []  # no git vault: quiet no-op
     state.brain.init()
     monkeypatch.setattr(learner, "pending", lambda now=None: ["0" * 32, cid])
