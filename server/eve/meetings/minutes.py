@@ -312,9 +312,9 @@ class MinutesDesk:
                 zone = UTC if card.due_all_day else self.zone()
                 day = card.due_at.astimezone(zone).date()
                 due = day.isoformat() if DUE_MIN_YEAR <= day.year <= DUE_MAX_YEAR else None
-            if card is None or (self._titled(card, task), clean(card.member_name), due) != (
-                task.text, task.name, task.due,
-            ):  # fmt: skip
+            if card is None or (
+                _parts(self._titled(card, task)), _parts(clean(card.member_name)), due
+            ) != (_parts(task.text), _parts(task.name), task.due):  # fmt: skip
                 found.append((task, card, due))
         return found
 
@@ -496,6 +496,11 @@ class MinutesDesk:
                 documents.keep_note(project, new, name)
 
         return after
+
+
+def _parts(text: str) -> str:
+    """Text to compare: v0.1.30 kept a joined emoji as its parts, which is no change."""
+    return text.replace("\u200d", "")
 
 
 def _name(title: str) -> str:

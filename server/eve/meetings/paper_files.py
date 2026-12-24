@@ -256,7 +256,9 @@ _TWINS = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2212", "-"))
 
 def _plainer(text: str) -> str:
     """Text with the signs the font has: a cable "Cat-6" is no "Cat?6"."""
-    spaced = "".join(" " if unicodedata.category(ch) == "Zs" else ch for ch in text)
+    kinds = ((ch, unicodedata.category(ch)) for ch in text)
+    # The font draws a mark for U+200D, which joins the parts of an emoji it does not have.
+    spaced = "".join(" " if kind == "Zs" else ch for ch, kind in kinds if kind != "Cf")
     return unicodedata.normalize("NFC", spaced).translate(_TWINS)
 
 

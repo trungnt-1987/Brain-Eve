@@ -357,6 +357,12 @@ def test_the_minutes_follow_the_board_when_asked(
     assert api.post(f"{url}/board").json()["board"] == 0
     assert duties() == [("Lan", "None")]
     assert api.get(f"{url}/file?format=docx").status_code == 200
+    # Minutes of v0.1.30 kept a joined emoji as its parts: nobody changed the task.
+    with state.db.session() as session:
+        session.scalars(select(KanbanCard)).one().title = "Gọi \U0001f469\u200d\U0001f4bb"
+        given = select(MeetingTask).where(MeetingTask.card_id.is_not(None))
+        session.scalars(given).one().text = "Gọi \U0001f469\U0001f4bb"
+    assert api.get(url).json()["board"] == 0
     with state.db.session() as session:
         session.delete(session.scalars(select(KanbanCard)).one())
     assert api.get(url).json()["board"] == 1
@@ -406,6 +412,12 @@ def test_the_pdf_says_what_it_cannot_show(meetings: MeetingService) -> None:
     minutes, template = meetings.minutes.read(mid)
     assert "?? Kenta" in pdf_text(to_pdf(minutes, template))
     assert "田中 Kenta" in docx_text(to_docx(minutes, template, HELD))
+    # One emoji of two parts: nothing drawn for what joins them.
+    minutes, template = meetings.minutes.read(
+        meeting(meetings, person(meetings, "\U0001f469\u200d\U0001f4bb Mai"))
+    )
+    assert "?? Mai" in pdf_text(to_pdf(minutes, template))
+    assert "\U0001f469\u200d\U0001f4bb Mai" in docx_text(to_docx(minutes, template, HELD))
 
 
 def test_what_word_cannot_hold_never_gets_in(meetings: MeetingService) -> None:

@@ -14,7 +14,7 @@ const EDGE_PX = 4;
  * tabs each: 7 tabs on two pages are 4 and 3, also where 5 would fit on the first. */
 export function cutPages(widths: readonly number[], room: number): number[] {
   const sum = (from: number, to: number) => widths.slice(from, to).reduce((a, b) => a + b, 2 * EDGE_PX);
-  if (sum(0, widths.length) <= room) return [0];
+  if (widths.length < 2 || sum(0, widths.length) <= room) return [0];
   const cut = (most: number) => {
     const starts = [0];
     for (let from = 0; ; starts.push(from)) {
