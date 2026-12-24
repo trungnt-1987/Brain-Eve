@@ -640,7 +640,7 @@ NOTICE_KINDS: tuple[tuple[str, str], ...] = (
 )
 
 
-def notice_text(release: Release, count: int) -> tuple[str, str]:
+def notice_text(release: Release, count: int, *, on_windows: bool = False) -> tuple[str, str]:
     """Title and body of the bell notice for a new release (round 13 U3, U8)."""
     title = f"Eve có bản mới v{release.version}"
     lines = []
@@ -650,7 +650,8 @@ def notice_text(release: Release, count: int) -> tuple[str, str]:
         items = sum(len(s.items) for s in release.sections if s.kind == kind)
         if items:
             lines.append(f"- {label}: {items} mục")
-    lines.append("Xem chi tiết và cập nhật ở Hệ thống > Cập nhật.")
+    where = "Cài đặt > Eve trên Windows" if on_windows else "Hệ thống > Cập nhật"
+    lines.append(f"Xem chi tiết và cập nhật ở {where}.")
     return title, "\n".join(lines)
 
 

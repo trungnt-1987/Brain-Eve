@@ -49,7 +49,7 @@ fn stays(app: &AppHandle, url: &Url) -> bool {
 pub fn make(app: &AppHandle) -> tauri::Result<()> {
     let (going, opening) = (app.clone(), app.clone());
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Eve Brain")
+        .title("EveBrain")
         .inner_size(1200.0, 800.0)
         .min_inner_size(400.0, 560.0)
         .center()
@@ -106,12 +106,7 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
         WindowEvent::Resized(_) | WindowEvent::Moved(_) => moved(&app),
         _ => {}
     });
-    win::come_back_after_update(app_hidden(&window));
     Ok(())
-}
-
-fn app_hidden(window: &WebviewWindow) -> bool {
-    window.state::<Eve>().hidden_start.load(SeqCst)
 }
 
 /// Where the window was last time, when that place is still on a screen.
@@ -145,7 +140,7 @@ fn view(app: &AppHandle, url: Url) {
         let shows = Arc::new(AtomicBool::new(false));
         let showing = shows.clone();
         let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
-            .title("Eve Brain")
+            .title("EveBrain")
             .inner_size(980.0, 720.0)
             .center()
             .general_autofill_enabled(false)
@@ -261,7 +256,6 @@ pub fn show(app: &AppHandle) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
-    win::come_back_after_update(false);
 }
 
 /// Hide the window and write down where it was.
@@ -277,7 +271,6 @@ pub fn put_away(app: &AppHandle) {
 /// Close to the icon next to the clock.
 pub fn to_tray(app: &AppHandle) {
     put_away(app);
-    win::come_back_after_update(true);
 }
 
 pub fn minimize(app: &AppHandle) {
@@ -305,6 +298,11 @@ pub fn close(app: &AppHandle) {
         }
         Close::Ask | Close::Tray => to_tray(app),
     }
+}
+
+/// Whether the window is on the screen or in the taskbar, not only in the tray.
+pub fn visible(app: &AppHandle) -> bool {
+    get(app).is_some_and(|window| window.is_visible().unwrap_or(false))
 }
 
 /// The user looks at Eve right now: its own page shows what is new.

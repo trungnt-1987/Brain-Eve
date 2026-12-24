@@ -50,6 +50,7 @@ from eve.chat import suggest as suggest_mod
 from eve.chat.attachments import AttachmentError
 from eve.chat.modes import parse_goal
 from eve.chat.service import ConversationView, MessageView, SearchHit
+from eve.core import load
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
@@ -914,7 +915,7 @@ class _Socket:
         self.steer = SteerBox()
         self.steer_conv = ""
         self.workflow_run = False
-        self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
+        self.task = asyncio.create_task(self.run_reply(frame, self.cancel), name=load.ANSWER_TASK)
         return True
 
     async def _steer(self, frame: dict[str, Any]) -> bool:

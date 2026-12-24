@@ -223,7 +223,8 @@ def test_a_browser_cannot_pass_for_the_window(window: TestClient, state: AppStat
     assert answer.status_code == 200, answer.text
     assert answer.json()["desktop"] is False
     window.headers["Cookie"] = answer.headers["set-cookie"].split(";")[0]
-    assert window.get("/api/desktop", headers=away).status_code == 403
+    for path in ("/api/desktop", "/api/desktop/update"):
+        assert window.get(path, headers=away).status_code == 403
 
 
 # -- the lock ----

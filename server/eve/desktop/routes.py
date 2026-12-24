@@ -10,6 +10,7 @@ that window was given, never a browser's.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -29,9 +30,11 @@ from eve.core.errors import (
 )
 from eve.desktop.host import LEVEL_MB, LEVEL_TURNS, Desktop, DesktopReport, Level
 from eve.desktop.sizes import folder_mb
+from eve.desktop.update import Phase, Problem, When, WindowsUpdates
 from eve.providers.claude_login import LoginState
 from eve.security.web import client_ip, from_here
 from eve.state import AppState, CoreState, get_core, get_state
+from eve.system.routes import ReleaseOut
 
 router = APIRouter(prefix="/api/desktop", tags=["desktop"])
 
@@ -113,6 +116,18 @@ def lock(body: LockIn, desktop: ShellDep, core: CoreDep) -> LockOut:
 async def report(body: DesktopReport, desktop: ShellDep) -> None:
     """Memory, CPU and the start-up entry, asked for by the settings page."""
     desktop.reported(body)
+
+
+class SetupEndIn(BaseModel):
+    #: Exit code of the setup.
+    code: int
+
+
+@router.post("/shell/update", status_code=204)
+async def setup_ended(body: SetupEndIn, desktop: ShellDep) -> None:
+    """The setup ended while Eve still runs: the update did not happen."""
+    if desktop.updates is not None:
+        desktop.updates.ended(body.code)
 
 
 # -- the window's sign-in  ----
@@ -218,6 +233,82 @@ async def change(
 def show(what: Literal["data", "log"], desktop: WindowDep) -> None:
     """Open the data folder or the activity log in Windows."""
     desktop.emit("show", what=what)
+
+
+class DesktopUpdateOut(BaseModel):
+    """A newer Eve for this computer, if there is one."""
+
+    #: The newer version; ``None``: this one is the newest, as far as Eve knows.
+    version: str | None
+    size_mb: int
+    done_mb: int
+    when: When | None
+    phase: Phase
+    problem: Problem | None
+    checked_at: datetime | None
+    check_ok: bool | None
+    #: What the versions after this one bring, newest first.
+    newer: list[ReleaseOut]
+
+
+def _updates(desktop: WindowDep) -> WindowsUpdates:
+    if desktop.updates is None:
+        raise NotFoundError("not found")
+    return desktop.updates
+
+
+UpdatesDep = Annotated[WindowsUpdates, Depends(_updates)]
+
+
+def _update_out(updates: WindowsUpdates, core: CoreState) -> DesktopUpdateOut:
+    setup = updates.setup
+    return DesktopUpdateOut(
+        version=setup.version if setup else None,
+        size_mb=round(setup.size / 1e6) if setup else 0,
+        done_mb=round(updates.done / 1e6),
+        when=updates.when,
+        phase=updates.phase,
+        problem=updates.problem,
+        checked_at=updates.checked_at,
+        check_ok=updates.check_ok,
+        newer=[ReleaseOut.of(r) for r in core.updates.view().newer] if setup else [],
+    )
+
+
+@router.get("/update")
+def read_update(updates: UpdatesDep, core: CoreDep) -> DesktopUpdateOut:
+    return _update_out(updates, core)
+
+
+@router.post("/update/check")
+async def check_update(updates: UpdatesDep, core: CoreDep) -> DesktopUpdateOut:
+    """ "Kiểm tra bản mới"."""
+    await updates.check()
+    return _update_out(updates, core)
+
+
+class UpdateIn(BaseModel):
+    """ "Cập nhật ngay", "Tối nay", or neither any more."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    when: When | None
+
+
+@router.post("/update")
+async def choose_update(
+    body: UpdateIn, updates: UpdatesDep, info: SessionDep, core: CoreDep
+) -> DesktopUpdateOut:
+    if updates.setup is not None:
+        updates.choose(body.when)
+        core.audit.record(
+            "desktop.update",
+            "success",
+            actor=info.username,
+            target=updates.setup.version,
+            details={"when": body.when or "none"},
+        )
+    return _update_out(updates, core)
 
 
 class ProtectIn(BaseModel):

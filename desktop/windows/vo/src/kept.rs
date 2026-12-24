@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-//! Small files in the "Eve Brain" folder: what the window remembers for itself (`window.json`)
+//! Small files in the data folder: what the window remembers for itself (`window.json`)
 //! and what the server wrote for it (`windows.json`, `start.json`). A missing or damaged file
 //! counts as the defaults.
 
+use crate::reg;
 use serde_json::{json, Value};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Eve's folder sits in the user's own, outside the package: Windows deletes a package's own
-/// data folder when the app is removed.
+/// The data folder: the one chosen in the setup, or else "EveBrain" in the user's own folder.
+/// Never inside the program folder, which every update replaces.
 pub fn home() -> io::Result<PathBuf> {
+    if let Some(chosen) = reg::text(reg::EVE, "Data").map(PathBuf::from).filter(|path| path.is_absolute()) {
+        return Ok(chosen);
+    }
     std::env::var_os("USERPROFILE")
-        .map(|user| Path::new(&user).join("Eve Brain"))
+        .map(|user| Path::new(&user).join("EveBrain"))
         .ok_or_else(|| io::Error::other("no user folder"))
 }
 

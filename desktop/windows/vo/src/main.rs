@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-//! Eve Brain for Windows (ADR 0027).
+//! EveBrain for Windows (ADR 0027).
 //!
 //! One window (WebView2), one tray icon and one child process: Eve's server, bound to
 //! 127.0.0.1 only. The page Eve serves gets no Tauri command at all: it can only open an
@@ -17,6 +17,7 @@ mod http;
 mod job;
 mod keeper;
 mod kept;
+mod reg;
 mod text;
 mod tray;
 mod win;
@@ -51,6 +52,8 @@ pub struct Eve {
     pub resting: AtomicBool,
     /// Started with Windows: the window waits in the tray until it is asked for.
     pub hidden_start: AtomicBool,
+    /// The setup of a newer version runs.
+    pub updating: AtomicBool,
     /// "Try again": whether to restore the newest backup first.
     pub retry: Sender<bool>,
 }
@@ -167,8 +170,14 @@ pub fn open(app: &AppHandle, path: &str) {
     }
 }
 
+/// How the setup asks a running Eve to end before it replaces the program.
+const QUIT: &str = "--quit";
+
 /// Another start of the program, or a pressed notice: `evebrain:/inbox`.
 fn arrived(app: &AppHandle, arguments: &[String]) {
+    if arguments.iter().skip(1).any(|a| a == QUIT) {
+        return quit(app);
+    }
     open(app, arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME)).unwrap_or("/"));
 }
 
@@ -191,7 +200,7 @@ fn main() {
         return;
     }
     let arguments: Vec<String> = std::env::args().collect();
-    let hidden = arguments.iter().any(|a| a == "--tray") || win::started_with_windows();
+    let hidden = arguments.iter().any(|a| a == "--tray");
     let (retry, retries) = std::sync::mpsc::channel();
     let eve = Eve {
         kept: Mutex::new(kept::Kept::load(&home)),
@@ -206,12 +215,16 @@ fn main() {
         shown: AtomicBool::new(hidden),
         resting: AtomicBool::new(false),
         hidden_start: AtomicBool::new(hidden),
+        updating: AtomicBool::new(false),
         retry,
     };
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, arguments, _| arrived(app, &arguments)))
         .manage(eve)
         .setup(move |app| {
+            if arguments.iter().any(|a| a == QUIT) {
+                std::process::exit(0); // no other Eve runs: nothing to end
+            }
             let handle = app.handle().clone();
             // The server first: it gets ready while the window is still being made.
             let keeping = handle.clone();

@@ -63,6 +63,9 @@ class Turns:
 #: Scheduled jobs and the work of teams.
 background = Turns()
 
+#: Name of the task that writes an answer in a chat, while it does.
+ANSWER_TASK = "eve-chat-answer"
+
 #: How much longer than on a server the loops wait that only look whether something is there to
 #: do. Each look wakes the processor; on a laptop many of them cost battery.
 slower = 1.0

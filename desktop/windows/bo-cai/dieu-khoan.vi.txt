@@ -1,0 +1,52 @@
+ĐIỀU KHOẢN SỬ DỤNG VÀ MIỄN TRỪ TRÁCH NHIỆM
+
+Phần mềm: EveBrain cho Windows
+Phát triển bởi: Ngô Thành Trung
+Email: info@eveone.vn
+Website: https://eveone.vn
+Bản quyền © 2026 Ngô Thành Trung và những người đóng góp
+Bản điều khoản số 1, ngày 24/12/2026
+
+Đọc kỹ trước khi cài. Chỉ cài và dùng EveBrain ("Eve") khi đồng ý với toàn bộ nội dung dưới đây. "Tác giả" là Ngô Thành Trung và những người đóng góp cho Eve.
+
+1. GIẤY PHÉP
+Eve là phần mềm miễn phí, mã nguồn mở theo Giấy phép MIT. Nguyên văn giấy phép nằm trong tệp LICENSE ở thư mục cài đặt. Các điều khoản này giải thích cách dùng bản cài cho Windows và không thu hẹp quyền mà Giấy phép MIT đã trao. Nếu có chỗ khác nhau về quyền đối với mã nguồn thì Giấy phép MIT được áp dụng.
+
+2. PHẦN MỀM VÀ DỊCH VỤ CỦA BÊN KHÁC
+Bộ cài kèm phần mềm của bên khác, ví dụ Claude Code của Anthropic, Codex của OpenAI, Git, Node.js, Python, rclone, cloudflared và Piper. Mỗi phần mềm có giấy phép riêng, liệt kê trong tệp THIRD_PARTY_NOTICES.md. Khi kết nối một dịch vụ như Anthropic, OpenAI, Google, Zalo, Telegram, Meta hoặc Cloudflare, người dùng tự chịu trách nhiệm về tài khoản, chi phí và việc tuân thủ điều khoản của dịch vụ đó.
+
+3. DỮ LIỆU VÀ QUYỀN RIÊNG TƯ
+- Dữ liệu của Eve nằm trên máy này, trong thư mục dữ liệu chọn lúc cài. Eve không gửi dữ liệu đó cho Tác giả.
+- Khi dùng Model trực tuyến hoặc kênh nhắn tin, nội dung cần thiết được gửi tới nhà cung cấp mà người dùng đã kết nối và được xử lý theo chính sách của nhà cung cấp đó.
+- Eve hỏi GitHub xem có bản mới hay không. GitHub nhận được địa chỉ mạng của máy như khi mở một trang web.
+- Người dùng nhập dữ liệu của người khác vào Eve, hoặc dùng Chatbot để trả lời khách, thì phải có quyền làm việc đó và tuân thủ pháp luật về bảo vệ dữ liệu cá nhân.
+
+4. AI CÓ THỂ SAI
+Câu trả lời do AI tạo ra có thể sai, thiếu hoặc lỗi thời. Hãy kiểm tra lại trước khi dùng. Không dùng Eve thay cho ý kiến của bác sĩ, luật sư, chuyên gia tài chính hoặc người có chuyên môn. Không dùng Eve để điều khiển những hệ thống mà một lỗi có thể gây nguy hiểm cho con người.
+
+5. EVE CÓ THỂ THAO TÁC TRÊN MÁY
+Khi được cho phép, Eve đọc, sửa hoặc xoá tệp, chạy công cụ, gửi tin nhắn và làm việc theo lịch. Người dùng quyết định cấp quyền nào và chịu trách nhiệm về việc đã cho phép.
+
+6. KẾT NỐI CHƯA CHÍNH THỨC
+Kết nối Zalo cá nhân là kết nối chưa chính thức, mặc định tắt. Zalo có thể hạn chế hoặc khoá tài khoản. Người dùng tự cân nhắc và chỉ nên dùng tài khoản phụ.
+
+7. SAO LƯU
+Người dùng tự giữ bản sao lưu, mã PIN, mật khẩu và Tệp khoá khôi phục. Mất những thứ này thì có thể không lấy lại được dữ liệu và Tác giả không thể khôi phục giúp.
+
+8. BỘ CÀI CHƯA CÓ CHỮ KÝ SỐ CỦA WINDOWS
+Windows có thể cảnh báo khi mở bộ cài. Chỉ tải Eve từ trang phát hành chính thức https://github.com/trungnt-1987/Brain-Eve/releases và so mã SHA-256 ghi trên trang đó khi cần chắc chắn. Khi cập nhật trong Eve, Eve tự kiểm tra chữ ký của Tác giả trước khi cài.
+
+9. KHÔNG BẢO ĐẢM
+Eve được cung cấp "nguyên trạng", không kèm bất kỳ bảo đảm nào, dù nêu rõ hay ngầm hiểu, kể cả bảo đảm về khả năng thương mại, sự phù hợp với một mục đích cụ thể, việc không vi phạm quyền của bên khác, việc chạy liên tục hoặc không có lỗi. Eve đang ở giai đoạn 0.x, tính năng có thể thay đổi.
+
+10. GIỚI HẠN TRÁCH NHIỆM
+Trong phạm vi pháp luật cho phép, Tác giả không chịu trách nhiệm về bất kỳ thiệt hại nào phát sinh từ việc cài, dùng hoặc không dùng được Eve, gồm mất dữ liệu, gián đoạn công việc, mất doanh thu, chi phí dịch vụ của bên khác, tài khoản bị khoá hoặc hậu quả của nội dung do AI tạo ra. Điều này không loại trừ những trách nhiệm mà pháp luật không cho phép loại trừ.
+
+11. SỬ DỤNG ĐÚNG PHÁP LUẬT
+Không dùng Eve để vi phạm pháp luật, xâm nhập hệ thống của người khác, gửi tin rác, lừa đảo hoặc xâm phạm quyền của người khác.
+
+12. THAY ĐỔI VÀ NGỪNG SỬ DỤNG
+Điều khoản có thể được cập nhật cùng bản mới của Eve. Muốn ngừng dùng thì gỡ Eve trong Settings > Apps. Thư mục dữ liệu được giữ lại cho đến khi người dùng tự xoá.
+
+13. LUẬT ÁP DỤNG VÀ NGÔN NGỮ
+Điều khoản này theo pháp luật Việt Nam. Bản tiếng Việt là bản gốc, bản tiếng Anh dùng để tham khảo.

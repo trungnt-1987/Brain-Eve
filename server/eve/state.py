@@ -290,7 +290,9 @@ class CoreState:
         if not fresh:
             return False
         newest = fresh[0]
-        title, body = updates_mod.notice_text(newest, len(view.newer))
+        title, body = updates_mod.notice_text(
+            newest, len(view.newer), on_windows=self.desktop is not None
+        )
         try:
             self.brains.default().jobs.inbox.add(
                 InboxKind.SYSTEM, title, body, source_ref=f"update:{newest.tag}"

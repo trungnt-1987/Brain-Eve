@@ -86,8 +86,8 @@ pub fn reason(english: bool, state: &Value) -> String {
     match (kind, english) {
         ("disk", false) => format!("ổ đĩa sắp đầy, còn {} MB. Eve cần ít nhất {} MB trống. Dữ liệu vẫn còn nguyên.", number("free_mb"), number("need_mb").max(1)),
         ("disk", true) => format!("the disk is nearly full, {} MB left. Eve needs at least {} MB. The data is untouched.", number("free_mb"), number("need_mb").max(1)),
-        ("private", false) => "Windows không cho đặt quyền riêng cho thư mục Eve Brain, nên Eve chưa ghi gì vào đó.".into(),
-        ("private", true) => "Windows did not let Eve close the Eve Brain folder to other accounts, so Eve wrote nothing there.".into(),
+        ("private", false) => "Windows không cho đặt quyền riêng cho thư mục dữ liệu, nên Eve chưa ghi gì vào đó. Chọn thư mục khác bằng cách cài lại Eve.".into(),
+        ("private", true) => "Windows did not let Eve close the data folder to other accounts, so Eve wrote nothing there. Install Eve again to choose another folder.".into(),
         ("key", false) => "không tìm thấy khoá mã hoá trong thư mục keys. Mở thư mục dữ liệu, chép Tệp khoá khôi phục (eve-tep-khoa-khoi-phuc-….json) vào đó rồi bấm Khôi phục bản sao lưu.".into(),
         ("key", true) => "the encryption key is missing from the keys folder. Open the data folder, copy the recovery key file (eve-tep-khoa-khoi-phuc-….json) into it, then press Restore a backup.".into(),
         ("newer", false) => format!("dữ liệu đã được mở bằng một bản Eve{} mới hơn bản đang cài. Cần cập nhật Eve. Dữ liệu vẫn còn nguyên.", version("data")),

@@ -1,0 +1,1129 @@
+; SPDX-License-Identifier: MIT
+; Copyright 2026 Ngô Thành Trung and Eve One contributors
+; The setup of EveBrain for Windows (ADR 0027), for NSIS 3.12. bo-cai.ps1 calls it with:
+;   /DAPP=<unpacked program>  /DOUT=<setup file>  /DVERSION=0.1.33  /DLONGEST=<longest path in APP>
+;   /DNEED_MB=<size of APP>  /DTEXTS=<folder with the terms in UTF-16>
+;
+; Everything belongs to the user who runs it: no administrator, nothing outside the two chosen
+; folders, the Start menu and HKEY_CURRENT_USER. The new program is unpacked beside the old one
+; and the two change places by a rename, so a setup that is cut short leaves a working EveBrain.
+;
+; /S /UPDATE [/TRAY]   an update started by EveBrain itself; asks nothing, opens EveBrain again
+; /S /ACCEPT [/DATA=<folder>] [/D=<folder>]   installs without a window; /ACCEPT agrees to the terms
+; Exit codes: 0 done, 1 cancelled, 2 failed, 3 not this Windows, 4 terms not accepted, 5 in use
+
+Unicode true
+!define NAME "EveBrain"
+!define AUTHOR "Ngô Thành Trung"
+!define EMAIL "info@eveone.vn"
+!define SITE "https://eveone.vn"
+!define RIGHTS "© 2026 ${AUTHOR}"
+!define EXE "EveBrain.exe"
+!define KEY "Software\EveBrain"
+!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain"
+!define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define SENDER "Software\Classes\AppUserModelId\EveOne.EveBrain"
+!define SCHEME "Software\Classes\evebrain"
+; Raise it when dieu-khoan.*.txt says something new: an update then shows the terms again.
+!ifndef TERMS
+  !define TERMS 1
+!endif
+
+Name "${NAME}"
+Caption "${NAME} ${VERSION}"
+BrandingText "${NAME} ${RIGHTS}"
+OutFile "${OUT}"
+RequestExecutionLevel user
+ManifestDPIAware true
+SetCompressor lzma
+SetDatablockOptimize on
+AllowSkipFiles off
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+SetFont "Segoe UI" 9
+
+VIProductVersion "${VERSION}.0"
+VIFileVersion "${VERSION}.0"
+!macro Info Lang
+  VIAddVersionKey /LANG=${Lang} "ProductName" "${NAME}"
+  VIAddVersionKey /LANG=${Lang} "ProductVersion" "${VERSION}"
+  VIAddVersionKey /LANG=${Lang} "FileVersion" "${VERSION}"
+  VIAddVersionKey /LANG=${Lang} "FileDescription" "${NAME} Setup"
+  VIAddVersionKey /LANG=${Lang} "CompanyName" "${AUTHOR}"
+  VIAddVersionKey /LANG=${Lang} "LegalCopyright" "${RIGHTS}"
+  VIAddVersionKey /LANG=${Lang} "Comments" "${EMAIL}, ${SITE}"
+!macroend
+
+!include MUI2.nsh
+!include nsDialogs.nsh
+!include LogicLib.nsh
+!include WinVer.nsh
+!include x64.nsh
+!include FileFunc.nsh
+
+!define MUI_ICON "..\vo\icons\icon.ico"
+!define MUI_UNICON "..\vo\icons\icon.ico"
+
+Var Lang ; vi or en
+Var Updating
+Var Tray
+Var Agreed
+Var Data ; the data folder
+Var DataFixed ; there is data already: it stays where it is
+Var Old ; where the program is now, or empty
+Var WantShortcut
+Var WantRun
+Var NeedText
+Var Dialog
+Var Big ; fonts
+Var Bold
+Var Title
+Var Sub
+Var Intro
+Var Box
+Var Tick
+Var Vi
+Var En
+Var LabelA
+Var LabelB
+Var FieldA
+Var FieldB
+Var BrowseA
+Var BrowseB
+Var HintA
+Var HintB
+Var Redraw ; the function that writes the open page anew
+
+!include chu.nsh
+!insertmacro WordsFunction ""
+!insertmacro WordsFunction "un."
+
+; Pages that use the whole window, with the helpers of Modern UI for its first and last page.
+!define MUI_PAGE_UNINSTALLER_PREFIX ""
+!define MUI_PAGE_UNINSTALLER_FUNCPREFIX ""
+!insertmacro MUI_PAGE_FUNCTION_FULLWINDOW
+!undef MUI_PAGE_UNINSTALLER_PREFIX
+!undef MUI_PAGE_UNINSTALLER_FUNCPREFIX
+!define MUI_PAGE_UNINSTALLER_PREFIX "UN"
+!define MUI_PAGE_UNINSTALLER_FUNCPREFIX "un."
+!insertmacro MUI_PAGE_FUNCTION_FULLWINDOW
+!undef MUI_PAGE_UNINSTALLER_PREFIX
+!undef MUI_PAGE_UNINSTALLER_FUNCPREFIX
+
+Page custom WelcomePage WelcomeLeave
+Page custom FolderPage FolderLeave
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW WorkingShow
+!define MUI_PAGE_HEADER_TEXT "$W_Working"
+!define MUI_PAGE_HEADER_SUBTEXT "$W_WorkingSub"
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "$W_Working"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "$W_WorkingSub"
+!define MUI_INSTFILESPAGE_ABORTHEADER_TEXT "$W_Working"
+!define MUI_INSTFILESPAGE_ABORTHEADER_SUBTEXT "$W_Failed"
+!insertmacro MUI_PAGE_INSTFILES
+Page custom DonePage DoneLeave
+
+UninstPage custom un.AskPage
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.WorkingShow
+!define MUI_PAGE_HEADER_TEXT "$W_Removing"
+!define MUI_PAGE_HEADER_SUBTEXT " "
+!define MUI_UNINSTFILESPAGE_FINISHHEADER_TEXT "$W_Removing"
+!define MUI_UNINSTFILESPAGE_FINISHHEADER_SUBTEXT " "
+!insertmacro MUI_UNPAGE_INSTFILES
+UninstPage custom un.DonePage
+
+; Only for the few messages of NSIS itself, such as a file that cannot be written.
+!insertmacro MUI_LANGUAGE "Vietnamese"
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro Info ${LANG_VIETNAMESE}
+!insertmacro Info ${LANG_ENGLISH}
+
+; -- small tools ----------------------------------------------------------------------------------
+
+!macro Shared Un
+  Function ${Un}SetLanguage
+    ${If} $Lang == "en"
+      StrCpy $LANGUAGE ${LANG_ENGLISH}
+    ${Else}
+      StrCpy $LANGUAGE ${LANG_VIETNAMESE}
+    ${EndIf}
+    Call ${Un}Words
+  FunctionEnd
+
+  ; The three buttons below every page: Back in $0, Next in $1, Cancel.
+  Function ${Un}Buttons
+    GetDlgItem $2 $HWNDPARENT 3
+    SendMessage $2 ${WM_SETTEXT} 0 "STR:$0"
+    GetDlgItem $2 $HWNDPARENT 1
+    SendMessage $2 ${WM_SETTEXT} 0 "STR:$1"
+    GetDlgItem $2 $HWNDPARENT 2
+    SendMessage $2 ${WM_SETTEXT} 0 "STR:$W_Cancel"
+  FunctionEnd
+
+  Function ${Un}Fonts
+    ${If} $Big == ""
+      CreateFont $Big "Segoe UI" 15 600
+      CreateFont $Bold "Segoe UI" 9 600
+    ${EndIf}
+  FunctionEnd
+
+  ; Move the folder $0 to $1, waiting up to $2 half seconds for whoever still uses it.
+  ; Leaves the error flag set when it did not work.
+  Function ${Un}MoveFolder
+    ${Do}
+      ClearErrors
+      Rename "$0" "$1"
+      ${IfNot} ${Errors}
+        Return
+      ${EndIf}
+      IntOp $2 $2 - 1
+      Sleep 500
+    ${LoopUntil} $2 <= 0
+    SetErrors
+  FunctionEnd
+!macroend
+!insertmacro Shared ""
+!insertmacro Shared "un."
+
+; White background, as on every page here.
+!macro Paint Control Color
+  SetCtlColors ${Control} "${Color}" transparent
+!macroend
+
+Function CreatePage
+  nsDialogs::Create 1044
+  Pop $Dialog
+  SetCtlColors $Dialog "" 0xFFFFFF
+  Call Fonts
+FunctionEnd
+
+; "Tiếng Việt" and "English" at the top right of a page.
+Function CreateLanguage
+  ${NSD_CreateRadioButton} 222u 11u 48u 11u "Tiếng Việt"
+  Pop $Vi
+  ${NSD_AddStyle} $Vi ${WS_GROUP}
+  ${NSD_CreateRadioButton} 274u 11u 44u 11u "English"
+  Pop $En
+  !insertmacro Paint $Vi 0x172033
+  !insertmacro Paint $En 0x172033
+  ${If} $Lang == "en"
+    ${NSD_Check} $En
+  ${Else}
+    ${NSD_Check} $Vi
+  ${EndIf}
+  ${NSD_OnClick} $Vi LanguageChanged
+  ${NSD_OnClick} $En LanguageChanged
+FunctionEnd
+
+Function LanguageChanged
+  Pop $0
+  ${NSD_GetState} $En $0
+  StrCpy $1 "vi"
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $1 "en"
+  ${EndIf}
+  ${If} $1 != $Lang
+    StrCpy $Lang $1
+    Call SetLanguage
+    Call $Redraw
+  ${EndIf}
+FunctionEnd
+
+Function OpenMail
+  Pop $0
+  ExecShell "open" "mailto:${EMAIL}"
+FunctionEnd
+Function OpenSite
+  Pop $0
+  ExecShell "open" "${SITE}"
+FunctionEnd
+
+; The line that says whose program this is, at the foot of a page: $0 is how far down.
+Function CreateRights
+  ${NSD_CreateLabel} 14u $0 138u 10u "${NAME} ${RIGHTS}"
+  Pop $1
+  !insertmacro Paint $1 0x5A6780
+  ${NSD_CreateLink} 186u $0 60u 10u "${EMAIL}"
+  Pop $1
+  SetCtlColors $1 0x1D5BD8 0xFFFFFF
+  ${NSD_OnClick} $1 OpenMail
+  ${NSD_CreateLink} 252u $0 66u 10u "${SITE}"
+  Pop $1
+  SetCtlColors $1 0x1D5BD8 0xFFFFFF
+  ${NSD_OnClick} $1 OpenSite
+FunctionEnd
+
+; -- page 1: what it is, the terms ----------------------------------------------------------------
+
+; Fill the box with the terms: longer than an NSIS text may be, so Windows reads the file (UTF-16).
+Function ShowTerms
+  System::Call 'kernel32::CreateFileW(w "$PLUGINSDIR\$Lang.txt", i 0x80000000, i 1, p 0, i 3, i 0, p 0) p .r1'
+  System::Call 'kernel32::GetFileSize(p r1, p 0) i .r2'
+  ${If} $2 > 2
+    IntOp $3 $2 + 2
+    System::Alloc $3
+    Pop $4
+    System::Call 'kernel32::ReadFile(p r1, p r4, i r2, *i .r5, p 0)'
+    IntOp $5 $4 + 2 ; after the byte order mark
+    System::Call 'user32::SetWindowTextW(p $Box, p r5)'
+    System::Free $4
+  ${EndIf}
+  System::Call 'kernel32::CloseHandle(p r1)'
+FunctionEnd
+
+Function WelcomePage
+  ${If} $Updating == 1
+  ${AndIf} $Agreed == 1
+    Abort ; an update asks only when the terms changed
+  ${EndIf}
+  Call CreatePage
+  ${NSD_CreateIcon} 14u 9u 21u 20u ""
+  Pop $0
+  ${NSD_SetIcon} $0 "$PLUGINSDIR\icon.ico" $1
+  ${NSD_CreateLabel} 42u 8u 170u 15u "${NAME}"
+  Pop $Title
+  SendMessage $Title ${WM_SETFONT} $Big 0
+  !insertmacro Paint $Title 0x172033
+  ${NSD_CreateLabel} 42u 24u 270u 10u ""
+  Pop $Sub
+  !insertmacro Paint $Sub 0x5A6780
+  Call CreateLanguage
+  ${NSD_CreateLabel} 14u 38u 304u 19u ""
+  Pop $Intro
+  !insertmacro Paint $Intro 0x172033
+  nsDialogs::CreateControl EDIT ${DEFAULT_STYLES}|${WS_TABSTOP}|${WS_VSCROLL}|${ES_MULTILINE}|${ES_READONLY}|${ES_WANTRETURN} ${WS_EX_CLIENTEDGE} 14u 60u 304u 96u ""
+  Pop $Box
+  SetCtlColors $Box 0x172033 0xFFFFFF
+  ${NSD_CreateCheckBox} 14u 161u 304u 11u ""
+  Pop $Tick
+  !insertmacro Paint $Tick 0x172033
+  SendMessage $Tick ${WM_SETFONT} $Bold 0
+  ${NSD_OnClick} $Tick Ticked
+  ${If} $Agreed == 1
+    ${NSD_Check} $Tick
+  ${EndIf}
+  StrCpy $0 "178u"
+  Call CreateRights
+  GetFunctionAddress $Redraw WelcomeText
+  Call WelcomeText
+  Call muiPageLoadFullWindow
+  nsDialogs::Show
+  Call muiPageUnloadFullWindow
+FunctionEnd
+
+Function WelcomeText
+  ${NSD_SetText} $Sub "$W_Version. $W_By"
+  ${NSD_SetText} $Intro "$W_Intro"
+  ${NSD_SetText} $Tick "$W_Agree"
+  Call ShowTerms
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$W_Next"
+  Call Buttons
+  Call Ticking
+FunctionEnd
+
+Function Ticked
+  Pop $0
+  Call Ticking
+FunctionEnd
+
+; Nothing goes on before the box is ticked.
+Function Ticking
+  ${NSD_GetState} $Tick $0
+  GetDlgItem $1 $HWNDPARENT 1
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $Agreed 1
+    EnableWindow $1 1
+  ${Else}
+    StrCpy $Agreed 0
+    EnableWindow $1 0
+  ${EndIf}
+FunctionEnd
+
+Function WelcomeLeave
+  ${If} $Agreed != 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; -- page 2: where --------------------------------------------------------------------------------
+
+Function FolderPage
+  ${If} $Updating == 1
+    Abort
+  ${EndIf}
+  Call CreatePage
+  ${NSD_CreateLabel} 14u 8u 200u 15u ""
+  Pop $Title
+  SendMessage $Title ${WM_SETFONT} $Big 0
+  !insertmacro Paint $Title 0x172033
+  Call CreateLanguage
+  ${NSD_CreateLabel} 14u 26u 304u 10u ""
+  Pop $Sub
+  !insertmacro Paint $Sub 0x5A6780
+
+  ${NSD_CreateLabel} 14u 46u 304u 10u ""
+  Pop $LabelA
+  SendMessage $LabelA ${WM_SETFONT} $Bold 0
+  !insertmacro Paint $LabelA 0x172033
+  ${NSD_CreateDirRequest} 14u 57u 238u 13u "$INSTDIR"
+  Pop $FieldA
+  ${NSD_OnChange} $FieldA RoomChanged
+  ${NSD_CreateBrowseButton} 257u 56u 61u 15u ""
+  Pop $BrowseA
+  ${NSD_OnClick} $BrowseA PickProgram
+  ${NSD_CreateLabel} 14u 73u 304u 10u ""
+  Pop $HintA
+  !insertmacro Paint $HintA 0x5A6780
+
+  ${NSD_CreateLabel} 14u 95u 304u 10u ""
+  Pop $LabelB
+  SendMessage $LabelB ${WM_SETFONT} $Bold 0
+  !insertmacro Paint $LabelB 0x172033
+  ${NSD_CreateDirRequest} 14u 106u 238u 13u "$Data"
+  Pop $FieldB
+  ${NSD_CreateBrowseButton} 257u 105u 61u 15u ""
+  Pop $BrowseB
+  ${NSD_OnClick} $BrowseB PickData
+  ${NSD_CreateLabel} 14u 122u 304u 20u ""
+  Pop $HintB
+  !insertmacro Paint $HintB 0x5A6780
+  ${If} $DataFixed == 1
+    EnableWindow $FieldB 0
+    EnableWindow $BrowseB 0
+  ${EndIf}
+
+  ${NSD_CreateCheckBox} 14u 152u 304u 11u ""
+  Pop $Tick
+  !insertmacro Paint $Tick 0x172033
+  ${If} $WantShortcut == 1
+    ${NSD_Check} $Tick
+  ${EndIf}
+  StrCpy $0 "178u"
+  Call CreateRights
+  GetFunctionAddress $Redraw FolderText
+  Call FolderText
+  Call muiPageLoadFullWindow
+  nsDialogs::Show
+  Call muiPageUnloadFullWindow
+FunctionEnd
+
+Function FolderText
+  ${NSD_SetText} $Title "$W_Where"
+  ${NSD_SetText} $Sub "$W_WhereSub"
+  ${NSD_SetText} $LabelA "$W_Program"
+  ${NSD_SetText} $LabelB "$W_Data"
+  ${NSD_SetText} $BrowseA "$W_Browse"
+  ${NSD_SetText} $BrowseB "$W_Browse"
+  ${NSD_SetText} $Tick "$W_Shortcut"
+  ${If} $DataFixed == 1
+    ${NSD_SetText} $HintB "$W_DataFixed"
+  ${Else}
+    ${NSD_SetText} $HintB "$W_DataHelp"
+  ${EndIf}
+  Call ShowRoom
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$W_Install"
+  Call Buttons
+FunctionEnd
+
+; The nearest folder above $0 that exists, in $0; its disk in $3 ("D:"), free megabytes in $4.
+Function LookAtDisk
+  ${Do}
+    ${If} ${FileExists} "$0\*.*"
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $1 $0
+    ${GetParent} "$0" $0
+  ${LoopUntil} $0 == ""
+  StrCpy $3 $1 2
+  ${If} $0 != ""
+    StrCpy $3 $0 2
+  ${Else}
+    StrCpy $0 "$3\"
+  ${EndIf}
+  StrCpy $4 0
+  System::Call 'kernel32::GetDiskFreeSpaceExW(w "$0", *l .r4, p 0, p 0) i .r5'
+  System::Int64Op $4 / 1048576
+  Pop $4
+FunctionEnd
+
+Function RoomChanged
+  Pop $0
+  Call ShowRoom
+FunctionEnd
+
+Function ShowRoom
+  ${NSD_GetText} $FieldA $0
+  Call LookAtDisk
+  IntOp $4 $4 / 1024
+  Call Words ; the sentence holds the numbers
+  ${NSD_SetText} $HintA "$W_Needs"
+FunctionEnd
+
+; A folder of its own inside the one that was picked: $0 in and out.
+Function OwnFolder
+  ${GetFileName} "$0" $1
+  ${If} $1 != "${NAME}"
+    StrCpy $1 $0 1 -1
+    ${If} $1 == "\"
+      StrCpy $0 $0 -1
+    ${EndIf}
+    StrCpy $0 "$0\${NAME}"
+  ${EndIf}
+FunctionEnd
+
+Function PickProgram
+  Pop $0
+  nsDialogs::SelectFolderDialog "$W_PickProgram" ""
+  Pop $0
+  ${If} $0 != "error"
+    Call OwnFolder
+    ${NSD_SetText} $FieldA "$0"
+  ${EndIf}
+FunctionEnd
+
+Function PickData
+  Pop $0
+  nsDialogs::SelectFolderDialog "$W_PickData" ""
+  Pop $0
+  ${If} $0 != "error"
+    Call OwnFolder
+    ${NSD_SetText} $FieldB "$0"
+  ${EndIf}
+FunctionEnd
+
+; Bring the path $0 into one form. $9 says what is wrong with it, or is empty.
+Function CheckPath
+  StrCpy $9 ""
+  StrCpy $1 $0 2 1
+  StrCpy $2 $0 1
+  ${If} $1 != ":\"
+  ${OrIf} $2 == "\"
+    StrCpy $9 "$W_NotAbsolute"
+    Return
+  ${EndIf}
+  ; "..", "/" and blanks at the end go away, so that the checks see the folder Windows will use.
+  System::Call 'kernel32::GetFullPathNameW(w "$0", i ${NSIS_MAX_STRLEN}, w .r1, p 0) i .r2'
+  ${If} $2 = 0
+    StrCpy $9 "$W_NotAbsolute"
+    Return
+  ${EndIf}
+  StrCpy $0 $1
+  StrCpy $1 $0 1 -1
+  ${If} $1 == "\"
+    StrCpy $0 $0 -1
+  ${EndIf}
+  StrLen $1 $0
+  ${If} $1 < 4 ; a whole disk
+    StrCpy $9 "$W_NotOurs"
+    Return
+  ${EndIf}
+  ; A disk inside the computer that can keep other accounts out: 3 is DRIVE_FIXED, 8 is
+  ; FILE_PERSISTENT_ACLS.
+  Push $0
+  Call LookAtDisk
+  System::Call 'kernel32::GetVolumePathNameW(w r0, w .r1, i ${NSIS_MAX_STRLEN}) i .r2'
+  System::Call 'kernel32::GetDriveTypeW(w r1) i .r2'
+  System::Call 'kernel32::GetVolumeInformationW(w r1, p 0, i 0, p 0, p 0, *i .r5, p 0, i 0) i .r6'
+  IntOp $5 $5 & 8
+  Pop $0
+  ${If} $2 <> 3
+  ${OrIf} $6 = 0
+  ${OrIf} $5 = 0
+    StrCpy $9 "$W_NotDisk"
+  ${EndIf}
+FunctionEnd
+
+; Whether this account may make the folder $0: made and removed again, with what was above it.
+Function CheckRight
+  StrCpy $1 $0
+  Push $0
+  Call LookAtDisk
+  StrCpy $2 $0 ; what is there already
+  Pop $0
+  ClearErrors
+  CreateDirectory "$1"
+  GetTempFileName $5 "$1"
+  ${If} ${Errors}
+  ${OrIfNot} ${FileExists} "$5"
+    StrCpy $9 "$W_NoRight"
+  ${EndIf}
+  Delete "$5"
+  ${DoUntil} $1 == $2
+    StrLen $6 $1
+    ${If} $6 < 4
+      ${ExitDo}
+    ${EndIf}
+    RMDir "$1" ; only when it is empty
+    ${GetParent} "$1" $1
+  ${Loop}
+  ClearErrors
+FunctionEnd
+
+; Whether the folder $0 holds anything: $1 is 1 or 0.
+Function HasFiles
+  StrCpy $1 0
+  FindFirst $2 $3 "$0\*.*"
+  ${DoUntil} $3 == ""
+    ${If} $3 != "."
+    ${AndIf} $3 != ".."
+      StrCpy $1 1
+      ${ExitDo}
+    ${EndIf}
+    FindNext $2 $3
+  ${Loop}
+  FindClose $2
+FunctionEnd
+
+; Whether $0 is $1 or lies inside it: $2 is 1 or 0.
+Function IsInside
+  StrCpy $2 0
+  StrLen $3 "$1\"
+  StrCpy $4 "$0\" $3
+  ${If} $4 == "$1\" ; without regard to case, like Windows
+    StrCpy $2 1
+  ${EndIf}
+FunctionEnd
+
+; Look at both folders, in $INSTDIR and $Data. $9 says what is wrong, or is empty.
+Function CheckFolders
+  StrCpy $0 $INSTDIR
+  Call CheckPath
+  ${If} $9 != ""
+    Return
+  ${EndIf}
+  StrCpy $INSTDIR $0
+  StrLen $1 "$INSTDIR.moi\"
+  IntOp $1 $1 + ${LONGEST}
+  ${If} $1 > 258
+    StrCpy $9 "$W_TooLong"
+    Return
+  ${EndIf}
+  ${If} $INSTDIR != $Old
+    Call HasFiles
+    ${If} $1 = 1
+    ${AndIfNot} ${FileExists} "$INSTDIR\${EXE}"
+      StrCpy $9 "$W_NotOurs"
+      Return
+    ${EndIf}
+  ${EndIf}
+  StrCpy $0 "$INSTDIR.moi"
+  Call CheckRight
+  ${If} $9 != ""
+    Return
+  ${EndIf}
+
+  ${If} $DataFixed != 1
+    StrCpy $0 $Data
+    Call CheckPath
+    ${If} $9 != ""
+      Return
+    ${EndIf}
+    StrCpy $Data $0
+    StrLen $1 $Data
+    ${If} $1 > 120
+      StrCpy $9 "$W_TooLong"
+      Return
+    ${EndIf}
+    Call HasFiles
+    ${If} $1 = 1
+    ${AndIfNot} ${FileExists} "$Data\data\core.db"
+      StrCpy $9 "$W_NotOurs"
+      Return
+    ${EndIf}
+    Call CheckRight
+    ${If} $9 != ""
+      Return
+    ${EndIf}
+    ReadEnvStr $1 "OneDrive"
+    ${If} $1 != ""
+      Call IsInside
+      ${If} $2 = 1
+        StrCpy $9 "$W_OneDrive"
+        Return
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+
+  StrCpy $0 $Data
+  StrCpy $1 $INSTDIR
+  Call IsInside
+  StrCpy $5 $2
+  StrCpy $0 $INSTDIR
+  StrCpy $1 $Data
+  Call IsInside
+  ${If} $2 = 1
+  ${OrIf} $5 = 1
+    StrCpy $9 "$W_Inside"
+    Return
+  ${EndIf}
+
+  StrCpy $0 $INSTDIR
+  Call LookAtDisk
+  ${If} $4 < ${NEED_MB}
+    StrCpy $9 "$W_NoRoom"
+  ${EndIf}
+FunctionEnd
+
+Function FolderLeave
+  ${NSD_GetState} $Tick $WantShortcut
+  ${NSD_GetText} $FieldA $INSTDIR
+  ${If} $DataFixed != 1
+    ${NSD_GetText} $FieldB $Data
+  ${EndIf}
+  Call CheckFolders
+  ${If} $9 != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$9"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; -- the work -------------------------------------------------------------------------------------
+
+Function WorkingShow
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$W_Next"
+  Call Buttons
+FunctionEnd
+
+; Only this account, Windows and administrators may change the program. In the user's own folder
+; that is so already; on another disk everybody could write there.
+Function CloseFolder
+  nsExec::ExecToStack '"$SYSDIR\whoami.exe" /user /fo csv /nh'
+  Pop $1
+  Pop $2
+  StrCpy $3 0
+  ${Do}
+    StrCpy $4 $2 5 $3
+    ${If} $4 == ""
+      SetErrors
+      Return
+    ${EndIf}
+    IntOp $3 $3 + 1
+  ${LoopUntil} $4 == '"S-1-'
+  StrCpy $2 $2 "" $3
+  StrCpy $3 0
+  ${Do}
+    StrCpy $4 $2 1 $3
+    IntOp $3 $3 + 1
+  ${LoopUntil} $4 == '"'
+  IntOp $3 $3 - 1
+  StrCpy $2 $2 $3
+  nsExec::ExecToStack '"$SYSDIR\icacls.exe" "$0" /inheritance:r /grant:r "*$2:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"'
+  Pop $1
+  Pop $3
+  ClearErrors
+  ${If} $1 != 0
+    SetErrors
+  ${EndIf}
+FunctionEnd
+
+!macro Fail Code
+  RMDir /r "$INSTDIR.moi"
+  SetErrorLevel ${Code}
+  MessageBox MB_OK|MB_ICONSTOP "$W_Failed" /SD IDOK
+  Abort
+!macroend
+
+Section
+  SetDetailsPrint textonly
+  DetailPrint "$W_Unpacking"
+  SetDetailsPrint none
+  ; What a setup that was cut short left behind.
+  RMDir /r "$INSTDIR.moi"
+  ClearErrors
+  CreateDirectory "$INSTDIR.moi"
+  ${If} ${Errors}
+    !insertmacro Fail 2
+  ${EndIf}
+  StrCpy $0 "$INSTDIR.moi"
+  Call CloseFolder
+  ${If} ${Errors}
+    !insertmacro Fail 2
+  ${EndIf}
+  SetOutPath "$INSTDIR.moi"
+  File /r "${APP}\*.*"
+  WriteUninstaller "$INSTDIR.moi\Uninstall.exe"
+  SetOutPath $TEMP ; nothing may hold the folder now
+  ${If} ${Errors}
+  ${OrIfNot} ${FileExists} "$INSTDIR.moi\${EXE}"
+    !insertmacro Fail 2
+  ${EndIf}
+
+  ; The program changes places. Until here nothing of the old one was touched.
+  SetDetailsPrint textonly
+  DetailPrint "$W_Closing"
+  SetDetailsPrint none
+  ${If} $Old != ""
+    ${Do}
+      Exec '"$Old\${EXE}" --quit'
+      RMDir /r "$Old.cu"
+      StrCpy $0 "$Old"
+      StrCpy $1 "$Old.cu"
+      StrCpy $2 50
+      Call MoveFolder
+      ${IfNot} ${Errors}
+        ${ExitDo}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$W_StillOpen" /SD IDCANCEL IDRETRY again
+      ${If} $Updating == 1
+        Exec '"$Old\${EXE}" --tray' ; nobody asked for an EveBrain that is gone
+      ${EndIf}
+      !insertmacro Fail 5
+      again:
+    ${Loop}
+  ${EndIf}
+  RMDir "$INSTDIR" ; an empty folder somebody made
+  StrCpy $0 "$INSTDIR.moi"
+  StrCpy $1 "$INSTDIR"
+  StrCpy $2 40
+  Call MoveFolder
+  ${If} ${Errors}
+    ${If} $Old != ""
+      Rename "$Old.cu" "$Old"
+      ${If} $Updating == 1
+        Exec '"$Old\${EXE}" --tray'
+      ${EndIf}
+    ${EndIf}
+    !insertmacro Fail 5
+  ${EndIf}
+
+  SetDetailsPrint textonly
+  DetailPrint "$W_Finishing"
+  SetDetailsPrint none
+  WriteRegStr HKCU "${KEY}" "Program" "$INSTDIR"
+  WriteRegStr HKCU "${KEY}" "Data" "$Data"
+  WriteRegStr HKCU "${KEY}" "Version" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "Language" "$Lang"
+  WriteRegDWORD HKCU "${KEY}" "Terms" ${TERMS}
+
+  WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
+  WriteRegStr HKCU "${UNKEY}" "Publisher" "${AUTHOR}"
+  WriteRegStr HKCU "${UNKEY}" "Contact" "${EMAIL}"
+  WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "${SITE}"
+  WriteRegStr HKCU "${UNKEY}" "HelpLink" "${SITE}"
+  WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${UNKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
+  IntOp $0 ${NEED_MB} * 1024
+  WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" $0
+
+  ; Whose notices these are, and what a pressed one opens. Eve takes only its own pages from it.
+  WriteRegStr HKCU "${SENDER}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${SENDER}" "IconUri" "$INSTDIR\icon.png"
+  WriteRegStr HKCU "${SCHEME}" "" "URL:${NAME}"
+  WriteRegStr HKCU "${SCHEME}" "URL Protocol" ""
+  WriteRegStr HKCU "${SCHEME}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  ReadRegStr $0 HKCU "${RUNKEY}" "${NAME}"
+  ${If} $0 != ""
+    WriteRegStr HKCU "${RUNKEY}" "${NAME}" '"$INSTDIR\${EXE}" --tray'
+  ${EndIf}
+
+  SetOutPath "$INSTDIR" ; where the shortcuts start the program
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+  ${If} $WantShortcut == 1
+    CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
+  ${ElseIf} $Updating != 1
+    Delete "$DESKTOP\${NAME}.lnk"
+  ${EndIf}
+  SetOutPath $TEMP
+
+  ${If} $Updating == 1
+    ${If} $Tray == 1
+      Exec '"$INSTDIR\${EXE}" --tray'
+    ${Else}
+      Exec '"$INSTDIR\${EXE}"'
+    ${EndIf}
+  ${EndIf}
+  ${If} $Old != ""
+    RMDir /r "$Old.cu"
+  ${EndIf}
+  ClearErrors
+SectionEnd
+
+; -- page 4: what now -----------------------------------------------------------------------------
+
+Function DonePage
+  ${If} $Updating == 1
+    Quit
+  ${EndIf}
+  Call CreatePage
+  ${NSD_CreateIcon} 14u 9u 21u 20u ""
+  Pop $0
+  ${NSD_SetIcon} $0 "$PLUGINSDIR\icon.ico" $1
+  ${NSD_CreateLabel} 42u 11u 276u 15u "$W_Done"
+  Pop $Title
+  SendMessage $Title ${WM_SETFONT} $Big 0
+  !insertmacro Paint $Title 0x172033
+  ${NSD_CreateLabel} 14u 38u 304u 62u "$W_Steps"
+  Pop $0
+  !insertmacro Paint $0 0x172033
+  ${NSD_CreateLabel} 14u 104u 304u 20u "$W_Later"
+  Pop $0
+  !insertmacro Paint $0 0x5A6780
+  ${NSD_CreateLabel} 14u 128u 304u 20u "$W_DataIs $Data"
+  Pop $0
+  !insertmacro Paint $0 0x5A6780
+  ${NSD_CreateCheckBox} 14u 155u 304u 11u "$W_Run"
+  Pop $Tick
+  !insertmacro Paint $Tick 0x172033
+  SendMessage $Tick ${WM_SETFONT} $Bold 0
+  ${NSD_Check} $Tick
+  StrCpy $0 "178u"
+  Call CreateRights
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$W_Close"
+  Call Buttons
+  GetDlgItem $0 $HWNDPARENT 3
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $HWNDPARENT 2
+  ShowWindow $0 ${SW_HIDE}
+  Call muiPageLoadFullWindow
+  nsDialogs::Show
+  Call muiPageUnloadFullWindow
+FunctionEnd
+
+Function DoneLeave
+  ${NSD_GetState} $Tick $WantRun
+  ${If} $WantRun == ${BST_CHECKED}
+    SetOutPath "$INSTDIR"
+    Exec '"$INSTDIR\${EXE}"'
+    SetOutPath $TEMP
+  ${EndIf}
+FunctionEnd
+
+; -- start ----------------------------------------------------------------------------------------
+
+!macro Refuse Code Text
+  MessageBox MB_OK|MB_ICONSTOP "${Text}" /SD IDOK
+  SetErrorLevel ${Code}
+  Quit
+!macroend
+
+Function .onInit
+  StrCpy $Lang "vi"
+  ReadRegStr $0 HKCU "${KEY}" "Language"
+  ${If} $0 == "en"
+    StrCpy $Lang "en"
+  ${EndIf}
+  IntOp $0 ${NEED_MB} * 10
+  IntOp $0 $0 / 1024
+  IntOp $1 $0 / 10
+  IntOp $2 $0 % 10
+  StrCpy $NeedText "$1,$2"
+  Call SetLanguage
+
+  ${IfNot} ${RunningX64}
+  ${OrIf} ${IsNativeARM64}
+  ${OrIfNot} ${AtLeastBuild} 19045
+    !insertmacro Refuse 3 "$W_NoWindows"
+  ${EndIf}
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\EveBrainSetup") p .r1 ?e'
+  Pop $0
+  ${If} $0 = 183 ; ERROR_ALREADY_EXISTS
+    !insertmacro Refuse 2 "$W_Twice"
+  ${EndIf}
+  SetShellVarContext current
+  SetRegView 64
+
+  ReadRegStr $Old HKCU "${KEY}" "Program"
+  ${If} $Old != ""
+  ${AndIfNot} ${FileExists} "$Old\${EXE}"
+    ; Cut short between the two renames: the old program is still there under its other name.
+    ${If} ${FileExists} "$Old.cu\${EXE}"
+      Rename "$Old.cu" "$Old"
+    ${Else}
+      StrCpy $Old ""
+    ${EndIf}
+  ${EndIf}
+  ${If} $INSTDIR == "" ; not given with /D=
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${NAME}"
+    ${If} $Old != ""
+      StrCpy $INSTDIR $Old
+    ${EndIf}
+  ${EndIf}
+
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $0
+  ${IfNot} ${Errors}
+  ${AndIf} $Old != ""
+    StrCpy $Updating 1
+    StrCpy $INSTDIR $Old
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/TRAY" $0
+  ${IfNot} ${Errors}
+    StrCpy $Tray 1
+  ${EndIf}
+
+  ReadRegStr $Data HKCU "${KEY}" "Data"
+  ${If} $Data != ""
+  ${AndIf} ${FileExists} "$Data\data\core.db"
+    StrCpy $DataFixed 1
+  ${ElseIf} $Updating == 1
+    StrCpy $DataFixed 1 ; perhaps on a disk that is not there now: never point Eve elsewhere
+  ${Else}
+    StrCpy $Data "$PROFILE\${NAME}"
+    ClearErrors
+    ${GetOptions} $R0 "/DATA=" $0
+    ${IfNot} ${Errors}
+      StrCpy $Data $0
+    ${EndIf}
+  ${EndIf}
+
+  StrCpy $Agreed 0
+  ReadRegDWORD $0 HKCU "${KEY}" "Terms"
+  ${If} $0 = ${TERMS}
+  ${AndIf} $Updating == 1
+    StrCpy $Agreed 1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/ACCEPT" $0
+  ${IfNot} ${Errors}
+    StrCpy $Agreed 1
+  ${EndIf}
+  StrCpy $WantShortcut 1
+  ${If} $Updating == 1
+  ${OrIf} ${Silent}
+    StrCpy $WantShortcut 0
+  ${ElseIf} $Old != ""
+  ${AndIfNot} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    StrCpy $WantShortcut 0
+  ${EndIf}
+
+  ${If} ${Silent}
+    ${If} $Agreed != 1
+      ${If} $Updating == 1
+        SetSilent normal ; new terms: the user reads them first
+      ${Else}
+        SetErrorLevel 4
+        Quit
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ${If} ${Silent}
+  ${AndIf} $Updating != 1
+    Call CheckFolders
+    ${If} $9 != ""
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${EndIf}
+
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\icon.ico" "..\vo\icons\icon.ico"
+  File "/oname=$PLUGINSDIR\vi.txt" "${TEXTS}\dieu-khoan.vi.txt"
+  File "/oname=$PLUGINSDIR\en.txt" "${TEXTS}\dieu-khoan.en.txt"
+FunctionEnd
+
+; -- removing it ----------------------------------------------------------------------------------
+
+Function un.onInit
+  SetShellVarContext current
+  SetRegView 64
+  StrCpy $Lang "vi"
+  ReadRegStr $0 HKCU "${KEY}" "Language"
+  ${If} $0 == "en"
+    StrCpy $Lang "en"
+  ${EndIf}
+  Call un.SetLanguage
+  ReadRegStr $Data HKCU "${KEY}" "Data"
+  ; Everything in this folder goes away: only ever the folder the setup made.
+  ReadRegStr $0 HKCU "${KEY}" "Program"
+  ${If} $0 != $INSTDIR
+  ${OrIfNot} ${FileExists} "$INSTDIR\${EXE}"
+    MessageBox MB_OK|MB_ICONSTOP "$W_Failed" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+FunctionEnd
+
+Function un.WorkingShow
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$W_Close"
+  Call un.Buttons
+FunctionEnd
+
+; $0: heading, $1: text above the data folder, $R1: the button
+Function un.Page
+  nsDialogs::Create 1044
+  Pop $Dialog
+  SetCtlColors $Dialog "" 0xFFFFFF
+  Call un.Fonts
+  ${NSD_CreateLabel} 14u 10u 304u 15u "$0"
+  Pop $Title
+  SendMessage $Title ${WM_SETFONT} $Big 0
+  !insertmacro Paint $Title 0x172033
+  ${NSD_CreateLabel} 14u 38u 304u 32u "$1"
+  Pop $2
+  !insertmacro Paint $2 0x172033
+  ${NSD_CreateText} 14u 74u 304u 13u "$Data"
+  Pop $2
+  SendMessage $2 ${EM_SETREADONLY} 1 0
+  ${NSD_CreateLabel} 14u 178u 304u 10u "${NAME} ${RIGHTS}   ${EMAIL}   ${SITE}"
+  Pop $2
+  !insertmacro Paint $2 0x5A6780
+  StrCpy $0 "$W_Back"
+  StrCpy $1 "$R1"
+  Call un.Buttons
+  Call un.muiPageLoadFullWindow
+  nsDialogs::Show
+  Call un.muiPageUnloadFullWindow
+FunctionEnd
+
+Function un.AskPage
+  StrCpy $0 "$W_UnTitle"
+  StrCpy $1 "$W_UnText"
+  StrCpy $R1 "$W_Remove"
+  Call un.Page
+FunctionEnd
+
+Function un.DonePage
+  StrCpy $0 "$W_Removed"
+  StrCpy $1 "$W_RemovedText"
+  StrCpy $R1 "$W_Close"
+  GetDlgItem $2 $HWNDPARENT 2
+  ShowWindow $2 ${SW_HIDE}
+  Call un.Page
+FunctionEnd
+
+Section "Uninstall"
+  SetDetailsPrint textonly
+  DetailPrint "$W_Closing"
+  SetDetailsPrint none
+  SetOutPath $TEMP
+  ${Do}
+    ExecWait '"$INSTDIR\${EXE}" --quit'
+    RMDir /r "$INSTDIR.cu"
+    StrCpy $0 "$INSTDIR"
+    StrCpy $1 "$INSTDIR.cu"
+    StrCpy $2 50
+    Call un.MoveFolder
+    ${IfNot} ${Errors}
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$W_StillOpen" /SD IDCANCEL IDRETRY again
+    SetErrorLevel 5
+    Abort
+    again:
+  ${Loop}
+  DetailPrint "$W_Removing"
+  RMDir /r "$INSTDIR.cu"
+  RMDir /r "$LOCALAPPDATA\vn.eveone.evebrain" ; what the window keeps for itself: caches
+  Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
+  DeleteRegKey HKCU "${UNKEY}"
+  DeleteRegKey HKCU "${SENDER}"
+  DeleteRegKey HKCU "${SCHEME}"
+  DeleteRegValue HKCU "${RUNKEY}" "${NAME}"
+  ; "Data" and "Language" stay: the next setup finds the data again.
+  DeleteRegValue HKCU "${KEY}" "Program"
+  DeleteRegValue HKCU "${KEY}" "Version"
+  DeleteRegValue HKCU "${KEY}" "Terms"
+  ClearErrors
+SectionEnd

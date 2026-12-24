@@ -6,9 +6,11 @@
 use crate::core::Core;
 use crate::http::Address;
 use crate::win::{self, Notice};
-use crate::{kept, open, window, Eve};
+use crate::{aside, kept, open, window, Eve};
 use serde_json::{json, Value};
 use std::io;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -22,6 +24,10 @@ const STEADY: Duration = Duration::from_secs(600);
 const START: Duration = Duration::from_secs(120);
 /// A server that says nothing for this long hangs. It answers at least every 25 seconds.
 const SILENCE: Duration = Duration::from_secs(120);
+
+/// The setup of a newer Eve, in `updates` of the data folder.
+const SETUP: &str = "EveBrain-Setup.exe";
+const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 
 /// Exit codes of `eve desktop`.
 const RESTART: i32 = 75;
@@ -211,6 +217,7 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
             win::set_autostart(event["on"] == true);
             report(&eve, address);
         }
+        "update" if word("file") == SETUP => update(app, address.clone()),
         "settings" => {
             let level = kept::settings(&eve.home).1;
             if let Some(core) = eve.core.lock().unwrap().as_ref() {
@@ -222,10 +229,31 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
     }
 }
 
+/// Run the setup the server downloaded and checked. It unpacks next to this program while Eve
+/// goes on, then asks this program to end and starts the new one. When it returns to a program
+/// that still runs, it did not work: the server hears why.
+fn update(app: &AppHandle, address: Address) {
+    aside(app, move |app, eve| {
+        if eve.updating.swap(true, SeqCst) {
+            return;
+        }
+        let mut setup = Command::new(eve.home.join("updates").join(SETUP));
+        setup.args(["/S", "/UPDATE"]).current_dir(std::env::temp_dir()).creation_flags(BELOW_NORMAL_PRIORITY);
+        if !window::visible(app) {
+            setup.arg("/TRAY");
+        }
+        let code = setup.status().ok().and_then(|status| status.code()).unwrap_or(-1);
+        eve.updating.store(false, SeqCst);
+        if !eve.quitting.load(SeqCst) {
+            let _ = address.post("/api/desktop/shell/update", json!({ "code": code }));
+        }
+    });
+}
+
 fn report(eve: &Eve, address: &Address) {
     let used = eve.core.lock().unwrap().as_ref().map(|core| core.job.used());
     if let Some((memory, cpu)) = used {
-        let body = json!({ "memory_mb": memory, "cpu_percent": cpu, "autostart": win::autostart() });
+        let body = json!({ "memory_mb": memory, "cpu_percent": cpu, "autostart": win::autostart(), "idle_s": win::idle_seconds() });
         let _ = address.post("/api/desktop/shell/report", body);
     }
 }

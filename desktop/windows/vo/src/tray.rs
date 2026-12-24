@@ -44,7 +44,7 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
     let (menu, status) = menu(app)?;
     app.manage(Status(Mutex::new(Line { item: status, looked: None })));
     let mut tray = TrayIconBuilder::with_id(ID)
-        .tooltip("Eve Brain")
+        .tooltip("EveBrain")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

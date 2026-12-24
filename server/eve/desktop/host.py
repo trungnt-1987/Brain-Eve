@@ -42,7 +42,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from eve import __version__
 from eve.auth import passwords
 from eve.auth.service import AuthService, LoginResult
+from eve.core import load
 from eve.core.errors import AuthenticationError, ConflictError
+from eve.desktop.update import WindowsUpdates
 from eve.jobs.push import PushMessage
 from eve.security.web import from_here
 
@@ -55,6 +57,8 @@ WAIT_S = 25.0
 REPORT_WAIT_S = 1.5
 EVENTS_KEPT = 200
 SETTINGS_FILE = "windows.json"
+#: "Tối nay" waits until nobody has touched the computer for this long.
+QUIET_S = 600
 LOCKED_TITLES = {"vi": "Eve có thông báo mới", "en": "Eve has something new"}
 
 Level = Literal["save", "balanced", "strong"]
@@ -86,6 +90,8 @@ class DesktopReport(BaseModel):
     cpu_percent: float = 0.0
     #: The start-up entry as Windows has it: it may have been switched off in Task Manager.
     autostart: Literal["on", "off", "blocked", "unknown"] = "unknown"
+    #: Seconds since anybody touched the keyboard or the mouse.
+    idle_s: int = 0
 
 
 class Desktop:
@@ -117,6 +123,8 @@ class Desktop:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._news = asyncio.Event()
         self._report = DesktopReport()
+        #: Set by the start command: nowhere else is there a program folder to replace.
+        self.updates: WindowsUpdates | None = None
         self._reported = asyncio.Event()
         self._ending = False
         self._first = True
@@ -253,6 +261,14 @@ class Desktop:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._reported.wait(), wait)
         return self._report
+
+    async def quiet(self) -> bool:
+        """Nobody is at the computer and Eve is not in the middle of something."""
+        if load.background.running or any(
+            task.get_name() == load.ANSWER_TASK for task in asyncio.all_tasks()
+        ):
+            return False
+        return (await self.report()).idle_s >= QUIET_S
 
     # -- settings --------------------------------------------------------------------------------
 

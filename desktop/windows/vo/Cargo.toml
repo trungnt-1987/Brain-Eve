@@ -3,7 +3,7 @@
 [package]
 name = "eve-windows"
 version = "0.0.0"
-description = "Eve Brain for Windows: window, tray icon and the process that runs Eve"
+description = "EveBrain for Windows: window, tray icon and the process that runs Eve"
 license = "MIT"
 edition = "2021"
 publish = false
@@ -24,16 +24,17 @@ serde_json = "=1.0.157"
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
 windows = { version = "=0.62.2", features = [
-  "ApplicationModel_Activation",
   "Data_Xml_Dom",
   "Foundation",
   "UI_Notifications",
   "Win32_Security_Cryptography",
   "Win32_System_JobObjects",
   "Win32_System_ProcessStatus",
-  "Win32_System_Recovery",
+  "Win32_System_Registry",
   "Win32_System_RemoteDesktop",
+  "Win32_System_SystemInformation",
   "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }

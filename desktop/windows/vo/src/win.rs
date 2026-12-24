@@ -2,20 +2,18 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 //! What only Windows offers: notices, the start-up entry, the lock screen, opening folders.
 
+use crate::reg;
 use crate::text::Words;
 use std::io;
 use std::path::Path;
 use std::sync::OnceLock;
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::ApplicationModel::Activation::ActivationKind;
-use windows::ApplicationModel::{AppInstance, StartupTask, StartupTaskState};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
-use windows::Win32::System::Recovery::{
-    RegisterApplicationRestart, RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT,
-};
 use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
+use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MessageBoxW, RegisterClassW,
@@ -24,8 +22,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 
-/// Same as in AppxManifest.xml.
-const STARTUP_TASK: &HSTRING = windows::core::h!("EveBrain");
+/// The name of the start-up entry.
+const NAME: &str = "EveBrain";
+/// Who the notices come from. The setup registers it (bo-cai/bo-cai.nsi).
+const SENDER: &HSTRING = windows::core::h!("EveOne.EveBrain");
 /// The address Windows opens when a notice is pressed: `evebrain:/inbox`.
 pub const SCHEME: &str = "evebrain:";
 
@@ -36,39 +36,38 @@ pub fn random_key() -> io::Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Whether Windows started Eve by itself when the user signed in.
-pub fn started_with_windows() -> bool {
-    AppInstance::GetActivatedEventArgs()
-        .and_then(|args| args.Kind())
-        .is_ok_and(|kind| kind == ActivationKind::StartupTask)
-}
-
-/// Start Eve again after a Store update closed it. Never after a crash or a restart of
-/// Windows: the start-up entry decides about that one.
-pub fn come_back_after_update(hidden: bool) {
-    let arguments = if hidden { w!("--tray") } else { w!("--window") };
-    let _ = unsafe { RegisterApplicationRestart(arguments, RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT) };
-}
+/// Where Windows looks for what starts with it, and where Task Manager writes down what the
+/// user switched off there.
+const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_ALLOWED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
 /// The start-up entry as Windows has it now.
 pub fn autostart() -> &'static str {
-    let state = StartupTask::GetAsync(STARTUP_TASK).and_then(|task| task.join()).and_then(|task| task.State());
-    match state {
-        Ok(StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy) => "on",
-        Ok(StartupTaskState::Disabled) => "off",
-        // Switched off in Task Manager or by the company: a program cannot switch it on again.
-        Ok(_) => "blocked",
-        Err(_) => "unknown",
+    let there = reg::text(RUN, NAME).is_some();
+    // The first byte is even while the entry is allowed.
+    match reg::bytes(RUN_ALLOWED, NAME).and_then(|state| state.first().copied()) {
+        // Switched off in Task Manager or in Settings: only there it comes back on.
+        Some(first) if there && first % 2 == 1 => "blocked",
+        _ if there => "on",
+        _ => "off",
     }
 }
 
 pub fn set_autostart(on: bool) {
-    let Ok(task) = StartupTask::GetAsync(STARTUP_TASK).and_then(|task| task.join()) else { return };
-    if on {
-        let _ = task.RequestEnableAsync().and_then(|asked| asked.join());
-    } else {
-        let _ = task.Disable();
+    if !on {
+        reg::remove(RUN, NAME);
+    } else if let Ok(exe) = std::env::current_exe() {
+        reg::set_text(RUN, NAME, &format!("\"{}\" --tray", exe.display()));
     }
+}
+
+/// Seconds since anybody touched the keyboard or the mouse.
+pub fn idle_seconds() -> u32 {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if !unsafe { GetLastInputInfo(&mut last) }.as_bool() {
+        return 0;
+    }
+    unsafe { GetTickCount() }.wrapping_sub(last.dwTime) / 1000
 }
 
 pub struct Notice<'a> {
@@ -147,12 +146,12 @@ pub fn show_notice(notice: &Notice, words: &Words) -> windows::core::Result<()> 
     if !notice.tag.is_empty() {
         toast.SetTag(&HSTRING::from(notice.tag))?;
     }
-    ToastNotificationManager::CreateToastNotifier()?.Show(&toast)
+    ToastNotificationManager::CreateToastNotifierWithId(SENDER)?.Show(&toast)
 }
 
 /// Take Eve's notices out of the notification centre: it locks, they must not be read there.
 pub fn clear_notices() {
-    let _ = ToastNotificationManager::History().and_then(|history| history.Clear());
+    let _ = ToastNotificationManager::History().and_then(|history| history.ClearWithId(SENDER));
 }
 
 fn open(what: &HSTRING) {
@@ -174,7 +173,7 @@ pub fn open_address(address: &tauri::Url) {
 }
 
 pub fn warn(text: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Eve Brain"), MB_OK | MB_ICONWARNING) };
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("EveBrain"), MB_OK | MB_ICONWARNING) };
 }
 
 pub enum Session {
@@ -197,7 +196,7 @@ pub fn watch_session(tell: impl Fn(Session) + Send + Sync + 'static) {
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("EveBrainSession"),
-            w!("Eve Brain"),
+            w!("EveBrain"),
             WS_POPUP,
             0,
             0,

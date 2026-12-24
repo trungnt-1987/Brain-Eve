@@ -49,6 +49,7 @@ VERSION_FILE = "version.json"
 PRIVATE_FILE = ".rieng"
 RECOVERY_FILES = "eve-tep-khoa-khoi-phuc-*.json"
 FOLDERS = ("data", "keys", "backups", "logs", "tunnel", "zalo-link", "zalo-data", "work")
+UPDATES_FOLDER = "updates"
 KEY_CHARS = 64
 #: Idle loops look three times less often than on a server, uvicorn's own twice a second.
 SLOWER = 3.0
@@ -90,6 +91,8 @@ def environment(home: Path, app: Path, *, port: int) -> dict[str, str]:
         "EVE_ZALO_LINK_DIR": home / "zalo-link",
         "EVE_HOST": "127.0.0.1",
         "EVE_PORT": port,
+        # Written by eve.desktop.update, read by the bell and the release notes.
+        "EVE_UPDATER_STATE_DIR": home / UPDATES_FOLDER,
         "EVE_LOCAL_URL": f"http://127.0.0.1:{port}",
         # Only the window's own address; Remote access adds its own while it is on. Any other
         # name would make a program on this computer look like a visitor from outside.
@@ -443,6 +446,7 @@ def run(args: Namespace) -> int:
 
         from eve.app import build_app
         from eve.desktop.host import Desktop
+        from eve.desktop.update import WindowsUpdates
 
         class Server(uvicorn.Server):
             """Stops when told to, by the pipe or a restore: Windows has no signals to catch."""
@@ -470,6 +474,12 @@ def run(args: Namespace) -> int:
     core = state.core
     core.desktop = desktop = Desktop(key, home, core.auth, port=port, start_locked=restored)
     core.push.on_this_computer = desktop.notice
+    desktop.updates = WindowsUpdates(
+        home,
+        app,
+        run_setup=lambda path: desktop.emit("update", file=path.name),
+        quiet=desktop.quiet,
+    )
     core.helpers = Helpers(
         home / "logs",
         [

@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Try the setup by itself, with a small stand-in for the program: its pages in both languages, what
+# it refuses, an update over a running program, one that cannot be done and the removal. GitHub's
+# Windows machines only: it writes to the registry and to C:\Thu.
+param([Parameter(Mandatory)][string]$Out)
+$ErrorActionPreference = "Stop"
+if (-not $env:GITHUB_ACTIONS) { throw "Only for the throw-away machines of GitHub." }
+Add-Type -AssemblyName System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -Name W -Namespace U -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, string b);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+'@
+[U.W]::SetProcessDPIAware() | Out-Null
+$script:problems = 0
+function Check([string]$What, [bool]$Right) {
+    if ($Right) { "  OK    $What" } else { "  WRONG $What"; $script:problems++ }
+}
+function Wait-For([scriptblock]$Ready, [int]$Seconds = 60) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) { $found = & $Ready; if ($found) { return $found }; Start-Sleep -Milliseconds 200 }
+}
+$ui = [Windows.Automation.AutomationElement]
+function Find-Window($Process) {
+    Wait-For { $ui::RootElement.FindFirst("Children", [Windows.Automation.PropertyCondition]::new($ui::ProcessIdProperty, $Process.Id)) } 30
+}
+function Find-Part($Window, [string]$Name) {
+    $all = $Window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)
+    $all | Where-Object { $_.Current.Name -like $Name -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+}
+function Press($Window, [string]$Name) {
+    $part = Wait-For { Find-Part $Window $Name } 10
+    if (-not $part) { Check "there is '$Name'" $false; return }
+    [U.W]::PostMessage($part.Current.NativeWindowHandle, 0xF5, 0, 0) | Out-Null # BM_CLICK
+    Start-Sleep -Milliseconds 600
+}
+function Get-Fields($Window) {
+    $Window.FindAll("Descendants", [Windows.Automation.PropertyCondition]::new($ui::ClassNameProperty, "Edit")) | Where-Object { -not $_.Current.IsOffscreen } | Sort-Object { $_.Current.BoundingRectangle.Top }
+}
+function Write-Field($Field, [string]$Text) { [U.W]::SendMessage($Field.Current.NativeWindowHandle, 0xC, 0, $Text) | Out-Null }
+function Save-Window($Window, [string]$Name) {
+    [U.W]::SetForegroundWindow($Window.Current.NativeWindowHandle) | Out-Null
+    Start-Sleep -Milliseconds 400
+    $r = $Window.Current.BoundingRectangle
+    $picture = [Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height)
+    [Drawing.Graphics]::FromImage($picture).CopyFromScreen([int]$r.Left, [int]$r.Top, 0, 0, $picture.Size)
+    $bytes = [IO.MemoryStream]::new()
+    $picture.Save($bytes, [Drawing.Imaging.ImageFormat]::Png)
+    Write-Host "PICTURE $Name $([Convert]::ToBase64String($bytes.ToArray()))"
+}
+function Read-Key([string]$Path, [string]$Name) { (Get-ItemProperty "HKCU:\$Path" -ErrorAction SilentlyContinue).$Name }
+function Run-Setup([string]$File, [string]$Options) {
+    $process = Start-Process $File $Options -PassThru
+    if (-not $process.WaitForExit(120000)) { Stop-Process $process -Force; return "endless" }
+    $process.ExitCode
+}
+$log = Join-Path ([IO.Path]::GetTempPath()) "eve-gia.log"
+Remove-Item $log -ErrorAction SilentlyContinue
+
+"== Two versions with a stand-in program"
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+foreach ($version in "0.1.33", "0.1.34") {
+    $app = "$Out/gia-$version"
+    New-Item -ItemType Directory -Force "$app/python/Lib/thư mục có dấu" | Out-Null
+    & $csc /nologo /target:winexe "/out:$app/EveBrain.exe" "$PSScriptRoot/Gia.cs"
+    Set-Content "$app/ban.txt" $version
+    Set-Content "$app/python/Lib/thư mục có dấu/tệp $version.txt" "x"
+    Copy-Item "$PSScriptRoot/../vo/icons/icon.png" $app
+    & "$PSScriptRoot/../bo-cai.ps1" -App $app -Out "$Out/EveBrain-$version-Setup.exe" -Version $version
+}
+& "$PSScriptRoot/../bo-cai.ps1" -App "$Out/gia-0.1.34" -Out "$Out/EveBrain-terms-Setup.exe" -Version 0.1.35 -Terms 2
+$one, $two, $three = "0.1.33", "0.1.34", "terms" | ForEach-Object { "$Out\EveBrain-$_-Setup.exe" }
+$info = (Get-Item $one).VersionInfo
+"  $($info.ProductName) | $($info.CompanyName) | $($info.LegalCopyright) | $($info.Comments) | $($info.FileVersion)"
+Check "the file says whose it is" ($info.ProductName -eq "EveBrain" -and $info.CompanyName -eq "Ngô Thành Trung" -and $info.Comments -match "info@eveone.vn, https://eveone.vn")
+
+"== Refused without a window"
+Check "terms not accepted: 4" ((Run-Setup $one "/S") -eq 4)
+New-Item -ItemType Directory -Force "C:\Thu\co-san" | Out-Null; Set-Content "C:\Thu\co-san\cua-nguoi-khac.txt" "x"
+Check "a folder with other files: 2" ((Run-Setup $one "/S /ACCEPT /D=C:\Thu\co-san") -eq 2)
+Check "data in the program: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\EveBrain\data /D=C:\Thu\a\EveBrain") -eq 2)
+Check "data through ..: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\x\..\evebrain\data /D=C:\Thu\a\EveBrain") -eq 2)
+Check "a network folder: 2" ((Run-Setup $one "/S /ACCEPT /DATA=\\localhost\c$\Thu\b /D=C:\Thu\a\EveBrain") -eq 2)
+Check "a whole disk: 2" ((Run-Setup $one "/S /ACCEPT /D=C:\") -eq 2)
+Check "nothing was written" (-not (Test-Path "C:\Thu\a") -and -not (Read-Key "Software\EveBrain" "Program") -and (Test-Path "C:\Thu\co-san\cua-nguoi-khac.txt"))
+
+"== The pages"
+$program, $data = "C:\Thu\Phần mềm\EveBrain", "C:\Thu\Dữ liệu\EveBrain"
+$setup = Start-Process $one -PassThru
+$window = Find-Window $setup
+Save-Window $window "bo-cai-1-vi"
+Check "Vietnamese comes first" ($null -ne (Find-Part $window "Tôi đã đọc và đồng ý*"))
+Check "no tick, no way on" (-not (Find-Part $window "Tiếp tục").Current.IsEnabled)
+$terms = (Get-Fields $window | Select-Object -First 1)
+$text = $terms.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)
+Check "all the terms are there ($($text.Length) letters)" ($text.StartsWith("ĐIỀU KHOẢN SỬ DỤNG") -and $text.TrimEnd().EndsWith("bản tiếng Anh dùng để tham khảo."))
+Press $window "English"
+Save-Window $window "bo-cai-1-en"
+Check "English at once" ($null -ne (Find-Part $window "I have read and agree*") -and $null -ne (Find-Part $window "Next"))
+Press $window "Tiếng Việt"
+Press $window "Tôi đã đọc và đồng ý*"
+Check "ticked: on" ((Find-Part $window "Tiếp tục").Current.IsEnabled)
+Press $window "Tôi đã đọc và đồng ý*"
+Check "tick taken back: no way on" (-not (Find-Part $window "Tiếp tục").Current.IsEnabled)
+Press $window "Tôi đã đọc và đồng ý*"
+Press $window "Tiếp tục"
+Save-Window $window "bo-cai-2-vi"
+$fields = @(Get-Fields $window)
+"  offered: $($fields | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value })"
+Press $window "English"
+Save-Window $window "bo-cai-2-en"
+Press $window "Tiếng Việt"
+Write-Field $fields[0] $program
+Write-Field $fields[1] "$program\data"
+Press $window "Cài đặt"
+$message = Wait-For { $window.FindFirst("Children", [Windows.Automation.PropertyCondition]::new($ui::ClassNameProperty, "#32770")) ?? (Find-Part $ui::RootElement "Thư mục dữ liệu và thư mục phần mềm không được*") } 5
+Check "a data folder inside the program is refused with words" ($null -ne $message)
+if ($message) { Save-Window $window "bo-cai-2-tu-choi"; Press $window "OK" }
+Write-Field $fields[1] $data
+Press $window "Cài đặt"
+$done = Wait-For { Find-Part $window "Mở EveBrain ngay" } 60
+Check "installed" ($null -ne $done)
+Save-Window $window "bo-cai-4-vi"
+Press $window "Hoàn tất"
+Check "the setup ends" ($setup.WaitForExit(10000) -and $setup.ExitCode -eq 0)
+Check "the program runs from its folder" ($null -ne (Wait-For { Get-Process EveBrain -ErrorAction SilentlyContinue | Where-Object Path -eq "$program\EveBrain.exe" } 10))
+Check "both folders are written down" ((Read-Key "Software\EveBrain" "Program") -eq $program -and (Read-Key "Software\EveBrain" "Data") -eq $data)
+$entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain"
+"  Installed apps: $($entry.DisplayName) | $($entry.DisplayVersion) | $($entry.Publisher) | $($entry.Contact) | $($entry.URLInfoAbout) | $($entry.EstimatedSize) KB"
+Check "a name with accents was unpacked" (Test-Path "$program\python\Lib\thư mục có dấu\tệp 0.1.33.txt")
+Check "shortcuts" ((Test-Path "$([Environment]::GetFolderPath('Programs'))\EveBrain.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\EveBrain.lnk"))
+"  who may change the program:"; icacls $program | Select-Object -SkipLast 2
+Check "nobody else may" (-not (icacls $program | Select-String "Everyone|BUILTIN\\Users|Authenticated"))
+
+"== An update while the program runs"
+New-Item -ItemType Directory -Force "$data\data" | Out-Null; Set-Content "$data\data\core.db" "du lieu"
+Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" EveBrain '"cũ" --tray'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Check "code 0" ((Run-Setup $two "/S /UPDATE /TRAY") -eq 0)
+"  {0:N1} s" -f $clock.Elapsed.TotalSeconds
+Check "the new version started in the tray" ($null -ne (Wait-For { (Get-Content $log -Tail 1) -eq "0.1.34 --tray" } 10))
+Check "files of the old version are gone" (-not (Test-Path "$program\python\Lib\thư mục có dấu\tệp 0.1.33.txt"))
+Check "nothing is left beside it" (@(Get-ChildItem (Split-Path $program)).Count -eq 1)
+Check "the data is untouched" ((Get-Content "$data\data\core.db") -eq "du lieu" -and (Read-Key "Software\EveBrain" "Data") -eq $data)
+Check "it still starts with Windows" ((Read-Key "Software\Microsoft\Windows\CurrentVersion\Run" "EveBrain") -eq "`"$program\EveBrain.exe`" --tray")
+Check "one entry in Installed apps" ((Read-Key "Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain" "DisplayVersion") -eq "0.1.34")
+
+"== An update that cannot be done: one file stays open"
+$held = [IO.File]::Open("$program\icon.png", "Open", "Read", "None")
+Check "code 5" ((Run-Setup $one "/S /UPDATE") -eq 5)
+$held.Close()
+Check "the old one runs again" ($null -ne (Wait-For { Get-Process EveBrain -ErrorAction SilentlyContinue } 10))
+Check "it is whole, with nothing beside it" ((Get-Content "$program\ban.txt") -eq "0.1.34" -and @(Get-ChildItem (Split-Path $program)).Count -eq 1)
+
+"== Cut short between the two renames"
+Start-Process "$program\EveBrain.exe" "--quit" -Wait; Start-Sleep 3
+Rename-Item $program "EveBrain.cu"
+Check "code 0" ((Run-Setup $two "/S /UPDATE /TRAY") -eq 0)
+Check "the program is back" ((Test-Path "$program\EveBrain.exe") -and @(Get-ChildItem (Split-Path $program)).Count -eq 1)
+
+"== New terms are shown before an update"
+$setup = Start-Process $three "/S /UPDATE" -PassThru
+$window = Find-Window $setup
+Check "the terms come up, not agreed yet" ($null -ne $window -and -not (Find-Part $window "Tiếp tục").Current.IsEnabled)
+Save-Window $window "bo-cai-dieu-khoan-moi"
+Press $window "Tôi đã đọc và đồng ý*"
+Press $window "Tiếp tục"
+Check "then it goes on by itself" ($setup.WaitForExit(60000) -and (Read-Key "Software\EveBrain" "Terms") -eq 2)
+
+"== A second setup by hand keeps the data where it is"
+$setup = Start-Process $two -PassThru
+$window = Find-Window $setup
+Press $window "Tôi đã đọc và đồng ý*"
+Press $window "Tiếp tục"
+Save-Window $window "bo-cai-2-da-co"
+$fields = @(Get-Fields $window)
+Check "the data folder is fixed" (-not $fields[1].Current.IsEnabled)
+Press $window "Huỷ"
+Check "cancelled: 1" ($setup.WaitForExit(10000) -and $setup.ExitCode -eq 1)
+
+"== Removal"
+$setup = Start-Process "$program\Uninstall.exe" -PassThru
+$setup.WaitForExit(10000) | Out-Null
+$remover = Wait-For { Get-Process | Where-Object { $_.Name -like "Un*" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 } 15
+$window = Find-Window $remover
+Save-Window $window "go-1"
+Press $window "Gỡ"
+Check "removed" ($null -ne (Wait-For { Find-Part $window "Đã gỡ EveBrain" } 60))
+Save-Window $window "go-2"
+Press $window "Hoàn tất"
+Check "the program is gone" (-not (Test-Path $program) -and -not (Test-Path "$program.cu"))
+Check "the data is still there" ((Get-Content "$data\data\core.db") -eq "du lieu")
+Check "nothing is left in Windows" (-not (Test-Path "HKCU:\Software\Classes\evebrain") -and -not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain") -and -not (Read-Key "Software\Microsoft\Windows\CurrentVersion\Run" "EveBrain") -and -not (Test-Path "$([Environment]::GetFolderPath('Programs'))\EveBrain.lnk") -and -not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\EveBrain.lnk"))
+Check "no program runs" (-not (Get-Process EveBrain -ErrorAction SilentlyContinue))
+
+"== Everything in the usual places, without a window"
+Check "code 0" ((Run-Setup $one "/S /ACCEPT") -eq 0)
+Check "it finds the data of before" ((Read-Key "Software\EveBrain" "Data") -eq $data)
+Check "in the user's own programs" (Test-Path "$env:LOCALAPPDATA\Programs\EveBrain\EveBrain.exe")
+Start-Process "$env:LOCALAPPDATA\Programs\EveBrain\Uninstall.exe" "/S" -Wait
+Check "removed again" ($null -ne (Wait-For { -not (Test-Path "$env:LOCALAPPDATA\Programs\EveBrain") } 40))
+if ($problems) { "$problems wrong"; exit 1 }
+"All right"
