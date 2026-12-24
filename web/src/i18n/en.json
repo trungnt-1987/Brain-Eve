@@ -139,6 +139,7 @@
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
       "provider_unavailable": "This model is not connected yet: it has no API key or address.",
+      "program_missing": "Claude Code is not on this computer yet, so this model cannot answer. Models AI shows the download.",
       "provider_error": "The model reported an error. Try again or pick another model.",
       "rate_limited": "Sending too fast. Please wait a moment.",
       "busy": "Eve is still answering. Press Stop first.",

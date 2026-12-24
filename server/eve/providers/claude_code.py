@@ -31,6 +31,7 @@ from typing import Any
 from eve.providers import claude_signin
 from eve.providers.base import (
     Done,
+    ProgramMissingError,
     Provider,
     ProviderError,
     ProviderEvent,
@@ -295,11 +296,7 @@ class ClaudeCodeProvider(Provider):
         if claude_signin.own_cli is not None:
             program = claude_signin.own_cli()
             if program is None:
-                raise ProviderError(
-                    "Claude Code has not been downloaded yet: open Models AI",
-                    provider="claude_code",
-                    kind="down",
-                )
+                raise ProgramMissingError("Claude Code has not been downloaded yet")
             extra["cli_path"] = program
         options = options_cls(
             model=request.model,

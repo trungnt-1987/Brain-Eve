@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import hashlib
 import logging
 import os
+import re
 import shutil
+import time
 import zipfile
 from pathlib import Path
 from typing import Literal
@@ -28,7 +31,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from eve.core import hostos
-from eve.desktop.fetch import PIECE, FetchError, fetch
+from eve.desktop.fetch import PIECE, FetchError, digest, fetch
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,10 @@ SPARE = 1_100_000_000
 #: Between two looks whether it is wanted and there, and after each failure in a row.
 LOOK_S = 60.0
 PAUSES = (60.0, 300.0, 1800.0, 3600.0)
+#: A file that is wrong this often will be wrong again: only the user asks for another try.
+DAMAGED_MAX = 3
+#: What Eve puts into the folder, and so what it may take out again.
+_OURS = re.compile(r"moi|\d+(\.\d+){1,3}(\.whl(\.part)?)?")
 
 #: absent: nobody asked for it. waiting: it comes in a moment.
 Phase = Literal["absent", "waiting", "downloading", "unpacking", "ready", "failed"]
@@ -86,13 +93,27 @@ class ClaudeCode:
         self._wake = asyncio.Event()
         self._busy: Literal["downloading", "unpacking"] | None = None
         self._failures = 0
+        self._checked = False
         self.problem: Problem | None = None
         self.done = 0
+        self._from: int | None = None
 
     # -- what is there -------------------------------------------------------------------------
 
     def _newest(self) -> Path:
         return self.folder / self.about.version / PROGRAM
+
+    def _taken_away(self) -> bool:
+        """It had arrived, and only its folder is left: a virus scanner took it."""
+        return self._newest().parent.is_dir() and not self._newest().exists()
+
+    def _check(self) -> None:
+        """Once per start: a broken file (a power cut, say) is thrown away and fetched again."""
+        with contextlib.suppress(OSError):
+            path = self._newest()
+            if path.exists() and digest(path).hexdigest() != self.about.program_sha256:
+                logger.warning("Claude Code on the disk is not the known file: fetched again")
+                hostos.rmtree(path.parent)
 
     def _whole(self) -> bool:
         with contextlib.suppress(OSError):
@@ -122,6 +143,8 @@ class ClaudeCode:
     def want(self) -> None:
         """The user asks for it, or for another try."""
         self.folder.mkdir(exist_ok=True)
+        if self._busy is None and self._taken_away():
+            hostos.rmtree(self._newest().parent, ignore_errors=True)
         self.problem = None
         self._failures = 0
         self._wake.set()
@@ -151,12 +174,19 @@ class ClaudeCode:
             hostos.rmtree(fresh, ignore_errors=True)
             raise FetchError("damaged")
         hostos.rmtree(self.folder / self.about.version, ignore_errors=True)
-        os.replace(fresh, self.folder / self.about.version)
+        for pause in (0.2, 0.5, 1.0, 2.0, None):
+            try:
+                os.replace(fresh, self.folder / self.about.version)
+                return
+            except PermissionError:  # a virus scanner is still reading the new file
+                if pause is None:
+                    raise
+                time.sleep(pause)
 
     def _tidy(self) -> None:
         """What this version does not need. An older program that still runs goes next time."""
         for path in self.folder.iterdir():
-            if path.name == self.about.version:
+            if path.name == self.about.version or not _OURS.fullmatch(path.name):
                 continue
             if path.is_dir():
                 hostos.rmtree(path, ignore_errors=True)
@@ -165,11 +195,13 @@ class ClaudeCode:
                     path.unlink()
 
     def _progress(self, done: int) -> None:
+        if self._from is None:
+            self._from = done
         self.done = done
 
     async def _get(self) -> None:
         about = self.about
-        self._busy, self.done = "downloading", 0
+        self._busy, self.done, self._from = "downloading", 0, None
         try:
             wheel = await fetch(
                 about.url,
@@ -183,7 +215,7 @@ class ClaudeCode:
             )
             self._busy = "unpacking"
             await asyncio.to_thread(self._unpack, wheel)
-            self.problem, self._failures = None, 0
+            self.problem, self._failures, self._checked = None, 0, True
             logger.info("Claude Code %s is there", about.version)
         except NoRoomError:
             self._fail("disk")
@@ -192,12 +224,15 @@ class ClaudeCode:
         except (httpx.HTTPError, httpx.InvalidURL):
             self._fail("network")
         except (OSError, zipfile.BadZipFile, KeyError) as exc:
-            self._fail("blocked", exc)
+            full = isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+            self._fail("disk" if full else "blocked", exc)
         finally:
             self._busy = None
 
     def _fail(self, problem: Problem, exc: Exception | None = None) -> None:
         self.problem = problem
+        if problem == "network" and self._from is not None and self.done > self._from:
+            self._failures = 0  # it came further: soon again
         self._failures += 1
         why = f" ({type(exc).__name__})" if exc else ""
         logger.warning("Claude Code did not arrive: %s%s", problem, why)
@@ -206,13 +241,25 @@ class ClaudeCode:
         """Until cancelled."""
         while True:
             self._wake.clear()
-            wait = LOOK_S
+            wait: float | None = LOOK_S
             try:
                 if self.folder.is_dir():
-                    if not self._whole():
+                    if not self._checked:
+                        await asyncio.to_thread(self._check)
+                        self._checked = True
+                    if self._taken_away():
+                        # Fetched again it would go the same way: the user allows it first.
+                        if self.problem is None:
+                            self._fail("blocked")
+                    elif not self._whole():
                         await self._get()
                     if self._whole():
+                        self.problem = None
                         await asyncio.to_thread(self._tidy)
+                    elif self._taken_away():
+                        pass  # look again: it may come back out of quarantine
+                    elif self.problem == "damaged" and self._failures >= DAMAGED_MAX:
+                        wait = None
                     elif self._failures:
                         wait = PAUSES[min(self._failures, len(PAUSES)) - 1]
             except Exception:

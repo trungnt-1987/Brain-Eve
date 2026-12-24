@@ -108,7 +108,7 @@ const AGAIN: Record<string, Pair> = {
     'Đăng nhập claude.ai một lần rồi dán mã trang đó đưa vào đây. Eve lưu token đã mã hoá, dùng được 1 năm.',
     'Sign in to claude.ai once and paste the code that page gives you here. Eve keeps the token encrypted, valid for 1 year.',
   ],
-  'models.signin.unavailable': ['Chưa chạy được Claude Code trên máy này. Thoát hẳn Eve rồi mở lại.', 'Claude Code does not run on this computer yet. Quit Eve and open it again.'],
+  'models.signin.unavailable': ['Claude Code chưa có trên máy này. Thẻ Claude Code trong Models AI cho biết tải tới đâu.', 'Claude Code is not on this computer yet. Its card in Models AI shows the download.'],
   'models.claudeCode.pasteHelp': [
     'Token dài hạn của Claude Code, dùng được 1 năm. Không dán token vào khung chat.',
     'The long-lived token of Claude Code, valid for 1 year. Never paste a token into the chat.',

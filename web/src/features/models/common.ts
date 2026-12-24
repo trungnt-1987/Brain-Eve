@@ -26,6 +26,7 @@ export function modelsError(err: unknown, t: TFunction): string {
     if (err.details.reason === 'key_again') return t('models.error.keyAgain');
     return t('models.error.setting', { message: err.message });
   }
+  if (err.code === 'program_missing') return t('chat.error.program_missing');
   if (err.code === 'provider_unavailable') return t('models.error.unavailable', { message: err.message });
   // "Kết nối Claude" (part (c)).
   if (err.code === 'models_signin_unavailable') return t('models.signin.unavailable');

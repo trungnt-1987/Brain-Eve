@@ -12,7 +12,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 |---|---|
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
-| Đĩa trống | Khoảng 3 GB lúc cài, 3,5 GB lúc cập nhật. Phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
+| Đĩa trống | Khoảng 3 GB lúc cài, 3,3 GB lúc cập nhật. Phần mềm dùng khoảng 1,2 GB, có Claude Code thì thêm 0,3 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
 | WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
 | Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
@@ -121,7 +121,7 @@ Eve hỏi GitHub hai lần mỗi ngày. Có bản mới thì một dòng hiện 
 | Cập nhật ngay | Tải, đóng Eve, cài rồi tự mở lại |
 | X | Ẩn dòng này cho tới bản sau |
 
-Không bấm thì Eve không tải gì. **Kiểm tra bản mới** nằm ở **Cài đặt hệ thống > Eve trên Windows**. Eve chỉ cài
+Không bấm thì Eve không tải bản mới. **Kiểm tra bản mới** nằm ở **Cài đặt hệ thống > Eve trên Windows**. Eve chỉ cài
 tệp khớp với nội dung chủ dự án đã ký, tệp khác bị bỏ. Cập nhật không thành thì bản đang dùng vẫn chạy, dòng
 trên cửa sổ nêu lý do.
 
@@ -131,6 +131,11 @@ bộ cài **mới nhất** ở trang Releases rồi chạy, không dùng tệp c
 
 **Phần mềm diệt virus xoá mất `EveBrain.exe`:** khôi phục tệp trong phần mềm đó, hoặc chạy lại bộ cài vào đúng
 thư mục cũ.
+
+**Claude Code** không nằm trong bộ cài. Eve tự tải bản Anthropic phát hành (khoảng 160 MB, chiếm khoảng 310 MB)
+rồi giữ lại khi cập nhật. Bỏ tick lúc cài mà sau này cần thì vào **Models AI > Claude Code**, bấm **Tải Claude Code**.
+Mạng đứt thì Eve tự tải tiếp phần còn thiếu. Phần mềm diệt virus xoá hoặc chặn `claude.exe` thì cho phép tệp đó rồi bấm
+**Thử lại**. Trong lúc chờ, Eve trả lời bằng Model kế tiếp đã kết nối.
 
 **Quay lại bản cũ:** tải bản cũ ở trang Releases rồi cài đè lên, không cần gỡ. Dữ liệu đã được bản mới nâng cấp thì
 bản cũ không mở; màn hình báo lỗi có nút **Khôi phục bản sao lưu** để dùng bản Eve tự sao lưu ngay trước khi nâng cấp.

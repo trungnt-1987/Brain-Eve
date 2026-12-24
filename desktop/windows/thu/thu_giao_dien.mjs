@@ -219,7 +219,7 @@ if (part === 'first') {
     await page.locator('.dk-actions button').last().click();
     await page.getByText(/Ollama trên máy này|Ollama on this computer/).waitFor();
     await picture('2-model');
-    await page.getByRole('radio', { name: /Claude Code/ }).check();
+    await page.locator('.dk-way', { hasText: 'Claude Code' }).click();
     await page.locator('.dk-way-form p').waitFor();
     await picture('2a-claude-code');
     await page.getByRole('button', { name: /Để sau|Later/ }).click();

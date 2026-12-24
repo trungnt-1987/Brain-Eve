@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Claude Code signs in in a window of its own: Eve opens it, waits, and never sees the password.
 // Eve fetches Claude Code from its maker first; until it is there this place says how far it is.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../api';
@@ -22,25 +22,40 @@ interface Props {
 }
 
 export function ClaudeWindow(props: Props) {
+  const { code, ready, setCode } = useClaudeCode();
+  if (code === undefined) return null;
+  return ready ? <SignIn {...props} /> : code && <Fetching code={code} onChange={setCode} />;
+}
+
+/** On a card that is signed in already: only while Claude Code itself is missing. */
+export function ClaudeMissing() {
+  const { code, ready, setCode } = useClaudeCode();
+  return !code || ready ? null : <Fetching code={code} onChange={setCode} />;
+}
+
+function useClaudeCode() {
   /** Undefined: not known yet. Null: it came with this Eve. */
   const [code, setCode] = useState<ClaudeCode | null>();
   const ready = code === null || code?.phase === 'ready';
 
   useEffect(() => {
     if (ready) return undefined;
-    const look = () => getClaudeCode().then(setCode, () => setCode((now) => now ?? null));
+    const look = () =>
+      getClaudeCode().then(setCode, (err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) setCode(null);
+      });
     void look();
     const timer = window.setInterval(() => void look(), POLL_MS);
     return () => window.clearInterval(timer);
   }, [ready]);
 
-  if (code === undefined) return null;
-  return ready ? <SignIn {...props} /> : code && <Fetching code={code} onChange={setCode} />;
+  return { code, ready, setCode };
 }
 
 function Fetching({ code, onChange }: { code: ClaudeCode; onChange: (next: ClaudeCode) => void }) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
+  const line = useRef<HTMLParagraphElement>(null);
   const { phase, size_mb: size, done_mb: done } = code;
   const stopped = phase === 'absent' || phase === 'failed';
   const share = phase === 'unpacking' ? 100 : Math.min(100, Math.round((done / Math.max(1, size)) * 100));
@@ -51,6 +66,7 @@ function Fetching({ code, onChange }: { code: ClaudeCode; onChange: (next: Claud
     setFailed(false);
     try {
       onChange(await fetchClaudeCode());
+      line.current?.focus(); // the button is gone now
     } catch {
       setFailed(true);
     }
@@ -58,7 +74,7 @@ function Fetching({ code, onChange }: { code: ClaudeCode; onChange: (next: Claud
 
   return (
     <div className="dk-way-form">
-      <p className="grow" role={phase === 'failed' || failed ? 'alert' : undefined}>
+      <p ref={line} tabIndex={-1} className="grow" role={phase === 'failed' || failed ? 'alert' : undefined}>
         {failed ? t('desktop.error') : text}
       </p>
       {stopped ? (

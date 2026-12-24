@@ -11,7 +11,7 @@ import { setNoSecret } from '../auth/twoFactor';
 import { StepUpField } from '../components/StepUpField';
 import { TotpPrompt } from '../components/TotpPrompt';
 import { handleScreens, openScreen, press, say } from './bridge';
-import { ClaudeWindow } from './ClaudeWindow';
+import { ClaudeMissing, ClaudeWindow } from './ClaudeWindow';
 import { FirstRun } from './FirstRun';
 import { ProtectDialog } from './ProtectDialog';
 import { UpdateLine } from './UpdateLine';
@@ -383,13 +383,32 @@ describe('Claude Code', () => {
     shown({ phase: 'absent', done_mb: 0 });
     answers['POST /api/desktop/claude-code'] = { ...code, phase: 'waiting', done_mb: 0 };
     fireEvent.click(await screen.findByRole('button', { name: 'Tải Claude Code' }));
-    expect(await screen.findByText('Eve đang chuẩn bị tải Claude Code.')).toBeTruthy();
+    expect(await screen.findByText('Eve đang chuẩn bị tải Claude Code.')).toBe(document.activeElement);
   });
 
   it('says why it did not arrive', async () => {
     shown({ phase: 'failed', problem: 'blocked' });
     expect((await screen.findByRole('alert')).textContent).toContain('phần mềm diệt virus');
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+
+  it('does not take a failed look for a Claude Code that came with Eve', async () => {
+    answers['GET /api/desktop/claude-code'] = new Response(JSON.stringify({ detail: 'busy' }), { status: 503 });
+    render(<ClaudeWindow onDone={vi.fn()} />);
+    await waitFor(() => expect(sent('GET /api/desktop/claude-code')).toHaveLength(1));
+    await act(async () => undefined);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('is offered on a card that is signed in already, only while it is missing', async () => {
+    answers['GET /api/desktop/claude-code'] = { ...code, phase: 'absent', done_mb: 0 };
+    render(<ClaudeMissing />);
+    expect(await screen.findByRole('button', { name: 'Tải Claude Code' })).toBeTruthy();
+    cleanup();
+    answers['GET /api/desktop/claude-code'] = { ...code, phase: 'ready' };
+    const { container } = render(<ClaudeMissing />);
+    await act(async () => undefined);
+    expect(container.textContent).toBe('');
   });
 
   it('signs in as soon as it is there, also when it came with Eve', async () => {

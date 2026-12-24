@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import io
 import json
@@ -23,7 +24,7 @@ from eve.desktop import claude_code
 from eve.desktop.claude_code import INSIDE, About, ClaudeCode, read_about
 from eve.desktop.host import Desktop
 from eve.providers import claude_signin
-from eve.providers.base import Message, ProviderError, ProviderRequest, Role
+from eve.providers.base import Message, ProgramMissingError, ProviderRequest, Role
 from eve.providers.claude_code import ClaudeCodeProvider
 from tests.test_desktop import desktop, enter, settings, window  # noqa: F401
 
@@ -174,6 +175,100 @@ def test_a_scanner_that_blocks_the_file_is_said(
     assert (tool.phase, tool.problem) == ("failed", "blocked")
 
 
+def test_a_full_disk_on_the_way_is_not_called_a_scanner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    tool = claude(tmp_path, PyPI())
+    tool.want()
+    monkeypatch.setattr(tool, "_unpack", full)
+    asyncio.run(tool._get())
+    assert tool.problem == "disk"
+
+
+def test_a_scanner_that_takes_it_later_does_not_cost_a_download_a_minute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(claude_code, "LOOK_S", 0.01)
+    pypi = PyPI()
+    tool = claude(tmp_path, pypi)
+    tool.want()
+
+    async def go() -> None:
+        task = asyncio.create_task(tool.run())
+        await until(lambda: tool.phase == "ready")
+        tool._newest().unlink()
+        await until(lambda: tool.phase == "failed")
+        await asyncio.sleep(0.2)
+        assert (tool.problem, len(pypi.asked)) == ("blocked", 1)
+        tool._newest().write_bytes(PROGRAM)  # out of quarantine
+        await until(lambda: tool.phase == "ready" and tool.problem is None)
+        tool._newest().unlink()
+        await until(lambda: tool.phase == "failed")
+        tool.want()  # "Thử lại"
+        await until(lambda: tool.phase == "ready")
+        task.cancel()
+
+    asyncio.run(go())
+    assert len(pypi.asked) == 2
+    # The next start does not fetch it either.
+    tool._newest().unlink()
+    again = claude(tmp_path, pypi)
+    run_until(again, lambda: again.problem == "blocked")
+    assert len(pypi.asked) == 2
+
+
+def test_a_file_that_is_always_wrong_is_not_fetched_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(claude_code, "PAUSES", (0.01,))
+    pypi = PyPI(b"x" * len(WHEEL))
+    tool = claude(tmp_path, pypi)
+    tool.want()
+
+    async def go() -> None:
+        task = asyncio.create_task(tool.run())
+        await until(lambda: len(pypi.asked) == 3)
+        await asyncio.sleep(0.1)
+        task.cancel()
+
+    asyncio.run(go())
+    assert (len(pypi.asked), tool.problem) == (3, "damaged")
+
+
+def test_a_download_that_comes_further_is_tried_again_soon(tmp_path: Path) -> None:
+    pypi = PyPI()
+    tool = claude(tmp_path, pypi)
+    tool.want()
+    for end in (100_000, 200_000, 300_000):
+        pypi.cut_at = end
+        asyncio.run(tool._get())
+        assert (tool.done, tool._failures) == (end, 1)
+    pypi.off = True
+    asyncio.run(tool._get())
+    assert tool._failures == 2
+
+
+def test_a_broken_file_is_replaced_and_files_of_others_stay(tmp_path: Path) -> None:
+    pypi = PyPI()
+    folder = tmp_path / "claude-code"
+    (folder / "0.2.205").mkdir(parents=True)
+    (folder / "0.2.205" / "claude.exe").write_bytes(bytes(len(PROGRAM)))
+    (folder / "0.2.100").mkdir()
+    (folder / "ảnh.jpg").write_bytes(b"x")
+    (folder / "Hồ sơ").mkdir()
+    tool = claude(tmp_path, pypi)
+    run_until(tool, lambda: pypi.asked and tool.phase == "ready" and len(names(folder)) == 3)
+    assert names(folder) == ["0.2.205", "Hồ sơ", "ảnh.jpg"]
+    assert Path(str(tool.program())).read_bytes() == PROGRAM
+
+
+def names(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir())
+
+
 def test_it_tries_again_by_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(claude_code, "PAUSES", (0.02,))
     pypi = PyPI()
@@ -257,9 +352,9 @@ def test_eve_runs_that_one_and_no_other(
         async for _ in provider._run(request, {}):
             pass
 
-    with pytest.raises(ProviderError, match="not been downloaded") as failure:
+    # No rest for the card and the next one answers, in a chat too (Router.failed).
+    with pytest.raises(ProgramMissingError, match="not been downloaded"):
         asyncio.run(chat())
-    assert failure.value.kind == "down"  # the next card answers instead
     tool.want()
     asyncio.run(tool._get())
     asyncio.run(chat())

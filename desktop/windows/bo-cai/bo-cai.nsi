@@ -37,7 +37,7 @@ Unicode true
 !endif
 
 ; Left over when the program is in place, in MB: Eve wants 1024 to start (MIN_FREE_MB in start.py).
-!define SPARE_MB 1500
+!define SPARE_MB 1600
 !define /math ROOM_MB ${NEED_MB} + ${SPARE_MB}
 ; Says that a folder is one of ours.
 !define MARK ".evebrain"

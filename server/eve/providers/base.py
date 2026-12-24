@@ -324,6 +324,13 @@ class ProviderUnavailableError(EveError):
     code = "provider_unavailable"
 
 
+class ProgramMissingError(ProviderUnavailableError):
+    """The program a card runs has not been downloaded yet (Eve for Windows). The next card
+    answers meanwhile, and this one is asked again at once when it is there."""
+
+    code = "program_missing"
+
+
 class CancelToken:
     """Cooperative cancellation shared between the chat socket and a running provider."""
 

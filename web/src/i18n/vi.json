@@ -139,6 +139,7 @@
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
       "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
+      "program_missing": "Claude Code chưa có trên máy này nên Model này chưa trả lời được. Vào Models AI để xem tiến độ tải.",
       "provider_error": "Model báo lỗi. Thử lại hoặc chọn Model khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
       "busy": "Eve đang trả lời. Bấm Dừng trước khi gửi tiếp.",
