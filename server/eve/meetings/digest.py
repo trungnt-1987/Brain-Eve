@@ -520,7 +520,9 @@ _MORE = re.compile(
     r"\b(?:ngày|tuần|tháng|năm|hôm|quý|mốt|nay|hoặc|hay|kể|sau|nữa|mỗi|chủ nhật)\b|\d"
     r"|\bthứ (?:hai|ba|tư|năm|sáu|bảy|bẩy)\b|\b(?:sáng|trưa|chiều|tối) mai\b|\btừ ;"
     r"|\b(?:không|chưa|khỏi|đừng|chẳng)"
-    r"(?: (?:phải|cần|kịp|nhất thiết|để|tới|đến|là|thể|xong|làm|nộp|gửi))* ;"
+    r"(?: (?:phải|cần|kịp|chắc|nhất thiết|để|tới|đến|là|thể|xong|làm|nộp|gửi))* ;"
+    r"|; (?:thì )?(?:không|chưa|chẳng) (?:chắc |thể )?(?:kịp|được|xong|nổi|phải)\b"
+    r"(?! (?:trễ|muộn|quá|chậm))"
     r"|; (?:hai|ba|tư|sáu|bảy|bẩy)(?: (?:hai|ba|tư|sáu|bảy|bẩy)\b|$)"
     r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
 )
@@ -635,7 +637,11 @@ def _figures(said: str) -> str:
     text = _SPELT_MONTH.sub(of, text)
     text = _plain(text)
     text = re.sub(r"\b(\d{1,2}/\d{1,2})/(\d{2})\b", r"\1/20\2", text)
-    text = re.sub(r"(^|\b(?:trước|đến|tới|nhất|hạn|là|vào) )(\d\d tháng này)\b", r"\1ngày \2", text)
+    text = re.sub(
+        r"(^(?:tới )?|\b(?:trước|đến|(?:chậm|trễ|muộn) nhất|hạn|hạn là|vào) )(\d\d tháng này)\b",
+        r"\1ngày \2",
+        text,
+    )
     text = re.sub(r"\bhôm nữa\b", "ngày nữa", text)
     for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
         text = pattern.sub(of, text)

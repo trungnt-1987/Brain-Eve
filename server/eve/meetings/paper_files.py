@@ -148,11 +148,12 @@ def _word_block(document: Any, block: Block) -> None:
         _run(paragraph, block.text)
     elif block.kind == "items":
         for item in block.items:
-            _tight(document.add_paragraph(item, style="List Bullet"), after=3)
+            _run(_tight(document.add_paragraph(style="List Bullet"), after=3), item)
     elif block.kind == "table":
         _word_table(document, block.rows)
     elif block.kind == "text":
-        paragraph = _tight(document.add_paragraph(block.text), after=6)
+        paragraph = _tight(document.add_paragraph(), after=6)
+        _run(paragraph, block.text)
         paragraph.paragraph_format.space_before = Pt(4)
     else:
         _tight(document.add_paragraph(), after=6)

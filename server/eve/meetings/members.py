@@ -25,6 +25,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.jobs.models import KanbanCard
 from eve.meetings.models import MeetingMember, MeetingMemberProject
+from eve.meetings.speech import clean
 from eve.projects.models import Project
 from eve.projects.service import clean_name
 from eve.security.audit import AuditLog
@@ -125,7 +126,7 @@ class MemberStore:
 
     @staticmethod
     def _name(value: str) -> str:
-        name = clean_name(value, 120)
+        name = clean(value)[:120].strip()
         if not name:
             raise InvalidMemberError("a name is needed", field="name")
         return name
@@ -165,7 +166,7 @@ class MemberStore:
         contact = self._contact(email, zalo)
         now = self._clock()
         row = MeetingMember(
-            id=uuid.uuid4().hex, name=self._name(name), role=clean_name(role, 120),
+            id=uuid.uuid4().hex, name=self._name(name), role=clean(role)[:120].strip(),
             contact_enc=contact, created_at=now, updated_at=now,
         )  # fmt: skip
         with self._db.session() as session:
@@ -200,7 +201,7 @@ class MemberStore:
             if name is not None:
                 row.name = self._name(name)
             if role is not None:
-                row.role = clean_name(role, 120)
+                row.role = clean(role)[:120].strip()
             if email is not None or set_zalo:
                 old = self._view(row, [])
                 row.contact_enc = self._contact(

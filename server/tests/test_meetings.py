@@ -785,6 +785,7 @@ def test_directory(api: TestClient, state: AppState, owner_secret: str) -> None:
     )
     for bad in (
         {"name": " "},
+        {"name": "\u200b\u202e"},
         *(
             {"name": "A", "email": e}
             for e in ("khong-phai", "a@b..co", "a@b.co\x1b[31m", "\uff41@b.co", "=?a@b.co")
@@ -841,6 +842,7 @@ def test_a_lost_network_in_the_middle_of_a_piece_is_no_error() -> None:
         """minutes = '{"names":{"org":"Kho"}}'""",
         """minutes = '{"names":{"at":{"org":null}}}'""",
         """minutes = '{"auto":"BB-2026-12-20-²"}'""",
+        """minutes = '{"place":"\\ud83d"}'""",
     ],
 )
 def test_a_brain_file_with_a_meeting_nobody_can_read_is_refused(

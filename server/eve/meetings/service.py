@@ -48,6 +48,7 @@ from eve.meetings.models import (
 )
 from eve.meetings.post import Post
 from eve.meetings.review import Reviews
+from eve.meetings.speech import clean
 from eve.meetings.store import (
     SEGMENT_SECONDS,
     SoundDamagedError,
@@ -58,7 +59,7 @@ from eve.meetings.store import (
 from eve.meetings.terms import TermStore
 from eve.meetings.transcript import Progress, Transcripts
 from eve.projects.models import Project
-from eve.projects.service import clean_filename, clean_name
+from eve.projects.service import clean_filename
 from eve.security.audit import AuditLog
 from eve.security.vault import Vault, VaultError
 
@@ -349,7 +350,7 @@ class MeetingService:
 
     @staticmethod
     def _title(value: str) -> str:
-        title = clean_name(value, 200)
+        title = clean(value)[:200].strip()
         if not title:
             raise InvalidMeetingError("a title is needed", field="title")
         return title

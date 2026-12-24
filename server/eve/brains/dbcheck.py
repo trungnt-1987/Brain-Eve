@@ -241,7 +241,7 @@ _JSON: dict[tuple[str, str], Callable[[object], bool]] = {
 }
 #: The longest text Eve keeps where the column sets no limit, with room to spare: a page of a
 #: million letters without a space takes a PDF minutes.
-_LONGEST = {("meeting_notes", "text"): 2_000, ("meeting_lines", "text"): 20_000}
+_LONGEST = {("meeting_notes", "text"): 1_200, ("meeting_lines", "text"): 20_000}
 
 
 def _check_meetings(con: sqlite3.Connection) -> None:
@@ -258,7 +258,11 @@ def _check_meetings(con: sqlite3.Connection) -> None:
     def written(fits: Callable[[object], bool]) -> Callable[[object], bool]:
         def ok(value: object) -> bool:
             try:
-                return isinstance(value, str) and fits(json.loads(value))
+                if not isinstance(value, str) or not fits(found := json.loads(value)):
+                    return False
+                # Half of a pair ("\ud83d") is JSON and no text: no page could send it.
+                json.dumps(found, ensure_ascii=False).encode()
+                return True
             except (ValueError, RecursionError):
                 return False
 

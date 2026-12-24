@@ -283,6 +283,11 @@ class MinutesDesk:
         return f"Bien-ban-hop-{minutes.start:%Y-%m-%d}.{suffix}"
 
     # ----------------------------------------------------------------------- the board
+    @staticmethod
+    def _titled(card: KanbanCard, task: MeetingTask) -> str:
+        """The title of a card without what cannot be seen; one of nothing else says nothing."""
+        return clean(card.title) or task.text
+
     def _apart(
         self, session: Session, row: Meeting
     ) -> list[tuple[MeetingTask, KanbanCard | None, str | None]]:
@@ -307,7 +312,7 @@ class MinutesDesk:
                 zone = UTC if card.due_all_day else self.zone()
                 day = card.due_at.astimezone(zone).date()
                 due = day.isoformat() if DUE_MIN_YEAR <= day.year <= DUE_MAX_YEAR else None
-            if card is None or (clean(card.title), clean(card.member_name), due) != (
+            if card is None or (self._titled(card, task), clean(card.member_name), due) != (
                 task.text, task.name, task.due,
             ):  # fmt: skip
                 found.append((task, card, due))
@@ -323,7 +328,8 @@ class MinutesDesk:
                     task.dropped = True
                     continue
                 # The board keeps a title as it was pasted, with characters no paper can hold.
-                task.text, task.name, task.due = clean(card.title), clean(card.member_name), due
+                task.text, task.name = self._titled(card, task), clean(card.member_name)
+                task.due = due
                 task.member_id = card.member_id
                 task.due_other = "[]"
             if apart:
