@@ -56,6 +56,9 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("improvement_experiments", "id", "failure"),
     # The text of a file as it was before Eve changed it in a pinned working folder (v0.1.0).
     EncryptedColumn("work_changes", "id", "before"),
+    # Meetings (v0.1.30): the key of each meeting's sound files, the members' addresses.
+    EncryptedColumn("meetings", "id", "audio_key_enc"),
+    EncryptedColumn("meeting_members", "id", "contact_enc"),
 )
 
 

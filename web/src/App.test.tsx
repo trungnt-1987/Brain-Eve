@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -95,6 +95,30 @@ describe('App', () => {
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
+  });
+
+  it('lets go of everything when another tab signs out', async () => {
+    const tabs: { onmessage: ((event: { data: unknown }) => void) | null }[] = [];
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        onmessage: ((event: { data: unknown }) => void) | null = null;
+        constructor() {
+          tabs.push(this);
+        }
+        postMessage() {}
+        close() {}
+      },
+    );
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, SESSION));
+    const over = vi.fn();
+    window.addEventListener('eve:sign-out', over);
+    render(<App />);
+    await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/);
+    act(() => tabs.forEach((tab) => tab.onmessage?.({ data: { type: 'signed-out' } })));
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
+    expect(over).toHaveBeenCalled();
+    window.removeEventListener('eve:sign-out', over);
   });
 
   it('shows the lockout message with minutes', async () => {
@@ -224,11 +248,15 @@ describe('App lock', () => {
         return Promise.resolve(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }));
       return Promise.resolve(jsonResponse(404, {}));
     });
+    const over = vi.fn(); // forgets what was typed
+    window.addEventListener('eve:session-ended', over);
     render(<App />);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('PIN 6 số'), '999999');
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Nhập sai PIN quá nhiều lần');
+    expect(over).toHaveBeenCalled();
+    window.removeEventListener('eve:session-ended', over);
   });
 
   it('switches to password and code when the PIN was switched off', async () => {

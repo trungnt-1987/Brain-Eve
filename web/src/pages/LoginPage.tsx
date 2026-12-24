@@ -4,11 +4,13 @@
 // authenticator app is asked only when the account has two-factor sign-in on: the server answers
 // ``totp_required`` to a right password, then the code box shows (v0.0.3 Đợt 5, 5B). A
 // recovery code works in the same box.
+import { MicOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, login, type SessionInfo } from '../api';
 import { AuthLayout } from '../auth/AuthLayout';
+import { useRecording } from '../recording';
 import { ForgotPassword } from './ForgotPassword';
 
 interface Props {
@@ -27,6 +29,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState(false);
+  const recording = useRecording();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,6 +69,15 @@ export function LoginPage({ onSignedIn, notice }: Props) {
 
   return (
     <AuthLayout greeting={t('login.greeting')}>
+      {recording && (
+        <div className="auth-notice auth-recording">
+          <span role="status">{t('login.recording')}</span>
+          <button type="button" className="secondary" onClick={recording.stop}>
+            <MicOff aria-hidden="true" />
+            {t('login.stopRecording')}
+          </button>
+        </div>
+      )}
       {forgot ? (
         <ForgotPassword
           onBack={() => setForgot(false)}

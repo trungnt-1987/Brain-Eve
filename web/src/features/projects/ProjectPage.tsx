@@ -7,6 +7,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  AudioLines,
   Bookmark,
   FileText,
   type LucideIcon,
@@ -20,6 +21,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
+import { ProjectMeetings } from '../meetings/ProjectMeetings';
 import { TasksPage } from '../tasks/TasksPage';
 import { getProject, patchProject, type Project, type ProjectsMeta, projectsMeta } from './api';
 import { ProjectTile, projectError } from './common';
@@ -34,7 +36,7 @@ import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
 
-const TABS = ['instructions', 'documents', 'memory', 'tasks', 'settings'] as const;
+const TABS = ['instructions', 'documents', 'memory', 'tasks', 'meetings', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 // Same icons as the sidebar where the screen exists there (Nhiệm vụ, Cài đặt).
 const TAB_ICONS: Record<Tab, LucideIcon> = {
@@ -42,6 +44,7 @@ const TAB_ICONS: Record<Tab, LucideIcon> = {
   documents: FileText,
   memory: Bookmark,
   tasks: SquareKanban,
+  meetings: AudioLines,
   settings: Settings,
 };
 
@@ -207,7 +210,7 @@ export function ProjectPage() {
           label={t('projects.page.side')}
           value={part}
           onChange={(id) => setParam('tab', id === 'chats' ? null : id)}
-          tabs={(['chats', 'documents', 'instructions', 'memory', 'tasks'] as const).map((id) => ({
+          tabs={(['chats', 'documents', 'instructions', 'memory', 'tasks', 'meetings'] as const).map((id) => ({
             id,
             label: id === 'chats' ? t('projects.phone.chats') : t(`projects.tabs.${id}`),
           }))}
@@ -225,6 +228,7 @@ export function ProjectPage() {
         {part === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
         {part === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
         {part === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}
+        {part === 'meetings' && <ProjectMeetings project={project} />}
       </section>
     );
   }
@@ -291,6 +295,7 @@ export function ProjectPage() {
             {tab === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
             {tab === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
             {tab === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}
+            {tab === 'meetings' && <ProjectMeetings project={project} />}
             {tab === 'settings' && (
               <SettingsPanel
                 key={project.id}

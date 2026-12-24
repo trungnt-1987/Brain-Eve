@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -90,6 +90,34 @@ describe('ConfirmHost', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Câu B' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Huỷ' }));
     await waitFor(() => expect(b.answer()).toBe(false));
+  });
+
+  it('drops the second tap of a double tap, not a tap elsewhere or later', async () => {
+    let under = 0;
+    render(
+      <>
+        <button type="button" onClick={() => (under += 1)}>
+          Dưới
+        </button>
+        <ConfirmHost />
+      </>,
+    );
+    const beneath = screen.getByRole('button', { name: 'Dưới' });
+    const settle = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+    ask({ body: 'Duyệt?' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Đồng ý' }), { detail: 1, clientX: 200, clientY: 800 });
+    await settle(20);
+    fireEvent.click(beneath, { detail: 1, clientX: 60, clientY: 800 });
+    expect(under).toBe(1);
+    fireEvent.click(beneath, { detail: 2, clientX: 203, clientY: 798 });
+    expect(under).toBe(1);
+    fireEvent.click(beneath, { detail: 1, clientX: 200, clientY: 800 });
+    expect(under).toBe(2);
+    ask({ body: 'Nữa?' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ' }), { detail: 1, clientX: 200, clientY: 800 });
+    await settle(450);
+    fireEvent.click(beneath, { detail: 1, clientX: 200, clientY: 800 });
+    expect(under).toBe(3);
   });
 
   it('answers no to an open question when the host goes away', async () => {

@@ -163,6 +163,11 @@ export interface Card {
   completed_at: string | null;
   /** The project the card belongs to (EVE-095), or null. */
   project_id?: string | null;
+  /** Someone of the meeting directory it was given to; the name stays when they leave it. */
+  member_id?: string | null;
+  member_name?: string;
+  /** The meeting it comes from (v0.1.30). */
+  meeting_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -209,6 +214,7 @@ export interface CardPatch {
   remind_minutes?: number | null;
   subtasks?: Subtask[];
   project_id?: string | null;
+  member_id?: string | null;
 }
 
 /** A card moved by "Dời tất cả sang hôm nay", with the due date it had (for "Hoàn tác"). */

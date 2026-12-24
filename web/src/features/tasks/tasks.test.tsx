@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The Nhiệm vụ page (M9 PR6, round 10): filters, list view, the card drawer, "Hoàn tác", the
 // "Eve làm" tab and its "..." menu, "Tạo việc" in a chat and "Công việc liên quan".
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -336,6 +336,55 @@ describe('Nhiệm vụ, "Của tôi"', () => {
       await within(drawer).findByText('Chưa có Model nào. Kết nối một Model ở trang Models AI (Cài đặt) trước khi giao việc cho Eve.'),
     ).toBeInTheDocument();
     expect(bodyOf(callsTo('POST /api/kanban/cards/k1/delegate')[0] as number)).toEqual({ when: 'now' });
+  });
+
+  it('shows whom a task of a meeting was given to, and changes it', async () => {
+    const mid = 'a'.repeat(32);
+    const card = { ...CARD, source: 'meeting', member_id: 'm1', member_name: 'Lê An', meeting_id: mid };
+    let meeting = () => jsonResponse(200, { id: mid, title: 'Họp tiến độ', deleted_at: null });
+    api = routedFetch({
+      'GET /api/kanban': () => jsonResponse(200, { backlog: [card], todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/kanban/cards/k1': () => jsonResponse(200, card),
+      'PATCH /api/kanban/cards/k1': () => jsonResponse(200, { ...card, member_id: 'm2', member_name: 'Trần Bình' }),
+      'GET /api/kanban/cards/k1/links': () => jsonResponse(200, []),
+      'GET /api/jobs': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+      'GET /api/meeting-members': () => jsonResponse(200, [{ id: 'm1', name: 'Lê An' }, { id: 'm2', name: 'Trần Bình' }]),
+      [`GET /api/meetings/${mid}`]: () => meeting(),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    const { unmount } = renderAt('/tasks?card=k1');
+    const person = await screen.findByRole('combobox', { name: 'Người làm' });
+    expect(person).toHaveDisplayValue('Lê An');
+    expect(screen.getByText('Người làm: Lê An')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Họp tiến độ' })).toHaveAttribute('href', `/meetings/${mid}`);
+    fireEvent.change(person, { target: { value: 'm2' } });
+    await waitFor(() => expect(person).toHaveDisplayValue('Trần Bình'));
+    expect(bodyOf(callsTo('PATCH /api/kanban/cards/k1')[0] ?? -1)).toMatchObject({ member_id: 'm2' });
+    unmount();
+
+    meeting = () => jsonResponse(404, { error: { code: 'not_found', message: 'x', details: {} } });
+    renderAt('/tasks?card=k1');
+    expect(await screen.findByText('Cuộc họp đã xoá')).toBeInTheDocument();
+  });
+
+  it('tells two people with one name apart on the board', async () => {
+    const given = (id: string, member_id: string) => ({ ...CARD, id, title: `Việc ${id}`, member_id, member_name: 'Lê Minh' });
+    api = routedFetch({
+      'GET /api/kanban': () => jsonResponse(200, { backlog: [given('k1', 'm1'), given('k2', 'm2'), given('k3', 'm9')], todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/jobs': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+      'GET /api/meeting-members': () =>
+        jsonResponse(200, [{ id: 'm1', name: 'Lê Minh', role: 'Kế toán' }, { id: 'm2', name: 'Lê Minh', role: 'Kỹ thuật' }]),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    renderAt('/tasks');
+    expect(await screen.findByText('Người làm: Lê Minh (Kế toán)')).toBeInTheDocument();
+    expect(screen.getByText('Người làm: Lê Minh (Kỹ thuật)')).toBeInTheDocument();
+    // Left the directory: the name on the card is all there is.
+    expect(screen.getByText('Người làm: Lê Minh')).toBeInTheDocument();
   });
 
   it('saves the title by itself 2 seconds after the last key', async () => {

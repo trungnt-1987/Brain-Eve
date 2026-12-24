@@ -23,6 +23,8 @@
     "greeting": "Hello, I'm Eve",
     "lead": "Sign in to continue.",
     "ended": "Your session has ended. Please sign in again.",
+    "recording": "This tab still holds the microphone and records a meeting. What is recorded now stays in this browser; sign in again and Eve sends it.",
+    "stopRecording": "Stop recording",
     "code2fa": "Two-factor code (6 digits) or recovery code",
     "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
     "back2fa": "Change name or password",
@@ -751,6 +753,7 @@
       "chat": "Chat"
     },
     "recurring": "Recurring work",
+    "meetings": "Meetings",
     "files": "Files",
     "approvals": "Approvals",
     "teams": "Teams"
@@ -1046,6 +1049,7 @@
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
     "recurring": "Loops that run on a rhythm, incidents of background work and the log",
+    "meetings": "Record meetings, kept apart by project",
     "files": "Every file in the brain: view, edit, upload, download",
     "approvals": "What chatbots and Team steps wait for you to decide",
     "teams": "Groups of assistants that chat and work together, with a coordinator"
@@ -1616,6 +1620,7 @@
         "reminders": "Reminders and schedules",
         "webhooks": "Incoming webhooks (make new secret keys)",
         "channels": "Messaging channels (enter tokens, pair again)",
+        "meeting_members": "E-mail and Zalo of the meeting members (enter again)",
         "tool_settings": "Per-tool settings (back to defaults)",
         "paused": "Background work of the brain (the brain is paused, press Resume)"
       },
@@ -1625,6 +1630,7 @@
         "reminders": "Tasks, Eve does tab",
         "webhooks": "Webhooks",
         "channels": "Messaging channels",
+        "meeting_members": "Meetings, Members tab",
         "tool_settings": "Tools",
         "paused": "Manage brains"
       },

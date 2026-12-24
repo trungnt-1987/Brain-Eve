@@ -271,6 +271,8 @@ SHIPPED_QUESTIONS = [
     ("Chatbot có trả lời bình luận không?", "24-ket-noi-meta-facebook-instagram-threads"),
     ("Kết nối Instagram thế nào?", "24-ket-noi-meta-facebook-instagram-threads"),
     ("Kết nối Threads với Eve?", "24-ket-noi-meta-facebook-instagram-threads"),
+    ("Ghi âm cuộc họp thế nào?", "25-cuoc-hop-ghi-am-bien-ban"),
+    ("Gửi biên bản họp qua Zalo?", "25-cuoc-hop-ghi-am-bien-ban"),
 ]
 
 
@@ -278,7 +280,7 @@ def test_the_shipped_guide_is_complete() -> None:
     docs = HelpDocs()
     assert docs.available()
     names = [n for n, _ in docs.files()]
-    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(25)]
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(26)]
     assert docs.rules()
 
 
@@ -305,13 +307,13 @@ def test_an_everyday_request_brings_no_guide_block(everyday: str) -> None:
     assert before_turn(HelpDocs(), everyday) is None
 
 
-def test_exactly_the_25_guide_files_ship_with_the_package() -> None:
+def test_exactly_the_26_guide_files_ship_with_the_package() -> None:
     """The files are package data (the Docker image installs the package, not the source tree)."""
     import tomllib
 
     names = sorted(p.name for p in GUIDE_DIR.glob("*.md"))
-    assert len(names) == 25
-    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(25)]
+    assert len(names) == 26
+    assert [n[:2] for n in names] == [f"{i:02d}" for i in range(26)]
     assert {p.name for p in GUIDE_DIR.iterdir()} <= {*names, ".gitkeep"}
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     config = tomllib.loads(pyproject.read_text(encoding="utf-8"))

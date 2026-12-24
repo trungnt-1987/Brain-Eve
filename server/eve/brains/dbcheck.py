@@ -12,10 +12,12 @@ paths must have the same shape the API allows (H2).
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import date, datetime
 from pathlib import Path
 
 from eve.brain.store import InvalidPathError, normalize_path
@@ -151,6 +153,165 @@ def check_schema(path: Path, work: Path) -> str:
     return revision
 
 
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_NO_NUMBER = "BB-2000-01-01-01"
+_NUMBER = re.compile(r"BB-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{1,9}")
+
+
+def _ints(value: object) -> bool:
+    return isinstance(value, list) and all(type(one) is int for one in value)
+
+
+def _words(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(one, str) for one in value)
+
+
+def _dates(value: object) -> bool:
+    return isinstance(value, list) and len(value) <= 1_000 and all(_due(one) for one in value)
+
+
+def _due(value: object) -> bool:
+    try:
+        # The years a task may have (eve.jobs.kanban), written as Eve writes them.
+        return (
+            isinstance(value, str)
+            and _DAY.fullmatch(value) is not None
+            and 1970 <= date.fromisoformat(value).year <= 9000
+        )
+    except ValueError:
+        return False
+
+
+def _forms(value: object) -> bool:
+    """The misheard forms of a term: the API takes 10 of 80 letters."""
+    return _words(value) and len(value) <= 100 and all(len(f) <= 400 for f in value)  # type: ignore[arg-type, attr-defined]
+
+
+def _paper(value: object) -> bool:
+    """What the owner filled in for the minutes: texts, and where two names were given."""
+    if not isinstance(value, dict):
+        return False
+    own = dict(value)
+    names = own.pop("names", {"at": {}})
+    if not isinstance(names, dict) or not isinstance(names.get("at"), dict):
+        return False
+    given, at = {k: v for k, v in names.items() if k != "at"}, names["at"]
+    texts = [*own.values(), *given.values()]
+    return (
+        _words(texts)
+        and not any(len(text) > 200 for text in texts)
+        and bool(_NUMBER.fullmatch(own.get("auto") or _NO_NUMBER))
+        and at.keys() <= given.keys()
+        and all(place is None or isinstance(place, str) for place in at.values())
+    )
+
+
+def _people(value: object) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(one, list) and len(one) == 2 and _words(one) for one in value
+    )
+
+
+def _turns(value: object) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(turn, list)
+        and len(turn) == 2
+        and isinstance(turn[0], str)
+        and isinstance(turn[1], list)
+        and all(
+            isinstance(word, list)
+            and len(word) == 3
+            and _ints(word[:2])
+            and isinstance(word[2], str)
+            for word in turn[1]
+        )
+        for turn in value
+    )
+
+
+#: JSON of the meetings, which Eve reads back without another look.
+_JSON: dict[tuple[str, str], Callable[[object], bool]] = {
+    ("meetings", "minutes"): _paper,
+    ("meeting_terms", "heard"): _forms,
+    ("meeting_steps", "people"): _people,
+    ("meeting_chunks", "turns"): _turns,
+    ("meeting_notes", "lines"): _ints,
+    ("meeting_tasks", "lines"): _ints,
+    ("meeting_tasks", "due_other"): _dates,
+}
+#: The longest text Eve keeps where the column sets no limit, with room to spare: a page of a
+#: million letters without a space takes a PDF minutes.
+_LONGEST = {("meeting_notes", "text"): 1_200, ("meeting_lines", "text"): 20_000}
+
+
+def _check_meetings(con: sqlite3.Connection) -> None:
+    """One row Eve cannot read would hide the whole list of meetings, with no way to delete it."""
+
+    def moment(value: object) -> bool:
+        try:
+            # With room for the hours of a time zone and the days in the trash. A file without a
+            # date says 1970, and the owner may write any due date.
+            return isinstance(value, str) and 2 <= datetime.fromisoformat(value).year <= 9000
+        except ValueError:
+            return False
+
+    def written(fits: Callable[[object], bool]) -> Callable[[object], bool]:
+        def ok(value: object) -> bool:
+            try:
+                if not isinstance(value, str) or not fits(found := json.loads(value)):
+                    return False
+                # Half of a pair ("\ud83d") is JSON and no text: no page could send it.
+                json.dumps(found, ensure_ascii=False).encode()
+                return True
+            except (ValueError, RecursionError):
+                return False
+
+        return ok
+
+    def marks(value: object) -> bool:
+        return written(lambda found: isinstance(found, list))(value) and all(
+            isinstance(one, dict)
+            and isinstance(one.get("at_ms"), int)
+            and 0 <= one["at_ms"] <= 86_400_000
+            and one.get("kind") in ("important", "decision", "task")
+            for one in json.loads(str(value))
+        )
+
+    def text(most: int | None) -> Callable[[object], bool]:
+        def ok(value: object) -> bool:
+            return isinstance(value, str) and (most is None or len(value) <= most)
+
+        return ok
+
+    tables = con.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'meeting*'"
+    ).fetchall()
+    for (table,) in tables:  # the schema was checked: these are the names Eve gave
+        for _, column, declared, *_ in con.execute(f'PRAGMA table_info("{table}")').fetchall():
+            kind = str(declared).upper()
+            ok: Callable[[object], bool]
+            if column == "marks":
+                ok = marks
+            elif (table, column) in _JSON:
+                ok = written(_JSON[table, column])
+            elif (table, column) == ("meeting_tasks", "due"):
+                ok = _due
+            elif kind.startswith("DATE"):
+                ok = moment
+            elif kind.startswith(("INT", "BOOL")):
+                ok = lambda value: isinstance(value, int)  # noqa: E731
+            else:
+                size = re.search(r"\((\d+)\)", kind)
+                # SQLite keeps longer values than a column declares: only the absurd is refused.
+                most = 2 * int(size[1]) if size else _LONGEST.get((table, column))
+                ok = text(most)
+            # Fixed names: check_schema refused any table or column Eve did not make.
+            sql = f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL'  # noqa: S608  # nosec B608
+            rows = con.execute(sql)
+            if not all(ok(value) for (value,) in rows):
+                raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")
+
+
 def check_values(con: sqlite3.Connection) -> None:
     """Values Eve turns into file paths must look like the ones the API writes (H2)."""
 
@@ -180,3 +341,4 @@ def check_values(con: sqlite3.Connection) -> None:
     for sql, ok in checks:
         if bad(sql, ok):
             raise UnsafeDatabaseError("the Brain database holds an unsafe file path")
+    _check_meetings(con)

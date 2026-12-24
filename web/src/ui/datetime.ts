@@ -127,6 +127,24 @@ export function sameDay(a: When, b: When, options: DateTimeOptions = currentOpti
   return pa.y === pb.y && pa.m === pb.m && pa.d === pb.d;
 }
 
+/** What a ``datetime-local`` field shows for an instant: "2026-11-27T15:30" in the chosen zone. */
+export function toField(when: When, options: DateTimeOptions = currentOptions()): string {
+  const date = toDate(when);
+  if (Number.isNaN(date.getTime())) return '';
+  const p = parts(date, options.timeZone);
+  return `${p.y}-${p.m}-${p.d}T${formatTime(date, { ...options, locale: 'en-GB', hour12: false })}`;
+}
+
+/** The instant that such a field names, as ISO text; null when it is empty or no time. */
+export function fromField(text: string, options: DateTimeOptions = currentOptions()): string | null {
+  const wanted = /^\d{4}-/.test(text) ? Date.parse(`${text}:00Z`) : NaN;
+  if (Number.isNaN(wanted)) return null;
+  // The clock of the zone at a guess says how far off the guess is; twice, for the days the clock changes.
+  let at = wanted;
+  for (let k = 0; k < 2; k += 1) at += wanted - Date.parse(`${toField(at, options)}:00Z`);
+  return new Date(at).toISOString();
+}
+
 /** "UTC+07:00" for a zone at ``when``. */
 export function offsetLabel(zone: string, when: Date = new Date()): string {
   try {

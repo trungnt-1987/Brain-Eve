@@ -39,6 +39,7 @@
   color: var(--ink);
   font-size: var(--fs-md);
 }
+.auth-recording { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .auth-card form button[type='submit'] { width: 100%; }
 .auth-foot {
   display: flex;

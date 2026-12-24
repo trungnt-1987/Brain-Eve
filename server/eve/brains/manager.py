@@ -27,7 +27,7 @@ from eve.brains.registry import BrainInfo, BrainNotFoundError
 from eve.core import migrate
 from eve.core.config import Settings
 from eve.core.db import Database
-from eve.core.errors import ConfigurationError, EveError
+from eve.core.errors import ConfigurationError, DiskFullError
 from eve.improvement.blobs import brain_folder
 from eve.security.vault import Vault, init_master_key
 
@@ -49,13 +49,6 @@ class LegacyLayoutError(ConfigurationError):
     """The single database of v0.0.x is still there and has not been split yet."""
 
     code = "legacy_layout"
-
-
-class DiskFullError(EveError):
-    """Less free space than ``EVE_BRAIN_MIN_FREE_MB`` (round 7 B5)."""
-
-    status_code = 507
-    code = "disk_full"
 
 
 def legacy_pending(core: CoreState) -> bool:

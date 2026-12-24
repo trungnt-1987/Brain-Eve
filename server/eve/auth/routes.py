@@ -189,7 +189,8 @@ def background_session(request: Request, state: StateDep) -> SessionInfo:
 
 
 def any_session(request: Request, state: StateDep) -> SessionInfo:
-    """A valid session that may be locked: only for session, lock, unlock and logout."""
+    """A valid session that may be locked: only for session, lock, unlock and logout, and for the
+    sound of a recording that was already running when the screen locked (v0.1.30)."""
     return _session(request, state, allow_locked=True, touch=False)
 
 

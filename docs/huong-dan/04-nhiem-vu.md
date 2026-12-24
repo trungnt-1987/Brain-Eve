@@ -15,6 +15,7 @@ Màn **Nhiệm vụ** có hai thẻ:
 |---|---|
 | Thêm việc nhanh | Ô **Thêm việc…** > `Enter` |
 | Sửa chi tiết | Bấm thẻ: hạn, ưu tiên, nhãn, mô tả, liên kết tới ghi chú hoặc cuộc trò chuyện |
+| Ghi người làm | Trong thẻ: **Người làm**, chọn từ danh bạ thành viên của [Cuộc họp](17-cuoc-hop.md). Việc giao từ cuộc họp có sẵn tên người làm cùng đường dẫn về cuộc họp |
 | Chuyển cột bằng bàn phím | Chọn thẻ > `Alt` + `←` / `→`; đổi thứ tự `Alt` + `↑` / `↓` |
 | Dời việc quá hạn | **Dời tất cả sang hôm nay** |
 | Giao cho Eve | Trong thẻ: **Giao cho Eve, làm ngay** hoặc **Giao cho Eve, làm đúng hạn**; lấy lại bằng **Chuyển cho tôi**. Kết quả hiện trong thẻ (**Kết quả của Eve**) và ở Thông báo |

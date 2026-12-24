@@ -9,10 +9,12 @@ import {
   formatDayMonth,
   formatLongDate,
   formatTime,
+  fromField,
   hourOf,
   knownZones,
   offsetLabel,
   sameDay,
+  toField,
   usableZone,
 } from './datetime';
 
@@ -73,5 +75,16 @@ describe('date and time format (M9.2)', () => {
     expect(hourOf(AT, VN)).toBe(15);
     expect(hourOf(AT, { ...VN, timeZone: 'Europe/Berlin' })).toBe(9);
     expect(hourOf('2026-11-27T17:30:00Z', VN)).toBe(0);
+  });
+
+  it('goes to a date field and back in the chosen zone', () => {
+    expect(toField('2026-11-27T17:30:10Z', VN)).toBe('2026-11-28T00:30');
+    expect(fromField('2026-11-28T00:30', VN)).toBe('2026-11-27T17:30:00.000Z');
+    // The night the clocks go back in Berlin, and the summer before.
+    const berlin = { ...VN, timeZone: 'Europe/Berlin' };
+    for (const at of ['2026-07-01T10:00:00.000Z', '2026-10-24T23:30:00.000Z', '2026-10-25T03:30:00.000Z', '2026-12-31T23:30:00.000Z'])
+      expect(fromField(toField(at, berlin), berlin)).toBe(at);
+    expect(fromField('', VN)).toBeNull();
+    expect(toField('', VN)).toBe('');
   });
 });

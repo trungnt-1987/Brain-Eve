@@ -47,6 +47,7 @@ export function TaskRow({
       ) : (
         dueText(card, timeZone)
       )),
+    card.member_name,
     project,
     card.labels.join(', '),
   ].filter(Boolean);

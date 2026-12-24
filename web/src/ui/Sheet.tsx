@@ -102,7 +102,8 @@ export function useErrorsInView(box: RefObject<HTMLElement | null>, on = true): 
   }, [box, on]);
 }
 
-function useAsk(): () => Promise<boolean> {
+/** The question before text that is not saved is dropped. */
+export function useAsk(): () => Promise<boolean> {
   const { t } = useTranslation();
   const asking = useRef(false);
   return async () => {

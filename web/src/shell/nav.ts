@@ -16,6 +16,7 @@
 // Icons (owner, 03/12): Second Brain takes the brain of the Brain picker, Dự án an open folder (no
 // longer a kanban like Nhiệm vụ), Kênh nhắn tin two speech bubbles.
 import {
+  AudioLines,
   Bell,
   Bot,
   Brain,
@@ -53,6 +54,7 @@ export type ScreenId =
   | 'tasks'
   | 'teams'
   | 'recurring'
+  | 'meetings'
   | 'connections'
   | 'channels'
   | 'webhooks'
@@ -72,6 +74,8 @@ export const SCREENS: readonly Screen[] = [
   { id: 'chat', path: '/chat', icon: MessageCircle },
   { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
+  // Cuộc họp (v0.1.30): recordings and, later, minutes.
+  { id: 'meetings', path: '/meetings', icon: AudioLines },
   { id: 'teams', path: '/teams', icon: Users },
   { id: 'recurring', path: '/recurring', icon: Repeat },
   { id: 'brain', path: '/brain', icon: Brain },
@@ -114,7 +118,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   // Cổng 3 (owner 15/12, A2): four parts. The top rows above stay without a title; then Công việc,
   // Trợ lý AI and Kết nối (the id 'learn' stays so a folded group is remembered). Nothing is dropped:
   // Phê duyệt and Thông báo sit in the top bar, the admin screens in Settings.
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.recurring] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.meetings, BY_ID.recurring] },
   { id: 'ai', icon: Bot, items: [BY_ID.partners, BY_ID.teams, BY_ID.chatbots, BY_ID.skills, BY_ID.learning] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks, BY_ID.store] },
 ];

@@ -115,6 +115,8 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   if (kind === 'update' && ident) return '/settings/update';
   // Eve muted a kind the owner kept ignoring on the phone (2E table N2).
   if (kind === 'settings' && ident === 'notify') return '/settings/notify';
+  // A recording was read, or could not be (v0.1.30).
+  if (kind === 'meeting' && ident) return `/meetings/${encodeURIComponent(ident)}`;
   // Something waits on the Phê duyệt page (v0.0.3 Đợt 3, 3A).
   if (kind === 'approval' && ident) return '/approvals';
   return `/notifications?item=${item.id}`;
@@ -123,7 +125,7 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
 /** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
   return (
-    /^(card|loop|incident|persona|job|team|proposal|chat|models|update|approval):./.test(item.source_ref ?? '') ||
+    /^(card|loop|incident|persona|job|team|proposal|chat|models|update|approval|meeting):./.test(item.source_ref ?? '') ||
     item.source_ref === 'learning:memories' ||
     item.source_ref === 'settings:notify'
   );

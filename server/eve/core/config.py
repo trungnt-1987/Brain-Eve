@@ -582,6 +582,30 @@ class Settings(BaseSettings):
         description="Largest file the owner may upload on the Tệp tin page.",
     )
 
+    # -- Meetings (v0.1.30) --
+    ffmpeg_bin: str = Field(
+        default="ffmpeg", description="Program that reads recordings (in the image)."
+    )
+    meeting_max_minutes: int = Field(
+        default=180, ge=5, le=600, description="Longest meeting, recorded or uploaded."
+    )
+    meeting_max_upload_mb: int = Field(
+        default=600, ge=1, le=2000, description="Largest recording the owner may upload."
+    )
+    meeting_audio_days: int = Field(
+        default=30, ge=1, le=365, description="Days a meeting's sound is kept."
+    )
+    meeting_min_free_mb: int = Field(
+        default=300, ge=0, description="Free space the data disk must keep while recording."
+    )
+
+    meeting_listen_model: str = Field(
+        default="gemini-transcribe-1",
+        min_length=1,
+        max_length=100,
+        description="Gemini model that turns meetings into words, told apart by voice.",
+    )
+
     # Second Brain and backup (M4)
     brain_dir: Path | None = Field(
         default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
