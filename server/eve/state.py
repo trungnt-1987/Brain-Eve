@@ -110,6 +110,7 @@ from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
+from eve.meetings.carriers import GmailCarrier, ZaloCarrier
 from eve.meetings.listen import CARD as LISTEN_CARD
 from eve.meetings.listen import Listener
 from eve.meetings.mind import ModelMind
@@ -1423,6 +1424,11 @@ class AppState:
         self.meetings.reviews.ask = mind
         self.meetings.reviews.zone = lambda: self.jobs.tasks.tz
         self.projects.on_purged = self.meetings.forget_project
+        minutes = self.meetings.minutes
+        minutes.zone = lambda: self.jobs.tasks.tz
+        minutes.brain, minutes.documents = self.brain, self.projects
+        self.meetings.post.zalo = ZaloCarrier(lambda: self.channels)
+        self.meetings.post.mail = GmailCarrier(lambda: self.google)
 
     def _count_heard(self, model: str, tokens_in: int, tokens_out: int) -> None:
         ledger = self.chat.registry.ledger

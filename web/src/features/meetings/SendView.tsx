@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// "Gửi biên bản" (v0.1.30, EVE-175): by Zalo, by e-mail or both. The person sees the message and who gets
+// it, confirms, and then sees what became of each message; one that failed is sent again alone.
+import { Check, CircleCheck, FileText, type LucideIcon, Mail, MessageCircle, RotateCcw, Send, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import { confirm } from '../../ui/confirm';
+import { formatDate } from '../../ui/datetime';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
+import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
+import { meetingError, type Place } from './common';
+import { MemberBox } from './MemberBox';
+import { Frame, type Head } from './MeetingParts';
+
+const ICONS: Record<Channel, LucideIcon> = { zalo: MessageCircle, email: Mail };
+const REFRESH_MS = 2000;
+const MESSAGE_MAX = 2000;
+
+const onItsWay = (d: Delivery) => d.state === 'waiting' || d.state === 'sending';
+const bad = (d: Delivery) => d.state === 'failed' || d.state === 'unknown';
+
+export function SendView({ head, meeting, projects, onPaper }: { head: Head; meeting: Meeting; projects: readonly Place[]; onPaper: () => void }) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  const key = `meetings.send.${meeting.id}`;
+  const [state, setState] = useState<SendState | null>(null);
+  const [file, setFile] = useState('');
+  const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
+  /** null: what can be used is chosen. */
+  const [picked, setPicked] = useKept<readonly Channel[] | null>(`${key}.channels`, null);
+  /** null: everybody who can be reached and has nothing yet. */
+  const [chosen, setChosen] = useKept<readonly string[] | null>(`${key}.people`, null);
+  const [subject, setSubject] = useKept(`${key}.subject`, () => t('meetings.send.subjectText', { title: meeting.title }).slice(0, 200));
+  const [message, setMessage] = useKept(`${key}.message`, () => t('meetings.send.messageText', { title: meeting.title, when: formatDate(meeting.started_at) }));
+  const [from, setFrom] = useKept(`${key}.from`, '');
+  /** One press of the button, however often the request has to be repeated. */
+  const [press, setPress] = useKept<{ key: string; body: string } | null>(`${key}.press`, null, false);
+  const [adding, setAdding] = useKept<string | null>(`${key}.adding`, null);
+  const [members, setMembers] = useState<readonly Member[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => getSend(meeting.id).then(setState), [meeting.id]);
+  useEffect(() => {
+    let active = true;
+    const failed = (err: unknown) => {
+      if (active) setError(meetingError(err, t));
+    };
+    load().catch(failed);
+    getMinutes(meeting.id)
+      .then((minutes) => {
+        if (active) setFile(minutes.file_name);
+      })
+      .catch(failed);
+    listMembers()
+      .then((rows) => {
+        if (active) setMembers(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [load, meeting.id, setError, t]);
+  const moving = state?.sent.some(onItsWay) ?? false;
+  useEffect(() => {
+    if (!moving) return;
+    const timer = window.setInterval(() => void load().catch(() => undefined), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [moving, load]);
+
+  const frame = { ...head, title: t('meetings.send.title'), badge: undefined, menu: undefined, buttons: undefined, back: { label: t('meetings.send.back'), onClick: onPaper } };
+  const problem = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  );
+  if (!state) return <Frame {...frame}>{problem || <p className="muted">{t('common.loading')}</p>}</Frame>;
+
+  const { recipients, mail, sent } = state;
+  const usable: Record<Channel, boolean> = { zalo: state.zalo.some((a) => a.ready), email: mail.length > 0 };
+  const channels = CHANNELS.filter((c) => usable[c] && (picked === null || picked.includes(c)));
+  const ways = (who: Recipient) => channels.filter((c) => who[c]);
+  const got = (who: Recipient, c: Channel) => sent.some((d) => d.member_id === who.member_id && d.channel === c && d.state === 'sent');
+  /** It has it, or may have it, or is about to. */
+  const had = (who: Recipient, c: Channel) => sent.some((d) => d.member_id === who.member_id && d.channel === c && d.state !== 'failed');
+  const wanted = (who: Recipient) => ways(who).length > 0 && (chosen === null ? !ways(who).every((c) => had(who, c)) : chosen.includes(who.member_id));
+  const to = recipients.filter(wanted);
+  const sender = mail.includes(from) ? from : (mail[0] ?? '');
+  const mailing = channels.includes('email');
+  const ready = to.length > 0 && !busy && (!mailing || subject.trim() !== '') && message.length <= MESSAGE_MAX;
+  const label = channels.length === 0 ? t('meetings.send.noChannel') : to.length === 0 ? t('meetings.send.nobody') : t('meetings.send.to', { count: to.length });
+  const person = members.find((m) => m.id === adding);
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      await load();
+      return true;
+    } catch (err) {
+      setError(meetingError(err, t));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit() {
+    const names = channels.map((c) => `${t(`meetings.send.channels.${c}`)}: ${to.filter((who) => who[c]).map((who) => who.name).join(', ') || t('meetings.send.none')}`);
+    const twice = to.filter((who) => ways(who).some((c) => had(who, c))).map((who) => who.name);
+    const agreed = await confirm({
+      title: t('meetings.send.askTitle'),
+      body: [...names, ...(twice.length > 0 ? [t('meetings.send.twice', { names: twice.join(', ') })] : []), t('meetings.send.askText')].join('\n\n'),
+      confirmLabel: t('meetings.send.go'),
+    });
+    if (!agreed) return;
+    const what = { member_ids: to.map((who) => who.member_id), channels, subject: subject.trim(), message: message.trim(), sender: mailing ? sender : '' };
+    const body = JSON.stringify(what);
+    // The answer to the same press may have been lost: with its key the server sends nothing twice.
+    const now = press?.body === body ? press : { key: newKey(), body };
+    setPress(now);
+    if (!(await run(() => sendMinutes(meeting.id, { key: now.key, ...what })))) return;
+    setPress(null);
+    setChosen(null);
+  }
+
+  async function again(some: readonly Delivery[]) {
+    const unsure = some.filter((d) => d.state === 'unknown').map((d) => d.name);
+    if (unsure.length > 0) {
+      const agreed = await confirm({
+        title: t('meetings.send.unsureTitle'),
+        body: t('meetings.send.unsureText', { names: [...new Set(unsure)].join(', ') }),
+        confirmLabel: t('meetings.send.again'),
+      });
+      if (!agreed) return;
+    }
+    await run(() => sendAgain(meeting.id, some.map((d) => d.id)));
+  }
+
+  const button = (
+    <button type="button" disabled={!ready} onClick={() => void submit()}>
+      <Send aria-hidden="true" />
+      {label}
+    </button>
+  );
+  return (
+    <Frame
+      {...frame}
+      foot={
+        phone ? (
+          <>
+            {problem}
+            <div className="mt-two">{button}</div>
+          </>
+        ) : undefined
+      }
+    >
+      {!phone && problem}
+      {sent.length > 0 && <Sent sent={sent} busy={busy} onAgain={(some) => void again(some)} />}
+      <div className="mt-blocks">
+        <div className="mt-card">
+          <div className="mt-field" role="group" aria-label={t('meetings.send.by')}>
+            <span>{t('meetings.send.by')}</span>
+            <div className="chips mt-chips">
+              {CHANNELS.map((c) => {
+                const on = channels.includes(c);
+                const Icon = on ? Check : ICONS[c];
+                return (
+                  <button key={c} type="button" aria-pressed={on} disabled={!usable[c]} onClick={() => setPicked(CHANNELS.filter((x) => (x === c ? !on : channels.includes(x))))}>
+                    <Icon aria-hidden="true" />
+                    {t(`meetings.send.channels.${c}`)}
+                  </button>
+                );
+              })}
+            </div>
+            {!usable.zalo && (
+              <p className="muted small">
+                {t(state.zalo_error ? 'meetings.send.zaloDown' : 'meetings.send.zaloOff')} <Link to="/channels">{t('meetings.send.openZalo')}</Link>
+              </p>
+            )}
+            {!usable.email && (
+              <p className="muted small">
+                {t('meetings.send.mailOff')} <Link to="/connections">{t('meetings.send.openMail')}</Link>
+              </p>
+            )}
+          </div>
+          <div className="mt-field" role="group" aria-label={t('meetings.send.people')}>
+            <span>{t('meetings.send.people')}</span>
+            {recipients.length === 0 && <p className="muted small">{t('meetings.send.noPeople')}</p>}
+            <ul className="mt-to">
+              {recipients.map((who) => {
+                const can = ways(who);
+                const lacks = CHANNELS.filter((c) => channels.includes(c) && !who[c]);
+                return (
+                  <li key={who.member_id}>
+                    <label className="mt-tick">
+                      <input
+                        type="checkbox"
+                        checked={wanted(who)}
+                        disabled={can.length === 0}
+                        onChange={(e) => {
+                          const now = to.map((one) => one.member_id);
+                          setChosen(e.target.checked ? [...now, who.member_id] : now.filter((id) => id !== who.member_id));
+                        }}
+                      />
+                      <span>
+                        {who.name}
+                        <small>
+                          {can.map((c) => {
+                            const Icon = ICONS[c];
+                            return (
+                              <span key={c}>
+                                <Icon aria-hidden="true" />
+                                {t(got(who, c) ? `meetings.send.got.${c}` : `meetings.send.channels.${c}`)}
+                              </span>
+                            );
+                          })}
+                          {lacks.map((c) => (
+                            <em key={c}>{t(`meetings.send.lacks.${c}`)}</em>
+                          ))}
+                        </small>
+                      </span>
+                    </label>
+                    {lacks.length > 0 && members.some((m) => m.id === who.member_id) && (
+                      <button type="button" className="btn-link" aria-label={t('meetings.send.addTo', { name: who.name })} onClick={() => setAdding(who.member_id)}>
+                        {t('meetings.send.add')}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+        <div className="mt-card">
+          <h2>{t('meetings.send.preview')}</h2>
+          {mailing && mail.length > 1 && (
+            <label className="mt-field">
+              <span>{t('meetings.send.from')}</span>
+              <select value={sender} onChange={(e) => setFrom(e.target.value)}>
+                {mail.map((address) => (
+                  <option key={address}>{address}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {mailing && (
+            <label className="mt-field">
+              <span>{t('meetings.send.subject')}</span>
+              <input maxLength={200} autoComplete="off" value={subject} onChange={(e) => setSubject(e.target.value)} />
+            </label>
+          )}
+          <label className="mt-field">
+            <span>{t('meetings.send.message')}</span>
+            <textarea rows={5} maxLength={MESSAGE_MAX} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </label>
+          <div className="mt-file">
+            <FileText aria-hidden="true" />
+            <span>
+              <b>{file}</b>
+              <small>{t('meetings.send.file')}</small>
+            </span>
+            <button type="button" className="btn-link" onClick={onPaper}>
+              {t('meetings.send.open')}
+            </button>
+          </div>
+          {!phone && button}
+        </div>
+      </div>
+      {person && (
+        <MemberBox
+          member={person}
+          projects={projects}
+          onClose={() => setAdding(null)}
+          onSaved={(next) => {
+            setAdding(null);
+            setMembers((all) => all.flatMap((m) => (m.id === person.id ? (next ? [next] : []) : [m])));
+            void load().catch(() => undefined);
+          }}
+        />
+      )}
+    </Frame>
+  );
+}
+
+/** What became of the messages: the last one to each person by each channel. */
+function Sent({ sent, busy, onAgain }: { sent: readonly Delivery[]; busy: boolean; onAgain: (some: readonly Delivery[]) => void }) {
+  const { t } = useTranslation();
+  const last = new Map<string, Delivery>();
+  for (const one of sent) last.set(`${one.member_id ?? `#${one.id}`} ${one.channel}`, one);
+  const rows = [...last.values()];
+  const failed = rows.filter(bad);
+  const arrived = new Set(rows.filter((d) => d.state === 'sent').map((d) => d.member_id ?? `#${d.id}`)).size;
+  const moving = rows.some(onItsWay);
+  let title: ReactNode;
+  if (moving) title = t('meetings.send.moving', { done: rows.filter((d) => !onItsWay(d)).length, total: rows.length });
+  else if (arrived > 0) title = t('meetings.send.done', { count: arrived });
+  else title = t('meetings.send.failed');
+  const Icon = failed.length > 0 && !moving ? TriangleAlert : CircleCheck;
+  return (
+    <section className={`mt-card mt-sent${failed.length > 0 ? ' bad' : ''}`} aria-label={t('meetings.send.result')}>
+      <div role="status">
+        <h2>
+          <Icon aria-hidden="true" />
+          {title}
+        </h2>
+      </div>
+      <ul>
+        {rows.map((d) => {
+          const By = ICONS[d.channel];
+          return (
+            <li key={d.id}>
+              <By aria-hidden="true" />
+              <span>
+                <b>{d.name}</b>
+                <small className={bad(d) ? 'mt-late' : undefined}>
+                  {t(`meetings.send.channels.${d.channel}`)}: {t(`meetings.send.states.${d.state}`)}
+                  {bad(d) && `. ${t([`meetings.send.reasons.${d.error ?? 'error'}`, 'meetings.send.reasons.error'])}`}
+                </small>
+              </span>
+              {bad(d) && !moving && (
+                <button type="button" className="btn-link" disabled={busy} aria-label={t('meetings.send.againTo', { name: d.name, channel: t(`meetings.send.channels.${d.channel}`) })} onClick={() => onAgain([d])}>
+                  {t('meetings.send.again')}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {failed.length > 1 && !moving && (
+        <button type="button" className="secondary" disabled={busy} onClick={() => onAgain(failed)}>
+          <RotateCcw aria-hidden="true" />
+          {t('meetings.send.againAll', { count: failed.length })}
+        </button>
+      )}
+    </section>
+  );
+}

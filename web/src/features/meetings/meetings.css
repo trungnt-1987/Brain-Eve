@@ -210,6 +210,71 @@ button.mt-time:hover { background: none; text-decoration: underline; }
 .mt-count > p > .mt-place { display: flex; font-weight: 400; }
 .mt-count .btn-link { display: inline-flex; align-items: center; color: var(--warn); font-weight: 600; text-align: left; }
 .mt-count .btn-link > svg { width: 16px; height: 16px; flex: none; }
+/* ---- the minutes ---- */
+.mt-side { gap: var(--sp-2h); }
+.mt-side > hr { width: 100%; margin: var(--sp-1) 0; border: 0; border-top: 1px solid var(--line); }
+.mt-side > .mt-two { display: grid; grid-template-columns: 1fr 1fr; }
+.mt-kept { display: flex; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); }
+:is(.mt-kept, .mt-field > p) a { color: var(--brand-strong); }
+.mt-kept > svg { width: 16px; height: 16px; flex: none; margin-top: var(--sp-hair); color: var(--brand); }
+/* Paper is white in both themes: this is what will be printed. */
+.mt-paper { min-width: 0; padding: var(--sp-6) clamp(var(--sp-4), 5vw, 56px); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: #fff; color: #1b1b1b; font-family: 'Liberation Serif', 'Times New Roman', Times, serif; font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
+.mt-paper > * { margin: 0 0 var(--sp-2h); }
+.mt-paper > :last-child { margin-bottom: 0; }
+.mt-paper h2 { margin: var(--sp-4) 0; font: inherit; font-size: 1.25rem; font-weight: 700; text-align: center; }
+.mt-paper h2 > span { display: block; }
+.mt-paper h2 > span + span { font-size: 1.0625rem; }
+.mt-paper h3 { margin-top: var(--sp-4); font: inherit; font-weight: 700; }
+.mt-paper ul { padding-left: 1.35rem; }
+.mt-paper li + li { margin-top: var(--sp-1); }
+.mt-paper table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.mt-paper :is(th, td) { padding: 5px var(--sp-1h); border: 1px solid #777; text-align: left; vertical-align: top; font-size: 0.9375rem; }
+.mt-paper th { background: #f0f0f0; font-weight: 700; }
+.mt-paper :is(th, td):nth-child(1) { width: 42px; text-align: center; }
+.mt-paper :is(th, td):nth-child(3) { width: 26%; }
+.mt-paper :is(th, td):nth-child(4) { width: 96px; }
+.mt-pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sp-3); text-align: center; }
+.mt-pair.sign { grid-template-columns: 1fr 1fr; margin-top: var(--sp-4); }
+.mt-pair.sign > div > :first-child { font-weight: 700; }
+.mt-paper.business .mt-pair:not(.sign) > :first-child { text-align: left; }
+.mt-paper.business .mt-pair:not(.sign) > :last-child { text-align: right; }
+
+/* ---- sending them ---- */
+.mt-to { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
+.mt-to > li { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: var(--sp-1) var(--sp-2h); }
+.mt-to > li + li { border-top: 1px solid var(--line); }
+.mt-to .mt-tick { flex: 1; min-width: 0; align-items: center; }
+.mt-to .mt-tick > input { margin: 0; }
+.mt-to .mt-tick > span { min-width: 0; overflow-wrap: anywhere; }
+.mt-to .mt-tick:has(> :disabled) { cursor: default; }
+.mt-to small { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2h); color: var(--muted); font-size: var(--fs-sm); }
+.mt-to small > span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.mt-to small svg { width: 13px; height: 13px; }
+.mt-to em { color: var(--warn); font-style: normal; }
+.mt-field > textarea { width: 100%; max-width: none; resize: vertical; }
+.mt-file { display: flex; align-items: center; gap: var(--sp-2h); padding: var(--sp-2h) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.mt-file > svg { width: 20px; height: 20px; flex: none; color: var(--brand); }
+.mt-file > span { display: grid; flex: 1; min-width: 0; }
+.mt-file b { font-weight: 600; overflow-wrap: anywhere; }
+.mt-file small { color: var(--muted); font-size: var(--fs-sm); }
+.mt-sent h2 { display: flex; align-items: center; gap: var(--sp-2); }
+.mt-sent h2 > svg { width: 18px; height: 18px; flex: none; color: var(--ok); }
+.mt-sent.bad h2 > svg { color: var(--warn); }
+.mt-sent > ul { list-style: none; margin: 0; padding: 0; }
+.mt-sent li { display: flex; align-items: center; gap: var(--sp-2h); min-height: 44px; padding: var(--sp-1) 0; }
+.mt-sent li + li { border-top: 1px solid var(--line); }
+.mt-sent li > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.mt-sent li > span { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mt-sent li b { font-weight: 600; }
+.mt-sent small { color: var(--muted); font-size: var(--fs-sm); }
+.mt-sent small.mt-late { color: var(--warn); }
+.mt-sent > button { justify-self: start; }
+.mt-reach { display: grid; }
+.mt-zalo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mt-zalo > b { font-weight: 600; overflow-wrap: anywhere; }
+.mt-friends { display: grid; gap: var(--sp-1); max-height: 220px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.mt-friends button { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.mt-field > .btn-link { justify-self: start; }
 @media (min-width: 721px) {
   /* Typing a date needs to be seen. */
   .mt-date > input:focus { opacity: 1; outline: 0; }
@@ -222,6 +287,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
 }
 @media (max-width: 1080px) {
   .mt-cols, .mt-blocks { grid-template-columns: minmax(0, 1fr); }
+  .mt-cols > .mt-side { order: -1; }
   .mt-task { grid-template-columns: 24px minmax(0, 1fr) 34px; }
   .mt-task > .ibtn { grid-area: 1 / 3; }
   .mt-one { grid-column: 2 / -1; }
@@ -243,7 +309,8 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-foot .mt-tick > input { width: 22px; height: 22px; margin: 0; }
   html.phone-ui .mt-wide, html.phone-ui .mt-foot .mt-big { width: 100%; min-height: 44px; }
   .mt-foot .mt-two, .mt-ph .mt-main .mt-two { flex-wrap: nowrap; gap: var(--sp-2); }
-  .mt-two > button { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .mt-two > :is(button, a) { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .mt-foot > .error { font-size: var(--fs-sm); }
   .mt-intro { padding: var(--sp-2h) var(--sp-3); font-size: 0.8125rem; line-height: 1.125rem; }
   .mt-cols { gap: var(--sp-3); }
   .mt-main { gap: var(--sp-3); }
@@ -314,6 +381,16 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-why .btn-link { min-height: 32px; }
   .mt-place-offer .mt-two { flex: 1 0 100%; }
   .mt-tasks > .ph-add { margin-inline: calc(-1 * var(--sp-3)); }
+
+  .mt-paper-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+  .mt-paper-top > .btn-link { flex: none; white-space: nowrap; }
+  .mt-paper { padding: var(--sp-4) var(--sp-3); font-size: 0.9375rem; }
+  .mt-paper :is(th, td) { padding: 4px; font-size: 0.8125rem; }
+  .mt-paper :is(th, td):nth-child(1) { width: 34px; }
+  .mt-paper :is(th, td):nth-child(4) { width: 78px; }
+  .mt-pair { gap: var(--sp-2); font-size: 0.8125rem; }
+  .mt-to .mt-tick { min-height: 44px; }
+  .mt-to .mt-tick > input { width: 22px; height: 22px; }
 
   .mt-lines { margin: 0 calc(-1 * var(--sp-1h)); }
   .mt-line { grid-template-columns: 52px minmax(0, 1fr); padding: var(--sp-1h); scroll-margin-top: var(--sp-2); }

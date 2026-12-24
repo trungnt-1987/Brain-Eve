@@ -11,8 +11,9 @@ import { confirm } from '../../ui/confirm';
 import { Sheet } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { createMember, deleteMember, type Member, patchMember } from './api';
+import { createMember, deleteMember, type Member, patchMember, type ZaloFriend } from './api';
 import { meetingError, type Place } from './common';
+import { ZaloField } from './ZaloField';
 
 /** The box around a form: a sheet on a phone, a dialog on a computer. */
 export function FormBox({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -69,6 +70,7 @@ export function MemberBox({
   const [name, setName] = useKept(`${key}.name`, member?.name ?? '');
   const [role, setRole] = useKept(`${key}.role`, member?.role ?? '');
   const [email, setEmail] = useKept(`${key}.email`, member?.email ?? '');
+  const [zalo, setZalo] = useKept<ZaloFriend | null>(`${key}.zalo`, member?.zalo ?? null);
   const [chosen, setChosen] = useKept<readonly string[]>(`${key}.projects`, member?.project_ids ?? []);
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   const [busy, setBusy] = useState(false);
@@ -88,7 +90,7 @@ export function MemberBox({
     event.preventDefault();
     event.stopPropagation(); // not the form this box was opened from
     if (!name.trim() || busy) return;
-    const body = { name: name.trim(), role: role.trim(), email: email.trim(), project_ids: [...chosen] };
+    const body = { name: name.trim(), role: role.trim(), email: email.trim(), project_ids: [...chosen], zalo };
     void run(() => (member ? patchMember(member.id, body) : createMember(body)));
   }
 
@@ -117,6 +119,7 @@ export function MemberBox({
           <span>{t('meetings.members.email')}</span>
           <input type="email" maxLength={254} autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
+        <ZaloField id={`${key}.friend`} value={zalo} name={name} onChange={setZalo} />
         {projects.length > 0 && (
           <div className="mt-field" role="group" aria-label={t('meetings.members.projects')}>
             <span>{t('meetings.members.projects')}</span>

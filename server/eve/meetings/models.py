@@ -73,6 +73,15 @@ class Meeting(Base):
     approved_by: Mapped[str] = mapped_column(String(64), default="")
     #: The owner settled where the meeting belongs: no project is suggested any more.
     place_ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: What the owner filled in for the minutes, JSON: ``template``, the fields of
+    #: :class:`eve.meetings.paper.Info` and ``auto``, the number they got when approved.
+    minutes: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    #: The note in the Second Brain: where it is, the hash of the file as Eve wrote it, the hash
+    #: of the minutes in it, and its text while the meeting is in the trash.
+    note_path: Mapped[str | None] = mapped_column(String(400), default=None)
+    note_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+    note_body: Mapped[str | None] = mapped_column(String(64), default=None)
+    note_kept: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -119,7 +128,7 @@ class MeetingMember(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(120), default="")
-    #: Ways to reach the person (JSON: ``email``), encrypted with the Brain's key.
+    #: Ways to reach the person (JSON: ``email``, ``zalo``), encrypted with the Brain's key.
     contact_enc: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -308,3 +317,47 @@ class MeetingTask(Base):
     #: Eve thinks it is the same as this one; only the owner drops either.
     same_as: Mapped[int | None] = mapped_column(Integer, default=None)
     card_id: Mapped[str | None] = mapped_column(String(32), default=None)
+
+
+class MeetingMailing(Base):
+    """The minutes sent once, to several people (:mod:`eve.meetings.post`)."""
+
+    __tablename__ = "meeting_mailings"
+
+    #: Made by the page for one press of "Gửi": the same press never sends twice.
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    template: Mapped[str] = mapped_column(String(16))
+    #: The mail account of the owner it goes out from; empty without mail.
+    sender: Mapped[str] = mapped_column(String(254), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class MeetingDelivery(Base):
+    """One message to one person by one channel. The address is not here: it is read from the
+    directory when the message leaves."""
+
+    __tablename__ = "meeting_deliveries"
+    __table_args__ = (
+        UniqueConstraint("mailing_id", "member_id", "channel", name="uq_meeting_deliveries_who"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    mailing_id: Mapped[str] = mapped_column(
+        ForeignKey("meeting_mailings.id", ondelete="CASCADE"), index=True
+    )
+    member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("meeting_members.id", ondelete="SET NULL"), default=None
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    #: zalo, email.
+    channel: Mapped[str] = mapped_column(String(8))
+    #: waiting, sending, sent, failed, unknown.
+    state: Mapped[str] = mapped_column(String(8), index=True)
+    #: Why it did not go out, a short code the page has a text for.
+    error: Mapped[str | None] = mapped_column(String(40), default=None)
+    at: Mapped[datetime] = mapped_column(default=utcnow)

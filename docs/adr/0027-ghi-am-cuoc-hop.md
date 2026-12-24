@@ -1,4 +1,4 @@
-# ADR 0027: Cuộc họp: ghi âm giữ có thời hạn, mã hoá, tách theo dự án, chuyển thành văn bản
+# ADR 0027: Cuộc họp: ghi âm giữ có thời hạn, mã hoá, tách theo dự án, chuyển thành văn bản, lập và gửi biên bản
 
 - Trạng thái: Chấp nhận (24/12/2026)
 - Sửa đổi: ADR 0022 (Giọng nói), điểm 2 "bản ghi âm không ghi đĩa": quy tắc đó vẫn đúng cho nút micro
@@ -35,7 +35,7 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
    tệp, ưu tiên thấp. Cả máy chủ chỉ đổi một ghi âm một lúc. Loại tệp nhận biết bằng byte đầu, không theo đuôi.
 7. **Màn hình khoá** không làm dừng ghi: phiên đã đăng nhập nhưng đang khoá chỉ được **gửi đoạn ghi âm**,
    không đọc được gì.
-8. **Danh bạ thành viên** dùng chung, không phải tài khoản Eve. Email mã hoá trong `contact_enc`.
+8. **Danh bạ thành viên** dùng chung, không phải tài khoản Eve. Email, Zalo mã hoá trong `contact_enc`.
 9. **Nhật ký bảo mật** ghi tạo, kết thúc, sửa, chuyển, xoá, khôi phục, tự xoá; không ghi tên cuộc họp, tên
    người hay nội dung.
 
@@ -76,6 +76,23 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
     không đọc được ghi rõ trong bản nháp.
 21. **Thẻ việc giữ tên người làm** kể cả khi người đó rời danh bạ. Chuyển cuộc họp thì thẻ chuyển theo dự án mới; xoá cuộc
     họp thì thẻ ở lại, chỉ mất đường dẫn.
+
+### Biên bản
+
+22. **Một danh sách khối cho mọi bản.** Tờ biên bản là một danh sách khối (tiêu đề, dữ kiện, gạch đầu dòng, bảng, chữ ký).
+    Trang xem trước, tệp Word, tệp PDF đều vẽ từ danh sách đó nên không lệch nhau. Tệp tạo khi cần, không lưu lại.
+    Word dùng python-docx (MIT), PDF dùng ReportLab (BSD), phông Liberation Serif nhúng trong tệp PDF. Không dùng
+    LibreOffice: nặng, thêm nhiều mã phải vá.
+23. **Ghi chú trong Second Brain chỉ ghi khi chủ bấm.** Eve nhớ mã băm của nội dung đã ghi: ghi chú bị sửa tay thì hỏi
+    trước khi ghi đè. Cuộc họp của dự án thì ghi chú nằm trong thư mục của dự án, cùng giới hạn đọc với các ghi chú khác
+    của dự án đó. Chuyển nơi lưu thì ghi chú chuyển theo; bỏ cuộc họp vào thùng rác thì ghi chú cũng rời chỗ cũ.
+    Nội dung ghi chú được thoát ký tự để lời họp không thành liên kết hay mã HTML.
+24. **Chỉ chủ gửi, sau khi xem lại.** Không có công cụ nào cho trợ lý gửi biên bản. Máy chủ từ chối gửi khi nội dung chưa
+    duyệt, chỉ gửi cho người dự có trong danh bạ. Mỗi lần bấm có một khoá riêng: yêu cầu lặp lại không gửi thêm.
+25. **Không tự gửi hai lần.** Mỗi người, mỗi kênh là một dòng trong `meeting_deliveries`. Dòng được đánh dấu trước khi gửi;
+    không nhận được trả lời thì ghi "chưa rõ" và chờ chủ quyết định. Tin chờ quá một giờ thì thôi, không gửi trễ.
+26. **Zalo theo mã người, không theo tên.** Chủ chọn người từ danh sách của tài khoản Zalo đang kết nối; Eve lưu mã tài khoản cùng mã
+    người nhận. Gmail gửi bằng Gmail API với quyền đã cấp cho kết nối Google Workspace, chỉ dùng địa chỉ `gmail.googleapis.com`.
 
 ## Hệ quả
 

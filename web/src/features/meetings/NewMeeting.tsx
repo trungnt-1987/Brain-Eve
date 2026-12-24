@@ -2,20 +2,21 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Cuộc họp mới" (v0.1.30): what the meeting is, the words to say before recording, then record here or
 // send a recorded file. Nothing starts before everyone agreed.
-import { ArrowLeft, Mic, Upload } from 'lucide-react';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { ArrowLeft, FileAudio, Mic, Upload } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { PhoneHead } from '../../shell/phone/PhoneBar';
-import { formatDateTime } from '../../ui/datetime';
+import { formatDateTime, fromField, toField } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import i18n from '../../i18n';
 import { createMeeting, fileHead, type MeetingKind, trashMeeting } from './api';
 import { meetingError, megabytes, SOUND_FILES, useLimits, useProjects } from './common';
-import { KindField, PeopleField, PlaceField } from './fields';
+import { HeldField, KindField, PeopleField, PlaceField } from './fields';
 import { openMic, startLive, useLive } from './live';
+import { FormBox } from './MemberBox';
 import { sendFile } from './upload';
 
 export function NewMeeting() {
@@ -27,12 +28,18 @@ export function NewMeeting() {
   const limits = useLimits();
   const live = useLive();
   const file = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useKept('meetings.new.title', () => t('meetings.new.start_name', { when: formatDateTime(new Date()) }));
+  /** The name it has until the person gives it one. */
+  const nameAt = (when: Date | string) => t('meetings.new.start_name', { when: formatDateTime(when) });
+  const [unnamed] = useKept('meetings.new.unnamed', () => nameAt(new Date()), false);
+  const [title, setTitle] = useKept('meetings.new.title', unnamed);
   const [place, setPlace] = useKept<string | null>('meetings.new.place', params.get('project'));
   const [kind, setKind] = useKept<MeetingKind>('meetings.new.kind', 'project');
   const [people, setPeople] = useKept<readonly string[]>('meetings.new.people', []);
   const [agreed, setAgreed] = useKept('meetings.new.agreed', false);
   const [error, setError] = useKeptNote<string | null>('meetings.new.error', null);
+  /** The recording that was chosen, until it is sent. */
+  const [chosen, setChosen] = useKept<File | null>('meetings.new.file', null, false);
+  const [held, setHeld] = useKept('meetings.new.held', '');
   const [busy, setBusy] = useState(false);
 
   const about = () => ({ title: title.trim(), kind, project_id: place, member_ids: [...people], consent: agreed });
@@ -68,21 +75,34 @@ export function NewMeeting() {
     });
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
-    const chosen = event.target.files?.[0];
+    const next = event.target.files?.[0];
     event.target.value = '';
-    if (!chosen) return;
-    if (chosen.size > limits.max_upload_bytes) {
+    if (!next) return;
+    setError(null);
+    if (next.size > limits.max_upload_bytes) {
       setError(t('meetings.errors.too_large_file', { size: megabytes(limits.max_upload_bytes, i18n.language) }));
       return;
     }
-    if (chosen.size === 0) {
+    if (next.size === 0) {
       setError(t('meetings.failed.reasons.unreadable'));
       return;
     }
+    // A recorder writes the file when the meeting ends: the best guess there is for its day.
+    setHeld(toField(next.lastModified));
+    setChosen(next);
+  }
+
+  function send(event: FormEvent, recording: File) {
+    event.preventDefault();
+    setChosen(null);
     void work(async () => {
-      const head = await fileHead(chosen);
-      const meeting = await createMeeting({ ...about(), upload: { name: chosen.name.slice(-400), size: chosen.size, head } });
-      void sendFile(meeting, chosen);
+      const head = await fileHead(recording);
+      const heldAt = fromField(held);
+      const upload = { name: recording.name.slice(-400), size: recording.size, head, ...(heldAt && { held_at: heldAt }) };
+      const what = about();
+      if (heldAt && what.title === unnamed) what.title = nameAt(heldAt);
+      const meeting = await createMeeting({ ...what, upload });
+      void sendFile(meeting, recording);
       return meeting.id;
     });
   }
@@ -146,6 +166,30 @@ export function NewMeeting() {
     </div>
   );
   const picker = <input ref={file} type="file" hidden accept={SOUND_FILES} aria-label={t('meetings.new.upload')} onChange={choose} />;
+  const sending = chosen && (
+    <FormBox title={t('meetings.new.upload')} onClose={() => setChosen(null)}>
+      <form className={phone ? 'ph-form' : 'mt-form'} onSubmit={(event) => send(event, chosen)}>
+        <div className="mt-file">
+          <FileAudio aria-hidden="true" />
+          <span>
+            <b>{chosen.name}</b>
+            <small>{megabytes(chosen.size, i18n.language)}</small>
+          </span>
+        </div>
+        <HeldField value={held} onChange={setHeld} />
+        <div className="mt-form-end">
+          <span className="spacer" />
+          <button type="button" className="secondary" onClick={() => setChosen(null)}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit">
+            <Upload aria-hidden="true" />
+            {t('meetings.new.send')}
+          </button>
+        </div>
+      </form>
+    </FormBox>
+  );
 
   if (phone)
     return (
@@ -171,6 +215,7 @@ export function NewMeeting() {
           </div>
         </footer>
         {picker}
+        {sending}
       </section>
     );
   return (
@@ -186,6 +231,7 @@ export function NewMeeting() {
         {notice}
       </div>
       {picker}
+      {sending}
     </section>
   );
 }

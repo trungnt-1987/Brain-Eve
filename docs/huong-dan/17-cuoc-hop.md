@@ -1,14 +1,14 @@
-# Cuộc họp: ghi âm, lời họp, giao việc
+# Cuộc họp: ghi âm, lời họp, giao việc, biên bản
 
 Ghi âm cuộc họp trực tiếp trong Eve hoặc tải lên tệp đã ghi sẵn. Eve chuyển lời nói thành văn bản, tách từng
-người nói, viết tóm tắt, tìm việc cần làm để duyệt rồi giao. Dữ liệu giữ riêng theo từng dự án. Mở ở: thanh bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc họp**.
+người nói, viết tóm tắt, tìm việc cần làm để duyệt rồi giao, lập biên bản để gửi. Dữ liệu giữ riêng theo từng dự án. Mở ở: thanh bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc họp**.
 
 ## Trên màn hình có gì
 
 | Phần | Nội dung |
 |---|---|
 | **Cuộc họp** | Danh sách cuộc họp mới nhất trước: tên, giờ, thời lượng, nơi lưu, trạng thái. Lọc theo Tất cả, Họp chung hoặc từng dự án. **Thùng rác** giữ cuộc họp đã xoá trong 30 ngày |
-| **Thành viên** | Danh bạ người dự dùng chung: họ tên, vai trò, email, dự án. Thành viên không cần tài khoản Eve |
+| **Thành viên** | Danh bạ người dự dùng chung: họ tên, vai trò, email, Zalo, dự án. Thành viên không cần tài khoản Eve |
 | **Từ điển** | Tên thiết bị, tên người, tên khách hàng mà Eve cần nghe đúng, dùng chung hoặc riêng cho một dự án |
 | Thẻ **Cuộc họp** trong một dự án | Chỉ các cuộc họp của dự án đó; bấm **Ghi cuộc họp** ở đây thì nơi lưu chọn sẵn dự án |
 
@@ -77,6 +77,39 @@ Eve có thể hiểu sót hoặc hiểu sai, nên bản nháp luôn cần ngư�
 lời thì Eve dùng Model chính rồi tới các Model dự phòng. Muốn bước này không ra ngoài thì trang Models chỉ được có
 Ollama chạy trên máy của mình. Không gửi email, tên cuộc họp hay dữ liệu khác của Bộ não.
 
+## Biên bản
+
+Thẻ **Biên bản** hiện đúng tờ biên bản sẽ xuất ra. Bản nháp xem trước được, tải về được (cuối trang ghi rõ là bản
+nháp); gửi đi hay lưu vào Second Brain thì phải duyệt nội dung trước.
+
+| Nút | Tác dụng |
+|---|---|
+| **Doanh nghiệp**, **Hành chính** | Đổi mẫu. Mẫu Hành chính trình bày theo thể thức biên bản của Nghị định 30/2020/NĐ-CP; chỗ chưa có thông tin để dòng chấm |
+| **Thông tin biên bản** | Điền tên công ty hoặc cơ quan, đơn vị, số biên bản, địa điểm, chủ trì, thư ký. Số để trống thì mẫu Doanh nghiệp dùng số Eve tự đặt theo ngày họp. Tên công ty, đơn vị được nhớ cho cuộc họp sau cùng nơi lưu |
+| **Word**, **PDF** | Tải tệp về máy |
+| **Lưu vào Second Brain** | Tạo ghi chú trong Second Brain; cuộc họp của dự án thì ghi chú nằm trong dự án đó. Trên điện thoại nút này ở "⋯". Biên bản đổi về sau thì bấm lưu lại; ghi chú đã sửa tay thì Eve hỏi trước khi ghi đè |
+
+Trợ lý chỉ đọc được biên bản đã lưu vào Second Brain, chưa đọc thẳng lời họp hay bản nháp: hội thoại trong dự án đọc được
+biên bản của dự án đó cùng Họp chung, hội thoại ngoài dự án đọc được tất cả.
+
+Ngày họp sai (hay gặp khi tải tệp ghi từ hôm trước) thì sửa ở **Sửa thông tin > Họp lúc**.
+
+### Gửi qua Zalo, Email
+
+1. Bấm **Gửi qua Zalo, Email** (điện thoại: **Gửi**). Chọn Zalo, Email hoặc cả hai.
+2. Xem lại người nhận. Người **Thiếu Zalo** hoặc **Thiếu email**: bấm **Thêm**. Zalo thì chọn trong danh sách bạn bè
+   của tài khoản Zalo đang kết nối.
+3. Sửa tiêu đề email, lời nhắn. Tệp Word gửi kèm trong mỗi tin.
+4. Bấm **Gửi cho ... người**, đọc lại danh sách rồi xác nhận. Tin đã gửi không thu hồi được từ Eve.
+
+Eve gửi lần lượt từng người, có thể đóng trang. Mỗi tin có kết quả riêng, tin chưa gửi được có lý do cùng nút
+**Gửi lại**. "Chưa rõ đã tới hay chưa" là khi mất kết nối đúng lúc gửi: Eve không tự gửi lại để tránh gửi hai lần.
+
+Cần có trước:
+
+- **Zalo:** tài khoản Zalo cá nhân đang kết nối ở **Kênh nhắn tin**.
+- **Email:** Google Workspace có bật Gmail ở **Kết nối MCP**, đồng thời **Gmail API** đã bật trong dự án Google Cloud của kết nối đó.
+
 ## Khi có sự cố
 
 | Tình huống | Eve làm gì |
@@ -95,7 +128,8 @@ Ollama chạy trên máy của mình. Không gửi email, tên cuộc họp hay 
 
 ## Tải tệp có sẵn
 
-Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4. Mặc định dài tối đa 180 phút, lớn tối đa 600 MB
+Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4. Chọn tệp xong thì kiểm lại **Họp lúc** rồi bấm **Tải lên**:
+ngày này vào biên bản và dùng để tính hạn của việc. Mặc định dài tối đa 180 phút, lớn tối đa 600 MB
 ([đổi trong `.env`](../ops/van-hanh.md)).
 
 ## Ghi âm được giữ thế nào
@@ -105,9 +139,9 @@ Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4. Mặc định dài tối �
   âm thanh.
 - Lời họp ở lại sau khi ghi âm tự xoá, chỉ mất khi xoá cuộc họp.
 - **Chuyển nơi lưu** chuyển cả ghi âm; nơi cũ không giữ bản sao. Chuyển từ một dự án sang Họp chung thì trợ lý
-  của mọi dự án đều đọc được. Các thẻ việc đã giao đi theo cuộc họp.
-- Xoá thành viên khỏi danh bạ: email bị xoá, cuộc họp cũ vẫn giữ tên và vai trò, thẻ việc vẫn giữ tên.
-- Xoá cuộc họp: các việc đã giao vẫn còn ở Nhiệm vụ.
+  của mọi dự án đều đọc được. Các thẻ việc đã giao, ghi chú biên bản đi theo cuộc họp.
+- Xoá thành viên khỏi danh bạ: email, Zalo bị xoá, cuộc họp cũ vẫn giữ tên và vai trò, thẻ việc vẫn giữ tên.
+- Xoá cuộc họp: các việc đã giao vẫn còn ở Nhiệm vụ. Ghi chú biên bản vào thùng rác cùng cuộc họp, khôi phục thì có lại.
 - Ghi âm cần mở Eve bằng địa chỉ `https://`.
 
 Quyết định thiết kế: [ADR 0027](../adr/0027-ghi-am-cuoc-hop.md).

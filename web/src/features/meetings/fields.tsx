@@ -6,6 +6,7 @@ import { FolderLock, Globe } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { fromField, toField } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { KINDS, listMembers, type Meeting, type MeetingKind, type MeetingPatch, type Member, patchMeeting } from './api';
@@ -66,6 +67,17 @@ export function PlaceField({
           <p className="muted small">{t('meetings.new.noProject')}</p>
         ))}
     </div>
+  );
+}
+
+/** When the meeting was held. */
+export function HeldField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <label className="field">
+      <span>{t('meetings.new.held')}</span>
+      <input type="datetime-local" required min="2000-01-02T00:00" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 
@@ -192,20 +204,26 @@ export function EditBox({ meeting, projects, onClose, onSaved }: BoxProps) {
   const [people, setPeople] = useKept<readonly string[]>(`${key}.people`, () =>
     meeting.attendees.flatMap((a) => (a.member_id === null ? [] : [a.member_id])),
   );
+  const before = toField(meeting.started_at);
+  const [held, setHeld] = useKept(`${key}.held`, before);
   const { busy, error, save } = useSave(meeting, key, onSaved);
+  // The field knows no seconds: a time that was not touched is not sent.
+  const at = held === before ? undefined : (fromField(held) ?? undefined);
   return (
     <FormBox title={t('meetings.menu.edit')} onClose={onClose}>
       <form
         className={phone ? 'ph-form' : 'mt-form'}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          if (title.trim()) void save({ title: title.trim(), kind, member_ids: [...people] });
+          if (title.trim()) void save({ title: title.trim(), kind, member_ids: [...people], ...(at && { started_at: at }) });
         }}
       >
         <label className="field">
           <span>{t('meetings.new.name')}</span>
           <input required maxLength={200} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
+        {/* Until it is over it is now. */}
+        {meeting.status !== 'recording' && meeting.status !== 'uploading' && <HeldField value={held} onChange={setHeld} />}
         <KindField value={kind} onChange={setKind} />
         <PeopleField value={people} projectId={meeting.project_id} projects={projects} onChange={setPeople} />
         <Ends busy={busy} error={error} label={t('meetings.save')} disabled={!title.trim()} onClose={onClose} />

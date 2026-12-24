@@ -9,8 +9,8 @@ never the removal of personal data.
 
 Hearing the sound is a second loop: it only waits for the listening service, so a meeting that
 was just recorded is saved at once even while a long one is being heard. It sends one stretch at
-a time and takes the meetings in the order they were held. Reading the words for the draft is a
-third one, for the same reason.
+a time and takes the meetings in the order they were held. Reading the words for the draft and
+sending the minutes are loops of their own for the same reason.
 """
 
 from __future__ import annotations
@@ -104,6 +104,7 @@ class MeetingWorker:
             group.create_task(self._convert_loop())
             group.create_task(self._listen_loop())
             group.create_task(self._read_loop())
+            group.create_task(self._send_loop())
 
     async def _listen_loop(self) -> None:
         event = asyncio.Event()
@@ -132,6 +133,26 @@ class MeetingWorker:
         while True:
             event.clear()
             while await self.read():
+                pass
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(event.wait(), IDLE_SECONDS)
+
+    async def send(self) -> bool:
+        """One message of every Brain that has some to send. False when none had."""
+        busy = False
+        for service in list(self._services()):
+            try:
+                busy = await service.post.step() or busy
+            except Exception:
+                logger.exception("sending minutes failed")
+        return busy
+
+    async def _send_loop(self) -> None:
+        event = asyncio.Event()
+        self._events.append(event)
+        while True:
+            event.clear()
+            while await self.send():
                 pass
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(event.wait(), IDLE_SECONDS)

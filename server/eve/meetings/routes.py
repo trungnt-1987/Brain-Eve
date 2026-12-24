@@ -18,12 +18,17 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from eve.auth.routes import AnySessionDep, SessionDep, StateDep
+from eve.core.db import utcnow
 from eve.core.errors import EveError
 from eve.meetings.digest import MAX_NOTE, MAX_TEXT
-from eve.meetings.members import MemberView
+from eve.meetings.members import MemberView, ZaloFriend
+from eve.meetings.minutes import MAX_FIELD, MinutesView
+from eve.meetings.paper import Template
+from eve.meetings.paper_files import DOCX, to_docx, to_pdf
+from eve.meetings.post import MAX_MESSAGE, MAX_SUBJECT
 from eve.meetings.review import MAX_NOTES
 from eve.meetings.service import MAX_PART_BYTES, MAX_SEQ, MAX_TAKES, MeetingView
 
@@ -130,6 +135,9 @@ class UploadIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=400)
     size: int = Field(ge=1)
+    held_at: AwareDatetime | None = Field(
+        default=None, description="When the meeting was; without it, now."
+    )
     head: str | None = Field(
         default=None,
         pattern=r"^([0-9a-f]{2}){1,16}$",
@@ -157,6 +165,7 @@ class MeetingPatch(BaseModel):
     keep_audio: bool | None = None
     project_id: RowId | None = None
     place_ok: bool = Field(default=False, description="It stays here: suggest no project.")
+    started_at: AwareDatetime | None = Field(default=None, description="When it was held.")
 
 
 class TakeOut(BaseModel):
@@ -308,6 +317,133 @@ class TaskPatch(BaseModel):
     dropped: bool | None = Field(default=None, description="Out of the draft, or back in it.")
 
 
+Field160 = Annotated[str | None, Field(max_length=MAX_FIELD)]
+
+
+class InfoOut(BaseModel):
+    """What the owner filled in for the minutes."""
+
+    org: str
+    unit: str
+    number: str
+    place: str
+    chair: str
+    secretary: str
+
+
+class BlockOut(BaseModel):
+    """One piece of the paper (``eve.meetings.paper.Block``)."""
+
+    kind: Literal["pair", "title", "fact", "head", "items", "table", "text", "sign"]
+    text: str
+    label: str
+    left: list[str]
+    right: list[str]
+    items: list[str]
+    rows: list[list[str]]
+
+
+class NoteStateOut(BaseModel):
+    """The note in the Second Brain. ``changed``: someone edited it; ``stale``: the minutes are
+    different now."""
+
+    path: str
+    changed: bool
+    stale: bool
+
+
+class MinutesOut(BaseModel):
+    """The minutes as they would be written now. ``auto``: the number Eve gives."""
+
+    template: Template
+    info: InfoOut
+    auto: str
+    file_name: str
+    blocks: list[BlockOut]
+    note: NoteStateOut | None
+
+    @classmethod
+    def of(cls, view: MinutesView) -> MinutesOut:
+        """Build from a service view."""
+        return cls(**asdict(view))
+
+
+class MinutesPatch(BaseModel):
+    """Change what the minutes say besides the meeting. Omitted fields stay."""
+
+    template: Template | None = None
+    org: Field160 = None
+    unit: Field160 = None
+    number: Field160 = None
+    place: Field160 = None
+    chair: Field160 = None
+    secretary: Field160 = None
+
+
+class NoteIn(BaseModel):
+    """Keep the minutes in the Second Brain."""
+
+    overwrite: bool = Field(default=False, description="Replace a note that was changed by hand.")
+
+
+class RecipientOut(BaseModel):
+    """Someone who took part, and the ways to reach them."""
+
+    member_id: str
+    name: str
+    role: str
+    zalo: bool
+    email: bool
+
+
+class ZaloAccountOut(BaseModel):
+    """A Zalo account of the owner."""
+
+    id: str
+    name: str
+    ready: bool
+
+
+class DeliveryOut(BaseModel):
+    """One message to one person."""
+
+    id: int
+    member_id: str | None
+    name: str
+    channel: str
+    state: str
+    error: str | None
+    at: datetime
+
+
+class SendOut(BaseModel):
+    """Who can be reached, from which accounts, and what was sent."""
+
+    recipients: list[RecipientOut]
+    zalo: list[ZaloAccountOut]
+    zalo_error: bool
+    mail: list[str]
+    sent: list[DeliveryOut]
+
+
+class SendIn(BaseModel):
+    """Send the approved minutes. ``key``: made by the page for one press of the button."""
+
+    key: RowId
+    member_ids: list[RowId] = Field(min_length=1, max_length=100)
+    channels: list[Literal["zalo", "email"]] = Field(min_length=1, max_length=2)
+    subject: str = Field(default="", max_length=MAX_SUBJECT)
+    message: str = Field(default="", max_length=MAX_MESSAGE)
+    template: Template | None = None
+    sender: str = Field(default="", max_length=254, description="The mail account to send from.")
+
+
+class RetryIn(BaseModel):
+    """Messages that did not arrive."""
+
+    ids: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=200)
+
+
 class TermOut(BaseModel):
     """One term of the dictionary."""
 
@@ -325,6 +461,21 @@ class TermIn(BaseModel):
     project_id: RowId | None = None
 
 
+class ZaloIO(BaseModel):
+    """A person as one of the owner's Zalo accounts knows them."""
+
+    account: str = Field(pattern=r"^[a-f0-9]{12}$")
+    id: str = Field(pattern=r"^[0-9]{1,40}$")
+    name: str = Field(max_length=100)
+
+
+class ZaloOut(BaseModel):
+    """The owner's Zalo accounts and who one of them knows."""
+
+    accounts: list[ZaloAccountOut]
+    friends: list[ZaloIO]
+
+
 class MemberOut(BaseModel):
     """One person of the directory."""
 
@@ -333,6 +484,7 @@ class MemberOut(BaseModel):
     role: str
     email: str
     project_ids: list[str]
+    zalo: ZaloIO | None
 
     @classmethod
     def of(cls, view: MemberView) -> MemberOut:
@@ -347,15 +499,17 @@ class MemberCreate(BaseModel):
     role: str = Field(default="", max_length=120)
     email: str = Field(default="", max_length=254)
     project_ids: list[RowId] = Field(default_factory=list, max_length=200)
+    zalo: ZaloIO | None = None
 
 
 class MemberPatch(BaseModel):
-    """Change a person. Omitted fields stay."""
+    """Change a person. Omitted fields stay; ``zalo: null`` takes it away."""
 
     name: str | None = Field(default=None, max_length=120)
     role: str | None = Field(default=None, max_length=120)
     email: str | None = Field(default=None, max_length=254)
     project_ids: list[RowId] | None = Field(default=None, max_length=200)
+    zalo: ZaloIO | None = None
 
 
 # ------------------------------------------------------------------------------- meetings
@@ -380,6 +534,7 @@ def create_meeting(body: MeetingCreate, state: StateDep, info: SessionDep) -> Me
         consent=body.consent,
         file_name=body.upload.name if body.upload else None,
         file_bytes=body.upload.size if body.upload else 0,
+        held_at=body.upload.held_at if body.upload else None,
         file_head=bytes.fromhex(body.upload.head) if body.upload and body.upload.head else None,
         actor=info.username,
     )
@@ -406,6 +561,7 @@ def patch_meeting(
         project_id=body.project_id,
         move="project_id" in body.model_fields_set,
         place_ok=body.place_ok,
+        started_at=body.started_at,
         actor=info.username,
     )
     return MeetingOut.of(view)
@@ -614,6 +770,76 @@ def approve_meeting(meeting_id: MeetingId, state: StateDep, info: SessionDep) ->
     return MeetingOut.of(state.meetings.get(meeting_id))
 
 
+# -------------------------------------------------------------------------- the minutes
+@router.get("/{meeting_id}/minutes")
+def get_minutes(
+    meeting_id: MeetingId, state: StateDep, _: SessionDep, template: Template | None = None
+) -> MinutesOut:
+    """The minutes in the chosen template, or in another one to look at."""
+    return MinutesOut.of(state.meetings.minutes.view(meeting_id, template))
+
+
+@router.patch("/{meeting_id}/minutes")
+def patch_minutes(
+    meeting_id: MeetingId, body: MinutesPatch, state: StateDep, info: SessionDep
+) -> MinutesOut:
+    """Choose the template or fill in what the words do not tell."""
+    changes = {k: v for k, v in body.model_dump().items() if v is not None}
+    return MinutesOut.of(state.meetings.minutes.fill(meeting_id, changes, actor=info.username))
+
+
+@router.get("/{meeting_id}/minutes/file")
+def get_minutes_file(
+    meeting_id: MeetingId,
+    state: StateDep,
+    _: SessionDep,
+    kind: Annotated[Literal["docx", "pdf"], Query(alias="format")],
+    template: Template | None = None,
+) -> Response:
+    """The minutes as a file. A draft says on the paper that it is one."""
+    desk = state.meetings.minutes
+    minutes, chosen = desk.read(meeting_id, template)
+    data = to_docx(minutes, chosen, utcnow()) if kind == "docx" else to_pdf(minutes, chosen)
+    return Response(
+        data,
+        media_type=DOCX if kind == "docx" else "application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{desk.file_name(minutes, kind)}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/{meeting_id}/minutes/note")
+def save_note(meeting_id: MeetingId, body: NoteIn, state: StateDep, info: SessionDep) -> MinutesOut:
+    """Write the approved minutes into the Second Brain, in the place of the meeting."""
+    view = state.meetings.minutes.save_note(
+        meeting_id, overwrite=body.overwrite, actor=info.username
+    )
+    return MinutesOut.of(view)
+
+
+@router.get("/{meeting_id}/send")
+async def get_send(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> SendOut:
+    """Who can be reached how, and what was sent."""
+    return SendOut(**asdict(await state.meetings.post.view(meeting_id)))
+
+
+@router.post("/{meeting_id}/send", status_code=202)
+def send_minutes(meeting_id: MeetingId, body: SendIn, state: StateDep, info: SessionDep) -> None:
+    """Send the approved minutes to these people. The same ``key`` sends nothing twice."""
+    state.meetings.post.start(meeting_id, **body.model_dump(), actor=info.username)
+    state.meetings.on_ready()
+
+
+@router.post("/{meeting_id}/send/retry", status_code=202)
+def send_again(meeting_id: MeetingId, body: RetryIn, state: StateDep, info: SessionDep) -> None:
+    """Send again what failed, and only that."""
+    state.meetings.post.again(meeting_id, body.ids, actor=info.username)
+    state.meetings.on_ready()
+
+
 # ------------------------------------------------------------------------------ dictionary
 @terms_router.get("")
 def list_terms(state: StateDep, _: SessionDep) -> list[TermOut]:
@@ -641,10 +867,35 @@ def list_members(state: StateDep, _: SessionDep) -> list[MemberOut]:
     return [MemberOut.of(m) for m in state.meetings.members.all()]
 
 
+@members_router.get("/zalo")
+async def find_on_zalo(
+    state: StateDep,
+    _: SessionDep,
+    account: Annotated[str, Query(pattern=r"^([a-f0-9]{12})?$")] = "",
+    query: Annotated[str, Query(max_length=100)] = "",
+) -> ZaloOut:
+    """The owner's Zalo accounts and, with ``account``, the people it knows by this name."""
+    zalo = state.meetings.post.zalo
+    if zalo is None:
+        return ZaloOut(accounts=[], friends=[])
+    accounts = await zalo.accounts()
+    friends = await zalo.friends(account, query) if account else []
+    return ZaloOut(
+        accounts=[ZaloAccountOut(**asdict(a)) for a in accounts],
+        friends=[ZaloIO(**asdict(f)) for f in friends],
+    )
+
+
+def _friend(body: ZaloIO | None) -> ZaloFriend | None:
+    return ZaloFriend(**body.model_dump()) if body is not None else None
+
+
 @members_router.post("", status_code=201)
 def create_member(body: MemberCreate, state: StateDep, info: SessionDep) -> MemberOut:
     """Add a person."""
-    view = state.meetings.members.create(**body.model_dump(), actor=info.username)
+    view = state.meetings.members.create(
+        **body.model_dump(exclude={"zalo"}), zalo=_friend(body.zalo), actor=info.username
+    )
     return MemberOut.of(view)
 
 
@@ -653,7 +904,13 @@ def patch_member(
     member_id: MeetingId, body: MemberPatch, state: StateDep, info: SessionDep
 ) -> MemberOut:
     """Change a person."""
-    view = state.meetings.members.update(member_id, **body.model_dump(), actor=info.username)
+    view = state.meetings.members.update(
+        member_id,
+        **body.model_dump(exclude={"zalo"}),
+        zalo=_friend(body.zalo),
+        set_zalo="zalo" in body.model_fields_set,
+        actor=info.username,
+    )
     return MemberOut.of(view)
 
 

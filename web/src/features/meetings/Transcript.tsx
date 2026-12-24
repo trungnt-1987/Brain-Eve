@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Lời họp" (v0.1.30, EVE-170): what was said, line by line, together with the sound. Pressing a time
 // plays from there, the line being heard is lit, and every line can be corrected or copied.
-import { Copy, Pencil, Play, RotateCcw } from 'lucide-react';
+import { Copy, NotebookText, Pencil, Play, RotateCcw } from 'lucide-react';
 import { type FormEvent, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -14,12 +14,14 @@ import { audioUrl, type Line, listenMeeting, type MarkKind, type Meeting, putLin
 import { isNamed, MARK_ICONS, meetingError, type Place, shortClock } from './common';
 import { FormBox } from './MemberBox';
 import { Facts, Frame, type Head, KeepLine, Marked } from './MeetingParts';
+import { keepLabel, MinutesBody, MinutesFoot, useMinutes } from './Minutes';
 import { Player, type PlayerHandle } from './Player';
 import { NoReview, type Quote, ReviewBody, ReviewFoot } from './Review';
 import { useReview } from './useReview';
 
 /** ``content`` is what Eve found in the words; the facts have a tab of their own on a phone. */
-type Tab = 'content' | 'words' | 'info';
+type Tab = 'content' | 'words' | 'minutes' | 'info';
+const LABELS: Record<Tab, string> = { content: 'meetings.review.tab', words: 'meetings.words.tab', minutes: 'meetings.paper.tab', info: 'meetings.words.info' };
 
 /** The last line that had begun by then. */
 function lineAt(lines: readonly Line[], ms: number): Line | undefined {
@@ -43,6 +45,7 @@ export function Transcript({
   onVoices,
   onChanged,
   onAgain,
+  onSend,
 }: {
   head: Head;
   meeting: Meeting;
@@ -55,14 +58,18 @@ export function Transcript({
   onChanged: (meeting: Meeting) => void;
   /** Have the draft written anew, after asking. */
   onAgain: () => void;
+  /** Go and send the minutes. */
+  onSend: () => void;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const named = isNamed(meeting);
-  const tabs: Tab[] = [...(named ? (['content'] as const) : []), 'words', ...(phone ? (['info'] as const) : [])];
+  const written = meeting.status === 'draft' || meeting.status === 'approved';
+  const tabs: Tab[] = [...(named ? (['content'] as const) : []), 'words', ...(written ? (['minutes'] as const) : []), ...(phone ? (['info'] as const) : [])];
   const tab = tabs.find((id) => id === params.get('tab')) ?? tabs[0];
   const desk = useReview(meeting, onChanged);
+  const minutes = useMinutes(meeting, tab === 'minutes');
   const player = useRef<PlayerHandle>(null);
   const [hot, setHot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +186,7 @@ export function Transcript({
 
   const content = named && (
     <div hidden={tab !== 'content'}>
-      {meeting.status === 'draft' || meeting.status === 'approved' ? (
+      {written ? (
         <ReviewBody
           meeting={meeting}
           projects={projects}
@@ -194,25 +201,34 @@ export function Transcript({
       )}
     </div>
   );
-  const foot = tab === 'content' && desk.review ? <ReviewFoot meeting={meeting} projects={projects} desk={desk} /> : undefined;
-  const label = (id: Tab) => t(id === 'content' ? 'meetings.review.tab' : id === 'words' ? 'meetings.words.tab' : 'meetings.words.info');
   const go = (id: Tab) => setParams((now) => withTab(now, id), { replace: true });
+  const label = (id: Tab) => t(LABELS[id]);
+  const paper = tab === 'minutes' && <MinutesBody meeting={meeting} desk={minutes} onSend={onSend} />;
+  let foot: ReactNode;
+  if (tab === 'content' && desk.review) foot = <ReviewFoot meeting={meeting} projects={projects} desk={desk} onMinutes={() => go('minutes')} />;
+  else if (phone && paper && minutes.minutes) foot = <MinutesFoot meeting={meeting} desk={minutes} onSend={onSend} />;
 
-  if (phone)
+  if (phone) {
+    const keepNote =
+      paper && minutes.minutes && meeting.status === 'approved'
+        ? [{ icon: NotebookText, label: t(keepLabel(minutes.minutes)), onSelect: () => void minutes.keep() }]
+        : [];
     return (
       <Frame
         {...head}
+        menu={[...keepNote, ...(head.menu ?? [])]}
         foot={foot}
         under={
           <>
             <PhoneTabs<Tab> label={meeting.title} value={tab ?? 'words'} onChange={go} tabs={tabs.map((id) => ({ id, label: label(id) }))} />
-            {sound && <div className="mt-pin">{sound}</div>}
+            {sound && <div className="mt-pin" hidden={tab === 'minutes'}>{sound}</div>}
           </>
         }
       >
         {/* They all stay: coming back finds the words where they were left. */}
         {content}
         <div hidden={tab !== 'words'}>{text}</div>
+        {paper}
         {tab === 'info' && (
           <>
             <KeepLine meeting={meeting} onKeep={onKeep} />
@@ -222,6 +238,7 @@ export function Transcript({
         )}
       </Frame>
     );
+  }
   return (
     <Frame {...head} foot={foot}>
       {named && (
@@ -233,7 +250,8 @@ export function Transcript({
           ))}
         </div>
       )}
-      <div className={tab === 'content' ? 'mt-main' : 'mt-cols'}>
+      {paper}
+      <div className={tab === 'words' ? 'mt-cols' : 'mt-main'} hidden={tab === 'minutes'}>
         <div className="mt-main">
           {sound && <div className="mt-card mt-pin">{sound}</div>}
           {content}

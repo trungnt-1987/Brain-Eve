@@ -1219,6 +1219,39 @@ class ProjectService:
         )  # fmt: skip
         return view
 
+    def keep_note(self, project_id: str, note_path: str, name: str) -> None:
+        """The minutes of a meeting of this project are one of its documents (v0.1.30): read
+        live like a linked note. A project that is full goes without; the note is there anyway."""
+        now = self._clock()
+        with self._db.session() as session:
+            row = session.scalar(
+                select(ProjectDocument).where(
+                    ProjectDocument.project_id == project_id, ProjectDocument.note_path == note_path
+                )
+            )
+            if row is not None:
+                row.name, row.updated_at = clean_name(name, 255), now
+                return
+            if session.get(Project, project_id) is None:
+                return
+            try:
+                self._check_room(session, project_id)
+            except TooManyError:
+                logger.info("project has no room for another note", extra={"project": project_id})
+                return
+            session.add(
+                ProjectDocument(
+                    id=uuid.uuid4().hex, project_id=project_id, kind="note",
+                    name=clean_name(name, 255), note_path=note_path, file_type="note",
+                    created_at=now, updated_at=now,
+                )
+            )  # fmt: skip
+
+    def drop_note(self, note_path: str) -> None:
+        """This note is gone from its place: no project lists it any more."""
+        with self._db.session() as session:
+            session.execute(delete(ProjectDocument).where(ProjectDocument.note_path == note_path))
+
     def _doc(self, session: Session, user_id: int, project_id: str, doc_id: str) -> ProjectDocument:
         self._owned(session, user_id, project_id)
         row = session.get(ProjectDocument, doc_id) if _DOC_ID.match(doc_id) else None

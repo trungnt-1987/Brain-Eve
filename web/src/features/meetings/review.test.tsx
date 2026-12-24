@@ -307,8 +307,8 @@ describe('the draft', () => {
     review.stale = true;
     review.missing = [[60_000, 90_000]];
     open();
-    expect(await screen.findByText(/Tên người nói đã đổi/)).toHaveTextContent('Eve chưa đọc được lời họp từ 01:00 đến 01:30.');
-    const again = within(screen.getByText(/Tên người nói đã đổi/).closest('.note-warn') as HTMLElement).getByRole('button', { name: 'Viết lại bản nháp' });
+    expect(await screen.findByText(/Tên người nói hoặc ngày họp đã đổi/)).toHaveTextContent('Eve chưa đọc được lời họp từ 01:00 đến 01:30.');
+    const again = within(screen.getByText(/Tên người nói hoặc ngày họp đã đổi/).closest('.note-warn') as HTMLElement).getByRole('button', { name: 'Viết lại bản nháp' });
     const no = answerConfirm(false);
     await userEvent.click(again);
     expect(no).toHaveBeenCalled();

@@ -61,7 +61,7 @@ export function Members({
   }, [version, t]);
 
   const wanted = fold(query.trim());
-  const rows = (members ?? []).filter((m) => !wanted || fold(`${m.name} ${m.role} ${m.email}`).includes(wanted));
+  const rows = (members ?? []).filter((m) => !wanted || fold(`${m.name} ${m.role} ${m.email} ${m.zalo?.name ?? ''}`).includes(wanted));
   const { part, more } = usePart(rows);
   const open = adding ? null : (members?.find((m) => m.id === editing) ?? null);
   const names = (m: Member) => projects.filter((p) => m.project_ids.includes(p.id)).map((p) => p.name).join(', ');
@@ -103,7 +103,7 @@ export function Members({
                   key={m.id}
                   mark={<Initials name={m.name} />}
                   title={m.name}
-                  sub={[m.role, m.email || t('meetings.members.noEmail')].filter(Boolean).join(' · ')}
+                  sub={[m.role, m.email || t('meetings.members.noEmail'), m.zalo && 'Zalo'].filter(Boolean).join(' · ')}
                   go
                   onOpen={() => setEditing(m.id)}
                 />
@@ -121,7 +121,10 @@ export function Members({
                     <b>{m.name}</b>
                     <small>{m.role}</small>
                   </span>
-                  <span className={m.email ? undefined : 'muted'}>{m.email || t('meetings.members.noEmail')}</span>
+                  <span className="mt-reach">
+                    <span className={m.email ? undefined : 'muted'}>{m.email || t('meetings.members.noEmail')}</span>
+                    {m.zalo && <small>Zalo: {m.zalo.name}</small>}
+                  </span>
                   <span className="muted">{names(m)}</span>
                   <button
                     type="button"

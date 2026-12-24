@@ -12,8 +12,9 @@ import json
 import re
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
@@ -28,6 +29,9 @@ from eve.security.audit import AuditLog
 from eve.security.vault import Vault
 
 MAX_MEMBERS = 500
+#: A Zalo account of the owner (:data:`eve.channels.zalo_personal.ACCOUNT_ID`), a person there.
+_ACCOUNT = re.compile(r"^[a-f0-9]{12}$")
+_FRIEND = re.compile(r"^[0-9]{1,40}$")
 _EMAIL = re.compile(r"^[^\s@<>\"',;]+@[^\s@<>\"',;]+\.[^\s@<>\"',;.]+$")
 
 
@@ -39,6 +43,15 @@ class InvalidMemberError(EveError):
 
 
 @dataclass(frozen=True)
+class ZaloFriend:
+    """A person as one of the owner's Zalo accounts knows them."""
+
+    account: str
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
 class MemberView:
     """One person of the directory."""
 
@@ -47,6 +60,7 @@ class MemberView:
     role: str
     email: str
     project_ids: list[str] = field(default_factory=list)
+    zalo: ZaloFriend | None = None
 
 
 class MemberStore:
@@ -61,8 +75,15 @@ class MemberStore:
         self._clock = clock
 
     def _view(self, row: MeetingMember, projects: list[str]) -> MemberView:
-        contact = json.loads(self._vault.decrypt(row.contact_enc)) if row.contact_enc else {}
-        return MemberView(row.id, row.name, row.role, str(contact.get("email", "")), projects)
+        contact = self._read_contact(row)
+        zalo = contact.get("zalo")
+        friend = ZaloFriend(**zalo) if zalo else None
+        return MemberView(
+            row.id, row.name, row.role, str(contact.get("email", "")), projects, friend
+        )
+
+    def _read_contact(self, row: MeetingMember) -> dict[str, Any]:
+        return json.loads(self._vault.decrypt(row.contact_enc)) if row.contact_enc else {}
 
     def all(self) -> list[MemberView]:
         """Everyone, by name."""
@@ -77,13 +98,16 @@ class MemberStore:
             views = [self._view(r, sorted(chosen.get(r.id, []))) for r in rows]
         return sorted(views, key=lambda m: (m.name.casefold(), m.id))
 
-    def _contact(self, email: str) -> str | None:
+    def _contact(self, email: str, zalo: ZaloFriend | None) -> str | None:
         email = email.strip()
-        if not email:
-            return None
-        if len(email) > 254 or not _EMAIL.match(email):
+        if email and (len(email) > 254 or not _EMAIL.match(email)):
             raise InvalidMemberError("this is not an e-mail address", field="email")
-        return self._vault.encrypt(json.dumps({"email": email}))
+        contact: dict[str, Any] = {"email": email} if email else {}
+        if zalo is not None:
+            if not _ACCOUNT.match(zalo.account) or not _FRIEND.match(zalo.id):
+                raise InvalidMemberError("this is not someone on Zalo", field="zalo")
+            contact["zalo"] = {**asdict(zalo), "name": clean_name(zalo.name, 100)}
+        return self._vault.encrypt(json.dumps(contact)) if contact else None
 
     @staticmethod
     def _name(value: str) -> str:
@@ -109,10 +133,17 @@ class MemberStore:
         )
 
     def create(
-        self, *, name: str, role: str, email: str, project_ids: list[str], actor: str
+        self,
+        *,
+        name: str,
+        role: str,
+        email: str,
+        project_ids: list[str],
+        zalo: ZaloFriend | None = None,
+        actor: str,
     ) -> MemberView:
         """Add a person."""
-        contact = self._contact(email)
+        contact = self._contact(email, zalo)
         now = self._clock()
         row = MeetingMember(
             id=uuid.uuid4().hex, name=self._name(name), role=clean_name(role, 120),
@@ -137,9 +168,12 @@ class MemberStore:
         role: str | None,
         email: str | None,
         project_ids: list[str] | None,
+        zalo: ZaloFriend | None = None,
+        set_zalo: bool = False,
         actor: str,
     ) -> MemberView:
-        """Change a person; what is None stays. Finished meetings keep the name they had."""
+        """Change a person; what is None stays. ``set_zalo``: ``zalo`` is the new one, None takes
+        it away. Finished meetings keep the name they had."""
         with self._db.session() as session:
             row = session.get(MeetingMember, member_id)
             if row is None:
@@ -148,8 +182,11 @@ class MemberStore:
                 row.name = self._name(name)
             if role is not None:
                 row.role = clean_name(role, 120)
-            if email is not None:
-                row.contact_enc = self._contact(email)
+            if email is not None or set_zalo:
+                old = self._view(row, [])
+                row.contact_enc = self._contact(
+                    old.email if email is None else email, zalo if set_zalo else old.zalo
+                )
             if project_ids is not None:
                 self._set_projects(session, member_id, project_ids)
             row.updated_at = self._clock()

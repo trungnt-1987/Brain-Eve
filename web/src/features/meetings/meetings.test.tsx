@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { fromField, toField } from '../../ui/datetime';
 import type { Meeting } from './api';
 import { clock, shortClock } from './common';
 import { addMark, currentLive, drop, finishLive, pauseLive, resumeLive, startLive } from './live';
@@ -51,7 +52,7 @@ const MEETING: Meeting = {
   received: [],
 };
 const LIMITS = { max_minutes: 180, max_upload_bytes: 10 * 1024 * 1024, max_part_bytes: 32 * 1024 * 1024, audio_days: 30 };
-const MEMBER = { id: 'm1', name: 'Lê An', role: 'Kỹ thuật', email: 'an@example.com', project_ids: [PID] };
+const MEMBER = { id: 'm1', name: 'Lê An', role: 'Kỹ thuật', email: 'an@example.com', project_ids: [PID], zalo: null };
 
 let fetchApi: ReturnType<typeof routedFetch>;
 /** What the server answers; a test puts its own answer in place of one. */
@@ -218,7 +219,7 @@ describe('the list', () => {
     await userEvent.click(within(box).getByRole('button', { name: 'Mạng văn phòng' }));
     await userEvent.click(within(box).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(bodyOf('POST /api/meeting-members')).toEqual({ name: 'Trần Bình', role: '', email: '', project_ids: [PID] });
+    expect(bodyOf('POST /api/meeting-members')).toEqual({ name: 'Trần Bình', role: '', email: '', project_ids: [PID], zalo: null });
   });
 
   it('shows a project its own meetings only', async () => {
@@ -267,6 +268,7 @@ describe('a new meeting', () => {
     routes['POST /api/meetings'] = () =>
       jsonResponse(422, { error: { code: 'invalid_meeting', message: 'no', request_id: 'r', details: { field: 'format' } } });
     await userEvent.upload(picker, new File(['chữ'], 'sai.mp3', { type: 'audio/mpeg' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tải lên' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eve không đọc được loại tệp này'));
     expect(screen.getByRole('checkbox')).toBeChecked();
   });
@@ -274,11 +276,18 @@ describe('a new meeting', () => {
   it('sends a file in pieces and finishes', async () => {
     open('/meetings/new');
     await userEvent.click(await screen.findByRole('checkbox'));
-    const file = new File([new Uint8Array(9 * 1024 * 1024)], 'hop.mp3', { type: 'audio/mpeg' });
+    const file = new File([new Uint8Array(9 * 1024 * 1024)], 'hop.mp3', { type: 'audio/mpeg', lastModified: Date.parse('2026-12-20T07:30:00Z') });
     await userEvent.upload(screen.getByLabelText('Tải tệp ghi âm lên', { selector: 'input' }), file);
+    const box = await screen.findByRole('dialog', { name: 'Tải tệp ghi âm lên' });
+    expect(box).toHaveTextContent('hop.mp39 MB');
+    const held = within(box).getByLabelText('Họp lúc');
+    expect(held).toHaveValue(toField('2026-12-20T07:30:00Z'));
+    fireEvent.change(held, { target: { value: '2026-12-19T14:00' } });
+    await userEvent.click(within(box).getByRole('button', { name: 'Tải lên' }));
     await waitFor(() => expect(bodyOf(`POST /api/meetings/${MID}/finish`)).toEqual({ takes: [{ take: 1, parts: 3 }], accept_missing: false }));
     expect([...parts.values()].reduce((a, b) => a + b, 0)).toBe(file.size);
     expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+    expect(bodyOf('POST /api/meetings')).toMatchObject({ title: 'Cuộc họp 19/12/2026 14:00', upload: { name: 'hop.mp3', held_at: fromField('2026-12-19T14:00') } });
   });
 });
 

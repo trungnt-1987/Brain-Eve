@@ -149,8 +149,8 @@ export function meetingError(error: unknown, t: TFunction): string {
     if (error.status === 507) return t('meetings.errors.disk_full');
     if (error.status === 404) return t('meetings.errors.not_found');
     const { field, reason } = error.details;
-    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model') return t(`meetings.errors.${reason}`);
-    if (field === 'format' || field === 'email' || field === 'heard') return t(`meetings.errors.${field}`);
+    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model' || reason === 'no_brain' || reason === 'mail_off') return t(`meetings.errors.${reason}`);
+    if (field === 'format' || field === 'email' || field === 'heard' || field === 'started_at' || field === 'subject') return t(`meetings.errors.${field}`);
   }
   return t('meetings.errors.generic', { message: error instanceof Error ? error.message : String(error) });
 }

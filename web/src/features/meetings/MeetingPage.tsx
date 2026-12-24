@@ -59,6 +59,7 @@ import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
 import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
 import { Player, type PlayerHandle } from './Player';
+import { SendView } from './SendView';
 import { Transcript } from './Transcript';
 import { isSameFile, receivedBytes, sendFile, useUpload } from './upload';
 import { Voices } from './Voices';
@@ -220,7 +221,7 @@ function OneMeeting({ id }: { id: string }) {
   /** Naming the voices comes first; the words can be read before that and the names changed after it. */
   const view = !spoken ? null : (params.get('view') ?? (meeting.status === 'voices' ? 'voices' : 'words')) === 'voices' ? 'voices' : 'words';
   /** Without a tab the meeting opens at its first one. */
-  const show = (next?: { view: 'voices' | 'words'; tab?: 'words' }) => setParams(next ?? {}, { replace: true });
+  const show = (next?: { view: 'voices' | 'words' | 'send'; tab?: 'words' | 'minutes' }) => setParams(next ?? {}, { replace: true });
 
   const keep = () => void act(() => patchMeeting(id, { keep_audio: !meeting.keep_audio }));
   const canKeep = (meeting.status === 'saved' || spoken) && meeting.has_audio;
@@ -278,6 +279,8 @@ function OneMeeting({ id }: { id: string }) {
       }}
     />
   );
+  if (meeting.status === 'approved' && params.get('view') === 'send')
+    return <SendView head={head} meeting={meeting} projects={projects} onPaper={() => show({ view: 'words', tab: 'minutes' })} />;
   if (view && words)
     return (
       <>
@@ -305,6 +308,7 @@ function OneMeeting({ id }: { id: string }) {
             onVoices={() => show({ view: 'voices' })}
             onChanged={setMeeting}
             onAgain={() => void writeAgain()}
+            onSend={() => show({ view: 'send' })}
           />
         )}
         {opened}

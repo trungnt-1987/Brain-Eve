@@ -243,7 +243,7 @@ export function ReviewBody({
 }
 
 /** What is about to happen, and the button that does it. */
-export function ReviewFoot({ meeting, projects, desk }: { meeting: Meeting; projects: readonly Place[]; desk: ReviewDesk }) {
+export function ReviewFoot({ meeting, projects, desk, onMinutes }: { meeting: Meeting; projects: readonly Place[]; desk: ReviewDesk; onMinutes: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
   if (!desk.review) return null;
@@ -255,10 +255,16 @@ export function ReviewFoot({ meeting, projects, desk }: { meeting: Meeting; proj
           {t('meetings.review.approved', { count: meeting.given })}
           {place}
         </p>
-        <Link className="secondary" to="/tasks">
-          <SquareCheckBig aria-hidden="true" />
-          {t('meetings.review.openTasks')}
-        </Link>
+        {!phone && (
+          <Link className="secondary" to="/tasks">
+            <SquareCheckBig aria-hidden="true" />
+            {t('meetings.review.openTasks')}
+          </Link>
+        )}
+        <button type="button" onClick={onMinutes}>
+          <FileText aria-hidden="true" />
+          {t('meetings.paper.openTab')}
+        </button>
       </div>
     );
   const chosen = given(desk.review.tasks);

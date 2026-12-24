@@ -6,9 +6,10 @@ Adds ``meetings`` (with the encrypted key of its sound), ``meeting_takes`` and
 ``meeting_parts`` (pieces while they arrive), ``meeting_members`` (addresses encrypted),
 ``meeting_member_projects``, ``meeting_attendees``, ``meeting_chunks`` (the listening queue),
 ``meeting_voices``, ``meeting_lines``, ``meeting_terms`` (the dictionary), ``meeting_steps``
-(the reading queue), ``meeting_notes`` and ``meeting_tasks`` (the draft). Cards of the task board
-get the person they were given to and the meeting they come from. The sound itself lies in files
-outside the database. Downgrade drops the tables and columns; the files under ``brains/<id>/meetings`` stay
+(the reading queue), ``meeting_notes`` and ``meeting_tasks`` (the draft), ``meeting_mailings``
+and ``meeting_deliveries`` (minutes that were sent). Cards of the task board get the person they
+were given to and the meeting they come from. The sound itself lies in files outside the
+database. Downgrade drops the tables and columns; the files under ``brains/<id>/meetings`` stay
 unreadable without their keys and can be removed by hand.
 
 Revision ID: 0044_meetings
@@ -69,6 +70,11 @@ def upgrade() -> None:
         _when("approved_at", nullable=True),
         sa.Column("approved_by", sa.String(length=64), nullable=False),
         sa.Column("place_ok", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column("minutes", sa.Text(), server_default="{}", nullable=False),
+        sa.Column("note_path", sa.String(length=400), nullable=True),
+        sa.Column("note_hash", sa.String(length=64), nullable=True),
+        sa.Column("note_body", sa.String(length=64), nullable=True),
+        sa.Column("note_kept", sa.Text(), nullable=True),
         _when("created_at"),
         _when("updated_at"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_meetings")),
@@ -333,6 +339,53 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_meeting_tasks_meeting_id"), "meeting_tasks", ["meeting_id"])
 
+    op.create_table(
+        "meeting_mailings",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("meeting_id", sa.String(length=32), nullable=False),
+        sa.Column("subject", sa.String(length=200), nullable=False),
+        sa.Column("message", sa.Text(), nullable=False),
+        sa.Column("template", sa.String(length=16), nullable=False),
+        sa.Column("sender", sa.String(length=254), nullable=False),
+        _when("created_at"),
+        sa.ForeignKeyConstraint(
+            ["meeting_id"],
+            ["meetings.id"],
+            name=op.f("fk_meeting_mailings_meeting_id_meetings"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_mailings")),
+    )
+    op.create_index(op.f("ix_meeting_mailings_meeting_id"), "meeting_mailings", ["meeting_id"])
+
+    op.create_table(
+        "meeting_deliveries",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("mailing_id", sa.String(length=32), nullable=False),
+        sa.Column("member_id", sa.String(length=32), nullable=True),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("channel", sa.String(length=8), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("error", sa.String(length=40), nullable=True),
+        _when("at"),
+        sa.ForeignKeyConstraint(
+            ["mailing_id"],
+            ["meeting_mailings.id"],
+            name=op.f("fk_meeting_deliveries_mailing_id_meeting_mailings"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["member_id"],
+            ["meeting_members.id"],
+            name=op.f("fk_meeting_deliveries_member_id_meeting_members"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_deliveries")),
+        sa.UniqueConstraint("mailing_id", "member_id", "channel", name="uq_meeting_deliveries_who"),
+    )
+    for column in ("mailing_id", "state"):
+        op.create_index(op.f(f"ix_meeting_deliveries_{column}"), "meeting_deliveries", [column])
+
     op.add_column("kanban_cards", sa.Column("member_id", sa.String(length=32), nullable=True))
     op.add_column(
         "kanban_cards",
@@ -349,6 +402,8 @@ def downgrade() -> None:
     for name in ("meeting_id", "member_name", "member_id"):
         op.drop_column("kanban_cards", name)
     for table in (
+        "meeting_deliveries",
+        "meeting_mailings",
         "meeting_tasks",
         "meeting_notes",
         "meeting_steps",

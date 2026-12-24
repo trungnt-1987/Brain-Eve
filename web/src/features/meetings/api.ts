@@ -93,7 +93,7 @@ export interface NewMeeting {
   project_id: string | null;
   member_ids: string[];
   consent: boolean;
-  upload?: { name: string; size: number; head: string };
+  upload?: { name: string; size: number; head: string; held_at?: string };
 }
 
 export interface MeetingPatch {
@@ -104,6 +104,27 @@ export interface MeetingPatch {
   project_id?: string | null;
   /** It stays where it is: suggest no project. */
   place_ok?: true;
+  /** When it was held. */
+  started_at?: string;
+}
+
+/** Someone as one of the owner's Zalo accounts knows them. */
+export interface ZaloFriend {
+  account: string;
+  id: string;
+  name: string;
+}
+
+export interface ZaloAccount {
+  id: string;
+  name: string;
+  /** Connected now. */
+  ready: boolean;
+}
+
+export interface ZaloFound {
+  accounts: ZaloAccount[];
+  friends: ZaloFriend[];
 }
 
 export interface Member {
@@ -112,6 +133,7 @@ export interface Member {
   role: string;
   email: string;
   project_ids: string[];
+  zalo: ZaloFriend | null;
 }
 
 export type MemberInput = Omit<Member, 'id'>;
@@ -203,6 +225,80 @@ export interface TaskPatch {
   dropped?: boolean;
 }
 
+export type Template = 'business' | 'official';
+export const TEMPLATES: readonly Template[] = ['business', 'official'];
+
+export const INFO_FIELDS = ['org', 'unit', 'number', 'place', 'chair', 'secretary'] as const;
+/** What the words do not tell and the owner fills in. */
+export type MinutesInfo = Record<(typeof INFO_FIELDS)[number], string>;
+export type MinutesPatch = Partial<MinutesInfo> & { template?: Template };
+
+/** One piece of the paper; ``kind`` says which of the others are used (server: eve/meetings/paper.py). */
+export interface PaperBlock {
+  kind: 'pair' | 'title' | 'fact' | 'head' | 'items' | 'table' | 'text' | 'sign';
+  text: string;
+  label: string;
+  left: string[];
+  right: string[];
+  items: string[];
+  rows: string[][];
+}
+
+export interface Minutes {
+  template: Template;
+  info: MinutesInfo;
+  /** The number Eve gives when none is filled in. */
+  auto: string;
+  /** Of the Word file. */
+  file_name: string;
+  blocks: PaperBlock[];
+  /** The note in the Second Brain. ``changed`` by hand; ``stale``: the minutes are different now. */
+  note: { path: string; changed: boolean; stale: boolean } | null;
+}
+
+export type Channel = 'zalo' | 'email';
+export const CHANNELS: readonly Channel[] = ['zalo', 'email'];
+
+export interface Recipient {
+  member_id: string;
+  name: string;
+  role: string;
+  /** Whether they can be reached this way. */
+  zalo: boolean;
+  email: boolean;
+}
+
+/** One message to one person. */
+export interface Delivery {
+  id: number;
+  member_id: string | null;
+  name: string;
+  channel: Channel;
+  /** ``unknown``: it was cut off and may have arrived. */
+  state: 'waiting' | 'sending' | 'sent' | 'failed' | 'unknown';
+  error: string | null;
+  at: string;
+}
+
+export interface SendState {
+  recipients: Recipient[];
+  zalo: ZaloAccount[];
+  zalo_error: boolean;
+  /** The addresses it can be sent from. */
+  mail: string[];
+  sent: Delivery[];
+}
+
+export interface SendInput {
+  /** The same for one press of the button, however often it is sent. */
+  key: string;
+  member_ids: string[];
+  channels: Channel[];
+  subject: string;
+  message: string;
+  sender: string;
+}
+
 export interface Term {
   id: number;
   word: string;
@@ -260,9 +356,24 @@ export const patchTask = (id: string, task: number, { member, ...rest }: TaskPat
   request<Task>('PATCH', at(id, `/review/tasks/${task}`), { ...rest, ...(member !== undefined && { member_id: member?.id ?? null }) });
 export const approveReview = (id: string) => request<Meeting>('POST', at(id, '/review/approve'));
 
+export const getMinutes = (id: string) => request<Minutes>('GET', at(id, '/minutes'), undefined, { background: true });
+export const patchMinutes = (id: string, body: MinutesPatch) => request<Minutes>('PATCH', at(id, '/minutes'), body);
+export const minutesUrl = (id: string, format: 'docx' | 'pdf') => brainPath(at(id, `/minutes/file?format=${format}`));
+/** Write the note in the Second Brain; ``overwrite`` replaces one that was changed by hand. */
+export const saveNote = (id: string, overwrite = false) => request<Minutes>('POST', at(id, '/minutes/note'), { overwrite });
+
+export const getSend = (id: string) => request<SendState>('GET', at(id, '/send'), undefined, { background: true });
+export const sendMinutes = (id: string, body: SendInput) => request<SendState>('POST', at(id, '/send'), body);
+export const sendAgain = (id: string, ids: readonly number[]) => request<SendState>('POST', at(id, '/send/retry'), { ids });
+/** 32 letters; crypto.randomUUID is missing where Eve is opened without https. */
+export const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
 export const listTerms = () => request<Term[]>('GET', '/api/meeting-terms');
 export const createTerm = (body: Omit<Term, 'id'>) => request<Term>('POST', '/api/meeting-terms', body);
 export const deleteTerm = (id: number) => request<undefined>('DELETE', `/api/meeting-terms/${id}`);
+
+export const findOnZalo = (account: string, query: string) =>
+  request<ZaloFound>('GET', `/api/meeting-members/zalo?${new URLSearchParams({ account, query }).toString()}`, undefined, { background: true });
 
 export const listMembers = () => request<Member[]>('GET', '/api/meeting-members');
 export const createMember = (body: MemberInput) => request<Member>('POST', '/api/meeting-members', body);

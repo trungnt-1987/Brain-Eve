@@ -194,6 +194,8 @@ class Reviews:
         self.ready: Callable[[], bool] = lambda: False
         self.ask: Mind | None = None
         self.zone: Callable[[], ZoneInfo] = lambda: ZoneInfo("UTC")
+        #: Called with the meeting that was just approved, in the same transaction.
+        self.on_approved: Callable[[Session, Meeting], None] = lambda _s, _r: None
 
     # -------------------------------------------------------------------------- starting
     @staticmethod
@@ -204,6 +206,12 @@ class Reviews:
             session.execute(delete(MeetingStep).where(MeetingStep.meeting_id == row.id))
         else:
             row.review_stale = True
+
+    def dated(self, session: Session, row: Meeting, before: datetime) -> None:
+        """The meeting was held on another day: "thứ sáu" is another date now."""
+        zone = self.zone()
+        if row.started_at.astimezone(zone).date() != before.astimezone(zone).date():
+            self.renamed(session, row)
 
     def plan(self, session: Session, row: Meeting) -> None:
         """The words are ready: queue the reading, forgetting an older draft."""
@@ -860,6 +868,7 @@ class Reviews:
                 task.card_id = card.id
             now = self._clock()
             row.status, row.approved_at, row.approved_by = "approved", now, actor[:64]
+            self.on_approved(session, row)
             row.updated_at = now
             count = len(tasks)
         self._audit.record(

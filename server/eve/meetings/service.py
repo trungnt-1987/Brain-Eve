@@ -23,7 +23,7 @@ import threading
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, update
@@ -35,6 +35,7 @@ from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundErro
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.meetings import audio
 from eve.meetings.members import MemberStore
+from eve.meetings.minutes import MinutesDesk
 from eve.meetings.models import (
     Meeting,
     MeetingAttendee,
@@ -44,6 +45,7 @@ from eve.meetings.models import (
     MeetingPart,
     MeetingTake,
 )
+from eve.meetings.post import Post
 from eve.meetings.review import Reviews
 from eve.meetings.store import (
     SEGMENT_SECONDS,
@@ -70,6 +72,8 @@ MAX_TAKES = 200
 MAX_MARKS = 500
 MAX_ATTENDEES = 100
 TRASH_DAYS = 30
+#: No meeting was recorded before (a phone without a clock says 1970).
+FIRST_DAY = datetime(2000, 1, 1, tzinfo=UTC)
 SEGMENT_BYTES = SEGMENT_SECONDS * audio.BYTES_PER_SECOND
 #: A recording nobody touched for this long is finished with what arrived.
 FORGOTTEN = timedelta(hours=24)
@@ -208,6 +212,9 @@ class MeetingService:
         self.transcripts.on_text = self.reviews.plan
         self.transcripts.on_renamed = self.reviews.renamed
         self.transcripts.on_forget = self.reviews.forget
+        self.minutes = MinutesDesk(db, audit, get=self._get, clock=clock)
+        self.reviews.on_approved = self.minutes.settle
+        self.post = Post(db, audit, inbox, self.members, self.minutes, get=self._get, clock=clock)
 
     # ------------------------------------------------------------------------- reading
     @staticmethod
@@ -348,6 +355,10 @@ class MeetingService:
         if kind not in KINDS:
             raise InvalidMeetingError("unknown kind", field="kind")
 
+    def _check_held(self, at: datetime) -> None:
+        if not FIRST_DAY <= at <= self._clock() + timedelta(days=1):
+            raise InvalidMeetingError("a meeting that has not been", field="started_at")
+
     def _check_project(self, session: Session, project_id: str | None) -> None:
         if project_id is None:
             return
@@ -389,8 +400,10 @@ class MeetingService:
         file_bytes: int,
         actor: str,
         file_head: bytes | None = None,
+        held_at: datetime | None = None,
     ) -> MeetingView:
-        """Start a meeting: a recording, or an upload when a file name is given."""
+        """Start a meeting: a recording, or an upload when a file name is given. ``held_at``:
+        when the meeting of an uploaded file was; what was said about dates counts from there."""
         if not consent:
             raise InvalidMeetingError("everyone has to agree first", field="consent")
         self._check_kind(kind)
@@ -401,6 +414,8 @@ class MeetingService:
             )
         if file_head is not None and audio.recognise(file_head) is None:
             raise InvalidMeetingError("not a recording Eve reads", field="format")
+        if held_at is not None:
+            self._check_held(held_at)
         # An upload takes its own size, then the finished sound next to it.
         self._check_room(file_bytes * 2 if upload else 0)
         now = self._clock()
@@ -417,7 +432,7 @@ class MeetingService:
             file_bytes=file_bytes if upload else 0,
             audio_key_enc=self._vault.encrypt(new_key()),
             audio_delete_at=now + timedelta(days=self.limits.audio_days),
-            started_at=now,
+            started_at=held_at if upload and held_at is not None else now,
             created_at=now,
             updated_at=now,
         )
@@ -603,12 +618,17 @@ class MeetingService:
         project_id: str | None = None,
         move: bool = False,
         place_ok: bool = False,
+        started_at: datetime | None = None,
         actor: str,
     ) -> MeetingView:
         """Change a meeting; what is None stays. ``move`` puts it in ``project_id`` (None:
-        "Họp chung"); the tasks it gave go with it. ``place_ok``: it stays where it is, no
-        project need be suggested."""
+        "Họp chung"); the tasks it gave and its note go with it. ``place_ok``: it stays where it
+        is, no project need be suggested. ``started_at``: when it was held; the draft may have
+        read a date like "thứ sáu" wrong then."""
         details: dict[str, Any] = {}
+        after: Callable[[], None] | None = None
+        if started_at is not None:
+            self._check_held(started_at)
         with self._db.session() as session:
             row = self._get(session, meeting_id)
             if title is not None:
@@ -628,9 +648,19 @@ class MeetingService:
                 details["from"], details["to"] = row.project_id, project_id
                 row.project_id = project_id
                 self.reviews.follow(session, meeting_id, project_id)
+                after = self.minutes.move_note(session, row, actor=actor)
+            if started_at is not None and started_at != row.started_at:
+                if row.status in _OPEN:
+                    raise ConflictError("this meeting is not over", status=row.status)
+                before, row.started_at = row.started_at, started_at
+                if row.ended_at is not None:
+                    row.ended_at += started_at - before
+                self.reviews.dated(session, row, before)
             if move or place_ok:
                 row.place_ok = True
             row.updated_at = self._clock()
+        if after is not None:
+            after()
         self._audit.record(
             "meeting.edit", "success", actor=actor, target=meeting_id, details=details
         )
@@ -640,7 +670,9 @@ class MeetingService:
         """Move a meeting to the trash; it is gone after 30 days."""
         with self._lock, self._db.session() as session:
             row = self._get(session, meeting_id)
+            after = self.minutes.hide_note(row, actor=actor)
             row.deleted_at = row.updated_at = self._clock()
+        after()
         self._audit.record("meeting.trash", "success", actor=actor, target=meeting_id)
 
     def restore(self, meeting_id: str, *, actor: str) -> MeetingView:
@@ -649,6 +681,8 @@ class MeetingService:
             row = self._get(session, meeting_id, deleted=True)
             row.deleted_at = None
             row.updated_at = self._clock()
+            after = self.minutes.show_note(session, row, actor=actor)
+        after()
         self._audit.record("meeting.restore", "success", actor=actor, target=meeting_id)
         self.on_ready()
         return self.get(meeting_id)
