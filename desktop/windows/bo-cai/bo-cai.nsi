@@ -1068,7 +1068,15 @@ Function .onInit
       StrCpy $Old ""
     ${EndIf}
   ${EndIf}
-  ${If} $INSTDIR == "" ; not given with /D=
+  ${If} $INSTDIR == "" ; not given with /D=, or on a disk that is not there: NSIS drops that
+    System::Call 'kernel32::GetCommandLineW() w .r0'
+    ClearErrors
+    ${GetOptions} $0 "/D=" $1
+    ${IfNot} ${Errors}
+    ${AndIf} ${Silent}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
     StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${NAME}"
     ${If} $Old != ""
       StrCpy $INSTDIR $Old

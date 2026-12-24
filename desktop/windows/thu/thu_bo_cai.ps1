@@ -106,9 +106,11 @@ Check "the same for the data: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Chung\Eve
 New-Item -ItemType Directory -Force "C:\Thu\la" | Out-Null; icacls "C:\Thu\la" /setowner "*S-1-5-32-545" | Out-Null
 Check "an empty folder of another account: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\la /D=C:\Thu\a\EveBrain") -eq 2)
 $disk = "$Out\nho.vhdx"
-"create vdisk file=`"$disk`" maximum=300 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=V" | diskpart | Out-Null
+"create vdisk file=`"$disk`" maximum=300 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=V" | Set-Content "$Out\dia.txt"
+diskpart /s "$Out\dia.txt" | Where-Object { $_ } | ForEach-Object { "  $_" }
 Check "a disk without room: 6" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\b /D=V:\EveBrain") -eq 6)
-Check "a disk that is not there: 2" ((Run-Setup $one "/S /ACCEPT /DATA=Q:\EveBrain /D=C:\Thu\a\EveBrain") -eq 2)
+Check "a disk that is not there: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\b /D=Q:\EveBrain") -eq 2)
+Check "the same for the data: 2" ((Run-Setup $one "/S /ACCEPT /DATA=Q:\EveBrain /D=C:\Thu\a\EveBrain") -eq 2)
 Check "nothing was written" (-not (Test-Path "C:\Thu\a") -and -not (Read-Key "Software\EveBrain" "Program") -and (Test-Path "C:\Thu\co-san\cua-nguoi-khac.txt"))
 
 "== The pages"

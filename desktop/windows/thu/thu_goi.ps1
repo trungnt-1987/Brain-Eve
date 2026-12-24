@@ -130,12 +130,13 @@ Get-ChildItem "$data/logs" | ForEach-Object { "$($_.Name): {0:N0} KB" -f ($_.Len
 function Edit-Eve([string]$Folder, [string]$Version) {
     $eve = "$Folder\python\Lib\site-packages\eve"
     $signer = (Get-Content "$Out/khoa-thu.pub").Split(" ")[1]
-    (Get-Content "$eve\desktop\signed.py" -Raw) -replace 'KEYS: tuple\[str, \.\.\.\] = .*', "KEYS: tuple[str, ...] = (`"$signer`",)" | Set-Content "$eve\desktop\signed.py"
-    (Get-Content "$eve\desktop\update.py" -Raw) -replace '(?m)^RELEASES = .*$', 'RELEASES = "http://127.0.0.1:9333/releases"' | Set-Content "$eve\desktop\update.py"
+    (Get-Content "$eve\desktop\signed.py" -Raw) -creplace '(?m)^KEYS: tuple\[str, \.\.\.\] = .*$', "KEYS: tuple[str, ...] = (`"$signer`",)" | Set-Content "$eve\desktop\signed.py"
+    (Get-Content "$eve\desktop\update.py" -Raw) -creplace '(?m)^RELEASES = .*$', 'RELEASES = "http://127.0.0.1:9333/releases"' | Set-Content "$eve\desktop\update.py"
     if ($Version) { Set-Content "$eve\__init__.py" "__all__ = [`"__version__`"]`n__version__ = `"$Version`"`n" }
     & "$Folder\python\python.exe" -I -m compileall -q -f --invalidation-mode unchecked-hash "$eve\__init__.py" "$eve\desktop"
+    if ($LASTEXITCODE) { throw "the changed Eve cannot be read" }
 }
-ssh-keygen -q -t ed25519 -N '""' -C thu -f "$Out/khoa-thu"
+ssh-keygen -q -t ed25519 -N "" -C thu -f "$Out/khoa-thu"
 Edit-Eve $program
 Edit-Eve $app $next
 $clock.Restart()
@@ -148,6 +149,7 @@ python -X utf8 "$PSScriptRoot/../ban-moi.py" "$site/download/eve-v$next/EveBrain
 git init -q "$Out/kho"
 git -C "$Out/kho" -c user.name=thu -c user.email=thu@example.invalid commit -q --allow-empty -m thu
 git -C "$Out/kho" -c user.name=thu -c user.email=thu@example.invalid -c gpg.format=ssh -c user.signingkey="$Out/khoa-thu" tag -s --cleanup=verbatim -F "$Out/thu.json" "windows-v$next"
+if ($LASTEXITCODE) { throw "the trial's tag was not signed" }
 cmd /c "git -C `"$Out/kho`" cat-file tag windows-v$next > `"$site/latest/download/EveBrain-windows.update`""
 "The next version was made in {0:N0} s: {1:N0} MB" -f $clock.Elapsed.TotalSeconds, ((Get-Item "$site/download/eve-v$next/EveBrain-Setup.exe").Length / 1MB)
 $server = Start-Process python "-m http.server 9333 --bind 127.0.0.1 --directory `"$Out/trang`"" -PassThru -WindowStyle Hidden

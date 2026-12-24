@@ -372,7 +372,7 @@ if (part === 'updated') {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'settings' } })));
     await page.getByText(`Phiên bản ${NEXT}`).waitFor();
     await page.getByRole('button', { name: 'Kiểm tra bản mới' }).click();
-    await page.getByText(/Đang là bản mới nhất/).waitFor();
+    await page.getByText(/Không có bản mới/).waitFor();
     await sleep(300);
     await picture('11-da-cap-nhat');
   });
