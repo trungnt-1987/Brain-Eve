@@ -32,8 +32,9 @@ def describe(setup: Path, version: str, installed: int, changelog: str) -> bytes
         raise SystemExit(f"cannot load {path}")
     updater = importlib.util.module_from_spec(spec)
     sys.modules["eve_updater"] = updater  # its dataclasses look themselves up
-    # A part of Linux it takes along; reading a changelog has no use for it.
-    sys.modules.setdefault("fcntl", ModuleType("fcntl"))
+    # Parts of Linux it takes along; reading a changelog has no use for them.
+    for name in ("fcntl", "pwd"):
+        sys.modules.setdefault(name, ModuleType(name))
     spec.loader.exec_module(updater)
 
     dates = dict(HEAD.findall(changelog))
