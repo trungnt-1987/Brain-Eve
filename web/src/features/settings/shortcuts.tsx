@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { useDialogKeys } from '../learning/dialog';
 import './i18n';
 
@@ -116,9 +117,13 @@ export function ShortcutsSection() {
       <h2 className="page-title" id="set-keys">
         {t('settings.keys.title')}
       </h2>
-      <p className="muted">{t('settings.keys.lead')}</p>
+      <PageNote text={t('settings.keys.lead')}>
+        <p className="muted">{t('settings.keys.lead')}</p>
+      </PageNote>
       <ShortcutList />
-      <p className="muted set-note">{t('settings.keys.mac')}</p>
+      <PageNote text={t('settings.keys.mac')}>
+        <p className="muted set-note">{t('settings.keys.mac')}</p>
+      </PageNote>
     </section>
   );
 }

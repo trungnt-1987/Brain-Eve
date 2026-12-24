@@ -4,9 +4,13 @@
 // has a nickname the owner chooses, the name Zalo reports and its login state. Every logged-in
 // account serves Eve's Zalo tools; the one marked "Chat với Eve" is the one Eve answers through.
 import { MessageCircle, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { NameSheet, PhoneItem } from '../../ui/phoneKit';
+import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import {
   type ZaloAccount,
   chatWithZaloAccount,
@@ -38,15 +42,22 @@ export function ZaloAccounts({
   owner?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [accounts, setAccounts] = useState<ZaloAccount[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ account?: ZaloAccount; auto?: boolean } | null>(
+  const [error, setError] = useKeptNote<string | null>('zalo.dialog.error', null);
+  const [dialog, setDialog] = useKept<{ account?: ZaloAccount; auto?: boolean } | null>('zalo.dialog', 
     null,
   );
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useKept<string | null>('zalo.renaming', null);
+  const [draft, setDraft] = useKept('zalo.name', '');
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function rename(account: ZaloAccount) {
+    setError(null);
+    setDraft(account.nickname);
+    setEditing(account.id);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -55,7 +66,7 @@ export function ZaloAccounts({
     } catch (err) {
       setError(zaloError(err, t));
     }
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     let active = true;
@@ -69,18 +80,18 @@ export function ZaloAccounts({
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   // Switched on just now: straight to the QR code, unless an account is logged in already.
   // Each request opens the QR once: a language change (new `t`) does not reopen it.
-  const scanned = useRef(0);
+  const [scanned, setScanned] = useKept('zalo.scanned', 0);
   useEffect(() => {
-    if (!scanRequest || scanned.current === scanRequest) return undefined;
+    if (!scanRequest || scanned === scanRequest) return undefined;
     let active = true;
     listZaloAccounts()
       .then((next) => {
         if (!active) return;
-        scanned.current = scanRequest;
+        setScanned(scanRequest);
         setAccounts(next);
         setError(null);
         if (next.some((a) => a.state === 'logged_in')) return;
@@ -92,7 +103,7 @@ export function ZaloAccounts({
     return () => {
       active = false;
     };
-  }, [scanRequest, t]);
+  }, [scanRequest, scanned, setDialog, setScanned, t, setError]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -109,6 +120,137 @@ export function ZaloAccounts({
   }
 
   const title = (a: ZaloAccount) => a.nickname || a.zalo_name || t('channels.zalo.noName');
+
+  const state = (a: ZaloAccount) =>
+    t(`channels.zalo.states.${a.state}`, { defaultValue: a.state }) +
+    ((a.state === 'error' || a.state === 'logged_out') && a.reason && a.reason !== 'logout' ? ` · ${zaloReason(a.reason, t)}` : '');
+  const removeBox = (a: ZaloAccount) => (
+    <div className="conn-confirm za-confirm" role="group" aria-label={t('channels.zalo.remove')}>
+      <p>{t('channels.zalo.removeAsk', { name: title(a) })}</p>
+      <div className="conn-actions">
+        <button type="button" className="secondary" onClick={() => setRemoving(null)}>
+          {t('channels.cancel')}
+        </button>
+        <button
+          type="button"
+          className="btn-danger"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              await removeZaloAccount(a.id);
+              setRemoving(null);
+            })
+          }
+        >
+          {t('channels.zalo.remove')}
+        </button>
+      </div>
+    </div>
+  );
+  const loginDialog = dialog && (
+    <ZaloLoginDialog
+      account={dialog.account}
+      autoStart={dialog.auto}
+      onClose={() => {
+        setDialog(null);
+        void load();
+        onChanged?.();
+      }}
+    />
+  );
+
+  if (phone) {
+    const renamed = accounts?.find((a) => a.id === editing);
+    const leaving = accounts?.find((a) => a.id === removing);
+    return (
+      <section aria-label={t('channels.zalo.accounts')}>
+        <h2 className="ph-h">
+          {t('channels.zalo.accounts')}
+          <button type="button" disabled={busy || accounts === null} onClick={() => setDialog({})}>
+            {t('channels.zalo.add')}
+          </button>
+        </h2>
+        {error && !renamed && (
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
+        )}
+        {accounts !== null && accounts.length === 0 && <p className="ph-note">{t('channels.zalo.none')}</p>}
+        {accounts !== null && accounts.length > 0 && (
+          <ul className="ph-list">
+            {accounts.map((a) => {
+              const menu: SheetEntry[] = [
+                ...(a.state !== 'logged_in'
+                  ? [{ icon: QrCode, label: t('channels.zalo.relogin'), onSelect: () => setDialog({ account: a }) }]
+                  : a.chat
+                    ? []
+                    : [
+                        {
+                          icon: MessageCircle,
+                          label: t('channels.zalo.useForChat'),
+                          onSelect: () => void run(() => chatWithZaloAccount(a.id)),
+                        },
+                      ]),
+                { icon: Pencil, label: t('channels.zalo.rename'), onSelect: () => rename(a) },
+                '-',
+                { icon: Trash2, label: t('channels.zalo.remove'), danger: true, onSelect: () => setRemoving(a.id) },
+              ];
+              return (
+                <PhoneItem
+                  key={a.id}
+                  mark={
+                    <span className="za-avatar" aria-hidden="true">
+                      {title(a).trim().charAt(0).toUpperCase() || 'Z'}
+                    </span>
+                  }
+                  title={title(a)}
+                  sub={[state(a), ...(a.chat ? [t('channels.zalo.chatBadge')] : [])].join(' · ')}
+                  wrap
+                  right={
+                    a.state !== 'logged_in' ? (
+                      <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => setDialog({ account: a })}>
+                        {t('channels.zalo.relogin')}
+                      </button>
+                    ) : undefined
+                  }
+                  menu={menu}
+                  menuName={title(a)}
+                />
+              );
+            })}
+          </ul>
+        )}
+        {renamed && (
+          <NameSheet
+            title={t('channels.zalo.renameOf', { name: title(renamed) })}
+            label={t('channels.zalo.dialog.nickname')}
+            placeholder={t('channels.zalo.dialog.nicknamePh')}
+            start={renamed.nickname}
+            text={draft}
+            onText={setDraft}
+            max={60}
+            action={t('channels.zalo.save')}
+            error={error}
+            onClose={() => setEditing(null)}
+            onSave={(name) =>
+              run(async () => {
+                await renameZaloAccount(renamed.id, name);
+                setEditing(null);
+              })
+            }
+          />
+        )}
+        {leaving && (
+          <Sheet title={t('channels.zalo.removeOf', { name: title(leaving) })} className="fold" onClose={() => setRemoving(null)}>
+            <div className="sheet-text ph-one">{removeBox(leaving)}</div>
+          </Sheet>
+        )}
+        {loginDialog}
+      </section>
+    );
+  }
 
   return (
     <section className="za-list" aria-label={t('channels.zalo.accounts')}>
@@ -181,12 +323,7 @@ export function ZaloAccounts({
                 )}
                 <p className="za-meta">
                   <span className={`ch-dot ch-dot-${DOT[a.state] ?? 'off'}`} aria-hidden="true" />
-                  <span>
-                    {t(`channels.zalo.states.${a.state}`, { defaultValue: a.state })}
-                    {(a.state === 'error' || a.state === 'logged_out') && a.reason && a.reason !== 'logout'
-                      ? ` · ${zaloReason(a.reason, t)}`
-                      : ''}
-                  </span>
+                  <span>{state(a)}</span>
                   {a.chat && (
                     <span className="za-badge">
                       <MessageCircle aria-hidden="true" /> {t('channels.zalo.chatBadge')}
@@ -222,10 +359,7 @@ export function ZaloAccounts({
                     disabled={busy}
                     aria-label={t('channels.zalo.renameOf', { name: title(a) })}
                     title={t('channels.zalo.rename')}
-                    onClick={() => {
-                      setDraft(a.nickname);
-                      setEditing(a.id);
-                    }}
+                    onClick={() => rename(a)}
                   >
                     <Pencil aria-hidden="true" /> {t('channels.zalo.rename')}
                   </button>
@@ -241,43 +375,13 @@ export function ZaloAccounts({
                 </div>
               )}
               {removing === a.id && (
-                <div className="conn-confirm za-confirm" role="group" aria-label={t('channels.zalo.remove')}>
-                  <p>{t('channels.zalo.removeAsk', { name: title(a) })}</p>
-                  <div className="conn-actions">
-                    <button type="button" className="secondary" onClick={() => setRemoving(null)}>
-                      {t('channels.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await removeZaloAccount(a.id);
-                          setRemoving(null);
-                        })
-                      }
-                    >
-                      {t('channels.zalo.remove')}
-                    </button>
-                  </div>
-                </div>
+                removeBox(a)
               )}
             </li>
           ))}
         </ul>
       )}
-      {dialog && (
-        <ZaloLoginDialog
-          account={dialog.account}
-          autoStart={dialog.auto}
-          onClose={() => {
-            setDialog(null);
-            void load();
-            onChanged?.();
-          }}
-        />
-      )}
+      {loginDialog}
     </section>
   );
 }

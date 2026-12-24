@@ -53,9 +53,10 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.mcp.background import BackgroundTools
 from eve.mcp.types import Mode, ToolContext
+from eve.projects.scope import ProjectScope, project_ref
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.resonance import frame as fr
-from eve.resonance.auto import AutoService, InvalidInputError, agent_of
+from eve.resonance.auto import AutoService, InvalidInputError, agent_of, live_project
 from eve.resonance.models import (
     Goal,
     GoalConfirmation,
@@ -222,6 +223,8 @@ class GoalView:
     trial: TrialView | None = None
     #: The owner's chat message the goal came from ("Theo đuổi tin này"), if any.
     source_message_id: int | None = None
+    #: The project it was given in; None outside every project (H5).
+    project_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +247,7 @@ class _Report:
     untrusted: bool
     kind: str
     text: str
+    project_id: str | None = None
 
 
 @dataclass
@@ -296,6 +300,11 @@ def compact(text: str, limit: int = 240) -> str:
             break
         out += ("\n" if out else "") + ln
     return out or (text or "")[:limit]
+
+
+def _within(row: Goal, project_id: str | None) -> bool:
+    """Whether a chat of ``project_id`` (None: outside every project) may touch the goal."""
+    return project_id is None or row.project_id == project_id
 
 
 def criteria_of_row(row: Goal) -> list[dict[str, Any]]:
@@ -415,6 +424,7 @@ class GoalService:
         self.agents = agents
         self.brain = brain
         self.auto = auto
+        self.scope = ProjectScope(db)
         self.brain_id = brain_id
         self._clock = clock
         self._create_lock = threading.Lock()
@@ -514,6 +524,7 @@ class GoalService:
             if trial is not None
             else None,
             source_message_id=row.source_message_id,
+            project_id=row.project_id,
         )
 
     @staticmethod
@@ -538,11 +549,14 @@ class GoalService:
                 raise NotFoundError("goal not found")
             return self._view(session, row)
 
-    def all(self, agent: str | None = None) -> list[GoalView]:
+    def all(self, agent: str | None = None, *, project_id: str | None = None) -> list[GoalView]:
+        """``project_id``: the goals of this project only (a chat inside it asks)."""
         with self._db.session() as session:
             stmt = select(Goal)
             if agent:
                 stmt = stmt.where(Goal.agent == agent)
+            if project_id is not None:
+                stmt = stmt.where(Goal.project_id == project_id)
             rows = session.scalars(stmt.order_by(Goal.id.desc()).limit(200)).all()
             return [self._view(session, r) for r in rows]
 
@@ -632,8 +646,8 @@ class GoalService:
     # ------------------------------------------------------------------ "Theo đuổi tin này"
     def _source(
         self, user_id: int, conversation_id: str, message_id: int
-    ) -> tuple[str, str, bool, GoalView | None]:
-        """(assistant slug, message text, untrusted, goal already formed from it)."""
+    ) -> tuple[str, str, bool, GoalView | None, str | None]:
+        """(assistant slug, message text, untrusted, goal already formed from it, project)."""
         with self._db.session() as session:
             conv = session.get(Conversation, conversation_id)
             if conv is None or conv.user_id != user_id:
@@ -650,7 +664,8 @@ class GoalService:
             existing = self._view(session, old) if old is not None else None
             if existing is not None and existing.agent != agent:
                 raise ConflictError("this message already belongs to another assistant's goal")
-            return agent, str(msg.content or "")[:SOURCE_MAX], bool(conv.untrusted), existing
+            text = str(msg.content or "")[:SOURCE_MAX]
+            return agent, text, bool(conv.untrusted), existing, conv.project_id
 
     def _zoned(self, proposal: dict[str, Any]) -> None:
         """A deadline the framer wrote without an offset is in the owner's time zone."""
@@ -678,7 +693,7 @@ class GoalService:
         back its goal without a model call; a message already pursued by another assistant
         is a conflict. Otherwise ONE text-only call of the assistant's Model fills the frame,
         which must quote the message. Returns (goal, created)."""
-        agent_slug, text, untrusted, existing = await asyncio.to_thread(
+        agent_slug, text, untrusted, existing, project_id = await asyncio.to_thread(
             self._source, user_id, conversation_id, message_id
         )
         if existing is not None:
@@ -731,11 +746,12 @@ class GoalService:
                     proposal=frame,
                     user_text=text,
                     source_message_id=message_id,
+                    project_id=project_id,
                 )
             )
         except IntegrityError:
             # Two presses at once: the first one's goal stands.
-            agent_slug, _, _, existing = await asyncio.to_thread(
+            agent_slug, _, _, existing, _ = await asyncio.to_thread(
                 self._source, user_id, conversation_id, message_id
             )
             if existing is None:
@@ -823,6 +839,7 @@ class GoalService:
         user_text: str | None = None,
         source_message_id: int | None = None,
         once: bool = False,
+        project_id: str | None = None,
     ) -> GoalView:
         """A new goal. ``once`` (the owner's form): the same form sent again within
         :data:`TWIN_SECONDS` gives back the goal it made, never a second one (QA5-004).
@@ -830,7 +847,8 @@ class GoalService:
         waits for "Cho phép" before Eve writes its note (D1). ``proposal`` carries the frame
         (understanding, relevant_quote, horizon, stage, mode, assumptions, constraints,
         targets, open_questions, guards). ``user_text``: the owner's message when the goal
-        comes from a chat; the frame must rest on it."""
+        comes from a chat; the frame must rest on it. ``project_id``: the project of that
+        chat; the work reads and reports inside it only (H5)."""
         self.agents.get(agent)
         title = " ".join((title or "").split())[:200]
         if not title:
@@ -924,6 +942,7 @@ class GoalService:
                 explore_used=0,
                 held_calls=0,
                 source_message_id=source_message_id,
+                project_id=project_id,
                 created_at=now,
                 updated_at=now,
             )
@@ -952,7 +971,12 @@ class GoalService:
         """The same goal given through the form a moment ago (a double submit), if any."""
         rows = session.scalars(
             select(Goal)
-            .where(Goal.agent == agent, Goal.title == title, Goal.status.in_(OPEN_STATES))
+            .where(
+                Goal.agent == agent,
+                Goal.title == title,
+                Goal.status.in_(OPEN_STATES),
+                Goal.project_id.is_(None),
+            )
             .order_by(Goal.id.desc())
             .limit(5)
         ).all()
@@ -1003,18 +1027,25 @@ class GoalService:
         self._event(session, row, "revised", detail)
 
     def revise_from_chat(
-        self, goal_id: int, agent: str, proposal: dict[str, Any], *, user_text: str
+        self,
+        goal_id: int,
+        agent: str,
+        proposal: dict[str, Any],
+        *,
+        user_text: str,
+        project_id: str | None = None,
     ) -> tuple[GoalView, list[str]]:
         """ "Cập nhật mục tiêu" from the assistant's chat: a new revision resting on the
         owner's new words. Fields left out are inherited; the owner's deadline, targets,
-        constraints and guards stay (only the owner changes those on the card)."""
+        constraints and guards stay (only the owner changes those on the card).
+        ``project_id``: only a goal of this project (the chat is inside it)."""
         notes: list[str] = []
         now = self._clock()
         if goal_id in self._running:
             raise GoalBusyError("the assistant is working on it; try again shortly")
         with self._db.session() as session:
             row = session.get(Goal, goal_id)
-            if row is None or row.agent != agent:
+            if row is None or row.agent != agent or not _within(row, project_id):
                 raise NotFoundError("goal not found")
             if row.status in ("succeeded", "cancelled"):
                 raise ConflictError("the goal is closed")
@@ -1299,6 +1330,7 @@ class GoalService:
                     Goal.next_wake_at.is_not(None),
                     Goal.next_wake_at <= now,
                     Goal.id.not_in(self._running or {0}),
+                    live_project(Goal.project_id),
                 )
                 .order_by(Goal.next_wake_at)
                 .limit(1)
@@ -1604,9 +1636,13 @@ class GoalService:
         )
 
     # ------------------------------------------------------------------ code-only review
-    def _note_text(self, path: str) -> str | None:
+    def _note_text(self, path: str, project_id: str | None) -> str | None:
+        """A note a criterion or a guard names. For a goal of a project, a note of another
+        project is a note that does not exist: the verdict must not tell what is in it (H5)."""
         try:
-            if not path or not self.brain.exists(path):
+            if not path or self.scope.of_project(project_id).hides(path):
+                return None
+            if not self.brain.exists(path):
                 return None
             return self.brain.read(path).body
         except EveError:
@@ -1617,7 +1653,7 @@ class GoalService:
         out = []
         for g in row.guards or []:
             params = dict(g.get("params") or {})
-            text = self._note_text(str(params.get("path") or ""))
+            text = self._note_text(str(params.get("path") or ""), row.project_id)
             if text is None:
                 verdict, why = "triggered", f"không còn ghi chú {params.get('path')}"
             else:
@@ -1745,7 +1781,7 @@ class GoalService:
 
     def _maintain_check(self, session: Any, row: Goal, now: datetime, out: list[_Report]) -> None:
         """Maintain mode: the criteria code checks, on the note as it is now."""
-        text = self._note_text(row.target_path) if row.target_path else None
+        text = self._note_text(row.target_path, row.project_id) if row.target_path else None
         if text is None:
             sub = self._accepted(session, row)
             text = sub.text if sub is not None else ""
@@ -1754,7 +1790,8 @@ class GoalService:
             if c["evaluator"] != "artifact_contract":
                 continue
             params = dict(c.get("params") or {})
-            body = self._note_text(params["path"]) if params.get("path") else text
+            path = params.get("path")
+            body = self._note_text(path, row.project_id) if path else text
             verdict, why = fr.check_text(body or "", params)
             if verdict != "met":
                 bad.append(f"{c['description']}: {why}")
@@ -1792,11 +1829,18 @@ class GoalService:
         if persona is None or tools is None or self.providers is None:
             raise EveError("assistants are not available")
         system, untrusted = await asyncio.to_thread(
-            persona.agent_system, agent, f"dm:{agent.slug}", learn=False
+            persona.agent_system,
+            agent,
+            f"dm:{agent.slug}",
+            learn=False,
+            project_id=goal.project_id,
         )
-        conversation_id = await asyncio.to_thread(self.auto.own_chat, agent)
+        conversation_id = await asyncio.to_thread(self.auto.own_chat, agent, goal.project_id)
         ctx = ToolContext(
-            actor="eve", conversation_id=conversation_id, untrusted=untrusted or goal.untrusted
+            actor="eve",
+            conversation_id=conversation_id,
+            untrusted=untrusted or goal.untrusted,
+            scope_ref=project_ref(goal.project_id) if goal.project_id else None,
         )
         steps = await asyncio.to_thread(
             self.providers.background, "mid", pin=agent.provider or None, model=agent.model or None
@@ -1824,7 +1868,11 @@ class GoalService:
         return text, conversation_id
 
     def _code_results(
-        self, criteria: list[dict[str, Any]], text: str, target: str
+        self,
+        criteria: list[dict[str, Any]],
+        text: str,
+        target: str,
+        project_id: str | None = None,
     ) -> dict[str, tuple[str, str]]:
         """The code tier: ``artifact_contract`` on the product, or on another note."""
         out = {}
@@ -1834,7 +1882,7 @@ class GoalService:
             params = dict(c.get("params") or {})
             path = params.get("path")
             if path and path != target:
-                body = self._note_text(path)
+                body = self._note_text(path, project_id)
                 missing = ("not_met", f"chưa có {path}")
                 out[c["id"]] = fr.check_text(body, params) if body is not None else missing
             else:
@@ -1844,7 +1892,9 @@ class GoalService:
     async def _assess(self, agent: Agent, goal: GoalView, text: str) -> dict[str, tuple[str, str]]:
         """Code checks; the rest is the reviewer's and the owner's (as ma_nguon-mau)."""
         del agent
-        return await asyncio.to_thread(self._code_results, goal.criteria, text, goal.target_path)
+        return await asyncio.to_thread(
+            self._code_results, goal.criteria, text, goal.target_path, goal.project_id
+        )
 
     async def _wake(self, goal_id: int) -> str:
         plan = await asyncio.to_thread(self._plan, goal_id)
@@ -2038,11 +2088,13 @@ class GoalService:
         *,
         key: str = "",
         untrusted: bool = False,
+        project_id: str | None = None,
     ) -> dict[str, Any]:
         """``eve_submit_deliverable``: the assistant hands a product version written in its
         chat to one of its own goals. Eve hashes and keeps it, publishes it when the owner
         allowed the note, and checks it on the next wake (no maker turn). The same key with
-        the same content returns the old receipt; with other content it is refused."""
+        the same content returns the old receipt; with other content it is refused.
+        ``project_id``: only a goal of this project (the chat is inside it)."""
         text = (content or "").strip()
         if not text:
             raise InvalidInputError("the product is empty")
@@ -2055,7 +2107,7 @@ class GoalService:
             raise GoalBusyError("the assistant is working on it; try again shortly")
         with self._db.session() as session:
             row = session.get(Goal, goal_id)
-            if row is None or row.agent != agent:
+            if row is None or row.agent != agent or not _within(row, project_id):
                 raise NotFoundError("goal not found")
             if row.status in ("succeeded", "cancelled", "paused"):
                 raise ConflictError(f"the goal is {row.status}")
@@ -2571,10 +2623,22 @@ class GoalService:
     def _report(out: list[_Report], row: Goal, kind: str, text: str) -> None:
         """Queue a report; it is delivered after the goal's transaction (SQLite has one
         writer at a time)."""
-        out.append(_Report(row.id, row.agent, row.title, row.revision, row.untrusted, kind, text))
+        out.append(
+            _Report(
+                row.id,
+                row.agent,
+                row.title,
+                row.revision,
+                row.untrusted,
+                kind,
+                text,
+                row.project_id,
+            )
+        )
 
     def _deliver(self, reports: list[_Report]) -> None:
-        """Reports in the assistant's chat, and the bell unless a lesson keeps it quiet."""
+        """Reports in the assistant's chat, and the bell unless a lesson keeps it quiet. A
+        goal of a project reports in a chat of that project (H5)."""
         for rep in reports:
             rules = self._rules(rep.agent)
             soft = rep.kind in SOFT_REPORTS
@@ -2583,7 +2647,7 @@ class GoalService:
             try:
                 agent = self.agents.get(rep.agent)
                 name = agent.name
-                conversation_id = self.auto.own_chat(agent)
+                conversation_id = self.auto.own_chat(agent, rep.project_id)
                 self.auto.post(
                     conversation_id,
                     text,

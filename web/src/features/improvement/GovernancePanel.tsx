@@ -8,6 +8,11 @@ import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneFold, PhoneSelect } from '../../ui/phoneKit';
+import { Said } from '../../ui/Sheet';
+import { useKept } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { listAgents } from '../partners/api';
 import * as api from './api';
 import './i18n';
@@ -23,15 +28,16 @@ function needName(need: api.Need, t: TFunction): string {
 
 export function GovernancePanel() {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [gov, setGov] = useState<api.Governance | null>(null);
   const [needs, setNeeds] = useState<api.Need[]>([]);
   const [procs, setProcs] = useState<api.Procedure[]>([]);
   const [imports, setImports] = useState<api.Procedure[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useKept<string[]>('imp.gov.picked', []);
   const [names, setNames] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, setNote, act } = useAct(reload);
+  const { busy, note, setNote, act } = useAct(reload, 'imp.gov.note');
 
   useEffect(() => {
     let live = true;
@@ -80,6 +86,128 @@ export function GovernancePanel() {
   }
 
   const policy = gov?.policy;
+  const applied = (
+    <>
+      <ul className="imp-list">
+        {(gov?.live ?? []).map((p) => (
+          <li key={p.pointer_id}>
+            <small className="muted">{p.kind} · </small>
+            <PointerLine p={p} busy={busy} />
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="btn"
+        disabled={busy || (gov?.count ?? 0) + (gov?.grants ?? 0) === 0}
+        onClick={() =>
+          void confirm({ body: t('imp.gov.suspendConfirm'), confirmLabel: t('imp.gov.suspendAll'), tone: 'danger' }).then((ok) => {
+            if (!ok) return;
+            void act(async () => {
+              const out = await api.suspendAll();
+              setNote({ ok: true, text: t('imp.gov.suspended', { count: out.suspended }) });
+            }, t('imp.done'));
+          })
+        }
+      >
+        {t('imp.gov.suspendAll')}
+      </button>
+    </>
+  );
+  const first = (
+    <>
+      {needs.length === 0 && <p className="muted">{t('imp.gov.needsEmpty')}</p>}
+      <ol className="imp-list">
+        {needs.slice(0, 10).map((n) => (
+          <li key={n.family}>
+            {needName(n, t)} <small className="muted">· {t('imp.gov.needScore', { score: Math.round(n.score) })}</small>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+  const packages = (
+    <>
+      <p className="muted">{t('imp.gov.exportHint')}</p>
+      <ul className="imp-list">
+        {procs.map((p) => (
+          <li key={p.procedure_id}>
+            <label className="imp-check">
+              <input
+                type="checkbox"
+                checked={picked.includes(p.procedure_id)}
+                onChange={(e) => setPicked(e.target.checked ? [...picked, p.procedure_id] : picked.filter((x) => x !== p.procedure_id))}
+              />
+              {names[p.agent_slug] ?? p.agent_slug}: {p.text.slice(0, 80)}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn" disabled={busy || picked.length === 0} onClick={() => void act(download, t('imp.done'))}>
+        {t('imp.gov.export')}
+      </button>
+      <label className="btn imp-file">
+        {t('imp.gov.import')}
+        <input
+          type="file"
+          accept="application/json,.json"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void upload(file);
+          }}
+        />
+      </label>
+      {imports.length > 0 && (
+        <>
+          <h4>{t('imp.gov.imports')}</h4>
+          <ul className="imp-list">
+            {imports.map((p) => (
+              <li key={p.procedure_id}>
+                {p.agent_slug} · {t(`imp.proc.status.${p.status}`, { defaultValue: p.status })} · {p.created_at.slice(0, 10)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <>
+        <PageNote text={t('imp.gov.caps')}>{null}</PageNote>
+        <Said>
+          <NoteLine note={note} />
+        </Said>
+        <ul className="ph-list">
+          {policy && (
+            <PhoneSelect
+              title={t('imp.gov.policy')}
+              value={policy.mode === 'off' ? 'off' : 'suggest'}
+              disabled={busy}
+              note={t('imp.gov.caps')}
+              onChange={(mode) => void act(() => api.setPolicy(mode, policy.version), t('imp.done'))}
+              options={[
+                { value: 'suggest', label: t('imp.phone.on'), sub: t('imp.phone.onHint') },
+                { value: 'off', label: t('imp.gov.off') },
+              ]}
+            />
+          )}
+          <PhoneFold title={t('imp.phone.live')} value={gov?.count ?? 0}>
+            <div className="sheet-text imp-sheet">{applied}</div>
+          </PhoneFold>
+          <PhoneFold title={t('imp.gov.needs')} value={needs.length}>
+            <div className="sheet-text imp-sheet">{first}</div>
+          </PhoneFold>
+          <PhoneFold title={t('imp.phone.packages')}>
+            <div className="sheet-text imp-sheet">{packages}</div>
+          </PhoneFold>
+        </ul>
+      </>
+    );
+  }
+
   return (
     <div className="imp-pane imp-gov">
       <section aria-labelledby="imp-policy">
@@ -104,86 +232,15 @@ export function GovernancePanel() {
       </section>
       <section aria-labelledby="imp-live">
         <h3 id="imp-live">{t('imp.gov.live', { count: gov?.count ?? 0 })}</h3>
-        <ul className="imp-list">
-          {(gov?.live ?? []).map((p) => (
-            <li key={p.pointer_id}>
-              <small className="muted">{p.kind} · </small>
-              <PointerLine p={p} busy={busy} />
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy || (gov?.count ?? 0) + (gov?.grants ?? 0) === 0}
-          onClick={() =>
-            void confirm({ body: t('imp.gov.suspendConfirm'), confirmLabel: t('imp.gov.suspendAll'), tone: 'danger' }).then((ok) => {
-              if (!ok) return;
-              void act(async () => {
-                const out = await api.suspendAll();
-                setNote({ ok: true, text: t('imp.gov.suspended', { count: out.suspended }) });
-              }, t('imp.done'));
-            })
-          }
-        >
-          {t('imp.gov.suspendAll')}
-        </button>
+        {applied}
       </section>
       <section aria-labelledby="imp-needs">
         <h3 id="imp-needs">{t('imp.gov.needs')}</h3>
-        {needs.length === 0 && <p className="muted">{t('imp.gov.needsEmpty')}</p>}
-        <ol className="imp-list">
-          {needs.slice(0, 10).map((n) => (
-            <li key={n.family}>
-              {needName(n, t)} <small className="muted">· {t('imp.gov.needScore', { score: Math.round(n.score) })}</small>
-            </li>
-          ))}
-        </ol>
+        {first}
       </section>
       <section aria-labelledby="imp-export">
         <h3 id="imp-export">{t('imp.gov.export')}</h3>
-        <p className="muted">{t('imp.gov.exportHint')}</p>
-        <ul className="imp-list">
-          {procs.map((p) => (
-            <li key={p.procedure_id}>
-              <label className="imp-check">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(p.procedure_id)}
-                  onChange={(e) => setPicked(e.target.checked ? [...picked, p.procedure_id] : picked.filter((x) => x !== p.procedure_id))}
-                />
-                {names[p.agent_slug] ?? p.agent_slug}: {p.text.slice(0, 80)}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <button type="button" className="btn" disabled={busy || picked.length === 0} onClick={() => void act(download, t('imp.done'))}>
-          {t('imp.gov.export')}
-        </button>
-        <label className="btn imp-file">
-          {t('imp.gov.import')}
-          <input
-            type="file"
-            accept="application/json,.json"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void upload(file);
-            }}
-          />
-        </label>
-        {imports.length > 0 && (
-          <>
-            <h4>{t('imp.gov.imports')}</h4>
-            <ul className="imp-list">
-              {imports.map((p) => (
-                <li key={p.procedure_id}>
-                  {p.agent_slug} · {t(`imp.proc.status.${p.status}`, { defaultValue: p.status })} · {p.created_at.slice(0, 10)}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        {packages}
       </section>
       <NoteLine note={note} />
     </div>

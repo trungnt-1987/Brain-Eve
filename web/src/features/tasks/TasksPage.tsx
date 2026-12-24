@@ -7,6 +7,7 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { PhoneSeg } from '../../ui/phoneKit';
 import { EveTab } from './EveTab';
 import { MyTasks } from './MyTasks';
 import { usePhone } from './phone';
@@ -28,8 +29,8 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
   const [params, setParams] = useSearchParams();
   const tab: TaskTab = params.get(tabKey) === 'eve' ? 'eve' : 'mine';
   const undo = useUndo();
-  // On a phone, the page of all tasks shows its lists first (04/12); a project's panel stays as it is.
-  const phone = usePhone() && !compact;
+  // On a phone, the page of all tasks shows its lists first (04/12); in a project they are chips.
+  const phone = usePhone();
 
   function show(next: TaskTab, card?: string) {
     const p = new URLSearchParams(params);
@@ -42,10 +43,31 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
     setParams(p);
   }
 
+  if (phone) {
+    const tabs = (
+      <PhoneSeg<TaskTab>
+        label={t('tasks.page.tabsLabel')}
+        options={TABS.map((name) => ({ id: name, label: t(`tasks.page.tabs.${name}`) }))}
+        value={tab}
+        onChange={(next) => show(next)}
+      />
+    );
+    return (
+      <div className="page tk-phone">
+        {tab === 'mine' ? (
+          <MyTasks projectId={projectId} undo={undo} compact={compact} phone tabs={tabs} onShowEve={() => show('eve')} />
+        ) : (
+          <EveTab projectId={projectId} undo={undo} compact={compact} phone tabs={tabs} onOpenCard={(card) => show('mine', card)} />
+        )}
+        <UndoToasts undo={undo} />
+      </div>
+    );
+  }
+
   const id = (name: TaskTab) => `tk-tab-${projectId ? 'p-' : ''}${name}`;
 
   return (
-    <div className={compact ? 'tk-page tk-compact' : phone ? 'tk-page tk-phone' : 'tk-page'}>
+    <div className={compact ? 'tk-page tk-compact' : 'tk-page'}>
       <div className="tabs" role="tablist" aria-label={t('tasks.page.tabsLabel')}>
         {TABS.map((name) => (
           <button
@@ -64,9 +86,9 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
       </div>
       <div id="tk-tabpanel" role="tabpanel" aria-labelledby={id(tab)}>
         {tab === 'mine' ? (
-          <MyTasks projectId={projectId} undo={undo} compact={compact} phone={phone} onShowEve={() => show('eve')} />
+          <MyTasks projectId={projectId} undo={undo} compact={compact} onShowEve={() => show('eve')} />
         ) : (
-          <EveTab projectId={projectId} undo={undo} phone={phone} onOpenCard={(card) => show('mine', card)} />
+          <EveTab projectId={projectId} undo={undo} onOpenCard={(card) => show('mine', card)} />
         )}
       </div>
       <UndoToasts undo={undo} />

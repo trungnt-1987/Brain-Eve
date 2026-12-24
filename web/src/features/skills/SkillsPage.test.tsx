@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { SkillSummary } from './api';
 import { SkillsPage } from './SkillsPage';
@@ -237,5 +238,54 @@ describe('SkillsPage', () => {
     await user.click(dialog.getByRole('button', { name: 'Áp dụng' }));
     expect(await dialog.findByText('Đã áp dụng bản mới.')).toBeInTheDocument();
     expect(calls(`/api/learning/skill-runs/run/ilr_${'a'.repeat(24)}/apply`)).toHaveLength(1);
+  });
+});
+
+describe('SkillsPage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  function open() {
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Kỹ năng">
+          <SkillsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    return userEvent.setup();
+  }
+
+  it('asks before the group of a skill being written is dropped', async () => {
+    const ask = answerConfirm(true);
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Thêm kỹ năng' }));
+    await user.click(await screen.findByRole('button', { name: 'Tự viết' }));
+    const group = await screen.findByLabelText('Nhóm');
+    await user.clear(group);
+    await user.type(group, 'Kho');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches a skill on its row and removes it from its sheet after asking', async () => {
+    const ask = answerConfirm(true);
+    const user = open();
+    const row = (await screen.findByText('Báo cáo tuần')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('switch'));
+    await waitFor(() => expect(calls('/skills/bao-cao-tuan/enabled')).toHaveLength(1));
+    await user.click(within(row).getByRole('button', { name: /^Báo cáo tuần/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Báo cáo tuần' }));
+    await user.click(sheet.getByRole('button', { name: /^Xoá/ }));
+    await waitFor(() => expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('"+" offers the ways to add a skill', async () => {
+    const user = open();
+    await screen.findByText('Báo cáo tuần');
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Thêm kỹ năng' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Thêm kỹ năng' })).getByRole('button', { name: /Tự viết/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

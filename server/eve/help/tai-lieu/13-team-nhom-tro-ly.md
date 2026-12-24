@@ -1,6 +1,6 @@
 # 13. Team: nhóm trợ lý cùng làm việc
 
-Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.28 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
+Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.29 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
 
 ## Khái niệm và cách làm
 
@@ -26,7 +26,7 @@ Việc có thể có tiêu chí nghiệm thu: Có file, File có nội dung, Fil
 
 ### Cấp tài liệu, thư mục làm việc và kỹ năng cho team thế nào?
 Từ khoá: tab Tài liệu, thư mục làm việc, Gắn link, Tải tệp lên, Ghim quyết định, kỹ năng trong team, đính kèm tệp chat team.
-Tab Tài liệu: Tải tệp lên (lưu ở team-files/<mã team>/ trong Brain), Gắn tệp hay thư mục của Brain, Gắn link; tối đa 50 tài liệu mỗi team. Mọi lượt của team đọc các tài liệu này (tệp chữ, .pdf, .docx, .xlsx đọc phần đầu; ảnh, thư mục chỉ thấy tên). Làm thư mục làm việc để team thấy cây thư mục và ưu tiên làm việc trong đó. Ghim quyết định để mọi lượt đọc (tối đa 20). Gõ / trong ô nhắn để dùng kỹ năng (tối đa 3 mỗi lượt). Đính kèm tối đa 10 tệp mỗi tin bằng nút kẹp giấy.
+Tab Tài liệu: Tải tệp lên (lưu ở team-files/<mã team>/ trong Brain), Gắn tệp hay thư mục của Brain, Gắn link; tối đa 50 tài liệu mỗi team. Mọi lượt của team đọc các tài liệu này (tệp chữ, .pdf, .docx, .xlsx đọc phần đầu; ảnh, thư mục chỉ thấy tên). Việc giao từ hội thoại của một dự án không đọc tài liệu nằm trong dự án khác. Làm thư mục làm việc để team thấy cây thư mục và ưu tiên làm việc trong đó. Ghim quyết định để mọi lượt đọc (tối đa 20); việc giao từ hội thoại của một dự án không đọc quyết định ghim từ tin thuộc việc của dự án khác. Gõ / trong ô nhắn để dùng kỹ năng (tối đa 3 mỗi lượt). Đính kèm tối đa 10 tệp mỗi tin bằng nút kẹp giấy.
 
 ### Giao việc cho team từ chat, Telegram hoặc Zalo cá nhân được không?
 Từ khoá: giao việc từ Telegram, giao cho team Marketing, hỏi việc tới đâu, quản lý team bằng lời, báo cáo về chat.

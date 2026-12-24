@@ -9,7 +9,7 @@ có bằng chứng kiểm thử theo ISO/IEC 27001:2022 A.8.29 (kiểm thử tro
 | Kiểm tra | Ở đâu | Đạt khi |
 |---|---|---|
 | axe-core, WCAG 2.0/2.1 mức A và AA, 21 màn hình, nền sáng và nền tối; thêm danh sách tài khoản và hộp đăng nhập Zalo cá nhân (`14-zalo.spec.ts`) | `tests/e2e/specs/11-a11y.spec.ts` (máy tính), `mobile-a11y.spec.ts` (điện thoại) | Không có lỗi nào |
-| Vùng chạm tối thiểu 44 × 44 px trên điện thoại, mọi màn hình, menu và hộp chuông | `mobile-a11y.spec.ts` | Không có nút, liên kết hay ô nhập nào nhỏ hơn |
+| Vùng chạm trên điện thoại, mọi màn hình, menu và bảng chuông: cao 44 px, rộng từ 40 px; ô nhập cao 36 px (thiết kế v0.1.29, tính cả vùng trong suốt quanh nút) | `mobile-a11y.spec.ts` | Không có nút, liên kết hay ô nhập nào nhỏ hơn |
 | Thanh dưới trên điện thoại: mỗi mục cao ít nhất 44 px, "Thêm" đưa con trỏ vào menu, Esc trả con trỏ về | `mobile.spec.ts` | Đạt |
 | Không cuộn ngang trên điện thoại | `mobile.spec.ts` | Đạt |
 | Bàn phím trên điện thoại: con trỏ không nằm dưới thanh dưới; menu "Thêm" giữ con trỏ; menu đóng không nhận con trỏ; khi Ẩn nội dung thì thanh dưới không với tới được | `mobile-a11y.spec.ts` | Đạt |

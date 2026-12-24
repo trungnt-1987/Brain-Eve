@@ -294,9 +294,6 @@ a.secondary { text-decoration: none; white-space: nowrap; }
   .ov-size,
   .ov-screen-line { display: none; }
 }
-@media (max-width: 720px) {
-  .ov-ask { flex-direction: column; }
-}
 
 /* Touch targets (PR10, P5): "See all" and the other card links take a 44 px row without making
    the card head taller; on a phone the head wraps instead of pushing the link out of the card. */
@@ -337,4 +334,60 @@ a.secondary { text-decoration: none; white-space: nowrap; }
 }
 @media (max-width: 480px) {
   .ov-kpi { padding: var(--sp-3); }
+}
+
+/* ---- phone (v0.1.29): one flat page, rows edge to edge ---- */
+@media (max-width: 720px) {
+  html.phone-ui .overview { gap: 0; }
+  html.phone-ui .ov-top { display: block; }
+  html.phone-ui .ov-hello { display: flex; align-items: baseline; gap: var(--sp-1); min-width: 0; padding: var(--sp-2h) var(--sp-3) 0; }
+  html.phone-ui .ov-hello h2 { flex: 0 1 auto; margin: 0; min-width: 0; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.phone-ui .ov-hello p { flex: none; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
+  html.phone-ui .ov-hello p::before { content: '· '; }
+  html.phone-ui .content .panel.ov-ask { position: relative; flex-direction: row; flex-wrap: wrap; gap: 0; margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: 0; background: none; box-shadow: none; }
+  html.phone-ui .ov-ask input { padding-right: 44px; }
+  html.phone-ui .ov-ask .ov-primary { position: absolute; top: 8px; right: 12px; width: 40px; height: 36px; min-height: 0; padding: 0; background: none; color: var(--brand); }
+  html.phone-ui .ov-ask .ov-primary svg { width: 18px; height: 18px; }
+  .ov-ask-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  html.phone-ui .ov-grid { display: block; }
+  html.phone-ui .content .panel.ov-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  html.phone-ui .ov-card-head { display: flex; flex-wrap: nowrap; gap: var(--sp-1h); min-height: 0; margin: 0; padding: var(--sp-3h) var(--sp-3) 7px; border: 0; }
+  html.phone-ui .ov-card-head > svg, html.phone-ui .ov-card-head .pill { display: none; }
+  html.phone-ui .ov-card-head h3 { flex: 1; min-width: 0; color: var(--muted); font-size: 0.75rem; font-weight: 600; line-height: 1.2; }
+  html.phone-ui .ov-more { min-height: 0; margin: 0; font-size: 0.75rem; font-weight: 600; line-height: 1.2; text-decoration: none; position: relative; }
+  html.phone-ui .ov-more::after { content: ''; position: absolute; inset: -16px -6px; }
+  html.phone-ui .ov-body { padding: 0; background: var(--surface); border-block: 1px solid var(--line); overflow: visible; }
+  html.phone-ui .ov-body > p { min-height: 44px; margin: 0; padding: var(--sp-2h) var(--sp-3); font-size: 0.875rem; line-height: 1.375rem; }
+  html.phone-ui .ov-foot { padding: 0; border: 0; }
+  html.phone-ui .ov-foot .ov-strip { min-height: 40px; margin: 0; padding: 0 var(--sp-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  html.phone-ui .ov-list { display: block; }
+  html.phone-ui .ov-row { position: relative; display: flex; align-items: center; min-height: 44px; margin: 0; padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; }
+  html.phone-ui .ov-row + .ov-row { border-top: 1px solid var(--line); }
+  html.phone-ui .ov-row-text { flex: 1; min-width: 0; }
+  html.phone-ui .ov-row-text b { font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
+  /* The whole row opens it; the word stays for screen readers, the arrow for the eye. */
+  html.phone-ui .ov-row > a.secondary { position: static; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; overflow: visible; color: transparent; font-size: 0; }
+  html.phone-ui .ov-row > a.secondary::before { content: ''; width: 16px; height: 16px; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+  html.phone-ui .ov-row > a.secondary::after { inset: 0; width: auto; height: auto; transform: none; }
+  html.phone-ui .ov-body > .ov-sum { display: none; }
+  html.phone-ui .ov-off { padding: var(--sp-2) var(--sp-3); }
+  html.phone-ui .ov-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1h); }
+  html.phone-ui .ov-chip { min-height: 26px; padding: 0 var(--sp-2h); font-size: 0.78125rem; }
+  html.phone-ui .ov-timeline { padding: var(--sp-1h) var(--sp-3); }
+  html.phone-ui .ov-sys { display: block; }
+  html.phone-ui .ov-sys > div { display: flex; align-items: center; gap: var(--sp-2h); min-height: 44px; padding: 0 var(--sp-3); }
+  html.phone-ui .ov-sys > div + div { border-top: 1px solid var(--line); }
+  html.phone-ui :is(.ov-sys dt, .ov-sys dd) { padding: 0; border: 0; }
+  html.phone-ui .ov-sys dt { flex: none; align-items: center; color: var(--ink); font-size: 0.9375rem; }
+  html.phone-ui .ov-sys dt::before { margin: 0; }
+  html.phone-ui .ov-sys dd { flex: 1; min-width: 0; color: var(--muted); font-size: 0.875rem; font-weight: 400; text-align: right; }
+  html.phone-ui .ov-sys dd small { font-size: 0.75rem; line-height: 0.9375rem; }
+  html.phone-ui .ov-notes { display: block; }
+  html.phone-ui .ov-notes li + li { border-top: 1px solid var(--line); }
+  html.phone-ui .ov-notes a { align-items: center; gap: var(--sp-2h); min-height: 52px; padding: 0 var(--sp-3); border: 0; border-radius: 0; background: none; }
+  html.phone-ui .ov-notes svg { width: 20px; height: 20px; margin: 0; }
+  html.phone-ui .ov-note-text { gap: 1px; }
+  html.phone-ui .ov-note-text b { font-size: 0.9375rem; line-height: 1.25rem; }
+  html.phone-ui .ov-note-text small { font-size: 0.78125rem; line-height: 1.0625rem; }
+  html.phone-ui .overview .ov-save-error { margin: var(--sp-2) var(--sp-3); }
 }

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
-import { BRAIN, jsonResponse, routedFetch } from '../test-utils';
+import { asTurningPhone, PhoneScreen } from '../test-phone';
+import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import type { BrainInfo } from './api';
 import { BrainsValueProvider } from './BrainsContext';
 import { BrainsPage } from './BrainsPage';
@@ -61,6 +62,82 @@ afterEach(() => {
 });
 
 describe('BrainsPage', () => {
+  it('on a phone, an answer that comes late leaves the sheet opened since and its text', async () => {
+    asTurningPhone();
+    let answer: () => void = () => undefined;
+    api.queue('POST /api/brains', new Promise((resolve) => (answer = () => resolve(jsonResponse(201, WORK)))));
+    const user = userEvent.setup();
+    render(
+      <PhoneScreen title="Bộ não">
+        <MemoryRouter>
+          <BrainsPage />
+        </MemoryRouter>
+      </PhoneScreen>,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole('button', { name: 'Thêm bộ não' }));
+      await user.click(screen.getByRole('button', { name: /^Tạo bộ não/ }));
+    };
+    await open();
+    await user.type(screen.getByLabelText('Tên bộ não'), 'Công ty');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await user.keyboard('{Escape}');
+    await open();
+    await user.type(screen.getByLabelText('Tên bộ não'), 'Gia đình');
+    answer();
+    expect(await screen.findByRole('status')).toHaveTextContent('Công ty');
+    expect(screen.getByLabelText('Tên bộ não')).toHaveValue('Gia đình');
+  });
+
+  it('on a phone, a refused name says nothing in the sheet opened after it', async () => {
+    asTurningPhone();
+    api.queue('POST /api/brains', jsonResponse(507, { error: { code: 'disk_full', message: 'x' } }));
+    answerConfirm(true);
+    const user = userEvent.setup();
+    render(
+      <PhoneScreen title="Bộ não">
+        <MemoryRouter>
+          <BrainsPage />
+        </MemoryRouter>
+      </PhoneScreen>,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole('button', { name: 'Thêm bộ não' }));
+      await user.click(screen.getByRole('button', { name: /^Tạo bộ não/ }));
+    };
+    await open();
+    await user.type(screen.getByLabelText('Tên bộ não'), 'Công ty');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ổ đĩa sắp đầy');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await open();
+    expect(screen.getByLabelText('Tên bộ não')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a Brain made while the phone was on its side: its sheet does not open again', async () => {
+    const turn = asTurningPhone();
+    api.queue('POST /api/brains', jsonResponse(201, WORK));
+    const user = userEvent.setup();
+    render(
+      <PhoneScreen title="Bộ não">
+        <MemoryRouter>
+          <BrainsPage />
+        </MemoryRouter>
+      </PhoneScreen>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Thêm bộ não' }));
+    await user.click(screen.getByRole('button', { name: /^Tạo bộ não/ }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Tên bộ não'), 'Công ty');
+    turn(false);
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await waitFor(() => expect(calls('POST /api/brains')).toHaveLength(1));
+    await screen.findByRole('status');
+    turn(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('lists the Brains with what each one is', () => {
     renderPage([BRAIN, { ...WORK, paused: true }]);
     const main = within(row('Brain chính'));

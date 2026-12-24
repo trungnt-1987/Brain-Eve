@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { type CloudStatus, type CloudTarget, clearGoogleApp, setGoogleApp } from './api';
 import '../../components/totp.css';
 import './cloudI18n';
@@ -34,11 +35,11 @@ export function GoogleApp({
   onChange: (next: CloudStatus) => void;
 }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState<Asking>(null);
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
+  const [asking, setAsking] = useKept<Asking>('google.app.asking', null);
+  const [clientId, setClientId] = useKept('google.app.id', '');
+  const [clientSecret, setClientSecret] = useKept('google.app.secret', '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('google.app.asking.error', null);
   const source = target.client_source || (target.available ? 'env' : '');
 
   async function confirm(secret: string) {

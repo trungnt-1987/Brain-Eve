@@ -3,7 +3,7 @@
 // "Chờ duyệt" (round 11, H4/H5): one card per proposal with why, what changes (coloured
 // diff and the full text before/after) and the test result. Chạy thử, then Duyệt (only once
 // the test passed) in an Eve One confirm dialog, or Từ chối; an applied one can be undone.
-import { CheckCheck, FileText } from 'lucide-react';
+import { CheckCheck, CircleAlert, CircleCheck, FilePen, FileText, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,8 +14,13 @@ import {
   type Proposal,
   type ProposalAction,
 } from '../../learningApi';
+import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
+import { PhoneItem } from '../../ui/phoneKit';
+import { Sheet } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
 
@@ -188,19 +193,61 @@ function ProposalCard({ proposal, focused, working, busy, onAct, onApprove }: Ca
 }
 
 /** H5: the Eve One confirm dialog, naming the file that changes. No TOTP. */
-function ApproveDialog({
-  proposal,
-  onCancel,
-  onConfirm,
-}: {
+interface ApproveProps {
   proposal: Proposal;
   onCancel: () => void;
   onConfirm: () => void;
-}) {
+}
+
+function ApproveDialog(props: ApproveProps) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  if (!phone) return <ApproveBox {...props} />;
+  return (
+    <Sheet title={t('learn.review.confirm.title', { title: props.proposal.title })} className="fold lrn-ask" onClose={props.onCancel}>
+      <div className="sheet-text">
+        <p>{t('learn.review.confirm.lead')}</p>
+        <ApproveFacts proposal={props.proposal} />
+        <p className="lrn-meta">{t('learn.review.confirm.undo')}</p>
+      </div>
+      <div className="ph-row">
+        <button type="button" className="secondary grow" onClick={props.onCancel}>
+          {t('learn.review.confirm.cancel')}
+        </button>
+        <button type="button" className="grow" onClick={props.onConfirm}>
+          {t('learn.review.confirm.ok')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function ApproveFacts({ proposal }: { proposal: Proposal }) {
+  const { t } = useTranslation();
+  const counts = useMemo(() => countChanges(parseDiff(proposal.diff)), [proposal.diff]);
+  return (
+    <dl className="lrn-facts">
+      <div>
+        <dt>{t('learn.review.confirm.file')}</dt>
+        <dd>
+          <code>{proposal.target_path}</code>
+        </dd>
+      </div>
+      <div>
+        <dt>{t('learn.review.what')}</dt>
+        <dd>
+          {t(`learn.review.confirm.action.${proposal.action}`)} ·{' '}
+          {t('learn.review.confirm.lines', counts)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function ApproveBox({ proposal, onCancel, onConfirm }: ApproveProps) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement | null>(null);
   const cancel = useRef<HTMLButtonElement | null>(null);
-  const counts = useMemo(() => countChanges(parseDiff(proposal.diff)), [proposal.diff]);
 
   // Focus starts on Huỷ, so a stray Enter does not approve.
   useDialogKeys(box, cancel, onCancel);
@@ -219,21 +266,7 @@ function ApproveDialog({
       >
         <h2 id="lrn-approve-title">{t('learn.review.confirm.title', { title: proposal.title })}</h2>
         <p id="lrn-approve-lead">{t('learn.review.confirm.lead')}</p>
-        <dl className="lrn-facts">
-          <div>
-            <dt>{t('learn.review.confirm.file')}</dt>
-            <dd>
-              <code>{proposal.target_path}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>{t('learn.review.what')}</dt>
-            <dd>
-              {t(`learn.review.confirm.action.${proposal.action}`)} ·{' '}
-              {t('learn.review.confirm.lines', counts)}
-            </dd>
-          </div>
-        </dl>
+        <ApproveFacts proposal={proposal} />
         <p className="lrn-meta">{t('learn.review.confirm.undo')}</p>
         <div className="lrn-modal-actions">
           <button ref={cancel} type="button" className="secondary" onClick={onCancel}>
@@ -249,17 +282,28 @@ function ApproveDialog({
 }
 
 /** The owner's own proposal (kept from v0.0.0, folded away under "Tạo đề xuất thủ công"). */
-function ManualForm({ onCreated }: { onCreated: (p: Proposal) => void }) {
+function ManualForm({
+  onCreated,
+  open = false,
+  onOpen,
+  onClose,
+}: {
+  onCreated: (p: Proposal) => void;
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  /** Set on a phone, where the form opens in a sheet. */
+  onClose?: () => void;
+}) {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const [form, setForm] = useState({
+  const [form, setForm] = useKept('learn.manual', {
     title: '',
     target_path: 'skills/',
     body: '',
     rationale: '',
     action: 'write' as 'write' | 'delete',
   });
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.manual.note', null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -272,60 +316,78 @@ function ManualForm({ onCreated }: { onCreated: (p: Proposal) => void }) {
         body: form.action === 'write' ? form.body : null,
       });
       setForm({ ...form, title: '', body: '', rationale: '' });
-      setNote(t('learn.review.outcome.draft'));
+      setNote({ ok: true, text: t('learn.review.outcome.draft') });
       onCreated(created);
     } catch (error) {
-      setNote(errorText(error));
+      setNote({ ok: false, text: errorText(error) });
     }
   }
 
-  return (
-    <details className="lrn-manual">
-      <summary>{t('learn.review.manual')}</summary>
-      <form className="lrn-form" onSubmit={(e) => void submit(e)}>
+  const fields = (
+    <form className="lrn-form" onSubmit={(e) => void submit(e)}>
+      <label className="tk-field">
+        <span>{t('learning.form.title')}</span>
+        <input value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+      </label>
+      <label className="tk-field">
+        <span>{t('learning.form.path')}</span>
+        <input
+          placeholder="skills/sao-luu.md"
+          value={form.target_path}
+          onChange={(e) => setForm({ ...form, target_path: e.target.value })}
+          required
+        />
+      </label>
+      <label className="tk-field">
+        <span>{t('learning.form.action')}</span>
+        <select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value as 'write' | 'delete' })}>
+          <option value="write">{t('learning.action.write')}</option>
+          <option value="delete">{t('learning.action.delete')}</option>
+        </select>
+      </label>
+      {form.action === 'write' && (
         <label className="tk-field">
-          <span>{t('learning.form.title')}</span>
-          <input value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+          <span>{t('learning.form.body')}</span>
+          <textarea rows={6} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
         </label>
-        <label className="tk-field">
-          <span>{t('learning.form.path')}</span>
-          <input
-            placeholder="skills/sao-luu.md"
-            value={form.target_path}
-            onChange={(e) => setForm({ ...form, target_path: e.target.value })}
-            required
-          />
-        </label>
-        <label className="tk-field">
-          <span>{t('learning.form.action')}</span>
-          <select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value as 'write' | 'delete' })}>
-            <option value="write">{t('learning.action.write')}</option>
-            <option value="delete">{t('learning.action.delete')}</option>
-          </select>
-        </label>
-        {form.action === 'write' && (
-          <label className="tk-field">
-            <span>{t('learning.form.body')}</span>
-            <textarea rows={6} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-          </label>
+      )}
+      <label className="tk-field">
+        <span>{t('learning.form.rationale')}</span>
+        <input value={form.rationale} onChange={(e) => setForm({ ...form, rationale: e.target.value })} />
+      </label>
+      <div className="lrn-actions">
+        <button type="submit" className="tk-btn">
+          {t('learning.form.submit')}
+        </button>
+        {note && (
+          <p className={onClose && !note.ok ? 'lrn-note lrn-note-bad' : 'lrn-meta'} role={note.ok ? 'status' : 'alert'}>
+            {note.text}
+          </p>
         )}
-        <label className="tk-field">
-          <span>{t('learning.form.rationale')}</span>
-          <input value={form.rationale} onChange={(e) => setForm({ ...form, rationale: e.target.value })} />
-        </label>
-        <div className="lrn-actions">
-          <button type="submit" className="tk-btn">
-            {t('learning.form.submit')}
-          </button>
-          {note && (
-            <p className="lrn-meta" role="status">
-              {note}
-            </p>
-          )}
-        </div>
-      </form>
+      </div>
+    </form>
+  );
+  if (onClose) {
+    return (
+      <Sheet title={t('learn.review.manual')} className="fold lrn-write" onClose={onClose}>
+        {fields}
+      </Sheet>
+    );
+  }
+  return (
+    <details className="lrn-manual" open={open} onToggle={(event) => onOpen?.(event.currentTarget.open)}>
+      <summary>{t('learn.review.manual')}</summary>
+      {fields}
     </details>
   );
+}
+
+function ProposalIcon({ status }: { status: Proposal['status'] }) {
+  if (status === 'passed' || status === 'applied') return <CircleCheck className="ok" aria-hidden="true" />;
+  if (status === 'failed') return <CircleAlert className="err" aria-hidden="true" />;
+  if (status === 'rejected') return <X className="quiet" aria-hidden="true" />;
+  if (status === 'rolled_back') return <Undo2 className="quiet" aria-hidden="true" />;
+  return <FileText aria-hidden="true" />;
 }
 
 interface Props {
@@ -338,9 +400,12 @@ interface Props {
 export function ReviewTab({ proposals, focus, onChange }: Props) {
   const { t } = useTranslation();
   const errorText = useErrorText();
+  const phone = usePhone();
+  const [reading, setReading] = useState<string | null>(focus);
+  const [writing, setWriting] = useKept('learn.writing', false);
   const [working, setWorking] = useState<{ id: string; action: ProposalAction } | null>(null);
   const [confirming, setConfirming] = useState<Proposal | null>(null);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.writing.note', null);
   const pending = proposals.filter(isPending);
   const done = proposals.filter((p) => !isPending(p));
   const focusDone = focus !== null && done.some((p) => p.id === focus);
@@ -378,13 +443,71 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
     </li>
   );
 
+  const outcome = note && (
+    <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
+      {note.text}
+    </p>
+  );
+  const asking = confirming && (
+    <ApproveDialog
+      proposal={confirming}
+      onCancel={cancel}
+      onConfirm={() => {
+        const p = confirming;
+        setConfirming(null);
+        void act(p, 'approve');
+      }}
+    />
+  );
+
+  if (phone) {
+    const read = proposals.find((p) => p.id === reading) ?? null;
+    const row = (p: Proposal) => (
+      <PhoneItem
+        key={p.id}
+        mark={<ProposalIcon status={p.status} />}
+        title={p.title}
+        sub={`${t(`learn.review.status.${p.status}`)} · ${formatDateTime(p.created_at)}`}
+        onOpen={() => {
+          setNote(null);
+          setReading(p.id);
+        }}
+        go
+      />
+    );
+    return (
+      <>
+        <PhoneHead menu={[{ icon: FilePen, label: t('learn.review.manual'), onSelect: () => setWriting(true) }]} />
+        {!read && outcome}
+        {pending.length > 0 ? <ul className="ph-list">{pending.map(row)}</ul> : <p className="ph-empty">{t('learn.review.empty')}</p>}
+        {done.length > 0 && (
+          <>
+            <h2 className="ph-h">{t('learn.review.done', { count: done.length })}</h2>
+            <ul className="ph-list">{done.map(row)}</ul>
+          </>
+        )}
+        {read && (
+          <Sheet title={read.title} tall className="lrn-read" onClose={() => setReading(null)}>
+            {outcome}
+            <ProposalCard
+              proposal={read}
+              focused={false}
+              working={working?.id === read.id ? working.action : null}
+              busy={working !== null}
+              onAct={(action) => void act(read, action)}
+              onApprove={() => setConfirming(read)}
+            />
+          </Sheet>
+        )}
+        {writing && <ManualForm onCreated={onChange} onClose={() => setWriting(false)} />}
+        {asking}
+      </>
+    );
+  }
+
   return (
     <div className="lrn-review">
-      {note && (
-        <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
-          {note.text}
-        </p>
-      )}
+      {outcome}
       {pending.length > 0 ? (
         <ul className="lrn-list">{pending.map(card)}</ul>
       ) : (
@@ -396,18 +519,8 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
           <ul className="lrn-list">{done.map(card)}</ul>
         </details>
       )}
-      <ManualForm onCreated={onChange} />
-      {confirming && (
-        <ApproveDialog
-          proposal={confirming}
-          onCancel={cancel}
-          onConfirm={() => {
-            const p = confirming;
-            setConfirming(null);
-            void act(p, 'approve');
-          }}
-        />
-      )}
+      <ManualForm onCreated={onChange} open={writing} onOpen={setWriting} />
+      {asking}
     </div>
   );
 }

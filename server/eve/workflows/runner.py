@@ -40,6 +40,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError
 from eve.mcp.background import BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
+from eve.projects.scope import ProjectScope
 from eve.providers.base import CancelToken, Message, ProviderError, ProviderRequest, Role, ToolCall
 from eve.workflows.store import Step, Workflow
 
@@ -369,9 +370,11 @@ class WorkflowRunner:
             + turn.system
         )
 
-    def _agent_turn(self, slug: str) -> PersonaTurn:
+    def _agent_turn(self, slug: str, project_id: str | None = None) -> PersonaTurn:
         agent = self.persona.agents.get(slug)
-        system, untrusted = self.persona.agent_system(agent, f"dm:{agent.slug}", surface="workflow")
+        system, untrusted = self.persona.agent_system(
+            agent, f"dm:{agent.slug}", surface="workflow", project_id=project_id
+        )
         return PersonaTurn(
             f"agent:{slug}",
             system=system,
@@ -380,6 +383,7 @@ class WorkflowRunner:
             untrusted=untrusted,
             agent=agent.slug,
             context=f"dm:{agent.slug}",
+            project_id=project_id,
             name=agent.name,
         )
 
@@ -517,7 +521,9 @@ class WorkflowRunner:
         receipts: list[dict[str, Any]],
         run_id: str,
     ) -> str:
-        turn = await asyncio.to_thread(self._agent_turn, step.agent)
+        view = await asyncio.to_thread(ProjectScope(self._db).view, guard.ctx)
+        project = view.project_id
+        turn = await asyncio.to_thread(self._agent_turn, step.agent, project)
         task = fill(step.task, input_text, prev)
         record.task = task
         prompt = task
@@ -550,7 +556,7 @@ class WorkflowRunner:
             await asyncio.to_thread(self.persona.agents.log_run, step.agent, task, output)
             if not step.verify_agent:
                 return output
-            checker = await asyncio.to_thread(self._agent_turn, step.verify_agent)
+            checker = await asyncio.to_thread(self._agent_turn, step.verify_agent, project)
             try:
                 answer = await self._ask(
                     checker,

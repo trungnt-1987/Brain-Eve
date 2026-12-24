@@ -12,6 +12,8 @@ import { TotpPrompt } from '../../components/TotpPrompt';
 import { ApiError } from '../../api';
 import { type ChannelInfo, cancelOAuth, finishOAuth, getOAuth, type OAuthStatus, startOAuth } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** What the server said when the platform sent the browser back here (done or expired). */
 function readReturn(id: string): string | null {
@@ -41,15 +43,17 @@ export function OAuthConnect({
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<OAuthStatus | null>(null);
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [oaKey, setOaKey] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [appId, setAppId] = useKept(`oauth.${ch.id}.appId`, '');
+  const [appSecret, setAppSecret] = useKept(`oauth.${ch.id}.secret`, '');
+  const [oaKey, setOaKey] = useKept(`oauth.${ch.id}.oaKey`, '');
+  const [asking, setAsking] = useKept(`oauth.${ch.id}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>(`oauth.${ch.id}.appId.error`, () =>
     readReturn(ch.id) === 'expired' ? t('channels.oauth.expired') : null,
   );
   const [notice, setNotice] = useState<string | null>(null);
+  // Coming back from the sign-in loads the page anew: what stands here is not on the server.
+  useUnsaved([appId, appSecret, oaKey].some((text) => text.trim() !== ''));
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(

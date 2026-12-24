@@ -5,6 +5,7 @@ import i18n from '../../i18n';
 
 const vi = {
   skills: {
+    phone: { write: 'Tự viết', store: 'Tìm trong Eve Store' },
     search: 'Tìm kỹ năng theo tên hoặc mô tả',
     count: 'Đang bật {{on}}/{{total}}',
     help: 'Eve đọc tên và mô tả để chọn kỹ năng hợp với câu hỏi, rồi nạp nội dung khi cần. Mô tả nên nói thẳng kỹ năng làm gì và khi nào dùng. Kỹ năng hệ thống đi kèm Eve: chỉ tắt hoặc tạo bản sao để sửa.',
@@ -113,6 +114,7 @@ const vi = {
 
 const en = {
   skills: {
+    phone: { write: 'Write one', store: 'Look in Eve Store' },
     search: 'Find a skill by name or description',
     count: '{{on}}/{{total}} on',
     help: 'Eve reads the names and descriptions to pick the skill that fits a question, then loads it when needed. A description should say plainly what the skill does and when to use it. System skills come with Eve: switch them off or make a copy to change one.',

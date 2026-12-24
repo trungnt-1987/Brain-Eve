@@ -8,7 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { getImageSettings, type ImageSettings, type ImagesView, saveImageSettings } from '../../api';
-import { Row, Segmented, useRowStatus } from '../settings/parts';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { useKept } from '../../ui/useKept';
+import { Row, Rows, Segmented, useRowStatus } from '../settings/parts';
 
 const MAX_DAILY = 500;
 
@@ -32,7 +34,9 @@ export function ImagesSection() {
       <h2 className="page-title" id="set-images">
         {t('images.section')}
       </h2>
-      <p className="muted">{t('images.lead')}</p>
+      <PageNote text={t('images.lead')}>
+        <p className="muted">{t('images.lead')}</p>
+      </PageNote>
       {!view && !failed && <p className="muted">{t('common.loading')}</p>}
       {failed && (
         <p className="error" role="alert">
@@ -49,7 +53,7 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
   const s = view.settings;
   const [dailyStatus, setDailyStatus] = useRowStatus();
   const [qualityStatus, setQualityStatus] = useRowStatus();
-  const [daily, setDaily] = useState(String(s.daily_max));
+  const [daily, setDaily] = useKept('images.daily', String(s.daily_max));
   const [busy, setBusy] = useState(false);
   const ids = { daily: useId(), quality: useId(), account: useId() };
 
@@ -77,7 +81,7 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
   }
 
   return (
-    <div className="set-rows">
+    <Rows>
       <Row
         label={t('images.account.label')}
         hint={
@@ -93,7 +97,7 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
         status={null}
         labelId={ids.account}
       >
-        <span aria-labelledby={ids.account}>
+        <span className="set-text" aria-labelledby={ids.account}>
           {view.settings.daily_max === 0
             ? t('images.usedOff')
             : t('images.used', { used: view.used_today, max: view.settings.daily_max })}
@@ -130,6 +134,6 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
           onChange={(q) => void save({ quality: q }, setQualityStatus)}
         />
       </Row>
-    </div>
+    </Rows>
   );
 }

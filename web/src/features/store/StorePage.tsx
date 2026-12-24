@@ -4,14 +4,17 @@
 // Trợ lý, Kỹ năng) and one tab per group. A card opens a confirm screen that shows what the pack would add, its licence and its
 // digest, and what is switched off; only then "Cài đặt" writes (one commit of the Brain, so
 // "Hoàn tác" works). Installed packs show "Có bản mới", "Cập nhật" and "Gỡ"; there is no bell.
-import { ChevronLeft, ChevronRight, Package, RefreshCw, Search, ShieldAlert, Store, X } from 'lucide-react';
-import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { ChevronLeft, ChevronRight, Package, RefreshCw, Search, ShieldAlert, Store, Trash2 } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { confirm } from '../../ui/confirm';
-import { useDialogKeys } from '../learning/dialog';
+import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneChips, PhoneItem, PhonePickChip, usePart } from '../../ui/phoneKit';
+import { Said, Sheet, type SheetEntry } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
+import { SheetDialog } from '../learning/SheetDialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import {
@@ -52,6 +55,7 @@ function megabytes(bytes: number): string {
 
 export function StorePage() {
   const { t, i18n } = useTranslation();
+  const phone = usePhone();
   const undo = useUndo();
   const lang: keyof Localized = i18n.language.startsWith('en') ? 'en' : 'vi';
   const [data, setData] = useState<StoreListing | null>(null);
@@ -166,6 +170,73 @@ export function StorePage() {
     }
   }
 
+  const pick = (id: TabId) => {
+    setTab(id);
+    setCategory('');
+    setPage(1);
+  };
+  const dialogs = (
+    <>
+      {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
+      <UndoToasts undo={undo} />
+    </>
+  );
+
+  if (phone) {
+    return (
+      <section className="page" aria-label="Eve Store">
+        <PhoneHead
+          search={{ value: query, onChange: setQuery, label: t('store.search') }}
+          menu={[{ icon: RefreshCw, label: t('store.refresh'), disabled: refreshing, onSelect: () => void load(true) }]}
+        />
+        <PageNote text={t('store.intro')}>{null}</PageNote>
+        {data?.source === 'bundled' ? <PageNote text={t(data.error ? 'store.bundled' : 'store.bundledNoError')}>{null}</PageNote> : null}
+        <PhoneChips
+          label={t('store.category')}
+          value={activeGroup}
+          onChange={setCategory}
+          chips={['', ...categories].map((c) => ({ id: c, label: c || t('store.allGroups'), count: groupCount(c) }))}
+          lead={
+            <PhonePickChip
+              label={t('store.kind')}
+              value={tab}
+              onChange={pick}
+              options={TABS.map((id) => ({ value: id, label: `${t(`store.tab.${id}`)} (${counts(id)})` }))}
+            />
+          }
+        />
+        {failed ?? notice ? (
+          <Said>
+            <p className="error" role="alert">
+              {failed ?? notice}
+            </p>
+          </Said>
+        ) : null}
+        {data === null && !failed ? (
+          <p className="ph-empty" role="status">
+            {t('common.loading')}
+          </p>
+        ) : null}
+        {data !== null && shown.length === 0 ? (
+          <p className="ph-empty" role="status">
+            {inTab.length === 0
+              ? t('store.empty')
+              : matched.length === 0
+                ? t('store.noMatch')
+                : t('store.noMatchHere', { count: matched.length })}
+          </p>
+        ) : null}
+        {shown.length === 0 && matched.length > 0 ? (
+          <button type="button" className="ph-more top" onClick={() => setCategory('')}>
+            {t('store.showAllGroups')}
+          </button>
+        ) : null}
+        <PhonePacks key={`${tab} ${activeGroup}`} items={shown} lang={lang} busy={busy} onOpen={setOpening} onRemove={(item) => void remove(item)} />
+        {dialogs}
+      </section>
+    );
+  }
+
   return (
     <section className="st-page" aria-label="Eve Store">
       <p className="muted st-intro">{t('store.intro')}</p>
@@ -188,11 +259,7 @@ export function StorePage() {
           <span className="visually-hidden">{t('store.kind')}</span>
           <select
             value={tab}
-            onChange={(e) => {
-              setTab(e.target.value as TabId);
-              setCategory('');
-              setPage(1);
-            }}
+            onChange={(e) => pick(e.target.value as TabId)}
           >
             {TABS.map((id) => (
               <option key={id} value={id}>
@@ -344,9 +411,109 @@ export function StorePage() {
       </ul>
       {pages > 1 && <Pager page={current} pages={pages} onPage={setPage} />}
 
-      {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
-      <UndoToasts undo={undo} />
+      {dialogs}
     </section>
+  );
+}
+
+/** The packs on a phone, one row each: "Xem" opens the confirm screen, "⋯" updates or removes. */
+function PhonePacks({
+  items,
+  lang,
+  busy,
+  onOpen,
+  onRemove,
+}: {
+  items: readonly StoreItem[];
+  lang: keyof Localized;
+  busy: string | null;
+  onOpen: (item: StoreItem) => void;
+  onRemove: (item: StoreItem) => void;
+}) {
+  const { t } = useTranslation();
+  const { part, more } = usePart(items, 40);
+  // A pack with nothing to confirm (installed, or out of reach) opens to be read.
+  const [reading, setReading] = useState<StoreItem | null>(null);
+  return (
+    <>
+      {reading && <PackSheet item={reading} lang={lang} onClose={() => setReading(null)} />}
+      <ul className="ph-list">
+        {part.map((item) => {
+          const name = item.name[lang];
+          const facts = [t(`store.count_${item.kind}`, { count: item.count }), item.category, item.tier === 'code' ? t('store.hasCode') : ''];
+          if (!item.installed && item.online_only) facts.push(t('store.onlineOnly'));
+          const menu: SheetEntry[] = [];
+          if (item.update) menu.push({ icon: RefreshCw, label: t('store.update'), onSelect: () => onOpen(item) });
+          if (item.installed) menu.push({ icon: Trash2, label: t('store.remove'), danger: true, disabled: busy === item.id, onSelect: () => onRemove(item) });
+          const canOpen = item.installed ? item.update : !item.online_only;
+          return (
+            <PhoneItem
+              key={item.id}
+              icon={Package}
+              title={name}
+              sub={facts.filter(Boolean).join(' · ')}
+              onOpen={() => (canOpen ? onOpen(item) : setReading(item))}
+              openLabel={canOpen ? t(item.installed ? 'store.updateNamed' : 'store.openNamed', { name }) : undefined}
+              right={
+                canOpen ? (
+                  <span className="ph-pill" aria-hidden="true">
+                    {t(item.installed ? 'store.update' : 'store.phone.view')}
+                  </span>
+                ) : item.installed ? (
+                  <span className="muted ph-val">{t('store.installed')}</span>
+                ) : undefined
+              }
+              menu={menu}
+              menuName={name}
+            />
+          );
+        })}
+      </ul>
+      {more}
+    </>
+  );
+}
+
+/** What a card of the computer layout says about a pack, for one that opens no confirm screen. */
+function PackSheet({ item, lang, onClose }: { item: StoreItem; lang: keyof Localized; onClose: () => void }) {
+  const { t } = useTranslation();
+  const facts: [string, ReactNode][] = [
+    [t('store.category'), item.category],
+    [t('store.phone.holds'), t(`store.count_${item.kind}`, { count: item.count })],
+    [
+      t('store.dialog.author'),
+      item.author.url ? (
+        <a href={item.author.url} target="_blank" rel="noopener noreferrer">
+          {item.author.name || item.author.url}
+        </a>
+      ) : (
+        item.author.name
+      ),
+    ],
+    [t('store.dialog.license'), item.license],
+    [t('store.dialog.version'), item.installed?.version ?? item.version],
+  ];
+  return (
+    <Sheet title={item.name[lang]} onClose={onClose}>
+      <p className="sheet-text">{item.description[lang]}</p>
+      {(item.tier === 'code' || (!item.installed && item.online_only)) && (
+        <p className="sheet-note">
+          {[item.tier === 'code' ? t('store.hasCodeHint') : '', !item.installed && item.online_only ? t('store.onlineOnly') : '']
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
+      <dl className="ph-facts">
+        {facts
+          .filter(([, value]) => value)
+          .map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
+    </Sheet>
   );
 }
 
@@ -475,13 +642,10 @@ function InstallDialog({
   onDone: (item: StoreItem, result: InstallResult) => void;
 }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const [plan, setPlan] = useState<StorePlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useDialogKeys(box, first as RefObject<HTMLElement | null>, onClose);
 
   useEffect(() => {
     let live = true;
@@ -526,162 +690,152 @@ function InstallDialog({
     }
   }
 
-  return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="key-dialog st-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        ref={box}
-        tabIndex={-1}
-      >
-        <div className="key-dialog-head">
-          <h2 id={titleId}>
-            <Store aria-hidden="true" />
-            {item.name[lang]}
-          </h2>
-          <button type="button" className="ibtn" onClick={onClose} aria-label={t('store.close')}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        <div className="key-dialog-body st-body">
-          <p>{item.description[lang]}</p>
-          {!plan && !error && (
-            <p className="muted" role="status">
-              {t('store.dialog.loading')}
-            </p>
-          )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          {plan && (
-            <>
-              <dl className="st-facts">
-                <dt>{t('store.dialog.author')}</dt>
-                <dd>
-                  {item.author.url ? (
-                    <a href={item.author.url} target="_blank" rel="noopener noreferrer">
-                      {item.author.name || item.author.url}
-                    </a>
-                  ) : (
-                    item.author.name
-                  )}
-                </dd>
-                <dt>{t('store.dialog.license')}</dt>
-                <dd>{plan.license}</dd>
-                <dt>{t('store.dialog.version')}</dt>
-                <dd>
-                  {updating
-                    ? t('store.dialog.versionUpdate', {
-                        from: plan.installed_version,
-                        to: plan.version,
-                      })
-                    : plan.version}
-                </dd>
-                <dt>{t('store.dialog.size')}</dt>
-                <dd>{megabytes(plan.size)}</dd>
-                <dt>{t('store.dialog.digest')}</dt>
-                <dd>
-                  <code className="st-digest">{plan.sha256}</code>
-                  <span className="muted st-hint">{t('store.dialog.digestHint')}</span>
-                </dd>
-              </dl>
-
-              <h3>{t('store.dialog.adds')}</h3>
-              <p className="muted">
-                {plan.agents.length > 0 && `${t('store.dialog.addsAgents')}: ${plan.agents.length}`}
-                {plan.skills.length > 0 && `${t('store.dialog.addsSkills')}: ${plan.skills.length}`}
-              </p>
-              <ul className="st-list">
-                {entries.slice(0, LIST_MAX).map((e) => (
-                  <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
-                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
-                    <Peek itemId={item.id} path={e.path} label={e.name} />
-                  </li>
-                ))}
-              </ul>
-              {entries.length > LIST_MAX && (
-                <details>
-                  <summary>
-                    {t('store.dialog.moreItems', {
-                      count: entries.length - LIST_MAX,
-                    })}
-                  </summary>
-                  <ul className="st-list">
-                    {entries.slice(LIST_MAX).map((e) => (
-                      <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
-                        <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
-                        <Peek itemId={item.id} path={e.path} label={e.name} />
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {nothing && (
-                <p className="error" role="alert">
-                  {t('store.dialog.allExist')}
-                </p>
-              )}
-              {plan.agents.length > 0 && <p className="muted">{t('store.dialog.agentNote')}</p>}
-
-              {plan.tier === 'code' && (
-                <div className="st-code" role="note">
-                  <b>
-                    <ShieldAlert aria-hidden="true" /> {t('store.dialog.codeTitle')}
-                  </b>
-                  <p>{t('store.dialog.codeBody')}</p>
-                  <details>
-                    <summary>
-                      {t('store.dialog.codeCount', {
-                        count: plan.code_files.length,
-                      })}
-                    </summary>
-                    <ul className="st-list st-files">
-                      {plan.code_files.slice(0, SHOWN_CODE_MAX).map((f) => (
-                        <li key={f}>
-                          <code>{f}</code> <Peek itemId={item.id} path={`skills/${f}`} label={f} />
-                        </li>
-                      ))}
-                      {plan.code_files.length > SHOWN_CODE_MAX && (
-                        <li className="muted">
-                          {t('store.dialog.moreItems', {
-                            count: plan.code_files.length - SHOWN_CODE_MAX,
-                          })}
-                        </li>
-                      )}
-                    </ul>
-                  </details>
-                  <p className="muted">
-                    <Link to="/skills">{t('nav.skills')}</Link>
-                  </p>
-                </div>
-              )}
-              {plan.skipped_files > 0 && (
-                <p className="muted">{t('store.dialog.skipped', { count: plan.skipped_files })}</p>
-              )}
-              {updating && <p className="muted">{t('store.dialog.updateWarn')}</p>}
-
-              <details className="st-license">
-                <summary>{t('store.dialog.licenseTitle')}</summary>
-                {plan.notice && <pre>{plan.notice}</pre>}
-                <pre>{plan.license_text}</pre>
-              </details>
-            </>
-          )}
-        </div>
-        <div className="st-foot">
+  return (
+    <SheetDialog
+      title={item.name[lang]}
+      icon={Store}
+      onClose={onClose}
+      closeLabel={t('store.close')}
+      first={first}
+      box="st-dialog"
+      body="st-body"
+      footClass="st-foot"
+      foot={
+        <>
           <button type="button" className="secondary" ref={first} onClick={onClose}>
             {t('store.dialog.cancel')}
           </button>
           <button type="button" disabled={!plan || saving || nothing} onClick={() => void install()}>
             {saving ? t('store.dialog.installing') : updating ? t('store.dialog.updateBtn') : t('store.dialog.install')}
           </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </>
+      }
+    >
+      <p>{item.description[lang]}</p>
+      {!plan && !error && (
+        <p className="muted" role="status">
+          {t('store.dialog.loading')}
+        </p>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {plan && (
+        <>
+          <dl className="st-facts">
+            <dt>{t('store.dialog.author')}</dt>
+            <dd>
+              {item.author.url ? (
+                <a href={item.author.url} target="_blank" rel="noopener noreferrer">
+                  {item.author.name || item.author.url}
+                </a>
+              ) : (
+                item.author.name
+              )}
+            </dd>
+            <dt>{t('store.dialog.license')}</dt>
+            <dd>{plan.license}</dd>
+            <dt>{t('store.dialog.version')}</dt>
+            <dd>
+              {updating
+                ? t('store.dialog.versionUpdate', {
+                    from: plan.installed_version,
+                    to: plan.version,
+                  })
+                : plan.version}
+            </dd>
+            <dt>{t('store.dialog.size')}</dt>
+            <dd>{megabytes(plan.size)}</dd>
+            <dt>{t('store.dialog.digest')}</dt>
+            <dd>
+              <code className="st-digest">{plan.sha256}</code>
+              <span className="muted st-hint">{t('store.dialog.digestHint')}</span>
+            </dd>
+          </dl>
+
+          <h3>{t('store.dialog.adds')}</h3>
+          <p className="muted">
+            {plan.agents.length > 0 && `${t('store.dialog.addsAgents')}: ${plan.agents.length}`}
+            {plan.skills.length > 0 && `${t('store.dialog.addsSkills')}: ${plan.skills.length}`}
+          </p>
+          <ul className="st-list">
+            {entries.slice(0, LIST_MAX).map((e) => (
+              <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                <Peek itemId={item.id} path={e.path} label={e.name} />
+              </li>
+            ))}
+          </ul>
+          {entries.length > LIST_MAX && (
+            <details>
+              <summary>
+                {t('store.dialog.moreItems', {
+                  count: entries.length - LIST_MAX,
+                })}
+              </summary>
+              <ul className="st-list">
+                {entries.slice(LIST_MAX).map((e) => (
+                  <li key={e.key} className={e.state === 'conflict' ? 'off' : ''}>
+                    <b>{e.name}</b> <span className="muted">{t(`store.dialog.state.${e.state}`)}</span>{' '}
+                    <Peek itemId={item.id} path={e.path} label={e.name} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {nothing && (
+            <p className="error" role="alert">
+              {t('store.dialog.allExist')}
+            </p>
+          )}
+          {plan.agents.length > 0 && <p className="muted">{t('store.dialog.agentNote')}</p>}
+
+          {plan.tier === 'code' && (
+            <div className="st-code" role="note">
+              <b>
+                <ShieldAlert aria-hidden="true" /> {t('store.dialog.codeTitle')}
+              </b>
+              <p>{t('store.dialog.codeBody')}</p>
+              <details>
+                <summary>
+                  {t('store.dialog.codeCount', {
+                    count: plan.code_files.length,
+                  })}
+                </summary>
+                <ul className="st-list st-files">
+                  {plan.code_files.slice(0, SHOWN_CODE_MAX).map((f) => (
+                    <li key={f}>
+                      <code>{f}</code> <Peek itemId={item.id} path={`skills/${f}`} label={f} />
+                    </li>
+                  ))}
+                  {plan.code_files.length > SHOWN_CODE_MAX && (
+                    <li className="muted">
+                      {t('store.dialog.moreItems', {
+                        count: plan.code_files.length - SHOWN_CODE_MAX,
+                      })}
+                    </li>
+                  )}
+                </ul>
+              </details>
+              <p className="muted">
+                <Link to="/skills">{t('nav.skills')}</Link>
+              </p>
+            </div>
+          )}
+          {plan.skipped_files > 0 && (
+            <p className="muted">{t('store.dialog.skipped', { count: plan.skipped_files })}</p>
+          )}
+          {updating && <p className="muted">{t('store.dialog.updateWarn')}</p>}
+
+          <details className="st-license">
+            <summary>{t('store.dialog.licenseTitle')}</summary>
+            {plan.notice && <pre>{plan.notice}</pre>}
+            <pre>{plan.license_text}</pre>
+          </details>
+        </>
+      )}
+    </SheetDialog>
   );
 }

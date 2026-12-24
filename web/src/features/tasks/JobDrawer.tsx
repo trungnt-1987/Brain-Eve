@@ -10,6 +10,11 @@ import { currentOptions, formatDateTime } from '../../ui/datetime';
 import { displayState } from '../../ui/display';
 import { createJob, type Job, type JobRun, jobRuns, patchJob, type ToolMode } from './api';
 import { clockOf, dayKey, zoneOrDevice } from './dates';
+import { PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneFold, PhoneItem, PhoneSeg, PhoneSelect, PhoneSwitch } from '../../ui/phoneKit';
+import { useLayer, useLeave } from '../../ui/Sheet';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { jobErrorMessage } from './errors';
 import { draftToSchedule, type ScheduleDraft, ScheduleEditor } from './ScheduleEditor';
 import { DEFAULT_FRIENDLY, toFriendly } from './schedule';
@@ -41,15 +46,23 @@ function draftOf(job: Job | null): ScheduleDraft {
 
 export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const { t } = useTranslation();
-  const [action, setAction] = useState<Job['action']>(job?.action ?? 'remind');
-  const [name, setName] = useState(job?.name ?? '');
-  const [payload, setPayload] = useState(job?.payload ?? '');
-  const [draft, setDraft] = useState<ScheduleDraft>(() => draftOf(job));
-  const [error, setError] = useState<string | null>(null);
+  const kept = `job.${job?.id ?? 'new'}`;
+  useForget(`${kept}.run.`);
+  const [action, setAction] = useKept<Job['action']>(`${kept}.action`, job?.action ?? 'remind');
+  const [name, setName] = useKept(`${kept}.name`, job?.name ?? '');
+  const [payload, setPayload] = useKept(`${kept}.payload`, job?.payload ?? '');
+  const [draft, setDraft] = useKept<ScheduleDraft>(`${kept}.schedule`, () => draftOf(job));
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const [runs, setRuns] = useState<JobRun[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [level, setLevel] = useState<ToolMode>(job?.tool_mode ?? 'full');
-  const [remember, setRemember] = useState(job?.remember_last ?? false);
+  const [level, setLevel] = useKept<ToolMode>(`${kept}.level`, job?.tool_mode ?? 'full');
+  const phone = usePhone();
+  const [remember, setRemember] = useKept(`${kept}.remember`, job?.remember_last ?? false);
+  // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
+  const filled = JSON.stringify([action, name, payload, draft, level, remember]);
+  const [untouched] = useKeptNote(`${kept}.untouched`, filled);
+  const leave = useLeave(!busy && filled !== untouched, onClose);
+  useLayer(leave);
 
   useEffect(() => {
     if (!job) return undefined;
@@ -103,6 +116,102 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const seconds = (run: JobRun) =>
     run.finished_at ? Math.max(0, Math.round((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000)) : null;
 
+  if (phone) {
+    const title = job ? t('tasks.jobForm.titleEdit') : t('tasks.jobForm.titleNew');
+    return (
+      <section className="tk-ph-job" aria-label={title}>
+        <PhoneHead title={title} back={{ label: t('tasks.drawer.close'), onClick: leave }} bell={false} noHelp />
+        <form onSubmit={(e) => void submit(e)}>
+          {!job && (
+            <PhoneSeg
+              label={t('tasks.jobForm.kind')}
+              value={action === 'prompt' ? 'prompt' : 'remind'}
+              options={(['remind', 'prompt'] as const).map((a) => ({ id: a, label: t(`tasks.phone.kinds.${a}`) }))}
+              onChange={setAction}
+            />
+          )}
+          <div className="ph-form">
+            <label>
+              {t('tasks.jobForm.name')}
+              <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            {action !== 'site_sync' && (
+              <label>
+                {action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}
+                <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
+              </label>
+            )}
+          </div>
+          <div className="ph-form tk-ph-sched">
+            <ScheduleEditor value={draft} onChange={setDraft} />
+            {job?.next_runs && job.next_runs.length > 1 && (
+              <p className="muted">
+                {t('tasks.jobForm.nextRuns')}: {job.next_runs.map((at) => formatDateTime(at)).join(' · ')}
+              </p>
+            )}
+            {zoneShown && <p className="muted">{t('tasks.jobs.timezone', { tz: zoneShown })}</p>}
+          </div>
+          {action === 'prompt' && !job?.card_id && (
+            <ul className="ph-list">
+              <PhoneSelect<ToolMode>
+                title={t('tasks.jobForm.level')}
+                value={level}
+                options={(['readonly', 'safe', 'full'] as const).map((m) => ({
+                  value: m,
+                  label: t(`tasks.jobForm.levels.${m}`),
+                  sub: t(`tasks.jobForm.levelHint.${m}`),
+                }))}
+                onChange={setLevel}
+              />
+              <PhoneItem
+                title={t('tasks.jobForm.rememberLast')}
+                right={<PhoneSwitch label={t('tasks.jobForm.rememberLast')} checked={remember} onChange={setRemember} />}
+              />
+            </ul>
+          )}
+          <div className="ph-form tk-ph-save">
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={busy}>
+              {job ? t('tasks.jobForm.save') : t('tasks.jobForm.create')}
+            </button>
+          </div>
+        </form>
+        {job && (
+          <>
+            <h2 className="ph-h">{t('tasks.eveTab.run.title')}</h2>
+            {!runs || runs.length === 0 ? (
+              <p className="ph-empty">{runs === null ? t('common.loading') : t('tasks.eveTab.run.empty')}</p>
+            ) : (
+              <ul className="ph-list">
+                {runs.map((run) => {
+                  const took = seconds(run);
+                  const line = [
+                    t(`tasks.eveTab.run.trigger.${run.trigger}`),
+                    t(`tasks.eveTab.run.status.${run.status}`),
+                    took !== null ? t('tasks.eveTab.run.took', { seconds: took }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return run.error || run.output ? (
+                    <PhoneFold key={run.id} name={`${kept}.run.${run.id}`} title={formatDateTime(run.started_at)} sub={run.error ? <em>{line}</em> : line}>
+                      <pre className="tk-ph-out">{run.error || run.output}</pre>
+                    </PhoneFold>
+                  ) : (
+                    <PhoneItem key={run.id} title={formatDateTime(run.started_at)} sub={line} />
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
   return (
     <aside className="tk-drawer" aria-label={job ? t('tasks.jobForm.titleEdit') : t('tasks.jobForm.titleNew')}>
       <div className="tk-drawer-bar">
@@ -128,10 +237,10 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
         </label>
         {/* The site copy has a fixed address: only its name and time can change. */}
         {action !== 'site_sync' && (
-        <label className="tk-field">
-          <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
-          <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
-        </label>
+          <label className="tk-field">
+            <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
+            <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
+          </label>
         )}
         {action === 'prompt' && !job?.card_id && (
           <>

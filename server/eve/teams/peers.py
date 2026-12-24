@@ -113,18 +113,25 @@ class PeerNotes:
         return row.id
 
     def block(
-        self, team_id: str, receiver: str, name_of: Callable[[str], str]
+        self,
+        team_id: str,
+        receiver: str,
+        name_of: Callable[[str], str],
+        jobs_of: set[int] | None = None,
     ) -> tuple[str, list[int]]:
         """The notes ``receiver`` has not seen yet in this team: (block, ids). Shown as a
         teammate's advice, like ma_nguon-mau (table 5G, G4).
-        A note whose job was cancelled or edited since is demoted to evidence, not shown."""
+        A note whose job was cancelled or edited since is demoted to evidence, not shown.
+        ``jobs_of``: only notes on these jobs (a step of a project hears of no other, H5)."""
         since = self._clock() - timedelta(days=PEER_DAYS)
         lines: list[str] = []
         ids: list[int] = []
         with self._db.session() as session:
+            within = [] if jobs_of is None else [TeamPeerFeedback.job_id.in_(jobs_of)]
             rows = session.scalars(
                 select(TeamPeerFeedback)
                 .where(
+                    *within,
                     TeamPeerFeedback.team_id == team_id,
                     TeamPeerFeedback.receiver == receiver,
                     TeamPeerFeedback.status == "active",

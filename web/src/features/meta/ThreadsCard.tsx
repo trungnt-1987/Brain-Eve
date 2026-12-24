@@ -28,6 +28,8 @@ import {
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 /** The only address the browser is sent to, whatever the server said. */
@@ -53,9 +55,9 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ThreadsStatus | null>(null);
   const [signin, setSignin] = useState<ThreadsSignin | null>(null);
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useKept('threads.form', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>('threads.form.error', () =>
     readReturn() === 'expired' ? t('threads.expiredSignin') : null,
   );
 
@@ -129,6 +131,17 @@ export function ThreadsCard({ view }: { view: 'mine' | 'library' }) {
       label={t('threads.title')}
       logo="threads"
       state={failed || error ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+      sub={accounts.length > 0 ? t('threads.count', { n: accounts.length }) : t('threads.desc')}
+      pill={view === 'library' && accounts.length === 0 ? t('meta.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      editing={form}
+      onSheet={(on) => {
+        if (!on) {
+          setForm(false);
+          setError(null);
+        }
+        if (on && view === 'library' && accounts.length === 0) setForm(true);
+      }}
     >
     <section
       className={`conn-card gg-card${form ? ' is-open' : ''}`}
@@ -242,7 +255,7 @@ function AccountRow({
 }) {
   const { t } = useTranslation();
   const name = `@${account.username}`;
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useKept(`threads.${account.id}.leaving`, false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -354,11 +367,15 @@ function AccountRow({
 
 function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [appId, setAppId] = useKept('threads.app.id', '');
+  const [appSecret, setAppSecret] = useKept('threads.app.secret', '');
+  const [asking, setAsking] = useKept('threads.app.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('threads.app.id.error', null);
+  // Not saved until the provider's window opens, also while the PIN or the code is asked for.
+  const typed = appId + appSecret;
+  const [sent, setSent] = useKeptNote('threads.app.sent', '');
+  useUnsaved(typed !== '' && typed !== sent);
   const stored = status.accounts.length > 0;
 
   async function start(code: string) {
@@ -371,6 +388,7 @@ function ThreadsForm({ status, onCancel }: { status: ThreadsStatus; onCancel: ()
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
+      setSent(typed);
       openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));

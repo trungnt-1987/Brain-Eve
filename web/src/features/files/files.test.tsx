@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { setConfirmHandler } from '../../ui/confirm';
 import { countText, formatSize, openKind } from './api';
@@ -78,6 +79,33 @@ describe('Tệp tin', () => {
     await waitFor(() =>
       expect(bodyOf('PUT', '/api/files/text')).toEqual([{ path: 'ghi-chu.txt', text: 'Xin chào anh', base_hash: 'h1' }]),
     );
+  });
+
+  it('on a phone, a name being typed is not asked for over another folder', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/files']}>
+        <PhoneScreen title="Tệp tin">
+          <FilesPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const start = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Thao tác khác: ghi-chu.txt' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đổi tên' }));
+      await user.type(within(screen.getByRole('dialog', { name: 'Đổi tên' })).getByRole('textbox'), 'gia');
+    };
+    await start();
+    turn(false);
+    turn(true);
+    expect(within(screen.getByRole('dialog', { name: 'Đổi tên' })).getByRole('textbox')).toHaveValue('ghi-chu.txtgia');
+    turn(false);
+    fetchApi.queue('GET /api/files/list', jsonResponse(200, NOTES));
+    await user.click(screen.getByRole('button', { name: 'notes' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'ghi-chu.txt' })).toBeNull());
+    turn(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says the file changed elsewhere when the save is refused', async () => {
@@ -191,5 +219,41 @@ describe('Tệp tin', () => {
     const started = performance.now();
     countText('[[a'.repeat(20000), true);
     expect(performance.now() - started).toBeLessThan(1500);
+  });
+});
+
+describe('Tệp tin on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  function open(at = '/files') {
+    render(
+      <MemoryRouter initialEntries={[at]}>
+        <PhoneScreen title="Tệp tin">
+          <FilesPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    return userEvent.setup();
+  }
+
+  it('one row per file with its actions behind "⋯", deleting last', async () => {
+    const ask = answerConfirm(true);
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác khác: ghi-chu.txt' }));
+    const rows = within(screen.getByRole('dialog', { name: 'ghi-chu.txt' })).getAllByRole('button');
+    expect(rows.at(-1)).toHaveTextContent(/^Xoá/);
+    await user.click(rows.at(-1) as HTMLElement);
+    await waitFor(() => expect(callsTo('POST', '/api/files/delete')).toHaveLength(1));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a text file over the list and goes back from the top bar', async () => {
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: /^ghi-chu\.txt/ }));
+    expect(await screen.findByDisplayValue('Xin chào')).toBeInTheDocument();
+    const banner = within(screen.getByRole('banner'));
+    expect(banner.getByRole('heading', { level: 2, name: 'ghi-chu.txt' })).toBeInTheDocument();
+    await user.click(banner.getAllByRole('button')[0] as HTMLElement);
+    expect(await screen.findByRole('button', { name: 'Thao tác khác: ghi-chu.txt' })).toBeInTheDocument();
   });
 });

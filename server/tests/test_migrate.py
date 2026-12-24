@@ -92,6 +92,41 @@ def test_upgrade_puts_full_access_projects_back(at_0010: Path) -> None:
     con.close()
 
 
+def _old_goal(con: sqlite3.Connection, goal_id: int, message: int | None) -> None:
+    """A goal as a version before v0.1.29 left it, with just enough in its columns."""
+    row: dict[str, object] = {"id": goal_id, "source_message_id": message}
+    for _, name, kind, required, default, _pk in con.execute("PRAGMA table_info(goals)"):
+        if required and default is None and name not in row:
+            row[name] = {"JSON": "[]", "DATETIME": NOW}.get(kind, 0 if "CHAR" not in kind else "x")
+    marks = ", ".join("?" for _ in row)
+    con.execute(f"INSERT INTO goals ({', '.join(row)}) VALUES ({marks})", tuple(row.values()))  # noqa: S608
+
+
+def test_goals_from_before_take_the_project_of_their_message(at_0010: Path) -> None:
+    """v0.1.29: only a goal formed from a message says which project it came from."""
+    _seed(at_0010)
+    url = _url(at_0010)
+    migrate.upgrade(url, "0042_conversation_meta")
+    con = sqlite3.connect(at_0010)
+    first = {
+        chat: con.execute(
+            "SELECT min(id) FROM chat_messages WHERE conversation_id = ?", (chat,)
+        ).fetchone()[0]
+        for chat in ("c1", "c2")
+    }
+    for goal, message in ((1, first["c1"]), (2, first["c2"]), (3, None), (4, 9999)):
+        _old_goal(con, goal, message)
+    con.commit()
+    con.close()
+    migrate.upgrade(url, "0043_goal_project")
+    con = sqlite3.connect(at_0010)
+    rows = con.execute("SELECT id, project_id FROM goals ORDER BY id").fetchall()
+    assert rows == [(1, "p1"), (2, None), (3, None), (4, None)]
+    con.close()
+    migrate.downgrade(url, "0042_conversation_meta")
+    assert _count(at_0010, "goals") == 4
+
+
 def test_chat_list_upgrade_and_downgrade_keep_messages(at_0010: Path) -> None:
     _seed(at_0010)
     url = _url(at_0010)
@@ -150,7 +185,7 @@ def test_dangling_rows_from_before_only_warn(
     _seed(at_0010, orphan=True)
     with caplog.at_level(logging.WARNING, logger="eve.core.migrate"):
         migrate.upgrade(_url(at_0010))
-    assert migrate.current(_url(at_0010)) == "0042_conversation_meta"
+    assert migrate.current(_url(at_0010)) == "0043_goal_project"
     assert "conversations -> projects: 1" in caplog.text
     assert _count(at_0010, "chat_messages") == 6
 
@@ -159,7 +194,7 @@ BAD_REVISION = """
 from alembic import op
 
 revision = "0099_bad"
-down_revision = "0042_conversation_meta"
+down_revision = "0043_goal_project"
 branch_labels = None
 depends_on = None
 
@@ -188,7 +223,7 @@ def test_new_dangling_rows_fail_every_start(
     for _ in range(2):  # the container restarts and upgrades again: it must fail each time
         with pytest.raises(migrate.MigrationError, match="chat_messages"):
             migrate.upgrade(url)
-        assert migrate.current(url) == "0042_conversation_meta"
+        assert migrate.current(url) == "0043_goal_project"
         assert _count(at_0010, "chat_messages") == 0
 
 
@@ -198,7 +233,7 @@ def test_split_core_keeps_chats_and_drops_the_core_tables(at_0010: Path) -> None
     _seed(at_0010)
     url = _url(at_0010)
     migrate.upgrade(url)
-    assert migrate.current(url) == "0042_conversation_meta"
+    assert migrate.current(url) == "0043_goal_project"
     assert {"users", "auth_sessions", "audit_events", "push_subscriptions"}.isdisjoint(
         _tables(at_0010)
     )

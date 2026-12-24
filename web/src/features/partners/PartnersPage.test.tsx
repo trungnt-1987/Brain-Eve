@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { agentToolMode, PartnersPage, sortRows } from './PartnersPage';
 
@@ -181,12 +182,22 @@ describe('PartnersPage', () => {
     expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c1')[1]?.[1]?.body))).toEqual({ title: 'Bài hai' });
   });
 
-  it('opens the form on a phone, where the right column is closed', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }) as MediaQueryList);
-    page();
+  it('on a phone picks an assistant and creates one from the title of the top bar (v0.1.29)', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /Tạo trợ lý/ }));
-    expect(document.querySelector('.cx')).toHaveAttribute('data-panel', 'side');
+    const title = document.querySelector('.pb-sub-btn') as HTMLElement;
+    await user.click(title);
+    const list = within(screen.getByRole('dialog'));
+    expect(await list.findByRole('button', { name: 'Thao tác khác: Người viết' })).toBeInTheDocument();
+    await user.click(list.getByRole('button', { name: /Tạo trợ lý/ }));
+    expect(await screen.findByLabelText('Tên')).toBeInTheDocument();
   });
 
   it('creates an assistant from the form', async () => {
@@ -335,6 +346,65 @@ describe('PartnersPage', () => {
     expect(JSON.parse(String(calls('POST', '/api/agents/viet-bai/links')[0]?.[1]?.body))).toMatchObject({ url: 'https://eveone.vn' });
   });
 
+  it('comes back to "Cài đặt" and the System prompt being typed when a phone is turned twice', async () => {
+    const turn = asTurningPhone();
+    turn(false);
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    const prompt = () => screen.findByRole('textbox', { name: /System prompt/ });
+    await user.type(await prompt(), ' Trả lời ngắn.');
+    const text = (await prompt() as HTMLTextAreaElement).value;
+    turn(true);
+    turn(false);
+    expect(await screen.findByRole('tab', { name: 'Cài đặt' })).toHaveAttribute('aria-selected', 'true');
+    expect(await prompt()).toHaveValue(text);
+  });
+
+  it('a phone turned twice shows the same tab of the side sheet again', async () => {
+    const turn = asTurningPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Lịch sử trò chuyện' }));
+    const tab = async () => within(await screen.findByRole('dialog')).findByRole('tab', { name: /^Công việc/ });
+    await user.click(await tab());
+    turn(false);
+    turn(true);
+    expect(await tab()).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('on a phone, asks before a pasted link is dropped with the documents panel', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(await screen.findByRole('button', { name: /^Cài đặt trợ lý/ }));
+    await user.click(await screen.findByRole('button', { name: /Mở tài liệu/ }));
+    const panel = await screen.findByRole('dialog', { name: /Tài liệu của Người viết/ });
+    await user.click(within(panel).getByRole('button', { name: 'Thêm tài liệu' }));
+    await user.click(within(panel).getByRole('tab', { name: 'Dán link' }));
+    await user.type(within(panel).getByLabelText('Địa chỉ https://'), 'https://eveone.vn');
+    const ask = answerConfirm(false, true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(within(panel).getByLabelText('Địa chỉ https://')).toHaveValue('https://eveone.vn');
+    await user.click(within(panel).getByRole('button', { name: 'Đóng' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Tài liệu của Người viết/ })).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   it('says GitHub is not connected instead of listing repositories', async () => {
     fetchApi.queue('GET /api/github', jsonResponse(200, { connected: false, state: 'none', login: null, kind: null, backup_uses_it: false }));
     page('/partners?p=agent:viet-bai');
@@ -420,6 +490,32 @@ describe("an assistant's history by project (#15)", () => {
 
   const filterButton = () => screen.findByRole('button', { name: /^Lọc theo dự án:/ });
   const listed = () => [...document.querySelectorAll('.pt-chat-list .pt-chat-open > span:first-of-type')].map((e) => e.textContent);
+
+  it('on a phone makes one project however many times its button is pressed (v0.1.29)', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(await screen.findByRole('button', { name: /^Lịch sử/ }));
+    await user.click(await filterButton());
+    await user.click(await screen.findByRole('button', { name: 'Tạo dự án mới' }));
+    let answer: (response: Response) => void = () => {};
+    fetchApi.queue('POST /api/projects', new Promise<Response>((done) => (answer = done)));
+    await user.type(screen.getByRole('textbox', { name: 'Tên dự án mới' }), 'Kho');
+    const make = screen.getByRole('button', { name: 'Tạo' });
+    await user.click(make);
+    await user.click(make);
+    expect(calls('POST', '/api/projects')).toHaveLength(1);
+    await act(async () => answer(jsonResponse(201, { ...projects[0], id: 'moi', name: 'Kho' })));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Tên dự án mới' })).toBeNull());
+    expect(calls('POST', '/api/projects')).toHaveLength(1);
+  });
 
   it('filters by project with counts, unread dots, pinned first, and remembers it per assistant', async () => {
     page('/partners?p=agent:viet-bai');

@@ -47,11 +47,14 @@ from urllib.parse import quote
 
 import yaml
 
+from eve.brain.logs import is_log
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import EveError
+from eve.learning.memory_index import OLD_KINDS, OWNER_KINDS
 from eve.learning.safety import secret_findings
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
+from eve.projects.scope import ALL_PROJECTS, ScopeOf
 
 logger = logging.getLogger("eve.learning.improve")
 
@@ -114,6 +117,8 @@ class Wiring:
     versions: Callable[[], tuple[str, str, bool]] | None = None
     #: ``owner/repo`` that "report" opens an issue on (``EVE_REPORT_REPO``).
     repo: str = ""
+    #: What the caller may see: a chat in a project writes no memory other projects read (H5).
+    scope: ScopeOf | None = None
 
 
 def _now() -> str:
@@ -162,6 +167,10 @@ def resolve(path: str) -> tuple[str, str]:
             f"{rel} is outside what an improvement may change (agents/, skills/, workflows/, "
             "loops/, memory/). Notes go through the note tools, settings through their screens."
         )
+    if is_log(rel):
+        # Eve's own logs hold the work of every project; an edit that needs the old text
+        # would also tell what is in them (H5).
+        raise ImproveError(f"{rel} is a log Eve writes by itself; it is never changed")
     if kind == "skill" and len(parts) < 3:
         raise ImproveError("a skill lives in a folder: skills/<slug>/SKILL.md")
     return rel, kind
@@ -363,7 +372,10 @@ class Improvements:
         reason: str,
         actor: str,
         untrusted: bool = False,
+        project: str | None = None,
     ) -> dict[str, Any]:
+        """``project``: where the change was asked for (empty: outside every project, None: not
+        known), so that its reason is told to that project only (H5)."""
         rel, kind = resolve(path)
         with self._lock:
             old, new = self.compose(rel, kind, content, edits, untrusted=untrusted)
@@ -390,6 +402,7 @@ class Improvements:
                     "after": _sha(new),
                     "reason": note,
                     "actor": actor[:120],
+                    "project": project,
                     "added": added,
                     "removed": removed,
                     "undo_of": None,
@@ -475,7 +488,8 @@ def _when(value: Any) -> str:
         return "?"
 
 
-def line(change: dict[str, Any]) -> str:
+def line(change: dict[str, Any], *, reason: bool = True) -> str:
+    """One change as a line of text. ``reason``: whether the caller may read why."""
     tail = []
     if change.get("undo_of"):
         tail.append(f"hoàn tác #{change['undo_of']}")
@@ -483,7 +497,7 @@ def line(change: dict[str, Any]) -> str:
         tail.append("tạo mới")
     if change.get("undone_by"):
         tail.append(f"đã hoàn tác bởi #{change['undone_by']}")
-    if change.get("reason") and not change.get("undo_of"):
+    if reason and change.get("reason") and not change.get("undo_of"):
         tail.append(str(change["reason"]))
     head = (
         f"#{change.get('id')} {_when(change.get('at'))} {change.get('path')} "
@@ -536,6 +550,15 @@ class ImproveTool:
             raise ToolError(exc.message) from exc
 
     # ------------------------------------------------------------------ read ops
+    def _lines(self, limit: int, ctx: ToolContext) -> list[str]:
+        """The latest changes. A chat in a project reads why a change was made only when it was
+        made in that project; number, time and file stay, to undo it (H5)."""
+        view = ALL_PROJECTS if self.wiring.scope is None else self.wiring.scope(ctx)
+        return [
+            line(c, reason=view.shares(c.get("project") or None))
+            for c in self.changes.history(limit)
+        ]
+
     def _op_status(self, args: dict[str, Any], ctx: ToolContext) -> str:
         lines = [
             "Sửa được (op=save, mỗi thay đổi một mã #N, hoàn tác bằng op=undo): "
@@ -547,10 +570,10 @@ class ImproveTool:
             lines.append(
                 "Lượt này không do chủ yêu cầu trực tiếp: op=save chỉ tạo đề xuất chờ duyệt."
             )
-        recent = self.changes.history(5)
+        recent = self._lines(5, ctx)
         if recent:
             lines.append("Thay đổi gần đây:")
-            lines += ["  " + line(c) for c in recent]
+            lines += ["  " + text for text in recent]
         if self.wiring.versions is not None:
             current, latest, newer = self.wiring.versions()
             lines.append(
@@ -570,8 +593,7 @@ class ImproveTool:
             limit = int(args.get("limit") or 10)
         except (TypeError, ValueError):
             limit = 10
-        rows = self.changes.history(limit)
-        return "\n".join(line(c) for c in rows) if rows else "Chưa có thay đổi nào qua eve_improve."
+        return "\n".join(self._lines(limit, ctx)) or "Chưa có thay đổi nào qua eve_improve."
 
     def _op_report(self, args: dict[str, Any], ctx: ToolContext) -> str:
         version = self.wiring.versions()[0] if self.wiring.versions is not None else ""
@@ -605,7 +627,37 @@ class ImproveTool:
         )
 
     # ------------------------------------------------------------------ write ops
+    def _own_words(self, args: dict[str, Any], ctx: ToolContext) -> None:
+        """``memory/`` is read in every project: a chat inside one changes only what is about
+        the person in general, as with ``eve_memory`` (H5)."""
+        if self.wiring.scope is None or self.wiring.scope(ctx).project_id is None:
+            return
+        rel, kind = resolve(_str(args, "path", 400))
+        if kind != "memory":
+            return
+        texts = self.changes.compose(
+            rel, kind, args.get("content"), args.get("edits"), untrusted=False
+        )
+        for text in texts:
+            front = split_frontmatter(text)[0] if text else None
+            if front is None:
+                continue
+            of = str(front.get("type") or front.get("category") or "")
+            if OLD_KINDS.get(of, of) not in OWNER_KINDS:
+                raise ImproveError(
+                    "not saved: this chat belongs to a project and memory/ is read in EVERY "
+                    "project. Save what is about this project with project_memory_save"
+                )
+
+    def _project(self, ctx: ToolContext) -> str | None:
+        """Where a change is made, for the ledger: see :meth:`Improvements.save`."""
+        if self.wiring.scope is None:
+            return None
+        view = self.wiring.scope(ctx)
+        return view.project_id or ("" if view.everything else None)
+
     def _op_save(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+        self._own_words(args, ctx)
         out = self.changes.save(
             _str(args, "path", 400),
             content=args.get("content"),
@@ -613,6 +665,7 @@ class ImproveTool:
             reason=_str(args, "reason", 600),
             actor=ctx.actor or "",
             untrusted=ctx.untrusted,
+            project=self._project(ctx),
         )
         if out.get("unchanged"):
             return f"{out['path']}: nội dung không đổi, không ghi gì."
@@ -654,6 +707,7 @@ class ImproveTool:
                 "nên thay đổi được gửi thành đề xuất trong Tự học > Chờ duyệt",
                 "nên không sửa gì; hãy đề xuất cho chủ trong tin nhắn",
             )
+        self._own_words(args, ctx)
         _, new = self.changes.compose(
             rel, kind, args.get("content"), args.get("edits"), untrusted=True
         )

@@ -11,6 +11,10 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { Markdown } from '../../chat/Markdown';
+import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneAdd, PhoneFold, PhoneItem, PhoneSelect, PhoneTick, RowMenu } from '../../ui/phoneKit';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
+import { isPhone, usePhone } from '../../ui/usePhone';
 import { NoteEditor } from '../../notes/NoteEditor';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
 import type { Project } from '../projects/api';
@@ -34,6 +38,8 @@ import {
 } from './api';
 import { CardLinks } from './CardLinks';
 import { DuePicker, type DueValue } from './DuePicker';
+import { dueText } from './CardFace';
+import { isOverdue } from './dates';
 import { jobErrorMessage } from './errors';
 
 export const AUTOSAVE_MS = 2000;
@@ -71,10 +77,12 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
   const [problem, setProblem] = useState<string | null>(null);
   const [links, setLinks] = useState<CardLink[]>([]);
   const [runs, setRuns] = useState<JobRun[]>([]);
-  const [labelDraft, setLabelDraft] = useState('');
-  const [subDraft, setSubDraft] = useState('');
+  useForget(`card.${cardId}.fold.`);
+  const [labelDraft, setLabelDraft] = useKept(`card.${cardId}.label`, '');
+  const [subDraft, setSubDraft] = useKept(`card.${cardId}.subtask`, '');
   const [dragged, setDragged] = useState<number | null>(null);
-  const [eveError, setEveError] = useState<string | null>(null);
+  const [eveError, setEveError] = useKeptNote<string | null>(`card.${cardId}.label.eveError`, null);
+  const phone = usePhone();
   const [eveAt, setEveAt] = useState<string | null>(null);
 
   const base = useRef<Card | null>(null);
@@ -110,7 +118,7 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
         setLinks(l);
         setRuns(r);
         setState('saved');
-        if (!c.description) setMode('edit');
+        if (!c.description && !isPhone()) setMode('edit');
       })
       .catch((err) => {
         if (active && err instanceof ApiError && err.status === 404) setGone(true);
@@ -231,6 +239,13 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
     return () => window.clearInterval(id);
   }, [eveBusy, eveQueued, eveAt, cardId, adopt, onChanged, state]);
 
+  if (phone && (gone || !card))
+    return (
+      <section aria-label={t('tasks.drawer.title')} aria-busy={!gone}>
+        <PhoneHead title={t('tasks.drawer.title')} back={{ label: t('tasks.drawer.close'), onClick: onClose }} bell={false} noHelp />
+        <p className="ph-empty">{gone ? t('tasks.drawer.gone') : t('common.loading')}</p>
+      </section>
+    );
   if (gone)
     return (
       <aside className="tk-drawer" aria-label={t('tasks.drawer.title')}>
@@ -327,6 +342,288 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
     conflict: t('tasks.drawer.conflict'),
     error: t('tasks.drawer.error', { message: problem ?? '' }),
   }[state];
+
+  if (phone) {
+    const busy = card.assignee === 'eve' && (card.eve_state === 'queued' || card.eve_state === 'running');
+    return (
+      <section className="tk-ph-card" aria-label={t('tasks.drawer.title')}>
+        <PhoneHead
+          title={t('tasks.drawer.title')}
+          sub={state === 'conflict' || state === 'error' ? t('tasks.drawer.dirty') : saveLabel}
+          back={{
+            label: t('tasks.drawer.close'),
+            onClick: () => {
+              void saveText();
+              onClose();
+            },
+          }}
+          bell={false}
+          partOnly
+          menu={[{ icon: Trash2, label: t('tasks.drawer.delete'), danger: true, onSelect: () => onDelete(card) }]}
+        />
+        <PageNote text={`${t('tasks.drawer.descriptionHint')} ${t('tasks.eve.fenced')}`}>{null}</PageNote>
+        <p className="visually-hidden" role="status">
+          {saveLabel}
+        </p>
+        {(state === 'conflict' || state === 'error') && (
+          <div className="sb-ph-trouble">
+            <p className="error">{saveLabel}</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                const current = base.current;
+                if (!current) return;
+                void send({ title: text.current.title || current.title, description: text.current.description });
+              }}
+            >
+              {t('tasks.drawer.saveAgain')}
+            </button>
+          </div>
+        )}
+        {problem && state !== 'error' && <p className="error">{problem}</p>}
+        <textarea
+          className="tk-ph-title"
+          aria-label={t('tasks.drawer.titleLabel')}
+          value={title}
+          rows={Math.min(4, Math.max(1, Math.ceil(title.length / 34)))}
+          maxLength={300}
+          enterKeyHint="done"
+          onChange={(e) => typed({ title: e.target.value.replace(/\n/g, ' ') })}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            e.currentTarget.blur();
+          }}
+          onBlur={() => void saveText()}
+        />
+        <ul className="ph-list">
+          <PhoneSelect<ColumnId>
+            title={t('tasks.drawer.column')}
+            value={card.column}
+            options={COLUMNS.map((c) => ({ value: c, label: t(`tasks.kanban.columns.${c}`) }))}
+            onChange={(c) => void changeColumn(c)}
+          />
+          <PhoneFold
+            name={`card.${cardId}.fold.due`}
+            title={t('tasks.drawer.due')}
+            value={
+              card.due_at ? (
+                <span className={isOverdue(card, new Date(), timeZone) ? 'tk-ph-late' : undefined}>{dueText(card, timeZone)}</span>
+              ) : (
+                t('tasks.due.none')
+              )
+            }
+          >
+            <div className="ph-form">
+              <DuePicker
+                value={{ due_at: card.due_at, due_all_day: Boolean(card.due_all_day), remind_minutes: card.remind_minutes ?? null }}
+                onChange={changeDue}
+                timeZone={timeZone}
+              />
+            </div>
+          </PhoneFold>
+          <PhoneSelect<Priority>
+            title={t('tasks.drawer.priority')}
+            value={card.priority}
+            options={(['low', 'normal', 'high'] as const).map((x) => ({ value: x, label: t(`tasks.kanban.priority.${x}`) }))}
+            onChange={(x) => void send({ priority: x })}
+          />
+          {!inProject && projects.size > 0 && (
+            <PhoneSelect
+              title={t('tasks.drawer.project')}
+              value={card.project_id ?? ''}
+              options={[
+                { value: '', label: t('tasks.drawer.noProject') },
+                ...[...projects.values()].map((x) => ({ value: x.id, label: x.name })),
+              ]}
+              onChange={(x) => void send({ project_id: x || null })}
+            />
+          )}
+          <PhoneFold
+            name={`card.${cardId}.fold.labels`}
+            title={t('tasks.drawer.labels')}
+            value={card.labels.join(', ') || t('tasks.phone.none')}
+            unsaved={labelDraft.trim() !== ''}
+            onLeave={() => setLabelDraft('')}
+          >
+            <form className="ph-form" onSubmit={addLabel}>
+              {card.labels.length > 0 && (
+                <div className="tk-ph-labels">
+                  {card.labels.map((label) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className="ph-chip"
+                      aria-label={t('tasks.drawer.removeLabel', { label })}
+                      onClick={() => void send({ labels: card.labels.filter((l) => l !== label) })}
+                    >
+                      {label}
+                      <X aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {card.labels.length < 10 && (
+                <div className="sb-ph-newtag">
+                  <input
+                    aria-label={t('tasks.drawer.addLabel')}
+                    placeholder={t('tasks.drawer.addLabel')}
+                    value={labelDraft}
+                    maxLength={32}
+                    autoComplete="off"
+                    onChange={(e) => setLabelDraft(e.target.value)}
+                  />
+                  <button type="submit" disabled={!labelDraft.trim()}>
+                    {t('phone.add')}
+                  </button>
+                </div>
+              )}
+            </form>
+          </PhoneFold>
+        </ul>
+
+        <h2 className="ph-h">
+          {t('tasks.drawer.description')}
+          <button
+            type="button"
+            onClick={() => {
+              if (mode === 'edit') void saveText();
+              setMode(mode === 'edit' ? 'view' : 'edit');
+            }}
+          >
+            {mode === 'edit' ? t('tasks.drawer.preview') : t('tasks.drawer.edit')}
+          </button>
+        </h2>
+        <div className="tk-ph-desc">
+          {mode === 'edit' ? (
+            <NoteEditor
+              value={description}
+              onChange={(value) => typed({ description: value })}
+              onSaveNow={() => void saveText()}
+              choices={[]}
+              label={t('tasks.drawer.description')}
+            />
+          ) : description.trim() ? (
+            <div className="sb-view">
+              <Markdown text={description} />
+            </div>
+          ) : (
+            <p className="muted">{t('tasks.phone.none')}</p>
+          )}
+        </div>
+
+        <h2 className="ph-h">
+          {t('tasks.drawer.subtasks')}
+          {subtasks.length > 0 && (
+            <span>
+              {subtasks.filter((x) => x.done).length}/{subtasks.length}
+            </span>
+          )}
+        </h2>
+        {subtasks.length > 0 && (
+          <ul className="ph-list">
+            {subtasks.map((item, index) => (
+              <PhoneSubtask
+                key={item.id ?? index}
+                item={item}
+                first={index === 0}
+                last={index === subtasks.length - 1}
+                onChange={(next) => setSubtasks(subtasks.map((x, i) => (i === index ? next : x)))}
+                onMove={(by) => moveSub(index, index + by)}
+                onRemove={() => setSubtasks(subtasks.filter((_, i) => i !== index))}
+              />
+            ))}
+          </ul>
+        )}
+        {subtasks.length < MAX_SUBTASKS && (
+          <PhoneAdd
+            label={t('tasks.drawer.addSubtask')}
+            max={300}
+            text={subDraft}
+            onText={setSubDraft}
+            onAdd={(value) => setSubtasks([...subtasks, { text: value, done: false }])}
+          />
+        )}
+
+        <h2 className="ph-h">{t('tasks.drawer.links')}</h2>
+        <CardLinks
+          cardId={card.id}
+          links={links}
+          onChange={(next) => {
+            setLinks(next);
+            void getCard(card.id).then((c) => adopt(c, false)).catch(() => undefined);
+          }}
+        />
+
+        <h2 className="ph-h">{t('tasks.drawer.eve')}</h2>
+        <div className="tk-ph-eve">
+          {card.eve_state && (
+            <p className={`tk-eve-state tk-eve-${card.eve_state}`} role="status">
+              {card.eve_state === 'queued' && !eveAt
+                ? t('tasks.card.eveQueued')
+                : t(`tasks.eve.state.${card.eve_state}`, {
+                    when: eveAt ? formatDateTime(eveAt, { ...currentOptions(), timeZone }) : '',
+                  })}
+            </p>
+          )}
+          {busy ? (
+            <button type="button" className="secondary" onClick={() => void delegate('back')}>
+              {t('tasks.eve.takeBack')}
+            </button>
+          ) : (
+            <div className="tk-ph-two">
+              <button type="button" className="tint" onClick={() => void delegate('now')}>
+                {t('tasks.eve.delegateNow')}
+              </button>
+              <button type="button" className="secondary" disabled={!card.due_at} onClick={() => void delegate('due')}>
+                {t('tasks.eve.delegateDue')}
+              </button>
+            </div>
+          )}
+          {eveError && <p className="error">{eveError}</p>}
+          {lastRun && lastRun.status !== 'running' && (
+            <>
+              <p className="muted">
+                {formatDateTime(lastRun.started_at)} · {t(`tasks.eveTab.run.status.${lastRun.status}`)}
+              </p>
+              {lastRun.error && <p className="error">{lastRun.error}</p>}
+              {lastRun.output && (
+                <div className="sb-view">
+                  <Markdown text={lastRun.output} />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        {runs.length > 1 && (
+          <ul className="ph-list">
+            <PhoneFold name={`card.${cardId}.fold.runs`} title={t('tasks.eve.runs')} value={runs.length}>
+              <ul className="ph-list">
+                {runs.map((run) => (
+                  <PhoneItem
+                    key={run.id}
+                    title={formatDateTime(run.started_at)}
+                    wrap
+                    sub={
+                      <>
+                        {t(`tasks.eveTab.run.status.${run.status}`)}
+                        {run.error && <em> · {run.error}</em>}
+                      </>
+                    }
+                  />
+                ))}
+              </ul>
+            </PhoneFold>
+          </ul>
+        )}
+        <p className="tk-ph-foot">
+          {t('tasks.drawer.source', { source: t(`tasks.drawer.sources.${card.source}`, { defaultValue: card.source }) })} ·{' '}
+          {t('tasks.drawer.created', { when: formatDateTime(card.created_at) })}
+        </p>
+      </section>
+    );
+  }
 
   return (
     <aside className="tk-drawer" aria-label={t('tasks.drawer.title')}>
@@ -655,5 +952,51 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
         · {t('tasks.drawer.created', { when: formatDateTime(card.created_at) })}
       </p>
     </aside>
+  );
+}
+
+/** Phone: one subtask. Its words are typed over in place; moving and deleting wait behind "⋯". */
+function PhoneSubtask({
+  item,
+  first,
+  last,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  item: Subtask;
+  first: boolean;
+  last: boolean;
+  onChange: (next: Subtask) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <li className={`ph-li plain tk-ph-sub${item.done ? ' done' : ''}`}>
+      <PhoneTick label={item.text} checked={item.done} onChange={(done) => onChange({ ...item, done })} />
+      <input
+        defaultValue={item.text}
+        maxLength={300}
+        aria-label={item.text}
+        enterKeyHint="done"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          const value = e.target.value.trim();
+          if (value && value !== item.text) onChange({ ...item, text: value });
+        }}
+      />
+      <RowMenu
+        name={item.text}
+        items={[
+          { icon: ArrowUp, label: t('phone.moveUp'), disabled: first, onSelect: () => onMove(-1) },
+          { icon: ArrowDown, label: t('phone.moveDown'), disabled: last, onSelect: () => onMove(1) },
+          '-',
+          { icon: Trash2, label: t('tasks.phone.removeSub'), danger: true, onSelect: onRemove },
+        ]}
+      />
+    </li>
   );
 }

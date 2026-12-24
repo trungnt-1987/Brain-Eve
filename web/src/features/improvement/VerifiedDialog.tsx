@@ -5,12 +5,16 @@
 // starts, approval of an exact change, applying to one assistant (optionally a canary), and a
 // routing description for the main chat.
 import { confirm } from '../../ui/confirm';
-import { BadgeCheck, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { BadgeCheck } from 'lucide-react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDialogKeys } from '../learning/dialog';
+import { KeptDetails } from '../../ui/KeptDetails';
+import { PhoneTabs } from '../../ui/phoneKit';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
+import { SheetDialog } from '../learning/SheetDialog';
 import { listAgents } from '../partners/api';
 import * as api from './api';
 import './i18n';
@@ -28,10 +32,12 @@ export interface Note {
   text: string;
 }
 
-/** Run one owner action: busy flag, a note, then reload. */
-export function useAct(reload: () => void) {
+/** Run one owner action: busy flag, a note, then reload. ``name``: a form whose note goes with its text
+ * when the phone is turned (see ``useKeptNote``). */
+export function useAct(reload: () => void, name?: string) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<Note | null>(null);
+  const id = useId();
+  const [note, setNote] = useKeptNote<Note | null>(name ?? `act${id}`, null);
   const act = useCallback(
     async (work: () => Promise<unknown>, done: string) => {
       setBusy(true);
@@ -46,7 +52,7 @@ export function useAct(reload: () => void) {
         setBusy(false);
       }
     },
-    [reload],
+    [reload, setNote],
   );
   return { busy, note, setNote, act };
 }
@@ -62,16 +68,13 @@ export function NoteLine({ note }: { note: Note | null }) {
 
 export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLButtonElement>(null);
-  useDialogKeys(box, first, onClose);
+  const phone = usePhone();
   const [policy, setPolicy] = useState<api.Policy | null>(null);
   const [target, setTarget] = useState<api.Target | null | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>('cases');
+  const [tab, setTab] = useKept<Tab>(`imp.${slug}.tab`, 'cases');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, setNote, act } = useAct(reload);
+  const { busy, note, setNote, act } = useAct(reload, `imp.${slug}.said`);
 
   useEffect(() => {
     let live = true;
@@ -87,60 +90,62 @@ export function VerifiedDialog({ slug, name, onClose }: { slug: string; name: st
     };
   }, [slug, version, setNote]);
 
-  return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="key-dialog sk-dialog imp-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
-        <div className="key-dialog-head">
-          <h2 id={titleId}>
-            <BadgeCheck aria-hidden="true" />
-            {t('imp.title', { name })}
-          </h2>
-          <button type="button" className="ibtn" ref={first} onClick={onClose} aria-label={t('imp.close')}>
-            <X aria-hidden="true" />
+  return (
+    <SheetDialog
+      title={t('imp.title', { name })}
+      icon={BadgeCheck}
+      onClose={onClose}
+      closeLabel={t('imp.close')}
+      box="sk-dialog imp-dialog"
+      body="sk-dialog-body"
+    >
+      <p className="muted">{t('imp.hint')}</p>
+      {policy?.mode === 'off' && <p className="imp-warn">{t('imp.off')}</p>}
+      <NoteLine note={note} />
+      {target === undefined && <p className="muted">{t('imp.loading')}</p>}
+      {target === null && (
+        <div className="imp-row">
+          <span>{t('imp.notTracked')}</span>
+          <button type="button" className="btn primary" disabled={busy || policy?.mode === 'off'} onClick={() => void act(() => api.capture('skill', slug), t('imp.done'))}>
+            {t('imp.track')}
           </button>
         </div>
-        <div className="key-dialog-body sk-dialog-body">
-          <p className="muted">{t('imp.hint')}</p>
-          {policy?.mode === 'off' && <p className="imp-warn">{t('imp.off')}</p>}
-          <NoteLine note={note} />
-          {target === undefined && <p className="muted">{t('imp.loading')}</p>}
-          {target === null && (
-            <div className="imp-row">
-              <span>{t('imp.notTracked')}</span>
-              <button type="button" className="btn primary" disabled={busy || policy?.mode === 'off'} onClick={() => void act(() => api.capture('skill', slug), t('imp.done'))}>
-                {t('imp.track')}
-              </button>
-            </div>
-          )}
-          {target && target.drift === 'changed' && (
-            <div className="imp-row imp-warn">
-              <span>{t('imp.drift')}</span>
-              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.capture('skill', slug, target.generation), t('imp.done'))}>
-                {t('imp.recapture')}
-              </button>
-            </div>
-          )}
-          {target && (
-            <>
-              <div className="tabs" role="tablist" aria-label={t('imp.open')}>
-                {TABS.map((name_) => (
-                  <button key={name_} type="button" role="tab" aria-selected={tab === name_} className={tab === name_ ? 'on' : undefined} onClick={() => setTab(name_)}>
-                    {t(`imp.tabs.${name_}`)}
-                  </button>
-                ))}
-              </div>
-              <div role="tabpanel">
-                {tab === 'cases' && <CasesTab target={target} />}
-                {tab === 'experiments' && <ExperimentsTab target={target} />}
-                {tab === 'live' && <LiveTab target={target} />}
-                {tab === 'routing' && <RoutingTab target={target} />}
-              </div>
-            </>
-          )}
+      )}
+      {target && target.drift === 'changed' && (
+        <div className="imp-row imp-warn">
+          <span>{t('imp.drift')}</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.capture('skill', slug, target.generation), t('imp.done'))}>
+            {t('imp.recapture')}
+          </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+      {target && (
+        <>
+          {phone ? (
+            <PhoneTabs
+              label={t('imp.open')}
+              value={tab}
+              onChange={setTab}
+              tabs={TABS.map((id) => ({ id, label: t(`imp.tabs.${id}`) }))}
+            />
+          ) : (
+            <div className="tabs" role="tablist" aria-label={t('imp.open')}>
+              {TABS.map((name_) => (
+                <button key={name_} type="button" role="tab" aria-selected={tab === name_} className={tab === name_ ? 'on' : undefined} onClick={() => setTab(name_)}>
+                  {t(`imp.tabs.${name_}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="tabpanel">
+            {tab === 'cases' && <CasesTab target={target} />}
+            {tab === 'experiments' && <ExperimentsTab target={target} />}
+            {tab === 'live' && <LiveTab target={target} />}
+            {tab === 'routing' && <RoutingTab target={target} />}
+          </div>
+        </>
+      )}
+    </SheetDialog>
   );
 }
 
@@ -158,12 +163,17 @@ function CasesTab({ target }: { target: api.Target }) {
   const [cases, setCases] = useState<api.Case[]>([]);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
-  const [input, setInput] = useState('');
-  const [title, setTitle] = useState('');
-  const [family, setFamily] = useState('');
-  const [split, setSplit] = useState('tuning');
-  const [criteria, setCriteria] = useState([{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
+  const kept = `imp.${target.target_id}.case`;
+  const { busy, note, act } = useAct(reload, `${kept}.note`);
+  const [input, setInput] = useKept(`${kept}.input`, '');
+  const [title, setTitle] = useKept(`${kept}.title`, '');
+  const [family, setFamily] = useKept(`${kept}.family`, '');
+  const [split, setSplit] = useKept(`${kept}.split`, 'tuning');
+  const [criteria, setCriteria] = useKept(`${kept}.criteria`, [{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
+  // The criteria stay for the next case: those of the last one added are saved.
+  const wanted = criteria.map((c) => c.value.trim()).join('\n').trim();
+  const [added, setAdded] = useKept(`${kept}.added`, '');
+  useUnsaved([input, title, family].some((text) => text.trim() !== '') || (wanted !== '' && wanted !== added));
 
   useEffect(() => {
     let live = true;
@@ -179,6 +189,7 @@ function CasesTab({ target }: { target: api.Target }) {
       setInput('');
       setTitle('');
       setFamily('');
+      setAdded(wanted);
     }, t('imp.done'));
   }
 
@@ -199,8 +210,7 @@ function CasesTab({ target }: { target: api.Target }) {
           </li>
         ))}
       </ul>
-      <details>
-        <summary>{t('imp.cases.add')}</summary>
+      <KeptDetails name={kept} summary={t('imp.cases.add')}>
         <div className="imp-form">
           <label>
             {t('imp.cases.input')}
@@ -256,7 +266,7 @@ function CasesTab({ target }: { target: api.Target }) {
             {t('imp.cases.add')}
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <NoteLine note={note} />
     </div>
   );
@@ -266,12 +276,14 @@ function CasesTab({ target }: { target: api.Target }) {
 function ExperimentsTab({ target }: { target: api.Target }) {
   const { t } = useTranslation();
   const [list, setList] = useState<api.Experiment[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [failure, setFailure] = useState('');
+  const kept = `imp.${target.target_id}.exp`;
+  const [open, setOpen] = useKept<string | null>(`${kept}.open`, null);
+  const [title, setTitle] = useKept(`${kept}.title`, '');
+  const [failure, setFailure] = useKept(`${kept}.failure`, '');
+  useUnsaved(open === null && (title.trim() !== '' || failure.trim() !== ''));
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `${kept}.note`);
 
   useEffect(() => {
     let live = true;
@@ -295,8 +307,7 @@ function ExperimentsTab({ target }: { target: api.Target }) {
           </li>
         ))}
       </ul>
-      <details>
-        <summary>{t('imp.exp.new')}</summary>
+      <KeptDetails name={kept} summary={t('imp.exp.new')}>
         <div className="imp-form">
           <label>
             {t('imp.exp.titleField')}
@@ -306,11 +317,15 @@ function ExperimentsTab({ target }: { target: api.Target }) {
             {t('imp.exp.failure')}
             <textarea rows={2} maxLength={4000} value={failure} onChange={(e) => setFailure(e.target.value)} />
           </label>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.createExperiment(target.target_id, title, failure), t('imp.done'))}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void act(async () => {
+              await api.createExperiment(target.target_id, title, failure);
+              setTitle('');
+              setFailure('');
+            }, t('imp.done'))}>
             {t('imp.exp.create')}
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <NoteLine note={note} />
     </div>
   );
@@ -331,12 +346,21 @@ function Outcome({ summary }: { summary: api.ReportSummary }) {
 function ExperimentView({ id, target, onBack }: { id: string; target: api.Target; onBack: () => void }) {
   const { t } = useTranslation();
   const [exp, setExp] = useState<api.Experiment | null>(null);
-  const [text, setText] = useState('');
-  const [hypothesis, setHypothesis] = useState('');
-  const [region, setRegion] = useState({ start: '', end: '' });
+  const [text, setText] = useKept(`imp.${id}.text`, '');
+  const [hypothesis, setHypothesis] = useKept(`imp.${id}.hypothesis`, '');
+  const [region, setRegion] = useKept(`imp.${id}.region`, { start: '', end: '' });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${id}.note`);
+  const [staged, setStaged] = useKeptNote(`imp.${id}.staged`, { text: '', hypothesis: '' });
+  const cands = exp?.candidates ?? [];
+  const open = exp?.status !== 'closed';
+  useUnsaved(
+    exp !== null &&
+      open &&
+      cands.length < 2 &&
+      (![exp.base_text, staged.text, ''].includes(text) || (hypothesis.trim() !== '' && hypothesis !== staged.hypothesis)),
+  );
 
   useEffect(() => {
     let live = true;
@@ -351,11 +375,9 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
     return () => {
       live = false;
     };
-  }, [id, version]);
+  }, [id, version, setText]);
 
   if (!exp) return <p className="muted">{t('imp.loading')}</p>;
-  const cands = exp.candidates ?? [];
-  const open = exp.status !== 'closed';
 
   return (
     <div className="imp-pane">
@@ -396,7 +418,12 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
               <input value={hypothesis} maxLength={2000} onChange={(e) => setHypothesis(e.target.value)} />
             </label>
             <div className="imp-row">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.stageCandidate(id, text, hypothesis), t('imp.done'))}>
+              <button type="button" className="btn primary" disabled={busy} onClick={() =>
+                  void act(async () => {
+                    await api.stageCandidate(id, text, hypothesis);
+                    setStaged({ text, hypothesis });
+                  }, t('imp.done'))
+                }>
                 {t('imp.exp.addCandidate')}
               </button>
               <button
@@ -490,11 +517,11 @@ function CandidateItem({
 function ApplyForm({ cand, target }: { cand: api.Candidate; target: api.Target }) {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<{ slug: string; name: string }[]>([]);
-  const [agent, setAgent] = useState('');
-  const [pct, setPct] = useState('');
+  const [agent, setAgent] = useKept(`imp.apply.${cand.candidate_id}.agent`, '');
+  const [pct, setPct] = useKept(`imp.apply.${cand.candidate_id}.pct`, '');
   const [procs, setProcs] = useState<api.Procedure[]>([]);
-  const [proc, setProc] = useState('');
-  const { busy, note, act } = useAct(() => undefined);
+  const [proc, setProc] = useKept(`imp.apply.${cand.candidate_id}.proc`, '');
+  const { busy, note, act } = useAct(() => undefined, `imp.apply.${cand.candidate_id}.note`);
 
   useEffect(() => {
     let live = true;
@@ -597,11 +624,13 @@ function LiveTab({ target }: { target: api.Target }) {
   const [pointers, setPointers] = useState<api.Pointer[]>([]);
   const [grants, setGrants] = useState<api.Grant[]>([]);
   const [canary, setCanary] = useState<api.Canary | null>(null);
-  const [agent, setAgent] = useState('');
-  const [pct, setPct] = useState('10');
+  const [agent, setAgent] = useKept(`imp.${target.target_id}.live.agent`, '');
+  const [pct, setPct] = useKept(`imp.${target.target_id}.live.pct`, '10');
+  const [granted, setGranted] = useKeptNote(`imp.${target.target_id}.live.granted`, '');
+  useUnsaved(agent !== '' && `${agent} ${pct}` !== granted);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${target.target_id}.live.note`);
 
   useEffect(() => {
     let live = true;
@@ -674,7 +703,17 @@ function LiveTab({ target }: { target: api.Target }) {
       <div className="imp-row">
         <input aria-label={t('imp.exp.agent')} placeholder={t('imp.exp.agent')} value={agent} onChange={(e) => setAgent(e.target.value.trim())} />
         <input aria-label="%" inputMode="numeric" value={pct} onChange={(e) => setPct(e.target.value.replace(/\D/g, '').slice(0, 2))} />
-        <button type="button" className="btn imp-small" disabled={busy || !agent || !pct} onClick={() => void act(() => api.addGrant(target.target_id, agent, Number(pct)), t('imp.done'))}>
+        <button
+          type="button"
+          className="btn imp-small"
+          disabled={busy || !agent || !pct}
+          onClick={() =>
+            void act(async () => {
+              await api.addGrant(target.target_id, agent, Number(pct));
+              setGranted(`${agent} ${pct}`);
+            }, t('imp.done'))
+          }
+        >
           {t('imp.live.grant')}
         </button>
       </div>
@@ -704,11 +743,13 @@ export function parseRoutingCases(text: string): unknown[] {
 function RoutingTab({ target }: { target: api.Target }) {
   const { t } = useTranslation();
   const [data, setData] = useState<{ candidates: api.RoutingCandidate[]; overlays: api.Pointer[] } | null>(null);
-  const [description, setDescription] = useState('');
-  const [cases, setCases] = useState('');
+  const [description, setDescription] = useKept(`imp.${target.target_id}.description`, '');
+  const [cases, setCases] = useKept(`imp.${target.target_id}.cases`, '');
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const { busy, note, act } = useAct(reload);
+  const { busy, note, act } = useAct(reload, `imp.${target.target_id}.note`);
+  const [judged, setJudged] = useKeptNote(`imp.${target.target_id}.judged`, { description: '', cases: '' });
+  useUnsaved((description.trim() !== '' && description !== judged.description) || (cases.trim() !== '' && cases !== judged.cases));
 
   useEffect(() => {
     let live = true;
@@ -740,7 +781,12 @@ function RoutingTab({ target }: { target: api.Target }) {
         type="button"
         className="btn primary"
         disabled={busy || !description.trim() || !cases.trim()}
-        onClick={() => void act(() => api.evaluateRouting(target.target_id, description, parseRoutingCases(cases)), t('imp.done'))}
+        onClick={() =>
+          void act(async () => {
+            await api.evaluateRouting(target.target_id, description, parseRoutingCases(cases));
+            setJudged({ description, cases });
+          }, t('imp.done'))
+        }
       >
         {t('imp.routing.evaluate')}
       </button>

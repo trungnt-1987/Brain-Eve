@@ -5,19 +5,40 @@
 // once for the note as saved; "Chạy ngay" lifts an automatic pause; one round runs in the whole
 // server at a time, and "Dừng vòng đang chạy" stops it.
 import { confirm } from '../../ui/confirm';
-import { CirclePlay, CircleStop, FilePlus2, MoveRight, Pencil, Repeat, Search, Trash2, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Brain,
+  CircleAlert,
+  CircleCheck,
+  CirclePause,
+  CirclePlay,
+  CircleStop,
+  FilePlus2,
+  MoveRight,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Repeat,
+  Search,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { usePhone } from '../tasks/phone';
-
 import { listBrains, type BrainInfo } from '../../brains/api';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
+import { PhoneFacts, PhoneItem, PhoneSwitch, PhoneTabs, usePart } from '../../ui/phoneKit';
+import { Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import '../skills/skills.css';
 import {
@@ -70,11 +91,11 @@ export function RecurringPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(0);
   const phone = usePhone();
   const [editing, setEditing] = useState<LoopRow | 'new' | null>(null);
   const [confirmFull, setConfirmFull] = useState<{ row: LoopRow } | null>(null);
   const [moving, setMoving] = useState<LoopRow | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -109,8 +130,6 @@ export function RecurringPage() {
       (r) => !words || `${r.name} ${r.task} ${r.brain_label}`.toLocaleLowerCase().includes(words),
     );
   }, [data, query]);
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
-  const rows = shown.slice(page * PAGE, page * PAGE + PAGE);
 
   async function act(key: string, work: () => Promise<unknown>) {
     setBusy(key);
@@ -154,7 +173,7 @@ export function RecurringPage() {
   });
 
   // v0.1.11 (doc 07 section 10): a computer or tablet shows the loops as the shared table; a
-  // phone keeps the cards, which have room for the task text.
+  // phone shows rows (v0.1.29), the whole task opens with a press.
   const columns: Column<LoopRow>[] = [
     {
       id: 'name',
@@ -219,6 +238,106 @@ export function RecurringPage() {
     },
   ];
 
+  const dialogs = (
+    <>
+      {editing && (
+        <LoopEditor
+          row={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+      {confirmFull && (
+        <FullDialog
+          name={confirmFull.row.name}
+          onClose={() => setConfirmFull(null)}
+          onConfirm={() => {
+            const row = confirmFull.row;
+            setConfirmFull(null);
+            void act(row.slug, () => setLoopEnabled(row.brain, row.slug, true, row.content_hash, true));
+          }}
+        />
+      )}
+      {moving && (
+        <MoveDialog
+          row={moving}
+          onClose={() => setMoving(null)}
+          onMoved={() => {
+            setMoving(null);
+            void load();
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (phone) {
+    const read = data?.loops.find((r) => `${r.brain}:${r.slug}` === reading) ?? null;
+    const menu: SheetEntry[] =
+      tab === 'loops'
+        ? [
+            {
+              icon: Brain,
+              label: t('recurring.phone.scope', { name: t(all ? 'recurring.allBrains' : 'recurring.thisBrain') }),
+              sub: t('recurring.phone.scopeTo', { name: t(all ? 'recurring.thisBrain' : 'recurring.allBrains') }),
+              onSelect: () => setAll(!all),
+            },
+            ...(data?.running
+              ? [{ icon: CircleStop, label: t('recurring.stop'), disabled: busy === 'stop', onSelect: () => void act('stop', stopRound) }]
+              : []),
+            { icon: RefreshCw, label: t('recurring.phone.refresh'), onSelect: () => void load() },
+          ]
+        : [];
+    return (
+      <section className="page rc-page">
+        <PhoneHead search={tab === 'loops' ? { value: query, onChange: setQuery, label: t('recurring.search') } : undefined} menu={menu}>
+          {tab === 'loops' && <BarButton icon={Plus} main label={t('recurring.add')} onClick={() => setEditing('new')} />}
+        </PhoneHead>
+        <PageNote text={t(tab === 'incidents' ? 'recurring.incidentsHelp' : 'recurring.help')}>{null}</PageNote>
+        <PhoneTabs
+          label={t('recurring.tabs')}
+          value={tab}
+          onChange={setTab}
+          tabs={(['loops', 'incidents', 'log'] as Tab[]).map((id) => ({ id, label: t(`recurring.tab.${id}`) }))}
+        />
+        {tab === 'loops' && (
+          <>
+            {failed && (
+              <Said>
+                <p className="error" role="alert">
+                  {failed}
+                </p>
+              </Said>
+            )}
+            {notice && (
+              <Said>
+                <p className="error" role="alert">
+                  {notice}
+                </p>
+              </Said>
+            )}
+            {data === null && !failed && (
+              <p className="ph-empty" role="status">
+                {t('common.loading')}
+              </p>
+            )}
+            {data !== null && shown.length === 0 && (
+              <p className="ph-empty">{t(query.trim() ? 'recurring.phone.noMatch' : 'recurring.empty')}</p>
+            )}
+            <LoopRows rows={shown} all={all} handlers={handlers} onRead={(row) => setReading(`${row.brain}:${row.slug}`)} />
+          </>
+        )}
+        {tab === 'incidents' && <PhoneIncidents />}
+        {tab === 'log' && <PhoneLog />}
+        {read && <LoopSheet row={read} h={handlers(read)} onClose={() => setReading(null)} />}
+        {dialogs}
+      </section>
+    );
+  }
+
   return (
     <section className="page rc-page">
       <div className="tabs rc-tabs" role="tablist" aria-label={t('recurring.tabs')}>
@@ -240,10 +359,7 @@ export function RecurringPage() {
                 value={query}
                 maxLength={200}
                 placeholder={t('recurring.search')}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(0);
-                }}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </label>
             <label className="rc-scope">
@@ -287,7 +403,7 @@ export function RecurringPage() {
             </p>
           )}
           {data !== null && shown.length === 0 && <p className="muted">{t('recurring.empty')}</p>}
-          {!phone && data !== null && shown.length > 0 && (
+          {data !== null && shown.length > 0 && (
             <DataTable<LoopRow>
               id="loops"
               label={t('recurring.tableLabel')}
@@ -299,70 +415,12 @@ export function RecurringPage() {
               defaultSort={{ id: 'name', dir: 'asc' }}
             />
           )}
-          {phone && (
-            <ul className="sk-list">
-              {rows.map((row) => (
-                <LoopCard
-                  key={`${row.brain}:${row.slug}`}
-                  row={row}
-                  all={all}
-                  {...handlers(row)}
-                />
-              ))}
-            </ul>
-          )}
-          {phone && pages > 1 && (
-            <nav className="rc-pager" aria-label={t('recurring.pages')}>
-              <button type="button" className="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                {t('recurring.prev')}
-              </button>
-              <span className="muted">{t('recurring.pageOf', { page: page + 1, pages })}</span>
-              <button
-                type="button"
-                className="secondary"
-                disabled={page + 1 >= pages}
-                onClick={() => setPage(page + 1)}
-              >
-                {t('recurring.nextPage')}
-              </button>
-            </nav>
-          )}
         </>
       )}
       {tab === 'incidents' && <IncidentsTab />}
       {tab === 'log' && <LogTab />}
 
-      {editing && (
-        <LoopEditor
-          row={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void load();
-          }}
-        />
-      )}
-      {confirmFull && (
-        <FullDialog
-          name={confirmFull.row.name}
-          onClose={() => setConfirmFull(null)}
-          onConfirm={() => {
-            const row = confirmFull.row;
-            setConfirmFull(null);
-            void act(row.slug, () => setLoopEnabled(row.brain, row.slug, true, row.content_hash, true));
-          }}
-        />
-      )}
-      {moving && (
-        <MoveDialog
-          row={moving}
-          onClose={() => setMoving(null)}
-          onMoved={() => {
-            setMoving(null);
-            void load();
-          }}
-        />
-      )}
+      {dialogs}
     </section>
   );
 }
@@ -461,56 +519,303 @@ function LoopWarnings({ row }: { row: LoopRow }) {
   );
 }
 
-function LoopCard({
-  row,
+/** "mỗi 12 giờ" at the start of a line. */
+const upper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+const STATE_ICON = { running: Repeat, broken: TriangleAlert, paused: CirclePause, on: Repeat, off: Repeat } as const;
+const STATE_CLASS: Record<LoopState, string | undefined> = { running: undefined, broken: 'err', paused: 'warn', on: undefined, off: 'quiet' };
+
+/** The loops on a phone: name, rhythm and mode, the switch, the rest behind "⋯". */
+function LoopRows({
+  rows,
   all,
-  ...h
+  handlers,
+  onRead,
 }: {
-  row: LoopRow;
+  rows: readonly LoopRow[];
   all: boolean;
-} & LoopHandlers) {
+  handlers: (row: LoopRow) => LoopHandlers;
+  onRead: (row: LoopRow) => void;
+}) {
   const { t } = useTranslation();
-  const state = loopState(row);
+  const { part, more } = usePart(rows, 40);
+  if (rows.length === 0) return null;
   return (
-    <li className={row.enabled ? 'sk-item' : 'sk-item off'}>
-      <div className="sk-main">
-        <div className="sk-title">
-          <Repeat aria-hidden="true" />
-          <b>{row.name}</b>
-          <span className={`sbadge ${STATE_TONE[state]}`}>{t(`recurring.state.${state}`)}</span>
-          <span className="sbadge plain">{t(`recurring.mode.${row.mode}`)}</span>
-          {row.untrusted && <span className="sbadge warn plain">{t('recurring.untrusted')}</span>}
-          {all && <span className="muted">{row.brain_label}</span>}
-        </div>
-        <p className="sk-desc">{row.task}</p>
-        <p className="muted sk-meta">
-          <span>{every(row.interval_minutes, t)}</span>
-          {row.quiet_hours && <span>{t('recurring.quiet', { hours: row.quiet_hours })}</span>}
-          {row.max_runs_per_day > 0 && (
-            <span>{t('recurring.cap', { done: row.runs_today, max: row.max_runs_per_day })}</span>
-          )}
-          <LoopWhen row={row} />
-        </p>
-        <LoopWarnings row={row} />
-      </div>
-      <LoopActions row={row} h={h} />
-    </li>
+    <>
+      <ul className="ph-list">
+        {part.map((row) => {
+          const h = handlers(row);
+          const state = loopState(row);
+          const Icon = STATE_ICON[state];
+          const facts = [upper(every(row.interval_minutes, t)), t(`recurring.mode.${row.mode}`)];
+          if (state !== 'on' && state !== 'off') facts.unshift(t(`recurring.state.${state}`));
+          if (all) facts.push(row.brain_label);
+          return (
+            <PhoneItem
+              key={`${row.brain}:${row.slug}`}
+              mark={<Icon className={STATE_CLASS[state]} aria-hidden="true" />}
+              title={row.name}
+              sub={facts.join(' · ')}
+              onOpen={() => onRead(row)}
+              right={<PhoneSwitch label={t('recurring.enabledFor', { name: row.name })} checked={row.enabled} disabled={h.busy} onChange={h.onToggle} />}
+              menu={[
+                { icon: CirclePlay, label: t('recurring.runNow'), disabled: h.busy || row.running || !!row.broken || row.needs_confirm, onSelect: h.onRun },
+                { icon: Pencil, label: t('recurring.edit'), onSelect: h.onEdit },
+                { icon: ArrowRight, label: t('recurring.phone.move'), onSelect: h.onMove },
+                '-',
+                { icon: Trash2, label: t('recurring.delete'), danger: true, disabled: h.busy || row.running, onSelect: h.onDelete },
+              ]}
+            />
+          );
+        })}
+      </ul>
+      {more}
+    </>
   );
 }
 
-function Dialog({
-  title,
-  onClose,
-  children,
-  foot,
-  first,
-}: {
+/** Everything about one loop: what it does each round, when it ran and runs again. */
+function LoopSheet({ row, h, onClose }: { row: LoopRow; h: LoopHandlers; onClose: () => void }) {
+  const { t } = useTranslation();
+  const facts: [string, string][] = [
+    [t('recurring.col.mode'), t(`recurring.mode.${row.mode}`)],
+    [t('recurring.col.rhythm'), upper(every(row.interval_minutes, t))],
+  ];
+  if (row.quiet_hours) facts.push([t('recurring.phone.quiet'), row.quiet_hours]);
+  if (row.max_runs_per_day > 0) facts.push([t('recurring.phone.today'), `${row.runs_today}/${row.max_runs_per_day}`]);
+  if (row.last_run_at) {
+    const verdict =
+      row.last_status === 'error'
+        ? t('recurring.lastError')
+        : row.last_verify === 'pass'
+          ? t('recurring.verifyPass')
+          : row.last_verify === 'fail'
+            ? t('recurring.verifyFail')
+            : '';
+    facts.push([t('recurring.phone.last'), [formatDateTime(new Date(row.last_run_at)), verdict].filter(Boolean).join(' · ')]);
+  }
+  if (row.next_at) facts.push([t('recurring.phone.next'), formatDateTime(new Date(row.next_at))]);
+  return (
+    <Sheet title={row.name} onClose={onClose}>
+      <p className="sheet-text rc-read">{row.task}</p>
+      <div className="sheet-text rc-read-warn">
+        {row.untrusted && <p className="rc-warn">{upper(t('recurring.untrusted'))}</p>}
+        <LoopWarnings row={row} />
+      </div>
+      <PhoneFacts facts={facts} />
+      <div className="ph-row">
+        <button
+          type="button"
+          className="secondary grow"
+          onClick={() => {
+            onClose();
+            h.onEdit();
+          }}
+        >
+          {t('recurring.edit')}
+        </button>
+        <button type="button" className="grow" disabled={h.busy || row.running || !!row.broken || row.needs_confirm} onClick={h.onRun}>
+          {t(row.running ? 'recurring.state.running' : 'recurring.runNow')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Incidents of background work, on a phone. */
+function PhoneIncidents() {
+  const { t } = useTranslation();
+  const [data, setData] = useState<Incidents | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState<number | string | null>(null);
+  const load = useCallback(() => {
+    listIncidents()
+      .then(setData)
+      .catch((err: unknown) => setError(message(err)));
+  }, []);
+  useEffect(load, [load]);
+  const one = [...(data?.open ?? []), ...(data?.recent ?? [])].find((i) => i.id === reading) ?? null;
+  const isOpen = data?.open.some((i) => i.id === reading) ?? false;
+  const cause = (id: string) => t(`recurring.cause.${id}`, { defaultValue: id });
+  return (
+    <>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {data && data.by_cause.length > 0 && (
+        <p className="ph-h">
+          <span>
+            {t('recurring.last24')} {data.by_cause.map((c) => `${cause(c.cause)} ${c.count}`).join(' · ')}
+          </span>
+        </p>
+      )}
+      {data && data.open.length === 0 && <p className="ph-empty">{t('recurring.noIncidents')}</p>}
+      {data && data.open.length > 0 && (
+        <ul className="ph-list">
+          {data.open.map((i) => (
+            <PhoneItem
+              key={i.id}
+              mark={<TriangleAlert className="warn" aria-hidden="true" />}
+              title={i.title}
+              sub={`${upper(cause(i.cause))} · ${formatDateTime(new Date(i.created_at))}`}
+              onOpen={() => setReading(i.id)}
+              go
+            />
+          ))}
+        </ul>
+      )}
+      {data && data.recent.length > 0 && (
+        <>
+          <h2 className="ph-h">{t('recurring.recentIncidents', { count: data.recent.length })}</h2>
+          <ul className="ph-list">
+            {data.recent.map((i) => (
+              <PhoneItem
+                key={i.id}
+                mark={<CircleCheck className="quiet" aria-hidden="true" />}
+                title={i.title}
+                sub={`${upper(t(`recurring.decision.${i.decision}`))} · ${formatDateTime(new Date(i.created_at))}`}
+                onOpen={() => setReading(i.id)}
+                go
+              />
+            ))}
+          </ul>
+        </>
+      )}
+      {one && (
+        <Sheet title={one.title} onClose={() => setReading(null)}>
+          <p className="sheet-text rc-read">{one.note || one.error}</p>
+          <PhoneFacts
+            facts={[
+              [t('recurring.phone.source'), t(`recurring.source.${one.source}`, { defaultValue: one.source })],
+              [t('recurring.phone.cause'), cause(one.cause)],
+              [t('recurring.phone.decision'), t(`recurring.decision.${one.decision}`) + (one.retried ? `, ${t('recurring.retried')}` : '')],
+              [t('recurring.phone.at'), formatDateTime(new Date(one.created_at))],
+            ]}
+          />
+          {isOpen && (
+            <div className="ph-row">
+              <button
+                type="button"
+                className="grow"
+                onClick={() => {
+                  setReading(null);
+                  void closeIncident(one.id).then(load);
+                }}
+              >
+                {t('recurring.handled')}
+              </button>
+            </div>
+          )}
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** The rounds that ran, on a phone; what a round said opens with a press. */
+function PhoneLog() {
+  const { t } = useTranslation();
+  const [runs, setRuns] = useState<LoopRun[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState<LoopRun | null>(null);
+  useEffect(() => {
+    loopRuns()
+      .then(setRuns)
+      .catch((err: unknown) => setError(message(err)));
+  }, []);
+  const { part, more } = usePart(runs ?? [], 40);
+  const status = (r: LoopRun) => t(`recurring.run.${r.status}`, { defaultValue: r.status });
+  return (
+    <>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {runs && runs.length === 0 && <p className="ph-empty">{t('recurring.noRuns')}</p>}
+      {part.length > 0 && (
+        <ul className="ph-list">
+          {part.map((r) => (
+            <PhoneItem
+              key={r.id}
+              mark={
+                r.status === 'error' || r.verify === 'fail' ? (
+                  <CircleAlert className={r.status === 'error' ? 'err' : 'warn'} aria-hidden="true" />
+                ) : r.status === 'ok' ? (
+                  <CircleCheck className="ok" aria-hidden="true" />
+                ) : (
+                  <Repeat className="quiet" aria-hidden="true" />
+                )
+              }
+              title={r.name}
+              sub={[upper(status(r)), formatDateTime(new Date(r.started_at)), t(`recurring.trigger.${r.trigger}`, { defaultValue: r.trigger })].join(' · ')}
+              onOpen={() => setReading(r)}
+              go
+            />
+          ))}
+        </ul>
+      )}
+      {more}
+      {reading && (
+        <Sheet title={reading.name} onClose={() => setReading(null)}>
+          {(reading.summary || reading.error) && <p className="sheet-text rc-read">{reading.error || reading.summary}</p>}
+          {reading.refused && (
+            <div className="sheet-text rc-read-warn">
+              <p className="rc-warn">{t('recurring.refused', { tools: reading.refused })}</p>
+            </div>
+          )}
+          <PhoneFacts
+            facts={[
+              [t('recurring.phone.result'), upper(status(reading))],
+              ...(reading.verify
+                ? ([
+                    [
+                      t('recurring.phone.check'),
+                      [t(reading.verify === 'pass' ? 'recurring.verifyPass' : 'recurring.verifyFail'), reading.verify_reason].filter(Boolean).join(': '),
+                    ],
+                  ] as [string, string][])
+                : []),
+              [t('recurring.phone.at'), formatDateTime(new Date(reading.started_at))],
+              [t('recurring.phone.trigger'), t(`recurring.trigger.${reading.trigger}`, { defaultValue: reading.trigger })],
+            ]}
+          />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+interface DialogProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
   foot: ReactNode;
   first: RefObject<HTMLElement | null>;
-}) {
+  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  unsaved?: boolean;
+}
+
+/** A sheet from the bottom edge on a phone, a dialog elsewhere. */
+function Dialog(props: DialogProps) {
+  const phone = usePhone();
+  if (!phone) return <BoxDialog {...props} />;
+  return (
+    <Sheet title={props.title} className="fold rc-sheet" unsaved={props.unsaved} onClose={props.onClose}>
+      {props.children}
+      <div className="ph-row rc-foot">{props.foot}</div>
+    </Sheet>
+  );
+}
+
+function BoxDialog({
+  title,
+  onClose,
+  children,
+  foot,
+  first,
+}: DialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -559,7 +864,7 @@ function FullDialog({ name, onClose, onConfirm }: { name: string; onClose: () =>
 function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const first = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<LoopInput>({
+  const [start] = useState<LoopInput>(() => ({
     name: row?.name ?? '',
     task: row?.task ?? '',
     mode: row?.mode ?? 'suggest',
@@ -567,9 +872,10 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
     quiet_hours: row?.quiet_hours ?? '',
     max_runs_per_day: row?.max_runs_per_day ?? 0,
     notify: row?.notify ?? true,
-  });
+  }));
+  const [form, setForm] = useKept<LoopInput>(`loop.${row?.slug ?? 'new'}`, start);
   const [askFull, setAskFull] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`loop.${row?.slug ?? 'new'}.error`, null);
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   type Wrong = { name?: string; task?: string; interval?: string };
@@ -616,6 +922,7 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
   return (
     <Dialog
       title={row ? t('recurring.editTitle', { name: row.name }) : t('recurring.newTitle')}
+      unsaved={JSON.stringify(form) !== JSON.stringify(start)}
       onClose={onClose}
       first={first}
       foot={
@@ -755,6 +1062,7 @@ function LoopEditor({ row, onClose, onSaved }: { row: LoopRow | null; onClose: (
 
 function MoveDialog({ row, onClose, onMoved }: { row: LoopRow; onClose: () => void; onMoved: () => void }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const first = useRef<HTMLSelectElement>(null);
   const [brains, setBrains] = useState<BrainInfo[]>([]);
   const [to, setTo] = useState('');
@@ -768,6 +1076,31 @@ function MoveDialog({ row, onClose, onMoved }: { row: LoopRow; onClose: () => vo
       })
       .catch((err: unknown) => setError(message(err)));
   }, [row.brain]);
+  if (phone) {
+    return (
+      <Sheet title={t('recurring.moveTitle', { name: row.name })} onClose={onClose}>
+        <h3 className="sheet-sub">{t('recurring.moveTo')}</h3>
+        {brains.length === 0 && !error && <p className="sheet-text">{t('recurring.noOtherBrain')}</p>}
+        <SheetRows
+          onClose={() => undefined}
+          items={brains.map((b) => ({
+            id: b.id,
+            icon: Brain,
+            label: b.label,
+            onSelect: () =>
+              void moveLoop(row.brain, row.slug, b.id)
+                .then(onMoved)
+                .catch((err: unknown) => setError(message(err))),
+          }))}
+        />
+        {error && (
+          <p className="error sheet-text" role="alert">
+            {error}
+          </p>
+        )}
+      </Sheet>
+    );
+  }
   return (
     <Dialog
       title={t('recurring.moveTitle', { name: row.name })}

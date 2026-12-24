@@ -57,3 +57,13 @@
 .lvl { color: var(--muted); }
 .lvl-full { color: var(--warn); }
 .plugin-actions { display: flex; gap: var(--sp-2); }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  html.phone-ui .tools-tab, html.phone-ui .plugins-tab { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .tools-page .ph-main b { font-family: var(--f-mono); font-size: 0.875rem; }
+  .tool-full { color: var(--warn); font-weight: 600; }
+  html.phone-ui .plugins-head { padding: var(--sp-2) var(--sp-3); }
+  html.phone-ui .plugin-grid { gap: 0; background: var(--surface); }
+  html.phone-ui .plugin-card { padding: var(--sp-2h) var(--sp-3); border-width: 0 0 1px; border-radius: 0; }
+}

@@ -8,12 +8,17 @@ import { Cloud, Server } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneFold, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
+import { Said, Sheet } from '../../ui/Sheet';
+import { usePhone } from '../../ui/usePhone';
 import { getModelsPage, type ModelsCard, type ModelsPageData, setOrder } from './api';
 import { BackgroundBlock } from './BackgroundBlock';
 import { CardPanel } from './CardPanel';
 import { modelsError, moved, roleName } from './common';
 import { ConnectPanel, EndpointForm } from './ConnectPanel';
 import { OllamaTab } from './OllamaTab';
+import { ProviderLogo } from './ProviderLogo';
 import './i18n';
 import './models.css';
 
@@ -30,6 +35,8 @@ export function ModelsPage() {
   const [tab, setTab] = useState<Tab>('cloud');
   const [dragId, setDragId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
+  const phone = usePhone();
   const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({ cloud: null, local: null });
 
   const load = useCallback(async () => {
@@ -80,11 +87,15 @@ export function ModelsPage() {
   if (!page) {
     return (
       <section className="page models-page">
-        <p className="muted">{t('models.help')}</p>
+        <PageNote text={t('models.help')}>
+          <p className="muted">{t('models.help')}</p>
+        </PageNote>
         {loadError && (
-          <p className="error" role="alert">
-            {t('models.loadFailed')}
-          </p>
+          <Said>
+            <p className="error" role="alert">
+              {t('models.loadFailed')}
+            </p>
+          </Said>
         )}
       </section>
     );
@@ -122,6 +133,109 @@ export function ModelsPage() {
     setTab(next);
     tabs.current[next]?.focus();
     event.preventDefault();
+  }
+
+  const cardPanel = (card: ModelsCard, index: number) => (
+    <CardPanel
+      key={card.id}
+      card={card}
+      position={index}
+      count={ordered.length}
+      busy={busy}
+      dragging={dragId === card.id}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', card.id);
+        setDragId(card.id);
+      }}
+      onDragEnd={() => setDragId(null)}
+      onDropHere={dropOn(card.id)}
+      onMove={(step) => reorder(moved(page.order, card.id, step), card.id)}
+      onEditEndpoint={card.kind === 'gateway' ? () => setEditing(card.id) : undefined}
+      onMakeMain={() => reorder([card.id, ...page.order.filter((id) => id !== card.id)], card.id)}
+      background={page.background}
+      run={run}
+      setPage={setPage}
+    />
+  );
+  const endpointForm = editingCard && (
+    <div className="md-connect-form" role="group" aria-label={t('models.gateway.edit')}>
+      <h4>
+        {t('models.gateway.edit')}: {editingCard.label}
+      </h4>
+      <EndpointForm card={editingCard} run={run} busy={busy} onDone={() => setEditing(null)} />
+    </div>
+  );
+  if (phone) {
+    // Phone (v0.1.29): one row per provider; its Model, keys and order open from the bottom edge.
+    const shown = ordered.find((c) => c.id === opened);
+    const said = (error || line) && (
+      <div className="md-status ph-said" aria-live="polite">
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {line && <p className="ok-text">{line}</p>}
+      </div>
+    );
+    const connect = (startOpen: boolean) => <ConnectPanel cards={waiting} run={run} busy={busy} startOpen={startOpen} />;
+    return (
+      <section className="page models-page">
+        <PageNote text={t('models.help')}>{null}</PageNote>
+        <PhoneTabs label={t('models.tabs.label')} tabs={TABS.map((id) => ({ id, label: t(`models.tabs.${id}`) }))} value={tab} onChange={setTab} />
+        <Said>{said}</Said>
+        {tab === 'cloud' ? (
+          <>
+            <PageNote text={t('models.order.help')}>{null}</PageNote>
+            {ordered.length === 0 && connect(true)}
+            {ordered.length > 0 && (
+              <>
+                <h3 className="ph-h">{t('models.order.title')}</h3>
+                <ol className="ph-list">
+                  {ordered.map((card, index) => (
+                    <PhoneItem
+                      key={card.id}
+                      mark={<ProviderLogo id={card.id} size="sm" />}
+                      title={card.label}
+                      sub={[roleName(index, t), card.model ?? card.default_model, t(`models.kind.${card.kind}`)].filter(Boolean).join(' · ')}
+                      go
+                      onOpen={() => setOpened(card.id)}
+                    />
+                  ))}
+                </ol>
+                <h3 className="ph-h">{t('models.phone.rest')}</h3>
+                <ul className="ph-list">
+                  <PhoneFold
+                    title={t('models.background.title')}
+                    value={page.background.auto ? t('models.background.auto') : (byId.get(page.background.provider ?? '')?.label ?? '')}
+                  >
+                    <BackgroundBlock page={page} connected={ordered} run={run} setPage={setPage} busy={busy} />
+                  </PhoneFold>
+                  <PhoneFold title={t('models.phone.connect')} value={waiting.length} tall>
+                    {connect(true)}
+                  </PhoneFold>
+                </ul>
+              </>
+            )}
+          </>
+        ) : (
+          ollama && <OllamaTab card={ollama} run={run} setPage={setPage} busy={busy} suggested={page.ollama_suggested ?? null} />
+        )}
+        {shown && (
+          <Sheet
+            title={shown.label}
+            onClose={() => {
+              setOpened(null);
+              setEditing(null);
+            }}
+          >
+            <ol className="md-order">{cardPanel(shown, ordered.indexOf(shown))}</ol>
+            {endpointForm}
+          </Sheet>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -170,39 +284,10 @@ export function ModelsPage() {
                 <p className="md-empty">{t('models.order.empty')}</p>
               ) : (
                 <ol className="md-order">
-                  {ordered.map((card, index) => (
-                    <CardPanel
-                      key={card.id}
-                      card={card}
-                      position={index}
-                      count={ordered.length}
-                      busy={busy}
-                      dragging={dragId === card.id}
-                      onDragStart={(event) => {
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', card.id);
-                        setDragId(card.id);
-                      }}
-                      onDragEnd={() => setDragId(null)}
-                      onDropHere={dropOn(card.id)}
-                      onMove={(step) => reorder(moved(page.order, card.id, step), card.id)}
-                      onEditEndpoint={card.kind === 'gateway' ? () => setEditing(card.id) : undefined}
-                      onMakeMain={() => reorder([card.id, ...page.order.filter((id) => id !== card.id)], card.id)}
-                      background={page.background}
-                      run={run}
-                      setPage={setPage}
-                    />
-                  ))}
+                  {ordered.map((card, index) => cardPanel(card, index))}
                 </ol>
               )}
-              {editingCard && (
-                <div className="md-connect-form" role="group" aria-label={t('models.gateway.edit')}>
-                  <h4>
-                    {t('models.gateway.edit')}: {editingCard.label}
-                  </h4>
-                  <EndpointForm card={editingCard} run={run} busy={busy} onDone={() => setEditing(null)} />
-                </div>
-              )}
+              {endpointForm}
             </section>
             <BackgroundBlock page={page} connected={ordered} run={run} setPage={setPage} busy={busy} />
             {ordered.length > 0 && <ConnectPanel cards={waiting} run={run} busy={busy} />}

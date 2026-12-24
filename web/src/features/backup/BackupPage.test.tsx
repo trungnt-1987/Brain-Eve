@@ -2,11 +2,13 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { BackupStatus, CloudStatus } from './api';
 import { BackupPage, size } from './BackupPage';
@@ -180,5 +182,23 @@ describe('BackupPage', () => {
     expect(size(512)).toBe('512 B');
     expect(size(4_100_000)).toBe('3.9 MB');
     expect(size(3 * 1024 ** 3)).toBe('3.00 GB');
+  });
+});
+
+describe('Sao lưu on a phone (v0.1.29)', () => {
+  it('says in words that the last backup failed, not only in red', async () => {
+    asPhone();
+    api.queue('GET /api/backup', jsonResponse(200, { ...IDLE, last_backup: { ...IDLE.last_backup, ok: false } }));
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Sao lưu">
+          <BackupPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const row = (await screen.findByText('Lần sao lưu gần nhất')).closest('li') as HTMLElement;
+    expect(within(row).getByText(/^Lỗi · /)).toHaveClass('err');
+    const test = screen.getByText('Kiểm tra khôi phục gần nhất').closest('li') as HTMLElement;
+    expect(within(test).getByText('Chưa có')).not.toHaveClass('err');
   });
 });

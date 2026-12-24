@@ -81,7 +81,7 @@ export async function shootEveryScreen(
           .getByRole('navigation', { name: 'Điều hướng nhanh' })
           .getByRole('button', { name: 'Thêm, mở toàn bộ menu' })
           .click();
-        await expect(page.getByRole('button', { name: 'Đóng menu' })).toBeFocused();
+        await expect(page.getByRole('dialog', { name: 'Menu' })).toBeFocused();
         await page.screenshot({ path: `${dir}90-menu.png` });
         await page.keyboard.press('Escape');
         await page.getByRole('banner').getByRole('button', { name: /^Thông báo/ }).click();

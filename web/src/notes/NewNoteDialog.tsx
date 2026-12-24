@@ -9,6 +9,9 @@ import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { currentOptions, formatDate } from '../ui/datetime';
+import { Sheet } from '../ui/Sheet';
+import { useKept, useKeptNote } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { cleanFolder, freePath, linkStem, slugOf } from './paths';
 import { ApiError } from '../api';
 
@@ -38,13 +41,15 @@ export function dailyNote(now: Date = new Date()): NewNote {
 export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onClose }: Props) {
   const { t } = useTranslation();
   const id = useId();
-  const [name, setName] = useState(fromLink ?? '');
-  const [folder, setFolder] = useState('notes');
+  const [name, setName] = useKept('note.new.name', fromLink ?? '');
+  const [folder, setFolder] = useKept('note.new.folder', 'notes');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('note.new.name.error', null);
   const box = useRef<HTMLFormElement>(null);
+  const phone = usePhone();
 
   useEffect(() => {
+    if (phone) return undefined; // the sheet does this itself
     const opener = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -54,7 +59,7 @@ export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onC
       window.removeEventListener('keydown', onKey);
       opener?.focus?.();
     };
-  }, [onClose]);
+  }, [onClose, phone]);
 
   const cleaned = cleanFolder(folder);
   const title = name.trim();
@@ -98,6 +103,50 @@ export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onC
     }
   }
 
+  const fields = (
+    <>
+      <label className="sb-field">
+        <span>{t('sb.create.name')}</span>
+        <input autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="sb-field">
+        <span>{t('sb.create.folder')}</span>
+        <input list={`${id}-folders`} maxLength={240} value={folder} onChange={(e) => setFolder(e.target.value)} />
+        <datalist id={`${id}-folders`}>
+          {folders.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      </label>
+      <p className="sb-meta">{path ? t('sb.create.file', { path }) : ' '}</p>
+      {error && (
+        <p className="sb-problem" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <Sheet title={fromLink ? t('sb.create.fromLink') : t('sb.create.title')} className="fold" onClose={onClose}>
+        <form className="ph-form" onSubmit={submit}>
+          {fields}
+          <div className="ph-form-end">
+            {!fromLink && (
+              <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => onDaily(dailyNote()))}>
+                {t('sb.create.daily')}
+              </button>
+            )}
+            <button type="submit" disabled={busy || !title}>
+              {t('sb.create.submit')}
+            </button>
+          </div>
+        </form>
+      </Sheet>
+    );
+  }
+
   return (
     <div className="sb-modal-wrap">
       <div className="sb-modal-scrim" aria-hidden="true" onClick={onClose} />
@@ -114,25 +163,7 @@ export function NewNoteDialog({ fromLink, folders, taken, onCreate, onDaily, onC
           <FilePlus2 aria-hidden="true" />
           {fromLink ? t('sb.create.fromLink') : t('sb.create.title')}
         </h2>
-        <label className="sb-field">
-          <span>{t('sb.create.name')}</span>
-          <input autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="sb-field">
-          <span>{t('sb.create.folder')}</span>
-          <input list={`${id}-folders`} maxLength={240} value={folder} onChange={(e) => setFolder(e.target.value)} />
-          <datalist id={`${id}-folders`}>
-            {folders.map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
-        </label>
-        <p className="sb-meta">{path ? t('sb.create.file', { path }) : ' '}</p>
-        {error && (
-          <p className="sb-problem" role="alert">
-            {error}
-          </p>
-        )}
+        {fields}
         <div className="sb-modal-actions">
           {!fromLink && (
             <button type="button" className="secondary sb-daily" disabled={busy} onClick={() => void run(() => onDaily(dailyNote()))}>

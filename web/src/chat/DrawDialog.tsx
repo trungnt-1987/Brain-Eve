@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError, type ChatAttachment, drawImage, getImageSettings, type ImagesView } from '../api';
 import { useDialogKeys } from '../features/learning/dialog';
+import { useLeave } from '../ui/Sheet';
 
 type Aspect = 'square' | 'landscape' | 'portrait';
 type Quality = 'low' | 'medium' | 'high';
@@ -53,8 +54,9 @@ export function DrawDialog({ conversationId, pictures, initial, onClose, onDone 
   const [view, setView] = useState<ImagesView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const leave = useLeave(prompt.trim() !== initial.slice(0, MAX_PROMPT).trim(), onClose);
   useDialogKeys(dialog, input, () => {
-    if (!busy) onClose();
+    if (!busy) leave();
   });
 
   useEffect(() => {
@@ -102,7 +104,7 @@ export function DrawDialog({ conversationId, pictures, initial, onClose, onDone 
   }
 
   return createPortal(
-    <div className="key-scrim pw-scrim" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="key-scrim pw-scrim" onPointerDown={(e) => e.target === e.currentTarget && !busy && leave()}>
       <form
         className="key-dialog cx-draw-dialog"
         role="dialog"

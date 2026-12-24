@@ -5,15 +5,16 @@
 // itself after a few days), see the shared sandbox's state, delete a workspace, or start the
 // audit: that opens the chat with "/security-audit ..." written, and the owner presses Send.
 // ma_nguon-mau has no such panel: its audit reads a repository already on the computer.
-import { FileArchive, Play, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { FileArchive, Play, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { formatSize } from '../../brains/format';
 import { formatDate } from '../../ui/datetime';
-import { useDialogKeys } from '../learning/dialog';
+import { PhoneWarn } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
+import { SheetDialog } from '../learning/SheetDialog';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
 import {
   type AuditWorkspace,
@@ -38,6 +39,12 @@ function message(err: unknown): string {
 /** One line on the shared sandbox: ready (with versions) or why it is not. */
 export function SandboxLine({ status }: { status: SandboxStatus | null | undefined }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  if (phone) {
+    // Phone (v0.1.29): one line, and only when something is wrong.
+    if (!status || status.ok) return null;
+    return <PhoneWarn text={t('sandbox.downShort')}>{t('sandbox.down', { detail: status.detail || '?' })}</PhoneWarn>;
+  }
   if (status === undefined) return <p className="muted sbx-line">{t('sandbox.checking')}</p>;
   if (status === null) return null;
   if (!status.ok) {
@@ -74,11 +81,8 @@ export function useSandboxStatus(): SandboxStatus | null | undefined {
 export function AuditPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  useDialogKeys(box, first, onClose);
   const sandbox = useSandboxStatus();
   const [list, setList] = useState<AuditWorkspaces | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,118 +162,105 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
     void navigate('/chat', { state: { draft: t('audit.startDraft', { name: ws.name, id: ws.id }) } });
   }
 
-  return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="key-dialog sk-dialog audit-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        ref={box}
-        tabIndex={-1}
-      >
-        <div className="key-dialog-head">
-          <h2 id={titleId}>
-            <ShieldCheck aria-hidden="true" />
-            {t('audit.title')}
-          </h2>
-          <button type="button" className="ibtn" onClick={onClose} aria-label={t('audit.close')}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        <div className="key-dialog-body sk-dialog-body">
-          <p className="muted">
-            {t('audit.lead', { days: list?.keep_days ?? 7, max: list?.max_workspaces ?? 5 })}
-          </p>
-          <SandboxLine status={sandbox} />
-          <div className="audit-upload">
-            <button
-              type="button"
-              ref={first}
-              disabled={uploading || list === null}
-              onClick={() => picker.current?.click()}
-            >
-              <Upload aria-hidden="true" />
-              {uploading ? t('audit.uploading') : t('audit.upload')}
-            </button>
-            {list && <span className="muted">{t('audit.limit', { size: formatSize(list.max_upload_bytes) })}</span>}
-            <input
-              ref={picker}
-              type="file"
-              accept=".zip,application/zip"
-              hidden
-              data-testid="audit-file"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void pick(file);
-              }}
-            />
-          </div>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          {notice && (
-            <p className="muted" role="status">
-              {notice}
-            </p>
-          )}
-          {list && list.workspaces.length === 0 && <p className="muted">{t('audit.empty')}</p>}
-          {list && list.workspaces.length > 0 && (
-            <ul className="audit-list">
-              {list.workspaces.map((ws) => (
-                <li key={ws.id}>
-                  <FileArchive aria-hidden="true" />
-                  <div className="audit-main">
-                    <b>{ws.name}</b>
-                    <span className="muted">
-                      {t('audit.files', { count: ws.files, size: formatSize(ws.bytes) })} ·{' '}
-                      {t('audit.expires', { when: formatDate(new Date(ws.expires * 1000)) })}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={sandbox === null || sandbox?.ok === false}
-                    aria-label={t('audit.startNamed', { name: ws.name })}
-                    onClick={() => start(ws)}
-                  >
-                    <Play aria-hidden="true" />
-                    {t('audit.start')}
-                  </button>
-                  <button
-                    type="button"
-                    className="ibtn"
-                    disabled={busy === ws.id}
-                    title={t('audit.delete')}
-                    aria-label={t('audit.deleteNamed', { name: ws.name })}
-                    onClick={() => void remove(ws)}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {list && (
-            <div className="audit-model">
-              <label htmlFor="audit-model">{t('audit.model')}</label>
-              <ModelSelect
-                id="audit-model"
-                providers={providers}
-                provider={list.delegate.provider ?? ''}
-                model={list.delegate.model ?? ''}
-                emptyLabel={t('audit.modelOrder')}
-                onChange={(p, m) => void pickModel(p, m)}
-              />
-              <p className="muted">{t('audit.modelHint')}</p>
-            </div>
-          )}
-        </div>
+  return (
+    <SheetDialog
+      title={t('audit.title')}
+      icon={ShieldCheck}
+      onClose={onClose}
+      closeLabel={t('audit.close')}
+      first={first}
+      box="sk-dialog audit-dialog"
+      body="sk-dialog-body"
+    >
+      <p className="muted">
+        {t('audit.lead', { days: list?.keep_days ?? 7, max: list?.max_workspaces ?? 5 })}
+      </p>
+      <SandboxLine status={sandbox} />
+      <div className="audit-upload">
+        <button
+          type="button"
+          ref={first}
+          disabled={uploading || list === null}
+          onClick={() => picker.current?.click()}
+        >
+          <Upload aria-hidden="true" />
+          {uploading ? t('audit.uploading') : t('audit.upload')}
+        </button>
+        {list && <span className="muted">{t('audit.limit', { size: formatSize(list.max_upload_bytes) })}</span>}
+        <input
+          ref={picker}
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          data-testid="audit-file"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void pick(file);
+          }}
+        />
       </div>
-    </div>,
-    document.body,
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="muted" role="status">
+          {notice}
+        </p>
+      )}
+      {list && list.workspaces.length === 0 && <p className="muted">{t('audit.empty')}</p>}
+      {list && list.workspaces.length > 0 && (
+        <ul className="audit-list">
+          {list.workspaces.map((ws) => (
+            <li key={ws.id}>
+              <FileArchive aria-hidden="true" />
+              <div className="audit-main">
+                <b>{ws.name}</b>
+                <span className="muted">
+                  {t('audit.files', { count: ws.files, size: formatSize(ws.bytes) })} ·{' '}
+                  {t('audit.expires', { when: formatDate(new Date(ws.expires * 1000)) })}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="primary"
+                disabled={sandbox === null || sandbox?.ok === false}
+                aria-label={t('audit.startNamed', { name: ws.name })}
+                onClick={() => start(ws)}
+              >
+                <Play aria-hidden="true" />
+                {t('audit.start')}
+              </button>
+              <button
+                type="button"
+                className="ibtn"
+                disabled={busy === ws.id}
+                title={t('audit.delete')}
+                aria-label={t('audit.deleteNamed', { name: ws.name })}
+                onClick={() => void remove(ws)}
+              >
+                <Trash2 aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list && (
+        <div className="audit-model">
+          <label htmlFor="audit-model">{t('audit.model')}</label>
+          <ModelSelect
+            id="audit-model"
+            providers={providers}
+            provider={list.delegate.provider ?? ''}
+            model={list.delegate.model ?? ''}
+            emptyLabel={t('audit.modelOrder')}
+            onChange={(p, m) => void pickModel(p, m)}
+          />
+          <p className="muted">{t('audit.modelHint')}</p>
+        </div>
+      )}
+    </SheetDialog>
   );
 }

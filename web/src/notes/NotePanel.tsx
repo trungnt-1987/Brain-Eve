@@ -3,7 +3,7 @@
 // The note panel beside the graph (mockup v4): read the note as Markdown, or edit it with
 // autosave (round 9 N1), tags (N6), the note's history with "restore this version" (N4), the
 // notes linking here, and "Ask Eve about this note" (N7).
-import { Bot, History, Trash2, X } from 'lucide-react';
+import { Bot, Eye, FileText, History, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,7 +12,12 @@ import { checkTask, type HistoryEntry, invalidateIndex, type Note, noteHistory, 
 import { Markdown, type NoteTasks, type WikiLinks } from '../chat/Markdown';
 import './i18n-tasks';
 import { RelatedTasks } from '../features/tasks/RelatedTasks';
+import { BarButton, PhoneHead } from '../shell/phone/PhoneBar';
 import { formatDate, formatDateTime } from '../ui/datetime';
+import { PhoneItem } from '../ui/phoneKit';
+import { Said, Sheet, SheetRows } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
 
@@ -73,7 +78,9 @@ export function NotePanel(props: Props) {
   const [tags, setTags] = useState<string[]>(() => tagsOf(note.frontmatter));
   const [state, setState] = useState<SaveState>('saved');
   const [restored, setRestored] = useState(false);
-  const [tagInput, setTagInput] = useState('');
+  const [tagInput, setTagInput] = useKept(`note.${note.path}.tag`, '');
+  const phone = usePhone();
+  const [tagging, setTagging] = useKept(`note.${note.path}.tagging`, false);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [version, setVersion] = useState<{ entry: HistoryEntry; note: Note } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -272,6 +279,7 @@ export function NotePanel(props: Props) {
   }
 
   async function showVersion(entry: HistoryEntry) {
+    setProblem(null);
     try {
       setVersion({ entry, note: await noteVersion(base.current.path, entry.sha) });
     } catch {
@@ -329,6 +337,171 @@ export function NotePanel(props: Props) {
 
   // What is drawn comes from the props: the page passes every copy the panel saved.
   const current = note;
+  const trouble = (
+    <>
+      {state === 'conflict' && (
+        <div className="sb-conflict">
+          <button type="button" className="secondary" onClick={() => void resolveConflict(false)}>
+            {t('sb.save.takeTheirs')}
+          </button>
+          <button type="button" className="secondary" onClick={() => void resolveConflict(true)}>
+            {t('sb.save.keepMine')}
+          </button>
+        </div>
+      )}
+      {state === 'error' && (
+        <button type="button" className="secondary" onClick={() => void save()}>
+          {t('sb.save.retry')}
+        </button>
+      )}
+      {problem && <Said><p className="sb-problem" role="alert">{problem}</p></Said>}
+    </>
+  );
+  const versions = history && (version ? (
+    <>
+      <p className="sb-meta">
+        {t('sb.history.versionOf', { date: formatDateTime(version.entry.date) })}
+      </p>
+      <div className="sb-actions">
+        <button type="button" onClick={() => void restore()}>
+          {t('sb.history.restore')}
+        </button>
+        <button type="button" className="secondary" onClick={() => setVersion(null)}>
+          {t('sb.history.back')}
+        </button>
+      </div>
+      <div className="sb-version">
+        <Markdown text={version.note.body} />
+      </div>
+    </>
+  ) : (
+    <ol className="sb-history-list">
+      {history.map((entry) => (
+        <li key={entry.sha}>
+          <button type="button" onClick={() => void showVersion(entry)}>
+            <span>{t(`sb.history.kind.${kindOf(entry.message)}`)}</span>
+            <small>
+              {formatDateTime(entry.date)} · {actorOf(entry.message) ?? t('sb.history.byEve')}
+            </small>
+          </button>
+        </li>
+      ))}
+      {history.length === 0 && <li className="sb-meta">{t('sb.history.empty')}</li>}
+    </ol>
+  ));
+  const editor = (
+    <NoteEditor
+      value={body}
+      onChange={(value) => changed({ body: value })}
+      onSaveNow={() => void save()}
+      choices={props.choices}
+      label={t('sb.note.body')}
+    />
+  );
+  const reading = (
+    <div className="sb-view">
+      {body.trim() ? <Markdown text={body} wiki={wiki} tasks={noteTasks} /> : <p className="sb-meta">{t('sb.note.emptyBody')}</p>}
+    </div>
+  );
+
+  if (phone) {
+    return (
+      <article className={`sb-ph-note${mode === 'edit' ? ' editing' : ''}`} aria-label={t('sb.note.label', { title: current.title })}>
+        <PhoneHead
+          title={current.title}
+          sub={`${props.folder || t('sb.note.root')} · ${state === 'conflict' || state === 'error' ? t('sb.phone.unsaved') : status}`}
+          back={{ label: t('sb.note.close'), onClick: props.onClose }}
+          bell={false}
+          noHelp
+          menu={[
+            { icon: Bot, label: t('sb.note.ask'), onSelect: () => props.onAskEve(current) },
+            { icon: Tag, label: t('sb.tags.label'), onSelect: () => setTagging(true) },
+            { icon: History, label: t('sb.history.open'), onSelect: () => void openHistory() },
+            '-',
+            { icon: Trash2, label: t('sb.note.delete'), danger: true, onSelect: () => props.onDelete(current) },
+          ]}
+        >
+          <BarButton
+            icon={mode === 'edit' ? Eye : Pencil}
+            main
+            label={mode === 'edit' ? t('sb.note.view') : t('sb.note.edit')}
+            onClick={() => onMode(mode === 'edit' ? 'view' : 'edit')}
+          />
+        </PhoneHead>
+        <p className="visually-hidden" role="status">
+          {status}
+        </p>
+        {(state === 'conflict' || state === 'error' || problem || (restored && state === 'dirty')) && (
+          <div className="sb-ph-trouble">
+            {(state === 'conflict' || state === 'error') && <p className="sb-problem">{status}</p>}
+            {restored && state === 'dirty' && <p className="sb-meta">{t('sb.save.restoredDraft')}</p>}
+            {trouble}
+          </div>
+        )}
+        {mode === 'edit' ? (
+          editor
+        ) : (
+          <>
+            {reading}
+            <div className="sb-ph-tags" role="group" aria-label={t('sb.tags.label')}>
+              {tags.map((tag) => (
+                <button key={tag} type="button" className="ph-chip" aria-haspopup="dialog" onClick={() => setTagging(true)}>
+                  <span>#{tag}</span>
+                </button>
+              ))}
+              <button type="button" className="ph-chip" aria-label={t('sb.tags.add')} aria-haspopup="dialog" onClick={() => setTagging(true)}>
+                <Plus aria-hidden="true" />
+                {t('sb.phone.tag')}
+              </button>
+            </div>
+            {current.backlinks.length > 0 && (
+              <>
+                <h2 className="ph-h">{t('sb.note.backlinks')}</h2>
+                <ul className="ph-list">
+                  {current.backlinks.map((path) => (
+                    <PhoneItem
+                      key={path}
+                      mark={<FileText aria-hidden="true" className="quiet" />}
+                      title={props.titleOf(path)}
+                      go
+                      onOpen={() => props.onOpen(path)}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
+            <RelatedTasks path={current.path} />
+          </>
+        )}
+        {history && (
+          <Sheet
+            title={t('sb.history.title')}
+            tall
+            onClose={() => {
+              setHistory(null);
+              setVersion(null);
+            }}
+          >
+            <div className="sb-ph-versions">{versions}</div>
+          </Sheet>
+        )}
+        {tagging && (
+          <TagSheet
+            tags={tags}
+            typed={tagInput}
+            onTyped={setTagInput}
+            known={props.knownTags}
+            onToggle={(tag) => changed({ tags: tags.includes(tag) ? tags.filter((x) => x !== tag) : [...tags, tag] })}
+            onClose={() => {
+              setTagging(false);
+              setTagInput('');
+            }}
+          />
+        )}
+      </article>
+    );
+  }
+
   return (
     <article className="sb-note" aria-label={t('sb.note.label', { title: current.title })}>
       <div className="sb-note-bar">
@@ -399,71 +572,17 @@ export function NotePanel(props: Props) {
       <p className={`sb-save sb-save-${state}`} role="status">
         {restored && state === 'dirty' ? t('sb.save.restoredDraft') : status}
       </p>
-      {state === 'conflict' && (
-        <div className="sb-conflict">
-          <button type="button" className="secondary" onClick={() => void resolveConflict(false)}>
-            {t('sb.save.takeTheirs')}
-          </button>
-          <button type="button" className="secondary" onClick={() => void resolveConflict(true)}>
-            {t('sb.save.keepMine')}
-          </button>
-        </div>
-      )}
-      {state === 'error' && (
-        <button type="button" className="secondary" onClick={() => void save()}>
-          {t('sb.save.retry')}
-        </button>
-      )}
-      {problem && <p className="sb-problem" role="alert">{problem}</p>}
+      {trouble}
 
       {history ? (
         <section className="sb-history" aria-label={t('sb.history.title')}>
           <h3>{t('sb.history.title')}</h3>
-          {version ? (
-            <>
-              <p className="sb-meta">
-                {t('sb.history.versionOf', { date: formatDateTime(version.entry.date) })}
-              </p>
-              <div className="sb-actions">
-                <button type="button" onClick={() => void restore()}>
-                  {t('sb.history.restore')}
-                </button>
-                <button type="button" className="secondary" onClick={() => setVersion(null)}>
-                  {t('sb.history.back')}
-                </button>
-              </div>
-              <div className="sb-version">
-                <Markdown text={version.note.body} />
-              </div>
-            </>
-          ) : (
-            <ol className="sb-history-list">
-              {history.map((entry) => (
-                <li key={entry.sha}>
-                  <button type="button" onClick={() => void showVersion(entry)}>
-                    <span>{t(`sb.history.kind.${kindOf(entry.message)}`)}</span>
-                    <small>
-                      {formatDateTime(entry.date)} · {actorOf(entry.message) ?? t('sb.history.byEve')}
-                    </small>
-                  </button>
-                </li>
-              ))}
-              {history.length === 0 && <li className="sb-meta">{t('sb.history.empty')}</li>}
-            </ol>
-          )}
+          {versions}
         </section>
       ) : mode === 'edit' ? (
-        <NoteEditor
-          value={body}
-          onChange={(value) => changed({ body: value })}
-          onSaveNow={() => void save()}
-          choices={props.choices}
-          label={t('sb.note.body')}
-        />
+        editor
       ) : (
-        <div className="sb-view">
-          {body.trim() ? <Markdown text={body} wiki={wiki} tasks={noteTasks} /> : <p className="sb-meta">{t('sb.note.emptyBody')}</p>}
-        </div>
+        reading
       )}
 
       <h3>{t('sb.note.backlinks')}</h3>
@@ -482,4 +601,56 @@ export function NotePanel(props: Props) {
 
 function sameTags(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** Phone: the tags of the note, with the other tags of the Brain to pick from. */
+function TagSheet({
+  tags,
+  known,
+  typed,
+  onTyped,
+  onToggle,
+  onClose,
+}: {
+  tags: readonly string[];
+  known: readonly string[];
+  typed: string;
+  onTyped: (text: string) => void;
+  onToggle: (tag: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  // The rows keep their order while the sheet is open, so a second press lands on the same one.
+  const [first] = useState(tags);
+  const rows = [...new Set([...tags.filter((x) => !first.includes(x) && !known.includes(x)), ...first, ...known])].slice(0, 60);
+  return (
+    <Sheet title={t('sb.tags.label')} className="fold" onClose={onClose}>
+      <form
+        className="ph-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const tag = cleanTag(typed);
+          onTyped('');
+          if (tag && !tags.includes(tag)) onToggle(tag);
+        }}
+      >
+        <div className="sb-ph-newtag">
+          <input
+            aria-label={t('sb.tags.add')}
+            placeholder={t('sb.phone.newTag')}
+            autoComplete="off"
+            value={typed}
+            onChange={(event) => onTyped(event.target.value)}
+          />
+          <button type="submit" disabled={!typed.trim()}>
+            {t('phone.add')}
+          </button>
+        </div>
+      </form>
+      <SheetRows
+        onClose={onClose}
+        items={rows.map((tag) => ({ id: tag, label: `#${tag}`, checked: tags.includes(tag), stay: true, onSelect: () => onToggle(tag) }))}
+      />
+    </Sheet>
+  );
 }

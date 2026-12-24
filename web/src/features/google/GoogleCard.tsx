@@ -24,6 +24,8 @@ import {
   startGoogle,
 } from './api';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** Google's page that makes the OAuth client and switches the APIs on in one go. */
 const SETUP_URL =
@@ -70,10 +72,10 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [signin, setSignin] = useState<GoogleSignin | null>(null);
   /** The account whose sign-in is being renewed, "new" for one more, null when closed. */
-  const [form, setForm] = useState<GoogleAccount | 'new' | null>(null);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  const [form, setForm] = useKept<GoogleAccount | 'new' | null>(`google.${view}.form`, null);
+  const [leaving, setLeaving] = useKept<string | null>(`google.${view}.leaving`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>(`google.${view}.form.error`, () =>
     readReturn() === 'expired' ? t('google.expiredSignin') : null,
   );
 
@@ -153,6 +155,17 @@ export function GoogleCard({ view }: { view: 'mine' | 'library' }) {
       label="Google Workspace"
       logo="google"
       state={failed || error || accounts.some((a) => a.expired) ? 'error' : accounts.length > 0 ? 'ok' : 'off'}
+      sub={accounts.length > 0 ? accounts.map((a) => a.email).join(', ') : t('google.desc')}
+      pill={view === 'library' && accounts.length === 0 ? t('google.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      editing={form !== null || leaving !== null}
+      onSheet={(on) => {
+        if (!on) {
+          setForm(null);
+          setLeaving(null);
+          setError(null);
+        } else if (view === 'library' && accounts.length === 0) setForm('new');
+      }}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label="Google Workspace">
       <div className="conn-top">
@@ -287,15 +300,20 @@ function GoogleForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
+  const kept = `google.form.${account?.email ?? 'new'}`;
+  const [clientId, setClientId] = useKept(`${kept}.id`, '');
+  const [clientSecret, setClientSecret] = useKept(`${kept}.secret`, '');
   // Everything is ticked to begin with; signing in again starts from what the account has.
-  const [chosen, setChosen] = useState<string[]>(
+  const [chosen, setChosen] = useKept<string[]>(`${kept}.chosen`, 
     () => (account && account.services.length > 0 ? account.services : status.services.map((s) => s.id)),
   );
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(`${kept}.asking`, false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
+  // Not saved until the provider's window opens, also while the PIN or the code is asked for.
+  const typed = clientId + clientSecret;
+  const [sent, setSent] = useKeptNote(`${kept}.sent`, '');
+  useUnsaved(typed !== '' && typed !== sent);
   const [copied, setCopied] = useState(false);
   const stored = status.client_id !== null;
   const redirect = status.redirect_url;
@@ -322,6 +340,7 @@ function GoogleForm({
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
+      setSent(typed);
       openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));

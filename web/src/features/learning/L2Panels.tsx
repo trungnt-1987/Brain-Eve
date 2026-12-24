@@ -3,7 +3,9 @@
 // Self-learning level 2 on the Hoạt động tab (v0.0.3 Đợt 5, 5G): the owner's advice on what to
 // learn (H9), the Curator (H13) and learning from mistakes (H8). The "Bài học" tab (K5) is at
 // the end of this file.
+import { Said } from '../../ui/Sheet';
 import { confirm } from '../../ui/confirm';
+import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -21,7 +23,11 @@ import {
   type LessonWhere,
   type SettingsChange,
 } from '../../learningApi';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneChips, PhoneFold, PhoneItem, PhonePickChip, usePart } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 
 const GUIDANCE_LINES = 12;
 
@@ -39,10 +45,13 @@ interface Props {
  * keys it on the saved text, so a save starts it again from what the server kept. */
 export function GuidanceCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
-  const [text, setText] = useState(settings.guidance ?? '');
-  const lines = text.split('\n').filter((l) => l.trim()).length;
+  const phone = usePhone();
+  const [text, setText] = useKept(`learn.guidance:${settings.guidance ?? ''}`, settings.guidance ?? '');
+  const count = (from: string) => from.split('\n').filter((l) => l.trim()).length;
+  const lines = count(text);
+  const saved = count(settings.guidance ?? '');
   const tooMany = lines > GUIDANCE_LINES;
-  return (
+  const card = (
     <section className="lrn-card" aria-labelledby="lrn-guide-title">
       <div className="lrn-card-head">
         <h3 id="lrn-guide-title">{t('learn.l2.guidance')}</h3>
@@ -72,11 +81,19 @@ export function GuidanceCard({ settings, saving, onChange }: Props) {
       </div>
     </section>
   );
+  return phone ? (
+    <PhoneFold title={t('learn.l2.guidance')} value={saved > 0 ? t('learn.phone.lines', { count: saved }) : t('learn.phone.empty')}>
+      {card}
+    </PhoneFold>
+  ) : (
+    card
+  );
 }
 
 /** Curator (H13): off by default, every 24 hours; "Chạy ngay" runs it once now. */
 export function CuratorCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [info, setInfo] = useState<CuratorInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -106,7 +123,7 @@ export function CuratorCard({ settings, saving, onChange }: Props) {
   }
 
   const last = info?.runs[0];
-  return (
+  const card = (
     <section className="lrn-card" aria-labelledby="lrn-curator-title">
       <div className="lrn-card-head">
         <h3 id="lrn-curator-title">{t('learn.l2.curator')}</h3>
@@ -151,11 +168,19 @@ export function CuratorCard({ settings, saving, onChange }: Props) {
       )}
     </section>
   );
+  return phone ? (
+    <PhoneFold title={t('learn.l2.curator')} value={t(settings.curator_on ? 'learn.phone.yes' : 'learn.phone.no')}>
+      {card}
+    </PhoneFold>
+  ) : (
+    card
+  );
 }
 
 /** "Học từ lỗi" (H8): off by default; what it found goes to Chờ duyệt, never applied alone. */
 export function AutoFixCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [info, setInfo] = useState<AutoInfo | null>(null);
   useEffect(() => {
     let active = true;
@@ -167,7 +192,7 @@ export function AutoFixCard({ settings, saving, onChange }: Props) {
     };
   }, [settings.auto_fix]);
   const kinds = (['skill', 'agent', 'workflow'] as const).filter((k) => settings.kinds[k]);
-  return (
+  const card = (
     <section className="lrn-card" aria-labelledby="lrn-auto-title">
       <div className="lrn-card-head">
         <h3 id="lrn-auto-title">{t('learn.l2.auto')}</h3>
@@ -212,13 +237,21 @@ export function AutoFixCard({ settings, saving, onChange }: Props) {
       )}
     </section>
   );
+  return phone ? (
+    <PhoneFold title={t('learn.l2.auto')} value={t(settings.auto_fix ? 'learn.phone.yes' : 'learn.phone.no')}>
+      {card}
+    </PhoneFold>
+  ) : (
+    card
+  );
 }
 
-const WHERES: (LessonWhere | '')[] = ['', 'all', 'dm', 'team', 'customers'];
+const WHERES: (LessonWhere | '')[] = ['', 'all', 'dm', 'team', 'project', 'customers'];
 
 /** "Bài học" (K5): every assistant's lessons in chats, teams and with customers. */
 export function LessonsTab() {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [rows, setRows] = useState<LessonRow[] | null>(null);
   const [where, setWhere] = useState<LessonWhere | ''>('');
   const [agent, setAgent] = useState('');
@@ -247,6 +280,63 @@ export function LessonsTab() {
 
   const agents = [...new Map((rows ?? []).map((r) => [r.agent, r.agent_name])).entries()];
   const shown = (rows ?? []).filter((r) => !agent || r.agent === agent);
+  const { part, more } = usePart(shown);
+  if (phone) {
+    return (
+      <>
+        <PageNote text={t('learn.l2.lessonsHint')}>{null}</PageNote>
+        {((rows ?? []).length > 0 || where !== '') && (
+          <PhoneChips
+            label={t('learn.l2.lessonWhere')}
+            value={where || 'any'}
+            onChange={(w) => setWhere(w === 'any' ? '' : w)}
+            chips={WHERES.map((w) => ({ id: w || ('any' as const), label: t(`learn.l2.wheres.${w || 'any'}`) }))}
+            lead={
+              agents.length > 1 && (
+                <PhonePickChip
+                  label={t('learn.l2.lessonAgent')}
+                  value={agent}
+                  plain=""
+                  onChange={setAgent}
+                  options={[{ value: '', label: t('learn.l2.lessonAll') }, ...agents.map(([value, label]) => ({ value, label }))]}
+                />
+              )
+            }
+          />
+        )}
+        {note && (
+          <Said>
+            <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
+              {note.text}
+            </p>
+          </Said>
+        )}
+        {rows && shown.length === 0 && <p className="ph-empty">{t('learn.l2.lessonsEmpty')}</p>}
+        {part.length > 0 && (
+          <ul className="ph-list">
+            {part.map((row) => (
+              <PhoneItem
+                key={row.id}
+                className="lrn-lesson"
+                title={row.text}
+                sub={[
+                  row.agent_name,
+                  row.team_name || row.project_name || t(`learn.l2.wheres.${row.where}`),
+                  t(`learn.l2.sources.${row.source}`, { defaultValue: row.source }),
+                ].join(' · ')}
+                menu={[
+                  { note: `${row.text} (${formatDateTime(row.created_at)})` },
+                  { icon: Undo2, label: t('learn.l2.lessonRevoke'), danger: true, onSelect: () => void revoke(row) },
+                ]}
+                menuName={t('learn.l2.lessons')}
+              />
+            ))}
+          </ul>
+        )}
+        {more}
+      </>
+    );
+  }
   return (
     <section className="lrn-card" aria-labelledby="lrn-lessons-title">
       <div className="lrn-card-head">
@@ -306,7 +396,7 @@ export function LessonsTab() {
                   <td>{row.text}</td>
                   <td>
                     {t(`learn.l2.wheres.${row.where}`)}
-                    {row.team_name && <small className="lrn-meta"> · {row.team_name}</small>}
+                    {(row.team_name || row.project_name) && <small className="lrn-meta"> · {row.team_name || row.project_name}</small>}
                   </td>
                   <td>
                     {t(`learn.l2.sources.${row.source}`, { defaultValue: row.source })}
@@ -330,7 +420,8 @@ export function LessonsTab() {
 /** "Học về X" straight into wiki/ (v0.1.2): off by default; no review, so the risk is said. */
 export function DirectWikiCard({ settings, saving, onChange }: Props) {
   const { t } = useTranslation();
-  return (
+  const phone = usePhone();
+  const card = (
     <section className="lrn-card" aria-labelledby="lrn-direct-title">
       <div className="lrn-card-head">
         <h3 id="lrn-direct-title">{t('learn.l2.direct')}</h3>
@@ -347,5 +438,12 @@ export function DirectWikiCard({ settings, saving, onChange }: Props) {
       <p className="lrn-meta">{t('learn.l2.directHint')}</p>
       {settings.paused && <p className="lrn-meta">{t('learn.l2.directPaused')}</p>}
     </section>
+  );
+  return phone ? (
+    <PhoneFold title={t('learn.l2.direct')} value={t(settings.wiki_direct ? 'learn.phone.yes' : 'learn.phone.no')}>
+      {card}
+    </PhoneFold>
+  ) : (
+    card
   );
 }

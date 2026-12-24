@@ -5,7 +5,7 @@
 // the bell of the top bar. Shown below 720 px only; the ☰ button in the top bar is gone there.
 // Every target is at least 48 px tall.
 import { FolderOpen, LayoutDashboard, Menu, MessageCircle, SquareKanban } from 'lucide-react';
-import { forwardRef, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router';
 
@@ -39,7 +39,7 @@ const LINKS = [
   { id: 'overview', path: '/overview', icon: LayoutDashboard },
 ] as const;
 
-export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar({ menuOpen, onMenu }, moreRef) {
+export function BottomBar({ menuOpen, onMenu }: Props) {
   const { t } = useTranslation();
   useFocusAboveBar();
   return (
@@ -49,8 +49,8 @@ export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar
       <button
         type="button"
         className="bb-item"
-        ref={moreRef}
         aria-label={t('shell.moreLabel')}
+        aria-haspopup="dialog"
         aria-expanded={menuOpen}
         onClick={onMenu}
       >
@@ -65,4 +65,4 @@ export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar
       ))}
     </nav>
   );
-});
+}

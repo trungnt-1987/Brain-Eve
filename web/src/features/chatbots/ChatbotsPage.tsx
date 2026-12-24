@@ -3,10 +3,12 @@
 // The Chatbot page (v0.0.3 Đợt 3, 3A; Q10; since Cổng 3 in "Trợ lý AI"). Tabs Bot and Kênh now;
 // Hội thoại and Thống kê come with 3B. A bot is made from a Trợ lý, starts off, and a raised
 // level or "every chat" needs the risk tick each time it is newly chosen (as on the server).
-import { useCallback, useEffect, useState } from "react";
+import { Bot as BotGlyph, CircleHelp, Pencil, Play, Plus, RefreshCw, Scale, Trash2, UserRoundCheck } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
+import { BarButton, PageNote, PhoneHead } from "../../shell/phone/PhoneBar";
 import { formatDateTime } from "../../ui/datetime";
 import {
   FieldError,
@@ -14,6 +16,10 @@ import {
   invalidProps,
   RequiredMark,
 } from "../../ui/FieldError";
+import { PhoneItem, PhoneTabs } from "../../ui/phoneKit";
+import { ActionSheet, Sheet, type SheetEntry, useLayer, useLeave } from "../../ui/Sheet";
+import { useKept, useKeptNote } from "../../ui/useKept";
+import { usePhone } from "../../ui/usePhone";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import { assignMetaPage, getMeta, type MetaPage } from "../meta/api";
 import { type AgentSummary, listAgents } from "../partners/api";
@@ -84,33 +90,34 @@ interface FormProps {
 
 function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const { t } = useTranslation();
-  const [name, setName] = useState(bot?.name ?? "");
-  const [agent, setAgent] = useState(bot?.agent_slug ?? agents[0]?.slug ?? "");
-  const [accountIds, setAccountIds] = useState<string[]>(
+  const kept = `bot.${bot?.id ?? "new"}`;
+  const [name, setName] = useKept(`${kept}.name`, bot?.name ?? "");
+  const [agent, setAgent] = useKept(`${kept}.agent`, bot?.agent_slug ?? agents[0]?.slug ?? "");
+  const [accountIds, setAccountIds] = useKept<string[]>(`${kept}.accountIds`, 
     bot?.account_ids ?? [],
   );
-  const [audience, setAudience] = useState<Audience>(bot?.audience ?? "nhom");
-  const [replyWhen, setReplyWhen] = useState<ReplyWhen>(
+  const [audience, setAudience] = useKept<Audience>(`${kept}.audience`, bot?.audience ?? "nhom");
+  const [replyWhen, setReplyWhen] = useKept<ReplyWhen>(`${kept}.replyWhen`, 
     bot?.reply_when ?? "mention",
   );
-  const [level, setLevel] = useState<Level>(bot?.level ?? "suggest");
+  const [level, setLevel] = useKept<Level>(`${kept}.level`, bot?.level ?? "suggest");
   const [risk, setRisk] = useState(false);
-  const [allDay, setAllDay] = useState(!bot?.hours.from);
-  const [from, setFrom] = useState(bot?.hours.from ?? "08:00");
-  const [to, setTo] = useState(bot?.hours.to ?? "21:00");
-  const [days, setDays] = useState<number[]>(
+  const [allDay, setAllDay] = useKept(`${kept}.allDay`, !bot?.hours.from);
+  const [from, setFrom] = useKept(`${kept}.from`, bot?.hours.from ?? "08:00");
+  const [to, setTo] = useKept(`${kept}.to`, bot?.hours.to ?? "21:00");
+  const [days, setDays] = useKept<number[]>(`${kept}.days`, 
     bot?.hours.days ?? [0, 1, 2, 3, 4, 5, 6],
   );
-  const [yieldMin, setYieldMin] = useState(
+  const [yieldMin, setYieldMin] = useKept(`${kept}.yieldMin`, 
     bot?.yield_minutes == null ? "" : String(bot.yield_minutes),
   );
-  const [quiet, setQuiet] = useState(String(bot?.quiet_wait_s ?? 5));
-  const [groupTyping, setGroupTyping] = useState(bot?.group_typing ?? true);
-  const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
-  const [profile, setProfile] = useState(bot?.customer_profile ?? true);
-  const [friends, setFriends] = useState(bot?.accept_friends ?? false);
-  const [useGuide, setUseGuide] = useState(bot?.use_guide ?? false);
-  const [labels, setLabels] = useState<string[]>(bot?.skip_labels ?? []);
+  const [quiet, setQuiet] = useKept(`${kept}.quiet`, String(bot?.quiet_wait_s ?? 5));
+  const [groupTyping, setGroupTyping] = useKept(`${kept}.groupTyping`, bot?.group_typing ?? true);
+  const [avatarHint, setAvatarHint] = useKept(`${kept}.avatarHint`, bot?.avatar_hint ?? true);
+  const [profile, setProfile] = useKept(`${kept}.profile`, bot?.customer_profile ?? true);
+  const [friends, setFriends] = useKept(`${kept}.friends`, bot?.accept_friends ?? false);
+  const [useGuide, setUseGuide] = useKept(`${kept}.useGuide`, bot?.use_guide ?? false);
+  const [labels, setLabels] = useKept<string[]>(`${kept}.labels`, bot?.skip_labels ?? []);
   const [known, setKnown] = useState<string[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [managing, setManaging] = useState(false);
@@ -123,11 +130,19 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       .catch(() => setTags([]));
   }, []);
   useEffect(loadLabels, [loadLabels]);
-  const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
+  const [aliases, setAliases] = useKept(`${kept}.aliases`, (bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [nameError, setNameError] = useState("");
-  const [agentError, setAgentError] = useState("");
+  const [error, setError] = useKeptNote(`${kept}.error`, "");
+  const [nameError, setNameError] = useKeptNote(`${kept}.nameError`, "");
+  const [agentError, setAgentError] = useKeptNote(`${kept}.agentError`, "");
+  // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
+  const filled = JSON.stringify([
+    name, agent, accountIds, audience, replyWhen, level, allDay, from, to, days, yieldMin, quiet,
+    groupTyping, avatarHint, profile, friends, useGuide, labels, aliases,
+  ]);
+  const [untouched] = useKeptNote(`${kept}.untouched`, filled);
+  const leave = useLeave(!busy && filled !== untouched, onCancel);
+  useLayer(leave);
 
   const needsRisk =
     (RAISED.includes(level) && bot?.level !== level) ||
@@ -217,6 +232,12 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           : t("chatbots.form.titleNew")
       }
     >
+      <PhoneHead
+        title={bot ? t("chatbots.form.titleEdit", { name: bot.name }) : t("chatbots.form.titleNew")}
+        sub=""
+        back={{ label: t("chatbots.form.cancel"), onClick: leave }}
+        noHelp
+      />
       <h2>
         {bot
           ? t("chatbots.form.titleEdit", { name: bot.name })
@@ -511,7 +532,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           type="button"
           className="secondary"
           disabled={busy}
-          onClick={onCancel}
+          onClick={leave}
         >
           {t("chatbots.form.cancel")}
         </button>
@@ -529,15 +550,19 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
 }
 
 // ------------------------------------------------------------------------------------ one bot
-function BotDetail({ bot, onChanged }: { bot: Bot; onChanged: () => void }) {
+type DetailPart = "pending" | "stuck" | "trial";
+
+/** Waiting customers, questions the bot could not answer and a try-out. ``part``: only that one, in
+ * a sheet of the phone layout which already carries its name. */
+function BotDetail({ bot, onChanged, part }: { bot: Bot; onChanged: () => void; part?: DetailPart }) {
   const { t } = useTranslation();
   const [chats, setChats] = useState<Chat[]>([]);
   const [stuck, setStuck] = useState<BotEvent[]>([]);
-  const [question, setQuestion] = useState("");
-  const [asGroup, setAsGroup] = useState(false);
+  const [question, setQuestion] = useKept(`bot.${bot.id}.question`, "");
+  const [asGroup, setAsGroup] = useKept(`bot.${bot.id}.asGroup`, false);
   const [trial, setTrial] = useState<TryResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`bot.${bot.id}.question.error`, "");
 
   const load = useCallback(() => {
     Promise.all([listChats(bot.id, true), stuckEvents(bot.id)])
@@ -548,7 +573,7 @@ function BotDetail({ bot, onChanged }: { bot: Bot; onChanged: () => void }) {
       .catch((err: unknown) =>
         setError(t("chatbots.failed", { message: errorText(err) })),
       );
-  }, [bot.id, t]);
+  }, [bot.id, t, setError]);
 
   useEffect(load, [load]);
 
@@ -579,115 +604,121 @@ function BotDetail({ bot, onChanged }: { bot: Bot; onChanged: () => void }) {
   }
 
   return (
-    <div className="cb-detail">
-      <section>
-        <h3>{t("chatbots.pending.title")}</h3>
-        {chats.length === 0 && (
-          <p className="cb-muted">{t("chatbots.pending.none")}</p>
-        )}
-        <ul className="cb-list">
-          {chats.map((c) => (
-            <li key={`${c.account_id}:${c.chat_id}`}>
-              <span>
-                {c.chat_type === "group"
-                  ? t("chatbots.pending.group")
-                  : t("chatbots.pending.person")}
-                : {c.title || c.chat_id}
-                <span className="cb-muted">
-                  {" "}
-                  · {t("chatbots.pending.count", { count: c.pending_count })}
+    <div className={`cb-detail${part ? " cb-part" : ""}`}>
+      {(!part || part === "pending") && (
+        <section>
+          <h3>{t("chatbots.pending.title")}</h3>
+          {chats.length === 0 && (
+            <p className="cb-muted">{t("chatbots.pending.none")}</p>
+          )}
+          <ul className="cb-list">
+            {chats.map((c) => (
+              <li key={`${c.account_id}:${c.chat_id}`}>
+                <span>
+                  {c.chat_type === "group"
+                    ? t("chatbots.pending.group")
+                    : t("chatbots.pending.person")}
+                  : {c.title || c.chat_id}
+                  <span className="cb-muted">
+                    {" "}
+                    · {t("chatbots.pending.count", { count: c.pending_count })}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void act(() => allowChats(bot.id, [c.chat_id]))}
-              >
-                {t("chatbots.pending.allow")}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void act(() => ignoreChats(bot.id, [c.chat_id]))}
-              >
-                {t("chatbots.pending.ignore")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <h3>{t("chatbots.stuck.title")}</h3>
-        <p className="cb-muted">{t("chatbots.stuck.hint")}</p>
-        {stuck.length === 0 && (
-          <p className="cb-muted">{t("chatbots.stuck.none")}</p>
-        )}
-        <ul className="cb-list">
-          {stuck.map((ev) => (
-            <li key={ev.id}>
-              <span className="cb-quote">{ev.text}</span>
-              <span className="cb-muted">{formatDateTime(ev.at)}</span>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void act(() => resolveEvent(bot.id, ev.id))}
-              >
-                {t("chatbots.stuck.done")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <h3>{t("chatbots.trial.title")}</h3>
-        <p className="cb-muted">{t("chatbots.trial.hint")}</p>
-        <form className="cb-row" onSubmit={(e) => void runTrial(e)}>
-          <input
-            value={question}
-            maxLength={4000}
-            placeholder={t("chatbots.trial.placeholder")}
-            aria-label={t("chatbots.trial.placeholder")}
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-          <label className="cb-check">
-            <input
-              type="checkbox"
-              checked={asGroup}
-              onChange={(e) => setAsGroup(e.target.checked)}
-            />
-            {t("chatbots.trial.asGroup")}
-          </label>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !question.trim()}
-          >
-            {t("chatbots.trial.run")}
-          </button>
-        </form>
-        {trial && (
-          <div className="cb-trial">
-            {trial.status === "error" && (
-              <p className="cb-error">
-                {t("chatbots.trial.error", { reason: trial.reason })}
-              </p>
-            )}
-            {trial.status !== "error" && trial.parts.length === 0 && (
-              <p className="cb-muted">{t("chatbots.trial.silent")}</p>
-            )}
-            {trial.parts.map((p, i) => (
-              <p key={i} className="cb-bubble">
-                {p}
-              </p>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void act(() => allowChats(bot.id, [c.chat_id]))}
+                >
+                  {t("chatbots.pending.allow")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void act(() => ignoreChats(bot.id, [c.chat_id]))}
+                >
+                  {t("chatbots.pending.ignore")}
+                </button>
+              </li>
             ))}
-            {trial.docs.length > 0 && (
-              <p className="cb-muted">
-                {t("chatbots.trial.docs", { list: trial.docs.join(", ") })}
-              </p>
-            )}
-          </div>
-        )}
-      </section>
+          </ul>
+        </section>
+      )}
+      {(!part || part === "stuck") && (
+        <section>
+          <h3>{t("chatbots.stuck.title")}</h3>
+          <p className="cb-muted">{t("chatbots.stuck.hint")}</p>
+          {stuck.length === 0 && (
+            <p className="cb-muted">{t("chatbots.stuck.none")}</p>
+          )}
+          <ul className="cb-list">
+            {stuck.map((ev) => (
+              <li key={ev.id}>
+                <span className="cb-quote">{ev.text}</span>
+                <span className="cb-muted">{formatDateTime(ev.at)}</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void act(() => resolveEvent(bot.id, ev.id))}
+                >
+                  {t("chatbots.stuck.done")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(!part || part === "trial") && (
+        <section>
+          <h3>{t("chatbots.trial.title")}</h3>
+          <p className="cb-muted">{t("chatbots.trial.hint")}</p>
+          <form className="cb-row" onSubmit={(e) => void runTrial(e)}>
+            <input
+              value={question}
+              maxLength={4000}
+              placeholder={t("chatbots.trial.placeholder")}
+              aria-label={t("chatbots.trial.placeholder")}
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+            <label className="cb-check">
+              <input
+                type="checkbox"
+                checked={asGroup}
+                onChange={(e) => setAsGroup(e.target.checked)}
+              />
+              {t("chatbots.trial.asGroup")}
+            </label>
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !question.trim()}
+            >
+              {t("chatbots.trial.run")}
+            </button>
+          </form>
+          {trial && (
+            <div className="cb-trial">
+              {trial.status === "error" && (
+                <p className="cb-error">
+                  {t("chatbots.trial.error", { reason: trial.reason })}
+                </p>
+              )}
+              {trial.status !== "error" && trial.parts.length === 0 && (
+                <p className="cb-muted">{t("chatbots.trial.silent")}</p>
+              )}
+              {trial.parts.map((p, i) => (
+                <p key={i} className="cb-bubble">
+                  {p}
+                </p>
+              ))}
+              {trial.docs.length > 0 && (
+                <p className="cb-muted">
+                  {t("chatbots.trial.docs", { list: trial.docs.join(", ") })}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       {error && <p className="cb-error">{error}</p>}
     </div>
   );
@@ -698,17 +729,27 @@ function BotsTab({
   bots,
   accounts,
   onChanged,
+  tabs = null,
 }: {
   bots: Bot[];
   accounts: Account[];
   onChanged: () => void;
+  /** The tabs of the page: on a phone they stand above the list, never above the form of a bot. */
+  tabs?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [editing, setEditing] = useState<Bot | "new" | null>(null);
+  const [editing, setEditing] = useKept<Bot | "new" | null>("bot.editing", null);
   const [open, setOpen] = useState<string | null>(null);
   const [judging, setJudging] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote("bot.editing.error", "");
+  const phone = usePhone();
+  const [part, setPartNow] = useState<{ bot: string; part: DetailPart } | null>(null);
+  // The same bot stays open when the phone is turned: a sheet here, a part of its card there.
+  const setPart = (next: { bot: string; part: DetailPart } | null) => {
+    setPartNow(next);
+    setOpen(next?.bot ?? null);
+  };
 
   useEffect(() => {
     listAgents()
@@ -742,6 +783,126 @@ function BotsTab({
   }
 
   const label = (id: string) => accounts.find((a) => a.id === id);
+  const remove = (b: Bot) => {
+    void confirm({
+      body: t("chatbots.deleteConfirm", { name: b.name }),
+      confirmLabel: t("chatbots.delete"),
+      tone: "danger",
+    }).then((ok) => {
+      if (ok) void act(() => deleteBot(b.id));
+    });
+  };
+  if (phone) {
+    const shown = part && bots.find((b) => b.id === part.bot);
+    const judged = bots.find((b) => b.id === judging);
+    const menuOf = (b: Bot): SheetEntry[] => [
+      { icon: Play, label: t("chatbots.trial.title"), onSelect: () => setPart({ bot: b.id, part: "trial" }) },
+      { icon: Pencil, label: t("chatbots.edit"), onSelect: () => setEditing(b) },
+      {
+        icon: UserRoundCheck,
+        label: b.pending > 0 ? t("chatbots.phone.waiting", { count: b.pending }) : t("chatbots.pending.title"),
+        onSelect: () => setPart({ bot: b.id, part: "pending" }),
+      },
+      {
+        icon: CircleHelp,
+        label: b.stuck > 0 ? t("chatbots.phone.stuck", { count: b.stuck }) : t("chatbots.stuck.title"),
+        onSelect: () => setPart({ bot: b.id, part: "stuck" }),
+      },
+      { icon: Scale, label: t("chatbots.judge.open"), onSelect: () => setJudging(b.id) },
+      "-",
+      { icon: Trash2, label: t("chatbots.delete"), danger: true, onSelect: () => remove(b) },
+    ];
+    return (
+      <>
+        <PhoneHead>
+          <BarButton
+            icon={Plus}
+            main
+            label={t("chatbots.newBot")}
+            disabled={agents.length === 0}
+            onClick={() => setEditing("new")}
+          />
+        </PhoneHead>
+        <PageNote>{t("chatbots.intro")}</PageNote>
+        {tabs}
+        {error && <p className="cb-error ph-pad">{error}</p>}
+        {bots.length === 0 && (
+          <div className="ph-empty">
+            {agents.length === 0 ? t("chatbots.noAgents") : t("chatbots.empty")}
+            {agents.length > 0 && (
+              <button type="button" className="primary" onClick={() => setEditing("new")}>
+                <Plus aria-hidden="true" /> {t("chatbots.newBot")}
+              </button>
+            )}
+          </div>
+        )}
+        {bots.length > 0 && (
+          <ul className="ph-list">
+            {bots.map((b) => {
+              const waiting = [
+                b.pending > 0 && t("chatbots.pendingCount", { count: b.pending }),
+                b.stuck > 0 && t("chatbots.stuckCount", { count: b.stuck }),
+              ].filter(Boolean);
+              return (
+                <PhoneItem
+                  key={b.id}
+                  icon={BotGlyph}
+                  title={b.name}
+                  sub={
+                    <>
+                      {waiting.length > 0 && <em>{waiting.join(" · ")} · </em>}
+                      {b.enabled ? t("chatbots.on") : t("chatbots.off")}
+                      {" · "}
+                      {agents.find((a) => a.slug === b.agent_slug)?.name ?? b.agent_slug}
+                      {" · "}
+                      {b.account_ids.length === 0
+                        ? t("chatbots.noAccount")
+                        : b.account_ids.map((id) => label(id)?.label ?? id).join(", ")}
+                    </>
+                  }
+                  onOpen={() => setEditing(b)}
+                  openLabel={t("chatbots.form.titleEdit", { name: b.name })}
+                  right={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={b.enabled}
+                        aria-label={t("chatbots.phone.switchBot", { name: b.name })}
+                        onChange={() => void act(() => setBotEnabled(b.id, !b.enabled))}
+                      />
+                      <span aria-hidden="true" />
+                    </label>
+                  }
+                  menu={menuOf(b)}
+                  menuName={b.name}
+                />
+              );
+            })}
+          </ul>
+        )}
+        {part && shown && (
+          <Sheet
+            title={`${t(`chatbots.${part.part}.title`)}: ${shown.name}`}
+            className="cb-sheet"
+            onClose={() => setPart(null)}
+          >
+            <BotDetail bot={shown} part={part.part} onChanged={onChanged} />
+          </Sheet>
+        )}
+        {judged && (
+          <Sheet
+            title={t("chatbots.judge.title", { name: judged.name })}
+            tall
+            className="cb-sheet"
+            onClose={() => setJudging(null)}
+          >
+            <JudgePanel bot={judged} onClose={() => setJudging(null)} onChanged={onChanged} />
+          </Sheet>
+        )}
+      </>
+    );
+  }
   return (
     <div className="cb-tab">
       <p className="cb-intro">{t("chatbots.intro")}</p>
@@ -818,7 +979,10 @@ function BotsTab({
                 type="button"
                 className="secondary"
                 aria-expanded={open === b.id}
-                onClick={() => setOpen(open === b.id ? null : b.id)}
+                onClick={() => {
+                  setPartNow(null);
+                  setOpen(open === b.id ? null : b.id);
+                }}
               >
                 {t("chatbots.trial.title")} · {t("chatbots.pending.title")} ·{" "}
                 {t("chatbots.stuck.title")}
@@ -834,15 +998,7 @@ function BotsTab({
               <button
                 type="button"
                 className="secondary danger"
-                onClick={() => {
-                  void confirm({
-                    body: t("chatbots.deleteConfirm", { name: b.name }),
-                    confirmLabel: t("chatbots.delete"),
-                    tone: "danger",
-                  }).then((ok) => {
-                    if (ok) void act(() => deleteBot(b.id));
-                  });
-                }}
+                onClick={() => remove(b)}
               >
                 {t("chatbots.delete")}
               </button>
@@ -877,17 +1033,19 @@ function ChannelsTab({
   bots,
   accounts,
   onChanged,
+  tabs = null,
 }: {
   bots: Bot[];
   accounts: Account[];
   onChanged: () => void;
+  tabs?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [token, setToken] = useState("");
-  const [tgLabel, setTgLabel] = useState("");
-  const [pageToken, setPageToken] = useState("");
-  const [appSecret, setAppSecret] = useState("");
-  const [msLabel, setMsLabel] = useState("");
+  const [token, setToken] = useKept("bot.account.token", "");
+  const [tgLabel, setTgLabel] = useKept("bot.account.name", "");
+  const [pageToken, setPageToken] = useKept("bot.account.pageToken", "");
+  const [appSecret, setAppSecret] = useKept("bot.account.appSecret", "");
+  const [msLabel, setMsLabel] = useKept("bot.account.pageName", "");
   const [hook, setHook] = useState<MessengerWebhook | null>(null);
   const [pages, setPages] = useState<MetaPage[]>([]);
   const [pagePick, setPagePick] = useState("");
@@ -918,7 +1076,10 @@ function ChannelsTab({
   const [rows, setRows] = useState<Record<string, ChannelRow>>({});
   const [kind, setKind] = useState<AddKind>("telegram");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote("bot.account.token.error", "");
+  // Phone: "+" asks for the kind of channel, then its form comes up in a sheet.
+  const phone = usePhone();
+  const [adding, setAdding] = useState<"kind" | "form" | null>(null);
 
   useEffect(() => {
     zaloChoices()
@@ -955,6 +1116,7 @@ function ChannelsTab({
       await run();
       onChanged();
       void loadRows();
+      setAdding(null);
       return true;
     } catch (err) {
       setError(t("chatbots.failed", { message: errorText(err) }));
@@ -970,135 +1132,17 @@ function ChannelsTab({
       .map((a) => a.external_id),
   );
   const free = zalo.filter((z) => !added.has(z.id));
-  return (
-    <div className="cb-tab">
-      <p className="cb-intro">{t("chatbots.channels.intro")}</p>
-      {accounts.length === 0 && (
-        <p className="cb-muted">{t("chatbots.channels.empty")}</p>
-      )}
-      <ul className="cb-accts">
-        {accounts.map((a) => {
-          const row = rows[a.id];
-          return (
-            <li key={a.id} className="cb-acct">
-              <span className="cb-acct-logowrap" role="img" aria-label={channelName(a.channel, a.channel_name)} title={channelName(a.channel, a.channel_name)}>
-                <ChannelLogo id={a.channel} className="cb-acct-logo" />
-              </span>
-              <div className="cb-acct-main">
-                <div className="cb-acct-name">
-                  <h2>{a.label}</h2>
-                  {a.channel === "telegram" && (
-                    <span className="cb-muted">@{a.external_id}</span>
-                  )}
-                  <span
-                    className={`cb-state ${a.last_error ? "bad" : a.last_ok_at ? "ok" : ""}`}
-                    title={
-                      plainMessage(a.last_error) ||
-                      (a.last_ok_at
-                        ? t("chatbots.channels.ok", {
-                            when: formatDateTime(a.last_ok_at),
-                          })
-                        : "")
-                    }
-                  >
-                    {a.last_error
-                      ? t("chatbots.channels.stateBad")
-                      : a.last_ok_at
-                        ? t("chatbots.channels.stateOk")
-                        : t("chatbots.channels.stateNone")}
-                  </span>
-                </div>
-                <div className="cb-muted cb-acct-line">
-                  <span>
-                    {a.bot_id
-                      ? t("chatbots.channels.servesBot", {
-                          name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
-                        })
-                      : t("chatbots.channels.free")}
-                  </span>
-                  {row && (
-                    <span>
-                      {t("chatbots.channels.counts", {
-                        chats: row.chats,
-                        you: row.needs_you,
-                      })}
-                    </span>
-                  )}
-                  {!a.bot_id && row && (
-                    <label className="cb-check">
-                      <input
-                        type="checkbox"
-                        checked={row.no_bot}
-                        disabled={busy}
-                        onChange={(e) => {
-                          const on = e.target.checked;
-                          void act(() => setNoBot(a.id, on));
-                        }}
-                      />
-                      {t("chatbots.channels.noBot")}
-                    </label>
-                  )}
-                  {a.last_error && (
-                    <span className="cb-acct-err" title={plainMessage(a.last_error)}>
-                      {plainMessage(a.last_error)}
-                    </span>
-                  )}
-                  {a.note && (
-                    <span className="cb-acct-note" title={plainMessage(a.note)}>
-                      {t("chatbots.channels.pictureNote", { why: plainMessage(a.note) })}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="cb-actions cb-acct-actions">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => void act(() => checkAccount(a.id))}
-                >
-                  {t("chatbots.channels.check")}
-                </button>
-                <button
-                  type="button"
-                  className="secondary danger"
-                  disabled={busy}
-                  onClick={() => {
-                    void confirm({
-                      body: t("chatbots.channels.removeConfirm", { name: a.label }),
-                      confirmLabel: t("chatbots.channels.remove"),
-                      tone: "danger",
-                    }).then((ok) => {
-                      if (ok) void act(() => removeAccount(a.id));
-                    });
-                  }}
-                >
-                  {t("chatbots.channels.remove")}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <section className="cb-add" aria-label={t("chatbots.channels.addTitle")}>
-        <h2 className="cb-add-title">{t("chatbots.channels.addTitle")}</h2>
-        <div className="cb-kinds">
-          {KINDS.map((k) => (
-            <button
-              key={k.id}
-              type="button"
-              className={`cb-kind ${kind === k.id ? "on" : ""}`}
-              aria-pressed={kind === k.id}
-              onClick={() => {
-                setKind(k.id);
-                setMiss({});
-              }}
-            >
-              <ChannelLogo id={k.logo} className="cb-kind-logo" />
-              {t(`chatbots.channels.${k.label}`)}
-            </button>
-          ))}
-        </div>
+  const remove = (a: Account) => {
+    void confirm({
+      body: t("chatbots.channels.removeConfirm", { name: a.label }),
+      confirmLabel: t("chatbots.channels.remove"),
+      tone: "danger",
+    }).then((ok) => {
+      if (ok) void act(() => removeAccount(a.id));
+    });
+  };
+  const forms = (
+    <>
       {kind === "telegram" && (
         <form
           className="cb-form"
@@ -1358,6 +1402,240 @@ function ChannelsTab({
           </div>
         </form>
       )}
+    </>
+  );
+  /** "Bỏ thay đổi": the next form starts empty. */
+  function dropForm() {
+    setAdding(null);
+    for (const clear of [setToken, setTgLabel, setPageToken, setAppSecret, setMsLabel, setPagePick, setZaloPick]) clear("");
+  }
+  if (phone) {
+    return (
+      <>
+        <PhoneHead>
+          <BarButton
+            icon={Plus}
+            main
+            label={t("chatbots.channels.addTitle")}
+            aria-haspopup="dialog"
+            onClick={() => setAdding("kind")}
+          />
+        </PhoneHead>
+        <PageNote>{t("chatbots.channels.intro")}</PageNote>
+        {tabs}
+        {error && adding !== "form" && <p className="cb-error ph-pad">{error}</p>}
+        {accounts.length === 0 ? (
+          <div className="ph-empty">
+            {t("chatbots.channels.empty")}
+            <button type="button" className="primary" onClick={() => setAdding("kind")}>
+              <Plus aria-hidden="true" /> {t("chatbots.channels.addTitle")}
+            </button>
+          </div>
+        ) : (
+          <ul className="ph-list">
+            {accounts.map((a) => {
+              const row = rows[a.id];
+              const menu: SheetEntry[] = [
+                { icon: RefreshCw, label: t("chatbots.channels.check"), disabled: busy, onSelect: () => void act(() => checkAccount(a.id)) },
+              ];
+              if (!a.bot_id && row)
+                menu.push({
+                  icon: BotGlyph,
+                  label: t("chatbots.channels.noBot"),
+                  checked: row.no_bot,
+                  disabled: busy,
+                  onSelect: () => void act(() => setNoBot(a.id, !row.no_bot)),
+                });
+              if (row) menu.push({ note: t("chatbots.channels.counts", { chats: row.chats, you: row.needs_you }) });
+              if (a.last_error) menu.push({ note: plainMessage(a.last_error) });
+              else if (a.last_ok_at) menu.push({ note: t("chatbots.channels.ok", { when: formatDateTime(a.last_ok_at) }) });
+              if (a.note) menu.push({ note: t("chatbots.channels.pictureNote", { why: plainMessage(a.note) }) });
+              menu.push("-", {
+                icon: Trash2,
+                label: t("chatbots.channels.remove"),
+                danger: true,
+                disabled: busy,
+                onSelect: () => remove(a),
+              });
+              return (
+                <PhoneItem
+                  key={a.id}
+                  mark={<ChannelLogo id={a.channel} className="cb-ph-logo" />}
+                  title={a.label}
+                  sub={
+                    <>
+                      {a.last_error && <em>{t("chatbots.channels.stateBad")} · </em>}
+                      {channelName(a.channel, a.channel_name)}
+                      {" · "}
+                      {a.bot_id
+                        ? t("chatbots.channels.servesBot", { name: bots.find((b) => b.id === a.bot_id)?.name ?? "" })
+                        : t("chatbots.channels.free")}
+                    </>
+                  }
+                  menu={menu}
+                  menuName={a.label}
+                />
+              );
+            })}
+          </ul>
+        )}
+        {adding === "kind" && (
+          <ActionSheet
+            title={t("chatbots.channels.addTitle")}
+            onClose={() => setAdding((now) => (now === "kind" ? null : now))}
+            items={[
+              ...KINDS.map(
+                (k): SheetEntry => ({
+                  id: k.id,
+                  mark: <ChannelLogo id={k.logo} className="cb-ph-logo" />,
+                  label: t(`chatbots.channels.${k.label}`),
+                  onSelect: () => {
+                    setKind(k.id);
+                    setMiss({});
+                    setError("");
+                    setAdding("form");
+                  },
+                }),
+              ),
+              { note: t("chatbots.phone.oneBot") },
+            ]}
+          />
+        )}
+        {adding === "form" && (
+          <Sheet
+            title={`${t("chatbots.channels.addTitle")}: ${t(`chatbots.channels.${KINDS.find((k) => k.id === kind)?.label ?? ""}`)}`}
+            className="cb-sheet"
+            onClose={dropForm}
+          >
+            {forms}
+            {error && <p className="cb-error">{error}</p>}
+          </Sheet>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="cb-tab">
+      <p className="cb-intro">{t("chatbots.channels.intro")}</p>
+      {accounts.length === 0 && (
+        <p className="cb-muted">{t("chatbots.channels.empty")}</p>
+      )}
+      <ul className="cb-accts">
+        {accounts.map((a) => {
+          const row = rows[a.id];
+          return (
+            <li key={a.id} className="cb-acct">
+              <span className="cb-acct-logowrap" role="img" aria-label={channelName(a.channel, a.channel_name)} title={channelName(a.channel, a.channel_name)}>
+                <ChannelLogo id={a.channel} className="cb-acct-logo" />
+              </span>
+              <div className="cb-acct-main">
+                <div className="cb-acct-name">
+                  <h2>{a.label}</h2>
+                  {a.channel === "telegram" && (
+                    <span className="cb-muted">@{a.external_id}</span>
+                  )}
+                  <span
+                    className={`cb-state ${a.last_error ? "bad" : a.last_ok_at ? "ok" : ""}`}
+                    title={
+                      plainMessage(a.last_error) ||
+                      (a.last_ok_at
+                        ? t("chatbots.channels.ok", {
+                            when: formatDateTime(a.last_ok_at),
+                          })
+                        : "")
+                    }
+                  >
+                    {a.last_error
+                      ? t("chatbots.channels.stateBad")
+                      : a.last_ok_at
+                        ? t("chatbots.channels.stateOk")
+                        : t("chatbots.channels.stateNone")}
+                  </span>
+                </div>
+                <div className="cb-muted cb-acct-line">
+                  <span>
+                    {a.bot_id
+                      ? t("chatbots.channels.servesBot", {
+                          name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
+                        })
+                      : t("chatbots.channels.free")}
+                  </span>
+                  {row && (
+                    <span>
+                      {t("chatbots.channels.counts", {
+                        chats: row.chats,
+                        you: row.needs_you,
+                      })}
+                    </span>
+                  )}
+                  {!a.bot_id && row && (
+                    <label className="cb-check">
+                      <input
+                        type="checkbox"
+                        checked={row.no_bot}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          void act(() => setNoBot(a.id, on));
+                        }}
+                      />
+                      {t("chatbots.channels.noBot")}
+                    </label>
+                  )}
+                  {a.last_error && (
+                    <span className="cb-acct-err" title={plainMessage(a.last_error)}>
+                      {plainMessage(a.last_error)}
+                    </span>
+                  )}
+                  {a.note && (
+                    <span className="cb-acct-note" title={plainMessage(a.note)}>
+                      {t("chatbots.channels.pictureNote", { why: plainMessage(a.note) })}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="cb-actions cb-acct-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => checkAccount(a.id))}
+                >
+                  {t("chatbots.channels.check")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary danger"
+                  disabled={busy}
+                  onClick={() => remove(a)}
+                >
+                  {t("chatbots.channels.remove")}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <section className="cb-add" aria-label={t("chatbots.channels.addTitle")}>
+        <h2 className="cb-add-title">{t("chatbots.channels.addTitle")}</h2>
+        <div className="cb-kinds">
+          {KINDS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className={`cb-kind ${kind === k.id ? "on" : ""}`}
+              aria-pressed={kind === k.id}
+              onClick={() => {
+                setKind(k.id);
+                setMiss({});
+              }}
+            >
+              <ChannelLogo id={k.logo} className="cb-kind-logo" />
+              {t(`chatbots.channels.${k.label}`)}
+            </button>
+          ))}
+        </div>
+      {forms}
       </section>
       {error && <p className="cb-error">{error}</p>}
     </div>
@@ -1387,6 +1665,36 @@ export function ChatbotsPage() {
 
   useEffect(load, [load]);
 
+  // The keys keep the open tab, with what is typed in it, when the phone is turned.
+  const phone = usePhone();
+  if (phone) {
+    const tabs = (
+      <PhoneTabs<Tab>
+        label={t("chatbots.tabs")}
+        value={tab}
+        onChange={(id) => setParams(id === "inbox" ? {} : { tab: id })}
+        tabs={TABS.map((id) => ({
+          id,
+          label: t(`chatbots.tab.${id}`),
+          ...(id === "inbox" ? { count: needsYou, alert: true } : {}),
+        }))}
+      />
+    );
+    return (
+      <div className="cb-page">
+        {error && <p className="cb-error ph-pad">{error}</p>}
+        {tab === "inbox" && <InboxTab key="inbox" accounts={accounts} onNeedsYou={setNeedsYou} tabs={tabs} />}
+        {tab === "bots" && <BotsTab key="bots" bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
+        {tab === "channels" && <ChannelsTab key="channels" bots={bots} accounts={accounts} onChanged={load} tabs={tabs} />}
+        {tab === "stats" && (
+          <>
+            {tabs}
+            <StatsTab accounts={accounts} />
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="cb-page">
       <div className="cb-tabs" role="tablist" aria-label={t("chatbots.tabs")}>
@@ -1412,13 +1720,13 @@ export function ChatbotsPage() {
       </div>
       {error && <p className="cb-error">{error}</p>}
       {tab === "inbox" && (
-        <InboxTab accounts={accounts} onNeedsYou={setNeedsYou} />
+        <InboxTab key="inbox" accounts={accounts} onNeedsYou={setNeedsYou} />
       )}
       {tab === "bots" && (
-        <BotsTab bots={bots} accounts={accounts} onChanged={load} />
+        <BotsTab key="bots" bots={bots} accounts={accounts} onChanged={load} />
       )}
       {tab === "channels" && (
-        <ChannelsTab bots={bots} accounts={accounts} onChanged={load} />
+        <ChannelsTab key="channels" bots={bots} accounts={accounts} onChanged={load} />
       )}
       {tab === "stats" && <StatsTab accounts={accounts} />}
     </div>

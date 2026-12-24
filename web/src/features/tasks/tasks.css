@@ -315,52 +315,6 @@
   .tk-cal-large .tk-cal-badge { font-size: 0; padding: 0; width: 8px; height: 8px; }
 }
 
-/* Nhiệm vụ on a phone (04/12, laid out like ma_nguon-mau): the two tabs as one switch, the lists
-   as rows of one card, one list at a time under a bar with a back button. */
-.tk-phone > .tabs {
-  gap: var(--sp-1); padding: var(--sp-1); border: 0; border-radius: var(--r-xl); background: var(--surface-2); overflow: visible;
-}
-.tk-phone > .tabs > button {
-  flex: 1; min-height: 44px; border: 0; border-radius: var(--r-lg); justify-content: center; font-weight: 600;
-}
-.tk-phone > .tabs > button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
-.tk-phone .tk-pcards {
-  display: flex; flex-direction: column; margin-top: var(--sp-3); overflow: hidden;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl);
-}
-.tk-phone .tk-pl {
-  display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: 0 var(--sp-3h);
-  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none;
-  color: var(--ink); font: inherit; font-size: var(--fs-lg); text-align: left; cursor: pointer;
-}
-.tk-phone .tk-pl:last-child { border-bottom: 0; }
-.tk-phone .tk-pl:active { background: var(--surface-2); }
-.tk-phone .tk-pl-ic { width: 20px; height: 20px; flex: none; color: var(--muted); }
-.tk-phone .tk-pl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tk-phone .tk-pl-n {
-  min-width: 24px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-2);
-  color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-relaxed); text-align: center;
-}
-.tk-phone .tk-pl-chev { width: 18px; height: 18px; flex: none; color: var(--muted); }
-.tk-tone-all { color: var(--teal) !important; }
-.tk-tone-today { color: var(--warn) !important; }
-.tk-tone-week { color: var(--cat-7) !important; }
-.tk-tone-over { color: var(--err) !important; }
-.tk-tone-done { color: var(--ok) !important; }
-.tk-tone-cal, .tk-tone-rep { color: var(--brand) !important; }
-.tk-tone-err { color: var(--warn) !important; }
-.tk-phone .tk-psec {
-  margin: var(--sp-4h) var(--sp-1) 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-}
-.tk-phone .tk-pbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: var(--sp-2) 0 var(--sp-1); }
-.tk-phone .tk-pback {
-  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
-  border: 0; background: none; color: var(--ink); cursor: pointer;
-}
-.tk-phone .tk-pback svg { width: 24px; height: 24px; }
-.tk-phone .tk-ptitle {
-  margin: 0; overflow: hidden; font-size: var(--fs-xl); text-align: center; text-overflow: ellipsis; white-space: nowrap;
-}
 .tk-check { display: flex; gap: var(--sp-2); align-items: center; }
 .tk-level { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-full); font-size: var(--fs-xs); }
 .tk-level-full { border-color: var(--warn, var(--line)); font-weight: 600; }
@@ -428,3 +382,65 @@
 /* v0.1.22 (QA audit): a round button keeps its own size; the standard button min-height
    (36px) stretched it into an oval. Touch screens still get their 44px press area. */
 .tk-tick { min-height: 0; min-width: 0; }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .tk-ph-marks { display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--muted); font-size: 0.78125rem; }
+  .tk-ph-marks > svg { width: 15px; height: 15px; }
+  .tk-ph-marks > svg.err { color: var(--err); }
+  .tk-ph-marks > svg.brand { color: var(--brand); }
+  .tk-ph-add > .ph-add { padding-top: var(--sp-2); }
+  .tk-ph-add:has(+ section > .ph-h) > .ph-add { padding-bottom: 0; }
+  /* The month from edge to edge: a dot for the cards due, one for what Eve runs. */
+  .tk-phone .tk-calendar { display: block; }
+  .tk-phone .tk-cal { padding: 0 var(--sp-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); }
+  .tk-phone .tk-cal-head { height: 44px; margin: 0; padding-inline: var(--sp-1); }
+  .tk-phone .tk-cal-head strong { font-size: 0.9375rem; font-weight: 600; }
+  .tk-phone .tk-cal-large .tk-cal-grid { border-spacing: 0; }
+  html.phone-ui .tk-phone .tk-cal .tk-cal-day { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 2px 3px; width: 100%; min-width: 0; min-height: 44px; padding: 3px 0 0; border: 0; background: none; font-size: 0.9375rem; }
+  .tk-phone .tk-cal .tk-cal-num { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: 0 calc(50% - 14px); border-radius: 50%; }
+  .tk-phone .tk-cal .tk-cal-day.today .tk-cal-num { box-shadow: inset 0 0 0 1px var(--brand); color: var(--brand-strong); }
+  .tk-phone .tk-cal .tk-cal-day.selected .tk-cal-num { background: var(--brand); color: var(--btn-ink); }
+  .tk-phone .tk-cal-large .tk-cal-badge { width: 6px; height: 6px; background: var(--brand); }
+  .tk-phone .tk-cal-large .tk-cal-badge.eve { background: var(--teal); }
+  /* The parts of the due date and of a schedule: quiet segments and chips, as everywhere on a phone. */
+  html.phone-ui :is(.tk-ph-job, .sheet) .tk-seg { display: flex; padding: 2px; border: 0; border-radius: var(--r-md); background: var(--surface-3); overflow: visible; }
+  html.phone-ui :is(.tk-ph-job, .sheet) .tk-seg > button { flex: 1; height: 28px; min-height: 0; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+  html.phone-ui :is(.tk-ph-job, .sheet) .tk-seg > button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-thumb); }
+  html.phone-ui :is(.tk-ph-job, .sheet) .tk-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+  .tk-ph-job .tk-sched-days, .tk-ph-job .tk-days { gap: var(--sp-2); }
+  .tk-ph-job details > summary { font-size: 0.8125rem; }
+  .tk-ph-job form { gap: 0; }
+  .tk-ph-job :is(.tk-sched, .tk-due) { gap: var(--sp-2); font-size: 0.875rem; }
+  html.phone-ui .tk-ph-job textarea { min-height: 72px; }
+  /* One card: its title, a row for each field, then the text, the subtasks and the links. */
+  html.phone-ui .tk-ph-title { display: block; width: 100%; min-height: 48px; padding: var(--sp-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); font-size: 1.0625rem; font-weight: 600; line-height: 1.5rem; resize: none; field-sizing: content; }
+  .tk-ph-title + .ph-list { border-top: 0; }
+  .tk-ph-late { color: var(--err); }
+  .tk-ph-labels { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+  .tk-ph-desc { background: var(--surface); border-block: 1px solid var(--line); }
+  .tk-ph-desc > :is(.sb-view, p) { margin: 0; padding: var(--sp-2h) var(--sp-3); font-size: 0.9375rem; line-height: 1.375rem; }
+  .tk-ph-desc .sb-view > :first-child { margin-top: 0; }
+  .tk-ph-desc .sb-tools { flex-wrap: nowrap; justify-content: space-between; height: 40px; padding: 0 var(--sp-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); }
+  html.phone-ui .tk-ph-desc .sb-tool { width: 40px; height: 40px; min-height: 0; }
+  html.phone-ui .tk-ph-desc .sb-area { min-height: 132px; padding: var(--sp-2h) var(--sp-3); border: 0; border-radius: 0; background: var(--surface); font-family: inherit; font-size: 1rem; line-height: 1.5rem; resize: none; field-sizing: content; }
+  .tk-ph-desc .sb-editor { gap: 0; }
+  html.phone-ui .tk-ph-sub > input { flex: 1; min-width: 0; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: max(16px, 1rem); }
+  .tk-ph-sub.done > input { color: var(--muted); text-decoration: line-through; }
+  .tk-ph-sub.ph-li + .tk-ph-sub.ph-li::before { left: 42px; }
+  .tk-ph-eve { display: grid; gap: var(--sp-2); padding: var(--sp-2h) var(--sp-3); background: var(--surface); border-block: 1px solid var(--line); }
+  .tk-ph-eve > p { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; }
+  .tk-ph-eve + .ph-list { border-top: 0; }
+  .tk-ph-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+  .tk-ph-foot { margin: 0; padding: var(--sp-3); color: var(--muted); font-size: 0.75rem; }
+  /* A reminder or a job of Eve. */
+  .tk-ph-job .ph-form { padding: var(--sp-3) var(--sp-3) 0; }
+  .tk-ph-job .ph-seg + .ph-form { padding-top: var(--sp-1); }
+  .tk-ph-job .ph-form + .ph-list { margin-top: var(--sp-3); }
+  .tk-ph-job .tk-ph-save { padding-bottom: var(--sp-1); }
+  .tk-ph-out { margin: 0; padding: 0 var(--sp-4) var(--sp-3); font-size: 0.8125rem; line-height: 1.125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.phone-ui .sheet .panel.wh-form { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
+  .sheet .wh-form small { font-size: 0.8125rem; line-height: 1.125rem; }
+  .sheet .wh-actions { flex-direction: row-reverse; }
+  .sheet .wh-actions > button { flex: 1; min-height: 36px; justify-content: center; }
+}

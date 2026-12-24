@@ -28,7 +28,7 @@ from eve.mcp.background import BackgroundTools
 from eve.mcp.types import Level, Mode, Receipt, Tool, ToolContext, ToolError
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.sandbox.client import SandboxClient, SandboxError, SandboxJob
-from eve.sandbox.tools import run_folder
+from eve.sandbox.tools import linked, run_folder
 from eve.skills.store import SkillStore
 
 ROOT = "exports/security-audit"
@@ -165,7 +165,7 @@ class AuditTools:
                 undo={"kind": "commit", "sha": commit} if commit else None,
             )
         run = run_folder(str(args.get("run") or ""))
-        if not (self.brain.root / run).is_dir():
+        if linked(self.brain.root, run) or not (self.brain.root / run).is_dir():
             raise ToolError("no such run; start one with action=start_run")
         if action == "write":
             rel = _check_file(str(args.get("file") or ""))
@@ -203,7 +203,7 @@ class AuditTools:
             if ".." in rel.split("/") or not _FILE.match(rel):
                 raise ToolError("file must be a plain relative path")
             path = self.brain.root / run / rel
-            if path.is_symlink() or not path.is_file():
+            if linked(self.brain.root, f"{run}/{rel}") or not path.is_file():
                 raise ToolError("no such file in this run")
             return path.read_text(encoding="utf-8", errors="replace")[:READ_MAX]
         if action == "validate":

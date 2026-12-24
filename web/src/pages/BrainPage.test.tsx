@@ -2,13 +2,14 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
 import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
+import { asPhone, PhoneScreen } from '../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import { loadDisplay, resetDisplay } from '../ui/display';
 import { BrainPage } from './BrainPage';
@@ -491,5 +492,128 @@ describe('BrainPage over the graph (v0.0.3 2D)', () => {
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đồ thị' })).toBeNull();
     expect(screen.getByText('Đồ thị đang tắt trong Cài đặt > Hiển thị.')).toBeInTheDocument();
+  });
+});
+
+describe('Second Brain on a phone (v0.1.29)', () => {
+  it('starts with the list; a note opens over it', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/brain']}>
+        <PhoneScreen title="Second Brain">
+          <Routes>
+            <Route path="/brain" element={<BrainPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ }));
+    expect(await screen.findByText(/Ngưỡng ở/)).toBeInTheDocument();
+    expect(calls('GET', `/api/brain/notes/${B.path}`)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Ngưỡng cảnh báo.*notes/ })).not.toBeInTheDocument();
+  });
+
+  it('orders the list as picked in "⋯" and remembers it', async () => {
+    asPhone();
+    const week = (n: number, day: string) => ({ path: `notes/tuan-${n}.md`, title: `Tuần ${n}`, folder: 'notes', tags: [], modified_at: `2026-11-${day}T03:00:00Z` });
+    const more = [week(9, '10'), week(10, '28')];
+    const nodes = more.map((n) => ({ id: n.path, title: n.title, folder: 'notes', tags: [], missing: false }));
+    for (let i = 0; i < 2; i += 1) {
+      api.queue('GET /api/brain/notes', jsonResponse(200, [...SUMMARIES, ...more]));
+      api.queue('GET /api/brain/graph', jsonResponse(200, { ...GRAPH, nodes: [...GRAPH.nodes, ...nodes] }));
+    }
+    const user = userEvent.setup();
+    const show = () =>
+      render(
+        <MemoryRouter initialEntries={['/brain']}>
+          <PhoneScreen title="Second Brain">
+            <Routes>
+              <Route path="/brain" element={<BrainPage />} />
+            </Routes>
+          </PhoneScreen>
+        </MemoryRouter>,
+      );
+    const titles = () => [...document.querySelectorAll('.ph-list .ph-main b')].map((el) => el.textContent ?? '');
+    const first = show();
+    await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ });
+    const pick = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Thao tác của trang' }));
+      const row = within(screen.getByRole('dialog')).getByRole('button', { name });
+      const on = row.getAttribute('aria-pressed');
+      await user.click(row);
+      return on;
+    };
+    // As the server gives them, so that no order comes for free.
+    expect(titles()).toEqual(['Tuần 10', 'Kiểm tra hằng tuần', 'Ngưỡng cảnh báo', 'Tuần 9']);
+    expect(await pick('Nhiều liên kết trước')).toBe('false');
+    expect(titles()).toEqual(['Ngưỡng cảnh báo', 'Kiểm tra hằng tuần', 'Tuần 9', 'Tuần 10']);
+    expect(await pick('Theo tên')).toBe('false');
+    const byName = ['Kiểm tra hằng tuần', 'Ngưỡng cảnh báo', 'Tuần 9', 'Tuần 10'];
+    expect(titles()).toEqual(byName);
+    first.unmount();
+    show();
+    await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ });
+    expect(titles()).toEqual(byName);
+    expect(await pick('Theo tên')).toBe('true');
+    expect(await pick('Mới sửa trước')).toBe('false');
+    expect(titles()[0]).toBe('Tuần 10');
+  });
+
+  it('a link to a note is one step back, also when it opens the note', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    function From() {
+      return <Link to={`/brain?note=${encodeURIComponent(A.path)}`}>Mở ghi chú</Link>;
+    }
+    function Back() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate(-1)}>Lùi</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/partners']}>
+        <PhoneScreen title="Second Brain">
+          <Back />
+          <Routes>
+            <Route path="/partners" element={<From />} />
+            <Route path="/brain" element={<BrainPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('link', { name: 'Mở ghi chú' }));
+    await waitFor(() => expect(calls('GET', `/api/brain/notes/${A.path}`)).toHaveLength(1));
+    await screen.findByText(A.title, { selector: 'h1, h2, input, .pb-title, .pb-title *' });
+    await user.click(screen.getByRole('button', { name: 'Lùi' }));
+    expect(await screen.findByRole('link', { name: 'Mở ghi chú' })).toBeInTheDocument();
+  });
+
+  it('searches in the graph too and lists what Eve can do in "⋯"', async () => {
+    asPhone();
+    api.queue('GET /api/agents', jsonResponse(200, { agents: [{ slug: 'a' }, { slug: 'b' }], tags: [], core: {} }));
+    api.queue('GET /api/skills', jsonResponse(200, [{ slug: 's' }]));
+    api.queue('GET /api/workflows', jsonResponse(200, []));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/brain']}>
+        <PhoneScreen title="Second Brain">
+          <Routes>
+            <Route path="/brain" element={<BrainPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Xem đồ thị' }));
+    const bar = within(screen.getByRole('banner'));
+    await user.click(bar.getByRole('button', { name: 'Thao tác của trang' }));
+    const menu = within(await screen.findByRole('dialog'));
+    expect(await menu.findByRole('button', { name: 'Trợ lý (2)' })).toBeInTheDocument();
+    expect(menu.getByRole('button', { name: 'Kỹ năng (1)' })).toBeInTheDocument();
+    expect(menu.getByRole('button', { name: 'Quy trình (0)' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(bar.getByRole('button', { name: 'Tìm trong Second Brain' }));
+    await user.keyboard('nguong');
+    await user.click(await screen.findByRole('button', { name: '1 ghi chú khớp. Xem trong danh sách' }));
+    expect(await screen.findByRole('button', { name: /^Ngưỡng cảnh báo/ })).toBeInTheDocument();
   });
 });

@@ -17,6 +17,10 @@ import { postSession } from '../../auth/sessionChannel';
 import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
+import { PhoneItem } from '../../ui/phoneKit';
+import { useErrorsInView, useLeave } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import './i18n';
 
 const POLICY = ['length', 'repetitive', 'username', 'common', 'same'];
@@ -37,21 +41,23 @@ function errorText(err: unknown, t: TFunction): string {
 /** "Đổi mật khẩu" in the account card, and the dialog it opens. */
 export function PasswordForm({ username }: { username: string }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('password.open', false);
   const [done, setDone] = useState<string | null>(null);
+  const phone = usePhone();
+  const start = () => {
+    setDone(null);
+    setOpen(true);
+  };
   return (
     <>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => {
-          setDone(null);
-          setOpen(true);
-        }}
-      >
-        <KeyRound aria-hidden="true" />
-        {t('settings.password.open')}
-      </button>
+      {phone ? (
+        <PhoneItem icon={KeyRound} title={t('settings.password.open')} go onOpen={start} />
+      ) : (
+        <button type="button" className="secondary" onClick={start}>
+          <KeyRound aria-hidden="true" />
+          {t('settings.password.open')}
+        </button>
+      )}
       {done && (
         <p role="status" className="acct-ok acct-card-status">
           {done}
@@ -81,22 +87,25 @@ function PasswordDialog({
   onDone: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement>(null);
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [again, setAgain] = useState('');
-  const [totp, setTotp] = useState('');
+  const [current, setCurrent] = useKept('password.current', '');
+  const [next, setNext] = useKept('password.next', '');
+  const [again, setAgain] = useKept('password.again', '');
+  const [totp, setTotp] = useKept('password.code', '');
   const twoFactor = useTwoFactorOn();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('password.current.status', null);
 
   // Esc closes (not while saving), Tab stays inside, the focus goes back to the button.
+  const leave = useLeave([current, next, again, totp].some((text) => text !== ''), onClose);
   useDialogKeys(box, first, () => {
-    if (!busy) onClose();
+    if (!busy) leave();
   });
+  useErrorsInView(box, phone);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -133,7 +142,7 @@ function PasswordDialog({
       className="key-scrim pw-scrim"
       onPointerDown={(event) => {
         // A press on the blurred page (not in the dialog) closes it, unless it is saving.
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy) leave();
       }}
     >
       <div className="key-dialog pw-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-lead`} ref={box} tabIndex={-1}>

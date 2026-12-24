@@ -24,6 +24,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from eve.brain.logs import is_log
 from eve.brain.notes import Note, render_note
 
 if TYPE_CHECKING:
@@ -44,6 +45,9 @@ OLD_KINDS = {
     "fact": "business",
     "preference": "preference",
 }
+#: Kinds about the person in general: all a chat inside a project may write here, as every
+#: project reads these memories (H5).
+OWNER_KINDS = ("user", "preference", "instruction")
 #: Who said it: the owner, a source the owner gave, or Eve itself (never trusted as fact).
 PROVENANCES = ("user", "source", "assistant")
 #: ``origin`` of a memory file Eve wrote: learned in the background, or asked in a chat (N3).
@@ -93,6 +97,7 @@ def is_active(note: Note) -> bool:
     return (
         note.path.startswith(MEMORY_FOLDER)
         and not is_index(note)
+        and not is_log(note.path)
         and not is_superseded(note)
         and note.frontmatter.get("enabled", True) is not False
     )
@@ -129,6 +134,17 @@ def line_for(note: Note) -> str:
     link = link_of(note.path).replace(")", "%29").replace(" ", "%20")
     hook = hook_of(note)
     return f"- [{title}]({link})" + (f" - {hook}" if hook else "")
+
+
+def without_logs(text: str) -> str:
+    """The index without lines to raw logs: one drawn before v0.1.29 may still name them."""
+    kept = []
+    for line in text.splitlines():
+        match = _ITEM.match(line)
+        if match and is_log(path_of(match.group(2).replace("%20", " ").replace("%29", ")"))):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def listed(texts: Iterable[str]) -> set[str]:

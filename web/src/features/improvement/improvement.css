@@ -26,3 +26,25 @@
 .imp-file > input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .imp-gov > section { display: grid; gap: var(--sp-1h); }
 .imp-apply { border-top: 1px dashed var(--line); }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  .imp-sheet { display: grid; justify-items: start; gap: var(--sp-2h); }
+  .imp-sheet .imp-row { display: grid; gap: var(--sp-2h); width: 100%; }
+  .imp-sheet label:not(.imp-file) { display: grid; gap: 3px; width: 100%; font-size: 0.8125rem; }
+  .imp-sheet label:not(.imp-file) :is(input:not([type='checkbox']), select) { width: 100%; }
+  .imp-sheet > p { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; }
+  .imp-sheet .imp-list:empty { display: none; }
+  .imp-sheet .imp-file { margin-left: 0; }
+  html.phone-ui .content .imp-note { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: 0.8125rem; }
+  .imp-sheet .imp-file { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--ink); font-size: 0.875rem; font-weight: 500; }
+  .ph-one .ph-tabs { margin: 0 calc(-1 * var(--sp-4)); }
+  .ph-one .imp-list { padding: 0; list-style: none; }
+  .ph-one .imp-list:empty { display: none; }
+  .ph-one .imp-row { display: grid; gap: var(--sp-2); }
+  .ph-one .imp-row > :is(label, input, select) { width: 100%; }
+  .ph-one .imp-row > label > :is(input:not([type='checkbox']), select), .ph-one .imp-form > label > input { width: 100%; }
+  .ph-one .imp-pane label { font-size: 0.8125rem; }
+  .ph-one .imp-pane > label { display: grid; gap: 3px; }
+  .ph-one .imp-form fieldset { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: var(--sp-2); }
+}

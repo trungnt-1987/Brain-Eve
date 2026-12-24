@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for /api/projects (EVE-095/096): projects, instructions, memory and documents.
 import { ApiError, brainPath, type Conversation, currentCsrfToken, notifyAuth, request } from '../../api';
+import { follow } from '../../sending';
 
 export type ToolModeSetting = 'off' | 'readonly' | 'safe' | 'full';
 export type SourceKind = 'server' | 'gdrive' | 'onedrive';
@@ -146,7 +147,9 @@ export const deleteDocument = (id: string, documentId: string) =>
   request<undefined>('DELETE', `${base(id)}/documents/${encodeURIComponent(documentId)}`);
 
 /** Upload one file as the raw request body (the server never parses multipart forms). */
-export async function uploadDocument(id: string, file: File): Promise<ProjectDocument> {
+export const uploadDocument = (id: string, file: File): Promise<ProjectDocument> => follow(upload(id, file));
+
+async function upload(id: string, file: File): Promise<ProjectDocument> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/octet-stream',

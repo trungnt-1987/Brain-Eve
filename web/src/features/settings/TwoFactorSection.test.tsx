@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,8 @@ import { setCsrfToken } from '../../api';
 import { setTwoFactorOn } from '../../auth/twoFactor';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch, SESSION } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch, SESSION } from '../../test-utils';
+import { Sheet } from '../../ui/Sheet';
 import { TwoFactorSection } from './TwoFactorSection';
 
 const CODES = ['ABCD-EFGH-JKMN', 'PQRS-TUVW-XYZ2'];
@@ -56,6 +57,30 @@ describe('TwoFactorSection', () => {
     expect(onSessionChange).toHaveBeenCalledWith(expect.objectContaining({ two_factor: true }));
     await user.click(screen.getByRole('button', { name: 'Tôi đã lưu xong' }));
     expect(screen.queryByText('ABCD-EFGH-JKMN')).not.toBeInTheDocument();
+  });
+
+  it('in a sheet, asks before the codes that are shown once are closed', async () => {
+    const close = vi.fn();
+    render(
+      <Sheet title="Xác thực 2 lớp" onClose={close}>
+        <TwoFactorSection session={{ ...SESSION, two_factor: false }} onSessionChange={vi.fn()} />
+      </Sheet>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Bật xác thực 2 lớp' }));
+    await user.type(screen.getByLabelText('Mật khẩu (xác nhận là chính bạn)'), 'correct horse battery');
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    await user.type(await screen.findByLabelText('Mã 6 số đang hiện trong ứng dụng'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận và bật' }));
+    await screen.findByText('ABCD-EFGH-JKMN');
+    const ask = answerConfirm(false);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(close).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Tôi đã lưu xong' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(ask).toHaveBeenCalledOnce();
   });
 
   it('turns two-factor off with the password and a recovery code', async () => {

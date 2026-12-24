@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { LoopRow } from './api';
 import { RecurringPage } from './RecurringPage';
@@ -147,5 +148,27 @@ describe('Việc định kỳ', () => {
     expect(await screen.findByText('Cần đăng nhập lại Gmail.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Đã xử lý' }));
     await waitFor(() => expect(bodies('POST /api/incidents/7/close')).toHaveLength(1));
+  });
+});
+
+describe('Việc định kỳ on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  it('switches a job on its row; running, editing and deleting wait behind "⋯"', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/recurring']}>
+        <PhoneScreen title="Việc định kỳ">
+          <RecurringPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const row = (await screen.findByText('Quét đơn hàng')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('switch'));
+    await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/don-hang/enabled')).toHaveLength(1));
+    await user.click(within(row).getByRole('button', { name: 'Thao tác khác: Quét đơn hàng' }));
+    const rows = within(screen.getByRole('dialog', { name: 'Quét đơn hàng' })).getAllByRole('button');
+    expect(rows.at(-1)).toHaveTextContent(/^Xoá/);
+    expect(rows.some((r) => r.textContent?.startsWith('Chạy ngay'))).toBe(true);
   });
 });

@@ -7,26 +7,41 @@
 // page is open; every change goes through the owner's session with its CSRF header.
 import { confirm } from '../../ui/confirm';
 import {
+  Archive,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpToLine,
   Check,
   ChevronDown,
   ChevronRight,
   CircleStop,
+  Copy,
+  Download,
+  Ellipsis,
   FileText,
   Folder,
+  FolderInput,
   FolderOpen,
   Image,
   Link2,
   ListTodo,
   Megaphone,
+  MessageSquareText,
   Paperclip,
+  Pause,
+  Pencil,
   Pin,
+  Play,
   Plus,
+  RotateCcw,
+  Search,
   Send,
   Settings2,
   ShieldCheck,
+  Square,
   Target,
   Trash2,
+  Undo2,
   Upload,
   Users,
   X,
@@ -36,11 +51,19 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
+import { copyText } from '../../chat/copy';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
 import { EmptyState } from '../../ui/EmptyState';
+import { KeptDetails } from '../../ui/KeptDetails';
+import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect, PhoneTabs } from '../../ui/phoneKit';
+import { ActionSheet, Said, Sheet, type SheetEntry, SheetRows, useUnsaved } from '../../ui/Sheet';
 import { useDismiss } from '../../ui/useDismiss';
+import { useLongPress } from '../../ui/useLongPress';
+import { useForget, useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
@@ -116,9 +139,11 @@ import {
   type TeamList,
   type TeamMessage,
   unpinDecision,
+  teamExportUrl,
   updateTeam,
 } from './api';
 import './i18n';
+import '../../chat/chat.css';
 import './teams.css';
 import { TeamTrialsPanel } from '../improvement/TeamTrialsPanel';
 import { ExportTeam, ImportTeam } from './TeamShare';
@@ -171,6 +196,8 @@ function usePoll(work: () => Promise<unknown>, ms: number): void {
 
 export function TeamsPage() {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const importId = useId();
   const [params, setParams] = useSearchParams();
   const selected = params.get('team');
   const [archived, setArchived] = useState(false);
@@ -198,6 +225,96 @@ export function TeamsPage() {
   }
 
   const teams = list?.teams ?? [];
+  const pane = selected && (
+    <TeamPane
+      key={selected}
+      teamId={selected}
+      capRanges={list?.cap_ranges}
+      onBack={() => open(null)}
+      onChanged={() => void load()}
+      onGone={() => {
+        open(null);
+        void load();
+      }}
+    />
+  );
+  const createDialog = creating ? (
+    <CreateDialog
+      count={list?.count ?? 0}
+      overloadAt={list?.overload_at ?? 5}
+      onClose={() => setCreating(false)}
+      onCreated={(team) => {
+        setCreating(false);
+        setArchived(false);
+        void load();
+        open(team.id);
+      }}
+    />
+  ) : null;
+  const importTeam = (
+    <ImportTeam
+      inputId={phone ? importId : undefined}
+      onError={(text) => setFailed(text)}
+      onImported={(team) => {
+        void load();
+        open(team.id);
+      }}
+    />
+  );
+
+  if (phone) {
+    if (pane) return pane;
+    return (
+      <section className="page">
+        <PhoneHead menu={[{ icon: Upload, label: t('teams.phone.import'), onSelect: () => document.getElementById(importId)?.click() }]}>
+          <BarButton icon={Plus} main label={t('teams.add')} onClick={() => setCreating(true)} />
+        </PhoneHead>
+        <PageNote text={t('teams.help')}>{null}</PageNote>
+        <PhoneTabs
+          label={t('teams.scope')}
+          value={archived ? 'archived' : 'active'}
+          onChange={(id) => setArchived(id === 'archived')}
+          tabs={(['active', 'archived'] as const).map((id) => ({ id, label: t(`teams.${id}`) }))}
+        />
+        {failed ? (
+          <Said>
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          </Said>
+        ) : null}
+        {list && teams.length === 0 ? <p className="ph-empty">{archived ? t('teams.emptyArchived') : t('teams.empty')}</p> : null}
+        {teams.length > 0 ? (
+          <ul className="ph-list">
+            {teams.map((team) => (
+              <PhoneItem
+                key={team.id}
+                icon={Users}
+                title={team.name}
+                sub={[
+                  t('teams.members', { count: team.members.length }),
+                  ...(team.jobs_open ? [t('teams.phone.jobs', { count: team.jobs_open })] : []),
+                ].join(' · ')}
+                onOpen={() => open(team.id)}
+                right={
+                  team.approvals ? (
+                    <span className="ph-n" title={t('teams.tab.approvals')}>
+                      <span className="visually-hidden">{t('teams.tab.approvals')} </span>
+                      {team.approvals}
+                    </span>
+                  ) : undefined
+                }
+                go
+              />
+            ))}
+          </ul>
+        ) : null}
+        {importTeam}
+        {createDialog}
+      </section>
+    );
+  }
+
   return (
     <section className={`page tm-page${selected ? ' tm-has-team' : ''}`}>
       <aside className="tm-list" aria-label={t('nav.teams')}>
@@ -220,13 +337,7 @@ export function TeamsPage() {
             <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" /> {t('teams.add')}
             </button>
-            <ImportTeam
-              onError={(text) => setFailed(text)}
-              onImported={(team) => {
-                void load();
-                open(team.id);
-              }}
-            />
+            {importTeam}
           </div>
         </div>
         {failed ? <p className="error">{failed}</p> : null}
@@ -262,35 +373,13 @@ export function TeamsPage() {
         <p className="muted tm-pad tm-help">{t('teams.help')}</p>
       </aside>
       <div className="tm-main">
-        {selected ? (
-          <TeamPane
-            key={selected}
-            teamId={selected}
-            capRanges={list?.cap_ranges}
-            onBack={() => open(null)}
-            onChanged={() => void load()}
-            onGone={() => {
-              open(null);
-              void load();
-            }}
-          />
+        {pane ? (
+          pane
         ) : (
           <EmptyState icon={Users} title={t('teams.pick')} text={t('teams.help')} />
         )}
       </div>
-      {creating ? (
-        <CreateDialog
-          count={list?.count ?? 0}
-          overloadAt={list?.overload_at ?? 5}
-          onClose={() => setCreating(false)}
-          onCreated={(team) => {
-            setCreating(false);
-            setArchived(false);
-            void load();
-            open(team.id);
-          }}
-        />
-      ) : null}
+      {createDialog}
     </section>
   );
 }
@@ -311,12 +400,13 @@ function TeamPane({
   onGone: () => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const tab = ((TABS as string[]).includes(params.get('tab') ?? '') ? params.get('tab') : 'chat') as Tab;
   const [team, setTeam] = useState<Team | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useKept(`team.${teamId}.settings`, false);
 
   const reload = useCallback(async () => {
     try {
@@ -340,8 +430,89 @@ function TeamPane({
     setParams(p, { replace: true });
   }
 
+  if (!team && phone) {
+    return (
+      <section className="page">
+        <PhoneHead title={t('nav.teams')} back={{ label: t('teams.back'), onClick: onBack }} noHelp />
+        {failed ? <p className="ph-empty">{failed}</p> : null}
+      </section>
+    );
+  }
   if (!team) return <div className="tm-pad">{failed ? <p className="error">{failed}</p> : null}</div>;
   const leader = team.members.find((m) => m.leader);
+  const content = tab === 'chat' ? (
+    <ChatPane
+      team={team}
+      leaderName={leader?.name ?? ''}
+      onChanged={() => void reload()}
+      onHint={(agent) => {
+        const p = new URLSearchParams(params);
+        p.set('tab', 'judge');
+        p.set('agent', agent);
+        setParams(p, { replace: true });
+      }}
+    />
+  ) : tab === 'jobs' ? (
+    <JobsPane team={team} onChanged={() => void reload()} />
+  ) : tab === 'docs' ? (
+    <DocsPane team={team} />
+  ) : tab === 'judge' ? (
+    <JudgePane team={team} />
+  ) : tab === 'goal' ? (
+    <GoalPane team={team} onChanged={() => void reload()} />
+  ) : tab === 'trial' ? (
+    <TeamTrialsPanel teamId={team.id} />
+  ) : (
+    <ApprovalsPane team={team} onChanged={() => void reload()} />
+  );
+  const settingsDialog = settings ? (
+    <SettingsDialog
+      team={team}
+      decisions={decisions}
+      capRanges={capRanges}
+      onClose={() => setSettings(false)}
+      onSaved={(next) => {
+        setTeam(next);
+        void reload();
+        onChanged();
+      }}
+      onDecisions={() => void reload()}
+      onGone={onGone}
+    />
+  ) : null;
+
+  if (phone) {
+    const menu: SheetEntry[] = [
+      { icon: Settings2, label: t('teams.settings'), onSelect: () => setSettings(true) },
+      { icon: Download, label: t('teams.phone.export'), sub: t('teams.phone.exportHint'), onSelect: () => saveTeamFile(team.id) },
+    ];
+    return (
+      <section className={`page tm-ph${tab === 'chat' ? ' chatting' : ''}`}>
+        <PhoneHead
+          title={team.name}
+          sub={team.members.map((m) => (m.leader ? `${m.name} (${t('teams.leader')})` : m.name)).join(', ')}
+          back={{ label: t('teams.back'), onClick: onBack }}
+          bell={false}
+          partOnly
+          menu={menu}
+        />
+        <PhoneTabs
+          label={t('teams.tabs')}
+          value={tab}
+          onChange={setTab}
+          tabs={TABS.map((id) => ({
+            id,
+            label: t(`teams.tab.${id}`),
+            count: id === 'jobs' ? team.jobs_open || null : id === 'approvals' ? team.approvals : null,
+            alert: id === 'approvals',
+          }))}
+        />
+        {content}
+        {settingsDialog}
+      </section>
+    );
+  }
+
   return (
     <div className="tm-team">
       <header className="tm-head">
@@ -380,48 +551,18 @@ function TeamPane({
           </button>
         ))}
       </div>
-      {tab === 'chat' ? (
-        <ChatPane
-          team={team}
-          leaderName={leader?.name ?? ''}
-          onChanged={() => void reload()}
-          onHint={(agent) => {
-            const p = new URLSearchParams(params);
-            p.set('tab', 'judge');
-            p.set('agent', agent);
-            setParams(p, { replace: true });
-          }}
-        />
-      ) : tab === 'jobs' ? (
-        <JobsPane team={team} onChanged={() => void reload()} />
-      ) : tab === 'docs' ? (
-        <DocsPane team={team} />
-      ) : tab === 'judge' ? (
-        <JudgePane team={team} />
-      ) : tab === 'goal' ? (
-        <GoalPane team={team} onChanged={() => void reload()} />
-      ) : tab === 'trial' ? (
-        <TeamTrialsPanel teamId={team.id} />
-      ) : (
-        <ApprovalsPane team={team} onChanged={() => void reload()} />
-      )}
-      {settings ? (
-        <SettingsDialog
-          team={team}
-          decisions={decisions}
-          capRanges={capRanges}
-          onClose={() => setSettings(false)}
-          onSaved={(next) => {
-            setTeam(next);
-            void reload();
-            onChanged();
-          }}
-          onDecisions={() => void reload()}
-          onGone={onGone}
-        />
-      ) : null}
+      {content}
+      {settingsDialog}
     </div>
   );
+}
+
+/** The browser saves the team's file, as the link "Xuất team" does on a computer. */
+function saveTeamFile(id: string) {
+  const link = document.createElement('a');
+  link.href = teamExportUrl(id, true);
+  link.download = '';
+  link.click();
 }
 
 // -- chat ----------------------------------------------------------------------------------------
@@ -438,18 +579,20 @@ function ChatPane({
   onHint: (agent: string) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const [plus, setPlus] = useState(false);
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   // Emoji the assistants placed (4D, like ma_nguon-mau's team reactions), by message id.
   const [reactions, setReactions] = useState<Map<number, Reaction[]>>(new Map());
   const lastReaction = useRef(0);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useKept(`team.${team.id}.box`, '');
   const [caret, setCaret] = useState(0);
   const [slashAt, setSlashAt] = useState(0);
   const [slashOff, setSlashOff] = useState<number | null>(null);
   const [asJob, setAsJob] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.box.error`, null);
   // Files sent with the next message (the clip, like ma_nguon-mau's team box, table 5 F3):
   // uploaded into the team's folder at once, attached to the team when the message goes.
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
@@ -492,13 +635,20 @@ function ChatPane({
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(poll, MESSAGE_POLL);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length]);
+  // On a phone the line "… đang trả lời" takes room of the list: the newest message stays in view.
+  const answering = pending.length > 0;
+  // Emoji that come a moment later push it down as well; whoever scrolled up to read stays there.
+  useEffect(() => {
+    const list = phone ? bottom.current?.parentElement : null;
+    if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160) bottom.current?.scrollIntoView?.({ block: 'end' });
+  }, [phone, answering, reactions]);
 
   // "/" in the box offers the Brain's skills (like the main chat): "/slug" in a message or a job
   // puts that skill in the turn's prompt (ma_nguon-mau's /skill, F11).
@@ -560,6 +710,7 @@ function ChatPane({
   }
 
   async function proposal(msg: TeamMessage, accept: boolean) {
+    setError(null);
     try {
       const next = await decideProposal(team.id, msg.id, accept);
       setMessages((old) => old.map((m) => (m.id === next.id ? next : m)));
@@ -572,6 +723,7 @@ function ChatPane({
   async function opportunity(msg: TeamMessage, accept: boolean) {
     const card = msg.meta.opportunity;
     if (!card) return;
+    setError(null);
     try {
       const next = await decideOpportunity(team.id, card.id, accept);
       const merged: OpportunityCard = { ...card, status: next.status, job_id: next.job_id };
@@ -583,6 +735,7 @@ function ChatPane({
   }
 
   async function pin(msg: TeamMessage) {
+    setError(null);
     try {
       await pinDecision(team.id, { message_id: msg.id });
       setMessages((old) => old.map((m) => (m.id === msg.id ? { ...m, meta: { ...m.meta, pinnedHere: true } } : m)));
@@ -595,8 +748,8 @@ function ChatPane({
   const speaking = pending.filter((p) => !JUDGE_ROLES.includes(p.role));
   const running = speaking.filter((p) => p.status === 'running');
   const queued = speaking.filter((p) => p.status === 'queued' && p.job_id === null);
-  return (
-    <div className="tm-chat">
+  const talk = (
+    <>
       <ol className="tm-msgs" aria-live="polite">
         {messages.length === 0 ? <li className="muted tm-pad">{t('teams.noMessages')}</li> : null}
         {messages.map((msg) => (
@@ -632,6 +785,150 @@ function ChatPane({
         </div>
       ) : null}
       {error ? <p className="error tm-pad">{error}</p> : null}
+    </>
+  );
+  const above = (
+    <>
+      <label className="visually-hidden" htmlFor={`tm-text-${team.id}`}>
+        {t('teams.composer')}
+      </label>
+      {skills.length ? (
+        <SlashMenu
+          items={skills}
+          index={Math.min(slashAt, skills.length - 1)}
+          grouped={!slash?.query}
+          onHover={setSlashAt}
+          onPick={pickSkill}
+        />
+      ) : null}
+    </>
+  );
+  const box = (
+    <textarea
+      id={`tm-text-${team.id}`}
+      value={text}
+      rows={phone ? 1 : 2}
+      maxLength={8000}
+      placeholder={asJob ? t('teams.placeholderJob') : t(phone ? 'teams.phone.placeholder' : 'teams.placeholder')}
+      onChange={(e) => {
+        setText(e.target.value);
+        setCaret(e.target.selectionStart ?? e.target.value.length);
+        setSlashAt(0);
+        setSlashOff(null);
+      }}
+      onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+      onKeyDown={(e) => {
+        if (skills.length) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setSlashAt((Math.min(slashAt, skills.length - 1) + step + skills.length) % skills.length);
+            return;
+          }
+          if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            const item = skills[Math.min(slashAt, skills.length - 1)];
+            if (item) pickSkill(item);
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            setSlashOff(slash?.start ?? null);
+            return;
+          }
+        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          void send();
+        }
+      }}
+    />
+  );
+  const clips = files.length || uploading ? (
+    <ul className="tm-clips" aria-label={t('teams.clip.list')}>
+      {files.map((f) => (
+        <li key={f.path} className="tm-clip">
+          <FileText aria-hidden="true" /> {f.name}
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={t('teams.clip.remove', { name: f.name })}
+            onClick={() => setFiles((old) => old.filter((x) => x.path !== f.path))}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+      {uploading ? <li className="tm-clip muted">{t('teams.docs.uploading', { name: uploading })}</li> : null}
+    </ul>
+  ) : null;
+  const picker = (
+    <input
+      ref={clip}
+      type="file"
+      multiple
+      hidden
+      data-testid="team-clip"
+      onChange={(e) => void attach(e.target.files)}
+    />
+  );
+
+  if (phone) {
+    return (
+      <div className="tm-chat">
+        {leaderName ? <PageNote text={t('teams.routeHint')}>{null}</PageNote> : null}
+        {talk}
+        {archived ? null : (
+          <form
+            className="cx-composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            {above}
+            {asJob ? (
+              <span className="tm-ph-job">
+                <ListTodo aria-hidden="true" /> {t('teams.phone.asJobOn')}
+                <button type="button" aria-label={t('teams.phone.asJobOff')} onClick={() => setAsJob(false)}>
+                  <X aria-hidden="true" />
+                </button>
+              </span>
+            ) : null}
+            {clips}
+            <div className="cx-composer-box">
+              {picker}
+              <button type="button" className="cx-plus-btn" aria-haspopup="dialog" aria-label={t('teams.phone.plus')} onClick={() => setPlus(true)}>
+                <Plus aria-hidden="true" />
+              </button>
+              {box}
+              <button
+                type="submit"
+                className="cx-send"
+                aria-label={t('teams.send')}
+                disabled={busy || uploading !== null || (!text.trim() && !files.length)}
+              >
+                <ArrowUp aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+        )}
+        {plus ? (
+          <PlusSheet
+            asJob={asJob}
+            full={files.length >= MAX_CLIP || uploading !== null}
+            onJob={() => setAsJob(!asJob)}
+            onFile={() => clip.current?.click()}
+            onClose={() => setPlus(false)}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="tm-chat">
+      {talk}
       {archived ? null : (
         <form
           className="tm-composer"
@@ -640,84 +937,11 @@ function ChatPane({
             void send();
           }}
         >
-          <label className="visually-hidden" htmlFor={`tm-text-${team.id}`}>
-            {t('teams.composer')}
-          </label>
-          {skills.length ? (
-            <SlashMenu
-              items={skills}
-              index={Math.min(slashAt, skills.length - 1)}
-              grouped={!slash?.query}
-              onHover={setSlashAt}
-              onPick={pickSkill}
-            />
-          ) : null}
-          <textarea
-            id={`tm-text-${team.id}`}
-            value={text}
-            rows={2}
-            maxLength={8000}
-            placeholder={asJob ? t('teams.placeholderJob') : t('teams.placeholder')}
-            onChange={(e) => {
-              setText(e.target.value);
-              setCaret(e.target.selectionStart ?? e.target.value.length);
-              setSlashAt(0);
-              setSlashOff(null);
-            }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-            onKeyDown={(e) => {
-              if (skills.length) {
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  const step = e.key === 'ArrowDown' ? 1 : -1;
-                  setSlashAt((Math.min(slashAt, skills.length - 1) + step + skills.length) % skills.length);
-                  return;
-                }
-                if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  const item = skills[Math.min(slashAt, skills.length - 1)];
-                  if (item) pickSkill(item);
-                  return;
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setSlashOff(slash?.start ?? null);
-                  return;
-                }
-              }
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
-          {files.length || uploading ? (
-            <ul className="tm-clips" aria-label={t('teams.clip.list')}>
-              {files.map((f) => (
-                <li key={f.path} className="tm-clip">
-                  <FileText aria-hidden="true" /> {f.name}
-                  <button
-                    type="button"
-                    className="ibtn"
-                    aria-label={t('teams.clip.remove', { name: f.name })}
-                    onClick={() => setFiles((old) => old.filter((x) => x.path !== f.path))}
-                  >
-                    <X aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-              {uploading ? <li className="tm-clip muted">{t('teams.docs.uploading', { name: uploading })}</li> : null}
-            </ul>
-          ) : null}
+          {above}
+          {box}
+          {clips}
           <div className="tm-composer-bar">
-            <input
-              ref={clip}
-              type="file"
-              multiple
-              hidden
-              data-testid="team-clip"
-              onChange={(e) => void attach(e.target.files)}
-            />
+            {picker}
             <button
               type="button"
               className="ibtn"
@@ -750,6 +974,101 @@ function ChatPane({
   );
 }
 
+/** What "+" of the team's message box offers on a phone. */
+function PlusSheet({
+  asJob,
+  full,
+  onJob,
+  onFile,
+  onClose,
+}: {
+  asJob: boolean;
+  full: boolean;
+  onJob: () => void;
+  onFile: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ActionSheet
+      title={t('teams.phone.plus')}
+      onClose={onClose}
+      items={[
+        { icon: Paperclip, label: t('teams.clip.add'), disabled: full, onSelect: onFile },
+        { icon: ListTodo, label: t('teams.asJob'), sub: t('teams.asJobHint'), checked: asJob, onSelect: onJob },
+      ]}
+    />
+  );
+}
+
+/** Actions of one message on a phone: an emoji for an assistant, pinning, copying. */
+function MessageSheet({
+  teamId,
+  msg,
+  current,
+  onReacted,
+  onPin,
+  onClose,
+}: {
+  teamId: string;
+  msg: TeamMessage;
+  current?: Reaction;
+  onReacted: (rows: Reaction[]) => void;
+  onPin: (msg: TeamMessage) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState(false);
+  async function pick(value: string | null) {
+    setFailed(false);
+    try {
+      onReacted(await reactToMessage(teamId, msg.id, value));
+      onClose();
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <Sheet title={t('teams.phone.message')} onClose={onClose}>
+      {msg.author.startsWith('agent:') ? (
+        <div className="cx-ph-react" role="group" aria-label={t('teams.react.pick')}>
+          {REACTION_CHOICES.map(([value, emoji]) => {
+            const on = current?.emoji === emoji;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on}
+                aria-label={on ? t('teams.react.remove', { emoji }) : t(`teams.react.${value}`)}
+                onClick={() => void pick(on ? null : value)}
+              >
+                <span aria-hidden="true">{emoji}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {failed ? (
+        <p className="error sheet-text" role="alert">
+          {t('teams.react.failed')}
+        </p>
+      ) : null}
+      <SheetRows
+        onClose={onClose}
+        items={[
+          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyText(msg.text) },
+          {
+            icon: Pin,
+            label: msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin'),
+            disabled: Boolean(msg.meta.pinnedHere),
+            onSelect: () => onPin(msg),
+          },
+        ]}
+      />
+    </Sheet>
+  );
+}
+
 function MessageRow({
   teamId,
   msg,
@@ -772,12 +1091,18 @@ function MessageRow({
   archived: boolean;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const press = useLongPress();
+  const [acting, setActing] = useState(false);
   const mine = msg.author === 'owner';
   const system = msg.author === 'system';
   const who = mine ? t('teams.owner') : system ? t('teams.system') : msg.author_name;
   const cls = `tm-msg ${mine ? 'mine' : system ? 'sys' : 'agent'} kind-${msg.kind}${msg.meta.asks_owner ? ' asks' : ''}`;
+  const mineOf = reactions?.find((r) => r.reactor === 'owner');
+  /** On a phone holding the message opens its actions. */
+  const actions = phone && !system && !archived;
   return (
-    <li className={cls}>
+    <li className={cls} {...(actions ? press(() => setActing(true)) : {})}>
       <div className="tm-msg-head">
         <strong>{who}</strong>
         {msg.kind === 'result' ? <span className="sbadge brand plain">{t('teams.result')}</span> : null}
@@ -792,7 +1117,7 @@ function MessageRow({
         <time className="muted" dateTime={msg.created_at}>
           {formatDateTime(msg.created_at)}
         </time>
-        {!system && !archived ? (
+        {!system && !archived && !phone ? (
           <button
             type="button"
             className="ibtn tm-pin"
@@ -859,8 +1184,8 @@ function MessageRow({
         <OpportunityBox card={msg.meta.opportunity} archived={archived} onDecide={(accept) => onOpportunity(msg, accept)} />
       ) : null}
       {reactions?.length ? <ReactionRow reactions={reactions} /> : null}
-      {!mine && !system && msg.author.startsWith('agent:') && !archived ? (
-        <OwnerReact teamId={teamId} messageId={msg.id} current={reactions?.find((r) => r.reactor === 'owner')} onReacted={onReacted} />
+      {!mine && !system && msg.author.startsWith('agent:') && !archived && !phone ? (
+        <OwnerReact teamId={teamId} messageId={msg.id} current={mineOf} onReacted={onReacted} />
       ) : null}
       {msg.meta.judge_hint ? (
         <button type="button" className="link tm-note" onClick={() => onHint(msg.meta.judge_hint?.agent ?? '')}>
@@ -874,6 +1199,20 @@ function MessageRow({
             <li key={n}>{n}</li>
           ))}
         </ul>
+      ) : null}
+      {actions ? (
+        <button
+          type="button"
+          className="hidden-until-focus"
+          aria-haspopup="dialog"
+          aria-label={t('teams.phone.message')}
+          onClick={() => setActing(true)}
+        >
+          <Ellipsis aria-hidden="true" />
+        </button>
+      ) : null}
+      {acting ? (
+        <MessageSheet teamId={teamId} msg={msg} current={mineOf} onReacted={onReacted} onPin={onPin} onClose={() => setActing(false)} />
       ) : null}
     </li>
   );
@@ -1031,9 +1370,10 @@ function OpportunityBox({
 
 function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useKept<number | null>(`team.${team.id}.job`, null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.job.error`, null);
 
   const load = useCallback(async () => {
     try {
@@ -1041,7 +1381,7 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(load, 5000);
 
@@ -1058,25 +1398,42 @@ function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   }
 
   if (!jobs) return error ? <p className="error tm-pad">{error}</p> : null;
+  const rows = jobs.map((job) => (
+    <JobRow
+      key={job.id}
+      team={team}
+      job={job}
+      open={open === job.id}
+      onToggle={() => setOpen(open === job.id ? null : job.id)}
+      onAct={(action, brief) => void act(job, action, brief)}
+    />
+  ));
+  if (phone) {
+    return (
+      <>
+        {error ? (
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
+        ) : null}
+        {jobs.length === 0 ? <p className="ph-empty">{t('teams.job.empty')}</p> : <ul className="ph-list">{rows}</ul>}
+      </>
+    );
+  }
   return (
     <div className="tm-pane">
       {error ? <p className="error">{error}</p> : null}
       {jobs.length === 0 ? <p className="muted">{t('teams.job.empty')}</p> : null}
       <ul className="sk-list">
-        {jobs.map((job) => (
-          <JobRow
-            key={job.id}
-            team={team}
-            job={job}
-            open={open === job.id}
-            onToggle={() => setOpen(open === job.id ? null : job.id)}
-            onAct={(action, brief) => void act(job, action, brief)}
-          />
-        ))}
+        {rows}
       </ul>
     </div>
   );
 }
+
+const JOB_CLASS: Partial<Record<Job['status'], string>> = { done: 'ok', blocked: 'warn', failed: 'err', cancelled: 'quiet', queued: 'quiet' };
 
 function JobRow({
   team,
@@ -1092,8 +1449,9 @@ function JobRow({
   onAct: (action: JobAction, brief?: string) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [detail, setDetail] = useState<Job | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useKept<string | null>(`team.${team.id}.job.${job.id}.brief`, null);
   const live = ['queued', 'running', 'blocked'].includes(job.status);
   const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
   const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^(agent|chat):/, '')] ?? job.opened_by;
@@ -1109,6 +1467,106 @@ function JobRow({
       window.clearInterval(timer);
     };
   }, [open, team.id, job.id, job.updated_at]);
+
+  const editor = (
+    <div className="sk-form tm-edit">
+      <textarea value={editing ?? ''} rows={4} maxLength={8000} onChange={(e) => setEditing(e.target.value)} />
+      <p className="muted">{t('teams.job.editHint')}</p>
+      <div className="tm-actions">
+        <button
+          type="button"
+          disabled={!editing?.trim()}
+          onClick={() => {
+            if (editing) onAct('edit', editing);
+            setEditing(null);
+          }}
+        >
+          {t('teams.job.editSave')}
+        </button>
+        <button type="button" className="secondary" onClick={() => setEditing(null)}>
+          {t('teams.form.cancel')}
+        </button>
+      </div>
+    </div>
+  );
+  const steps = (
+    <>
+      <p className="muted">{job.brief}</p>
+      {job.result ? (
+        <>
+          <h4>{t('teams.job.result')}</h4>
+          <div className="tm-output">{job.result}</div>
+        </>
+      ) : null}
+      <AcceptancePanel team={team} job={job} />
+      <h4>{t('teams.job.steps')}</h4>
+      {detail && detail.step_list.length ? (
+        <ol className="tm-step-list">
+          {detail.step_list.map((s) => (
+            <li key={s.id} className={`st-${s.status}`}>
+              <div>
+                <strong>{t(`teams.job.kind.${s.kind}`)}</strong> · {names[s.agent] ?? s.agent} ·{' '}
+                <span className="muted">{t(`teams.job.stepStatus.${s.status}`, { defaultValue: s.status })}</span>
+              </div>
+              {s.brief ? <div className="muted">{s.brief}</div> : null}
+              {s.output ? (
+                <details>
+                  <summary>{t('teams.job.result')}</summary>
+                  <div className="tm-output">{s.output}</div>
+                </details>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="muted">{t('teams.job.noSteps')}</p>
+      )}
+    </>
+  );
+
+  if (phone) {
+    const active = team.status === 'active';
+    const canRetry = (job.status === 'blocked' && !NO_RETRY.includes(job.blocked)) || job.status === 'failed';
+    const why = job.status === 'blocked' && job.blocked ? t(`teams.job.blocked.${job.blocked}`, { defaultValue: job.blocked }) : null;
+    const menu: SheetEntry[] = [];
+    if (active && job.status === 'blocked' && job.blocked === 'limit')
+      menu.push({ icon: Play, label: t('teams.job.extend'), onSelect: () => onAct('extend') });
+    if (active && canRetry) menu.push({ icon: RotateCcw, label: t('teams.job.retry'), onSelect: () => onAct('retry') });
+    if (active && live) {
+      menu.push(
+        { icon: ArrowUpToLine, label: t('teams.job.top'), onSelect: () => onAct('top') },
+        { icon: Pencil, label: t('teams.job.edit'), onSelect: () => setEditing(job.brief) },
+        '-',
+        { icon: X, label: t('teams.job.cancel'), danger: true, onSelect: () => onAct('cancel') },
+      );
+    }
+    const Icon = job.status === 'done' ? Check : job.status === 'running' ? Play : job.status === 'blocked' ? Pause : ListTodo;
+    return (
+      <PhoneItem
+        mark={<Icon className={JOB_CLASS[job.status]} aria-hidden="true" />}
+        title={`#${job.id} ${job.title}`}
+        sub={[why ?? t(`teams.job.status.${job.status}`), t('teams.job.by', { name: opener }), formatDateTime(job.updated_at)].join(' · ')}
+        onOpen={onToggle}
+        menu={menu}
+        go={menu.length === 0}
+      >
+        {open ? (
+          <Sheet title={`#${job.id} ${job.title}`} tall className="fold" onClose={onToggle}>
+            <div className="sheet-text ph-one tm-one tm-steps">
+              {job.blocked_note && job.status !== 'done' ? <p className="tm-blocked">{job.blocked_note}</p> : null}
+              {steps}
+              <p className="muted">{t('teams.job.usage', { turns: job.turns, steps: job.steps })}</p>
+            </div>
+          </Sheet>
+        ) : null}
+        {editing !== null ? (
+          <Sheet title={t('teams.job.edit')} className="fold" unsaved={editing.trim() !== job.brief.trim()} onClose={() => setEditing(null)}>
+            <div className="sheet-text ph-one tm-one">{editor}</div>
+          </Sheet>
+        ) : null}
+      </PhoneItem>
+    );
+  }
 
   return (
     <li className={`sk-item tm-job st-${job.status}`}>
@@ -1132,58 +1590,11 @@ function JobRow({
         </p>
         {job.blocked_note && job.status !== 'done' ? <p className="tm-blocked">{job.blocked_note}</p> : null}
         {editing !== null ? (
-          <div className="sk-form tm-edit">
-            <textarea value={editing} rows={4} maxLength={8000} onChange={(e) => setEditing(e.target.value)} />
-            <p className="muted">{t('teams.job.editHint')}</p>
-            <div className="tm-actions">
-              <button
-                type="button"
-                disabled={!editing.trim()}
-                onClick={() => {
-                  onAct('edit', editing);
-                  setEditing(null);
-                }}
-              >
-                {t('teams.job.editSave')}
-              </button>
-              <button type="button" className="secondary" onClick={() => setEditing(null)}>
-                {t('teams.form.cancel')}
-              </button>
-            </div>
-          </div>
+          editor
         ) : null}
         {open ? (
           <div className="tm-steps">
-            <p className="muted">{job.brief}</p>
-            {job.result ? (
-              <>
-                <h4>{t('teams.job.result')}</h4>
-                <div className="tm-output">{job.result}</div>
-              </>
-            ) : null}
-            <AcceptancePanel team={team} job={job} />
-            <h4>{t('teams.job.steps')}</h4>
-            {detail && detail.step_list.length ? (
-              <ol className="tm-step-list">
-                {detail.step_list.map((s) => (
-                  <li key={s.id} className={`st-${s.status}`}>
-                    <div>
-                      <strong>{t(`teams.job.kind.${s.kind}`)}</strong> · {names[s.agent] ?? s.agent} ·{' '}
-                      <span className="muted">{t(`teams.job.stepStatus.${s.status}`, { defaultValue: s.status })}</span>
-                    </div>
-                    {s.brief ? <div className="muted">{s.brief}</div> : null}
-                    {s.output ? (
-                      <details>
-                        <summary>{t('teams.job.result')}</summary>
-                        <div className="tm-output">{s.output}</div>
-                      </details>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="muted">{t('teams.job.noSteps')}</p>
-            )}
+            {steps}
           </div>
         ) : null}
       </div>
@@ -1348,10 +1759,10 @@ function CriteriaFields({ form, onChange }: { form: CriterionDraft[]; onChange: 
 function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
   const { t } = useTranslation();
   const [data, setData] = useState<Acceptance | null | undefined>(undefined);
-  const [form, setForm] = useState<CriterionDraft[] | null>(null);
-  const [rounds, setRounds] = useState(2);
+  const [form, setForm] = useKept<CriterionDraft[] | null>(`team.${team.id}.job.${job.id}.criteria`, null);
+  const [rounds, setRounds] = useKept(`team.${team.id}.job.${job.id}.rounds`, 2);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.job.${job.id}.criteria.error`, null);
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
@@ -1360,7 +1771,7 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id, job.id]);
+  }, [team.id, job.id, setError]);
 
   usePoll(load, 5000);
 
@@ -1390,6 +1801,9 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
       setBusy(false);
     }
   }
+
+  const criteria = JSON.stringify(data ? data.criteria.map(draftOf) : [EMPTY_DRAFT]);
+  useUnsaved(form !== null && (JSON.stringify(form) !== criteria || rounds !== (data ? data.fix_rounds : 2)));
 
   if (data === undefined) return error ? <p className="error">{error}</p> : null;
   const byIdx = new Map((data?.last ?? []).map((c) => [c.idx, c]));
@@ -1580,35 +1994,64 @@ function UsageBlock({ usage }: { usage: Usage }) {
   );
 }
 
+interface PolicyDraft {
+  enabled: boolean;
+  migration: '' | 'retain' | 'observe';
+  reference: string;
+}
+
+function policyDraft(data: Quality | null): PolicyDraft {
+  const p = data?.policy;
+  return {
+    enabled: p?.enabled ?? false,
+    migration: p?.limit_migration_selected ? p.limit_migration : '',
+    reference: p ? String(p.reference_usd ?? '') : '',
+  };
+}
+
+interface TemplateDraft {
+  criteria: CriterionDraft[];
+  /** "Chủ xác nhận" of the final message. */
+  confirm: boolean;
+  rounds: number;
+}
+
+function templateDraft(data: Quality | null): TemplateDraft {
+  const tpl = data?.template;
+  const ofMessage = (c: Criterion) => c.kind === 'owner_confirm' && !c.path;
+  return {
+    criteria: tpl ? tpl.criteria.filter((c) => !ofMessage(c)).map(draftOf) : [],
+    confirm: tpl ? tpl.criteria.some(ofMessage) : true,
+    rounds: tpl ? tpl.fix_rounds : 2,
+  };
+}
+
 /** "Chất lượng và nghiệm thu" of a team (4E, owner table 7 E4, like the sample): the
  * opt-in policy, the one-time choice for the turn limit already set, a reference amount that is
  * only observed, the versioned default criteria, and the team's Model usage. */
 function QualitySection({ team }: { team: Team }) {
   const { t } = useTranslation();
   const [data, setData] = useState<Quality | null>(null);
-  const [enabled, setEnabled] = useState(false);
-  const [migration, setMigration] = useState<'' | 'retain' | 'observe'>('');
-  const [reference, setReference] = useState('');
-  const [form, setForm] = useState<CriterionDraft[] | null>(null);
-  const [rounds, setRounds] = useState(2);
-  const [message_, setMessage] = useState(false);
+  // What the owner changed and did not save yet; without it the form shows what the server holds.
+  const [policy, setPolicy] = useKept<PolicyDraft | null>(`team.${team.id}.policy`, null);
+  const [template, setTemplate] = useKept<TemplateDraft | null>(`team.${team.id}.template`, null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.policy.error`, null);
   const archived = team.status !== 'active';
 
-  const take = useCallback((q: Quality) => {
-    setData(q);
-    setEnabled(q.policy.enabled);
-    setMigration(q.policy.limit_migration_selected ? q.policy.limit_migration : '');
-    setReference(q.policy.reference_usd === null ? '' : String(q.policy.reference_usd));
-  }, []);
+  const { enabled, migration, reference } = policy ?? policyDraft(data);
+  const change = (part: Partial<PolicyDraft>) => setPolicy({ enabled, migration, reference, ...part });
+  useUnsaved(
+    (policy !== null && JSON.stringify(policy) !== JSON.stringify(policyDraft(data))) ||
+      (template !== null && JSON.stringify(template) !== JSON.stringify(templateDraft(data))),
+  );
 
   useEffect(() => {
     let alive = true;
     getQuality(team.id)
       .then((q) => {
-        if (alive) take(q);
+        if (alive) setData(q);
       })
       .catch((err: unknown) => {
         if (alive) setError(message(err));
@@ -1616,14 +2059,14 @@ function QualitySection({ team }: { team: Team }) {
     return () => {
       alive = false;
     };
-  }, [team.id, take]);
+  }, [team.id, setError]);
 
   async function run(work: () => Promise<Quality>, done: string) {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      take(await work());
+      setData(await work());
       setNotice(done);
     } catch (err) {
       setError(message(err));
@@ -1638,28 +2081,21 @@ function QualitySection({ team }: { team: Team }) {
       setError(t('teams.quality.invalid'));
       return;
     }
-    void run(
-      () =>
-        putQualityPolicy(team.id, {
-          enabled,
-          reference_usd: value,
-          ...(migration ? { limit_migration: migration } : {}),
-        }),
-      t('teams.quality.saved'),
-    );
-  }
-
-  function editTemplate() {
-    const tpl = data?.template;
-    setForm(tpl ? tpl.criteria.filter((c) => !(c.kind === 'owner_confirm' && !c.path)).map(draftOf) : []);
-    setMessage(tpl ? tpl.criteria.some((c) => c.kind === 'owner_confirm' && !c.path) : true);
-    setRounds(tpl ? tpl.fix_rounds : 2);
+    void run(async () => {
+      const q = await putQualityPolicy(team.id, {
+        enabled,
+        reference_usd: value,
+        ...(migration ? { limit_migration: migration } : {}),
+      });
+      setPolicy(null);
+      return q;
+    }, t('teams.quality.saved'));
   }
 
   function saveTemplate() {
-    if (!form) return;
-    const criteria = form.map(criterionOf);
-    if (message_) criteria.push({ kind: 'owner_confirm', label: '' });
+    if (!template) return;
+    const criteria = template.criteria.map(criterionOf);
+    if (template.confirm) criteria.push({ kind: 'owner_confirm', label: '' });
     if (!criteria.length) {
       setError(t('teams.quality.needCriteria'));
       return;
@@ -1669,11 +2105,11 @@ function QualitySection({ team }: { team: Team }) {
       const q = await putAcceptanceTemplate(team.id, {
         expected_version: tpl?.version ?? 0,
         criteria,
-        fix_rounds: rounds,
+        fix_rounds: template.rounds,
         expected_outputs: tpl?.expected_outputs ?? [],
         source_refs: (tpl?.source_refs ?? []).map(({ target, path, label }) => ({ target, path, label })),
       });
-      setForm(null);
+      setTemplate(null);
       return q;
     }, t('teams.quality.templateSaved'));
   }
@@ -1686,12 +2122,12 @@ function QualitySection({ team }: { team: Team }) {
       <p className="muted">{t('teams.quality.explain')}</p>
       <fieldset className="sk-form" disabled={archived || busy}>
         <label className="tm-check">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{' '}
+          <input type="checkbox" checked={enabled} onChange={(e) => change({ enabled: e.target.checked })} />{' '}
           {t('teams.quality.enable')}
         </label>
         <label>
           {t('teams.quality.limit_choice')}
-          <select value={migration} onChange={(e) => setMigration(e.target.value as '' | 'retain' | 'observe')}>
+          <select value={migration} onChange={(e) => change({ migration: e.target.value as PolicyDraft['migration'] })}>
             <option value="">{t('teams.quality.choose')}</option>
             <option value="observe">{t('teams.quality.observe')}</option>
             <option value="retain">{t('teams.quality.retain')}</option>
@@ -1702,7 +2138,7 @@ function QualitySection({ team }: { team: Team }) {
         ) : null}
         <label>
           {t('teams.quality.reference')}
-          <input type="number" min={0} step="any" value={reference} onChange={(e) => setReference(e.target.value)} />
+          <input type="number" min={0} step="any" value={reference} onChange={(e) => change({ reference: e.target.value })} />
         </label>
         <div className="tm-actions">
           <button type="button" onClick={savePolicy}>
@@ -1710,12 +2146,16 @@ function QualitySection({ team }: { team: Team }) {
           </button>
         </div>
       </fieldset>
-      <details>
-        <summary>
-          {t('teams.quality.template')}
-          {tpl ? ` · ${t('teams.quality.version', { version: tpl.version })}` : ''}
-        </summary>
-        {!form ? (
+      <KeptDetails
+        name={`team.${team.id}.template`}
+        summary={
+          <>
+            {t('teams.quality.template')}
+            {tpl ? ` · ${t('teams.quality.version', { version: tpl.version })}` : ''}
+          </>
+        }
+      >
+        {!template ? (
           <>
             {tpl ? (
               <ul className="tm-acc-list">
@@ -1730,7 +2170,7 @@ function QualitySection({ team }: { team: Team }) {
               <p className="muted">{t('teams.quality.noTemplate')}</p>
             )}
             {!archived ? (
-              <button type="button" className="secondary tm-small" disabled={busy} onClick={editTemplate}>
+              <button type="button" className="secondary tm-small" disabled={busy} onClick={() => setTemplate(templateDraft(data))}>
                 {t('teams.quality.editTemplate')}
               </button>
             ) : null}
@@ -1739,25 +2179,25 @@ function QualitySection({ team }: { team: Team }) {
           <div className="sk-form tm-acc-form">
             <p className="muted">{t('teams.accept.help')}</p>
             <label className="tm-check">
-              <input type="checkbox" checked={message_} onChange={(e) => setMessage(e.target.checked)} />{' '}
+              <input type="checkbox" checked={template.confirm} onChange={(e) => setTemplate({ ...template, confirm: e.target.checked })} />{' '}
               {t('teams.quality.confirmMessage')}
             </label>
-            <CriteriaFields form={form} onChange={setForm} />
+            <CriteriaFields form={template.criteria} onChange={(criteria) => setTemplate({ ...template, criteria })} />
             <label>
               {t('teams.accept.fixRounds')}
-              <input type="number" min={0} max={5} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+              <input type="number" min={0} max={5} value={template.rounds} onChange={(e) => setTemplate({ ...template, rounds: Number(e.target.value) })} />
             </label>
             <div className="tm-actions">
               <button type="button" disabled={busy} onClick={saveTemplate}>
                 {t('teams.quality.saveTemplate')}
               </button>
-              <button type="button" className="secondary" onClick={() => setForm(null)}>
+              <button type="button" className="secondary" onClick={() => setTemplate(null)}>
                 {t('teams.form.cancel')}
               </button>
             </div>
           </div>
         )}
-      </details>
+      </KeptDetails>
       <details>
         <summary>{t('teams.quality.usage')}</summary>
         <p className="muted">{t('teams.quality.usage_explain')}</p>
@@ -1789,10 +2229,11 @@ function AcceptanceDecide({
   onDone?: () => void;
 }) {
   const { t } = useTranslation();
-  const [note, setNote] = useState('');
+  const [note, setNote] = useKept(`team.${teamId}.job.${job}.verdict`, '');
+  useUnsaved(note.trim() !== '');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${teamId}.job.${job}.verdict.error`, null);
   const keys = useRef<Record<string, string>>({});
   const noteId = useId();
 
@@ -1850,13 +2291,16 @@ const DOC_ICONS = { file: FileText, folder: Folder, image: Image, link: Link2 } 
 
 function DocsPane({ team }: { team: Team }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const [adding, setAdding] = useKept<'menu' | 'brain' | 'link' | null>(`team.${team.id}.adding`, null);
+  const uploadId = useId();
   const [data, setData] = useState<TeamDocs | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.adding.error`, null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FileEntry[] | null>(null);
-  const [url, setUrl] = useState('');
-  const [linkName, setLinkName] = useState('');
+  const [url, setUrl] = useKept(`team.${team.id}.url`, '');
+  const [linkName, setLinkName] = useKept(`team.${team.id}.linkName`, '');
   const [assets, setAssets] = useState<{ files: TeamAsset[]; links: TeamAsset[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const archived = team.status !== 'active';
@@ -1869,7 +2313,7 @@ function DocsPane({ team }: { team: Team }) {
     } catch (err) {
       setError(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setError]);
 
   usePoll(load, 15000);
 
@@ -1886,7 +2330,7 @@ function DocsPane({ team }: { team: Team }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, setError]);
 
   async function run(label: string, work: () => Promise<unknown>) {
     setError(null);
@@ -1918,6 +2362,222 @@ function DocsPane({ team }: { team: Team }) {
   if (!data) return error ? <p className="error tm-pad">{error}</p> : null;
   const full = data.docs.length >= data.max_docs;
   const shown = query.trim().length >= 2 ? found : null;
+  const uploadInput = (
+    <input
+      ref={fileInput}
+      id={uploadId}
+      type="file"
+      multiple
+      hidden
+      data-testid="team-doc-upload"
+      onChange={(e) => void upload(e.target.files)}
+    />
+  );
+  const linkForm = (
+    <form
+      className="tm-doc-link"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!url.trim()) return;
+        void run('link', async () => {
+          await addDoc(team.id, { url: url.trim(), name: linkName.trim() });
+          setUrl('');
+          setLinkName('');
+          setAdding(null);
+        });
+      }}
+    >
+      <input
+        type="url"
+        value={url}
+        maxLength={2000}
+        placeholder={t('teams.docs.linkUrl')}
+        aria-label={t('teams.docs.linkUrl')}
+        onChange={(e) => setUrl(e.target.value)}
+      />
+      <input
+        type="text"
+        value={linkName}
+        maxLength={200}
+        placeholder={t('teams.docs.linkName')}
+        aria-label={t('teams.docs.linkName')}
+        onChange={(e) => setLinkName(e.target.value)}
+      />
+      <button type="submit" className="secondary tm-small" disabled={full || busy !== null || !url.trim()}>
+        <Link2 aria-hidden="true" /> {t('teams.docs.linkAdd')}
+      </button>
+    </form>
+  );
+
+  if (phone) {
+    const chatAssets = assets ? [...assets.files, ...assets.links] : [];
+    return (
+      <>
+        <PageNote text={t('teams.docs.help')}>{null}</PageNote>
+        <PageNote text={`${t('teams.docs.folderTitle')}: ${t('teams.docs.folderHint')}`}>{null}</PageNote>
+        {error ? (
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
+        ) : null}
+        {data.folder ? (
+          <ul className="ph-list">
+            <PhoneItem
+              icon={FolderOpen}
+              title={t('teams.docs.folderTitle')}
+              sub={data.folder}
+              menu={
+                archived
+                  ? []
+                  : [{ icon: X, label: t('teams.docs.folderClear'), disabled: busy !== null, onSelect: () => void run('folder', () => setFolder(team.id, null)) }]
+              }
+            />
+          </ul>
+        ) : null}
+        {data.docs.length === 0 ? (
+          <p className="ph-empty">{t('teams.docs.empty')}</p>
+        ) : (
+          <ul className="ph-list">
+            {data.docs.map((doc) => (
+              <DocRow
+                key={doc.id}
+                doc={doc}
+                disabled={archived || busy !== null}
+                onRemove={() => void run('remove', () => removeDoc(team.id, doc.id))}
+              />
+            ))}
+          </ul>
+        )}
+        {busy && !['upload', 'folder', 'remove', 'attach', 'link'].includes(busy) ? (
+          <p className="ph-h" role="status">
+            {busy}
+          </p>
+        ) : null}
+        {archived ? null : (
+          <button
+            type="button"
+            className={`ph-more${data.docs.length === 0 ? ' top' : ''}`}
+            aria-haspopup="dialog"
+            disabled={busy !== null}
+            onClick={() => setAdding('menu')}
+          >
+            <Plus aria-hidden="true" />
+            {t('teams.phone.addDoc')}
+          </button>
+        )}
+        {chatAssets.length > 0 ? (
+          <>
+            <PageNote text={`${t('teams.docs.chatTitle')}: ${t('teams.docs.chatHint')}`}>{null}</PageNote>
+            <h2 className="ph-h">{t('teams.docs.chatTitle')}</h2>
+            <ul className="ph-list">
+              {chatAssets.map((a) => {
+                const href = a.kind === 'link' ? a.url : a.exists ? rawUrl(a.path) : null;
+                return (
+                  <PhoneItem
+                    key={`${a.kind}:${a.path || a.url}`}
+                    icon={a.kind === 'link' ? Link2 : FileText}
+                    title={a.name}
+                    sub={`${a.kind === 'link' ? a.url : a.path}${a.kind === 'file' && !a.exists ? ` (${t('teams.docs.moved')})` : ''}`}
+                    onOpen={href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined}
+                    go={href !== null}
+                  />
+                );
+              })}
+            </ul>
+          </>
+        ) : null}
+        {uploadInput}
+        {adding === 'menu' ? (
+          <ActionSheet
+            title={t('teams.phone.addDoc')}
+            onClose={() => setAdding(null)}
+            items={[
+              {
+                icon: Upload,
+                label: t('teams.docs.upload'),
+                sub: t('teams.docs.uploadHint', { folder: data.upload_folder }),
+                disabled: full,
+                onSelect: () => document.getElementById(uploadId)?.click(),
+              },
+              { icon: FolderInput, label: t('teams.docs.brainTitle'), onSelect: () => setAdding('brain') },
+              { icon: Link2, label: t('teams.docs.linkTitle'), disabled: full, onSelect: () => setAdding('link') },
+              { note: t('teams.docs.count', { count: data.docs.length, max: data.max_docs }) },
+            ]}
+          />
+        ) : null}
+        {adding === 'link' ? (
+          <Sheet
+            title={t('teams.docs.linkTitle')}
+            className="fold"
+            unsaved={url.trim() !== '' || linkName.trim() !== ''}
+            onClose={() => {
+              setAdding(null);
+              setUrl('');
+              setLinkName('');
+            }}
+          >
+            <div className="sheet-text ph-one tm-one">{linkForm}</div>
+          </Sheet>
+        ) : null}
+        {adding === 'brain' ? (
+          <Sheet title={t('teams.docs.brainTitle')} tall className="fold" onClose={() => setAdding(null)}>
+            <div className="ph-find">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                autoFocus
+                value={query}
+                maxLength={200}
+                placeholder={t('teams.docs.search')}
+                aria-label={t('teams.docs.search')}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {shown && shown.length === 0 ? <p className="ph-empty">{t('teams.docs.searchEmpty')}</p> : null}
+            {shown && shown.length > 0 ? (
+              <ul className="ph-list">
+                {shown.map((entry) => {
+                  const cut = entry.path.lastIndexOf('/');
+                  const attach = () => {
+                    setAdding(null);
+                    void run('attach', () => addDoc(team.id, { path: entry.path }));
+                  };
+                  return (
+                    <PhoneItem
+                      key={entry.path}
+                      icon={entry.kind === 'dir' ? Folder : FileText}
+                      title={entry.path.slice(cut + 1)}
+                      sub={cut > 0 ? entry.path.slice(0, cut) : undefined}
+                      onOpen={full || busy !== null ? undefined : attach}
+                      menu={
+                        entry.kind === 'dir'
+                          ? [
+                              { icon: Plus, label: t('teams.docs.attach'), disabled: full || busy !== null, onSelect: attach },
+                              {
+                                icon: FolderOpen,
+                                label: t('teams.docs.useFolder'),
+                                disabled: busy !== null,
+                                onSelect: () => {
+                                  setAdding(null);
+                                  void run('folder', () => setFolder(team.id, entry.path));
+                                },
+                              },
+                            ]
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            ) : null}
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <div className="tm-pane tm-docs">
       <p className="muted">{t('teams.docs.help')}</p>
@@ -1996,14 +2656,7 @@ function DocsPane({ team }: { team: Team }) {
         <>
           <section className="tm-docs-sec">
             <div className="tm-actions">
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                hidden
-                data-testid="team-doc-upload"
-                onChange={(e) => void upload(e.target.files)}
-              />
+              {uploadInput}
               <button
                 type="button"
                 className="secondary tm-small"
@@ -2060,38 +2713,7 @@ function DocsPane({ team }: { team: Team }) {
 
           <section className="tm-docs-sec">
             <h3>{t('teams.docs.linkTitle')}</h3>
-            <form
-              className="tm-doc-link"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!url.trim()) return;
-                void run('link', async () => {
-                  await addDoc(team.id, { url: url.trim(), name: linkName.trim() });
-                  setUrl('');
-                  setLinkName('');
-                });
-              }}
-            >
-              <input
-                type="url"
-                value={url}
-                maxLength={2000}
-                placeholder={t('teams.docs.linkUrl')}
-                aria-label={t('teams.docs.linkUrl')}
-                onChange={(e) => setUrl(e.target.value)}
-              />
-              <input
-                type="text"
-                value={linkName}
-                maxLength={200}
-                placeholder={t('teams.docs.linkName')}
-                aria-label={t('teams.docs.linkName')}
-                onChange={(e) => setLinkName(e.target.value)}
-              />
-              <button type="submit" className="secondary tm-small" disabled={full || busy !== null || !url.trim()}>
-                <Link2 aria-hidden="true" /> {t('teams.docs.linkAdd')}
-              </button>
-            </form>
+            {linkForm}
           </section>
         </>
       )}
@@ -2101,8 +2723,26 @@ function DocsPane({ team }: { team: Team }) {
 
 function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; onRemove: () => void }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const Icon = DOC_ICONS[doc.kind] ?? FileText;
   const href = doc.kind === 'link' ? doc.url : doc.kind === 'folder' ? null : rawUrl(doc.path);
+  if (phone) {
+    const facts = [t(`teams.docs.kind.${doc.kind}`)];
+    if (doc.untrusted) facts.push(t('teams.docs.outside'));
+    if (doc.truncated) facts.push(t('teams.docs.truncated'));
+    if (doc.kind === 'image') facts.push(t('teams.docs.imageNote'));
+    facts.push(doc.kind === 'link' ? doc.url : doc.path);
+    return (
+      <PhoneItem
+        icon={Icon}
+        title={doc.name}
+        sub={facts.join(' · ')}
+        onOpen={href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined}
+        menu={[{ icon: Trash2, label: t('teams.docs.remove'), sub: t('teams.docs.removeHint'), danger: true, disabled, onSelect: onRemove }]}
+        menuName={doc.name}
+      />
+    );
+  }
   return (
     <li className="sk-item tm-doc">
       <div className="sk-main">
@@ -2143,6 +2783,7 @@ function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; 
 
 function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [rows, setRows] = useState<Approval[] | null>(null);
   /** Jobs that wait for the lead's acceptance: they wait for a decision too (QA5-007). */
   const [review, setReview] = useState<Job[]>([]);
@@ -2162,6 +2803,47 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
   usePoll(load, 5000);
 
   if (!rows) return error ? <p className="error tm-pad">{error}</p> : null;
+  const cards = rows.map((row) => (
+    <ApprovalCard
+      key={row.id}
+      team={team}
+      row={row}
+      onDone={() => {
+        void load();
+        onChanged();
+      }}
+    />
+  ));
+  if (phone) {
+    return (
+      <>
+        <PageNote text={t('teams.approval.shared')}>{null}</PageNote>
+        {error ? (
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
+        ) : null}
+        {rows.length === 0 && review.length === 0 ? <p className="ph-empty">{t('teams.approval.empty')}</p> : null}
+        {review.length > 0 ? (
+          <>
+            <h2 className="ph-h">{t('teams.approval.acceptance')}</h2>
+            <ul className="ph-list">
+              {review.map((job) => (
+                <PhoneFold key={job.id} name={`team.job.${job.id}.accept`} icon={ShieldCheck} title={job.title} sub={t('teams.approval.job', { id: job.id })}>
+                  <div className="sheet-text ph-one tm-one">
+                    <AcceptancePanel team={team} job={job} />
+                  </div>
+                </PhoneFold>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {rows.length > 0 ? <ul className="ph-list">{cards}</ul> : null}
+      </>
+    );
+  }
   return (
     <div className="tm-pane">
       {error ? <p className="error">{error}</p> : null}
@@ -2183,17 +2865,7 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
         </section>
       ) : null}
       <ul className="sk-list">
-        {rows.map((row) => (
-          <ApprovalCard
-            key={row.id}
-            team={team}
-            row={row}
-            onDone={() => {
-              void load();
-              onChanged();
-            }}
-          />
-        ))}
+        {cards}
       </ul>
     </div>
   );
@@ -2201,9 +2873,10 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
 
 function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone: () => void }) {
   const { t } = useTranslation();
-  const [note, setNote] = useState('');
+  const phone = usePhone();
+  const [note, setNote] = useKept(`team.${team.id}.approval.${row.id}`, '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`team.${team.id}.approval.${row.id}.error`, null);
   // One key per click: a retry of the same click (network) decides once.
   const keys = useRef<Record<string, string>>({});
   const noteId = useId();
@@ -2226,6 +2899,59 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
     }
   }
 
+  const body = (
+    <>
+      {row.detail ? <div className="tm-output">{row.detail}</div> : null}
+      {row.held_ops.length ? (
+        <div className="tm-calls">
+          <p className="muted">{t('teams.approval.calls')}</p>
+          <ul>
+            {row.held_ops.map((op, i) => (
+              <li key={i}>
+                <code>{op.tool}</code>
+                <pre>{JSON.stringify(op.arguments, null, 2)}</pre>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {team.status === 'active' ? (
+        <div className="sk-form">
+          <label htmlFor={noteId} className="muted">
+            {t('teams.approval.note')}
+          </label>
+          <textarea id={noteId} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+          {error ? <p className="error">{error}</p> : null}
+          <div className="tm-actions">
+            <button type="button" disabled={busy} onClick={() => void go('approve')}>
+              {t('teams.approval.approve')}
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void go('changes')}>
+              {t('teams.approval.changes')}
+            </button>
+            <button type="button" className="secondary tm-danger" disabled={busy} onClick={() => void go('reject')}>
+              {t('teams.approval.reject')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+  if (phone) {
+    return (
+      <PhoneFold
+        name={`team.approval.${row.id}`}
+        icon={ShieldCheck}
+        title={row.title}
+        unsaved={note.trim() !== ''}
+        onLeave={() => setNote('')}
+        sub={[t(`teams.approval.kind.${row.kind}`), t('teams.approval.job', { id: row.job_id }), formatDateTime(row.created_at)].join(' · ')}
+      >
+        <div className="sheet-text ph-one tm-one">{body}</div>
+      </PhoneFold>
+    );
+  }
+
   return (
     <li className="sk-item tm-approval">
       <ShieldCheck aria-hidden="true" className="tm-approval-icon" />
@@ -2238,40 +2964,7 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
           <span>{t('teams.approval.job', { id: row.job_id })}</span>
           <time dateTime={row.created_at}>{formatDateTime(row.created_at)}</time>
         </p>
-        {row.detail ? <div className="tm-output">{row.detail}</div> : null}
-        {row.held_ops.length ? (
-          <div className="tm-calls">
-            <p className="muted">{t('teams.approval.calls')}</p>
-            <ul>
-              {row.held_ops.map((op, i) => (
-                <li key={i}>
-                  <code>{op.tool}</code>
-                  <pre>{JSON.stringify(op.arguments, null, 2)}</pre>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {team.status === 'active' ? (
-          <div className="sk-form">
-            <label htmlFor={noteId} className="muted">
-              {t('teams.approval.note')}
-            </label>
-            <textarea id={noteId} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-            {error ? <p className="error">{error}</p> : null}
-            <div className="tm-actions">
-              <button type="button" disabled={busy} onClick={() => void go('approve')}>
-                {t('teams.approval.approve')}
-              </button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => void go('changes')}>
-                {t('teams.approval.changes')}
-              </button>
-              <button type="button" className="secondary tm-danger" disabled={busy} onClick={() => void go('reject')}>
-                {t('teams.approval.reject')}
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {body}
       </div>
     </li>
   );
@@ -2282,6 +2975,8 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
 /** "Lên tiếng": how eager each assistant is and the judge's recent decisions, with ratings. */
 function JudgePane({ team }: { team: Team }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const [reading, setReading] = useState<number | null>(null);
   const [params, setParams] = useSearchParams();
   const agent = params.get('agent') ?? '';
   const [page, setPage] = useState<JudgePage | null>(null);
@@ -2307,6 +3002,7 @@ function JudgePane({ team }: { team: Team }) {
   }
 
   async function eager(slug: string, value: string) {
+    setError(null);
     try {
       await setEagerness(team.id, slug, value as 'low' | 'medium' | 'high');
       await load();
@@ -2316,6 +3012,7 @@ function JudgePane({ team }: { team: Team }) {
   }
 
   async function rate(row: JudgeDecision, label: JudgeLabel) {
+    setError(null);
     try {
       const next = await labelDecision(team.id, row.id, label);
       setPage((old) => (old ? { ...old, decisions: old.decisions.map((d) => (d.id === next.id ? next : d)) } : old));
@@ -2326,6 +3023,101 @@ function JudgePane({ team }: { team: Team }) {
   }
 
   if (!page) return error ? <p className="error tm-pad">{error}</p> : null;
+  if (phone) {
+    const read = page.decisions.find((d) => d.id === reading) ?? null;
+    return (
+      <>
+        <PageNote text={t('teams.judge.help')}>{null}</PageNote>
+        {error ? (
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
+        ) : null}
+        <h2 className="ph-h">{t('teams.judge.membersTitle')}</h2>
+        <ul className="ph-list">
+          {page.members.map((m) => (
+            <PhoneSelect
+              key={m.agent}
+              title={m.name}
+              value={m.eagerness}
+              disabled={archived}
+              onChange={(value) => void eager(m.agent, value)}
+              options={(['low', 'medium', 'high'] as const).map((level) => ({ value: level, label: t(`teams.judge.eagerness.${level}`) }))}
+              note={[
+                t('teams.judge.threshold', { value: m.threshold.toFixed(2) }),
+                ...(m.offset ? [t('teams.judge.offset', { value: m.offset > 0 ? `+${m.offset.toFixed(2)}` : m.offset.toFixed(2) })] : []),
+                t(m.resonance ? 'teams.judge.resonanceOn' : 'teams.judge.resonanceOff'),
+              ].join(' · ')}
+            />
+          ))}
+        </ul>
+        <h2 className="ph-h">{t('teams.judge.decisionsTitle')}</h2>
+        <ul className="ph-list">
+          <PhoneSelect
+            title={t('teams.phone.judgeOf')}
+            value={agent}
+            onChange={pickAgent}
+            options={[{ value: '', label: t('teams.judge.all') }, ...page.members.map((m) => ({ value: m.agent, label: m.name }))]}
+          />
+          {page.decisions.map((row) => (
+            <PhoneItem
+              key={row.id}
+              icon={row.verdict === 'speak' ? Megaphone : MessageSquareText}
+              title={`${row.name}: ${t(`teams.judge.verdict.${row.verdict}`)}`}
+              sub={row.excerpt || row.reason || formatDateTime(row.created_at)}
+              onOpen={() => setReading(row.id)}
+              go
+            />
+          ))}
+        </ul>
+        {page.decisions.length === 0 ? <p className="ph-empty">{t('teams.judge.empty')}</p> : null}
+        {read ? (
+          <Sheet title={`${read.name}: ${t(`teams.judge.verdict.${read.verdict}`)}`} onClose={() => setReading(null)}>
+            {read.excerpt ? <p className="sheet-text tm-excerpt">“{read.excerpt}”</p> : null}
+            <PhoneFacts
+              facts={[
+                [t('teams.phone.judgeWhen'), t(`teams.judge.kind.${read.kind}`, { defaultValue: read.kind })],
+                ...((read.code || read.reason
+                  ? [
+                      [
+                        t('teams.phone.judgeWhy'),
+                        [read.code ? t(`teams.judge.code.${read.code}`, { defaultValue: read.code }) : '', read.reason].filter(Boolean).join(' · '),
+                      ],
+                    ]
+                  : []) as [string, string][]),
+                ...((read.score !== null && read.threshold !== null
+                  ? [[t('teams.phone.judgeScore'), `${read.score.toFixed(2)} / ${read.threshold.toFixed(2)}`]]
+                  : []) as [string, string][]),
+                [t('teams.phone.judgeAt'), formatDateTime(read.created_at)],
+              ]}
+            />
+            {read.ask_clarify ? <p className="sheet-note">{read.ask_clarify}</p> : null}
+            {read.react ? <p className="sheet-note">{t('teams.judge.reacted', { emoji: read.react })}</p> : null}
+            {archived ? null : (
+              <div className="ph-row">
+                {(['should_speak', 'should_silent'] as const).map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`grow ${read.label === label ? 'tint' : 'secondary'}`}
+                    aria-pressed={read.label === label}
+                    onClick={() => void rate(read, read.label === label ? '' : label)}
+                  >
+                    {t(label === 'should_speak' ? 'teams.judge.labelSpeak' : 'teams.judge.labelSilent')}
+                  </button>
+                ))}
+              </div>
+            )}
+            {read.label_effect ? (
+              <p className="sheet-note">{t(`teams.judge.effect.${read.label_effect}`, { defaultValue: read.label_effect })}</p>
+            ) : null}
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
   return (
     <div className="tm-pane tm-judge">
       <p className="muted">{t('teams.judge.help')}</p>
@@ -2488,9 +3280,13 @@ function goalBody(f: GoalForm): MandateIn {
 /** "Mục tiêu": the team's department goal (like ma_nguon-mau's mandate), off until turned on. */
 function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [page, setPage] = useState<MandatePage | null>(null);
-  const [form, setForm] = useState<GoalForm | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useKept<GoalForm | null>(`team.${team.id}.goal`, null);
+  const [refused, setError] = useKeptNote<string | null>(`team.${team.id}.goal.error`, null);
+  /** The page could not be read; the next reading that works takes this back, not what was refused. */
+  const [unread, setUnread] = useState<string | null>(null);
+  const error = refused ?? unread;
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const archived = team.status === 'archived';
@@ -2501,11 +3297,11 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
       const next = await getMandate(team.id);
       setPage(next);
       setForm((old) => old ?? goalForm(next.mandate));
-      setError(null);
+      setUnread(null);
     } catch (err) {
-      setError(message(err));
+      setUnread(message(err));
     }
-  }, [team.id]);
+  }, [team.id, setForm]);
 
   usePoll(load, 15000);
 
@@ -2531,6 +3327,219 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   if (!page || !form) return error ? <p className="error tm-pad">{error}</p> : null;
   const m = page.mandate;
   const set = (patch: Partial<GoalForm>) => setForm((old) => (old ? { ...old, ...patch } : old));
+  const fields = (
+    <form
+      className="tm-goal-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(() => putMandate(team.id, goalBody(form)), true);
+      }}
+    >
+      <label htmlFor={`${id}-outcome`}>{t('teams.goal.outcome')}</label>
+      <textarea
+        id={`${id}-outcome`}
+        rows={2}
+        maxLength={1000}
+        required
+        disabled={archived}
+        placeholder={t('teams.goal.outcomePlaceholder')}
+        value={form.outcome}
+        onChange={(e) => set({ outcome: e.target.value })}
+      />
+      <label htmlFor={`${id}-sources`}>{t('teams.goal.sources')}</label>
+      <textarea
+        id={`${id}-sources`}
+        rows={3}
+        required
+        disabled={archived}
+        value={form.sources}
+        onChange={(e) => set({ sources: e.target.value })}
+      />
+      <p className="muted tm-note">{t('teams.goal.sourcesHint')}</p>
+      <label htmlFor={`${id}-metrics`}>{t('teams.goal.metrics')}</label>
+      <textarea
+        id={`${id}-metrics`}
+        rows={2}
+        disabled={archived}
+        value={form.metrics}
+        onChange={(e) => set({ metrics: e.target.value })}
+      />
+      <label htmlFor={`${id}-scope`}>{t('teams.goal.scope')}</label>
+      <textarea
+        id={`${id}-scope`}
+        rows={2}
+        maxLength={1000}
+        disabled={archived}
+        value={form.scope}
+        onChange={(e) => set({ scope: e.target.value })}
+      />
+      <fieldset className="tm-caps">
+        {(
+          [
+            ['cadence', 'teams.goal.cadence', 5, 10080],
+            ['observe', 'teams.goal.observePerDay', 0, 1000],
+            ['jobs', 'teams.goal.jobsPerDay', 0, 1000],
+          ] as const
+        ).map(([key, label, lo, hi]) => (
+          <div key={key} className="tm-cap">
+            <label htmlFor={`${id}-${key}`}>{t(label)}</label>
+            <span />
+            <input
+              id={`${id}-${key}`}
+              type="number"
+              min={lo}
+              max={hi}
+              disabled={archived}
+              value={form[key]}
+              onChange={(e) => set({ [key]: Math.max(lo, Math.min(hi, Number(e.target.value) || lo)) })}
+            />
+          </div>
+        ))}
+        <div className="tm-cap">
+          <label htmlFor={`${id}-max`}>{t('teams.goal.maxOpen')}</label>
+          <span />
+          <input
+            id={`${id}-max`}
+            type="number"
+            min={0}
+            max={1000}
+            disabled={archived}
+            value={form.maxOpen}
+            onChange={(e) => set({ maxOpen: e.target.value })}
+          />
+        </div>
+      </fieldset>
+      <fieldset className="tm-caps">
+        <legend>{t('teams.goal.autonomyTitle')}</legend>
+        {KINDS.map((kind) => (
+          <div key={kind} className="tm-cap">
+            <label htmlFor={`${id}-${kind}`}>{t(`teams.goal.kind.${kind}`)}</label>
+            <span />
+            <select
+              id={`${id}-${kind}`}
+              disabled={archived}
+              value={form.levels[kind]}
+              onChange={(e) => set({ levels: { ...form.levels, [kind]: e.target.value as Autonomy } })}
+            >
+              {AUTONOMY.map((level) => (
+                <option key={level} value={level}>
+                  {t(`teams.goal.autonomy.${level}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </fieldset>
+      {archived ? null : (
+        <div className="tm-actions">
+          <button type="submit" className="sk-btn" disabled={busy || !form.outcome.trim() || !form.sources.trim()}>
+            <Check aria-hidden="true" /> {t('teams.goal.save')}
+          </button>
+          {saved ? <span className="muted">{t('teams.goal.saved')}</span> : null}
+        </div>
+      )}
+    </form>
+  );
+  const opportunities = (
+    <>
+      {page.opportunities.length === 0 ? <p className="muted">{t('teams.goal.noOpportunities')}</p> : null}
+      <ul className="sk-list">
+        {page.opportunities.map((opp) => (
+          <li key={opp.id} className="tm-decision">
+            <div className="tm-msg-head">
+              <strong>{t(`teams.goal.kind.${opp.kind}`, { defaultValue: opp.kind })}</strong>
+              <span className="sbadge plain">{t(`teams.opportunity.status.${opp.status}`, { defaultValue: opp.status })}</span>
+              <time className="muted" dateTime={opp.created_at}>
+                {formatDateTime(opp.created_at)}
+              </time>
+            </div>
+            <p>{opp.reason}</p>
+            <p className="muted tm-note">
+              {opp.source === opp.ref ? opp.source : `${opp.source}:${opp.ref}`}
+              {opp.job_id ? ` · ${t('teams.goal.job', { id: opp.job_id })}` : ''}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  const observations = (
+    <>
+      {page.observations.length === 0 ? <p className="muted">{t('teams.goal.noObservations')}</p> : null}
+      <ul className="sk-list">
+        {page.observations.map((o) => (
+          <li key={o.id} className="tm-observation">
+            <span className={`sbadge plain${o.ok ? '' : ' warn'}`}>{o.ok ? t('teams.goal.ok') : t('teams.goal.notOk')}</span>{' '}
+            <span>{o.source === o.ref ? o.source : `${o.source}:${o.ref}`}</span>{' '}
+            <time className="muted" dateTime={o.observed_at}>
+              {formatDateTime(o.observed_at)}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  const revoke = () => {
+    void confirm({ body: t('teams.goal.revokeConfirm'), confirmLabel: t('teams.goal.revoke'), tone: 'danger' }).then((ok) => {
+      if (ok) void run(() => revokeMandate(team.id));
+    });
+  };
+
+  if (phone) {
+    const menu: SheetEntry[] = [];
+    if (m && !archived && m.status !== 'revoked') {
+      if (m.status !== 'active')
+        menu.push({ icon: Play, label: t('teams.goal.start'), disabled: busy, onSelect: () => void run(() => setMandateStatus(team.id, 'active')) });
+      else menu.push({ icon: Pause, label: t('teams.goal.pause'), disabled: busy, onSelect: () => void run(() => setMandateStatus(team.id, 'paused')) });
+      if (m.status !== 'off')
+        menu.push({ icon: Square, label: t('teams.goal.stop'), disabled: busy, onSelect: () => void run(() => setMandateStatus(team.id, 'off')) });
+      menu.push('-', { icon: Undo2, label: t('teams.goal.revoke'), danger: true, disabled: busy, onSelect: revoke });
+    }
+    return (
+      <>
+        <PageNote text={t('teams.goal.help')}>{null}</PageNote>
+        {error ? (
+          <Said>
+            <p className="error" role="alert">
+              {error}
+            </p>
+          </Said>
+        ) : null}
+        <ul className="ph-list">
+          <PhoneItem
+            mark={<Target className={m?.status === 'active' ? undefined : 'quiet'} aria-hidden="true" />}
+            title={m ? t(`teams.goal.status.${m.status}`) : t('teams.goal.none')}
+            sub={
+              m
+                ? `${t('teams.goal.version', { version: m.version })} · ${
+                    m.observed_at ? t('teams.goal.observedAt', { at: formatDateTime(m.observed_at) }) : t('teams.goal.neverObserved')
+                  }`
+                : undefined
+            }
+            menu={menu}
+            menuName={t('teams.tab.goal')}
+          />
+          <PhoneFold
+            name={`team.${team.id}.goal.edit`}
+            title={m ? t('teams.goal.outcome') : t('teams.phone.setGoal')}
+            sub={m?.outcome}
+            tall
+            unsaved={JSON.stringify(form) !== JSON.stringify(goalForm(m))}
+            onLeave={() => setForm(goalForm(m))}
+          >
+            <div className="sheet-text ph-one tm-one">{fields}</div>
+          </PhoneFold>
+          <PhoneFold title={t('teams.goal.opportunitiesTitle')} value={page.opportunities.length}>
+            <div className="sheet-text ph-one tm-one">{opportunities}</div>
+          </PhoneFold>
+          <PhoneFold title={t('teams.goal.observationsTitle')} value={page.observations.length}>
+            <div className="sheet-text ph-one tm-one">{observations}</div>
+          </PhoneFold>
+        </ul>
+      </>
+    );
+  }
+
   return (
     <div className="tm-pane tm-goal">
       <p className="muted">{t('teams.goal.help')}</p>
@@ -2561,11 +3570,7 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
                 type="button"
                 className="secondary tm-danger"
                 disabled={busy}
-                onClick={() => {
-                  void confirm({ body: t('teams.goal.revokeConfirm'), confirmLabel: t('teams.goal.revoke'), tone: 'danger' }).then((ok) => {
-                    if (ok) void run(() => revokeMandate(team.id));
-                  });
-                }}
+                onClick={revoke}
               >
                 {t('teams.goal.revoke')}
               </button>
@@ -2576,171 +3581,42 @@ function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
         <p className="muted">{t('teams.goal.none')}</p>
       )}
       {error ? <p className="error">{error}</p> : null}
-      <form
-        className="tm-goal-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(() => putMandate(team.id, goalBody(form)), true);
-        }}
-      >
-        <label htmlFor={`${id}-outcome`}>{t('teams.goal.outcome')}</label>
-        <textarea
-          id={`${id}-outcome`}
-          rows={2}
-          maxLength={1000}
-          required
-          disabled={archived}
-          placeholder={t('teams.goal.outcomePlaceholder')}
-          value={form.outcome}
-          onChange={(e) => set({ outcome: e.target.value })}
-        />
-        <label htmlFor={`${id}-sources`}>{t('teams.goal.sources')}</label>
-        <textarea
-          id={`${id}-sources`}
-          rows={3}
-          required
-          disabled={archived}
-          value={form.sources}
-          onChange={(e) => set({ sources: e.target.value })}
-        />
-        <p className="muted tm-note">{t('teams.goal.sourcesHint')}</p>
-        <label htmlFor={`${id}-metrics`}>{t('teams.goal.metrics')}</label>
-        <textarea
-          id={`${id}-metrics`}
-          rows={2}
-          disabled={archived}
-          value={form.metrics}
-          onChange={(e) => set({ metrics: e.target.value })}
-        />
-        <label htmlFor={`${id}-scope`}>{t('teams.goal.scope')}</label>
-        <textarea
-          id={`${id}-scope`}
-          rows={2}
-          maxLength={1000}
-          disabled={archived}
-          value={form.scope}
-          onChange={(e) => set({ scope: e.target.value })}
-        />
-        <fieldset className="tm-caps">
-          {(
-            [
-              ['cadence', 'teams.goal.cadence', 5, 10080],
-              ['observe', 'teams.goal.observePerDay', 0, 1000],
-              ['jobs', 'teams.goal.jobsPerDay', 0, 1000],
-            ] as const
-          ).map(([key, label, lo, hi]) => (
-            <div key={key} className="tm-cap">
-              <label htmlFor={`${id}-${key}`}>{t(label)}</label>
-              <span />
-              <input
-                id={`${id}-${key}`}
-                type="number"
-                min={lo}
-                max={hi}
-                disabled={archived}
-                value={form[key]}
-                onChange={(e) => set({ [key]: Math.max(lo, Math.min(hi, Number(e.target.value) || lo)) })}
-              />
-            </div>
-          ))}
-          <div className="tm-cap">
-            <label htmlFor={`${id}-max`}>{t('teams.goal.maxOpen')}</label>
-            <span />
-            <input
-              id={`${id}-max`}
-              type="number"
-              min={0}
-              max={1000}
-              disabled={archived}
-              value={form.maxOpen}
-              onChange={(e) => set({ maxOpen: e.target.value })}
-            />
-          </div>
-        </fieldset>
-        <fieldset className="tm-caps">
-          <legend>{t('teams.goal.autonomyTitle')}</legend>
-          {KINDS.map((kind) => (
-            <div key={kind} className="tm-cap">
-              <label htmlFor={`${id}-${kind}`}>{t(`teams.goal.kind.${kind}`)}</label>
-              <span />
-              <select
-                id={`${id}-${kind}`}
-                disabled={archived}
-                value={form.levels[kind]}
-                onChange={(e) => set({ levels: { ...form.levels, [kind]: e.target.value as Autonomy } })}
-              >
-                {AUTONOMY.map((level) => (
-                  <option key={level} value={level}>
-                    {t(`teams.goal.autonomy.${level}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </fieldset>
-        {archived ? null : (
-          <div className="tm-actions">
-            <button type="submit" className="sk-btn" disabled={busy || !form.outcome.trim() || !form.sources.trim()}>
-              <Check aria-hidden="true" /> {t('teams.goal.save')}
-            </button>
-            {saved ? <span className="muted">{t('teams.goal.saved')}</span> : null}
-          </div>
-        )}
-      </form>
+      {fields}
 
       <h3>{t('teams.goal.opportunitiesTitle')}</h3>
-      {page.opportunities.length === 0 ? <p className="muted">{t('teams.goal.noOpportunities')}</p> : null}
-      <ul className="sk-list">
-        {page.opportunities.map((opp) => (
-          <li key={opp.id} className="tm-decision">
-            <div className="tm-msg-head">
-              <strong>{t(`teams.goal.kind.${opp.kind}`, { defaultValue: opp.kind })}</strong>
-              <span className="sbadge plain">{t(`teams.opportunity.status.${opp.status}`, { defaultValue: opp.status })}</span>
-              <time className="muted" dateTime={opp.created_at}>
-                {formatDateTime(opp.created_at)}
-              </time>
-            </div>
-            <p>{opp.reason}</p>
-            <p className="muted tm-note">
-              {opp.source === opp.ref ? opp.source : `${opp.source}:${opp.ref}`}
-              {opp.job_id ? ` · ${t('teams.goal.job', { id: opp.job_id })}` : ''}
-            </p>
-          </li>
-        ))}
-      </ul>
+      {opportunities}
 
       <h3>{t('teams.goal.observationsTitle')}</h3>
-      {page.observations.length === 0 ? <p className="muted">{t('teams.goal.noObservations')}</p> : null}
-      <ul className="sk-list">
-        {page.observations.map((o) => (
-          <li key={o.id} className="tm-observation">
-            <span className={`sbadge plain${o.ok ? '' : ' warn'}`}>{o.ok ? t('teams.goal.ok') : t('teams.goal.notOk')}</span>{' '}
-            <span>{o.source === o.ref ? o.source : `${o.source}:${o.ref}`}</span>{' '}
-            <time className="muted" dateTime={o.observed_at}>
-              {formatDateTime(o.observed_at)}
-            </time>
-          </li>
-        ))}
-      </ul>
+      {observations}
     </div>
   );
 }
 
 // -- dialogs -------------------------------------------------------------------------------------
 
-function Dialog({
-  title,
-  onClose,
-  first,
-  children,
-  foot,
-}: {
+interface DialogProps {
   title: string;
   onClose: () => void;
   first: RefObject<HTMLElement | null>;
   children: ReactNode;
   foot?: ReactNode;
-}) {
+  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  unsaved?: boolean;
+}
+
+/** A sheet from the bottom edge on a phone, a dialog elsewhere. */
+function Dialog(props: DialogProps) {
+  const phone = usePhone();
+  if (!phone) return <BoxDialog {...props} />;
+  return (
+    <Sheet title={props.title} tall className="fold tm-form" unsaved={props.unsaved} onClose={props.onClose}>
+      {props.children}
+      {props.foot ? <div className="ph-row ph-foot">{props.foot}</div> : null}
+    </Sheet>
+  );
+}
+
+function BoxDialog({ title, onClose, first, children, foot }: DialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -2787,12 +3663,12 @@ function CreateDialog({
   const { t } = useTranslation();
   const first = useRef<HTMLInputElement>(null);
   const { agents, error: agentsError } = useAgents();
-  const [name, setName] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [members, setMembers] = useState<string[]>([]);
-  const [leader, setLeader] = useState('');
+  const [name, setName] = useKept('team.new.name', '');
+  const [purpose, setPurpose] = useKept('team.new.purpose', '');
+  const [members, setMembers] = useKept<string[]>('team.new.members', []);
+  const [leader, setLeader] = useKept('team.new.leader', '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('team.new.name.error', null);
   const lead = members.includes(leader) ? leader : members[0] ?? '';
 
   async function save() {
@@ -2812,6 +3688,7 @@ function CreateDialog({
       title={t('teams.add')}
       onClose={onClose}
       first={first}
+      unsaved={name.trim() !== '' || purpose.trim() !== '' || members.length > 0}
       foot={
         <>
           <button type="button" className="secondary" onClick={onClose}>
@@ -2894,19 +3771,30 @@ function SettingsDialog({
   onGone: () => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const first = useRef<HTMLInputElement>(null);
   const { agents } = useAgents();
-  const [name, setName] = useState(team.name);
-  const [purpose, setPurpose] = useState(team.purpose);
-  const [leader, setLeader] = useState(team.leader);
-  const [approval, setApproval] = useState<ApprovalMode>(team.approval);
-  const [level, setLevel] = useState<1 | 2 | 3>(team.level);
-  const [caps, setCaps] = useState<Record<CapName, number | null>>({ ...team.caps });
+  const kept = `team.${team.id}.set`;
+  useForget(`${kept}.fold.`);
+  const [name, setName] = useKept(`${kept}.name`, team.name);
+  const [purpose, setPurpose] = useKept(`${kept}.purpose`, team.purpose);
+  const [leader, setLeader] = useKept(`${kept}.leader`, team.leader);
+  const [approval, setApproval] = useKept<ApprovalMode>(`${kept}.approval`, team.approval);
+  const [level, setLevel] = useKept<1 | 2 | 3>(`${kept}.level`, team.level);
+  const [caps, setCaps] = useKept<Record<CapName, number | null>>(`${kept}.caps`, { ...team.caps });
   const [adding, setAdding] = useState('');
-  const [decision, setDecision] = useState('');
+  const [decision, setDecision] = useKept(`${kept}.decision`, '');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
+  const unsaved =
+    name.trim() !== team.name.trim() ||
+    purpose.trim() !== team.purpose.trim() ||
+    leader !== team.leader ||
+    approval !== team.approval ||
+    level !== team.level ||
+    JSON.stringify(caps) !== JSON.stringify(team.caps) ||
+    decision.trim() !== '';
   const archived = team.status === 'archived';
   const outside = agents.filter((a) => !team.members.some((m) => m.slug === a.slug));
 
@@ -2945,6 +3833,258 @@ function SettingsDialog({
       });
       onSaved(next);
     }, t('teams.set.saved'));
+  }
+
+  function archive() {
+    const go = () => void run(async () => onSaved(await archiveTeam(team.id, !archived)));
+    if (archived) go();
+    else void confirm({ body: t('teams.set.archiveConfirm'), confirmLabel: t('teams.set.archive') }).then((ok) => {
+      if (ok) go();
+    });
+  }
+
+  function remove() {
+    void confirm({ body: t('teams.set.deleteConfirm', { name: team.name }), confirmLabel: t('teams.set.delete'), tone: 'danger' }).then((ok) => {
+      if (!ok) return;
+      void run(async () => {
+        await deleteTeam(team.id);
+        onClose();
+        onGone();
+      });
+    });
+  }
+
+  const limits = (
+    <>
+      <p className="muted">{t('teams.set.limitsHint')}</p>
+      {CAPS.map((cap) => {
+        const [lo, hi] = capRanges?.[cap] ?? [1, 1000];
+        const value = caps[cap];
+        return (
+          <div key={cap} className="tm-cap">
+            <label htmlFor={`cap-${cap}`}>{t(`teams.set.cap.${cap}`)}</label>
+            {!NUMBER_ONLY.includes(cap) ? (
+              <label className="tm-check">
+                <input
+                  type="checkbox"
+                  checked={value === null}
+                  disabled={archived}
+                  onChange={(e) => setCaps((old) => ({ ...old, [cap]: e.target.checked ? null : Math.max(lo, 12) }))}
+                />
+                {t('teams.set.unlimited')}
+              </label>
+            ) : null}
+            <input
+              id={`cap-${cap}`}
+              type="number"
+              min={lo}
+              max={hi}
+              value={value ?? ''}
+              disabled={archived || value === null}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setCaps((old) => ({ ...old, [cap]: Number.isFinite(n) && e.target.value !== '' ? n : lo }));
+              }}
+            />
+          </div>
+        );
+      })}
+      <div className="tm-cap">
+        <label htmlFor="cap-judge_off_batch">{t('teams.set.cap.judge_off_batch')}</label>
+        <span />
+        <select
+          id="cap-judge_off_batch"
+          value={String(caps.judge_off_batch ?? 1)}
+          disabled={archived}
+          onChange={(e) => setCaps((old) => ({ ...old, judge_off_batch: Number(e.target.value) }))}
+        >
+          {[1, 0].map((v) => (
+            <option key={v} value={v}>
+              {t(`teams.set.offBatch.${v}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="muted">{t('teams.set.autoJobsHint')}</p>
+      <p className="muted">{t('teams.set.judgeHint')}</p>
+    </>
+  );
+  const memberFields = (
+    <>
+      <ul className="tm-member-list">
+        {team.members.map((m) => (
+          <li key={m.slug}>
+            <span>
+              {m.name}
+              {m.leader ? <span className="muted"> ({t('teams.leader')})</span> : null}
+              {m.missing ? <span className="error"> ({t('teams.missing')})</span> : null}
+            </span>
+            {archived || team.members.length <= 1 ? null : (
+              <button
+                type="button"
+                className="ibtn"
+                aria-label={t('teams.set.removeMember')}
+                title={t('teams.set.removeMember')}
+                onClick={() => {
+                  void confirm({ body: t('teams.set.removeConfirm', { name: m.name }), confirmLabel: t('teams.set.removeMember'), tone: 'danger' }).then((ok) => {
+                    if (ok) void run(async () => onSaved(await removeMember(team.id, m.slug)));
+                  });
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {archived || outside.length === 0 ? null : (
+        <div className="tm-inline">
+          <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={t('teams.set.addMember')}>
+            <option value="">{t('teams.set.addMember')}</option>
+            {outside.map((a) => (
+              <option key={a.slug} value={a.slug}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!adding || busy}
+            onClick={() =>
+              void run(async () => {
+                onSaved(await addMember(team.id, adding));
+                setAdding('');
+              })
+            }
+          >
+            <Plus aria-hidden="true" /> {t('teams.set.addMember')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+  const decisionFields = (
+    <>
+      <p className="muted">{t('teams.set.decisionsHint')}</p>
+      <ul className="tm-member-list">
+        {decisions.map((d) => (
+          <li key={d.id}>
+            <span>{d.text}</span>
+            {archived ? null : (
+              <button
+                type="button"
+                className="ibtn"
+                aria-label={t('teams.set.unpin')}
+                title={t('teams.set.unpin')}
+                onClick={() => void run(async () => {
+                  await unpinDecision(team.id, d.id);
+                  onDecisions();
+                })}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {archived ? null : (
+        <div className="tm-inline">
+          <input
+            value={decision}
+            maxLength={500}
+            placeholder={t('teams.set.decisionPlaceholder')}
+            aria-label={t('teams.set.decisionAdd')}
+            onChange={(e) => setDecision(e.target.value)}
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!decision.trim() || busy}
+            onClick={() =>
+              void run(async () => {
+                await pinDecision(team.id, { text: decision.trim() });
+                setDecision('');
+                onDecisions();
+              })
+            }
+          >
+            <Pin aria-hidden="true" /> {t('teams.set.decisionAdd')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <Sheet title={t('teams.settings')} tall className="fold tm-form tm-set" unsaved={unsaved} onClose={onClose}>
+        <div className="sk-form">
+          {error ? <p className="error" role="alert">{error}</p> : null}
+          <label>
+            {t('teams.form.name')}
+            <input value={name} maxLength={120} disabled={archived} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            {t('teams.form.purpose')}
+            <textarea value={purpose} rows={2} maxLength={2000} disabled={archived} onChange={(e) => setPurpose(e.target.value)} />
+          </label>
+        </div>
+        <ul className="ph-list">
+          <PhoneSelect
+            title={t('teams.form.leader')}
+            value={leader}
+            disabled={archived}
+            onChange={setLeader}
+            options={team.members.map((m) => ({ value: m.slug, label: m.name }))}
+          />
+          <PhoneSelect
+            title={t('teams.phone.approval')}
+            value={approval}
+            disabled={archived}
+            onChange={setApproval}
+            options={MODES.map((mode) => ({ value: mode, label: t(`teams.set.approval.${mode}`), sub: t(`teams.set.approvalHint.${mode}`) }))}
+          />
+          <PhoneSelect
+            title={t('teams.phone.level')}
+            value={String(level)}
+            disabled={archived}
+            onChange={(value) => setLevel(Number(value) as 1 | 2 | 3)}
+            options={LEVELS.map((n) => ({ value: String(n), label: t(`teams.set.level.${n}`), sub: t(`teams.set.levelHint.${n}`) }))}
+          />
+          <PhoneFold name={`${kept}.fold.limits`} title={t('teams.set.limitsTitle')} tall>
+            <div className="sheet-text ph-one tm-one tm-limits">{limits}</div>
+          </PhoneFold>
+          <PhoneFold name={`${kept}.fold.quality`} title={t('teams.quality.title')} tall>
+            <div className="sheet-text ph-one tm-one">
+              <QualitySection team={team} />
+            </div>
+          </PhoneFold>
+          <PhoneFold name={`${kept}.fold.members`} title={t('teams.set.membersTitle')} value={team.members.length}>
+            <div className="sheet-text ph-one tm-one">{memberFields}</div>
+          </PhoneFold>
+          <PhoneFold name={`${kept}.fold.decisions`} title={t('teams.set.decisionsTitle')} value={decisions.length}>
+            <div className="sheet-text ph-one tm-one">{decisionFields}</div>
+          </PhoneFold>
+        </ul>
+        <ul className="ph-list tm-end">
+          <PhoneItem icon={Archive} title={archived ? t('teams.set.restore') : t('teams.set.archive')} onOpen={archive} />
+          <PhoneItem icon={Trash2} className="danger" title={t('teams.set.delete')} onOpen={remove} />
+        </ul>
+        {archived ? null : (
+          <div className="ph-row ph-foot">
+            {notice ? (
+              <span className="muted tm-notice" role="status">
+                {notice}
+              </span>
+            ) : null}
+            <button type="button" className="grow" disabled={busy || !name.trim()} onClick={() => void save()}>
+              {t('teams.set.save')}
+            </button>
+          </div>
+        )}
+      </Sheet>
+    );
   }
 
   return (
@@ -3028,190 +4168,29 @@ function SettingsDialog({
 
         <fieldset className="tm-caps">
           <legend>{t('teams.set.limitsTitle')}</legend>
-          <p className="muted">{t('teams.set.limitsHint')}</p>
-          {CAPS.map((cap) => {
-            const [lo, hi] = capRanges?.[cap] ?? [1, 1000];
-            const value = caps[cap];
-            return (
-              <div key={cap} className="tm-cap">
-                <label htmlFor={`cap-${cap}`}>{t(`teams.set.cap.${cap}`)}</label>
-                {!NUMBER_ONLY.includes(cap) ? (
-                  <label className="tm-check">
-                    <input
-                      type="checkbox"
-                      checked={value === null}
-                      disabled={archived}
-                      onChange={(e) => setCaps((old) => ({ ...old, [cap]: e.target.checked ? null : Math.max(lo, 12) }))}
-                    />
-                    {t('teams.set.unlimited')}
-                  </label>
-                ) : null}
-                <input
-                  id={`cap-${cap}`}
-                  type="number"
-                  min={lo}
-                  max={hi}
-                  value={value ?? ''}
-                  disabled={archived || value === null}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    setCaps((old) => ({ ...old, [cap]: Number.isFinite(n) && e.target.value !== '' ? n : lo }));
-                  }}
-                />
-              </div>
-            );
-          })}
-          <div className="tm-cap">
-            <label htmlFor="cap-judge_off_batch">{t('teams.set.cap.judge_off_batch')}</label>
-            <span />
-            <select
-              id="cap-judge_off_batch"
-              value={String(caps.judge_off_batch ?? 1)}
-              disabled={archived}
-              onChange={(e) => setCaps((old) => ({ ...old, judge_off_batch: Number(e.target.value) }))}
-            >
-              {[1, 0].map((v) => (
-                <option key={v} value={v}>
-                  {t(`teams.set.offBatch.${v}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="muted">{t('teams.set.autoJobsHint')}</p>
-          <p className="muted">{t('teams.set.judgeHint')}</p>
+          {limits}
         </fieldset>
 
         <QualitySection team={team} />
 
         <h3>{t('teams.set.membersTitle')}</h3>
-        <ul className="tm-member-list">
-          {team.members.map((m) => (
-            <li key={m.slug}>
-              <span>
-                {m.name}
-                {m.leader ? <span className="muted"> ({t('teams.leader')})</span> : null}
-                {m.missing ? <span className="error"> ({t('teams.missing')})</span> : null}
-              </span>
-              {archived || team.members.length <= 1 ? null : (
-                <button
-                  type="button"
-                  className="ibtn"
-                  aria-label={t('teams.set.removeMember')}
-                  title={t('teams.set.removeMember')}
-                  onClick={() => {
-                    void confirm({ body: t('teams.set.removeConfirm', { name: m.name }), confirmLabel: t('teams.set.removeMember'), tone: 'danger' }).then((ok) => {
-                      if (ok) void run(async () => onSaved(await removeMember(team.id, m.slug)));
-                    });
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {archived || outside.length === 0 ? null : (
-          <div className="tm-inline">
-            <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={t('teams.set.addMember')}>
-              <option value="">{t('teams.set.addMember')}</option>
-              {outside.map((a) => (
-                <option key={a.slug} value={a.slug}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="secondary"
-              disabled={!adding || busy}
-              onClick={() =>
-                void run(async () => {
-                  onSaved(await addMember(team.id, adding));
-                  setAdding('');
-                })
-              }
-            >
-              <Plus aria-hidden="true" /> {t('teams.set.addMember')}
-            </button>
-          </div>
-        )}
+        {memberFields}
 
         <h3>{t('teams.set.decisionsTitle')}</h3>
-        <p className="muted">{t('teams.set.decisionsHint')}</p>
-        <ul className="tm-member-list">
-          {decisions.map((d) => (
-            <li key={d.id}>
-              <span>{d.text}</span>
-              {archived ? null : (
-                <button
-                  type="button"
-                  className="ibtn"
-                  aria-label={t('teams.set.unpin')}
-                  title={t('teams.set.unpin')}
-                  onClick={() => void run(async () => {
-                    await unpinDecision(team.id, d.id);
-                    onDecisions();
-                  })}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {archived ? null : (
-          <div className="tm-inline">
-            <input
-              value={decision}
-              maxLength={500}
-              placeholder={t('teams.set.decisionPlaceholder')}
-              aria-label={t('teams.set.decisionAdd')}
-              onChange={(e) => setDecision(e.target.value)}
-            />
-            <button
-              type="button"
-              className="secondary"
-              disabled={!decision.trim() || busy}
-              onClick={() =>
-                void run(async () => {
-                  await pinDecision(team.id, { text: decision.trim() });
-                  setDecision('');
-                  onDecisions();
-                })
-              }
-            >
-              <Pin aria-hidden="true" /> {t('teams.set.decisionAdd')}
-            </button>
-          </div>
-        )}
+        {decisionFields}
 
         <div className="tm-actions tm-danger-zone">
           <button
             type="button"
             className="secondary"
-            onClick={() => {
-              const go = () => void run(async () => onSaved(await archiveTeam(team.id, !archived)));
-              if (archived) go();
-              else void confirm({ body: t('teams.set.archiveConfirm'), confirmLabel: t('teams.set.archive') }).then((ok) => {
-                if (ok) go();
-              });
-            }}
+            onClick={archive}
           >
             {archived ? t('teams.set.restore') : t('teams.set.archive')}
           </button>
           <button
             type="button"
             className="secondary tm-danger"
-            onClick={() => {
-              void confirm({ body: t('teams.set.deleteConfirm', { name: team.name }), confirmLabel: t('teams.set.delete'), tone: 'danger' }).then((ok) => {
-                if (!ok) return;
-                void run(async () => {
-                  await deleteTeam(team.id);
-                  onClose();
-                  onGone();
-                });
-              });
-            }}
+            onClick={remove}
           >
             <Trash2 aria-hidden="true" /> {t('teams.set.delete')}
           </button>

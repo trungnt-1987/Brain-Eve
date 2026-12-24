@@ -8,7 +8,7 @@ và ghi những gì tự học được vào đây.
 
 | Phần | Nội dung |
 |---|---|
-| **Cách xem** | **Đồ thị** (kiểu **Quả cầu 3D** hoặc **Phẳng 2D**; **Phóng to**, **Thu nhỏ**, **Vừa khung**) hoặc **Danh sách** (Tên, Nhóm, Thẻ, Sửa lần cuối, Liên kết) |
+| **Cách xem** | **Đồ thị** (kiểu **Quả cầu 3D** hoặc **Phẳng 2D**; **Phóng to**, **Thu nhỏ**, **Vừa khung**) hoặc **Danh sách** (Tên, Nhóm, Thẻ, Sửa lần cuối, Liên kết). Trên điện thoại, chọn thứ tự của danh sách trong **⋯**: **Mới sửa trước**, **Theo tên**, **Nhiều liên kết trước** |
 | **Lọc theo nhóm** | Ghi chú, Eve đã học, Kỹ năng, Agent, Quy trình, Dự án, Khác |
 | Ô **Tìm trong Second Brain** | Tìm theo tên, thư mục, #thẻ; không thấy thì tìm trong nội dung (`/` để nhảy vào ô) |
 | Khung ghi chú bên phải | **Xem** / **Soạn**, **Thẻ**, **Liên kết tới ghi chú này**, **Lịch sử ghi chú**, **Hỏi Eve về ghi chú này**, **Xoá ghi chú** |

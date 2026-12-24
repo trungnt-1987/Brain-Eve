@@ -21,14 +21,31 @@ export interface PursueMessageProps {
   onPursue: () => Promise<Goal>;
 }
 
-export function PursueMessage({ goalId, onPursue, compact }: PursueMessageProps & { compact?: boolean }) {
+/** Making a goal of one message: the words for the button now, and what came of it. */
+export function usePursue(pursue: PursueMessageProps | undefined) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Goal | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const done = made !== null || goalId !== undefined;
-
+  const done = made !== null || pursue?.goalId !== undefined;
   const label = busy ? t('resonance.pursue.working') : done ? t('resonance.pursue.already') : t('resonance.pursue.button');
+  const run = () => {
+    if (!pursue) return;
+    setBusy(true);
+    setError(null);
+    pursue
+      .onPursue()
+      .then(setMade)
+      .catch((err: unknown) => setError(errText(err)))
+      .finally(() => setBusy(false));
+  };
+  return { busy, made, error, done, label, run };
+}
+
+export function PursueMessage({ compact, ...pursue }: PursueMessageProps & { compact?: boolean }) {
+  const { t } = useTranslation();
+  const { busy, made, error, done, label, run } = usePursue(pursue);
+
   if (compact) {
     // One icon among the hover icons beside the bubble; the result and an error float under it.
     return (
@@ -38,14 +55,7 @@ export function PursueMessage({ goalId, onPursue, compact }: PursueMessageProps 
           title={done ? label : t('resonance.pursue.help')}
           aria-label={label}
           disabled={busy || done}
-          onClick={() => {
-            setBusy(true);
-            setError(null);
-            onPursue()
-              .then(setMade)
-              .catch((err: unknown) => setError(errText(err)))
-              .finally(() => setBusy(false));
-          }}
+          onClick={run}
         >
           <Target aria-hidden="true" />
         </button>
@@ -70,17 +80,10 @@ export function PursueMessage({ goalId, onPursue, compact }: PursueMessageProps 
         className="cx-ghost pt-small"
         title={t('resonance.pursue.help')}
         disabled={busy || done}
-        onClick={() => {
-          setBusy(true);
-          setError(null);
-          onPursue()
-            .then(setMade)
-            .catch((err: unknown) => setError(errText(err)))
-            .finally(() => setBusy(false));
-        }}
+        onClick={run}
       >
         <Target aria-hidden="true" />
-        <span>{busy ? t('resonance.pursue.working') : done ? t('resonance.pursue.already') : t('resonance.pursue.button')}</span>
+        <span>{label}</span>
       </button>
       {made && (
         <p className="cx-saved" role="status">

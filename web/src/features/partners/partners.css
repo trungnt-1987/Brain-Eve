@@ -302,3 +302,29 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
 .pt-hit-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-hit-snip { color: var(--muted); white-space: normal !important; overflow-wrap: anywhere; }
 .pt-hit-snip mark { background: var(--brand-soft); color: var(--brand-strong); border-radius: 2px; }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* Opened from the settings sheet: over it. */
+  .pt-docs-scrim { z-index: calc(var(--z-sheet) + 1); }
+  .pt-ph-row .pt-flow-tile { width: 36px; height: 36px; }
+  .pt-ph-row .ph-main b svg { width: 12px; height: 12px; margin-left: var(--sp-1); vertical-align: -1px; color: var(--muted); }
+  .pt-ph-list .ph-li.tall { min-height: 52px; }
+  .pt-ph-list .ph-li.tall + .ph-li.tall::before { left: 62px; }
+  .sheet .pt-side .pt-sidepanel { padding: 0; }
+  .sheet.pt-sheet .pt-pop { position: static; width: auto; max-height: none; padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; box-shadow: none; }
+  .sheet.pt-sheet .pt-pop-title { display: none; }
+  .pt-ph-list .pt-ph-row > svg:first-child, .pt-ph-list .pt-ph-row > img:first-child { width: 36px; height: 36px; }
+  .sheet .cx-side section.pt-ph-chats { padding: 0; border: 0; gap: 0; }
+  .sheet .pt-ph-chats .pt-chat-search { margin: var(--sp-1h) var(--sp-4) 0; }
+  .sheet .pt-form > h3 { display: none; }
+  html.phone-ui .pt-edit-head select {
+    appearance: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html.phone-ui :is(.pt-form, .pt-edit-steps, .pt-edit-step, .pt-edit-body) { grid-template-columns: minmax(0, 1fr); }
+  .sheet .pt-pad { padding: var(--sp-3) var(--sp-4); }
+}

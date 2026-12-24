@@ -4,7 +4,7 @@
 // and on/off switch, and the Python plugins in the server's plugins folder. Raising a tool to
 // full needs the password or PIN (M12; TOTP before), turning a plugin on only the confirm box;
 // the server enforces it (secret_required).
-import { Puzzle, RefreshCw, Search } from 'lucide-react';
+import { ListFilter, Puzzle, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -12,7 +12,12 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
+import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
+import { ActionSheet, Said } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { SandboxLine, useSandboxStatus } from '../audit/AuditPanel';
 import {
   disablePlugin,
@@ -25,6 +30,7 @@ import {
   type ToolInfo,
   type ToolPatch,
 } from '../mcp/api';
+import { SettingsHead } from '../settings/SettingsHead';
 import './tools.css';
 
 const LEVELS: ToolLevel[] = ['readonly', 'safe', 'full'];
@@ -59,6 +65,7 @@ export function ToolsPage() {
   const [params, setParams] = useSearchParams();
   const sandbox = useSandboxStatus();
   const tab: Tab = params.get('tab') === 'plugins' ? 'plugins' : 'tools';
+  const phone = usePhone();
   const [counts, setCounts] = useState<{ tools?: number; plugins?: number }>({});
   const countTools = useCallback((n: number) => setCounts((c) => (c.tools === n ? c : { ...c, tools: n })), []);
   const countPlugins = useCallback(
@@ -72,27 +79,42 @@ export function ToolsPage() {
 
   return (
     <section className="page tools-page">
-      <div className="tools-toolbar">
-        <div className="tabs" role="tablist" aria-label={t('nav.tools')}>
-          {(['tools', 'plugins'] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`tools-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`tools-panel-${id}`}
-              className={tab === id ? 'on' : undefined}
-              onClick={() => select(id)}
-            >
-              {t(`tools.tabs.${id}`)}
-              {counts[id] !== undefined && <span className="seg-count">{counts[id]}</span>}
-            </button>
-          ))}
+      {phone && (
+        <PhoneTabs
+          label={t('nav.tools')}
+          tabs={(['tools', 'plugins'] as const).map((id) => ({ id, label: t(`tools.tabs.${id}`), count: counts[id] }))}
+          value={tab}
+          onChange={select}
+        />
+      )}
+      {!phone && (
+        <div className="tools-toolbar">
+          <div className="tabs" role="tablist" aria-label={t('nav.tools')}>
+            {(['tools', 'plugins'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tools-tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls={`tools-panel-${id}`}
+                className={tab === id ? 'on' : undefined}
+                onClick={() => select(id)}
+              >
+                {t(`tools.tabs.${id}`)}
+                {counts[id] !== undefined && <span className="seg-count">{counts[id]}</span>}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <SandboxLine status={sandbox} />
-      <div role="tabpanel" id={`tools-panel-${tab}`} aria-labelledby={`tools-tab-${tab}`}>
+      <div
+        role="tabpanel"
+        id={`tools-panel-${tab}`}
+        aria-labelledby={phone ? undefined : `tools-tab-${tab}`}
+        aria-label={phone ? t(`tools.tabs.${tab}`) : undefined}
+      >
         {tab === 'tools' ? (
           <ToolsTab onCount={countTools} />
         ) : (
@@ -111,13 +133,17 @@ interface Pending {
 function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   const { t } = useTranslation();
   const [tools, setTools] = useState<ToolInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('tools.pending.error', null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [level, setLevel] = useState<'all' | ToolLevel | 'off'>('all');
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [totpError, setTotpError] = useState<string | null>(null);
+  const [pending, setPending] = useKept<Pending | null>('tools.pending', null);
+  const [totpError, setTotpError] = useKeptNote<string | null>('tools.pending.totpError', null);
+  const phone = usePhone();
+  const [sources, setSources] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  const detail = tools?.find((tool) => tool.name === opened) ?? null;
 
   useEffect(() => {
     let active = true;
@@ -131,7 +157,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     if (tools) onCount(tools.length);
@@ -151,6 +177,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   const summary = useMemo(() => {
     const rows = tools ?? [];
     return {
+      total: rows.length,
       on: rows.filter((r) => r.enabled).length,
       full: rows.filter((r) => r.enabled && r.level === 'full').length,
     };
@@ -190,6 +217,125 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
     return { level: value === tool.default_level ? null : value };
   }
 
+  const prompt = pending && (
+    <TotpPrompt
+      mode="secret"
+      key={`${pending.tool.name}-${String(pending.patch.level)}-${String(pending.patch.enabled)}`}
+      title={t('tools.totp.title', { name: pending.tool.name })}
+      help={t('tools.totp.help')}
+      confirmLabel={t('tools.totp.confirm')}
+      busy={busy}
+      error={totpError}
+      onConfirm={(code) => void apply(pending.tool, pending.patch, code)}
+      onCancel={() => {
+        setPending(null);
+        setTotpError(null);
+      }}
+    />
+  );
+  if (phone) {
+    // Phone (v0.1.29): one row per tool with its switch; the level opens from the bottom edge.
+    const levels = [
+      { id: 'all' as const, label: t('tools.all'), count: summary.total },
+      ...LEVELS.map((l) => ({ id: l, label: t(`tools.levels.${l}`), count: null })),
+      { id: 'off' as const, label: t('tools.offOnly'), count: summary.total - summary.on },
+    ];
+    return (
+      <div className="tools-tab">
+        <SettingsHead id="tools" search={{ value: query, onChange: setQuery, label: t('tools.search') }} />
+        <PageNote text={t('tools.levelsHelp')}>{null}</PageNote>
+        <PhoneChips
+          label={t('tools.level')}
+          chips={levels}
+          value={level}
+          onChange={setLevel}
+          end={
+            <button
+              type="button"
+              className={`pb-ib quiet${kind === 'all' ? '' : ' on'}`}
+              aria-label={`${t('tools.source')}: ${kind === 'all' ? t('tools.all') : t(`tools.kinds.${kind}`)}`}
+              aria-haspopup="dialog"
+              onClick={() => setSources(true)}
+            >
+              <ListFilter aria-hidden="true" />
+            </button>
+          }
+        />
+        {error && (
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
+        )}
+        {prompt}
+        {tools === null && !error && <p className="ph-empty">{t('common.loading')}</p>}
+        {tools && shown.length === 0 && <p className="ph-empty">{t('tools.noMatch')}</p>}
+        {shown.length > 0 && (
+          <ul className="ph-list">
+            {shown.map((tool) => (
+              <PhoneItem
+                key={tool.name}
+                title={tool.name}
+                sub={
+                  <>
+                    <span className={tool.level === 'full' ? 'tool-full' : undefined}>{t(`tools.levels.${tool.level}`)}</span>
+                    {tool.description && ` · ${tool.description}`}
+                  </>
+                }
+                onOpen={() => setOpened(tool.name)}
+                right={
+                  <label className="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={t('tools.enabledOf', { name: tool.name })}
+                      checked={tool.enabled}
+                      disabled={busy}
+                      onChange={(e) => change(tool, { enabled: e.target.checked })}
+                    />
+                    <span aria-hidden="true" />
+                  </label>
+                }
+              />
+            ))}
+          </ul>
+        )}
+        {sources && (
+          <ActionSheet
+            title={t('tools.source')}
+            onClose={() => setSources(false)}
+            items={(['all', 'builtin', 'mcp', 'plugin'] as const).map((k) => ({
+              id: k,
+              label: k === 'all' ? t('tools.all') : t(`tools.kinds.${k}`),
+              checked: kind === k,
+              onSelect: () => setKind(k),
+            }))}
+          />
+        )}
+        {detail && (
+          <ActionSheet
+            title={detail.name}
+            onClose={() => setOpened(null)}
+            items={[
+              ...(detail.description ? [{ note: detail.description }] : []),
+              { heading: t('tools.level') },
+              ...LEVELS.map((l) => ({
+                id: l,
+                label: l === detail.default_level ? `${t(`tools.levels.${l}`)} (${t('tools.default')})` : t(`tools.levels.${l}`),
+                checked: detail.level === l,
+                disabled: busy,
+                onSelect: () => {
+                  if (l !== detail.level) change(detail, levelPatch(detail, l));
+                },
+              })),
+              { note: `${t('tools.source')}: ${t(`tools.kinds.${sourceKind(detail.source)}`)}` },
+            ]}
+          />
+        )}
+      </div>
+    );
+  }
   return (
     <div className="tools-tab">
       <p className="muted tools-help">{t('tools.levelsHelp')}</p>
@@ -240,22 +386,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
         </p>
       )}
 
-      {pending && (
-        <TotpPrompt
-          mode="secret"
-          key={`${pending.tool.name}-${String(pending.patch.level)}-${String(pending.patch.enabled)}`}
-          title={t('tools.totp.title', { name: pending.tool.name })}
-          help={t('tools.totp.help')}
-          confirmLabel={t('tools.totp.confirm')}
-          busy={busy}
-          error={totpError}
-          onConfirm={(code) => void apply(pending.tool, pending.patch, code)}
-          onCancel={() => {
-            setPending(null);
-            setTotpError(null);
-          }}
-        />
-      )}
+      {prompt}
 
       {tools === null && !error && <p className="muted">{t('common.loading')}</p>}
       {tools && shown.length === 0 && <p className="muted">{t('tools.noMatch')}</p>}
@@ -329,11 +460,11 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
 function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
   const { t } = useTranslation();
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('plugins.enabling.error', null);
   const [busy, setBusy] = useState(false);
-  const [enabling, setEnabling] = useState<PluginInfo | null>(null);
-  const [ack, setAck] = useState(false);
-  const [totpError, setTotpError] = useState<string | null>(null);
+  const [enabling, setEnabling] = useKept<PluginInfo | null>('plugins.enabling', null);
+  const [ack, setAck] = useKept('plugins.ack', false);
+  const [totpError, setTotpError] = useKeptNote<string | null>('plugins.enabling.totpError', null);
 
   const load = useCallback(async (scan = false) => {
     const rows = await (scan ? rescanPlugins() : listPlugins());
@@ -352,7 +483,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setError]);
 
   useEffect(() => {
     if (plugins) onCount(plugins.length);
@@ -388,7 +519,9 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
   return (
     <div className="plugins-tab">
       <div className="plugins-head">
-        <p className="muted">{t('tools.plugins.help')}</p>
+        <PageNote text={t('tools.plugins.help')}>
+          <p className="muted">{t('tools.plugins.help')}</p>
+        </PageNote>
         <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => load(true))}>
           <RefreshCw aria-hidden="true" />
           {t('tools.plugins.rescan')}

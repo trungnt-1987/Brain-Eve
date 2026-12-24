@@ -94,6 +94,9 @@ export const SCREENS: readonly Screen[] = [
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
 
+/** One screen by its id. */
+export const screenById = (id: ScreenId): Screen => BY_ID[id];
+
 export type GroupId = 'work' | 'ai' | 'learn';
 
 export interface NavGroup {

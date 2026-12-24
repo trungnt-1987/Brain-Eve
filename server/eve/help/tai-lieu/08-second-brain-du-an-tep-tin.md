@@ -1,6 +1,6 @@
 # 08. Second Brain, Bộ não, Dự án và Tệp tin
 
-Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.28. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
+Nơi Eve lưu kiến thức: Second Brain (ghi chú Markdown tương thích Obsidian, quản lý bằng git), Bộ não (nhiều không gian tách biệt), Dự án (tài liệu, hướng dẫn, ghi nhớ riêng) và Tệp tin (quản lý mọi tệp). Phiên bản áp dụng: v0.1.29. Từ khoá: Second Brain, ghi chú, Obsidian, Đồ thị, Bộ não, Brain, Dự án, Hướng dẫn, Tài liệu, Ghi nhớ, Tệp tin, Dataview, Task, Lịch sử ghi chú, Thùng rác.
 
 ## Second Brain
 
@@ -43,6 +43,10 @@ Nút bộ não trên thanh trên cùng có Tạo bộ não, Tải lên bộ não
 ### Dự án trong Eve dùng để làm gì?
 Từ khoá: Dự án, Project, Hướng dẫn dự án, Tài liệu dự án, Ghi nhớ, nguồn trích dẫn, Dự án mới.
 Một dự án gom những gì thuộc cùng một việc: hướng dẫn riêng cho Eve, tài liệu, ghi nhớ, nhiệm vụ và các cuộc trò chuyện. Khi hỏi trong dự án, Eve đọc hướng dẫn và trích đoạn liên quan từ tài liệu, ghi nguồn dưới câu trả lời (dòng "Tài liệu đã đưa cho Eve tham khảo:"). Tài liệu chỉ dùng trong dự án của nó, không lẫn sang dự án khác. Mỗi dự án có thể có Models riêng, Effort và Mức dùng công cụ riêng. Từ v0.1.16, dưới ô chat của một hội thoại trong dự án có nút chọn Model, Mức suy nghĩ (Effort) và vòng tròn mức dùng ngữ cảnh như ở Trò chuyện cùng Eve; lựa chọn chỉ áp dụng cho hội thoại đang mở, hội thoại mới bắt đầu từ cài đặt của dự án. Hội thoại của Trợ lý cũng xếp được vào dự án (xem tệp 12); trang Dự án không liệt kê các hội thoại này nhưng số hội thoại của dự án có tính.
+
+### Trợ lý ở dự án này có đọc được dữ liệu của dự án khác không?
+Từ khoá: tách dự án, lẫn dữ liệu dự án, dự án khác, ghi chú chung, phạm vi đọc, v0.1.29.
+Không (từ v0.1.29). Hội thoại nằm trong một dự án, của Eve hoặc của Trợ lý, chỉ đọc được ghi chú chung và ghi chú của chính dự án đó. Hỏi tới ghi chú của dự án khác thì Eve trả lời như ghi chú không tồn tại. Hội thoại không thuộc dự án nào đọc được mọi dự án. Việc theo lịch gắn với dự án và việc Team nhận từ một hội thoại có cùng phạm vi đọc với nơi giao việc. Chatbot trả lời khách không đọc được dự án nào. Việc trợ lý làm nền cũng ở trong dự án nơi giao: mục tiêu, mốc tự kiểm lại, bài học, kết quả việc theo lịch. Muốn một luật dùng cho mọi dự án thì dặn trợ lý trong hội thoại ngoài dự án hoặc sửa ở trang Trợ lý. Ghi nhớ, bài học, mục tiêu có từ trước bản này giữ nguyên chỗ cũ. Lưu ý: ghi chú Eve tạo khi trò chuyện nằm ở ghi chú chung (thư mục notes/), kể cả khi tạo từ hội thoại của dự án; điều chỉ dành riêng cho một dự án thì dặn Eve "hãy nhớ…" để lưu vào Ghi nhớ của dự án. Máy chủ MCP hoặc Plugin do người dùng tự thêm mà đọc thẳng thư mục bộ não thì không theo giới hạn này.
 
 ### Tạo dự án và nạp tài liệu thế nào?
 Từ khoá: tạo dự án, tải tài liệu lên dự án, Hướng dẫn, Ghi nhớ, Thêm ghi chú từ Second Brain, Lưu trữ, Thùng rác dự án.

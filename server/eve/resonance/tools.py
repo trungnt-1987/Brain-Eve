@@ -38,15 +38,20 @@ class ResonanceTools:
         self.goals = goals
         self.zone: Any = None
 
-    def _agent(self, ctx: ToolContext) -> str:
+    def _place(self, ctx: ToolContext) -> tuple[str, str | None]:
+        """(assistant, project) of the chat. A chat inside a project only reaches what was
+        given in that project, and what it sets belongs there (H5); a chat outside every
+        project reaches everything of the assistant."""
         with self._db.session() as session:
-            persona = session.scalar(
-                select(Conversation.persona).where(Conversation.id == ctx.conversation_id)
-            )
-        agent = agent_of(persona)
-        if agent is None:
+            row = session.execute(
+                select(Conversation.persona, Conversation.project_id).where(
+                    Conversation.id == ctx.conversation_id
+                )
+            ).first()
+        agent = agent_of(row[0]) if row is not None else None
+        if row is None or agent is None:
             raise ToolError("only in an assistant's own chat (Trợ lý)")
-        return agent
+        return agent, row[1]
 
     def _owner_words(self, ctx: ToolContext) -> str:
         """The owner's last message in this chat: what a goal must rest on."""
@@ -94,16 +99,18 @@ class ResonanceTools:
         return when
 
     def checkback(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
-        agent = self._agent(ctx)
+        agent, project = self._place(ctx)
         action = str(args.get("action") or "set").lower()
         try:
             if action == "list":
-                rows = self.auto.checkbacks(agent)
+                rows = self.auto.checkbacks(agent, project_id=project)
                 if not rows:
                     return "No check-back is waiting."
                 return "\n".join(f"#{c.id} {c.due_at.isoformat()} {c.note}" for c in rows)
             if action == "cancel":
-                view = self.auto.cancel_checkback(agent, int(args.get("id") or 0))
+                view = self.auto.cancel_checkback(
+                    agent, int(args.get("id") or 0), project_id=project
+                )
                 return Receipt(
                     f"Cancelled check-back #{view.id}.", label=f"Đã huỷ mốc kiểm lại «{view.note}»"
                 )
@@ -112,6 +119,7 @@ class ResonanceTools:
                 self._when(args.get("at")),
                 str(args.get("note")),
                 untrusted=bool(ctx.untrusted),
+                project_id=project,
             )
         except (EveError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
@@ -121,11 +129,11 @@ class ResonanceTools:
         )
 
     def goal(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
-        agent = self._agent(ctx)
+        agent, project = self._place(ctx)
         action = str(args.get("action") or "set").lower()
         try:
             if action == "list":
-                rows = self.goals.all(agent)
+                rows = self.goals.all(agent, project_id=project)
                 if not rows:
                     return "No goal yet."
                 return "\n".join(
@@ -142,6 +150,7 @@ class ResonanceTools:
                     agent,
                     {**proposal, "_untrusted": ctx.untrusted},
                     user_text=self._owner_words(ctx),
+                    project_id=project,
                 )
                 extra = (" Not applied: " + " ".join(notes)) if notes else ""
                 return Receipt(
@@ -162,6 +171,7 @@ class ResonanceTools:
                 actor=f"agent:{agent}",
                 proposal=proposal,
                 user_text=self._owner_words(ctx),
+                project_id=project,
             )
         except (EveError, ValueError) as exc:
             raise ToolError(getattr(exc, "message", str(exc))) from exc
@@ -176,7 +186,7 @@ class ResonanceTools:
         )
 
     def submit(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
-        agent = self._agent(ctx)
+        agent, project = self._place(ctx)
         try:
             receipt = self.goals.submit(
                 int(args.get("goal_id") or 0),
@@ -184,6 +194,7 @@ class ResonanceTools:
                 str(args.get("content") or ""),
                 key=str(args.get("submission_key") or ""),
                 untrusted=ctx.untrusted,
+                project_id=project,
             )
         except (EveError, ValueError) as exc:
             raise ToolError(getattr(exc, "message", str(exc))) from exc

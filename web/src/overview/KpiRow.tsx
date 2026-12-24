@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { formatTime } from '../ui/datetime';
+import { PhoneTile } from '../ui/phoneKit';
+import { usePhone } from '../ui/usePhone';
 import { channelHealth, type OverviewData, type Source, todayEntries, todoItems } from './data';
 
 interface Kpi {
@@ -36,6 +38,7 @@ export function KpiRow({
   failed: ReadonlySet<Source>;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const dash = '–';
   const down = (...sources: Source[]) => sources.some((s) => failed.has(s)) && !sources.some((s) => loaded.has(s));
   const ready = (...sources: Source[]) => sources.some((s) => loaded.has(s));
@@ -121,6 +124,18 @@ export function KpiRow({
     to: '/settings/models',
     alert: Boolean(main && !main.configured),
   };
+
+  // Phone (v0.1.29): one line each, two in a row; the sub lines are in the lists right below.
+  if (phone) {
+    const shownModel = main?.default_model || model.value;
+    return (
+      <div className="ph-tiles" role="group" aria-label={t('overview.kpi.label')}>
+        {[todo, { ...reminders, label: t('overview.kpi.remindersShort') }, channels, { ...model, label: t('overview.kpi.modelShort'), value: shownModel }].map((k) => (
+          <PhoneTile key={k.id} icon={k.icon} tone={k.alert ? 'err' : undefined} label={k.label} value={k.value} to={k.to} />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <ul className="ov-kpis" aria-label={t('overview.kpi.label')}>

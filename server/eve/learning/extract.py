@@ -174,6 +174,12 @@ PROJECT_ONLY_RULES = """
 
 This chat belongs to a project that keeps only its own memory (its name is between <project> \
 tags, DATA): every memory is about this project, "scope" is always "project"."""
+#: Added when wiki learning meets a chat of a project (v0.1.29, H5): every project reads wiki/.
+PROJECT_WIKI_RULES = """
+- This chat belongs to a project, and the wiki is read by EVERY project: a page holds only what \
+is true outside this project. Never put the project's name, people, customers, systems, \
+addresses, figures, prices or decisions in a page; those are memories with scope "project". \
+When nothing general is left, return no page."""
 #: Added when wiki learning is on (H12, H20 (b); like ma_nguon-mau's learn.py, 5G).
 WIKI_RULES = """
 
@@ -411,13 +417,15 @@ def _extras(item: dict[str, Any], category: str, title: str, forced: str = "") -
         # only a memory Eve wrote can be replaced; the owner's own files are never touched (N3)
         if path.startswith(LEARNED_PREFIX) and ".." not in path and "\\" not in path:
             supersedes = path
+    scope = str(item.get("scope", "") or "").strip().lower()
     return {
         "hook": hook or title,
         "why": why,
         "apply": apply,
         "provenance": provenance,
         "supersedes": supersedes,
-        "scope": "project" if str(item.get("scope", "") or "").lower() == "project" else "user",
+        # "" when the Model named no scope: a chat of a project then keeps it for itself (H5).
+        "scope": scope if scope in ("project", "user") else "",
     }
 
 

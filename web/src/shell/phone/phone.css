@@ -1,0 +1,355 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* The phone layout (v0.1.29): one 48 px bar on top, one 48 px bar at the bottom, rows edge to edge,
+   controls drawn small with a 44 px press area. Everything here sits inside (max-width: 720px) and
+   under html.phone-ui (set by the shell while the phone layout is on), so tablets, computers and the
+   sign-in screen keep their own sizes. */
+@media (max-width: 720px) {
+  /* ---- sizes ---- */
+  html.phone-ui {
+    --ctl-sm: 28px;
+    --ctl-md: 32px;
+    --ctl-lg: 36px;
+    --btn-px: 12px;
+    --bottom-bar: calc(49px + var(--bottom-bar-lift) + env(safe-area-inset-bottom));
+    scroll-padding-top: 56px;
+  }
+  /* A search box or a form that opens the keyboard at less than 16 px makes an iPhone zoom in. */
+  html.phone-ui :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']), textarea) { font-size: max(16px, 1rem); }
+  html.phone-ui :is(input, textarea)::placeholder { font-size: 0.875rem; }
+  @supports (-webkit-touch-callout: none) { html.phone-ui select { font-size: max(16px, 1rem); } }
+  html.phone-ui :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']), select:not([multiple]):not([size])) { --btn-h: 36px; min-height: 36px; }
+  html.phone-ui button { font-size: var(--fs-md); }
+
+  /* ---- press area: 44 px around a control that is drawn smaller ----
+     Zero weight, so a control that is placed by its own class keeps its place. */
+  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn, a.conn-link, a.cx-side-link, label.btn) { position: relative; }
+  :where(html.phone-ui) :where(button, [role='button'], [role='tab'], a.secondary, label.secondary, a.btn-primary, a.btn-link, a.icon-btn, a.conn-link, a.cx-side-link, label.btn)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  :where(html.phone-ui) summary { padding-block: var(--sp-3); }
+  html.phone-ui label:not(.switch):has(> input:is([type='checkbox'], [type='radio'])) { min-height: 44px; }
+
+  /* ---- top bar ---- */
+  .topbar.pb { display: flex; gap: 0; height: calc(48px + env(safe-area-inset-top)); min-height: 0; padding: env(safe-area-inset-top) var(--sp-1) 0; }
+  .pb-part { display: contents; }
+  .pb-title { position: relative; display: grid; align-content: center; flex: 1; min-width: 0; height: 44px; padding-left: var(--sp-2h); }
+  .pb-back + .pb-title { padding-left: var(--sp-hair); }
+  .pb-name { margin: 0; min-width: 0; font-size: 1rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-sub, .pb .brain-btn { color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 0.9375rem; }
+  .pb-sub { display: flex; align-items: center; gap: var(--sp-hair); min-width: 0; overflow: hidden; white-space: nowrap; }
+  .pb-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pb-sub svg { width: 12px; height: 12px; flex: none; }
+  /* The second line is a button as big as the title above it. */
+  .pb .brain-pick { position: static; min-width: 0; }
+  .pb .brain-btn, button.pb-sub-btn { position: static; display: flex; justify-content: flex-start; gap: var(--sp-hair); width: auto; max-width: 100%; height: 0.9375rem; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; }
+  .pb .brain-btn::after, button.pb-sub-btn::after { content: ''; position: absolute; inset: 0; width: auto; height: auto; transform: none; border-radius: var(--r-md); }
+  .pb .brain-btn:focus-visible:not(:disabled), button.pb-sub-btn:focus-visible:not(:disabled) { box-shadow: none; }
+  .pb .brain-btn:focus-visible::after, button.pb-sub-btn:focus-visible::after { box-shadow: inset 0 0 0 1px var(--brand-strong); }
+  .pb .brain-btn > svg:first-child, .pb .brain-btn-count { display: none; }
+  .pb .brain-btn .brain-name { flex: 0 1 auto; }
+  .pb .brain-btn .brain-chev { width: 12px; height: 12px; }
+
+  /* ---- one icon: 40 by 44, nothing drawn around it ---- */
+  :is(button, a).pb-ib { position: relative; display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); }
+  /* As wide as itself: 44 px around it would stick out of the screen at the right edge. */
+  :is(button, a).pb-ib::after { width: 100%; }
+  :is(button, a).pb-ib > svg { width: 21px; height: 21px; }
+  :is(button, a).pb-ib.quiet { color: var(--muted); }
+  :is(button, a).pb-ib.main { color: var(--brand); }
+  :is(button, a).pb-ib.danger { color: var(--err); }
+  :is(button, a).pb-ib[aria-pressed='true'], :is(button, a).pb-ib[aria-expanded='true'] { color: var(--brand-strong); }
+  :is(button, a).pb-ib:active { background: var(--surface-2); }
+  :is(button, a).pb-ib:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
+  .pb-n { position: absolute; top: 5px; right: 2px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--notice); color: var(--notice-ink); font-size: 0.625rem; font-weight: 700; line-height: 1; }
+  /* The bell in the bar is one of those icons: no tile, no halo, the number on its corner. */
+  .pb .nt-bell { display: grid; }
+  .pb-bell[hidden] { display: none; }
+  .topbar.pb .tool-btn.bell { width: 40px; min-width: 40px; height: 44px; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); box-shadow: none; }
+  .topbar.pb .tool-btn.bell > svg { width: 21px; height: 21px; }
+  .topbar.pb .tool-btn.bell::before { display: none; }
+  .topbar.pb .tool-btn.bell::after { inset: 0; width: auto; height: auto; transform: none; }
+  .topbar.pb .tool-btn.bell[aria-expanded='true'], .topbar.pb .tool-btn.bell[aria-current='page'] { color: var(--brand-strong); }
+  .topbar.pb .bell-count { top: 5px; right: 1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--r-md); box-shadow: none; font-size: 0.625rem; font-weight: 700; }
+
+  /* ---- the search box that takes the bar ---- */
+  .pb-find { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: var(--sp-1); }
+  .pb-find > svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  html.phone-ui .pb-find input { width: 100%; padding-inline: 32px 40px; background: var(--surface); }
+  .pb-find input::-webkit-search-cancel-button { display: none; }
+  button.pb-find-x { position: absolute; right: 0; display: grid; place-items: center; width: 40px; height: 36px; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); }
+
+  /* ---- the screen ---- */
+  .app.phone .content { padding: 0 0 calc(12px + var(--bottom-bar)); }
+  .app.phone-full { --bottom-bar: env(safe-area-inset-bottom); }
+  html.phone-ui:has(.app.phone-full) { --bottom-bar: env(safe-area-inset-bottom); }
+  .app.phone-full .bottombar { display: none; }
+  .app.phone-full .content { padding-bottom: 0; }
+
+  /* ---- bottom bar ---- */
+  /* Five whole names also on the narrowest phone with large text. */
+  .app.phone .bb-item { min-height: 48px; gap: 1px; padding: 3px var(--sp-hair); font-size: min(0.6875rem, 3.5vw); }
+  .app.phone .bb-item svg { width: 20px; height: 20px; }
+
+  /* ---- rows edge to edge ---- */
+  .ph-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border-block: 1px solid var(--line); }
+  .ph-strip + .ph-list { border-top: 1px solid var(--line); }
+  .ph-tabs + .ph-list, .sheet .ph-list { border-top: 0; }
+  .ph-li { position: relative; display: flex; align-items: center; gap: var(--sp-2h); min-height: 44px; padding: 0 var(--sp-1) 0 var(--sp-3); }
+  .ph-li.two { min-height: 52px; }
+  .ph-li.tall { min-height: 58px; }
+  .ph-li + .ph-li::before { content: ''; position: absolute; top: 0; left: 42px; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
+  .ph-li.plain + .ph-li.plain::before { left: 12px; }
+  .ph-li.tall + .ph-li.tall::before { left: 62px; }
+  .ph-li > svg { width: 20px; height: 20px; flex: none; color: var(--brand); }
+  .ph-li > svg.quiet { color: var(--muted); }
+  .ph-li > svg.warn { color: var(--warn); }
+  .ph-li > svg.err { color: var(--err); }
+  .ph-li > svg.ok { color: var(--ok); }
+  .ph-li > svg.ph-go, .ph-go { width: 16px; height: 16px; flex: none; margin-right: var(--sp-2); color: var(--muted); }
+  :is(button, a, div).ph-main { display: grid; justify-content: stretch; align-content: center; gap: 1px; flex: 1; min-width: 0; min-height: inherit; padding: var(--sp-1) 0; border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; }
+  /* The whole row answers, up to the controls at its right (they lie above). */
+  .ph-li > :is(button, a).ph-main { position: static; }
+  .ph-li > :is(button, a).ph-main::after { content: ''; position: absolute; inset: 0; width: auto; height: auto; transform: none; }
+  .ph-li > :is(button, a).ph-main:active::after { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .ph-li > :is(button, a).ph-main:focus-visible { outline: none; box-shadow: none; }
+  .ph-li > :is(button, a).ph-main:focus-visible::after { box-shadow: inset 0 0 0 2px var(--brand); }
+  .ph-li > :is(button, a, label, input, select, .ph-val, .switch, .nt-fb-note):not(.ph-main) { z-index: 1; }
+  .ph-main b { font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A hidden word of a cut line stays in its line: placed in the page it would widen it. */
+  .ph-main :is(b, small) { position: relative; }
+  .ph-main small { display: block; color: var(--muted); font-size: 0.78125rem; line-height: 1.0625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-main small.l2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+  .ph-main small em { color: var(--err); font-style: normal; font-weight: 600; }
+  .ph-val { flex: none; max-width: 58%; margin-right: var(--sp-2); color: var(--muted); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A setting keeps its whole name beside a long value, on two lines when it has to. */
+  .ph-li:has(> .ph-val + .ph-go) > .ph-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+  .ph-val.ok { color: var(--ok); }
+  .ph-val.err { color: var(--err); }
+  .ph-val + .ph-go { margin-left: -12px; }
+  .ph-li > .switch { margin-right: var(--sp-2); }
+  .ph-li > button:is(.secondary, .tint) { margin-right: var(--sp-2); }
+
+  /* ---- small heads between lists ---- */
+  html.phone-ui .ph-h { margin: 0; font-size: 0.75rem; line-height: 1.2; }
+  .ph-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-3h) var(--sp-3) 7px; color: var(--muted); font-size: 0.75rem; font-weight: 600; line-height: 1.2; }
+  .ph-h > :is(a, button) { position: relative; min-height: 0; padding: 0; border: 0; background: none; color: var(--brand-strong); font-size: 0.75rem; font-weight: 600; line-height: 1.2; text-decoration: none; }
+  .ph-h > :is(a, button)::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(100% + 12px); min-width: 44px; height: 44px; transform: translate(-50%, -50%); }
+
+  /* ---- tabs ---- */
+  .ph-tabs { display: flex; height: 38px; padding: 0 var(--sp-1); overflow: auto hidden; background: var(--surface); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .ph-tabs > :is(button, a) { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; height: 38px; min-height: 0; padding: 0 9px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; }
+  .ph-tabs > :is([aria-selected='true'], [aria-current='page']) { color: var(--brand-strong); font-weight: 600; box-shadow: inset 0 -2px var(--brand); }
+  .ph-tabs > :is(button, a):focus-visible:not(:disabled) { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .ph-n, .ph-q { font-style: normal; }
+  .ph-n { min-width: 16px; padding: 0 5px; border-radius: var(--r-md); background: var(--err); color: var(--err-ink); font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; }
+  .ph-q { font-size: 0.75rem; font-weight: 500; }
+
+  /* ---- one strip of chips ---- */
+  .ph-strip { display: flex; align-items: center; height: 44px; background: var(--surface); }
+  .ph-chips { display: flex; align-items: center; gap: var(--sp-1h); flex: 1; min-width: 0; height: 44px; padding: 0 var(--sp-3); overflow: auto hidden; scrollbar-width: none; }
+  :is(button, a).ph-chip { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; height: 28px; min-height: 0; padding: 0 var(--sp-2h); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); color: var(--ink); font-size: 0.8125rem; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; }
+  .ph-chip svg { width: 14px; height: 14px; flex: none; }
+  .ph-chip em { color: var(--muted); font-style: normal; font-weight: 500; }
+  .ph-chip:is([aria-pressed='true'], [aria-selected='true'], .on) { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+  .ph-chip:is([aria-pressed='true'], [aria-selected='true'], .on) em { color: inherit; }
+  .ph-strip .pb-ib.on::before { content: ''; position: absolute; top: 9px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+
+  /* ---- segments ---- */
+  .ph-seg { display: flex; margin: var(--sp-2) var(--sp-3); padding: 2px; border-radius: var(--r-md); background: var(--surface-3); }
+  .ph-seg > button { flex: 1; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+  .ph-seg > button:is([aria-selected='true'], [aria-pressed='true']) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-thumb); }
+
+  /* ---- tiles, two in a row ---- */
+  .ph-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--surface); border-block: 1px solid var(--line); }
+  :is(button, a).ph-tile { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; height: 44px; min-height: 0; padding: 0 var(--sp-2h) 0 var(--sp-3); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-size: 0.875rem; font-weight: 500; line-height: 1.2; text-align: left; text-decoration: none; }
+  .ph-tile:nth-child(-n + 2) { border-top: 0; }
+  .ph-tile:nth-child(even) { border-left: 1px solid var(--line); }
+  .ph-tile > svg { width: 19px; height: 19px; flex: none; color: var(--brand); }
+  /* A word is never cut in two: the value beside it gives way. */
+  .ph-tile-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: 1; min-width: min-content; overflow: hidden; overflow-wrap: normal; }
+  .ph-tile em { min-width: 0; max-width: 55%; color: var(--muted); font-size: 0.8125rem; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-tile:active { background: var(--surface-2); }
+  .ph-tile.danger, .ph-tile.danger > svg { color: var(--err); }
+  .ph-tile:focus-visible:not(:disabled) { outline: 2px solid var(--brand); outline-offset: -2px; border-color: var(--line); box-shadow: none; }
+  .ph-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--err); }
+
+  /* ---- a warning in one line ---- */
+  .ph-warn { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding-left: var(--sp-3); background: var(--warn-soft); color: var(--warn); font-size: 0.8125rem; font-weight: 500; }
+  .ph-warn > svg { width: 16px; height: 16px; flex: none; }
+  .ph-warn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-warn > button { height: 40px; min-height: 0; padding: 0 var(--sp-3); border: 0; border-radius: 0; background: none; color: inherit; font-size: 0.8125rem; font-weight: 600; text-decoration: underline; }
+
+  /* ---- the rest ---- */
+  .ph-pad { padding: var(--sp-2h) var(--sp-3); }
+  .ph-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+  .ph-row > .grow { flex: 1; min-width: 0; }
+  .ph-empty { display: grid; justify-items: center; gap: var(--sp-3); margin: 0; padding: 36px var(--sp-5); color: var(--muted); font-size: 0.875rem; text-align: center; }
+  .ph-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border-block: 1px solid var(--line); }
+  .ph-kv + .ph-kv { border-top: 0; }
+  .ph-kv > div { min-width: 0; padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3); }
+  .ph-kv > div:not(:nth-child(3n + 1)) { border-left: 1px solid var(--line); }
+  .ph-kv b { display: block; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .ph-kv span { display: block; color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+  html.phone-ui button.tint { border-color: transparent; background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+  html.phone-ui .switch { width: 36px; height: 20px; }
+  html.phone-ui .switch span::after { top: 2px; left: 2px; }
+  html.phone-ui .switch input { inset: -12px -4px; width: 44px; max-width: none; height: 44px; }
+  html.phone-ui .empty-state { padding: 36px var(--sp-4); border: 0; }
+  html.phone-ui .toggletip-btn { width: 24px; height: 24px; }
+
+  /* ---- dialogs come up from the bottom edge, like the sheets ---- */
+  html.phone-ui :is(.key-scrim, .cf-scrim) { place-items: end stretch; padding: 0; }
+  /* A question stands over the form it asks about. */
+  html.phone-ui .cf-scrim { z-index: 90; }
+  html.phone-ui :is(.key-dialog, .cf-dialog) { width: 100%; max-width: none; max-height: calc(100dvh - 40px); border: 0; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  html.phone-ui .key-dialog-head { min-height: 48px; padding: 0 var(--sp-1) 0 var(--sp-4); }
+  html.phone-ui .key-dialog-head h2 { min-width: 0; font-size: 1rem; }
+  html.phone-ui .key-dialog-body { padding: var(--sp-1) var(--sp-3) var(--sp-3); }
+  html.phone-ui .key-dialog-foot { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+  html.phone-ui .cf-dialog { padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
+  html.phone-ui .cf-icon { display: none; }
+  html.phone-ui .cf-title { margin: 0; font-size: 1rem; }
+  html.phone-ui .cf-body { font-size: 0.875rem; line-height: 1.25rem; }
+  html.phone-ui .cf-actions button { flex: 1; min-height: 36px; }
+  html.phone-ui :is(.tk-toasts, .nt-toasts) { z-index: 95; }
+  /* A sheet leaves the top of the screen free: a toast goes there, off the rows and the buttons. */
+  html.phone-ui:has(.sheet-wrap, .key-scrim, .cf-scrim) :is(.tk-toasts, .nt-toasts) { top: calc(var(--sp-hair) + env(safe-area-inset-top)); bottom: auto; }
+
+  /* ---- a list of choices opens as a sheet where the browser lets us draw it ---- */
+  @supports (appearance: base-select) {
+    html.phone-ui select::picker(select) {
+      position: fixed;
+      position-area: none;
+      position-try-fallbacks: none;
+      inset: auto 0 0 0;
+      width: 100%;
+      min-inline-size: 0;
+      max-width: none;
+      max-height: 70dvh;
+      margin: 0;
+      padding: var(--sp-2) 0 calc(var(--sp-3) + env(safe-area-inset-bottom));
+      border: 0;
+      border-radius: 14px 14px 0 0;
+      box-shadow: 0 0 0 100vmax var(--scrim);
+    }
+    html.phone-ui select option { min-height: 44px; padding: var(--sp-1) var(--sp-4); border-radius: 0; font-size: 0.9375rem; }
+    html.phone-ui select option:checked { background: var(--brand-soft); }
+    html.phone-ui select option::checkmark { display: block; order: 1; margin-left: auto; color: var(--brand); }
+  }
+
+  /* ---- "Thêm": every screen, four in a row ---- */
+  .mn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 var(--sp-1h); }
+  .mn-item { display: grid; justify-items: center; align-content: center; gap: var(--sp-1); height: 58px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: 0.75rem; font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
+  .mn-item svg { width: 21px; height: 21px; color: var(--brand); }
+  .mn-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; overflow: hidden; line-height: 1.15; }
+  .mn-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+  .mn-item:active { background: var(--surface-2); }
+  .mn .pwa-install { width: auto; margin: var(--sp-2) var(--sp-4) 0; }
+  .mn-me { display: flex; align-items: center; margin-top: var(--sp-1); padding: var(--sp-1) var(--sp-1h) 0 var(--sp-3h); border-top: 1px solid var(--line); }
+  .mn-me .am-avatar { width: 28px; height: 28px; margin-right: var(--sp-2); font-size: 0.75rem; }
+  .mn-who { display: flex; align-items: baseline; gap: var(--sp-1h); flex: 1; min-width: 0; }
+  .mn-who b { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mn-lang > span:first-child { font-size: 0.8125rem; font-weight: 600; }
+  .mn-dot { position: absolute; top: 9px; right: 6px; }
+  .sheet-sub { padding-bottom: 0; }
+
+  /* ---- the list of Brains in its sheet ---- */
+  .sheet.bp .sheet-body { padding: 0 var(--sp-3); }
+  .sheet.bp .bp-act { width: 34px; height: 40px; }
+  .sheet.bp .bp-acts { gap: 0; }
+  .sheet.bp .bp-foot { padding-top: var(--sp-2); margin-top: var(--sp-1h); }
+
+  /* ---- the bell in its sheet ---- */
+  .nt-sheet .nt-sheet-page { display: flex; margin: var(--sp-3) var(--sp-4) 0; }
+  .nt-sheet .nt-pop-more { display: flex; margin: var(--sp-1h) auto 0; }
+  .nt-sheet .nt-pop-filter { padding: var(--sp-2) var(--sp-3) 0; }
+
+  /* ---- a card of the computer layout: a white band edge to edge, its name small above the text ---- */
+  html.phone-ui .content .page { gap: 0; }
+  html.phone-ui .content :is(.page, .set-embed, .set-body, .panel:is(.set-voice, .set-images, .set-display)) > :is(p.muted, p.error) { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: 0.8125rem; line-height: 1.125rem; }
+  .ph-list + .ph-list { border-top: 0; }
+  html.phone-ui .content .panel { padding: var(--sp-2h) var(--sp-3) var(--sp-3); border-width: 1px 0; border-radius: 0; box-shadow: none; }
+  html.phone-ui .content .panel + .panel { border-top: 0; }
+  html.phone-ui .content .panel > h3:first-child { margin: 0; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
+  /* A section of the page in a sheet: the sheet already says its name. */
+  .sheet .panel { padding: 0 var(--sp-4) var(--sp-2); border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .sheet .panel > h3:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sheet .panel > p, .sheet .page-intro p { margin: 0 0 var(--sp-2); font-size: 0.8125rem; line-height: 1.125rem; }
+  .sheet textarea { width: 100%; }
+  html.phone-ui .ph-li.danger, html.phone-ui .ph-li.danger > svg, html.phone-ui .ph-li.danger .ph-main { color: var(--err); }
+
+  /* ---- a form in a sheet: fields one under the other, the main button as wide as the sheet ---- */
+  .ph-form { display: grid; gap: var(--sp-2h); padding: var(--sp-1) var(--sp-4) var(--sp-2); }
+  .ph-form > p { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; }
+  .ph-form label:not(:has(> input:is([type='checkbox'], [type='radio']))) { display: grid; gap: var(--sp-1); max-width: none; font-size: 0.8125rem; }
+  .ph-form > button[type='submit'], .ph-form > .wide { width: 100%; min-height: 40px; }
+}
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* ---- the search box of a sheet ---- */
+  .ph-find { position: relative; display: flex; align-items: center; margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-1h); }
+  .ph-find > svg { position: absolute; left: 22px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  html.phone-ui .ph-find input { width: 100%; padding-inline: 32px 10px; background: var(--surface); }
+  .ph-li > time { flex: none; color: var(--muted); font-size: 0.75rem; }
+  .ph-li.on { background: var(--brand-soft); }
+  .ph-li b.strong { font-weight: 600; }
+  .ph-dot.brand { background: var(--brand); }
+  /* The name of a group that folds, in a sheet. */
+  button.ph-fold-head { display: flex; align-items: center; gap: var(--sp-1h); width: 100%; min-height: 40px; padding: 0 var(--sp-4); border: 0; background: none; color: var(--muted); font-size: 0.8125rem; text-align: left; }
+  button.ph-fold-head > svg { width: 16px; height: 16px; margin-left: auto; }
+  button.ph-fold-head em { padding: 0 var(--sp-1h); border: 1px solid var(--brand); border-radius: var(--r-full); color: var(--brand-strong); font-size: 0.6875rem; font-style: normal; }
+  /* The main button of a form stands at the right, as everywhere else on a phone. */
+  html.phone-ui .acct-actions { flex-direction: row-reverse; justify-content: flex-start; }
+  .ph-form-end { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+  /* For a keyboard and a screen reader: it shows when it has the focus. */
+  html.phone-ui button.hidden-until-focus:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  /* The button under a long list that shows its next part, or searches further. */
+  html.phone-ui .ph-more { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--sp-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; color: var(--brand-strong); font-size: 0.875rem; font-weight: 500; }
+  .ph-more > svg { width: 16px; height: 16px; }
+  /* ---- one line that adds a row ---- */
+  .ph-add { position: relative; display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 0 var(--sp-3) var(--sp-2); }
+  .ph-list + .ph-add, .ph-h + .ph-add { padding-top: var(--sp-2); }
+  .ph-add > svg { position: absolute; left: 22px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  html.phone-ui .ph-add input { flex: 1; min-width: 0; padding-inline: 32px 10px; background: var(--surface); }
+  html.phone-ui .ph-add button { flex: none; }
+
+  /* ---- the round tick of a row ---- */
+  html.phone-ui label.ph-tick { position: relative; display: grid; place-content: center; gap: 0; flex: none; padding: 0; min-width: 0; width: 44px; height: 44px; margin: 0 -10px 0 -12px; cursor: pointer; }
+  html.phone-ui .ph-tick input { appearance: none; display: grid; place-items: center; justify-self: center; width: 21px; min-width: 0; height: 21px; min-height: 0; padding: 0; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--surface); cursor: pointer; }
+  html.phone-ui .ph-tick input:checked { border-color: var(--ok); background: var(--ok); }
+  .ph-tick input:checked::before { content: ''; width: 5px; height: 9px; margin-top: -2px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .ph-tick input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  /* Two lines for a title that must be read whole. */
+  .ph-li.long .ph-main b, .ph-li > div.ph-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+  .ph-li.done .ph-main b { color: var(--muted); text-decoration: line-through; font-weight: 400; }
+  html.phone-ui .ph-more.top { border-top: 1px solid var(--line); }
+  html.phone-ui .content .page { grid-template-columns: minmax(0, 1fr); }
+  /* A link in a sentence wears Eve's blue, not the browser's. */
+  html.phone-ui :is(.content, .sheet) :is(p, dd) > a:not([class]) { color: var(--brand-strong); }
+  /* A name or an address without a space breaks instead of widening the page. */
+  html.phone-ui :is(.content, .sheet) { overflow-wrap: break-word; }
+  /* ---- name and value, a pair a line ---- */
+  .ph-facts { margin: 0; padding: 0 var(--sp-4) var(--sp-1); }
+  .ph-facts > div { display: flex; gap: var(--sp-3); padding: 7px 0; border-top: 1px solid var(--line); font-size: 0.875rem; line-height: 1.1875rem; }
+  .ph-facts dt { flex: none; color: var(--muted); }
+  .ph-facts dd { flex: 1; min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
+  .ph-row > :is(button, a).grow { min-height: 36px; justify-content: center; }
+  /* ---- texts and fields of a long sheet, one under the other, with its buttons kept in view ---- */
+  .ph-one { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2h); }
+  .ph-one > :is(p, ul, ol, dl, h3, h4, details) { margin: 0; }
+  .ph-one p.muted { font-size: 0.8125rem; line-height: 1.125rem; }
+  .ph-one :is(h3, h4) { font-size: 0.875rem; font-weight: 600; }
+  .ph-one textarea { width: 100%; border-color: var(--line-strong); }
+  .ph-one summary { min-height: 36px; align-content: center; font-size: 0.875rem; }
+  .ph-foot { position: sticky; bottom: calc(-1 * var(--sp-hair)); z-index: 2; justify-content: flex-end; background: var(--surface); border-top: 1px solid var(--line); }
+  /* What pressing the row does, drawn like a small button. */
+  .ph-pill { display: inline-flex; align-items: center; flex: none; height: 28px; margin-right: var(--sp-3); padding: 0 var(--sp-2h); border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-strong); font-size: 0.8125rem; font-weight: 600; }
+}

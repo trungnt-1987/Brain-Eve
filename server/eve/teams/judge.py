@@ -47,6 +47,7 @@ from sqlalchemy import delete, func, select, update
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
+from eve.projects.scope import ProjectScope, project_ref
 from eve.resonance import pulse
 from eve.resonance.models import PulseSignal
 from eve.teams.models import (
@@ -1414,6 +1415,8 @@ class TeamJudge:
                 row.value, row.created_at = value, self._clock()
             agent = msg.author.partition(":")[2]
             answer, risky = msg.text or "", bool((msg.meta or {}).get("untrusted"))
+            job = session.get(TeamJob, msg.job_id) if msg.job_id is not None else None
+            origin = job.origin if job is not None else None
             ref = f"teamrx:{team_id}:{message_id}"
             session.execute(
                 delete(PulseSignal).where(PulseSignal.source_ref == ref, PulseSignal.agent == agent)
@@ -1431,9 +1434,12 @@ class TeamJudge:
                     )
                 )
         if self.on_owner_emoji is not None:
-            self.on_owner_emoji(
-                agent, f"team:{team_id}", f"team:{team_id}:{message_id}", value, answer, risky
-            )
+            # An answer about a project teaches inside that project only (H5).
+            view = ProjectScope(self._db).of_work(origin)
+            if view.everything or view.project_id:
+                scope = project_ref(view.project_id) if view.project_id else f"team:{team_id}"
+                key = f"team:{team_id}:{message_id}"
+                self.on_owner_emoji(agent, scope, key, value, answer, risky)
         return self.reactions(team_id, message_ids=[message_id])
 
     # ------------------------------------------------------------------ labels

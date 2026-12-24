@@ -22,6 +22,8 @@ import {
   testGitHubSync,
 } from './api';
 import { FieldError, invalidProps } from '../../ui/FieldError';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 /** Same rule as the server (github_sync.repo_url): https://github.com/<account>/<repo>, nothing else. */
 const GITHUB_REPO = /^https:\/\/github\.com\/[^/\s?#@:]+\/[^\s?#]+$/;
@@ -31,31 +33,44 @@ function size(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+interface Draft {
+  url?: string;
+  token?: string;
+  branch?: string;
+  interval?: number;
+}
+
 export function GitHubSync() {
   const { t } = useTranslation();
   const brains = useBrainsOptional();
   const [data, setData] = useState<GitHubSyncStatus | null>(null);
-  const [url, setUrl] = useState('');
-  const [token, setToken] = useState('');
-  const [branch, setBranch] = useState('main');
-  const [interval, setInterval_] = useState(6);
+  // Only what the person changed; the rest is what the server has.
+  const [draft, setDraft] = useKept<Draft>('ghsync.draft', {});
+  const url = draft.url ?? data?.repo_url ?? '';
+  const token = draft.token ?? '';
+  const branch = draft.branch ?? data?.branch ?? 'main';
+  const interval = draft.interval ?? data?.interval_hours ?? 6;
+  useUnsaved(
+    data !== null &&
+      (url !== data.repo_url || token.trim() !== '' || branch !== data.branch || interval !== data.interval_hours),
+  );
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useKeptNote<{ ok: boolean; text: string } | null>('ghsync.message', null);
   const [confirmGone, setConfirmGone] = useState(false);
 
-  const take = useCallback((next: GitHubSyncStatus) => {
-    setData(next);
-    setUrl(next.repo_url);
-    setBranch(next.branch);
-    setInterval_(next.interval_hours);
-    setToken('');
-  }, []);
+  const take = useCallback(
+    (next: GitHubSyncStatus) => {
+      setData(next);
+      setDraft({});
+    },
+    [setDraft],
+  );
 
   useEffect(() => {
     getGitHubSync()
-      .then(take)
+      .then(setData)
       .catch(() => setMessage({ ok: false, text: t('ghsync.loadFailed') }));
-  }, [t, take]);
+  }, [t, setMessage]);
 
   const errorText = (err: unknown): string => {
     if (err instanceof ApiError) {
@@ -79,7 +94,7 @@ export function GitHubSync() {
 
   // UI-048: a malformed address is named under its field before anything is sent (the server
   // refuses it too, with the same rule).
-  const [urlError, setUrlError] = useState('');
+  const [urlError, setUrlError] = useKeptNote('ghsync.draft.urlError', '');
   const save = (extra: GitHubSyncInput = {}) => {
     const bad = url.trim() !== '' && !GITHUB_REPO.test(url.trim());
     setUrlError(bad ? t('ghsync.urlBad') : '');
@@ -168,7 +183,7 @@ export function GitHubSync() {
               placeholder="https://github.com/ten-tai-khoan/eve-brain-backup"
               value={url}
               onChange={(e) => {
-                setUrl(e.target.value);
+                setDraft({ ...draft, url: e.target.value });
                 if (urlError) setUrlError('');
               }}
             />
@@ -183,16 +198,16 @@ export function GitHubSync() {
             spellCheck={false}
             placeholder={data.token_set ? t('ghsync.tokenSet') : 'github_pat_…'}
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => setDraft({ ...draft, token: e.target.value })}
           />
         </label>
         <label className="gh-short">
           <span>{t('ghsync.branch')}</span>
-          <input type="text" spellCheck={false} value={branch} onChange={(e) => setBranch(e.target.value)} />
+          <input type="text" spellCheck={false} value={branch} onChange={(e) => setDraft({ ...draft, branch: e.target.value })} />
         </label>
         <label className="gh-short">
           <span>{t('ghsync.interval')}</span>
-          <select value={interval} onChange={(e) => setInterval_(Number(e.target.value))}>
+          <select value={interval} onChange={(e) => setDraft({ ...draft, interval: Number(e.target.value) })}>
             {SYNC_INTERVALS.map((h) => (
               <option key={h} value={h}>
                 {t('ghsync.hours', { count: h })}

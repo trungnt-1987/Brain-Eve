@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
 import { TasksPage } from '../tasks/TasksPage';
 import { ProjectPage } from './ProjectPage';
@@ -429,5 +430,146 @@ describe('global Tasks page', () => {
     await user.selectOptions(screen.getByLabelText('Dự án'), 'none');
     expect(screen.queryByText('Đổi VLAN')).toBeNull();
     expect(screen.getByText('Mua chuột')).toBeInTheDocument();
+  });
+});
+
+describe('Dự án on a phone (v0.1.29)', () => {
+  it('lists projects as rows with pin and archive in the menu of each', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/projects']}>
+        <PhoneScreen title="Dự án">
+          <ProjectsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: /^Mạng văn phòng/ })).toHaveAttribute('href', `/projects/${PID}`);
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác: Mạng văn phòng' }));
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, pinned: false }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Mạng văn phòng' })).getByRole('button', { name: 'Bỏ ghim' }));
+    await waitFor(() => expect(callsTo('PATCH', `/api/projects/${PID}`)).toHaveLength(1));
+  });
+
+  const project = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <PhoneScreen title="Dự án">
+          <Routes>
+            <Route path="/projects/:projectId" element={<ProjectPage />} />
+          </Routes>
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+  /** An answer that waits until the test lets it go. */
+  function later(route: string, response: Response) {
+    let go: () => void = () => undefined;
+    fetchApi.queue(route, new Promise<Response>((resolve) => (go = () => resolve(response))));
+    return () => act(async () => go());
+  }
+
+  it('answers the first question of a new chat, though it opens as a screen of its own meanwhile', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=chats`);
+    const ws = await waitFor(() => FakeWebSocket.last());
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Hỏi Eve trong dự án này…' }), 'VLAN nào cho camera?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    act(() => ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, provider: 'anthropic', model: null }));
+    act(() => ws.emit({ type: 'delta', text: 'VLAN 20.' }));
+    expect(await screen.findByText('VLAN 20.')).toBeInTheDocument();
+    // The same chat on the same line: a second one would have hung up on the answer.
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(ws.readyState).toBe(FakeWebSocket.OPEN);
+  });
+
+  it('keeps the instructions being typed while another part of the project is looked at', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=instructions`);
+    const box = await screen.findByDisplayValue('Trả lời ngắn');
+    await user.type(box, ' thôi');
+    await user.click(screen.getByRole('tab', { name: 'Tài liệu' }));
+    expect(screen.queryByDisplayValue('Trả lời ngắn thôi')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Hướng dẫn' }));
+    expect(await screen.findByDisplayValue('Trả lời ngắn thôi')).toBeInTheDocument();
+  });
+
+  it('says that a save failed also when the phone was turned meanwhile, and keeps the form open', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=documents`);
+    const refused = jsonResponse(422, { error: { code: 'invalid_document', message: 'x', details: { reason: 'google_private' } } });
+    const answer = later(`POST /api/projects/${PID}/documents/google`, refused);
+    await user.click(await screen.findByRole('button', { name: /^Thêm tài liệu/ }));
+    await user.click(await screen.findByRole('button', { name: /^Dán liên kết Google/ }));
+    await user.type(await screen.findByRole('textbox', { name: /Google/ }), 'https://docs.google.com/document/d/1/edit');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
+    turn(false);
+    turn(true);
+    await answer();
+    expect(await screen.findByText(/Bất kỳ ai có đường liên kết/, { selector: '[role=alert]' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Google/ })).toHaveValue('https://docs.google.com/document/d/1/edit');
+  });
+
+  it('an answer that comes late leaves the next link and its sheet alone', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=documents`);
+    const add = async (link: string) => {
+      await user.click(await screen.findByRole('button', { name: /^Thêm tài liệu/ }));
+      await user.click(await screen.findByRole('button', { name: /^Dán liên kết Google/ }));
+      await user.type(await screen.findByRole('textbox', { name: /Google/ }), link);
+    };
+    const answer = later(`POST /api/projects/${PID}/documents/google`, jsonResponse(201, {}));
+    await add('https://docs.google.com/document/d/1/edit');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await add('https://docs.google.com/document/d/2/edit');
+    await answer();
+    expect(screen.getByRole('textbox', { name: /Google/ })).toHaveValue('https://docs.google.com/document/d/2/edit');
+  });
+
+  it('keeps "Tên, biểu tượng, màu" open with the reason when it was not saved', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=settings`);
+    await user.click(await screen.findByRole('button', { name: /^Tên, biểu tượng, màu/ }));
+    const name = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' });
+    await user.type(name, ' 2');
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, name: 'Mạng văn phòng 2' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps what is typed when the phone is turned, and asks before it is dropped', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/projects']}>
+        <PhoneScreen title="Dự án">
+          <ProjectsPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Dự án mới' }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' }), 'Kho Hà Nội');
+    turn(false);
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho Hà Nội');
+    turn(true);
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho Hà Nội');
+    answerConfirm(false);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

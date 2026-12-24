@@ -744,16 +744,20 @@ class AgentStore:
             logger.warning("could not write the run log of %s", slug, exc_info=True)
 
     # --------------------------------------------------------------- documents
-    def pinned_text(self, agent: Agent) -> tuple[str, bool]:
+    def pinned_text(
+        self, agent: Agent, hides: Callable[[str], bool] | None = None
+    ) -> tuple[str, bool]:
         """The block of the assistant's documents for its prompt, and whether any pinned file
-        holds third-party text (the chat is then guarded, SR-01)."""
-        if not agent.files and not agent.links:
+        holds third-party text (the chat is then guarded, SR-01). ``hides``: files the turn's
+        project must not see, whoever attached them (H5)."""
+        files = [f for f in agent.files if hides is None or not hides(f.path)]
+        if not files and not agent.links:
             return "", False
         lines = ["\n\n## Tài liệu của bạn"]
         untrusted = False
         budget = PIN_TOTAL_CHARS
         pinned_blocks: list[str] = []
-        for f in agent.files:
+        for f in files:
             label = f" ({f.name})" if f.name else ""
             lines.append(f"- {f.path}{label}{' [đã ghim]' if f.pinned else ''}")
             if not f.pinned or budget <= 0:

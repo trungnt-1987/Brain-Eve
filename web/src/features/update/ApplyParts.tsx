@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { formatDateTime } from '../../ui/datetime';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import {
   applyUpdate,
   type ApplyInfo,
@@ -124,7 +125,7 @@ export function UpdateBlocked({ apply, following, id }: { apply: ApplyInfo; foll
   const blocked = following ? null : apply.update_blocked;
   if (!blocked || blocked === 'no_update') return null;
   return (
-    <p className="muted" id={id}>
+    <p className="muted upd-blocked" id={id}>
       {reason(blocked, 'blocked')}
       {blocked === 'cooldown' && apply.cooldown_until && ` ${t('update.apply.until', { time: formatDateTime(apply.cooldown_until) })}`}
     </p>
@@ -220,9 +221,9 @@ export function RollbackPanel({ apply, following, onAsked }: { apply: ApplyInfo;
   const { t } = useTranslation();
   const id = useId();
   const reason = useReason();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('update.rollback', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('update.rollback.error', null);
   const offer = apply.rollback;
   if (!offer) return null;
   const blocked = following ? 'running' : apply.rollback_blocked;

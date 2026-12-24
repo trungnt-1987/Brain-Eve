@@ -2,10 +2,12 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The month view of both tabs (round 10, E5): tasks due on each day and Eve's runs ahead,
 // Monday first; a click on a day lists what falls on it. Paused jobs have no runs ahead.
+import { Bot } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { currentOptions, formatLongDate, formatTime } from '../../ui/datetime';
+import { PhoneItem } from '../../ui/phoneKit';
 import { type Card, type Job, type Upcoming, upcomingRuns } from './api';
 import { allDayIso, cardDay, type DayKey, dayKey, localToIso, monthGrid, monthOf } from './dates';
 import { MonthCalendar } from './MonthCalendar';
@@ -17,14 +19,16 @@ interface Props {
   timeZone: string;
   onOpenCard: (id: string) => void;
   onOpenJob: (job: Job) => void;
+  /** On a phone this is a whole row (<li>). */
   renderCard: (card: Card) => ReactNode;
+  phone?: boolean;
 }
 
-export function TasksCalendar({ cards, jobs, now, timeZone, onOpenCard, onOpenJob, renderCard }: Props) {
+export function TasksCalendar({ cards, jobs, now, timeZone, onOpenCard, onOpenJob, renderCard, phone = false }: Props) {
   const { t } = useTranslation();
   const today = dayKey(now, timeZone);
   const [shown, setShown] = useState(() => monthOf(today));
-  const [day, setDay] = useState<DayKey | null>(null);
+  const [day, setDay] = useState<DayKey | null>(phone ? today : null);
   // Runs ahead, with the month they were asked for: a reply for another month is not shown.
   const [runs, setRuns] = useState<{ month: string; list: Upcoming[] }>({ month: '', list: [] });
   const monthId = `${shown.year}-${shown.month}`;
@@ -77,7 +81,39 @@ export function TasksCalendar({ cards, jobs, now, timeZone, onOpenCard, onOpenJo
           );
         }}
       />
-      {day && (
+      {phone && day && (
+        <section aria-live="polite">
+          <h2 className="ph-h">{formatLongDate(allDayIso(day), { ...currentOptions(), timeZone: 'UTC' })}</h2>
+          {dueOn(day).length + runsOn(day).length === 0 ? (
+            <p className="ph-empty">{t('tasks.eveTab.nothingThatDay')}</p>
+          ) : (
+            <ul className="ph-list">
+              {dueOn(day).map(renderCard)}
+              {runsOn(day).map((run) => {
+                const job = byId.get(run.job_id);
+                return (
+                  job && (
+                    <PhoneItem
+                      key={`${run.job_id}-${run.day}`}
+                      icon={Bot}
+                      title={job.name}
+                      sub={[
+                        formatTime(run.first_at, { ...currentOptions(), timeZone }),
+                        run.count > 1 ? t('tasks.eveTab.calendarDay', { count: run.count }) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      go
+                      onOpen={() => (job.card_id ? onOpenCard(job.card_id) : onOpenJob(job))}
+                    />
+                  )
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+      {!phone && day && (
         <section className="tk-day" aria-live="polite">
           <h2>{formatLongDate(allDayIso(day), { ...currentOptions(), timeZone: 'UTC' })}</h2>
           <ul>

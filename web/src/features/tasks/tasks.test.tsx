@@ -11,8 +11,10 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import { MessageView } from '../../chat/MessageView';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
+import { asPhone, PhoneScreen } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
 import { setConfirmHandler } from '../../ui/confirm';
+import { noteStep } from '../../ui/layers';
 import './i18n';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
@@ -91,6 +93,19 @@ function renderAt(path: string) {
       <Routes>
         <Route path="/tasks" element={<TasksPage />} />
       </Routes>
+    </MemoryRouter>,
+  );
+}
+
+/** The page under the top bar of a phone. */
+function renderPhone(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <PhoneScreen title="Nhiệm vụ">
+        <Routes>
+          <Route path="/tasks" element={<TasksPage />} />
+        </Routes>
+      </PhoneScreen>
     </MemoryRouter>,
   );
 }
@@ -448,22 +463,15 @@ describe('links between tasks, chats and notes (round 10, C4 and G2)', () => {
 });
 
 describe('Nhiệm vụ on a phone (04/12)', () => {
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('max-width'),
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-  });
+  beforeEach(() => asPhone());
 
-  it('shows the lists first, one row each with its count, and opens one list under a back bar', async () => {
+  it('shows the lists as tiles with their count and opens one list under a back button', async () => {
     const user = setup();
-    renderAt('/tasks');
+    renderPhone('/tasks');
     const late = await screen.findByRole('button', { name: /^Quá hạn/ });
     await waitFor(() => expect(late).toHaveTextContent('1'));
-    const rows = within(screen.getByRole('navigation', { name: 'Danh sách việc' })).getAllByRole('button');
-    expect(rows.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual([
+    const tiles = within(screen.getByRole('navigation', { name: 'Danh sách việc' })).getAllByRole('button');
+    expect(tiles.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual([
       'Tất cả',
       'Hôm nay',
       'Sắp tới',
@@ -473,29 +481,89 @@ describe('Nhiệm vụ on a phone (04/12)', () => {
       'Lịch',
     ]);
     expect(screen.queryByRole('group', { name: 'Lọc việc' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Cấu hình VLAN')).not.toBeInTheDocument();
     await user.click(late);
-    expect(screen.getByRole('heading', { level: 2, name: 'Quá hạn' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).toBeInTheDocument();
+    const banner = within(screen.getByRole('banner'));
+    expect(banner.getByRole('heading', { level: 2, name: 'Quá hạn' })).toBeInTheDocument();
+    expect(await screen.findByText('Cấu hình VLAN')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Dời tất cả sang hôm nay' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Quay lại các danh sách' }));
+    await user.click(banner.getByRole('button', { name: 'Quay lại các danh sách' }));
     expect(screen.getByRole('navigation', { name: 'Danh sách việc' })).toBeInTheDocument();
+  });
+
+  it('finds a task from the search icon of the top bar', async () => {
+    const user = setup();
+    renderPhone('/tasks');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Tất cả/ })).toHaveTextContent('1'));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Tìm việc' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm việc' }), 'vlan');
+    expect(within(screen.getByRole('list', { name: 'Tìm việc' })).getByText('Cấu hình VLAN')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm việc' }), ' khác');
+    expect(screen.getByText('Không có việc nào khớp.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đóng ô tìm' }));
+    expect(screen.getByRole('navigation', { name: 'Danh sách việc' })).toBeInTheDocument();
+  });
+
+  it('offers the moves of a task and its deletion last in the "⋯" of its row', async () => {
+    const user = setup();
+    renderPhone('/tasks?list=all');
+    await user.click(await screen.findByRole('button', { name: 'Thao tác khác: Cấu hình VLAN' }));
+    const menu = within(screen.getByRole('dialog', { name: 'Cấu hình VLAN' }));
+    const rows = menu.getAllByRole('button').map((b) => b.textContent);
+    expect(rows.at(-1)).toBe('Xoá việc');
+    expect(menu.getByRole('button', { name: 'Chuyển sang Đang làm' })).toBeInTheDocument();
+  });
+
+  it('puts a task that was not saved back into its box', async () => {
+    const user = setup();
+    api.queue('POST /api/kanban/cards', jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    renderPhone('/tasks?list=all');
+    const box = await screen.findByRole('textbox', { name: /Thêm việc/ });
+    await user.type(box, 'Gọi nhà cung cấp{Enter}');
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Thêm việc/ })).toHaveValue('Gọi nhà cung cấp'));
+  });
+
+  it('asks before a job being written is dropped, not when nothing was changed', async () => {
+    const user = setup();
+    renderPhone('/tasks?tab=eve');
+    const back = () => within(screen.getByRole('banner')).getByRole('button', { name: 'Đóng' });
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    const ask = answerConfirm(false, true);
+    await user.click(back());
+    expect(ask).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    const typed = () => screen.queryAllByRole('textbox').find((box) => (box as HTMLInputElement).value === 'Xem nhật ký');
+    await user.type((await screen.findAllByRole('textbox'))[0] as HTMLElement, 'Xem nhật ký');
+    await user.click(back());
+    expect(ask).toHaveBeenCalledOnce();
+    expect(typed()).toBeInTheDocument();
+    await user.click(back());
+    await waitFor(() => expect(typed()).toBeUndefined());
+  });
+
+  it('the browser’s Back closes the job form only', async () => {
+    const user = setup();
+    window.history.replaceState({ idx: 0 }, '', '/');
+    window.history.pushState({ idx: 1 }, '', '/tasks');
+    noteStep();
+    renderPhone('/tasks?tab=eve');
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    expect((await screen.findAllByRole('textbox')).length).toBeGreaterThan(0);
+    window.history.back();
+    await waitFor(() => expect(screen.queryAllByRole('textbox')).toEqual([]));
+    await waitFor(() => expect(window.location.pathname).toBe('/tasks'));
+    expect(screen.getByRole('button', { name: 'Việc mới cho Eve' })).toBeInTheDocument();
   });
 
   it('"Eve làm" lists its parts and opens one at a time', async () => {
     const user = setup();
-    renderAt('/tasks?tab=eve');
+    renderPhone('/tasks?tab=eve');
     const rows = within(await screen.findByRole('navigation', { name: 'Danh sách việc' })).getAllByRole('button');
-    expect(rows.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual([
-      'Lời nhắc',
-      'Việc định kỳ',
-      'Chạy lỗi',
-      'Việc nền của hệ thống',
-      'Lịch',
-    ]);
+    expect(rows.map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['Lời nhắc', 'Việc định kỳ', 'Chạy lỗi', 'Việc nền', 'Lịch']);
     await user.click(screen.getByRole('button', { name: /^Chạy lỗi/ }));
     expect(screen.getByRole('heading', { level: 2, name: 'Chạy lỗi' })).toBeInTheDocument();
-    expect(await screen.findByText('Không gửi được')).toBeInTheDocument();
+    expect(await screen.findByText(/Không gửi được/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Lời nhắc/ })).not.toBeInTheDocument();
   });
 });

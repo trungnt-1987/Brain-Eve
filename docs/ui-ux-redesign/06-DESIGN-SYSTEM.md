@@ -17,6 +17,7 @@ Các quyết định của chủ sở hữu được áp dụng trong tài liệ
 | 15/12 08:59 | Khi focus không có quầng mờ. Chỉ đường viền của chính ô đổi màu và đậm lên. |
 | 15/12 09:00 | Danh sách thả xuống theo kiểu thẻ bo góc, mục có biểu tượng, mục đang chọn chữ đậm. |
 | 15/12 09:15 | A2: gom menu thành 4 phần. A3: trên điện thoại, nút Khoá màn hình chuyển vào menu tài khoản. A4: mật độ bảng mặc định là "Vừa", Eve nhớ lựa chọn theo từng bảng. |
+| 23/12 08:30 | Điện thoại (≤ 720 px) có bố cục riêng, xem mục 8.1. Máy tính và máy tính bảng giữ nguyên. |
 
 ---
 
@@ -176,6 +177,25 @@ Thang z-index (sửa UI-030): `--z-sticky` 10 · `--z-drawer` 40 · `--z-dropdow
 | ≤ 480 px | Như trên | Ẩn nút Khoá màn hình, chuyển vào menu tài khoản (A3) | 44 px |
 
 Breakpoint: chỉ dùng 3 mốc 480 / 820 / 1.200 px (hiện có 12 mốc). Màn Tổng quan: 4 thẻ KPI kiểu Bento (bo 12 px, số liệu 20 px) trên lưới 12 cột. Từ 1.199 px trở xuống còn 2 cột.
+
+### 8.1. Bố cục điện thoại (v0.1.29, khung ≤ 720 px)
+
+Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit.tsx` (hàng, tab, chip, ô, công tắc) và `web/src/ui/Sheet.tsx` (bảng trượt từ dưới lên). Mỗi màn hình tự rẽ nhánh bằng `usePhone()`.
+
+| Thành phần | Quy cách |
+|---|---|
+| Thanh trên | Cao 48 px: tên màn hình, tên Bộ não; tối đa 4 biểu tượng 40 × 44 px (tìm, dấu cộng, chuông, "⋯"). Màn hình con có mũi tên quay lại |
+| Thanh dưới | 48 px cộng 8 px lề; ẩn trong cuộc chat với khách |
+| Nút, chip, ô nhập | Vẽ 32, 28 và 36 px; vùng bấm của nút và chip vẫn cao 44 px nhờ `::after`. Ô nhập dùng chữ 16 px để iPhone không tự phóng to |
+| Hàng | 44 px (một dòng), 52 px (hai dòng), 58 px (có ảnh đại diện), chạy sát hai mép |
+| Thao tác | Một thao tác chính trên thanh trên, phần còn lại trong "⋯". Mục xoá đứng cuối, màu đỏ, có vạch ngăn |
+| Phần giải thích | Không nằm trên trang; mở bằng "⋯ > Giải thích trang này" |
+| Bộ lọc | Một hàng chip vuốt ngang |
+| Cỡ chữ | Mọi cỡ chữ và chiều cao dòng ghi bằng rem để theo Cài đặt > Hiển thị > Cỡ chữ; ô nhập ghi `max(16px, 1rem)` |
+| Thông báo của trang | Bọc trong `<Said>`: khi đang mở bảng trượt thì câu báo hiện ở đầu bảng, không bị che phía sau. Xoá câu cũ trước khi gửi lần nữa |
+| Chữ đang nhập | Bảng trượt có biểu mẫu tự hỏi lại trước khi đóng bằng cách chạm ra ngoài, chạm hoặc kéo tay nắm xuống, phím Esc hoặc nút Back. Phần không phải chữ (chọn ảnh, chọn mục) khai báo thêm: biểu mẫu nằm TRONG bảng trượt dùng `useUnsaved()`, biểu mẫu tự vẽ ra bảng trượt truyền `unsaved` cho `Sheet`; hộp riêng và biểu mẫu chiếm cả màn hình (Việc mới cho Eve, Bot mới) dùng `useLeave()` cùng `useLayer()`. Chữ do trang giữ (không nằm trong biểu mẫu của bảng) phải xoá trong `onClose` hoặc `onLeave` |
+| Nút Back của trình duyệt | Đang mở bảng trượt, hộp riêng hoặc câu hỏi xác nhận thì Back đóng lớp trên cùng, trang bên dưới giữ nguyên (`ui/layers.ts`). Màn hình mở đầu tiên của lượt truy cập không có trang Eve nào phía sau: lúc mở lớp đầu tiên `layers.ts` thêm một bước lịch sử giống hệt để Back vẫn chỉ đóng lớp. Hộp riêng gọi `useLayer()`; hộp dùng `useDialogKeys()` đã có sẵn |
+| Xoay máy | Chữ đang nhập, mục đang mở trong biểu mẫu mà hai bố cục cùng vẽ thì giữ bằng `useKept(khoá, giá trị đầu)`, không dùng `useState`. Mỗi đối tượng một khoá (kèm id). Hộp thoại có mục chỉ bản dọc mới vẽ thì gọi `useForget(tiền tố khoá)` để quên khi đóng. Mục chỉ một bố cục vẽ được giữ dù máy để ngang bao lâu; đổi trang hoặc trở lại bố cục đó mà mục không còn thì quên. Nhờ vậy tờ bản dọc cũng biết chữ gõ lúc máy để ngang và hỏi trước khi bỏ. Bảng chỉ coi chữ là đã lưu khi máy chủ nhận yêu cầu gửi đi (`web/src/sending.ts`), nên bị từ chối thì vẫn hỏi. Lỗi lưu giữ bằng `useKeptNote` để câu trả lời đến sau khi xoay vẫn hiện. `PhoneFold` có thể trùng tiêu đề thì đặt `name` riêng |
 
 ---
 

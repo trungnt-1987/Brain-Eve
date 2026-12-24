@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Bottom sheet of the phone layout (v0.1.29, ui/Sheet.tsx). Over the screens, the bars and the
+   panels and the dialogs (80); the confirm question goes over it on a phone (ui/phone.css). A sheet
+   opened from a sheet adds one to it (Sheet.tsx). */
+:root { --z-sheet: 82; }
+.sheet-wrap { position: fixed; inset: 0; z-index: var(--z-sheet); display: flex; flex-direction: column; justify-content: flex-end; }
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); }
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 56px);
+  padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom));
+  border-radius: 14px 14px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.sheet.tall { height: calc(100dvh - 120px); }
+.sheet:focus, .sheet:focus-visible { outline: none; }
+/* The grip: what a finger expects to pull or tap to close; its press area reaches over the scrim. */
+button.sheet-grip { position: relative; flex: none; width: 100%; height: 16px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; touch-action: none; }
+button.sheet-grip::before { content: ''; position: absolute; top: 6px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.5; }
+button.sheet-grip::after { content: ''; position: absolute; inset: -28px 0 0; width: auto; height: auto; transform: none; }
+button.sheet-grip:focus-visible:not(:disabled) { box-shadow: none; }
+button.sheet-grip:focus-visible::before { background: var(--brand-strong); opacity: 1; }
+.sheet-head { display: flex; align-items: center; min-height: 36px; padding: 0 var(--sp-1) 0 var(--sp-4); flex: none; }
+.sheet-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No buttons beside it: the title ends at the margin of the rest. */
+.sheet-head > h2:last-child { margin-right: var(--sp-3); }
+/* What the screen under the sheet has to say (Said). */
+.sheet-said { flex: none; }
+.sheet-said > * { position: static; width: auto; margin: 0; padding: var(--sp-1) var(--sp-4) var(--sp-2); font-size: 0.8125rem; line-height: 1.125rem; overflow-wrap: anywhere; }
+.sheet-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
+.sheet.tall .sheet-body { flex: 1; }
+.sheet-body hr { margin: var(--sp-1) 0; border: 0; border-top: 1px solid var(--line); }
+.sheet-sub { margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-hair); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.sheet-note { margin: 0; padding: var(--sp-1h) var(--sp-4) var(--sp-2); color: var(--muted); font-size: 0.78125rem; line-height: 1.0625rem; }
+.sheet-text { margin: 0; padding: var(--sp-hair) var(--sp-4) var(--sp-2h); font-size: var(--fs-md); line-height: 1.3125rem; overflow-wrap: anywhere; }
+:is(button, a, div).sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--sp-1) var(--sp-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  text-align: left;
+  text-decoration: none;
+}
+:is(button, a, div).sheet-row.two { min-height: 50px; }
+/* A mark (a tag, a logo) keeps its own colour; an icon follows the row. */
+:is(button, a, div).sheet-row > svg { width: 19px; height: 19px; flex: none; }
+.sheet-row > .sheet-icon { color: var(--muted); }
+.sheet-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sheet-row-text small { display: block; color: var(--muted); font-size: 0.78125rem; font-weight: 400; line-height: 1rem; }
+:is(button, a).sheet-row:active { background: var(--surface-2); }
+:is(button, a).sheet-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
+:is(button, a).sheet-row.on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+.sheet-row.on > .sheet-icon, .sheet-tick { color: var(--brand); }
+:is(button, a).sheet-row.danger, :is(button, a).sheet-row.danger > svg { color: var(--err); }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-scrim { animation: sheet-fade 140ms ease-out; }
+  .sheet { animation: sheet-up 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0.6; } }

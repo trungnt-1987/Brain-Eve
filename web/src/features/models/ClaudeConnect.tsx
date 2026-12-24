@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import type { ModelsAccount, ModelsCard } from './api';
 import type { CardActions } from './CardPanel';
 import { ClaudeSignIn } from './ClaudeSignIn';
+import { useKept } from '../../ui/useKept';
 
 interface Props {
   card: ModelsCard;
@@ -24,8 +25,8 @@ interface Props {
 
 export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }: Props) {
   const { t } = useTranslation();
-  const [phase, setPhase] = useState<'login' | 'token' | 'tokenOnly'>('login');
-  const [saved, setSaved] = useState<ModelsAccount | null>(null);
+  const [phase, setPhase] = useKept<'login' | 'token' | 'tokenOnly'>(`models.${card.id}.phase`, 'login');
+  const [saved, setSaved] = useKept<ModelsAccount | null>(`models.${card.id}.saved`, null);
   const [failed, setFailed] = useState(false);
 
   // Step 1 is saved already: reload the page and say so, then close the box.

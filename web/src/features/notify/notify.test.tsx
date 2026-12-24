@@ -11,6 +11,7 @@ import { setBrain, setCsrfToken } from '../../api';
 import type { BrainInfo } from '../../brains/api';
 import { BrainsValueProvider } from '../../brains/BrainsContext';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { BRAIN, jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
 import type { InboxItem } from '../tasks/api';
 import { UNDO_MS } from '../tasks/UndoToasts';
@@ -514,5 +515,40 @@ describe('categoryLabel (D1/F12, M12a)', () => {
     expect(categoryLabel('reminder', t)).toBe('Nhắc hẹn');
     expect(categoryLabel('brand_new_kind', t)).toBe('Khác');
     expect(categoryLabel(undefined, t)).toBe('Khác');
+  });
+});
+
+describe('Thông báo on a phone (v0.1.29)', () => {
+  beforeEach(asPhone);
+
+  it('keeps the filter by kind and the actions of a notice in sheets', async () => {
+    const user = setup();
+    inApp(
+      <PhoneScreen title="Thông báo">
+        <NotificationsPage liveVersion={0} stream="live" onChanged={vi.fn()} />
+      </PhoneScreen>,
+      '/notifications',
+    );
+    expect(await screen.findByText('Nhắc việc: Trả phí')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác: Nhắc việc: Trả phí' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Nhắc việc: Trả phí' }));
+    expect(sheet.getAllByRole('button').at(-1)).toHaveClass('danger');
+    await user.click(sheet.getByRole('button', { name: 'Đánh dấu đã đọc' }));
+    await waitFor(() => expect(calls('PATCH /api/inbox/3')).toEqual([{ url: '/api/inbox/3', body: { read: true } }]));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('marks all read from the menu of the top bar', async () => {
+    const user = setup();
+    inApp(
+      <PhoneScreen title="Thông báo">
+        <NotificationsPage liveVersion={0} stream="live" onChanged={vi.fn()} />
+      </PhoneScreen>,
+      '/notifications',
+    );
+    await screen.findByText('Nhắc việc: Trả phí');
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(screen.getByRole('button', { name: /[Đđ]ọc (hết|tất cả)|tất cả đã đọc/ }));
+    await waitFor(() => expect(calls('POST /api/inbox/read-all')).toHaveLength(1));
   });
 });

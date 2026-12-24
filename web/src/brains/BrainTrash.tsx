@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { TotpPrompt } from '../components/TotpPrompt';
 import { formatDate } from '../ui/datetime';
 import { EmptyState } from '../ui/EmptyState';
+import { useKept, useKeptNote } from '../ui/useKept';
 import { listTrash, purgeBrain, restoreBrain, type TrashList } from './api';
 import { brainError } from './errors';
 
@@ -26,10 +27,10 @@ type Status = { ok: boolean; text: string } | null;
 export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashProps) {
   const { t } = useTranslation();
   const [trash, setTrash] = useState<TrashList | null>(null);
-  const [purging, setPurging] = useState<string | null>(null);
+  const [purging, setPurging] = useKept<string | null>('brain.purging', null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
-  const [promptError, setPromptError] = useState<string | null>(null);
+  const [status, setStatus] = useKeptNote<Status>('brain.purging.status', null);
+  const [promptError, setPromptError] = useKeptNote<string | null>('brain.purging.promptError', null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(() => {

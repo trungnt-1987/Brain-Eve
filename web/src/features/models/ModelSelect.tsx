@@ -32,6 +32,7 @@ export function ModelSelect({
   model,
   onChange,
   emptyLabel,
+  labelledBy,
 }: {
   id: string;
   providers: ProviderInfo[];
@@ -39,6 +40,8 @@ export function ModelSelect({
   model: string;
   onChange: (provider: string, model: string) => void;
   emptyLabel: string;
+  /** The id of a heading that names the choice, where no label of its own stands beside it. */
+  labelledBy?: string;
 }) {
   const { t } = useTranslation();
   const value = provider ? `${provider}${SEP}${model}` : '';
@@ -46,6 +49,7 @@ export function ModelSelect({
   return (
     <select
       id={id}
+      aria-labelledby={labelledBy}
       value={value}
       onChange={(e) => {
         const [p = '', m = ''] = e.target.value.split(SEP);

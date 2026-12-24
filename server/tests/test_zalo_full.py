@@ -242,6 +242,21 @@ def test_sends_reactions_reviews_and_files(full: Any) -> None:
         run(tools, "zalo_send_file", {"thread_id": "111", "path": "../etc/passwd"})
     with pytest.raises(ToolError):
         run(tools, "zalo_send_file", {"thread_id": "111", "path": "nope.pdf"})
+    # A file of a project the caller is not in answers like a missing one (v0.1.29, H5).
+    folder = state.brain.root / "projects" / "khach-b-1" / "files"
+    folder.mkdir(parents=True)
+    (folder / "gia.pdf").write_bytes(b"%PDF-1.4 b")
+    sent = len(sidecar.calls)
+    # Also what the disk would refuse by itself: a link there is no more than a missing file.
+    (folder / "lien-ket.pdf").symlink_to(folder / "gia.pdf")
+    for name in ("gia.pdf", "nope.pdf", "lien-ket.pdf"):
+        for path in (
+            f"projects/khach-b-1/files/{name}",
+            f"\u3000/projects//khach-b-1/files/{name}",
+        ):
+            with pytest.raises(ToolError, match=r"^file not found$"):
+                run(tools, "zalo_send_file", {"thread_id": "111", "path": path})
+    assert [c for c in sidecar.calls[sent:] if "file" in c[0]] == []
 
 
 def test_media_saved_out_of_git_with_text_and_old_files_pruned(full: Any) -> None:

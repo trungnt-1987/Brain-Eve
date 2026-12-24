@@ -42,6 +42,8 @@ import {
 import { CopyLine } from './CopyLine';
 import { message } from './errors';
 import { openConnectWindow } from '../../ui/connectWindow';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 
 const APPS_URL = 'https://developers.facebook.com/apps/';
 const DOCS_URL = 'https://developers.facebook.com/docs/messenger-platform/get-started';
@@ -79,9 +81,9 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<MetaStatus | null>(null);
   const [signin, setSignin] = useState<MetaSignin | null>(null);
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useKept('meta.form', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [error, setError] = useKeptNote<string | null>('meta.form.error', () =>
     readReturn() === 'expired' ? t('meta.expiredSignin') : null,
   );
 
@@ -158,6 +160,17 @@ export function MetaCard({ view }: { view: 'mine' | 'library' }) {
       label={t('meta.title')}
       logo="meta"
       state={failed || error ? 'error' : pages.length > 0 ? 'ok' : 'off'}
+      sub={pages.length > 0 ? t('meta.count', { n: pages.length }) : t('meta.desc')}
+      pill={view === 'library' && pages.length === 0 ? t('meta.connect') : undefined}
+      waiting={ready || failed || error !== null}
+      editing={form}
+      onSheet={(on) => {
+        if (!on) {
+          setForm(false);
+          setError(null);
+        }
+        if (on && view === 'library' && pages.length === 0) setForm(true);
+      }}
     >
     <section className={`conn-card gg-card${form ? ' is-open' : ''}`} aria-label={t('meta.title')}>
       <div className="conn-top">
@@ -247,7 +260,7 @@ function PickPages({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string[]>(() => signin.pages.map((p) => p.id));
+  const [chosen, setChosen] = useKept<string[]>('meta.pages', () => signin.pages.map((p) => p.id));
   return (
     <div className="conn-confirm gg-ready">
       <p role="status">{t('meta.ready')}</p>
@@ -297,7 +310,7 @@ function PageRow({
   act: (run: () => Promise<MetaStatus>) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useKept(`meta.${page.id}.leaving`, false);
   const [checks, setChecks] = useState<MetaCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -454,12 +467,16 @@ function PageRow({
 
 function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [appId, setAppId] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [basic, setBasic] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [appId, setAppId] = useKept('meta.app.id', '');
+  const [appSecret, setAppSecret] = useKept('meta.app.secret', '');
+  const [basic, setBasic] = useKept('meta.app.basic', false);
+  const [asking, setAsking] = useKept('meta.app.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('meta.app.id.error', null);
+  // Not saved until the provider's window opens, also while the PIN or the code is asked for.
+  const typed = appId + appSecret;
+  const [sent, setSent] = useKeptNote('meta.app.sent', '');
+  useUnsaved(typed !== '' && typed !== sent);
   const stored = status.app_id !== null;
 
   async function start(code: string) {
@@ -473,6 +490,7 @@ function MetaForm({ status, onCancel }: { status: MetaStatus; onCancel: () => vo
         code,
       });
       if (!authorization_url.startsWith(AUTHORIZE_PREFIX)) throw new Error('unexpected address');
+      setSent(typed);
       openConnectWindow(authorization_url, () => setBusy(false));
     } catch (err) {
       setError(message(err, t));

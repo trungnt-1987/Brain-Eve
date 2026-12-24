@@ -3,12 +3,13 @@
 // Eve One frame: sidebar (logo, the daily screens, one folding group, then the account button
 // and the collapse switch at the foot) | top bar (Brain picker; Notifications and Lock on the
 // right) + the current screen under its title. Each screen has its own URL. On narrow screens
-// the sidebar becomes a drawer, opened from "Thêm" in the phone bottom bar (M9 PR10, P4).
+// the sidebar gives way to a bottom sheet, opened from "Thêm" in the phone bottom bar, and the top bar
+// to one row with the screen's name and its actions (v0.1.29, shell/phone/).
 // M9.2 UI review (owner, 30/11, G1/G4): Settings moved from the top bar into the account menu.
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
-import { ChevronRight, Lock, Moon, PanelLeft, Sun, X } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronRight, Lock, Moon, PanelLeft, Sun } from 'lucide-react';
+import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
@@ -16,7 +17,7 @@ import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
 import { AccountNudges } from '../features/welcome/AccountNudges';
-import '../features/approvals/ApprovalsButton';
+import { useApprovalsCount } from '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
@@ -65,8 +66,14 @@ import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
 import { BRAND_NAME, EveLockup } from './Logo';
 import { startPresence } from '../pwa/presence';
+import { noteStep } from '../ui/layers';
+import { forgetKept } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
+import { MenuSheet } from './phone/MenuSheet';
+import { PhoneBarProvider, PhoneBell } from './phone/PhoneBar';
 import './shell.css';
+import './phone/phone.css';
 
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
 const CLOSED_GROUPS_KEY = 'eve.nav.closed';
@@ -97,26 +104,10 @@ interface Props {
   onSessionChange: (session: SessionInfo) => void;
 }
 
-/** Same line as the drawer and the bottom bar in shell.css. */
-const NARROW = '(max-width: 720px)';
-
 /** An old address: the same query and hash at the new one (G2, G3). */
 function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation();
   return <Navigate to={`${to}${search}${hash}`} replace />;
-}
-
-function useNarrow(): boolean {
-  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
-  const [narrow, setNarrow] = useState(query);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const list = window.matchMedia(NARROW);
-    const change = () => setNarrow(list.matches);
-    list.addEventListener('change', change);
-    return () => list.removeEventListener('change', change);
-  }, []);
-  return narrow;
 }
 
 export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props) {
@@ -126,7 +117,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [closedGroups, setClosedGroups] = useState(readClosedGroups);
-  const [drawer, setDrawer] = useState(false);
+  const phone = usePhone();
+  const [menu, setMenu] = useState(false);
   const [unread, setUnread] = useState(0);
   const [liveVersion, setLiveVersion] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
@@ -143,24 +135,14 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   }, []);
   const [iosHint, setIosHint] = useState(false);
 
-  useIdleLock(session.lock_minutes, onLock);
+  // The style sheets of the phone layout look for this mark (shell/phone/phone.css): the sheets and
+  // dialogs hang on <body>, outside the shell.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('phone-ui', phone);
+    return () => document.documentElement.classList.remove('phone-ui');
+  }, [phone]);
 
-  // Only what can be seen can be reached with Tab or a screen reader (security review PR10b, L2/N1):
-  // on a phone, the drawer is a dialog: while it is open the screen and the bottom bar behind
-  //   its scrim are out of reach, and while it is closed (off screen) the drawer itself is.
-  // This runs before the drawer's focus effect below, so the drawer is reachable when it opens.
-  const narrow = useNarrow();
-  useEffect(() => {
-    const app = document.querySelector('.app');
-    if (!app) return;
-    for (const el of Array.from(app.children)) {
-      if (el.classList.contains('scrim')) continue;
-      const side = el.classList.contains('side');
-      const away = narrow && (side ? !drawer : drawer);
-      if (away) el.setAttribute('inert', '');
-      else el.removeAttribute('inert');
-    }
-  }, [narrow, drawer]);
+  useIdleLock(session.lock_minutes, onLock);
 
   // Ids of notices counted from the live stream since the server last gave the number: one
   // that arrives twice (a reconnect, another tab) is counted once (v0.1.13).
@@ -256,40 +238,33 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   }, [refresh, navigate, brain.id]);
 
   const screen = screenForPath(location.pathname);
+  const approvals = useApprovalsCount(liveVersion, screen?.id ?? null);
   const title = screen ? t(`nav.${screen.id}`) : t('app.name');
+
+  // Where the browser's Back starts from (a phone closes the open sheet first).
+  useEffect(noteStep, [location]);
+
+  // What was typed in a form that a change of layout closed goes no further than its screen.
+  useEffect(() => forgetKept, [location.pathname]);
 
   // Window title per screen.
   useEffect(() => {
     document.title = screen ? `${title} · ${t('app.name')}` : t('app.name');
   }, [screen, title, t]);
 
-  // Escape closes the drawer.
-  useEffect(() => {
-    if (!drawer) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setDrawer(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [drawer]);
-
-  // The drawer opens from "Thêm" in the bottom bar (round 12 P4): the focus goes into it, and
-  // back to "Thêm" when it closes without following a link.
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const drawerWasOpen = useRef(false);
+  // "Thêm" of the bottom bar opens the menu sheet; after a link the new screen takes the focus,
+  // otherwise the sheet gives it back to "Thêm".
   const followedLink = useRef(false);
+  const closeMenu = useCallback((followed: boolean) => {
+    followedLink.current = followed;
+    setMenu(false);
+  }, []);
   useEffect(() => {
-    if (drawer) drawerCloseRef.current?.focus();
-    else if (drawerWasOpen.current) {
-      // After a link the new screen takes the focus; otherwise "Thêm" does.
-      if (followedLink.current) mainRef.current?.focus({ preventScroll: true });
-      else if (!document.activeElement || document.activeElement === document.body || document.activeElement.closest('.side'))
-        moreRef.current?.focus();
+    if (!menu && followedLink.current) {
+      followedLink.current = false;
+      mainRef.current?.focus({ preventScroll: true });
     }
-    followedLink.current = false;
-    drawerWasOpen.current = drawer;
-  }, [drawer]);
+  }, [menu]);
 
   function toggleCollapsed() {
     setCollapsed((value) => {
@@ -358,103 +333,97 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
 
   const ScreenIcon = screen?.icon;
 
-  return (
-    <div className={`app${collapsed ? ' collapsed' : ''}${drawer ? ' drawer-open' : ''}`}>
+  const help = screen && i18nHas(`sub.${screen.id}`) ? t(`sub.${screen.id}`) : undefined;
+  const bell = (
+    <BellMenu
+      unread={unread}
+      liveVersion={liveVersion}
+      onChanged={refresh}
+      current={screen?.id === 'notifications'}
+      approvals={phone ? approvals : null}
+    />
+  );
+
+  const shell = (bar: ReactNode, full: boolean) => (
+    <div className={`app${collapsed ? ' collapsed' : ''}${phone ? ' phone' : ''}${full ? ' phone-full' : ''}`}>
       <a className="skip-link" href="#main" onClick={() => mainRef.current?.focus()}>
         {t('shell.skip')}
       </a>
-      {/* Following any link in the sidebar closes the drawer on narrow screens. */}
-      <aside
-        className="side"
-        aria-label={t('shell.sidebar')}
-        onClick={(event) => {
-          if ((event.target as Element).closest('a')) {
-            followedLink.current = drawer;
-            setDrawer(false);
-          }
-        }}
-      >
-        <div className="side-head">
-          <NavLink to={HOME_PATH} className="side-brand" aria-label={BRAND_NAME}>
-            <EveLockup />
-          </NavLink>
-          <button
-            type="button"
-            ref={drawerCloseRef}
-            className="icon-btn drawer-close"
-            aria-label={t('shell.closeMenu')}
-            onClick={() => setDrawer(false)}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        <nav className="side-nav" aria-label={t('shell.mainNav')}>
-          <div className="nav-top">{NAV_TOP.map(navLink)}</div>
-          <div className="nav-groups">{NAV_GROUPS.map(navGroup)}</div>
-        </nav>
-        <div className="side-foot">
-          <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
-          <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
-          <div className="foot-row">
-            <SignedInAs session={session} />
-            <FootTools onLock={onLock} />
+      {!phone && (
+        <aside className="side" aria-label={t('shell.sidebar')}>
+          <div className="side-head">
+            <NavLink to={HOME_PATH} className="side-brand" aria-label={BRAND_NAME}>
+              <EveLockup />
+            </NavLink>
           </div>
-          <div className="side-meta">
-            <button
-              type="button"
-              className="icon-btn only-wide"
-              aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
-              title={collapsed ? t('shell.expand') : t('shell.collapse')}
-              aria-pressed={collapsed}
-              onClick={toggleCollapsed}
-            >
-              <PanelLeft aria-hidden="true" />
-            </button>
-            <span className="side-ver" title={versionTitle}>
-              v{running?.version ?? version}
-            </span>
-          </div>
-        </div>
-      </aside>
-      <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />
-      <div className="main">
-        <header className="topbar">
-          <BrainPicker />
-          <div className="topbar-actions">
-            {/* "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A). */}
-            <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
-            <BellMenu
-              unread={unread}
-              liveVersion={liveVersion}
-              onChanged={refresh}
-              current={screen?.id === 'notifications'}
-            />
-            {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
-            <button
-              type="button"
-              className="icon-btn tool-btn tool-plain"
-              aria-label={themeLabel}
-              title={themeLabel}
-              onClick={() => changeTheme(dark ? 'light' : 'dark')}
-            >
-              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-            </button>
-            {/* On a phone (480 px and narrower) the lock leaves the bar so the other three stay 44 px;
-                it remains in the menu drawer (FootTools), owner 15/12 (A3). */}
-            <button type="button" className="icon-btn tool-btn tool-plain tool-lock" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
-              <Lock aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-        <main id="main" className="content" ref={mainRef} tabIndex={-1}>
-          <div className="page-head">
-            {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
-            <div>
-              <h1>{title}</h1>
-              {/* "Trò chuyện" has no line under its title (owner, M12 02/12). */}
-              {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
+          <nav className="side-nav" aria-label={t('shell.mainNav')}>
+            <div className="nav-top">{NAV_TOP.map(navLink)}</div>
+            <div className="nav-groups">{NAV_GROUPS.map(navGroup)}</div>
+          </nav>
+          <div className="side-foot">
+            <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
+            <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
+            <div className="foot-row">
+              <SignedInAs session={session} />
+              <FootTools />
+            </div>
+            <div className="side-meta">
+              <button
+                type="button"
+                className="icon-btn only-wide"
+                aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
+                title={collapsed ? t('shell.expand') : t('shell.collapse')}
+                aria-pressed={collapsed}
+                onClick={toggleCollapsed}
+              >
+                <PanelLeft aria-hidden="true" />
+              </button>
+              <span className="side-ver" title={versionTitle}>
+                v{running?.version ?? version}
+              </span>
             </div>
           </div>
+        </aside>
+      )}
+      <div className="main">
+        {phone ? (
+          <header className="topbar pb">
+            <PhoneBell value={bell}>{bar}</PhoneBell>
+          </header>
+        ) : (
+          <header className="topbar">
+            <BrainPicker />
+            <div className="topbar-actions">
+              {/* "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A). */}
+              <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
+              {bell}
+              {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
+              <button
+                type="button"
+                className="icon-btn tool-btn tool-plain"
+                aria-label={themeLabel}
+                title={themeLabel}
+                onClick={() => changeTheme(dark ? 'light' : 'dark')}
+              >
+                {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+              </button>
+              <button type="button" className="icon-btn tool-btn tool-plain" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+                <Lock aria-hidden="true" />
+              </button>
+            </div>
+          </header>
+        )}
+        <main id="main" className="content" ref={mainRef} tabIndex={-1}>
+          {!phone && (
+            <div className="page-head">
+              {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
+              <div>
+                <h1>{title}</h1>
+                {/* "Trò chuyện" has no line under its title (owner, M12 02/12). */}
+                {help && <p className="page-sub">{help}</p>}
+              </div>
+            </div>
+          )}
           <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Suspense fallback={<ScreenLoading />}>
@@ -514,11 +483,27 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      <BottomBar ref={moreRef} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      <BottomBar menuOpen={menu} onMenu={() => setMenu(true)} />
+      {phone && menu && (
+        <MenuSheet
+          session={session}
+          version={`v${running?.version ?? version}`}
+          updateDot={updateBrief.available}
+          install={<InstallButton compact={false} onIos={() => setIosHint(true)} />}
+          onLock={onLock}
+          onClose={closeMenu}
+        />
+      )}
       <NoticeToasts state={toasts} onOpen={openNotice} />
       <ConfirmHost />
       <ShortcutsHotkey />
       <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />
     </div>
+  );
+
+  return (
+    <PhoneBarProvider title={title} help={help}>
+      {shell}
+    </PhoneBarProvider>
   );
 }

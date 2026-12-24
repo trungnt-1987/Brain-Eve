@@ -15,6 +15,7 @@ import { useTwoFactorOn } from '../../auth/twoFactor';
 import { StepUpField, stepUpReady } from '../../components/StepUpField';
 import { formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { type DeviceKind, listDevices, type SignedInDevice, signOutDevice, signOutOtherDevices } from './settingsApi';
 import './i18n';
 
@@ -55,11 +56,11 @@ export function DeviceList() {
   const [limit, setLimit] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [code, setCode] = useState('');
+  const [pending, setPending] = useKept<Pending | null>('devices.pending', null);
+  const [code, setCode] = useKept('devices.code', '');
   // The server asked for a code the list did not expect (a device signed in again meanwhile).
-  const [forceCode, setForceCode] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [forceCode, setForceCode] = useKept('devices.forceCode', false);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('devices.pending.status', null);
 
   // Each bump asks the server for the list again (after a sign-out, or "Thử lại").
   const [round, setRound] = useState(0);

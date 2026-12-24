@@ -8,8 +8,10 @@
 import { Library, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 
+import { PhoneTabs } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import type { ServerInfo } from '../mcp/api';
 import { ConnectionsPage } from '../mcp/ConnectionsPage';
 import './connect.css';
@@ -30,8 +32,29 @@ export function ConnectPage() {
 
 function ConnectTabs({ current }: { current: ConnectTab }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const navigate = useNavigate();
   const [servers, setServers] = useState<ServerInfo[] | null>(null);
   const failed = (servers ?? []).some((s) => s.enabled && s.last_error);
+
+  if (phone) {
+    return (
+      <section className="page">
+        <PhoneTabs
+          label={t('connect.tabs')}
+          value={current}
+          onChange={(id) => void navigate(CONNECT_TABS.find((tab) => tab.id === id)?.path ?? '/connections', { replace: true })}
+          tabs={CONNECT_TABS.map(({ id }) => ({
+            id,
+            label: t(`connect.tab.${id}`),
+            count: id === 'mine' && servers ? servers.length : null,
+            alert: id === 'mine' && failed,
+          }))}
+        />
+        <ConnectionsPage key={current} view={current} onServers={setServers} />
+      </section>
+    );
+  }
 
   return (
     <div className="page cn-page">

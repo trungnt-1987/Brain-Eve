@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ToolInfo } from '../mcp/api';
 import { needsTotp, ToolsPage } from './ToolsPage';
@@ -169,5 +170,21 @@ describe('ToolsPage', () => {
     renderPage('/tools?tab=plugins');
     await user.click(await screen.findByRole('button', { name: 'Quét lại' }));
     await waitFor(() => expect(calls('POST /api/plugins/rescan')).toHaveLength(1));
+  });
+});
+
+describe('Công cụ on a phone (v0.1.29)', () => {
+  beforeEach(asPhone);
+
+  it('turns a tool off on its row and changes its level in a sheet', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('switch', { name: 'Bật web_fetch' }));
+    expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
+    await user.click(screen.getByRole('button', { name: /^web_fetch/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'web_fetch' }));
+    await user.click(sheet.getByRole('button', { name: /^An toàn/ }));
+    await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));
+    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'safe' });
   });
 });

@@ -90,7 +90,45 @@ export function cardEffort(provider: ProviderInfo | undefined): Effort | null {
   return isEffort(provider?.card_effort) ? provider.card_effort : null;
 }
 
-interface Props {
+/** The card that answers a chat now, and the assistant's own Model when that one does. */
+export function answering({
+  providers,
+  defaultProvider,
+  provider,
+  own,
+}: Pick<ComposerToolsProps, 'providers' | 'defaultProvider' | 'provider' | 'own'>) {
+  // An assistant with a Model of its own, on a connected card, answers a chat that picked
+  // none: the chip names that Model, not MAIN's (QA5-005).
+  const assistant =
+    !provider && own?.provider && providers.some((e) => e.id === own.provider && e.configured) ? own : undefined;
+  // Following the order: MAIN answers first, so its model, Effort and context window show.
+  const current = providers.find((e) => e.id === (provider || assistant?.provider || defaultProvider));
+  return { assistant, current };
+}
+
+/** The model that answers now ('' while nothing is known) and the words for it on the button. */
+export function shownModel(props: Pick<ComposerToolsProps, 'providers' | 'defaultProvider' | 'provider' | 'model' | 'own'>) {
+  const { assistant, current } = answering(props);
+  const chosen = props.provider
+    ? props.model || current?.default_model || ''
+    : assistant?.model || (current?.default_model ?? '');
+  return { current, chosen, pinned: Boolean(current && props.provider) };
+}
+
+/** How full the chat's context is; null while there is no number yet. */
+export function contextShare(used: number, total: number, locale: string) {
+  if (total <= 0 || used <= 0) return null;
+  const ratio = Math.min(1, used / total);
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
+  return {
+    ratio,
+    used: compact.format(used),
+    total: compact.format(total),
+    percent: ratio < 0.01 ? '<1' : String(Math.round(ratio * 100)),
+  };
+}
+
+export interface ComposerToolsProps {
   providers: ProviderInfo[];
   /** MAIN, the first card of the order of use (marked in the list). */
   defaultProvider: string;
@@ -124,17 +162,10 @@ export function ComposerTools({
   used,
   disabled,
   locale,
-}: Props) {
+}: ComposerToolsProps) {
   const [open, setOpen] = useState<'model' | 'effort' | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
-  // An assistant with a Model of its own, on a connected card, answers a chat that picked
-  // none: the chip names that Model, not MAIN's (QA5-005).
-  const assistant =
-    !provider && ownModel?.provider && providers.some((e) => e.id === ownModel.provider && e.configured)
-      ? ownModel
-      : undefined;
-  // Following the order: MAIN answers first, so its model, Effort and context window show.
-  const current = providers.find((e) => e.id === (provider || assistant?.provider || defaultProvider));
+  const { assistant, current } = answering({ providers, defaultProvider, provider, own: ownModel });
   const own = baseEffort !== undefined ? baseEffort : cardEffort(current);
 
   // A click anywhere else closes the open list; Escape closes it and goes back to its button.
@@ -461,16 +492,10 @@ function EffortMenu({ level: picked, own, onLevel, provider, open, onOpen, disab
 
 function TokenRing({ used, total, locale }: { used: number; total: number; locale: string }) {
   const { t } = useTranslation();
-  const known = total > 0 && used > 0;
-  const ratio = known ? Math.min(1, used / total) : 0;
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
-  const label = known
-    ? t('chat.tokenRing', {
-        used: compact.format(used),
-        total: compact.format(total),
-        percent: ratio < 0.01 ? '<1' : String(Math.round(ratio * 100)),
-      })
-    : t('chat.tokenRingEmpty');
+  const share = contextShare(used, total, locale);
+  const known = share !== null;
+  const ratio = share?.ratio ?? 0;
+  const label = share ? t('chat.tokenRing', { used: share.used, total: share.total, percent: share.percent }) : t('chat.tokenRingEmpty');
   const radius = 9;
   const length = 2 * Math.PI * radius;
   const level = ratio >= 0.9 ? 'high' : ratio >= 0.7 ? 'mid' : 'low';

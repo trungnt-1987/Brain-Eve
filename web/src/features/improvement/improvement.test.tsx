@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone, asTurningPhone } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { AgentProcedures } from './AgentProcedures';
 import { GovernancePanel } from './GovernancePanel';
 import { parseRoutingCases, VerifiedDialog } from './VerifiedDialog';
@@ -86,6 +87,74 @@ describe('Cải tiến có kiểm chứng', () => {
     expect(await screen.findByRole('tab', { name: 'Bộ ca' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Mô tả' })).toBeInTheDocument();
     expect(await screen.findByText('Chưa có ca nào.')).toBeInTheDocument();
+  });
+
+  it('on a phone, asks before a criterion of a case is dropped, not once the case is added', async () => {
+    asPhone();
+    api.queue('GET /api/improvement/targets', jsonResponse(200, [TARGET]));
+    const cases = `/api/improvement/targets/${TARGET.target_id}/cases`;
+    for (let n = 0; n < 3; n += 1) api.queue(`GET ${cases}`, jsonResponse(200, []));
+    api.queue(`POST ${cases}`, jsonResponse(201, {}));
+    const ask = answerConfirm(false);
+    const close = vi.fn();
+    const user = userEvent.setup();
+    render(<VerifiedDialog slug="bao-gia" name="Báo giá" onClose={close} />);
+    await user.click(await screen.findByText('Thêm ca', { selector: 'summary' }));
+    await user.type(screen.getByRole('textbox', { name: 'Có chứa' }), 'VAT');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(close).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/^Việc cần làm/), 'Báo giá');
+    await user.type(screen.getByLabelText(/^Khoá nguồn/), 'gia');
+    await user.click(screen.getByRole('button', { name: 'Thêm ca' }));
+    await waitFor(() => expect(screen.getByLabelText(/^Việc cần làm/)).toHaveValue(''));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a phone, asks before a description or an assistant is dropped, not once it was sent', async () => {
+    const turn = asTurningPhone();
+    api = routedFetch({
+      'GET /api/improvement/policy': () => jsonResponse(200, POLICY),
+      'GET /api/improvement/targets': () => jsonResponse(200, [TARGET]),
+      [`GET /api/improvement/targets/${TARGET.target_id}/cases`]: () => jsonResponse(200, []),
+      'GET /api/improvement/routing': () => jsonResponse(200, { candidates: [], overlays: [] }),
+      'POST /api/improvement/routing/evaluate': () => jsonResponse(200, {}),
+      'GET /api/improvement/skill-pointers': () => jsonResponse(200, []),
+      'GET /api/improvement/grants': () => jsonResponse(200, []),
+      'POST /api/improvement/grants': () => jsonResponse(500, {}),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    const ask = answerConfirm(false);
+    const close = vi.fn();
+    const user = userEvent.setup();
+    render(<VerifiedDialog slug="bao-gia" name="Báo giá" onClose={close} />);
+
+    await user.click(await screen.findByRole('tab', { name: 'Mô tả' }));
+    await user.type(screen.getByLabelText('Mô tả mới'), 'Soạn báo giá');
+    await user.type(screen.getByLabelText(/^Câu hỏi thử/), '+ giá máy in');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'Đánh giá' }));
+    await screen.findByText('Đã lưu');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // Refused, then turned on its side: the name, the share and what was said stay.
+    await user.click(screen.getByRole('tab', { name: 'Đang dùng' }));
+    await user.type(screen.getByRole('textbox', { name: 'Trợ lý' }), 'ke-toan');
+    await user.click(screen.getByRole('button', { name: 'Cho phép' }));
+    const said = (await screen.findByRole('status')).textContent;
+    turn(false);
+    expect(await screen.findByRole('textbox', { name: 'Trợ lý' })).toHaveValue('ke-toan');
+    expect(screen.getByRole('status')).toHaveTextContent(String(said));
+    turn(true);
+    await user.click(await screen.findByRole('textbox', { name: 'Trợ lý' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('applies a procedure only after it was read against the rules', async () => {

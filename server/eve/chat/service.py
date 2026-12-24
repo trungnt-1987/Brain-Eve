@@ -1951,7 +1951,9 @@ class ChatService:
                 yield wf_event
             return
         turn = (
-            await asyncio.to_thread(self.persona.turn, conv.persona, conv.created_at)
+            await asyncio.to_thread(
+                self.persona.turn, conv.persona, conv.created_at, conv.project_id
+            )
             if conv.persona and self.persona is not None
             else None
         )

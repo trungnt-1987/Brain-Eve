@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* App frame: sidebar (daily screens, one folding group, account button at the foot) | top bar +
-   page head + content (M9.2 UI review, 30/11). Below 720px the sidebar becomes a drawer. */
+   page head + content (M9.2 UI review, 30/11). Below 720px a sheet takes its place (shell/phone/). */
 
 .app {
   min-height: 100vh;
@@ -176,14 +176,9 @@
 .am-who small { color: var(--muted); font-size: var(--fs-xs); }
 .side-meta { display: flex; align-items: center; gap: var(--sp-2); }
 .side-ver { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Phone: no collapse button before the version, so it lines up with the avatar's left edge (v0.1.15, owner). */
-@media (max-width: 720px) { .side-meta { padding-left: var(--sp-2); } }
 /* Lock, language and light/dark in one row (M12). */
 .foot-tools { display: flex; align-items: center; gap: var(--sp-hair); padding: var(--sp-hair) 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
-/* The lock lives in the top bar; it shows here only on a phone, where the top bar gives it up. */
-.foot-tools .foot-lock { display: none; }
-@media (max-width: 480px) { .foot-tools .foot-lock { display: inline-grid; } }
 .foot-lang span { font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.04em; }
 
 @media (min-width: 721px) {
@@ -384,9 +379,6 @@
   .topbar .tool-btn.has-unread::before,
   .topbar .tool-btn.has-pending::before { animation: none; opacity: 0; }
 }
-@media (max-width: 480px) {
-  .topbar .tool-lock { display: none; }
-}
 .topbar .bell-count,
 .topbar .ap-badge {
   position: absolute;
@@ -446,35 +438,11 @@
 .choice .legend { font-weight: 600; margin-bottom: var(--sp-1); padding: 0; }
 .choice .lang { max-width: 240px; }
 
-.drawer-close,
-.scrim { display: none; }
-
+/* Below 720 px the sidebar is not drawn: "Thêm" of the bottom bar opens the same screens in a sheet
+   (v0.1.29, shell/phone/). */
 @media (max-width: 720px) {
-  .nav-group.closed .nav-grp-items { display: none; }
-  /* In the drawer the whole list scrolls. */
-  .side-nav { overflow: hidden auto; }
-  .nav-groups { flex: none; overflow: visible; }
   .app,
-  .app.collapsed { grid-template-columns: minmax(0, 1fr); --side: 280px; }
-  /* Group names wrap instead of being cut on a phone with a larger text size (owner 04/12). */
-  .nav-grp-btn { white-space: normal; }
-  .side {
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: min(var(--side), 85vw);
-    transform: translateX(-105%);
-    transition: transform 0.2s ease;
-    box-shadow: var(--shadow-pop);
-  }
-  .drawer-open .side { transform: none; }
-  .drawer-open .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: var(--scrim); }
-  .drawer-close { display: inline-grid; }
-  .only-wide { display: none; }
-  .content { padding: var(--sp-4); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .side { transition: none; }
+  .app.collapsed { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A screen that failed to draw (ScreenBoundary) */
@@ -491,7 +459,7 @@
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
-       bar; over the screens; under the drawer (25/30) and every dialog (55+). */
+       bar; over the screens; under every dialog (55+). */
     z-index: 15;
     left: 0;
     right: 0;

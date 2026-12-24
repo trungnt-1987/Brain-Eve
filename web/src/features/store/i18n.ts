@@ -5,6 +5,7 @@ import i18n from '../../i18n';
 
 const vi = {
   store: {
+    phone: { view: 'Xem', holds: 'Gồm' },
     search: 'Tìm theo tên hoặc mô tả',
     refresh: 'Làm mới danh mục',
     loadFailed: 'Không tải được Eve Store: {{message}}',
@@ -100,6 +101,7 @@ const vi = {
 
 const en = {
   store: {
+    phone: { view: 'View', holds: 'Holds' },
     search: 'Search by name or description',
     refresh: 'Refresh the catalog',
     loadFailed: 'Cannot load Eve Store: {{message}}',

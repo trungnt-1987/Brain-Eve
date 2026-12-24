@@ -27,7 +27,7 @@ import re
 import threading
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 from typing import Any
@@ -99,6 +99,8 @@ LEVEL2_CEILINGS = {"task_turns": 24, "task_steps": 12, "help_depth": 3}
 EXTEND_STEP = {"task_turns": 6, "task_steps": 4}
 #: From this many teams the page warns that the server may be overloaded (owner 05/12 V2).
 OVERLOAD_AT = 5
+#: Whether a step may hear about a job: its number and where it was given from (H5).
+HearsJob = Callable[[int, Mapping[str, Any] | None], bool]
 MAX_TEAMS = 50
 MAX_MEMBERS = 12
 DECISIONS_MAX = 20
@@ -1132,17 +1134,51 @@ class TeamService:
         return view
 
     # ------------------------------------------------------------------ decisions
-    def decisions(self, team_id: str) -> list[dict[str, Any]]:
+    def decisions(self, team_id: str, hears: HearsJob | None = None) -> list[dict[str, Any]]:
+        """The pinned decisions. ``hears``: a step of a project reads those the owner wrote and
+        those pinned from the messages of jobs it may hear about (H5)."""
         with self._db.session() as session:
             rows = session.scalars(
                 select(TeamDecision)
                 .where(TeamDecision.team_id == team_id, TeamDecision.removed_at.is_(None))
                 .order_by(TeamDecision.id)
             ).all()
-            return [
-                {"id": r.id, "text": r.text, "message_id": r.message_id, "created_at": r.created_at}
+            jobs = {r.id: self._job_of(session, r.message_id) for r in rows} if hears else {}
+            ids = {j for j in jobs.values() if j is not None}
+            origins = {
+                int(job): origin
+                for job, origin in session.execute(
+                    select(TeamJob.id, TeamJob.origin).where(TeamJob.id.in_(ids))
+                )
+            }
+            pins = [
+                (
+                    jobs.get(r.id),
+                    {
+                        "id": r.id,
+                        "text": r.text,
+                        "message_id": r.message_id,
+                        "created_at": r.created_at,
+                    },
+                )
                 for r in rows
             ]
+        heard = {j for j in origins if hears is None or hears(j, origins[j])}
+        return [pin for job, pin in pins if job is None or job in heard]
+
+    @staticmethod
+    def _job_of(session: Any, message_id: int | None) -> int | None:
+        """The job a message is about: its own, or that of the message it answers (a member who
+        speaks up about a job answers in a message with no job)."""
+        seen: set[int] = set()
+        while message_id is not None and message_id not in seen:
+            seen.add(message_id)
+            row = session.get(TeamMessage, message_id)
+            if row is None or row.job_id is not None:
+                return None if row is None else row.job_id
+            to = (row.meta or {}).get("reply_to")
+            message_id = to if isinstance(to, int) else None
+        return None
 
     def pin(
         self, team_id: str, *, actor: str, text: str = "", message_id: int | None = None

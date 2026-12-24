@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { StoreItem, StorePlan } from './api';
 import { StorePage } from './StorePage';
@@ -307,7 +308,7 @@ describe('StorePage', () => {
   it('shows what a pack adds with its digest and installs with that digest', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(await dialog.findByText('Chuyên gia SEO')).toBeInTheDocument();
     expect(dialog.getByText(DIGEST)).toBeInTheDocument();
@@ -337,7 +338,7 @@ describe('StorePage', () => {
   it('shows what an assistant will be told before it is installed (SEC-01)', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(await dialog.findByRole('button', { name: 'Xem nội dung Chuyên gia SEO' }));
     // Plain text: a tag in the pack is shown, never rendered.
@@ -367,7 +368,7 @@ describe('StorePage', () => {
   it('closes the dialog with Esc and writes nothing', async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Xem và cài Tên seo' }));
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -424,5 +425,42 @@ describe('StorePage', () => {
     expect(await screen.findByText('Cần danh mục trên mạng')).toBeInTheDocument();
     const first = ITEMS[0] as { name: { vi: string } };
     expect(screen.getByRole('button', { name: `Xem và cài ${first.name.vi}` })).toBeDisabled();
+  });
+});
+
+describe('StorePage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  it('a pack is a row; its details and the install button open in a sheet', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Eve Store">
+          <StorePage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /Xem và cài Tên seo$/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    await user.click(await sheet.findByRole('button', { name: /^Cài/ }));
+    await waitFor(() => expect(calls('POST /api/store/items/seo/install')).toHaveLength(1));
+  });
+
+  it('an installed pack still opens to be read, with nothing to install', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Eve Store">
+          <StorePage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Loại/ }));
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Tất cả/ }));
+    await user.click(await screen.findByRole('button', { name: /^Tên da-cai/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Tên da-cai' }));
+    expect(sheet.getByText('Mô tả da-cai')).toBeInTheDocument();
+    expect(sheet.getByText('MIT')).toBeInTheDocument();
+    expect(sheet.queryByRole('button', { name: /^Cài/ })).toBeNull();
   });
 });

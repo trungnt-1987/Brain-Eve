@@ -455,6 +455,27 @@ def test_report_folder_and_validators(
     assert isinstance(wrote, Receipt)
     assert wrote.undo
     assert "findings.json" in str(tools.report({"action": "read", "run": run}, CTX))
+    # A link inside the folder leads nowhere, whichever part of the path it is.
+    other = brain.root / "projects" / "khach-b"
+    other.mkdir(parents=True)
+    (other / "gia.md").write_text("37 phần trăm", encoding="utf-8")
+    base = brain.root / run
+    (base / "agents").symlink_to(other)
+    (base.parent / "run-9").symlink_to(other)
+    for linked in ({"run": run, "file": "agents/gia.md"}, {"run": run[:-1] + "9"}):
+        with pytest.raises(ToolError, match="no such"):
+            tools.report({"action": "read", **linked}, CTX)
+    assert "gia.md" not in str(tools.report({"action": "read", "run": run}, CTX))
+    # The same for the sandbox, which copies the run folder: also a link above it.
+    away = brain.root / "projects" / "kho"
+    (away / "run-1").mkdir(parents=True)
+    (base.parent.parent / "khach").symlink_to(away)
+    box = SandboxTools(
+        agent, skills=SkillStore(brain), workspaces=workspaces, brain=brain, max_timeout=60
+    )
+    with pytest.raises(ToolError, match="no such"):
+        box.job({"run": "exports/security-audit/khach/run-1", "command": "true"})
+    assert box.job({"run": run, "command": "true"}).inputs["run"] == base
     if shutil.which("node") is None:
         pytest.skip("node is not installed here")
     status = agent.status()

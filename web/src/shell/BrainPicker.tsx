@@ -31,7 +31,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
@@ -44,6 +44,9 @@ import { brainError, LABEL_MAX } from '../brains/errors';
 import { useBrains } from '../brains/BrainsContext';
 import { OpenFolder } from '../brains/OpenFolder';
 import '../brains/brains.css';
+import { Sheet } from '../ui/Sheet';
+import { useKept, useKeptNote } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { HOME_PATH, screenForPath } from './nav';
 
 interface Counts {
@@ -124,19 +127,20 @@ export function BrainPicker() {
   const { t } = useTranslation();
   const { current, brains, maxBrains, reload } = useBrains();
   const location = useLocation();
-  const [open, setOpen] = useState(false);
-  const [row, setRow] = useState<RowForm>(null);
-  const [foot, setFoot] = useState<FootForm>(null);
+  const [open, setOpen] = useKept('brains.picker.open', false);
+  const [row, setRow] = useKept<RowForm>('brains.picker.row', null);
+  const [foot, setFoot] = useKept<FootForm>('brains.picker.foot', null);
   const [reorder, setReorder] = useState<string[] | null>(null);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useKept('brains.picker.label', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('brains.picker.open.status', null);
   const [known, setKnown] = useState<Record<string, Counts>>({});
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const full = brains.length >= maxBrains;
+  const phone = usePhone();
   // Another Brain opens on the same screen, but not on a record of this one (a project...).
   // Settings and Kết nối keep their section or tab (M9.2 UI review G2/G3): those addresses
   // name no record of this Brain.
@@ -155,10 +159,20 @@ export function BrainPicker() {
     };
   }, [current.id]);
 
+  const close = useCallback(() => {
+    setOpen(false);
+    setRow(null);
+    setFoot(null);
+    setReorder(null);
+    setLabel('');
+    setStatus(null);
+  }, [setFoot, setLabel, setOpen, setRow, setStatus]);
+
   // Opening: focus the first row; ask every Brain's counts, one after another.
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.querySelector<HTMLElement>('.bp-open')?.focus();
+    // On a phone the list is a bottom sheet, which looks after the focus and its own closing.
+    if (!phone) panelRef.current?.querySelector<HTMLElement>('.bp-open')?.focus();
     let live = true;
     void (async () => {
       for (const b of brains) {
@@ -173,7 +187,7 @@ export function BrainPicker() {
     })();
     const onPointer = (event: PointerEvent) => {
       // Dialogs opened from a form (none today) live outside; only the picker itself counts.
-      if (!rootRef.current?.contains(event.target as Node)) close();
+      if (!phone && !rootRef.current?.contains(event.target as Node)) close();
     };
     document.addEventListener('pointerdown', onPointer);
     return () => {
@@ -181,16 +195,7 @@ export function BrainPicker() {
       document.removeEventListener('pointerdown', onPointer);
     };
     // brains: a new list (after a change) asks again for the new rows only (cached).
-  }, [open, brains]);
-
-  function close() {
-    setOpen(false);
-    setRow(null);
-    setFoot(null);
-    setReorder(null);
-    setLabel('');
-    setStatus(null);
-  }
+  }, [open, brains, phone, close]);
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
@@ -232,8 +237,8 @@ export function BrainPicker() {
   async function rename(event: FormEvent, brain: BrainInfo) {
     event.preventDefault();
     if (await run(() => renameBrain(brain.id, label), t('brains.saved'))) {
-      setRow(null);
-      setLabel('');
+      setRow((now) => (now === row ? null : now));
+      setLabel((now) => (now === label ? '' : now));
     }
   }
 
@@ -288,6 +293,249 @@ export function BrainPicker() {
   };
   const currentCount = known[current.id];
 
+  const panel = (
+    <>
+      <div className="bp-head">
+        <h2 id={`${panelId}-t`}>{t('brain.picker.title')}</h2>
+        {reorder ? (
+          <button type="button" className="secondary bp-head-btn" disabled={busy} onClick={() => void finishReorder()}>
+            <Check aria-hidden="true" />
+            {t('brain.picker.done')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="secondary bp-head-btn"
+            disabled={brains.length < 2}
+            onClick={() => {
+              setRow(null);
+              setFoot(null);
+              setReorder(brains.map((b) => b.id));
+            }}
+          >
+            <ArrowDownUp aria-hidden="true" />
+            {t('brain.picker.sort')}
+          </button>
+        )}
+      </div>
+      <ul className="bp-list">
+        {shown.map((b, index) => {
+          const here = b.id === current.id;
+          const form = row?.id === b.id ? row.kind : null;
+          const tags = [b.is_default ? t('brain.picker.isDefault') : null, b.paused ? t('brain.picker.paused') : null].filter(
+            Boolean,
+          );
+          return (
+            <li key={b.id} className={`bp-item${here ? ' current' : ''}${form ? ' editing' : ''}`}>
+              <div className="bp-row">
+                <button
+                  type="button"
+                  className="bp-open"
+                  aria-current={here ? 'true' : undefined}
+                  disabled={reorder !== null}
+                  onClick={() => (here ? close() : openBrain(b.id, screenPath))}
+                >
+                  <span className="bp-tile" style={{ background: tileColour(b.id) }} aria-hidden="true">
+                    {b.label.trim().slice(0, 1).toLocaleUpperCase() || '?'}
+                  </span>
+                  <span className="bp-name">
+                    <b>{b.label}</b>
+                    <small>
+                      {countText(b.id)}
+                      {tags.length > 0 && ` · ${tags.join(' · ')}`}
+                    </small>
+                  </span>
+                  {here && <span className="visually-hidden">{t('brain.picker.inUse')}</span>}
+                </button>
+                {reorder ? (
+                  <span className="bp-acts bp-move">
+                    <button
+                      type="button"
+                      className="bp-act"
+                      aria-label={t('brains.up', { name: b.label })}
+                      title={t('brains.up', { name: b.label })}
+                      disabled={busy || index === 0}
+                      onClick={() => moveInOrder(index, -1)}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-act"
+                      aria-label={t('brains.down', { name: b.label })}
+                      title={t('brains.down', { name: b.label })}
+                      disabled={busy || index === shown.length - 1}
+                      onClick={() => moveInOrder(index, 1)}
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </button>
+                  </span>
+                ) : (
+                  <span className="bp-acts">
+                    <button
+                      type="button"
+                      className="bp-act"
+                      aria-label={t('brain.picker.export', { name: b.label })}
+                      title={t('brain.picker.export', { name: b.label })}
+                      aria-expanded={form === 'export'}
+                      onClick={() => toggleRow('export', b)}
+                    >
+                      <Download aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-act"
+                      aria-label={t('brain.picker.rename', { name: b.label })}
+                      title={t('brain.picker.rename', { name: b.label })}
+                      aria-expanded={form === 'rename'}
+                      onClick={() => toggleRow('rename', b)}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </button>
+                    {b.is_default ? (
+                      <span className="bp-act bp-star on" role="img" aria-label={t('brain.picker.isDefault')} title={t('brain.picker.isDefault')}>
+                        <Star aria-hidden="true" />
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="bp-act bp-star"
+                        aria-label={t('brain.picker.makeDefault', { name: b.label })}
+                        title={t('brain.picker.makeDefault', { name: b.label })}
+                        disabled={busy}
+                        onClick={() => void run(() => makeDefault(b.id), t('brains.defaultDone', { name: b.label }))}
+                      >
+                        <Star aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="bp-act bp-del"
+                      aria-label={b.is_default ? t('brain.picker.noDeleteDefault') : t('brain.picker.delete', { name: b.label })}
+                      title={b.is_default ? t('brain.picker.noDeleteDefault') : t('brain.picker.delete', { name: b.label })}
+                      aria-expanded={form === 'delete'}
+                      disabled={b.is_default}
+                      onClick={() => toggleRow('delete', b)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  </span>
+                )}
+              </div>
+              {form === 'rename' && (
+                <form className="bp-form" onSubmit={(e) => void rename(e, b)} noValidate>
+                  <label>
+                    <span className="visually-hidden">{t('brains.name')}</span>
+                    <input
+                      value={label}
+                      maxLength={LABEL_MAX}
+                      autoComplete="off"
+                      autoFocus
+                      onChange={(e) => setLabel(e.target.value)}
+                    />
+                  </label>
+                  <div className="acct-actions">
+                    <button type="submit" disabled={busy || label.trim() === '' || label.trim() === b.label}>
+                      {t('brains.save')}
+                    </button>
+                    <button type="button" className="secondary" onClick={() => setRow(null)}>
+                      {t('brains.cancel')}
+                    </button>
+                  </div>
+                </form>
+              )}
+              {form === 'export' && (
+                <div className="bp-form">
+                  <BrainExport brain={b} maxBrains={maxBrains} onClose={() => setRow(null)} />
+                </div>
+              )}
+              {form === 'delete' && (
+                <div className="bp-form">
+                  <BrainDelete
+                    brain={b}
+                    maxBrains={maxBrains}
+                    onDone={(gone) => void trashed(gone)}
+                    onCancel={() => setRow(null)}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {status && (
+        <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok bp-status' : 'error bp-status'}>
+          {status.text}
+        </p>
+      )}
+      {!reorder && (
+        <div className="bp-foot">
+          <div className="bp-foot-grid">
+            <button type="button" className="bp-foot-btn" aria-expanded={foot === 'create'} disabled={full} onClick={() => toggleFoot('create')}>
+              <Plus aria-hidden="true" />
+              <span>{t('brain.picker.create')}</span>
+            </button>
+            <button type="button" className="bp-foot-btn" aria-expanded={foot === 'import'} disabled={full} onClick={() => toggleFoot('import')}>
+              <Upload aria-hidden="true" />
+              <span>{t('brain.picker.upload')}</span>
+            </button>
+            <Link to="/settings/brains" className="bp-foot-btn bp-manage" onClick={close}>
+              <Settings2 aria-hidden="true" />
+              <span>{t('brain.picker.manage')}</span>
+            </Link>
+            <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
+              <FolderOpen aria-hidden="true" />
+              <span>{t('brain.picker.folder')}</span>
+            </button>
+          </div>
+          {foot === 'create' && (
+            <form className="bp-form" onSubmit={(e) => void create(e)} noValidate>
+              <label>
+                {t('brain.picker.name')}
+                <input value={label} maxLength={LABEL_MAX} autoComplete="off" onChange={(e) => setLabel(e.target.value)} autoFocus />
+              </label>
+              <div className="acct-actions">
+                <button type="submit" disabled={busy || label.trim() === ''}>
+                  {t('brain.picker.createSubmit')}
+                </button>
+                <button type="button" className="secondary" onClick={() => setFoot(null)}>
+                  {t('brain.picker.cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+          {foot === 'import' && (
+            <div className="bp-form">
+              <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
+            </div>
+          )}
+          {foot === 'folder' && (
+            <div className="bp-form">
+              <OpenFolder
+                full={full}
+                maxBrains={maxBrains}
+                onCreated={async (name) => {
+                  await reload();
+                  setFoot(null);
+                  setStatus({ ok: true, text: t('brains.created', { name }) });
+                }}
+              />
+            </div>
+          )}
+          {full && <p className="brain-note">{t('brain.picker.limit', { max: maxBrains })}</p>}
+        </div>
+      )}
+      {reorder && (
+        <div className="bp-foot">
+          <button type="button" className="secondary" onClick={() => setReorder(null)}>
+            <X aria-hidden="true" />
+            {t('brain.picker.cancel')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="brain-pick" ref={rootRef} onKeyDown={onKey}>
       <button
@@ -296,7 +544,7 @@ export function BrainPicker() {
         className="brain-btn"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
+        aria-controls={open && !phone ? panelId : undefined}
         onClick={() => (open ? close() : setOpen(true))}
       >
         <Brain aria-hidden="true" />
@@ -312,248 +560,16 @@ export function BrainPicker() {
         )}
         <ChevronDown className="brain-chev" aria-hidden="true" />
       </button>
-      {open && (
-        <div className="brain-pop bp" id={panelId} role="dialog" aria-labelledby={`${panelId}-t`} ref={panelRef}>
-          <div className="bp-head">
-            <h2 id={`${panelId}-t`}>{t('brain.picker.title')}</h2>
-            {reorder ? (
-              <button type="button" className="secondary bp-head-btn" disabled={busy} onClick={() => void finishReorder()}>
-                <Check aria-hidden="true" />
-                {t('brain.picker.done')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="secondary bp-head-btn"
-                disabled={brains.length < 2}
-                onClick={() => {
-                  setRow(null);
-                  setFoot(null);
-                  setReorder(brains.map((b) => b.id));
-                }}
-              >
-                <ArrowDownUp aria-hidden="true" />
-                {t('brain.picker.sort')}
-              </button>
-            )}
+      {open &&
+        (phone ? (
+          <Sheet title={t('brain.picker.title')} quiet className="bp" onClose={close}>
+            {panel}
+          </Sheet>
+        ) : (
+          <div className="brain-pop bp" id={panelId} role="dialog" aria-labelledby={`${panelId}-t`} ref={panelRef}>
+            {panel}
           </div>
-          <ul className="bp-list">
-            {shown.map((b, index) => {
-              const here = b.id === current.id;
-              const form = row?.id === b.id ? row.kind : null;
-              const tags = [b.is_default ? t('brain.picker.isDefault') : null, b.paused ? t('brain.picker.paused') : null].filter(
-                Boolean,
-              );
-              return (
-                <li key={b.id} className={`bp-item${here ? ' current' : ''}${form ? ' editing' : ''}`}>
-                  <div className="bp-row">
-                    <button
-                      type="button"
-                      className="bp-open"
-                      aria-current={here ? 'true' : undefined}
-                      disabled={reorder !== null}
-                      onClick={() => (here ? close() : openBrain(b.id, screenPath))}
-                    >
-                      <span className="bp-tile" style={{ background: tileColour(b.id) }} aria-hidden="true">
-                        {b.label.trim().slice(0, 1).toLocaleUpperCase() || '?'}
-                      </span>
-                      <span className="bp-name">
-                        <b>{b.label}</b>
-                        <small>
-                          {countText(b.id)}
-                          {tags.length > 0 && ` · ${tags.join(' · ')}`}
-                        </small>
-                      </span>
-                      {here && <span className="visually-hidden">{t('brain.picker.inUse')}</span>}
-                    </button>
-                    {reorder ? (
-                      <span className="bp-acts bp-move">
-                        <button
-                          type="button"
-                          className="bp-act"
-                          aria-label={t('brains.up', { name: b.label })}
-                          title={t('brains.up', { name: b.label })}
-                          disabled={busy || index === 0}
-                          onClick={() => moveInOrder(index, -1)}
-                        >
-                          <ArrowUp aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="bp-act"
-                          aria-label={t('brains.down', { name: b.label })}
-                          title={t('brains.down', { name: b.label })}
-                          disabled={busy || index === shown.length - 1}
-                          onClick={() => moveInOrder(index, 1)}
-                        >
-                          <ArrowDown aria-hidden="true" />
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="bp-acts">
-                        <button
-                          type="button"
-                          className="bp-act"
-                          aria-label={t('brain.picker.export', { name: b.label })}
-                          title={t('brain.picker.export', { name: b.label })}
-                          aria-expanded={form === 'export'}
-                          onClick={() => toggleRow('export', b)}
-                        >
-                          <Download aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="bp-act"
-                          aria-label={t('brain.picker.rename', { name: b.label })}
-                          title={t('brain.picker.rename', { name: b.label })}
-                          aria-expanded={form === 'rename'}
-                          onClick={() => toggleRow('rename', b)}
-                        >
-                          <Pencil aria-hidden="true" />
-                        </button>
-                        {b.is_default ? (
-                          <span className="bp-act bp-star on" role="img" aria-label={t('brain.picker.isDefault')} title={t('brain.picker.isDefault')}>
-                            <Star aria-hidden="true" />
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="bp-act bp-star"
-                            aria-label={t('brain.picker.makeDefault', { name: b.label })}
-                            title={t('brain.picker.makeDefault', { name: b.label })}
-                            disabled={busy}
-                            onClick={() => void run(() => makeDefault(b.id), t('brains.defaultDone', { name: b.label }))}
-                          >
-                            <Star aria-hidden="true" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="bp-act bp-del"
-                          aria-label={b.is_default ? t('brain.picker.noDeleteDefault') : t('brain.picker.delete', { name: b.label })}
-                          title={b.is_default ? t('brain.picker.noDeleteDefault') : t('brain.picker.delete', { name: b.label })}
-                          aria-expanded={form === 'delete'}
-                          disabled={b.is_default}
-                          onClick={() => toggleRow('delete', b)}
-                        >
-                          <Trash2 aria-hidden="true" />
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                  {form === 'rename' && (
-                    <form className="bp-form" onSubmit={(e) => void rename(e, b)} noValidate>
-                      <label>
-                        <span className="visually-hidden">{t('brains.name')}</span>
-                        <input
-                          value={label}
-                          maxLength={LABEL_MAX}
-                          autoComplete="off"
-                          autoFocus
-                          onChange={(e) => setLabel(e.target.value)}
-                        />
-                      </label>
-                      <div className="acct-actions">
-                        <button type="submit" disabled={busy || label.trim() === '' || label.trim() === b.label}>
-                          {t('brains.save')}
-                        </button>
-                        <button type="button" className="secondary" onClick={() => setRow(null)}>
-                          {t('brains.cancel')}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                  {form === 'export' && (
-                    <div className="bp-form">
-                      <BrainExport brain={b} maxBrains={maxBrains} onClose={() => setRow(null)} />
-                    </div>
-                  )}
-                  {form === 'delete' && (
-                    <div className="bp-form">
-                      <BrainDelete
-                        brain={b}
-                        maxBrains={maxBrains}
-                        onDone={(gone) => void trashed(gone)}
-                        onCancel={() => setRow(null)}
-                      />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {status && (
-            <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok bp-status' : 'error bp-status'}>
-              {status.text}
-            </p>
-          )}
-          {!reorder && (
-            <div className="bp-foot">
-              <div className="bp-foot-grid">
-                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'create'} disabled={full} onClick={() => toggleFoot('create')}>
-                  <Plus aria-hidden="true" />
-                  <span>{t('brain.picker.create')}</span>
-                </button>
-                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'import'} disabled={full} onClick={() => toggleFoot('import')}>
-                  <Upload aria-hidden="true" />
-                  <span>{t('brain.picker.upload')}</span>
-                </button>
-                <Link to="/settings/brains" className="bp-foot-btn bp-manage" onClick={close}>
-                  <Settings2 aria-hidden="true" />
-                  <span>{t('brain.picker.manage')}</span>
-                </Link>
-                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
-                  <FolderOpen aria-hidden="true" />
-                  <span>{t('brain.picker.folder')}</span>
-                </button>
-              </div>
-              {foot === 'create' && (
-                <form className="bp-form" onSubmit={(e) => void create(e)} noValidate>
-                  <label>
-                    {t('brain.picker.name')}
-                    <input value={label} maxLength={LABEL_MAX} autoComplete="off" onChange={(e) => setLabel(e.target.value)} autoFocus />
-                  </label>
-                  <div className="acct-actions">
-                    <button type="submit" disabled={busy || label.trim() === ''}>
-                      {t('brain.picker.createSubmit')}
-                    </button>
-                    <button type="button" className="secondary" onClick={() => setFoot(null)}>
-                      {t('brain.picker.cancel')}
-                    </button>
-                  </div>
-                </form>
-              )}
-              {foot === 'import' && (
-                <div className="bp-form">
-                  <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
-                </div>
-              )}
-              {foot === 'folder' && (
-                <div className="bp-form">
-                  <OpenFolder
-                    full={full}
-                    maxBrains={maxBrains}
-                    onCreated={async (name) => {
-                      await reload();
-                      setFoot(null);
-                      setStatus({ ok: true, text: t('brains.created', { name }) });
-                    }}
-                  />
-                </div>
-              )}
-              {full && <p className="brain-note">{t('brain.picker.limit', { max: maxBrains })}</p>}
-            </div>
-          )}
-          {reorder && (
-            <div className="bp-foot">
-              <button type="button" className="secondary" onClick={() => setReorder(null)}>
-                <X aria-hidden="true" />
-                {t('brain.picker.cancel')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+        ))}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { Sheet } from '../../ui/Sheet';
 import type { ChannelInfo, OAuthStatus } from './api';
 import './i18n';
 import { OAuthConnect } from './OAuthConnect';
@@ -82,6 +84,47 @@ describe('OAuthConnect', () => {
     expect(String(opened.mock.calls[0]?.[0])).toBe('https://oauth.zaloapp.com/v4/oa/permission?state=x');
     const sent = JSON.parse(String(calls('POST /api/channels/zalo_oa/oauth/start')[0]?.[1]?.body));
     expect(sent).toEqual({ app_id: '1234567890', app_secret: 's'.repeat(32), code: 'pw' });
+  });
+
+  it('on a phone, asks before the typed codes are dropped', async () => {
+    asPhone();
+    api.queue('GET /api/channels/zalo_oa/oauth', jsonResponse(200, NONE));
+    const ask = answerConfirm(false);
+    const close = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Sheet title="Zalo OA" onClose={close}>
+        <OAuthConnect channel={ZALO} hasApp={false} onChanged={async () => undefined} />
+      </Sheet>,
+    );
+    await user.type(await screen.findByLabelText('App ID'), '1234567890');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(close).not.toHaveBeenCalled();
+    await user.clear(screen.getByLabelText('App ID'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a phone, asks for a key typed after connecting', async () => {
+    asPhone();
+    api.queue('GET /api/channels/zalo_oa/oauth', jsonResponse(200, { ...NONE, status: 'ready', name: 'Cửa hàng' }));
+    api.queue('GET /api/channels/zalo_oa/oauth', jsonResponse(200, NONE));
+    const ask = answerConfirm(false);
+    const close = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Sheet title="Zalo OA" onClose={close}>
+        <OAuthConnect channel={ZALO} hasApp onChanged={async () => undefined} />
+      </Sheet>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Lưu kết nối' }));
+    await user.type(await screen.findByLabelText(/OA secret key/), 'k');
+    expect(screen.getByText(/OA Cửa hàng/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('saves the connection once Zalo has allowed the OA', async () => {

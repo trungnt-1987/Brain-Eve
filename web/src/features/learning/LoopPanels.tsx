@@ -4,6 +4,7 @@
 // (Tự ghi / Đề xuất / Chạy thử), the switches per kind, "Dừng", "Hoàn tác lần học gần nhất",
 // the figures line, the learning commits and the diary by day with what was blocked.
 import { confirm } from '../../ui/confirm';
+import { CircleStop, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,6 +24,8 @@ import {
   type SettingsChange,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFold, PhoneItem, PhoneSelect, PhoneSwitch } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 
 const MODES: LearnMode[] = ['auto', 'suggest', 'dry_run'];
 
@@ -42,6 +45,7 @@ interface LoopProps {
 /** Mode, switches per kind, threshold, Stop and "Hoàn tác lần học gần nhất". */
 export function LoopCard({ settings, running, saving, onChange, onNote, onUndone }: LoopProps) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [busy, setBusy] = useState(false);
 
   async function stop() {
@@ -76,6 +80,47 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
     } finally {
       setBusy(false);
     }
+  }
+
+  if (phone) {
+    const on = READY_KINDS.filter((kind) => settings.kinds[kind]);
+    return (
+      <>
+        <PhoneSelect
+          title={t('learn.phone.mode')}
+          value={settings.mode}
+          disabled={saving}
+          onChange={(mode) => onChange({ mode })}
+          options={MODES.map((mode) => ({ value: mode, label: t(`learn.activity.modes.${mode}`), sub: t(`learn.activity.modeHints.${mode}`) }))}
+        />
+        <PhoneFold title={t('learn.phone.what')} value={on.map((kind) => t(`learn.activity.kindNames.${kind}`)).join(', ') || t('learn.phone.empty')}>
+          <ul className="ph-list">
+            {LEARN_KINDS.map((kind) => {
+              const ready = READY_KINDS.includes(kind);
+              const name = t(`learn.activity.kindNames.${kind}`);
+              return (
+                <PhoneItem
+                  key={kind}
+                  title={name}
+                  sub={!ready ? t('learn.activity.kindLater') : !['memory', 'wiki'].includes(kind) ? t('learn.activity.kindProposals') : undefined}
+                  right={
+                    <PhoneSwitch
+                      label={name}
+                      checked={ready ? settings.kinds[kind] : false}
+                      disabled={saving || !ready}
+                      onChange={(next) => onChange({ kinds: { [kind]: next } })}
+                    />
+                  }
+                />
+              );
+            })}
+          </ul>
+          <p className="sheet-note">{t('learn.activity.minTurns', { count: settings.min_turns })}</p>
+        </PhoneFold>
+        {running && <PhoneItem icon={CircleStop} title={t('learn.activity.stopHint')} onOpen={busy ? undefined : () => void stop()} />}
+        <PhoneItem icon={Undo2} title={t('learn.activity.undoLast')} onOpen={busy ? undefined : () => void undoLast()} />
+      </>
+    );
   }
 
   return (
@@ -136,6 +181,7 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
 /** "Chỉ số": memories, wiki pages, tokens, learning commits. */
 export function FiguresLine({ metrics }: { metrics: Metrics }) {
   const { t, i18n } = useTranslation();
+  const phone = usePhone();
   // The interface language's separators (UI-036): "3.868" in Vietnamese, "3,868" in English.
   const num = (n: number) => new Intl.NumberFormat(i18n.language).format(n);
   const items: [string, string][] = [
@@ -147,6 +193,24 @@ export function FiguresLine({ metrics }: { metrics: Metrics }) {
     ],
     [t('learn.activity.figureCommits'), String(metrics.commits)],
   ];
+  if (phone) {
+    return (
+      <div className="ph-kv lrn-kv" role="group" aria-label={t('learn.activity.figures')}>
+        <div>
+          <b>{num(metrics.memories)}</b>
+          <span>{t('learn.activity.figureMemories')}</span>
+        </div>
+        <div>
+          <b>{num(metrics.wiki)}</b>
+          <span>{t('learn.activity.figureWiki')}</span>
+        </div>
+        <div>
+          <b>{num(metrics.commits)}</b>
+          <span>{t('learn.phone.writes')}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <dl className="lrn-figures" aria-label={t('learn.activity.figures')}>
       {items.map(([name, value]) => (
@@ -195,6 +259,7 @@ function DayEntry({ day }: { day: LogDay }) {
 /** The diary by day and the list of learning commits. */
 export function DiaryCards({ version }: { version: number }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [days, setDays] = useState<LogDay[] | null>(null);
   const [commits, setCommits] = useState<LearnCommit[] | null>(null);
 
@@ -212,34 +277,55 @@ export function DiaryCards({ version }: { version: number }) {
     };
   }, [version]);
 
+  const dayList =
+    days &&
+    (days.length === 0 ? (
+      <p className="lrn-empty">{t('learn.activity.noLog')}</p>
+    ) : (
+      <ul className="lrn-days">
+        {days.map((day) => (
+          <DayEntry key={day.day} day={day} />
+        ))}
+      </ul>
+    ));
+  const commitList =
+    commits &&
+    (commits.length === 0 ? (
+      <p className="lrn-empty">{t('learn.activity.noCommits')}</p>
+    ) : (
+      <ul className="lrn-commits">
+        {commits.map((c) => (
+          <li key={c.commit}>
+            <code>{c.commit.slice(0, 8)}</code> <span className="lrn-meta">{formatDateTime(c.at)}</span>{' '}
+            {c.titles.join(' · ')}
+          </li>
+        ))}
+      </ul>
+    ));
+  if (phone) {
+    return (
+      <>
+        <PhoneFold title={t('learn.activity.log')} value={days?.length || undefined}>
+          <div className="sheet-text">{dayList}</div>
+        </PhoneFold>
+        <PhoneFold title={t('learn.activity.commits')} value={commits?.length || undefined}>
+          <div className="sheet-text">{commitList}</div>
+        </PhoneFold>
+      </>
+    );
+  }
+
   return (
     <>
       <section className="lrn-card" aria-labelledby="lrn-log-title">
         <div className="lrn-card-head">
           <h3 id="lrn-log-title">{t('learn.activity.log')}</h3>
         </div>
-        {days && days.length === 0 && <p className="lrn-empty">{t('learn.activity.noLog')}</p>}
-        {days && days.length > 0 && (
-          <ul className="lrn-days">
-            {days.map((day) => (
-              <DayEntry key={day.day} day={day} />
-            ))}
-          </ul>
-        )}
+        {dayList}
       </section>
       <details className="lrn-tech">
         <summary>{t('learn.activity.commits')}</summary>
-        {commits && commits.length === 0 && <p className="lrn-empty">{t('learn.activity.noCommits')}</p>}
-        {commits && commits.length > 0 && (
-          <ul className="lrn-commits">
-            {commits.map((c) => (
-              <li key={c.commit}>
-                <code>{c.commit.slice(0, 8)}</code> <span className="lrn-meta">{formatDateTime(c.at)}</span>{' '}
-                {c.titles.join(' · ')}
-              </li>
-            ))}
-          </ul>
-        )}
+        {commitList}
       </details>
     </>
   );

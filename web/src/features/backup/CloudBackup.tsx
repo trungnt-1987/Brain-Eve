@@ -7,13 +7,29 @@
 //   connected with a link + short code + QR (A1, B1, B2), TOTP to connect or disconnect (D2);
 // - the daily time Eve backs up by itself, with an on/off switch (D1);
 // - the copies in each cloud, each one restorable (C2), and the restore banners with "go back".
-import { Cloud, CloudOff, Download, ExternalLink, HardDrive, KeyRound, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  CalendarClock,
+  Cloud,
+  CloudOff,
+  Download,
+  ExternalLink,
+  HardDrive,
+  KeyRound,
+  LockKeyhole,
+  RotateCcw,
+  Undo2,
+} from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
+import { useFileBox, useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { DeviceCode } from '../../components/DeviceCode';
 import { GoogleApp } from './GoogleApp';
 import {
@@ -78,7 +94,7 @@ export function SecretTotpPrompt(props: {
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [secret, setSecret] = useState('');
+  const [secret, setSecret] = useKept(`secret:${props.title}`, '');
   return (
     <TotpPrompt
       title={props.title}
@@ -113,10 +129,10 @@ export function RecoveryKeyActions({
   onDownloaded?: (code: string) => void;
 }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState<'file' | 'code' | null>(null);
+  const [asking, setAsking] = useKept<'file' | 'code' | null>('recovery.asking', null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [shown, setShown] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('recovery.asking.error', null);
+  const [shown, setShown] = useKept<string | null>('recovery.shown', null);
 
   async function confirm(secret: string, totp: string) {
     setBusy(true);
@@ -191,9 +207,11 @@ export function RestorePrompt({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useKept<File | null>(`restore.${source}.${name}.file`, null);
+  const box = useRef<HTMLInputElement>(null);
+  useFileBox(box, file);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`restore.${source}.${name}.file.error`, null);
 
   async function go(totp: string) {
     setBusy(true);
@@ -220,7 +238,7 @@ export function RestorePrompt({
     >
       <label className="totp-field">
         <span>{t('cloud.restoreFile')}</span>
-        <input type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input ref={box} type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
     </TotpPrompt>
   );
@@ -243,9 +261,9 @@ export function useRestarting(): [boolean, string | null, () => void] {
 
 function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [code, setCode] = useState('');
-  const [fileCode, setFileCode] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [code, setCode] = useKept('recovery.code', '');
+  const [fileCode, setFileCode] = useKept<string | null>('recovery.fileCode', null);
+  const [msg, setMsg] = useKeptNote<Msg>('recovery.code.msg', null);
   const [busy, setBusy] = useState(false);
   const key = data.key;
 
@@ -313,9 +331,11 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
         </form>
       )}
       {msg && (
-        <p className={msg.ok ? 'bk-notice' : 'error'} role={msg.ok ? 'status' : 'alert'}>
-          {msg.text}
-        </p>
+        <Said>
+          <p className={msg.ok ? 'bk-notice' : 'error'} role={msg.ok ? 'status' : 'alert'}>
+            {msg.text}
+          </p>
+        </Said>
       )}
     </div>
   );
@@ -323,10 +343,10 @@ function KeyBox({ data, onChange }: { data: CloudStatus; onChange: (next: CloudS
 
 function EncryptRow({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState(false);
-  const [risk, setRisk] = useState(false);
+  const [asking, setAsking] = useKept('cloud.encrypt.asking', false);
+  const [risk, setRisk] = useKept('cloud.encrypt.risk', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('cloud.encrypt.asking.error', null);
 
   async function set(on: boolean, totp?: string) {
     setBusy(true);
@@ -425,16 +445,17 @@ function TargetRow({
   onRestarting: () => void;
 }) {
   const { t } = useTranslation();
-  const [folder, setFolder] = useState('Eve Brain Backup');
-  const [asking, setAsking] = useState<'connect' | 'disconnect' | null>(null);
-  const [flow, setFlow] = useState<SignIn | null>(
+  const [folder, setFolder] = useKept(`cloud.${target.provider}.folder`, 'Eve Brain Backup');
+  const [asking, setAsking] = useKept<'connect' | 'disconnect' | null>(`cloud.${target.provider}.asking`, null);
+  const [flow, setFlow] = useKeptAnswer<SignIn | null>(
+    `cloud.${target.provider}.flow`,
     () => data.flows.find((f) => f.provider === target.provider && f.purpose === 'connect') ?? null,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [error, setError] = useKeptNote<string | null>(`cloud.${target.provider}.folder.error`, null);
+  const [msg, setMsg] = useKeptNote<Msg>(`cloud.${target.provider}.folder.msg`, null);
   const [archives, setArchives] = useState<CloudArchive[] | null>(null);
-  const [restoring, setRestoring] = useState<CloudArchive | null>(null);
+  const [restoring, setRestoring] = useKept<CloudArchive | null>(`cloud.${target.provider}.restoring`, null);
   const label = target.label;
   const needKey = data.encrypt && !data.key.confirmed;
 
@@ -456,7 +477,7 @@ function TargetRow({
       );
     }, SIGNIN_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [flow, label, onChange, t]);
+  }, [flow, label, onChange, setFlow, t, setMsg]);
 
   async function confirm(totp: string) {
     setBusy(true);
@@ -648,8 +669,8 @@ function TargetRow({
 
 function ScheduleRow({ data, onChange }: { data: CloudStatus; onChange: (next: CloudStatus) => void }) {
   const { t } = useTranslation();
-  const [time, setTime] = useState(data.schedule.time);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [time, setTime] = useKept('cloud.schedule.time', data.schedule.time);
+  const [msg, setMsg] = useKeptNote<Msg>('cloud.schedule.time.msg', null);
   const [busy, setBusy] = useState(false);
 
   async function save(enabled: boolean, at: string) {
@@ -710,9 +731,9 @@ function ScheduleRow({ data, onChange }: { data: CloudStatus; onChange: (next: C
 /** "Đã khôi phục…" with "go back", or "waiting for a restart". */
 export function RestoreBanner({ data, onRestarting }: { data: CloudStatus; onRestarting: () => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept('cloud.undo.asking', false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('cloud.undo.asking.error', null);
   const [now] = useState(() => Date.now());
   const done = data.restore_done;
   const recent = done && now - Date.parse(done.at) < DONE_BANNER_DAYS * 86_400_000;
@@ -764,6 +785,44 @@ export function CloudBackup({
   // is usable, keep the first row so the owner sees why there is nothing to connect.
   const usable = data.targets.filter((target) => target.available || target.connected);
   const shown = usable.length > 0 ? usable : data.targets.slice(0, 1);
+  const phone = usePhone();
+  if (phone) {
+    // Phone (v0.1.29): one row per matter with its state; the settings open in a sheet.
+    return (
+      <>
+        <PageNote text={t(shown.length > 1 ? 'cloud.help' : 'cloud.helpOne')}>{null}</PageNote>
+        <h3 className="ph-h">{t('cloud.title')}</h3>
+        <ul className="ph-list">
+          <PhoneFold
+            icon={CalendarClock}
+            title={t('cloud.scheduleTitle')}
+            value={data.schedule.enabled ? data.schedule.time : t('cloud.phone.off')}
+          >
+            <ScheduleRow data={data} onChange={onChange} />
+          </PhoneFold>
+          <PhoneFold icon={KeyRound} title={t('cloud.keyTitle')} value={t(data.key.confirmed ? 'cloud.phone.keyDone' : 'cloud.phone.keyTodo')}>
+            <KeyBox data={data} onChange={onChange} />
+          </PhoneFold>
+          {shown.map((target) => (
+            <PhoneFold
+              key={target.provider}
+              icon={target.connected ? Cloud : CloudOff}
+              title={target.label}
+              value={t(target.connected ? 'cloud.phone.connected' : 'cloud.phone.notConnected')}
+            >
+              <ul className="bk-list">
+                <TargetRow target={target} data={data} onChange={onChange} onRestarting={onRestarting} />
+              </ul>
+            </PhoneFold>
+          ))}
+          <PhoneFold icon={LockKeyhole} title={t('cloud.encryptTitle')} value={t(data.encrypt ? 'cloud.phone.on' : 'cloud.phone.off')}>
+            <EncryptRow data={data} onChange={onChange} />
+          </PhoneFold>
+          <PhoneItem icon={HardDrive} title={t('backup.synology')} right={<span className="ph-val">{t('backup.inDev')}</span>} />
+        </ul>
+      </>
+    );
+  }
   return (
     <section className="panel cl-panel" aria-labelledby="cl-title">
       <h3 id="cl-title">

@@ -39,6 +39,7 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
+from eve.agents.lessons import LessonStore
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.chat.models import ChatMessage, Conversation
@@ -52,6 +53,7 @@ from eve.projects import knowledge
 from eve.projects.extract import ExtractError, check_magic, file_type, run_extraction
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.base import EFFORT_LEVELS
+from eve.resonance.models import forget_project, leave_project
 from eve.security.audit import AuditLog
 from eve.tools.brain import is_untrusted
 
@@ -549,6 +551,7 @@ class ProjectService:
                     .values(project_id=None)
                     .execution_options(synchronize_session=False)
                 )
+                leave_project(session, project_id, detach_persona.removeprefix("agent:"))
                 detached = int(getattr(result, "rowcount", 0) or 0)
             row.deleted_at = self._clock()
             row.pinned = False
@@ -619,6 +622,8 @@ class ProjectService:
             session.execute(delete(ScheduledJob).where(owned))
             session.execute(delete(ProjectChunk).where(ProjectChunk.project_id == row.id))
             session.execute(delete(ProjectDocument).where(ProjectDocument.project_id == row.id))
+            LessonStore.forget_project(session, row.id)
+            forget_project(session, row.id)
             session.delete(row)
         if self.on_jobs_removed is not None and jobs:
             self.on_jobs_removed(jobs)
@@ -916,6 +921,12 @@ class ProjectService:
             raise NotFoundError("memory not found")
         self.brain.delete(path, actor=actor)
         self._audit.record("project.memory_delete", "success", actor=actor, target=project_id)
+
+    def names(self) -> dict[str, str]:
+        """Id and name of every project, the ones in the trash too (for labels)."""
+        with self._db.session() as session:
+            rows = session.execute(select(Project.id, Project.name)).all()
+            return {str(pid): str(name) for pid, name in rows}
 
     def learning_info(self, project_id: str) -> tuple[str, bool] | None:
         """Name and "memory only" switch of a live project, for the learning loop (H2)."""

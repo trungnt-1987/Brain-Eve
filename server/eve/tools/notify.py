@@ -13,6 +13,10 @@ a chat and the assistant changes the filter of the bell. Every change comes back
 * ``op=unmute``: remove the rules whose kind or label holds ``query``;
 * ``op=undo``: take back one change by its id.
 
+The filter serves the whole server and a rule keeps the title of a notice, which may be about the
+work of any project. So a chat inside a project reads the titles of the rules made in that project
+only; group, rule and id stay, to undo a change (v0.1.29, H5).
+
 Level ``safe``: it only decides what rings, every change can be undone, and nothing leaves the
 server. It changes what reaches the owner, so a chat that has read third-party content needs the
 owner's approval for each call (``guard_tainted``), and customer chatbots must never get it
@@ -34,23 +38,34 @@ from eve.core.notify_policy import (
     signature,
 )
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
+from eve.projects.scope import ProjectView, ScopeOf, no_project
 
 TOOL_NAME = "eve_notify"
+#: Shown for the title of a rule that was not made in the caller's project.
+HIDDEN = "(đặt ngoài dự án này)"
+
+
+def _told(row: dict[str, Any], view: ProjectView) -> dict[str, Any]:
+    """A rule or a change with its title, or without it when it is not the caller's business."""
+    if row.get("kind") == "group" or view.shares(row.get("project") or None):
+        return row
+    return {**row, "label": HIDDEN}
 
 
 class NotifyTools:
-    def __init__(self, policy: NotifyPolicy) -> None:
+    def __init__(self, policy: NotifyPolicy, *, scope: ScopeOf = no_project) -> None:
         self.policy = policy
+        self.scope = scope
 
-    def run(self, args: dict[str, Any]) -> str | Receipt:
+    def run(self, args: dict[str, Any], view: ProjectView) -> str | Receipt:
         op = str(args.get("op") or "status").strip().lower()
         if op == "status":
-            return self._status()
+            return self._status(view)
         if op == "undo":
             change = self.policy.undo(str(args.get("id") or ""))
             if change is None:
                 raise ToolError("unknown change id, already undone, or changed again since")
-            return f"Đã hoàn tác: {describe(change)}"
+            return f"Đã hoàn tác: {describe(_told(change, view))}"
         group = str(args.get("group") or "").strip().lower()
         if op == "set_mode":
             mode = str(args.get("mode") or "").strip().lower()
@@ -69,11 +84,21 @@ class NotifyTools:
                 set_by="owner",
                 label=title,
                 reason="Bạn nói trong chat.",
+                project=view.project_id or ("" if view.everything else None),
             )
             return self._receipt(change, "Loại tin này đã có luật đó.")
         if op == "unmute":
             query = str(args.get("query") or "")
-            rules = self.policy.find_rules(query)
+            rules = [
+                rule
+                for rule in self.policy.find_rules(query)
+                if view.shares(rule.get("project") or None)
+            ]
+            if not rules and not view.everything:
+                return (
+                    "Không có luật nào khớp trong dự án này. Luật đặt ở nơi khác gỡ được trong "
+                    "Cài đặt, mục Thông báo."
+                )
             if not rules:
                 return "Không có luật nào khớp."
             last: dict[str, Any] | None = None
@@ -94,7 +119,7 @@ class NotifyTools:
             )
         raise ToolError("op must be status, set_mode, mute, always, unmute or undo")
 
-    def _status(self) -> str:
+    def _status(self, view: ProjectView) -> str:
         status = self.policy.status(changes=5)
         lines = ["Nhóm thông báo (group: mode):"]
         for g in status["groups"]:
@@ -102,10 +127,17 @@ class NotifyTools:
             lines.append(f"- {g['group']} ({g['name']}): {g['mode']}{extra}")
         if status["rules"]:
             lines.append("Luật riêng từng loại tin:")
-            lines += [f'- {r["group"]}: {r["rule"]} "{r["label"]}"' for r in status["rules"][:20]]
+            lines += [
+                f'- {r["group"]}: {r["rule"]} "{r["label"]}"'
+                for r in (_told(rule, view) for rule in status["rules"][:20])
+            ]
         if status["changes"]:
             lines.append("Thay đổi gần đây (id để hoàn tác):")
-            lines += [f"- {c['id']}: {describe(c)}" for c in status["changes"] if not c["undone"]]
+            lines += [
+                f"- {c['id']}: {describe(_told(c, view))}"
+                for c in status["changes"]
+                if not c["undone"]
+            ]
         return "\n".join(lines)
 
     @staticmethod
@@ -120,8 +152,8 @@ class NotifyTools:
         )
 
     def tool(self) -> Tool:
-        async def handler(args: dict[str, Any], _: ToolContext) -> str | Receipt:
-            return await asyncio.to_thread(self.run, args)
+        async def handler(args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+            return await asyncio.to_thread(lambda: self.run(args, self.scope(ctx)))
 
         return Tool(
             name=TOOL_NAME,

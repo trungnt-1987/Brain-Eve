@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { GitHubStatus } from './api';
 import { GitHubCard } from './GitHubCard';
 import { RepoDialog } from './RepoDialog';
@@ -52,6 +53,42 @@ describe('GitHub card', () => {
     expect(bodyOf('PUT /api/github/token')).toEqual({ token: TOKEN, code: 'mat-khau' });
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(screen.getByText('Sao lưu lên GitHub đang dùng chung token này.')).toBeInTheDocument();
+  });
+
+  it('on a phone, a token that was dropped is not there when the sheet opens again', async () => {
+    asPhone();
+    api.queue('GET /api/github', jsonResponse(200, OFF));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    const row = await screen.findByRole('button', { name: /^GitHub/ });
+    await user.click(row);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kết nối' }));
+    await user.type(screen.getByLabelText('Token GitHub'), TOKEN);
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(row);
+    expect(screen.queryByLabelText('Token GitHub')).toBeNull();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kết nối' }));
+    expect(screen.getByLabelText('Token GitHub')).toHaveValue('');
+  });
+
+  it('on a phone, asks before a token that waits for the password is dropped', async () => {
+    asPhone();
+    api.queue('GET /api/github', jsonResponse(200, OFF));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    await user.click(await screen.findByRole('button', { name: /^GitHub/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kết nối' }));
+    await user.type(screen.getByLabelText('Token GitHub'), TOKEN);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByLabelText('Token GitHub')).toBeNull());
+    const ask = answerConfirm(false, true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('tells apart "cannot check" from "not connected" and from "rejected"', async () => {
@@ -197,6 +234,22 @@ describe('GitHub sign-in with a code', () => {
     await user.click(screen.getByRole('button', { name: 'Lấy mã' }));
     await screen.findByText('WDJB-MJHT');
   }
+
+  it('on a phone, the row says that a sign-in waits while its sheet is closed', async () => {
+    asPhone();
+    api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));
+    api.queue('POST /api/github/oauth/start', jsonResponse(200, START));
+    api.queue('POST /api/github/oauth/poll', jsonResponse(200, { status: 'pending' }));
+    const user = userEvent.setup();
+    render(<GitHubCard />);
+    const row = await screen.findByRole('button', { name: /^GitHub/ });
+    expect(row).toHaveTextContent('Chưa kết nối');
+    await user.click(row);
+    await askForCode(user);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: /^GitHub/ })).toHaveTextContent('Đang chờ cho phép trên GitHub');
+  });
 
   it('can be cancelled, which tells the server', async () => {
     api.queue('GET /api/github', jsonResponse(200, { ...OFF, signin: SIGNIN }));

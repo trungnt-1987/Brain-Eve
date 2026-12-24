@@ -23,11 +23,16 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError, type Conversation } from '../../api';
+import { PhoneChatRow, useChatRows } from '../../chat/phone';
 import { type MenuAt, type RowAction, RowMenu } from '../../chat/RowMenu';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { ActionSheet, useUnsaved } from '../../ui/Sheet';
 import { Toggletip } from '../../ui/Toggletip';
+import { useLongPress } from '../../ui/useLongPress';
+import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
@@ -65,7 +70,7 @@ import {
 } from './api';
 import { AgentProcedures } from '../improvement/AgentProcedures';
 import type { Project } from '../projects/api';
-import { ChatSearch, inScope, ProjectFilter, usePersonaSearch } from './AgentProjects';
+import { ChatSearch, inScope, PhoneProjectFilter, ProjectFilter, usePersonaSearch } from './AgentProjects';
 import { AgentDocsDrawer } from './AgentDocs';
 import { AgentJobs } from './AgentJobs';
 import { AvatarEditor } from './AvatarEditor';
@@ -144,7 +149,9 @@ function ChatRow({
             e.preventDefault();
             const next = renaming.trim();
             done();
-            if (next && next !== chat.title) view.rename(chat, next);
+            if (!next || next === chat.title) return;
+            // Not taken: the box opens again with the text.
+            void view.rename(chat, next).then((ok) => ok || onRename(next));
           }}
         >
           <input
@@ -201,8 +208,91 @@ function ChatRow({
   );
 }
 
-/** ``agent``: an assistant's history, with its project filter and search (#15). */
+/** The history of a Trợ lý on a phone: a search box, one strip of chips, one line per chat. */
+function PhoneChats({ view, agent }: { view: PersonaView; agent?: string }) {
+  const { t } = useTranslation();
+  const hold = useLongPress();
+  const { rows, sheets } = useChatRows({ name: `agent.${agent ?? ''}`, projects: view.projects, busy: view.busy, onAction: view.act, onRename: view.rename });
+  const [acting, setActing] = useState<Conversation | null>(null);
+  const [archived, setArchived] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchFailed, setSearchFailed] = useState(false);
+  const hits = usePersonaSearch(agent ? query : '', agent ?? '');
+  const scope = agent ? view.scopeProject : null;
+  const kept = inScope(view.archived, scope);
+  const chats = archived ? kept : inScope(view.chats, scope);
+  const shown = [...chats.filter((c) => c.pinned), ...chats.filter((c) => !c.pinned)].slice(0, 30);
+  const searching = Boolean(agent && query.trim());
+  return (
+    <section aria-label={t('partners.agent.chats')} className="cx-ph-list pt-ph-chats">
+      {agent && (
+        <ChatSearch
+          query={query}
+          onQuery={(value) => {
+            setQuery(value);
+            setSearchFailed(false);
+          }}
+          hits={hits}
+          view={view}
+          onFailed={() => setSearchFailed(true)}
+        />
+      )}
+      {searchFailed && (
+        <p className="error" role="alert">
+          {t('chat.actionFailed')}
+        </p>
+      )}
+      {!searching && (
+        <>
+          {(agent || archived || kept.length > 0) && (
+            <div className="ph-strip">
+              <div className="ph-chips">
+                {agent && <PhoneProjectFilter view={view} />}
+                {(archived || kept.length > 0) && (
+                  <button type="button" className="ph-chip" aria-pressed={archived} onClick={() => setArchived((on) => !on)}>
+                    <Archive aria-hidden="true" />
+                    {t('chat.archived.row')} <em>{kept.length}</em>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {shown.length === 0 ? (
+            <p className="ph-empty">
+              {archived ? t('chat.archived.empty') : scope === null ? t('partners.agent.noChats') : t('partners.projects.empty')}
+            </p>
+          ) : (
+            <ul className="ph-list">
+              {shown.map((c) => (
+                <PhoneChatRow
+                  key={c.id}
+                  chat={c}
+                  active={c.id === view.activeId}
+                  project={agent && scope === null ? view.projects.find((p) => p.id === c.project_id)?.name : undefined}
+                  disabled={view.busy}
+                  onOpen={() => view.open(c)}
+                  onMenu={() => setActing(c)}
+                  press={hold(() => setActing(c))}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {acting && <ActionSheet title={acting.title || t('chat.untitled')} items={rows(acting)} onClose={() => setActing(null)} />}
+      {sheets}
+    </section>
+  );
+}
+
 function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: string }) {
+  const phone = usePhone();
+  if (!view) return null;
+  return phone ? <PhoneChats view={view} agent={agent} /> : <ChatsColumn view={view} agent={agent} />;
+}
+
+/** ``agent``: an assistant's history, with its project filter and search (#15). */
+function ChatsColumn({ view, agent }: { view: PersonaView; agent?: string }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState<{ id: string; at: MenuAt; trigger: HTMLElement } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
@@ -210,7 +300,6 @@ function ChatsSection({ view, agent }: { view: PersonaView | null; agent?: strin
   const [query, setQuery] = useState('');
   const [searchFailed, setSearchFailed] = useState(false);
   const hits = usePersonaSearch(agent ? query : '', agent ?? '');
-  if (!view) return null;
   const scope = agent ? view.scopeProject : null;
   const chats = inScope(view.chats, scope);
   const archivedChats = inScope(view.archived, scope);
@@ -344,39 +433,44 @@ function ToolsSection({ view }: { view: PersonaView | null }) {
 
 function CorePanel({ core, view, onChanged }: { core: CoreState | null; view: PersonaView | null; onChanged: () => Promise<void> }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const providers = useProviders();
   const [error, setError] = useState<string | null>(null);
   return (
-    <SideTabs tabs={['history', 'settings']}>
+    <SideTabs name="core" tabs={['history', 'settings']}>
       {(tab) =>
         tab === 'history' ? (
           <>
-            <ToolsSection view={view} />
+            {!phone && <ToolsSection view={view} />}
             <ChatsSection view={view} />
           </>
         ) : (
-          <section aria-labelledby="pt-core">
-            <h3 id="pt-core">{t('partners.core.model')}</h3>
-            <ModelSelect
-              id="pt-core-model"
-              providers={providers}
-              provider={core?.provider ?? ''}
-              model={core?.model ?? ''}
-              emptyLabel={t('partners.core.followOrder')}
-              onChange={(p, m) => {
-                setCoreModel(p || null, m || null)
-                  .then(() => onChanged())
-                  .then(() => setError(null))
-                  .catch((err: unknown) => setError(message(err)));
-              }}
-            />
-            <p className="muted">{t('partners.core.modelHelp')}</p>
-            {error && (
-              <p className="error" role="alert">
-                {t('partners.saveFailed', { message: error })}
-              </p>
-            )}
-          </section>
+          <>
+            {phone && <ToolsSection view={view} />}
+            <section aria-labelledby="pt-core">
+              <h3 id="pt-core">{t('partners.core.model')}</h3>
+              <ModelSelect
+                id="pt-core-model"
+                labelledBy="pt-core"
+                providers={providers}
+                provider={core?.provider ?? ''}
+                model={core?.model ?? ''}
+                emptyLabel={t('partners.core.followOrder')}
+                onChange={(p, m) => {
+                  setCoreModel(p || null, m || null)
+                    .then(() => onChanged())
+                    .then(() => setError(null))
+                    .catch((err: unknown) => setError(message(err)));
+                }}
+              />
+              <p className="muted">{t('partners.core.modelHelp')}</p>
+              {error && (
+                <p className="error" role="alert">
+                  {t('partners.saveFailed', { message: error })}
+                </p>
+              )}
+            </section>
+          </>
         )
       }
     </SideTabs>
@@ -398,12 +492,13 @@ function AgentForm({
   onOpenDocs?: () => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const providers = useProviders();
   // Chat tools turned off on the server: no tool level to choose (as the old in-chat picker).
   const toolsShown = usePersonaView()?.toolsEnabled !== false;
   const [skills, setSkills] = useState<SkillSummary[] | null>(null);
   // A new assistant starts with a mascot of its own, saved with it (never re-picked from its name).
-  const [firstMascot] = useState(() => mascotString(defaultMascot(`new-${Math.random()}`)));
+  const [firstMascot] = useKept('agent.new.mascot', () => mascotString(defaultMascot(`new-${Math.random()}`)));
   const start = useMemo<AgentInput>(
     () => ({
       name: agent?.name ?? '',
@@ -419,14 +514,17 @@ function AgentForm({
     }),
     [agent, firstMascot],
   );
-  const [form, setForm] = useState<AgentInput>(start);
+  const [form, setForm] = useKept<AgentInput>(`agent.${agent?.slug ?? 'new'}`, start);
   // undefined = keep the saved picture, null = remove it, Blob = a new one (with its preview).
-  const [picture, setPicture] = useState<{ png: Blob | null; preview: string | null } | undefined>(undefined);
+  const [picture, setPicture] = useKeptAnswer<{ png: Blob | null; preview: string | null } | undefined>(`agent.${agent?.slug ?? 'new'}.picture`, undefined);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [error, setError] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.error`, null);
+  const [nameError, setNameError] = useKeptNote<string | null>(`agent.${agent?.slug ?? 'new'}.nameError`, null);
   const formRef = useRef<HTMLFormElement>(null);
-  const dirty = JSON.stringify(form) !== JSON.stringify(start) || picture !== undefined;
+  // Saved text comes back trimmed, and the keyboard of a phone leaves a space after a word it completes.
+  const told = (input: AgentInput) => JSON.stringify(input, phone ? (_, value: unknown) => (typeof value === 'string' ? value.trim() : value) : undefined);
+  const dirty = told(form) !== told(start) || picture !== undefined;
+  useUnsaved(dirty);
 
   // The assistant changed behind the form (a document was attached): fields not touched follow.
   const seen = useRef(start);
@@ -434,7 +532,7 @@ function AgentForm({
     const before = seen.current;
     seen.current = start;
     setForm((f) => (JSON.stringify(f) === JSON.stringify(before) ? start : f));
-  }, [start]);
+  }, [start, setForm]);
 
   useEffect(() => {
     let live = true;
@@ -694,10 +792,10 @@ function AgentPanel({
   const { t } = useTranslation();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [rule, setRule] = useState('');
-  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
-  const [docs, setDocs] = useState(false);
+  const [error, setError] = useKeptNote<string | null>(`agent.${slug}.rule.error`, null);
+  const [rule, setRule] = useKept(`agent.${slug}.rule`, '');
+  const [editing, setEditing] = useKept<{ id: number; text: string } | null>(`agent.${slug}.lesson`, null);
+  const [docs, setDocs] = useKept(`agent.${slug}.docs`, false);
   const [jobs, setJobs] = useState<AgentJob[] | null>(null);
   const [jobsFailed, setJobsFailed] = useState(false);
 
@@ -710,7 +808,7 @@ function AgentPanel({
     } catch (err) {
       setError(message(err));
     }
-  }, [slug]);
+  }, [slug, setError]);
 
   useEffect(() => {
     let live = true;
@@ -724,7 +822,7 @@ function AgentPanel({
     return () => {
       live = false;
     };
-  }, [slug]);
+  }, [slug, setError]);
 
   // A finished answer may have taught a lesson: the list shows it.
   const chatsSeen = view?.chats.map((c) => c.updated_at).join('|');
@@ -767,7 +865,7 @@ function AgentPanel({
   const others = agents.map((a) => ({ slug: a.slug, name: a.name }));
   return (
     <>
-      <SideTabs tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
+      <SideTabs name={`agent.${agent.slug}`} tabs={['history', 'work', 'settings']} badges={{ work: waiting }}>
         {(tab) => {
           if (tab === 'history')
             return <ChatsSection view={view} agent={`agent:${slug}`} />;
@@ -902,7 +1000,8 @@ function WorkflowPanel({
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [editing, setEditing] = useState(false);
+  const phone = usePhone();
+  const [editing, setEditing] = useKept(`workflow.${flow.slug}.editing`, false);
   const [runs, setRuns] = useState<WorkflowRun[] | null>(null);
   const [open, setOpen] = useState<WorkflowRun | null>(null);
   const run = view?.run ?? null;
@@ -964,7 +1063,7 @@ function WorkflowPanel({
     );
 
   return (
-    <SideTabs tabs={['history', 'settings']}>
+    <SideTabs name={`flow.${flow.slug}`} tabs={['history', 'settings']}>
       {(tab) =>
         tab === 'history' ? (
           <>
@@ -986,7 +1085,7 @@ function WorkflowPanel({
                 </ol>
               </section>
             )}
-            <ToolsSection view={view} />
+            {!phone && <ToolsSection view={view} />}
             <ChatsSection view={view} />
             <section aria-labelledby="pt-runs">
               <h3 id="pt-runs">{t('partners.workflow.runs')}</h3>
@@ -1039,6 +1138,7 @@ function WorkflowPanel({
           </>
         ) : (
           <>
+            {phone && <ToolsSection view={view} />}
             <section aria-labelledby="pt-wf">
               <h3 id="pt-wf">{t('partners.workflow.steps')}</h3>
               {flow.untrusted && (
@@ -1137,16 +1237,19 @@ function WorkflowEditor({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState<WorkflowInput>(() => ({
+  const kept = `workflow.${flow?.slug ?? 'new'}`;
+  const [form, setForm] = useKept<WorkflowInput>(`${kept}.form`, () => ({
     name: flow?.name ?? '',
     description: flow?.description ?? '',
     group: flow?.group ?? t('partners.workflow.editor.groupDefault'),
     steps: flow?.steps.map((s) => ({ ...s })) ?? [blankStep(agents[0]?.slug)],
   }));
   /** An existing workflow opens with every step folded, a new one with its step open (sample). */
-  const [unfolded, setUnfolded] = useState<boolean[]>(() => form.steps.map(() => !flow));
-  const [error, setError] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useKept<boolean[]>(`${kept}.unfolded`, () => form.steps.map(() => !flow));
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const [saving, setSaving] = useState(false);
+  const [untouched] = useKept(`${kept}.untouched`, () => JSON.stringify(form));
+  useUnsaved(JSON.stringify(form) !== untouched);
 
   if (agents.length === 0)
     return (

@@ -5,6 +5,15 @@ import i18n from '../../i18n';
 
 const vi = {
   update: {
+    phone: {
+      checkFailed: 'Lần kiểm tra gần nhất bị lỗi',
+      stale: 'Đã lâu chưa kiểm tra bản mới',
+      checkedAt: 'Kiểm tra lúc {{at}}',
+      more: 'Khác',
+      history: 'Các lần cập nhật',
+      rollback: 'Quay về bản trước',
+      details: 'Thông tin bản đang chạy',
+    },
     running: {
       title: 'Bản đang chạy',
       version: 'Phiên bản',
@@ -224,6 +233,15 @@ const vi = {
 
 const en: typeof vi = {
   update: {
+    phone: {
+      checkFailed: 'The last check failed',
+      stale: 'New versions were not checked lately',
+      checkedAt: 'Checked {{at}}',
+      more: 'More',
+      history: 'Past updates',
+      rollback: 'Go back to the previous version',
+      details: 'About the running version',
+    },
     running: {
       title: 'Running version',
       version: 'Version',

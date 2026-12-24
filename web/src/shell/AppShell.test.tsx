@@ -11,7 +11,10 @@ import { type BrainInfo } from '../brains/api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
 import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
+import { asPhone, asTurningPhone } from '../test-phone';
 import { setTheme } from '../ui/theme';
+import { useKept } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { AppShell } from './AppShell';
 
 const CARD = {
@@ -176,7 +179,7 @@ describe('AppShell', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(banner.queryByRole('link')).toBeNull();
     // No second copy of light/dark in the sidebar foot (Cổng 3, UI-017).
-    const tools = within(screen.getByRole('group', { name: 'Ngôn ngữ và khoá màn hình' }));
+    const tools = within(screen.getByRole('group', { name: 'Ngôn ngữ' }));
     expect(tools.queryByRole('button', { name: /chế độ/ })).toBeNull();
   });
 
@@ -187,8 +190,8 @@ describe('AppShell', () => {
     const link = screen.getByRole('link', { name: 'Cài đặt hệ thống' });
     expect(link).toHaveAttribute('href', '/settings');
     const foot = container.querySelector('.side-foot');
-    // Settings link, then the row of who is signed in with language (and the lock on a phone) on the
-    // right, then the version line with "Đăng xuất".
+    // Settings link, then the row of who is signed in with the language on the right, then the
+    // version line. The lock is in the top bar (and in the menu sheet of a phone, v0.1.29).
     expect(foot?.querySelector('.am-btn + .foot-row + .side-meta')).not.toBeNull();
     const row = foot?.querySelector('.foot-row') as HTMLElement;
     expect(row.querySelector('.am-me + .foot-tools')).not.toBeNull();
@@ -196,7 +199,7 @@ describe('AppShell', () => {
     expect(row.querySelector('.am-me')).not.toHaveAttribute('title');
     expect(row).not.toHaveTextContent('Chủ sở hữu');
     const tools = within(row.querySelector('.foot-tools') as HTMLElement);
-    expect(tools.getByRole('button', { name: 'Khoá màn hình' })).not.toHaveTextContent('Khoá màn hình');
+    expect(tools.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
     expect(tools.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toHaveTextContent('VI');
     // The version line shows the version only; "Đăng xuất" moved into Cài đặt hệ thống (v0.1.13).
     const meta = foot?.querySelector('.side-meta') as HTMLElement;
@@ -580,13 +583,11 @@ describe('AppShell', () => {
     });
   });
 
-  it('locks from the top bar and from the sidebar foot; there is no "Ẩn nội dung" any more (M12)', async () => {
+  it('locks from the top bar; there is no "Ẩn nội dung" any more (M12)', async () => {
     const user = userEvent.setup();
     const { container } = renderShell();
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá màn hình' }));
     expect(lock).toHaveBeenCalledTimes(1);
-    await user.click(within(container.querySelector('.side-foot') as HTMLElement).getByRole('button', { name: 'Khoá màn hình' }));
-    expect(lock).toHaveBeenCalledTimes(2);
     await user.keyboard('{Control>}{Shift>}H{/Shift}{/Control}');
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
@@ -619,60 +620,104 @@ describe('AppShell', () => {
       expect(screen.queryByRole('button', { name: 'Mở menu' })).toBeNull();
     });
 
-    it('"Thêm" opens the drawer with the focus inside, Escape gives it back to "Thêm"', async () => {
-      const user = userEvent.setup();
-      const { container } = renderShell();
-      const more = bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' });
-      await user.click(more);
-      expect(container.querySelector('.app')).toHaveClass('drawer-open');
-      expect(more).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
-      await user.keyboard('{Escape}');
-      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
-      expect(more).toHaveFocus();
-    });
+    describe('on a phone (v0.1.29)', () => {
+      beforeEach(() => asPhone());
 
-    it('on a phone the drawer is a dialog: closed it is out of reach, open the screen behind it is', async () => {
-      // jsdom has no layout: pretend to be narrower than 720 px (security review PR10b, L2).
-      const matchMedia = vi.fn((query: string) => ({
-        matches: query === '(max-width: 720px)',
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      }));
-      vi.stubGlobal('matchMedia', matchMedia);
-      try {
+      const more = () => bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' });
+      const sheet = () => screen.findByRole('dialog', { name: 'Menu' });
+
+      it('has no sidebar: one top bar with the screen, the Brain, the bell and "⋯"', async () => {
+        const { container } = renderShell('/tasks');
+        expect(document.documentElement).toHaveClass('phone-ui');
+        expect(container.querySelector('.side')).toBeNull();
+        const banner = within(screen.getByRole('banner'));
+        expect(banner.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
+        expect(banner.getByRole('button', { name: /Bộ não đang dùng: Brain chính/ })).toBeInTheDocument();
+        expect(await banner.findByRole('button', { name: /^Thông báo/ })).toBeInTheDocument();
+        // Light/dark and the lock moved into the menu; "Phê duyệt" lives in the bell and in the menu.
+        expect(banner.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
+        expect(banner.queryByRole('button', { name: /^Phê duyệt/ })).toBeNull();
+        expect(banner.queryByRole('button', { name: /chế độ/ })).toBeNull();
+      });
+
+      it('forgets what a form of the phone held once another screen is opened on its side', async () => {
         const user = userEvent.setup();
-        const { container } = renderShell();
-        const part = (name: string) => container.querySelector(`.app > ${name}`);
-        expect(part('.side')).toHaveAttribute('inert');
-        expect(part('.main')).not.toHaveAttribute('inert');
-        expect(part('.bottombar')).not.toHaveAttribute('inert');
-        await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
-        expect(part('.side')).not.toHaveAttribute('inert');
-        expect(part('.main')).toHaveAttribute('inert');
-        expect(part('.bottombar')).toHaveAttribute('inert');
-        expect(part('.skip-link')).toHaveAttribute('inert');
-        // The scrim stays live: a tap on it closes the drawer.
-        expect(part('.scrim')).not.toHaveAttribute('inert');
-        expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
-        await user.keyboard('{Escape}');
-        expect(part('.side')).toHaveAttribute('inert');
-        expect(part('.main')).not.toHaveAttribute('inert');
-        expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveFocus();
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    });
+        const turn = asTurningPhone();
+        function Typed() {
+          const [text, setText] = useKept('shell.test', '');
+          return <input aria-label="Ô thử" value={text} onChange={(e) => setText(e.target.value)} />;
+        }
+        const OnPhone = () => (usePhone() ? <Typed /> : null);
+        setBrain(BRAIN.id);
+        render(
+          <BrainsValueProvider value={{ current: BRAIN, brains: [BRAIN], maxBrains: 10, reload }}>
+            <MemoryRouter initialEntries={['/projects']}>
+              <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
+              <OnPhone />
+            </MemoryRouter>
+          </BrainsValueProvider>,
+        );
+        const typed = () => screen.getByRole('textbox', { name: 'Ô thử' });
+        await user.type(typed(), 'mật khẩu');
+        turn(false);
+        turn(true);
+        expect(typed()).toHaveValue('mật khẩu');
+        turn(false);
+        await user.click(nav('Tệp tin'));
+        await waitFor(() => expect(document.title).toMatch(/^Tệp tin/));
+        turn(true);
+        expect(typed()).toHaveValue('');
+      });
 
-    it('following a link in the drawer closes it and moves the focus to the new screen', async () => {
-      const user = userEvent.setup();
-      const { container } = renderShell();
-      await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
-      await user.click(nav('Nhiệm vụ'));
-      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
-      expect(screen.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
-      expect(screen.getByRole('main')).toHaveFocus();
+      it('keeps the line under the title behind "⋯ > Giải thích trang này"', async () => {
+        const user = userEvent.setup();
+        renderShell('/tasks');
+        const help = i18n.t('sub.tasks');
+        expect(screen.queryByText(help)).toBeNull();
+        await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+        await user.click(screen.getByRole('button', { name: 'Giải thích trang này' }));
+        expect(within(screen.getByRole('dialog', { name: 'Giải thích: Nhiệm vụ' })).getByText(help)).toBeInTheDocument();
+      });
+
+      it('"Thêm" opens the menu sheet with the focus inside, Escape gives it back to "Thêm"', async () => {
+        const user = userEvent.setup();
+        renderShell();
+        await user.click(more());
+        const box = await sheet();
+        expect(box).toHaveFocus();
+        expect(more()).toHaveAttribute('aria-expanded', 'true');
+        for (const name of ['Second Brain', 'Tệp tin', 'Việc định kỳ', 'Phê duyệt', 'Chatbot', 'Tự học']) {
+          expect(within(box).getByRole('link', { name })).toBeInTheDocument();
+        }
+        // What the bottom bar has already is not repeated.
+        expect(within(box).queryByRole('link', { name: 'Trò chuyện' })).toBeNull();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+        expect(more()).toHaveFocus();
+      });
+
+      it('following a link of the menu closes it and moves the focus to the new screen', async () => {
+        const user = userEvent.setup();
+        renderShell();
+        await user.click(more());
+        await user.click(within(await sheet()).getByRole('link', { name: 'Webhook' }));
+        expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+        expect(screen.getByRole('main')).toHaveFocus();
+      });
+
+      it('changes light/dark and language, locks and opens Settings from the foot of the menu', async () => {
+        const user = userEvent.setup();
+        renderShell();
+        await user.click(more());
+        const box = within(await sheet());
+        await user.click(box.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
+        expect(document.documentElement.dataset.theme).toBe('dark');
+        expect(box.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toBeInTheDocument();
+        expect(box.getByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('href', '/settings');
+        await user.click(box.getByRole('button', { name: 'Khoá màn hình' }));
+        expect(lock).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

@@ -26,6 +26,46 @@ biên nhận vào `meta.receipts` của câu trả lời và gửi sự kiện `
 Biên nhận có `untrusted` (nội dung `sources/`) đánh dấu cuộc trò chuyện là không tin cậy như
 `web_fetch`.
 
+**Phạm vi dự án (v0.1.29, H5).** Công cụ đọc ghi chú hoặc tệp của bộ não (`brain_search`,
+`brain_read`, `files_list`, `files_read`, `zalo_send_file`, ảnh và video của `fb__photo`,
+`fb__album`, `fb__video`) hỏi `eve/projects/scope.py` người gọi được thấy dự án nào. Máy chủ quyết
+theo dòng dữ liệu của cuộc trò chuyện, không theo điều Model nói:
+
+| Nơi gọi | Thấy được trong `projects/` |
+|---|---|
+| Hội thoại trong dự án (Eve, Trợ lý, kênh nhắn tin) | Chỉ thư mục của dự án đó |
+| Hội thoại ngoài dự án | Mọi dự án |
+| Việc theo lịch, việc trên thẻ | Dự án của việc hoặc của thẻ; không gắn dự án thì mọi dự án |
+| Việc của Team | Dự án của nơi giao lúc giao (`origin.project`), chuyển hội thoại đó sang dự án khác cũng không đổi; chủ giao trên trang Team thì mọi dự án |
+| Việc lặp, quy trình | Mọi dự án |
+| Chatbot trả lời khách, nơi gọi không xác định được | Không dự án nào |
+
+Phần bị ẩn trả lời đúng câu của ghi chú hoặc tệp không tồn tại. Nơi gọi bị giới hạn cũng không đọc
+được các nhật ký Eve tự ghi vì chúng chép việc của mọi dự án: `memory/conversations/`,
+`memory/agents/<trợ lý>/runs/`, `loops/log/`. `eve_improve` không sửa các nhật ký này ở bất cứ đâu.
+Nhật ký cũng không phải ghi nhớ: `eve_memory` không liệt kê, đọc, sửa hay xoá; bảng ghi nhớ nạp vào
+mỗi hội thoại không có chúng. Tài liệu ghim cho Trợ lý mà nằm trong dự án khác thì không nạp vào hội
+thoại của dự án này, kể cả tên.
+
+Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng sang dự án khác:
+
+| Phần | Cách giữ trong dự án |
+|---|---|
+| Team | Bước làm của một việc chỉ đọc tin, tên việc, góp ý của các việc cùng dự án. Tài liệu, thư mục làm việc gắn cho Team mà nằm trong dự án khác và quyết định ghim từ tin thuộc việc của dự án khác (kể cả tin trả lời một tin như vậy) thì bước đó không thấy; quyết định chủ tự ghi hay ghim từ việc giao ngoài dự án thì việc nào cũng đọc. Góp ý cho tin thuộc việc của dự án khác bị bỏ. Dự án của nơi giao không còn thì bài học bị bỏ, không vào phạm vi chung của Team. `eve_team op=job` trả lời "không tìm thấy" với việc của dự án khác |
+| Mục tiêu, mốc tự kiểm lại | Cột `project_id` (migration 0043) lấy từ hội thoại lúc giao. Trợ lý làm, ghi báo cáo trong hội thoại thuộc dự án đó; tiêu chí và điều kiện bảo vệ trỏ tới ghi chú dự án khác coi như ghi chú không có; danh sách trong hội thoại của dự án chỉ có việc của dự án |
+| Bài học của trợ lý | Phạm vi `project:<id>`: rút ra ở dự án nào thì chỉ nạp ở dự án đó, kể cả luật chủ dặn trong hội thoại của dự án |
+| Tự học | Kết quả việc theo lịch của dự án vào Ghi nhớ của dự án, mỗi mẻ một dự án. Ghi nhớ mà Model không nói rõ là chuyện chung thì ở lại dự án. Dự án bật "Chỉ dùng ghi nhớ của dự án" thì không ghi gì vào wiki chung. Việc soạn kỹ năng, trợ lý từ mẻ đó gắn với dự án |
+| Việc, nhắc việc tạo khi trò chuyện | Gắn với dự án của hội thoại |
+| `eve_memory` trong hội thoại của dự án | Ghi mới hay sửa ghi nhớ chung chỉ nhận chuyện về người dùng và cách làm việc; dữ liệu riêng dùng `project_memory_save`. `eve_improve` với tệp trong `memory/` theo cùng quy tắc. `eve_improve op=status` và `op=history` chỉ cho hội thoại của dự án xem lý do của thay đổi làm trong chính dự án đó (mã, giờ, tệp vẫn hiện để hoàn tác) |
+| `eve_notify` trong hội thoại của dự án | Bộ lọc thông báo dùng chung cho cả máy chủ. Hội thoại của dự án chỉ xem và gỡ theo tên được luật đặt trong chính dự án đó; luật khác hiện nhóm, kiểu và mã để hoàn tác, tiêu đề được ẩn. Đặt luật cho một loại tin đã có luật ở nơi khác thì thay luật đó; câu trả lời hay danh sách luật cho biết luật đó đã có. Dự án kia khi ấy không gỡ được theo tên nữa, chỉ hoàn tác hoặc gỡ trong Cài đặt |
+
+Giới hạn: hội thoại ngoài dự án và trang Team đọc được mọi dự án nên điều rút ra ở đó (ghi nhớ, bài
+học, ghi chú) là phần chung. Hội thoại của dự án cũng ghi được vào phần chung: ghi chú tạo ở `notes/`, trang `wiki/` cùng `sources/`,
+kỹ năng, trợ lý (`agents/`), quy trình (`workflows/`), việc lặp (`loops/`). Nội dung ghi vào đó thì dự án khác đọc được; dữ liệu riêng để
+trong thư mục của dự án hoặc Ghi nhớ của dự án. Bộ chấm của Team đọc cả hội thoại của Team, kể cả phần thuộc dự án khác. Báo cáo trong `exports/security-audit/` cũng là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
+khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ; việc Team do việc theo lịch, việc lặp, quy trình giao từ trước bản này không ghi nơi giao nên vẫn đọc mọi dự án như lúc được giao. Plugin và máy chủ MCP ngoài
+tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
+
 **Việc nền (v0.0.3 B4).** Việc chạy theo lịch dùng `BackgroundTools`: chỉ công cụ `readonly`,
 tối đa 6 vòng; lời gọi cao hơn bị từ chối và báo vào hộp thư/chuông "Cần thêm quyền".
 

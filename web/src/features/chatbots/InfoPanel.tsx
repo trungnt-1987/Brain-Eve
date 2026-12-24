@@ -20,11 +20,12 @@ import {
   saveContact,
   saveContactName,
   saveLesson,
-  saveNote,
   saveRules,
 } from "./api";
 import { plainError } from "./errors";
+import { forgetNote, isOvertaken, isSettled, keepMine, sendNote, showNoteBox, typeNote, useNoteDraft } from "./noteDrafts";
 import { Toggletip } from "../../ui/Toggletip";
+import { useKept, useKeptNote } from "../../ui/useKept";
 
 /** How long the profile waits after the last key before it saves itself. */
 export const AUTOSAVE_MS = 1000;
@@ -58,6 +59,7 @@ const FACT_FIELDS: Record<FactKey, { field: "xung_ho" | "phone" | "email"; max: 
 
 /** One fact with its pencil always shown: Enter or ✓ saves, Esc or ✕ puts the old value back. */
 export function FactRow({
+  name,
   label,
   value,
   maxLength,
@@ -65,6 +67,8 @@ export function FactRow({
   note,
   onSave,
 }: {
+  /** The chat and the field, to keep what is typed when the phone is turned. */
+  name: string;
   label: string;
   value: string;
   maxLength: number;
@@ -74,9 +78,9 @@ export function FactRow({
   onSave: (value: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useKept<string | null>(`inbox.${name}`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`inbox.${name}.error`, "");
   const pen = useRef<HTMLButtonElement>(null);
   // After an edit the focus goes back to the pencil, not to the page.
   const close = () => {
@@ -179,9 +183,9 @@ export function FactRow({
 /** "Hồ sơ khách hàng": saves itself a second after the last key, and when the box is left. */
 function ProfileCard({ detail }: { detail: ConversationDetail }) {
   const { t } = useTranslation();
-  const [text, setText] = useState(detail.profile.notes ?? "");
+  const [text, setText] = useKept(`inbox.${detail.id}.profile`, detail.profile.notes ?? "");
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  const [error, setError] = useState("");
+  const [error, setError] = useKeptNote(`inbox.${detail.id}.profile.error`, "");
   const saved = useRef(detail.profile.notes ?? "");
   const timer = useRef<number | null>(null);
   const typing = useRef(false);
@@ -192,7 +196,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
     if (typing.current || incoming === saved.current) return;
     saved.current = incoming;
     setText(incoming);
-  }, [incoming]);
+  }, [incoming, setText]);
 
   const flush = useCallback(
     (value: string) => {
@@ -217,7 +221,7 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
           typing.current = false;
         });
     },
-    [detail.id],
+    [detail.id, setError],
   );
 
   // The panel can go without a blur (the chat left the list, another page): what was typed in
@@ -285,13 +289,14 @@ function ProfileCard({ detail }: { detail: ConversationDetail }) {
 
 function InfoTab({
   detail,
+  asked,
   onChanged,
 }: {
   detail: ConversationDetail;
+  asked: number;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
-  const [note, setNote] = useState(detail.note);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const isPrivate = detail.chat_type === "private";
@@ -335,6 +340,28 @@ function InfoTab({
     }
   }
 
+  // What the owner typed and the server does not have yet; otherwise the box follows the server.
+  const draft = useNoteDraft(detail.id);
+  const settled = draft !== undefined && isSettled(draft, detail.note, asked);
+  const note = draft && !settled ? draft.text : detail.note;
+  const overtaken = isOvertaken(draft, detail.note);
+  // Only what the owner typed is sent, never the text on screen: it can be older than the server's. A
+  // note that was changed elsewhere since waits for the owner's choice.
+  const keepNote = useRef(() => {});
+  useEffect(() => {
+    keepNote.current = () => {
+      if (!overtaken) sendNote(detail.id, onChanged);
+    };
+  });
+  // Closed without leaving the box (Back, Esc, the sheet pulled down): the note is still saved.
+  useEffect(() => {
+    const hide = showNoteBox(detail.id);
+    return () => {
+      keepNote.current();
+      hide();
+    };
+  }, [detail.id]);
+
   async function saveFact(key: FactKey, value: string) {
     await saveContact(detail.id, { [FACT_FIELDS[key].field]: value });
     onChanged();
@@ -349,6 +376,7 @@ function InfoTab({
           </div>
           <dl className="ib-facts-list">
             <FactRow
+              name={`${detail.id}.name`}
               label={t("chatbots.inbox.info.name")}
               value={name.name_owner || name.name || detail.title}
               maxLength={60}
@@ -363,6 +391,7 @@ function InfoTab({
             {(Object.keys(FACT_FIELDS) as FactKey[]).map((key) => (
               <FactRow
                 key={key}
+                name={`${detail.id}.${key}`}
                 label={t(`chatbots.inbox.info.${key}`)}
                 value={detail.profile[FACT_FIELDS[key].field] ?? ""}
                 maxLength={FACT_FIELDS[key].max}
@@ -385,11 +414,26 @@ function InfoTab({
           maxLength={4000}
           aria-label={t("chatbots.inbox.info.note")}
           placeholder={t("chatbots.inbox.info.note")}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => {
-            if (note !== detail.note) void act(() => saveNote(detail.id, note));
-          }}
+          onChange={(e) => typeNote(detail, e.target.value)}
+          onBlur={() => keepNote.current()}
         />
+        {draft?.state === "failed" && !settled && (
+          <p className="cb-error" role="alert">
+            {overtaken
+              ? t("chatbots.inbox.info.noteOvertaken", { note: detail.note || t("chatbots.inbox.info.noteEmpty") })
+              : t("chatbots.inbox.info.noteFailed", { message: draft.error })}
+          </p>
+        )}
+        {overtaken && (
+          <div className="cb-actions">
+            <button type="button" className="secondary" onClick={() => forgetNote(detail.id)}>
+              {t("chatbots.inbox.info.noteTake")}
+            </button>
+            <button type="button" className="secondary" onClick={() => keepMine(detail.id, detail.note, onChanged)}>
+              {t("chatbots.inbox.info.noteKeep")}
+            </button>
+          </div>
+        )}
         {isPrivate && rules.length > 0 && (
           <div className="ib-rules-box">
             <h5>{t("chatbots.inbox.info.rules")}</h5>
@@ -434,10 +478,10 @@ function AdvisorTab({
 }) {
   const { t } = useTranslation();
   const [notes, setNotes] = useState<AgentNote[]>([]);
-  const [ask, setAsk] = useState("");
+  const [ask, setAsk] = useKept(`inbox.${detail.id}.ask`, "");
   const [answer, setAnswer] = useState<{ message: string; lesson: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useKeptNote(`inbox.${detail.id}.ask.msg`, "");
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const isPrivate = detail.chat_type === "private";
@@ -603,15 +647,21 @@ function AdvisorTab({
 
 export function InfoPanel({
   detail,
+  asked,
   onChanged,
   onUseMessage,
+  start = "info",
 }: {
   detail: ConversationDetail;
+  /** When ``detail`` was asked for (``noteTime``). */
+  asked: number;
+  /** The tab to open on. */
+  start?: "info" | "advisor";
   onChanged: () => void;
   onUseMessage: (text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"info" | "advisor">("info");
+  const [tab, setTab] = useState<"info" | "advisor">(start);
   const base = useId();
   // "Bàn với Trợ lý" needs a bot on the chat.
   const tabs: readonly ("info" | "advisor")[] = detail.bot_id ? ["info", "advisor"] : ["info"];
@@ -658,7 +708,7 @@ export function InfoPanel({
         className="ib-info-panel"
       >
         {shown === "info" ? (
-          <InfoTab detail={detail} onChanged={onChanged} />
+          <InfoTab detail={detail} asked={asked} onChanged={onChanged} />
         ) : (
           <AdvisorTab detail={detail} onChanged={onChanged} onUseMessage={onUseMessage} />
         )}

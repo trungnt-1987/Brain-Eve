@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from eve.agents.lessons import PROJECT_SCOPE
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.service import JobView
@@ -140,13 +141,14 @@ def lessons(
     state: StateDep,
     _: SessionDep,
     agent: Annotated[str | None, Query(max_length=80)] = None,
-    where: Annotated[str | None, Query(pattern="^(all|dm|team|customers)$")] = None,
+    where: Annotated[str | None, Query(pattern="^(all|dm|project|team|customers)$")] = None,
 ) -> list[dict[str, Any]]:
-    """The "Bài học" table (K5): every assistant's lessons in use, in DMs, teams and with
-    customers, with the assistant's and the team's names. Revoke goes through the assistant's
-    own lesson routes."""
+    """The "Bài học" table (K5): every assistant's lessons in use, in DMs, projects, teams and
+    with customers, with the assistant's, the project's and the team's names. Revoke goes
+    through the assistant's own lesson routes."""
     names = {a.slug: a.name for a in state.agents.all()}
     teams: dict[str, str] = {}
+    projects = state.projects.names()
     out = []
     for view in state.lessons.overview(agent=agent, where=where):
         team = ""
@@ -166,6 +168,9 @@ def lessons(
                 "scope": view.scope,
                 "where": view.where,
                 "team_name": team,
+                "project_name": projects.get(view.scope.removeprefix(PROJECT_SCOPE), "")
+                if view.where == "project"
+                else "",
                 "kind": view.kind,
                 "text": view.text,
                 "source": view.source,

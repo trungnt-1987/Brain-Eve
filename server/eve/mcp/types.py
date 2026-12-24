@@ -69,6 +69,9 @@ class ToolContext:
     #: The caller already holds third-party content (a background job on a webhook card), or
     #: the Hub found the chat tainted; write tools mark what they save from such a chat.
     untrusted: bool = False
+    #: Work done for a chat but not in it (a Team's job): the chat or job it was given from. Its
+    #: project decides what the work may read (:mod:`eve.projects.scope`).
+    scope_ref: str | None = None
 
 
 @dataclass(frozen=True)

@@ -10,14 +10,19 @@
 // any archive from this screen (the current data is kept to go back to), and two-way sync of
 // every Brain with a private GitHub repository. Targets set by hand in rclone.conf
 // (EVE_BACKUP_*_REMOTE) still show, in their own section, only when there are some.
-import { Archive as ArchiveIcon, Cloud, Download, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Archive as ArchiveIcon, Cloud, Download, GitBranch, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
+import { Said, Sheet } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
 import { GitHubSync } from './GitHubSync';
@@ -51,15 +56,16 @@ export function BackupPage() {
   const { t } = useTranslation();
   const [data, setData] = useState<BackupStatus | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('backup.asking.error', null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<string | null>(null);
-  const [askError, setAskError] = useState<string | null>(null);
+  const [asking, setAsking] = useKept<string | null>('backup.asking', null);
+  const [askError, setAskError] = useKeptNote<string | null>('backup.asking.askError', null);
+  const phone = usePhone();
   const seen = useRef<string | null>(null);
   const [cloud, setCloud, cloudFailed] = useCloudStatus();
   const [restarting, restartSlow, startRestarting] = useRestarting();
-  const [restoring, setRestoring] = useState<string | null>(null);
+  const [restoring, setRestoring] = useKept<string | null>('backup.restoring', null);
 
   const load = useCallback(async (background = false) => {
     try {
@@ -106,7 +112,7 @@ export function BackupPage() {
       setError(t(key, { summary: newest.summary }));
       setNotice(null);
     }
-  }, [data, t]);
+  }, [data, t, setError]);
 
   async function run(kind: JobKind) {
     setBusy(true);
@@ -244,6 +250,175 @@ export function BackupPage() {
     },
   ];
 
+  const targets = (
+    <section className="panel bk-targets">
+      <h3>{t('backup.targets')}</h3>
+      <p className="muted">{t('backup.targetsHelp')}</p>
+      {!data.rclone_config && <p className="note-warn">{t('backup.noConfig')}</p>}
+      <ul className="bk-list">
+        {data.targets.map((target) => (
+          <li key={target.remote} className="bk-target">
+            <Cloud aria-hidden="true" />
+            <div className="bk-target-main">
+              <div className="bk-target-name">
+                <span className={`sbadge ${target.role === 'primary' ? 'brand' : 'plain'}`}>{t(`backup.role.${target.role}`)}</span>
+                <strong>{t(`backup.provider.${target.provider}`)}</strong>
+                <code>{target.remote}</code>
+              </div>
+              <small className={target.last_push && !target.last_push.ok ? 'error' : 'muted'}>
+                {target.last_push
+                  ? target.last_push.ok
+                    ? t('backup.pushOk', { at: when(target.last_push.at) })
+                    : t('backup.pushBad', {
+                        at: when(target.last_push.at),
+                        message: target.last_push.message,
+                      })
+                  : t('backup.pushNever')}
+              </small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const prompts = (
+    <>
+      {asking && (
+        <TotpPrompt
+          mode="none"
+          title={t('backup.downloadAsk', {
+            time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
+          })}
+          help={t('backup.downloadWarn')}
+          confirmLabel={t('backup.download')}
+          busy={busy}
+          error={askError}
+          onConfirm={() => void download(asking)}
+          onCancel={() => setAsking(null)}
+        />
+      )}
+      {restoring && (
+        <RestorePrompt
+          source="local"
+          name={restoring}
+          time={when(data.archives.find((a) => a.name === restoring)?.created ?? '')}
+          onStarted={startRestarting}
+          onCancel={() => setRestoring(null)}
+        />
+      )}
+    </>
+  );
+  if (phone) {
+    // Phone (v0.1.29): the two actions, three facts, then one row per matter.
+    const fact = (label: string, value: string, tone?: string) => (
+      <PhoneItem title={label} right={<span className={`ph-val${tone ? ` ${tone}` : ''}`}>{value}</span>} />
+    );
+    // The day of the last one, and in words when it failed: red alone reads like a date.
+    const outcome = (event?: { at: string; ok: boolean } | null): [string, string?] =>
+      !event ? [t('backup.never')] : event.ok ? [when(event.at)] : [`${t('backup.bad')} · ${when(event.at)}`, 'err'];
+    const next = inServer ? when(cloud?.next_run ?? '') : manual ? t('backup.nextOff') : when(data.next_run);
+    return (
+      <section className="page backup-page">
+        <PageNote text={`${t('backup.help', { time: data.schedule, keep: data.keep, days: data.remote_keep_days })} ${t('backup.runHelp')}`}>
+          {null}
+        </PageNote>
+        {cloud && <RestoreBanner data={cloud} onRestarting={startRestarting} />}
+        {data.stale && !manual && (
+          <PhoneWarn text={t('backup.phone.stale')}>{t(inServer ? 'backup.staleInServer' : 'backup.stale')}</PhoneWarn>
+        )}
+        <div className="ph-row bk-actions">
+          {button('backup', t('backup.run'), ArchiveIcon)}
+          {button('restore_test', t('backup.runTest'), ShieldCheck)}
+        </div>
+        {running && (
+          <p className="bk-running ph-pad" role="status">
+            <RotateCcw aria-hidden="true" className="bk-spin" /> {t(`backup.running.${running.kind}`)}
+          </p>
+        )}
+        {notice && (
+          <Said>
+            <p className="bk-notice ph-pad" role="status">
+              {notice}
+            </p>
+          </Said>
+        )}
+        {error && (
+          <Said>
+            <p className="error ph-pad" role="alert">
+              {error}
+            </p>
+          </Said>
+        )}
+        <ul className="ph-list">
+          {fact(t('backup.last'), ...outcome(last))}
+          {fact(t('backup.next'), next)}
+          {fact(t('backup.test'), ...outcome(test))}
+        </ul>
+        {cloud ? (
+          <CloudBackup data={cloud} onChange={setCloud} onRestarting={startRestarting} />
+        ) : (
+          cloudFailed && <p className="error ph-pad">{t('cloud.loadFailed')}</p>
+        )}
+        <ul className="ph-list">
+          {data.targets.length > 0 && (
+            <PhoneFold icon={Cloud} title={t('backup.targets')} value={data.targets.length}>
+              {targets}
+            </PhoneFold>
+          )}
+          <PhoneFold icon={GitBranch} title={t('ghsync.title')}>
+            <GitHubSync />
+          </PhoneFold>
+        </ul>
+        <PageNote text={`${t('backup.keepLine', { count: data.archives.length, keep: data.keep })} ${t('backup.restoreNote')}`}>{null}</PageNote>
+        <h3 className="ph-h">{t('backup.archives')}</h3>
+        {data.archives.length === 0 ? (
+          <p className="ph-empty">{t('backup.archivesEmpty')}</p>
+        ) : (
+          <ul className="ph-list">
+            {[...data.archives]
+              .sort((x, y) => y.created.localeCompare(x.created))
+              .map((item) => {
+                const time = when(item.created);
+                return (
+                  <PhoneItem
+                    key={item.name}
+                    icon={ArchiveIcon}
+                    title={time}
+                    sub={`${size(item.size)} · ${t(item.restore_test === null ? 'backup.untested' : item.restore_test ? 'backup.ok' : 'backup.bad')}`}
+                    menuName={time}
+                    menu={[
+                      { icon: RotateCcw, label: t('cloud.restore'), disabled: busy, onSelect: () => setRestoring(item.name) },
+                      {
+                        icon: Download,
+                        label: t('backup.download'),
+                        disabled: busy,
+                        onSelect: () => {
+                          setAsking(item.name);
+                          setAskError(null);
+                        },
+                      },
+                    ]}
+                  />
+                );
+              })}
+          </ul>
+        )}
+        {(asking || restoring) && (
+          <Sheet
+            title={t(asking ? 'backup.download' : 'cloud.restore')}
+            quiet
+            onClose={() => {
+              setAsking(null);
+              setRestoring(null);
+            }}
+          >
+            <div className="ph-form">{prompts}</div>
+          </Sheet>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="page backup-page">
       {cloud && <RestoreBanner data={cloud} onRestarting={startRestarting} />}
@@ -336,37 +511,7 @@ export function BackupPage() {
         cloudFailed && <p className="error">{t('cloud.loadFailed')}</p>
       )}
 
-      {data.targets.length > 0 && (
-        <section className="panel bk-targets">
-          <h3>{t('backup.targets')}</h3>
-          <p className="muted">{t('backup.targetsHelp')}</p>
-          {!data.rclone_config && <p className="note-warn">{t('backup.noConfig')}</p>}
-          <ul className="bk-list">
-            {data.targets.map((target) => (
-              <li key={target.remote} className="bk-target">
-                <Cloud aria-hidden="true" />
-                <div className="bk-target-main">
-                  <div className="bk-target-name">
-                    <span className={`sbadge ${target.role === 'primary' ? 'brand' : 'plain'}`}>{t(`backup.role.${target.role}`)}</span>
-                    <strong>{t(`backup.provider.${target.provider}`)}</strong>
-                    <code>{target.remote}</code>
-                  </div>
-                  <small className={target.last_push && !target.last_push.ok ? 'error' : 'muted'}>
-                    {target.last_push
-                      ? target.last_push.ok
-                        ? t('backup.pushOk', { at: when(target.last_push.at) })
-                        : t('backup.pushBad', {
-                            at: when(target.last_push.at),
-                            message: target.last_push.message,
-                          })
-                      : t('backup.pushNever')}
-                  </small>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {data.targets.length > 0 && targets}
 
       <GitHubSync />
 
@@ -387,29 +532,7 @@ export function BackupPage() {
             defaultSort={{ id: 'time', dir: 'desc' }}
           />
         )}
-        {asking && (
-          <TotpPrompt
-            mode="none"
-            title={t('backup.downloadAsk', {
-              time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
-            })}
-            help={t('backup.downloadWarn')}
-            confirmLabel={t('backup.download')}
-            busy={busy}
-            error={askError}
-            onConfirm={() => void download(asking)}
-            onCancel={() => setAsking(null)}
-          />
-        )}
-        {restoring && (
-          <RestorePrompt
-            source="local"
-            name={restoring}
-            time={when(data.archives.find((a) => a.name === restoring)?.created ?? '')}
-            onStarted={startRestarting}
-            onCancel={() => setRestoring(null)}
-          />
-        )}
+        {prompts}
         <small className="muted">{t('backup.restoreNote')}</small>
       </section>
     </section>

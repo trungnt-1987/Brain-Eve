@@ -5,13 +5,17 @@
 // place; open the chosen project's page for its instructions, documents and settings.
 //
 // The menu is a native <select> under a custom face, like the provider menu under the chat box.
-import { CircleDashed, ExternalLink, FolderPlus, Layers } from 'lucide-react';
+import { ChevronDown, CircleDashed, ExternalLink, FolderPlus, Layers } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Project } from '../features/projects/api';
 import { ProjectTile } from '../features/projects/common';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
+import { ActionSheet } from '../ui/Sheet';
+import { useKept } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
+import { NameSheet } from '../ui/phoneKit';
 import '../features/projects/projects.css';
 
 /** "all" = every chat, "none" = chats outside projects, otherwise a project id. */
@@ -28,8 +32,11 @@ interface Props {
 
 export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onOpenProject }: Props) {
   const { t } = useTranslation();
-  const [creating, setCreating] = useState<string | null>(null);
+  const phone = usePhone();
+  // A computer asks for the name in place, a phone in a sheet: each keeps its own over a turn.
+  const [creating, setCreating] = useKept<string | null>(`chat.scope.new.${phone ? 'sheet' : 'row'}`, null);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const chosen = projects.find((p) => p.id === scope);
   const options: DropdownOption[] = [
     { value: 'all', label: t('chat.scope.all'), icon: <Layers aria-hidden="true" /> },
@@ -41,6 +48,65 @@ export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onO
       group: t('chat.scope.projects'),
     })),
   ];
+
+  // A chip that opens the list as a sheet; a chosen project gets a second chip to its own page.
+  if (phone) {
+    const scopeName = chosen?.name ?? t(scope === 'none' ? 'chat.scope.none' : 'chat.scope.all');
+    return (
+      <>
+        <button
+          type="button"
+          className={`ph-chip${chosen || scope === 'none' ? ' on' : ''}`}
+          aria-haspopup="dialog"
+          aria-label={`${t('chat.scope.label')}: ${scopeName}`}
+          disabled={disabled}
+          onClick={() => setPicking(true)}
+        >
+          {scopeName}
+          <ChevronDown aria-hidden="true" />
+        </button>
+        {chosen && (
+          <button type="button" className="ph-chip" aria-label={t('chat.scope.open', { name: chosen.name })} onClick={() => onOpenProject(chosen.id)}>
+            <ExternalLink aria-hidden="true" />
+            {t('chat.phone.openProject')}
+          </button>
+        )}
+        {picking && (
+          <ActionSheet
+            title={t('chat.scope.label')}
+            onClose={() => setPicking(false)}
+            items={[
+              { icon: Layers, label: t('chat.scope.all'), checked: !chosen && scope !== 'none', onSelect: () => onScope('all') },
+              { icon: CircleDashed, label: t('chat.scope.none'), checked: scope === 'none', onSelect: () => onScope('none') },
+              ...projects.map((p) => ({
+                id: p.id,
+                mark: <ProjectTile icon={p.icon} color={p.color} size="sm" />,
+                label: t('chat.scope.count', { name: p.name, count: p.chats }),
+                checked: p.id === scope,
+                onSelect: () => onScope(p.id),
+              })),
+              '-' as const,
+              { icon: FolderPlus, label: t('chat.scope.create'), onSelect: () => setCreating('') },
+            ]}
+          />
+        )}
+        {creating !== null && (
+          <NameSheet
+            title={t('chat.scope.create')}
+            label={t('chat.scope.nameLabel')}
+            placeholder={t('chat.scope.namePlaceholder')}
+            start=""
+            max={120}
+            action={t('chat.scope.createSave')}
+            text={creating}
+            onText={setCreating}
+            onClose={() => setCreating(null)}
+            onSave={(name) => onCreate(name).then((ok) => ok && setCreating(null))}
+          />
+        )}
+      </>
+    );
+  }
 
   async function create(event: FormEvent) {
     event.preventDefault();

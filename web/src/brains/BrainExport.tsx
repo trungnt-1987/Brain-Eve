@@ -8,6 +8,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
+import { useKept, useKeptAnswer, useKeptNote } from '../ui/useKept';
 import {
   type BrainInfo,
   type ExportJob,
@@ -28,12 +29,12 @@ export interface BrainExportProps {
 
 export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
   const { t } = useTranslation();
-  const [kind, setKind] = useState<ExportKind>('knowledge');
-  const [password, setPassword] = useState('');
-  const [again, setAgain] = useState('');
-  const [job, setJob] = useState<ExportJob | null>(null);
+  const [kind, setKind] = useKept<ExportKind>(`brain.${brain.id}.export.kind`, 'knowledge');
+  const [password, setPassword] = useKept(`brain.${brain.id}.export.password`, '');
+  const [again, setAgain] = useKept(`brain.${brain.id}.export.again`, '');
+  const [job, setJob] = useKeptAnswer<ExportJob | null>(`brain.${brain.id}.export.job`, null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>(`brain.${brain.id}.export.kind.error`, null);
 
   // Poll the server until the file is ready or failed.
   useEffect(() => {
@@ -47,7 +48,7 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
         });
     }, polling.ms);
     return () => window.clearTimeout(timer);
-  }, [job, maxBrains, t]);
+  }, [job, maxBrains, setJob, t, setError]);
 
   async function start(code = '') {
     setBusy(true);

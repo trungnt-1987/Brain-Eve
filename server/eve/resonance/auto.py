@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 from eve.agents.persona import PersonaService
 from eve.agents.store import Agent, AgentStore
@@ -39,6 +39,8 @@ from eve.core.errors import EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.mcp.background import BackgroundTools, unattended_confirm
 from eve.mcp.types import Mode, ToolContext
+from eve.projects.models import Project
+from eve.projects.scope import project_ref
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.resonance import pulse
 from eve.resonance.models import (
@@ -98,6 +100,7 @@ class CheckbackView:
     note: str
     status: str
     untrusted: bool = False
+    project_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -116,7 +119,16 @@ class AutoView:
 
 
 def _cb_view(row: AgentCheckback) -> CheckbackView:
-    return CheckbackView(row.id, row.agent, row.due_at, row.note, row.status, bool(row.untrusted))
+    return CheckbackView(
+        row.id, row.agent, row.due_at, row.note, row.status, bool(row.untrusted), row.project_id
+    )
+
+
+def live_project(column: Any) -> Any:
+    """Work outside every project, or of a project that is not in the trash (a restored
+    project takes its work up again)."""
+    alive = select(Project.id).where(Project.deleted_at.is_(None))
+    return or_(column.is_(None), column.in_(alive))
 
 
 def agent_of(persona: str | None) -> str | None:
@@ -248,8 +260,15 @@ class AutoService:
 
     # ------------------------------------------------------------------ check-backs
     def add_checkback(
-        self, agent: str, due_at: datetime, note: str, *, untrusted: bool = False
+        self,
+        agent: str,
+        due_at: datetime,
+        note: str,
+        *,
+        untrusted: bool = False,
+        project_id: str | None = None,
     ) -> CheckbackView:
+        """``project_id``: the project of the chat it is set in; the wake happens there."""
         now = self._clock()
         if due_at.tzinfo is None:
             raise InvalidInputError("the time needs a time zone")
@@ -269,28 +288,42 @@ class AutoService:
             if (waiting or 0) >= CHECKBACKS_MAX:
                 raise InvalidInputError(f"at most {CHECKBACKS_MAX} waiting check-backs")
             row = AgentCheckback(
-                agent=agent, due_at=due_at, note=note, status="waiting", untrusted=untrusted
+                agent=agent,
+                due_at=due_at,
+                note=note,
+                status="waiting",
+                untrusted=untrusted,
+                project_id=project_id,
             )
             session.add(row)
             session.flush()
             return _cb_view(row)
 
-    def cancel_checkback(self, agent: str | None, checkback_id: int) -> CheckbackView:
+    def cancel_checkback(
+        self, agent: str | None, checkback_id: int, *, project_id: str | None = None
+    ) -> CheckbackView:
+        """``project_id``: only one of this project (a chat inside it asks)."""
         with self._db.session() as session:
             row = session.get(AgentCheckback, checkback_id)
-            if row is None or (agent is not None and row.agent != agent):
+            if (
+                row is None
+                or (agent is not None and row.agent != agent)
+                or (project_id is not None and row.project_id != project_id)
+            ):
                 raise NotFoundError("check-back not found")
             if row.status == "waiting":
                 row.status, row.done_at = "cancelled", self._clock()
             return _cb_view(row)
 
-    def checkbacks(self, agent: str) -> list[CheckbackView]:
+    def checkbacks(self, agent: str, *, project_id: str | None = None) -> list[CheckbackView]:
+        """The waiting ones; ``project_id``: of this project only (a chat inside it asks)."""
+        query = select(AgentCheckback).where(
+            AgentCheckback.agent == agent, AgentCheckback.status == "waiting"
+        )
+        if project_id is not None:
+            query = query.where(AgentCheckback.project_id == project_id)
         with self._db.session() as session:
-            rows = session.scalars(
-                select(AgentCheckback)
-                .where(AgentCheckback.agent == agent, AgentCheckback.status == "waiting")
-                .order_by(AgentCheckback.due_at)
-            ).all()
+            rows = session.scalars(query.order_by(AgentCheckback.due_at)).all()
             return [_cb_view(r) for r in rows]
 
     # ------------------------------------------------------------------ reactions
@@ -323,6 +356,8 @@ class AutoService:
             row.updated_at = self._clock()
             agent = agent_of(conv.persona)
             answer, risky = msg.content or "", bool(conv.untrusted)
+            # An answer in a chat of a project teaches inside that project only (H5).
+            scope = project_ref(conv.project_id) if conv.project_id else f"dm:{agent}"
             ref = f"msg:{message_id}"
             if agent is not None:
                 session.execute(
@@ -348,7 +383,7 @@ class AutoService:
                 session.delete(row)
             out = {"message_id": message_id, "emoji": emoji, "speak": row.speak}
         if agent is not None and self.on_owner_emoji is not None:
-            self.on_owner_emoji(agent, f"dm:{agent}", f"msg:{message_id}", emoji, answer, risky)
+            self.on_owner_emoji(agent, scope, f"msg:{message_id}", emoji, answer, risky)
         return out
 
     def reactions(self, conversation_id: str) -> dict[int, dict[str, Any]]:
@@ -423,7 +458,9 @@ class AutoService:
                     row.next_wake_at = now + (pulse.interval(row.tier) or timedelta(days=1))
 
     def due(self) -> tuple[str, str, list[CheckbackView]] | None:
-        """(assistant, reason, check-backs due) of the most overdue wake, or None."""
+        """(assistant, reason, check-backs due) of the most overdue wake, or None. The
+        check-backs of one wake all belong to one project (or to none): the wake reads that
+        project only, the others come next (H5)."""
         now = self._clock()
         today = self._today()
         with self._db.session() as session:
@@ -432,15 +469,19 @@ class AutoService:
             for row in rows:
                 if row.day == today and row.turns_today >= DAILY_CAP:
                     continue
-                cbs = session.scalars(
-                    select(AgentCheckback).where(
+                late = session.scalars(
+                    select(AgentCheckback)
+                    .where(
                         AgentCheckback.agent == row.agent,
                         AgentCheckback.status == "waiting",
                         AgentCheckback.due_at <= now,
+                        live_project(AgentCheckback.project_id),
                     )
+                    .order_by(AgentCheckback.due_at)
                 ).all()
+                cbs = [c for c in late if c.project_id == late[0].project_id]
                 if cbs:
-                    at = min(_aware(c.due_at) for c in cbs)
+                    at = _aware(cbs[0].due_at)
                     reason = "checkback"
                 elif row.next_wake_at is not None and _aware(row.next_wake_at) <= now:
                     at, reason = _aware(row.next_wake_at), "rhythm"
@@ -477,8 +518,10 @@ class AutoService:
             await asyncio.sleep(TICK_SECONDS)
 
     # ------------------------------------------------------------------ one wake
-    def own_chat(self, agent: Agent) -> str:
-        """The assistant's own chat (the newest one), made when there is none."""
+    def own_chat(self, agent: Agent, project_id: str | None = None) -> str:
+        """The assistant's own chat (the newest one), made when there is none: a chat outside
+        every project, or a chat of ``project_id`` for work given in that project. Work and
+        reports of one project never go into a chat of another one (H5)."""
         persona = f"agent:{agent.slug}"
         user_id = self.owner_id()
         if user_id is None:
@@ -490,6 +533,9 @@ class AutoService:
                     Conversation.user_id == user_id,
                     Conversation.persona == persona,
                     Conversation.archived.is_(False),
+                    Conversation.project_id.is_(None)
+                    if project_id is None
+                    else Conversation.project_id == project_id,
                 )
                 .order_by(Conversation.updated_at.desc())
                 .limit(1)
@@ -497,7 +543,11 @@ class AutoService:
             if found:
                 return str(found)
             conv = Conversation(
-                id=uuid.uuid4().hex, user_id=user_id, title=agent.name[:200], persona=persona
+                id=uuid.uuid4().hex,
+                user_id=user_id,
+                title=agent.name[:200],
+                persona=persona,
+                project_id=project_id,
             )
             session.add(conv)
             return conv.id
@@ -572,7 +622,8 @@ class AutoService:
             return "gone"
         if not await asyncio.to_thread(self._is_on, agent.slug):
             return "off"
-        conversation_id = await asyncio.to_thread(self.own_chat, agent)
+        project_id = checkbacks[0].project_id if checkbacks else None
+        conversation_id = await asyncio.to_thread(self.own_chat, agent, project_id)
         now = self._clock()
         zone = self.zone() if self.zone is not None else None
         local = now.astimezone(zone) if zone else now
@@ -583,7 +634,10 @@ class AutoService:
             lines.append("Kiểm lại nguồn rồi mới quyết có nhắn không.")
         else:
             lines.append("Nhìn quanh trong vai của bạn xem có gì mới đáng báo.")
-        opportunities = await asyncio.to_thread(self.opportunities, agent.slug)
+        # What waits for the owner elsewhere is raised by a wake outside every project.
+        opportunities = (
+            [] if project_id else await asyncio.to_thread(self.opportunities, agent.slug)
+        )
         if opportunities:
             lines.append("\nViệc của bạn đang chờ chủ từ lâu (nhắc khi đáng, một lần):")
             lines += [f"- {o['summary']}" for o in opportunities]
@@ -594,7 +648,11 @@ class AutoService:
         if persona is None:
             raise EveError("assistants are not available")
         system, untrusted = await asyncio.to_thread(
-            persona.agent_system, agent, f"dm:{agent.slug}", learn=False
+            persona.agent_system,
+            agent,
+            f"dm:{agent.slug}",
+            learn=False,
+            project_id=project_id,
         )
         request = ProviderRequest(
             messages=[Message(Role.USER, "\n".join(lines))],
@@ -603,7 +661,12 @@ class AutoService:
         )
         # A check-back set from a chat that held third-party text carries it into this wake.
         untrusted = untrusted or any(c.untrusted for c in checkbacks)
-        ctx = ToolContext(actor="eve", conversation_id=conversation_id, untrusted=untrusted)
+        ctx = ToolContext(
+            actor="eve",
+            conversation_id=conversation_id,
+            untrusted=untrusted,
+            scope_ref=project_ref(project_id) if project_id else None,
+        )
 
         result_text, status, refused = "", "silent", ""
         tools = self.tools

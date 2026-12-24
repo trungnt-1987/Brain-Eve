@@ -16,7 +16,12 @@ import {
 } from './api';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDateTime } from '../../ui/datetime';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
+import { PhoneFacts, PhoneItem } from '../../ui/phoneKit';
+import { Said, Sheet } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 
 /** The whole address a sending system needs: this page's own site and the webhook's path
@@ -54,14 +59,16 @@ function CopyLine({ value, label }: { value: string; label: string }) {
  * sit in a folded "Chi tiết kỹ thuật" (F4). */
 export function WebhooksPage() {
   const { t } = useTranslation();
+  const phone = usePhone();
+  const [reading, setReading] = useState<string | null>(null);
   const [hooks, setHooks] = useState<Webhook[]>([]);
-  const [name, setName] = useState('');
+  const [name, setName] = useKept('webhook.new', '');
   const [scheme, setScheme] = useState<Webhook['scheme']>('eve');
   const [action, setAction] = useState<Webhook['action']>('inbox');
   const [secret, setSecret] = useState<WebhookSecret | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useKeptNote<string | null>('webhook.new.error', null);
   const [open, setOpen] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameError, setNameError] = useKeptNote<string | null>('webhook.new.nameError', null);
   const [loaded, setLoaded] = useState(false);
 
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -81,9 +88,10 @@ export function WebhooksPage() {
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, setError]);
 
   async function run(fn: () => Promise<unknown>) {
+    setError(null);
     try {
       await fn();
       setError(null);
@@ -94,6 +102,7 @@ export function WebhooksPage() {
   }
 
   function closeForm() {
+    setError(null);
     setOpen(false);
     setNameError(null);
     setName('');
@@ -114,6 +123,15 @@ export function WebhooksPage() {
       tone: 'danger',
     }).then((ok) => {
       if (ok) void run(() => deleteWebhook(hook.id));
+    });
+  }
+
+  const rotate = (hook: Webhook) => void run(async () => setSecret(await rotateWebhook(hook.id)));
+
+  /** Phone: "Đổi khoá" stands next to other rows of a sheet, so it asks first. */
+  function askRotate(hook: Webhook) {
+    void confirm({ body: t('tasks.webhooks.confirmRotate', { name: hook.name }), confirmLabel: t('tasks.webhooks.rotate') }).then((ok) => {
+      if (ok) rotate(hook);
     });
   }
 
@@ -187,7 +205,7 @@ export function WebhooksPage() {
             className="ibtn"
             aria-label={`${t('tasks.webhooks.rotate')}: ${h.name}`}
             title={t('tasks.webhooks.rotate')}
-            onClick={() => void run(async () => setSecret(await rotateWebhook(h.id)))}
+            onClick={() => rotate(h)}
           >
             <KeyRound aria-hidden="true" />
           </button>
@@ -221,6 +239,174 @@ export function WebhooksPage() {
     </button>
   );
 
+  const secretBox = secret && (
+    <div className="alert warn wh-secret" role="alert">
+      <KeyRound aria-hidden="true" />
+      <div className="alert-body">
+        <p className="alert-title">{t('tasks.webhooks.secretTitle')}</p>
+        <p>{t('tasks.webhooks.secretOnce')}</p>
+        <CopyLine key={secret.secret} value={secret.secret} label={t('tasks.webhooks.copySecret')} />
+        <p className="muted">{t('tasks.webhooks.url')}:</p>
+        <CopyLine key={secret.endpoint.path} value={fullUrl(secret.endpoint.path)} label={t('tasks.webhooks.copyUrl')} />
+      </div>
+      <button type="button" className="ibtn" aria-label={t('tasks.webhooks.close')} title={t('tasks.webhooks.close')} onClick={() => setSecret(null)}>
+        <X aria-hidden="true" />
+      </button>
+    </div>
+  );
+  const form = open && (
+    <form
+      className="wh-form panel"
+      aria-labelledby="wh-form-title"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        // A missing name is said under the box, in the interface language (UI-044).
+        if (!name.trim()) {
+          setNameError(t('common.form.required', { field: t('tasks.form.webhook') }));
+          focusFirstInvalid(e.currentTarget);
+          return;
+        }
+        setNameError(null);
+        void run(async () => {
+          setSecret(await createWebhook({ name, scheme, action }));
+          closeForm();
+        });
+      }}
+    >
+      <h3 id="wh-form-title">{t('tasks.webhooks.create')}</h3>
+      <div className="wh-field">
+        <label htmlFor="wh-name">
+          {t('tasks.webhooks.name')}
+          <RequiredMark />
+        </label>
+        <input
+          id="wh-name"
+          aria-required="true"
+          maxLength={100}
+          placeholder={t('tasks.webhooks.namePlaceholder')}
+          value={name}
+          {...invalidProps('wh-name-error', nameError)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (nameError && e.target.value.trim()) setNameError(null);
+          }}
+        />
+        <FieldError id="wh-name-error" text={nameError} />
+      </div>
+      <div className="wh-field">
+        <label htmlFor="wh-scheme">{t('tasks.webhooks.scheme')}</label>
+        <select
+          id="wh-scheme"
+          value={scheme}
+          aria-describedby="wh-scheme-help"
+          onChange={(e) => setScheme(e.target.value as Webhook['scheme'])}
+        >
+          <option value="eve">{t('tasks.webhooks.schemes.eve')}</option>
+          <option value="github">{t('tasks.webhooks.schemes.github')}</option>
+        </select>
+        <small id="wh-scheme-help" className="muted">
+          {t(`tasks.webhooks.schemeHelp.${scheme}`)}
+        </small>
+      </div>
+      <div className="wh-field">
+        <label htmlFor="wh-action">{t('tasks.webhooks.action')}</label>
+        <select
+          id="wh-action"
+          value={action}
+          aria-describedby="wh-action-help"
+          onChange={(e) => setAction(e.target.value as Webhook['action'])}
+        >
+          <option value="inbox">{t('tasks.webhooks.actions.inbox')}</option>
+          <option value="kanban">{t('tasks.webhooks.actions.kanban')}</option>
+        </select>
+        <small id="wh-action-help" className="muted">
+          {t('tasks.webhooks.actionHelp')}
+        </small>
+      </div>
+      <details className="wh-details">
+        <summary>{t('tasks.webhooks.details')}</summary>
+        <p className="muted">{t(`tasks.webhooks.detailsText.${scheme}`)}</p>
+      </details>
+      <div className="wh-actions">
+        <button type="submit">
+          {t('tasks.webhooks.create')}
+        </button>
+        <button type="button" className="secondary" onClick={closeForm}>
+          {t('tasks.webhooks.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+
+  if (phone) {
+    const read = hooks.find((h) => h.id === reading) ?? null;
+    return (
+      <section className="page wh-ph">
+        <PhoneHead search={hooks.length > 0 ? { value: query, onChange: setQuery, label: t('tasks.webhooks.search') } : undefined}>
+          <BarButton icon={Plus} main label={t('tasks.webhooks.create')} onClick={() => setOpen(true)} />
+        </PhoneHead>
+        <PageNote text={t('tasks.webhooks.intro')}>{null}</PageNote>
+        {error && <Said><p className="error">{t('tasks.error', { message: error })}</p></Said>}
+        {secretBox}
+        {loaded && hooks.length === 0 && <EmptyState icon={WebhookIcon} title={t('tasks.webhooks.empty')} action={createButton} />}
+        {hooks.length > 0 && shown.length === 0 && <p className="ph-empty">{t('tasks.webhooks.noMatch')}</p>}
+        {shown.length > 0 && (
+          <ul className="ph-list">
+            {[...shown].sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' })).map((h) => (
+              <PhoneItem
+                key={h.id}
+                mark={<WebhookIcon className={h.enabled ? undefined : 'quiet'} aria-hidden="true" />}
+                title={h.name}
+                sub={[
+                  ...(h.enabled ? [] : [t('tasks.webhooks.off')]),
+                  t(`tasks.webhooks.schemes.${h.scheme}`),
+                  t(`tasks.webhooks.actions.${h.action}`),
+                ].join(' · ')}
+                onOpen={() => setReading(h.id)}
+                menu={[
+                  { icon: KeyRound, label: t('tasks.webhooks.rotate'), onSelect: () => askRotate(h) },
+                  {
+                    icon: h.enabled ? PowerOff : Power,
+                    label: h.enabled ? t('tasks.webhooks.disable') : t('tasks.webhooks.enable'),
+                    onSelect: () => void run(() => setWebhookEnabled(h.id, !h.enabled)),
+                  },
+                  '-',
+                  { icon: Trash2, label: t('tasks.webhooks.delete'), danger: true, onSelect: () => remove(h) },
+                ]}
+                menuName={h.name}
+              />
+            ))}
+          </ul>
+        )}
+        {read && (
+          <Sheet title={read.name} onClose={() => setReading(null)}>
+            <PhoneFacts
+              facts={[
+                [t('tasks.webhooks.col.status'), read.enabled ? t('tasks.webhooks.on') : t('tasks.webhooks.off')],
+                [t('tasks.webhooks.col.scheme'), t(`tasks.webhooks.schemes.${read.scheme}`)],
+                [t('tasks.webhooks.col.action'), t(`tasks.webhooks.actions.${read.action}`)],
+                [t('tasks.webhooks.col.received'), read.received_count.toLocaleString()],
+                [
+                  t('tasks.webhooks.col.last'),
+                  read.last_received_at ? formatDateTime(read.last_received_at) : t('tasks.webhooks.never'),
+                ],
+              ]}
+            />
+            <div className="sheet-text">
+              <CopyLine value={fullUrl(read.path)} label={t('tasks.webhooks.copyUrl')} />
+            </div>
+          </Sheet>
+        )}
+        {open && (
+          <Sheet title={t('tasks.webhooks.create')} tall className="fold" onClose={closeForm}>
+            <div className="sheet-text ph-one">{form}</div>
+          </Sheet>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="tasks-panel webhooks-page">
       <div className="wh-head">
@@ -228,105 +414,8 @@ export function WebhooksPage() {
         {loaded && hooks.length > 0 && !open && createButton}
       </div>
       {error && <p className="error">{t('tasks.error', { message: error })}</p>}
-      {secret && (
-        <div className="alert warn wh-secret" role="alert">
-          <KeyRound aria-hidden="true" />
-          <div className="alert-body">
-            <p className="alert-title">{t('tasks.webhooks.secretTitle')}</p>
-            <p>{t('tasks.webhooks.secretOnce')}</p>
-            <CopyLine key={secret.secret} value={secret.secret} label={t('tasks.webhooks.copySecret')} />
-            <p className="muted">{t('tasks.webhooks.url')}:</p>
-            <CopyLine key={secret.endpoint.path} value={fullUrl(secret.endpoint.path)} label={t('tasks.webhooks.copyUrl')} />
-          </div>
-          <button type="button" className="ibtn" aria-label={t('tasks.webhooks.close')} title={t('tasks.webhooks.close')} onClick={() => setSecret(null)}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      {open && (
-        <form
-          className="wh-form panel"
-          aria-labelledby="wh-form-title"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            // A missing name is said under the box, in the interface language (UI-044).
-            if (!name.trim()) {
-              setNameError(t('common.form.required', { field: t('tasks.form.webhook') }));
-              focusFirstInvalid(e.currentTarget);
-              return;
-            }
-            setNameError(null);
-            void run(async () => {
-              setSecret(await createWebhook({ name, scheme, action }));
-              closeForm();
-            });
-          }}
-        >
-          <h3 id="wh-form-title">{t('tasks.webhooks.create')}</h3>
-          <div className="wh-field">
-            <label htmlFor="wh-name">
-              {t('tasks.webhooks.name')}
-              <RequiredMark />
-            </label>
-            <input
-              id="wh-name"
-              aria-required="true"
-              maxLength={100}
-              placeholder={t('tasks.webhooks.namePlaceholder')}
-              value={name}
-              {...invalidProps('wh-name-error', nameError)}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (nameError && e.target.value.trim()) setNameError(null);
-              }}
-            />
-            <FieldError id="wh-name-error" text={nameError} />
-          </div>
-          <div className="wh-field">
-            <label htmlFor="wh-scheme">{t('tasks.webhooks.scheme')}</label>
-            <select
-              id="wh-scheme"
-              value={scheme}
-              aria-describedby="wh-scheme-help"
-              onChange={(e) => setScheme(e.target.value as Webhook['scheme'])}
-            >
-              <option value="eve">{t('tasks.webhooks.schemes.eve')}</option>
-              <option value="github">{t('tasks.webhooks.schemes.github')}</option>
-            </select>
-            <small id="wh-scheme-help" className="muted">
-              {t(`tasks.webhooks.schemeHelp.${scheme}`)}
-            </small>
-          </div>
-          <div className="wh-field">
-            <label htmlFor="wh-action">{t('tasks.webhooks.action')}</label>
-            <select
-              id="wh-action"
-              value={action}
-              aria-describedby="wh-action-help"
-              onChange={(e) => setAction(e.target.value as Webhook['action'])}
-            >
-              <option value="inbox">{t('tasks.webhooks.actions.inbox')}</option>
-              <option value="kanban">{t('tasks.webhooks.actions.kanban')}</option>
-            </select>
-            <small id="wh-action-help" className="muted">
-              {t('tasks.webhooks.actionHelp')}
-            </small>
-          </div>
-          <details className="wh-details">
-            <summary>{t('tasks.webhooks.details')}</summary>
-            <p className="muted">{t(`tasks.webhooks.detailsText.${scheme}`)}</p>
-          </details>
-          <div className="wh-actions">
-            <button type="submit">
-              {t('tasks.webhooks.create')}
-            </button>
-            <button type="button" className="secondary" onClick={closeForm}>
-              {t('tasks.webhooks.cancel')}
-            </button>
-          </div>
-        </form>
-      )}
+      {secretBox}
+      {form}
       {loaded && hooks.length === 0 && !open && (
         <EmptyState icon={WebhookIcon} title={t('tasks.webhooks.empty')} action={createButton} />
       )}

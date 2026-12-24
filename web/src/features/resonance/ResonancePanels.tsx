@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { formatDateTime } from '../../ui/datetime';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import {
   type AutoState,
   cancelCheckback,
@@ -304,17 +305,18 @@ function CriteriaEditor({ rows, onChange }: { rows: CritRow[]; onChange: (rows: 
 
 function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState('');
-  const [understanding, setUnderstanding] = useState('');
-  const [rows, setRows] = useState<CritRow[]>([{ ...EMPTY_ROW }]);
-  const [mode, setMode] = useState<'achieve' | 'maintain'>('achieve');
-  const [constraints, setConstraints] = useState('');
-  const [guards, setGuards] = useState<GuardRow[]>([]);
-  const [target, setTarget] = useState('');
-  const [deadline, setDeadline] = useState('');
-  const [budget, setBudget] = useState(6);
-  const [allow, setAllow] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const kept = `goal.new.${slug}`;
+  const [title, setTitle] = useKept(`${kept}.title`, '');
+  const [understanding, setUnderstanding] = useKept(`${kept}.understanding`, '');
+  const [rows, setRows] = useKept<CritRow[]>(`${kept}.rows`, [{ ...EMPTY_ROW }]);
+  const [mode, setMode] = useKept<'achieve' | 'maintain'>(`${kept}.mode`, 'achieve');
+  const [constraints, setConstraints] = useKept(`${kept}.constraints`, '');
+  const [guards, setGuards] = useKept<GuardRow[]>(`${kept}.guards`, []);
+  const [target, setTarget] = useKept(`${kept}.target`, '');
+  const [deadline, setDeadline] = useKept(`${kept}.deadline`, '');
+  const [budget, setBudget] = useKept(`${kept}.budget`, 6);
+  const [allow, setAllow] = useKept(`${kept}.allow`, false);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   /** The form is on its way: a second press of "Giao" sends nothing (QA5-004). */
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
@@ -558,12 +560,13 @@ function FrameFacts({ goal }: { goal: Goal }) {
 
 function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<'feedback' | 'revise' | null>(null);
-  const [note, setNote] = useState('');
-  const [title, setTitle] = useState(goal.title);
-  const [rows, setRows] = useState<CritRow[]>(rowsOf(goal.criteria));
-  const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const kept = `goal.${goal.id}`;
+  const [mode, setMode] = useKept<'feedback' | 'revise' | null>(`${kept}.mode`, null);
+  const [note, setNote] = useKept(`${kept}.note`, '');
+  const [title, setTitle] = useKept(`${kept}.title`, goal.title);
+  const [rows, setRows] = useKept<CritRow[]>(`${kept}.rows`, rowsOf(goal.criteria));
+  const [draft, setDraft] = useKept<{ id: string; text: string } | null>(`${kept}.draft`, null);
+  const [error, setError] = useKeptNote<string | null>(`${kept}.error`, null);
   const closed = CLOSED.has(goal.status);
   const awaitingConfirm = goal.block_reason === 'confirm';
 
@@ -933,8 +936,8 @@ export function MethodSection({ slug, refreshKey }: { slug: string; refreshKey?:
 export function GoalsSection({ slug, refreshKey }: { slug: string; refreshKey?: string }) {
   const { t } = useTranslation();
   const [goals, setGoals] = useState<Goal[] | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useKept(`goal.creating.${slug}`, false);
+  const [error, setError] = useKeptNote<string | null>(`goal.creating.${slug}.error`, null);
 
   const load = useCallback(() => {
     listGoals(slug)
@@ -943,7 +946,7 @@ export function GoalsSection({ slug, refreshKey }: { slug: string; refreshKey?: 
         setError(null);
       })
       .catch((err: unknown) => setError(errText(err)));
-  }, [slug]);
+  }, [slug, setError]);
 
   useEffect(() => {
     let live = true;
@@ -953,7 +956,7 @@ export function GoalsSection({ slug, refreshKey }: { slug: string; refreshKey?: 
     return () => {
       live = false;
     };
-  }, [slug, refreshKey]);
+  }, [slug, refreshKey, setError]);
 
   useEffect(() => {
     window.addEventListener(GOALS_CHANGED, load);

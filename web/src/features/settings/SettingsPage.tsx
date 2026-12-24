@@ -40,12 +40,16 @@ import { RemoteAccessPage } from '../remote/RemoteAccessPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { UsagePage } from '../usage/UsagePage';
+import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneTile } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { NotifySettings } from '../notify/NotifySettings';
 import { ImagesSection } from '../images/ImagesSection';
 import { VoiceSection } from '../voice/VoiceSection';
 import { AboutSection } from './AboutSection';
 import { AccountSection } from './AccountSection';
 import { DisplaySection } from './DisplaySection';
+import { SettingsHead } from './SettingsHead';
 import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
@@ -176,6 +180,31 @@ function SectionNav({
   onSignOut: () => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
+  if (phone) {
+    // Phone (v0.1.29): tiles, two in a row, so the whole list fits one screen.
+    const tile = (section: Section) => (
+      <PhoneTile
+        key={section.id}
+        icon={section.icon}
+        label={t(`settings.phone.${section.id}`, { defaultValue: t(`settings.sections.${section.id}`) })}
+        to={`/settings/${section.id}`}
+        dot={section.id === 'update' && updateDot ? t('update.dot') : undefined}
+      />
+    );
+    return (
+      <nav className="set-tiles" aria-label={t('settings.sections.label')}>
+        <div className="ph-tiles">{SECTIONS.filter((s) => s.id !== 'about').map(tile)}</div>
+        <h2 className="ph-h">{t('settings.sections.system')}</h2>
+        <div className="ph-tiles">{system.map(tile)}</div>
+        <h2 className="ph-h">{t('settings.phone.more')}</h2>
+        <div className="ph-tiles">
+          {[...LAST, ...SECTIONS.filter((s) => s.id === 'about')].map(tile)}
+          <PhoneTile icon={LogOut} label={t('home.logout')} danger onOpen={onSignOut} />
+        </div>
+      </nav>
+    );
+  }
   return (
     <nav className="set-nav" aria-label={t('settings.sections.label')}>
       <ul>
@@ -215,15 +244,18 @@ function SectionNav({
 /** An admin screen inside the frame: its name as the section title, then the screen itself. */
 function SystemSection({ id }: { id: SystemId }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const planned = [...SECTIONS, ...SYSTEM].find((s) => s.id === id)?.planned === true;
   return (
-    <section className="set-section set-embed" aria-labelledby={`set-${id}`}>
-      <div className="set-embed-head">
-        <h2 className="page-title" id={`set-${id}`}>
-          {t(`settings.sections.${id}`)}
-        </h2>
-        <p className="muted">{t(`settings.sectionLead.${id}`)}</p>
-      </div>
+    <section className="set-section set-embed" aria-labelledby={phone ? undefined : `set-${id}`} aria-label={phone ? t(`settings.sections.${id}`) : undefined}>
+      <PageNote text={t(`settings.sectionLead.${id}`)}>
+        <div className="set-embed-head">
+          <h2 className="page-title" id={`set-${id}`}>
+            {t(`settings.sections.${id}`)}
+          </h2>
+          <p className="muted">{t(`settings.sectionLead.${id}`)}</p>
+        </div>
+      </PageNote>
       {id === 'brains' && <BrainsPage />}
       {id === 'models' && <ModelsPage />}
       {id === 'usage' && <UsagePage />}
@@ -244,6 +276,7 @@ function SystemSection({ id }: { id: SystemId }) {
 export function SettingsPage(props: Props) {
   const { t } = useTranslation();
   const wide = useWide();
+  const phone = usePhone();
   const { section } = useParams();
   const owner = props.session.role === 'owner';
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
@@ -255,15 +288,19 @@ export function SettingsPage(props: Props) {
 
   return (
     <div className={known ? 'page set-frame open' : 'page set-frame'}>
-      <SectionNav
-        current={known}
-        system={system}
-        updateDot={props.updateDot ?? false}
-        onSignOut={props.onSignOut}
-      />
+      {!(phone && known) && (
+        <SectionNav
+          current={known}
+          system={system}
+          updateDot={props.updateDot ?? false}
+          onSignOut={props.onSignOut}
+        />
+      )}
+      {!known && <PhoneHead bell noHelp />}
       {known && (
         <div className="set-body">
-          {!wide && (
+          <SettingsHead id={known} />
+          {!wide && !phone && (
             <Link to="/settings" className="set-back">
               <ChevronLeft aria-hidden="true" />
               {t('settings.sections.back')}

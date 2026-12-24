@@ -4,8 +4,24 @@
 // filters, Bảng / Danh sách / Lịch (B2, E5), the four columns Để sau, Cần làm, Đang làm, Xong
 // (C1) with drag and drop or Alt+arrow keys, the card drawer (C6) and "Hoàn tác" (K1).
 import '../projects/projects.css';
-import { CalendarDays, CircleCheck, Folder, Inbox, List, type LucideIcon, Plus, Sun, Clock, CalendarRange } from 'lucide-react';
-import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import {
+  Archive,
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Circle,
+  CircleCheck,
+  CircleDot,
+  Clock,
+  Folder,
+  Inbox,
+  List,
+  type LucideIcon,
+  Plus,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import { type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -13,7 +29,12 @@ import { ApiError } from '../../api';
 import { currentOptions } from '../../ui/datetime';
 import { FieldError, focusFirstInvalid, invalidProps } from '../../ui/FieldError';
 import { confirm } from '../../ui/confirm';
+import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { useDisplay } from '../../ui/display';
+import { PhoneAdd, PhoneChips, PhoneItem, PhonePickChip, PhoneTile } from '../../ui/phoneKit';
+import type { SheetEntry } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { fold } from '../../notes/search';
 import { matchesProject, ProjectFilter, useProjectNames } from '../projects/labels';
 import {
   type Board,
@@ -35,7 +56,7 @@ import { CardDrawer } from './CardDrawer';
 import { CardFace } from './CardFace';
 import { allDayIso, dayKey, type Filter, FILTERS, matchesFilter, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
-import { PhoneBar, PhoneRow } from './phone';
+import { TaskRow } from './phone';
 import { TaskTable } from './TaskTable';
 import { TasksCalendar } from './TasksCalendar';
 import { type Undo } from './UndoToasts';
@@ -47,13 +68,14 @@ const PHONE = '(max-width: 720px)';
 
 /** The lists on the phone's first screen (04/12, like ma_nguon-mau): icon and colour of each. */
 const PHONE_LISTS: Record<Filter, [LucideIcon, string]> = {
-  all: [List, 'all'],
-  today: [Sun, 'today'],
-  upcoming: [CalendarRange, 'week'],
-  overdue: [Clock, 'over'],
-  nodate: [Inbox, 'nodate'],
-  done: [CircleCheck, 'done'],
+  all: [List, 'teal'],
+  today: [Sun, 'warn'],
+  upcoming: [CalendarRange, 'cat-7'],
+  overdue: [Clock, 'err'],
+  nodate: [Inbox, 'muted'],
+  done: [CircleCheck, 'ok'],
 };
+const COLUMN_ICONS: Record<ColumnId, LucideIcon> = { backlog: Archive, todo: Circle, doing: CircleDot, done: CircleCheck };
 
 /** The saved view, else Bảng on a computer and Danh sách on a phone (round 10, B2). */
 export function initialView(): View {
@@ -90,11 +112,13 @@ interface Props {
   compact?: boolean;
   /** Go to the "Eve làm" tab (a run picked on the calendar). */
   onShowEve: () => void;
-  /** A phone: lists first, one list at a time (04/12). */
+  /** A phone: lists first, one list at a time (04/12); in a project the lists are one strip of chips. */
   phone?: boolean;
+  /** Phone: "Của tôi" and "Eve làm", drawn under the bar of the first screen. */
+  tabs?: ReactNode;
 }
 
-export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = false }: Props) {
+export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = false, tabs }: Props) {
   const { t } = useTranslation();
   const display = useDisplay();
   const timeZone = zoneOrDevice(currentOptions().timeZone);
@@ -115,16 +139,18 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   const [chosen, setView] = useState<View>(initialView);
   // On a phone the list comes from the address: ?list=today, ?list=calendar, ?list=proj:<id>;
   // "Quá hạn" on the Overview (?filter=overdue) opens that list.
-  const phoneList = phone ? (params.get('list') ?? params.get('filter')) : null;
+  const paged = phone && !compact;
+  const phoneList = paged ? (params.get('list') ?? params.get('filter')) : null;
   const phoneFilter = (FILTERS as readonly string[]).includes(phoneList ?? '') ? (phoneList as Filter) : 'all';
   const phoneProject = phoneList?.startsWith('proj:') ? phoneList.slice(5) : '';
-  const filter: Filter = phone ? phoneFilter : chosenFilter;
-  const project = phone ? phoneProject : chosenProject;
-  const view: View = phone ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
-  const [draft, setDraft] = useState('');
+  const filter: Filter = paged ? phoneFilter : chosenFilter;
+  const project = paged ? phoneProject : chosenProject;
+  const view: View = paged ? (phoneList === 'calendar' ? 'calendar' : 'list') : compact && chosen === 'board' ? 'list' : chosen;
+  const [draft, setDraft] = useKept(`task.new.${projectId ?? ''}`, '');
+  const [query, setQuery] = useState('');
   // "Thêm" with an empty box says so under the box (UI-044) instead of doing nothing.
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useKeptNote<string | null>(`task.new.${projectId ?? ''}.draftError`, null);
+  const [error, setError] = useKeptNote<string | null>(`task.new.${projectId ?? ''}.error`, null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -325,6 +351,10 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     }
     setDraftError(null);
     setDraft('');
+    await addCard(title);
+  }
+
+  async function addCard(title: string) {
     try {
       const today = dayKey(new Date(), timeZone);
       // A task added while "Hôm nay" is chosen is due today, so it stays in sight.
@@ -334,6 +364,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
       setError(null);
     } catch (err) {
       setError(jobErrorMessage(err, t));
+      // Not taken: the text goes back into its box, unless the next one is being typed there.
+      setDraft((now) => now || title);
     }
     reload();
   }
@@ -399,9 +431,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     saveView(next);
   };
 
-  const home = phone && !phoneList;
-  // Computers and tablets get the shared table; a phone and the small Overview panel keep the rows.
-  const table = !home && view === 'list' && !phone && !compact;
+  // Computers and tablets get the shared table; a phone and the small panel of a project keep the rows.
+  const table = view === 'list' && !compact;
   const goList = (list: string | null) => {
     const next = new URLSearchParams(params);
     next.delete('filter');
@@ -426,56 +457,232 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
   }, [board, hidden]);
   const shownProjects = [...projects.values()].filter((p) => !p.archived && !p.deleted_at);
 
-  const phoneHome = (
-    <>
-      <nav className="tk-pcards" aria-label={t('tasks.phone.lists')}>
-        {FILTERS.map((f) => (
-          <PhoneRow
-            key={f}
-            icon={PHONE_LISTS[f][0]}
-            tone={PHONE_LISTS[f][1]}
-            label={t(`tasks.filters.${f}`)}
-            count={f === 'done' ? null : counts[f]}
-            onOpen={() => goList(f)}
-          />
-        ))}
-        <PhoneRow icon={CalendarDays} tone="cal" label={t('tasks.page.views.calendar')} onOpen={() => goList('calendar')} />
-      </nav>
-      {!projectId && shownProjects.length > 0 && (
-        <>
-          <h3 className="tk-psec">{t('tasks.phone.projects')}</h3>
-          <nav className="tk-pcards" aria-label={t('tasks.phone.projects')}>
-            {shownProjects.map((p) => (
-              <PhoneRow
-                key={p.id}
-                icon={Folder}
-                label={p.name}
-                count={openByProject.get(p.id) ?? 0}
-                onOpen={() => goList(`proj:${p.id}`)}
-              />
-            ))}
-          </nav>
-        </>
-      )}
-    </>
+  const drawer = openId && (
+    <CardDrawer
+      key={openId}
+      cardId={openId}
+      timeZone={timeZone}
+      projects={projects}
+      inProject={Boolean(projectId)}
+      onChanged={changed}
+      onMoved={(card, from, fromIndex) => {
+        reload();
+        announceMove(card, from, fromIndex);
+      }}
+      onDelete={remove}
+      onClose={() => {
+        open(null);
+        reload();
+      }}
+    />
   );
+
+  if (phone) {
+    // One card at a time takes the whole screen, with a bar of its own.
+    if (openId) return drawer;
+    const menuOf = (card: Card): SheetEntry[] => [
+      ...COLUMNS.filter((c) => c !== card.column).map((c) => ({
+        icon: COLUMN_ICONS[c],
+        label: t('tasks.phone.moveTo', { column: t(`tasks.kanban.columns.${c}`) }),
+        onSelect: () => void move(card, c, 10000),
+      })),
+      '-',
+      { icon: Trash2, label: t('tasks.drawer.delete'), danger: true, onSelect: () => remove(card) },
+    ];
+    const taskRow = (card: Card) => (
+      <TaskRow
+        key={card.id}
+        card={card}
+        now={now}
+        timeZone={timeZone}
+        project={!projectId && !project && card.project_id ? projects.get(card.project_id)?.name : undefined}
+        menu={menuOf(card)}
+        onOpen={() => open(card.id)}
+        onTick={(done) => tick(card, done)}
+      />
+    );
+    const problems = (
+      <>
+        {loadFailed && <p className="error">{t('tasks.page.loadFailed')}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </>
+    );
+    const addRow = <PhoneAdd label={t('tasks.page.newCard')} max={300} text={draft} onText={setDraft} onAdd={(title) => void addCard(title)} />;
+    const calendar = (
+      <TasksCalendar
+        cards={all.filter((c) => matchesFilter(c, filter, now, timeZone))}
+        jobs={jobs}
+        now={now}
+        timeZone={timeZone}
+        onOpenCard={open}
+        onOpenJob={onShowEve}
+        renderCard={taskRow}
+        phone
+      />
+    );
+    const groups = COLUMNS.map((column) => ({ column, cards: shownIn(column) })).filter((g) => g.cards.length > 0);
+    const list = (
+      <>
+        {groups.map(({ column, cards }) => (
+          <section key={column} aria-label={t(`tasks.kanban.columns.${column}`)}>
+            {(groups.length > 1 || filter === 'all') && (
+              <h2 className="ph-h">
+                {t(`tasks.kanban.columns.${column}`)} <span>{cards.length}</span>
+              </h2>
+            )}
+            <ul className="ph-list">{cards.map(taskRow)}</ul>
+          </section>
+        ))}
+        {groups.length === 0 && <p className="ph-empty">{loaded || loadFailed ? t('tasks.page.empty') : t('common.loading')}</p>}
+      </>
+    );
+    const labelChip = labels.length > 0 && (
+      <PhonePickChip
+        label={t('tasks.page.label')}
+        value={label}
+        plain=""
+        onChange={setLabel}
+        options={[{ value: '', label: t('tasks.page.allLabels') }, ...labels.map((l) => ({ value: l, label: l }))]}
+      />
+    );
+    const today = filter === 'overdue' && counts.overdue > 0 && (
+      <button type="button" className="ph-chip" onClick={() => void moveAllToday()}>
+        <CalendarClock aria-hidden="true" />
+        {t('tasks.page.moveAllToday')}
+      </button>
+    );
+
+    if (compact) {
+      return (
+        <>
+          {tabs}
+          <PhoneChips<Filter>
+            label={t('tasks.filters.label')}
+            value={filter}
+            onChange={setFilter}
+            chips={FILTERS.map((f) => ({ id: f, label: t(`tasks.filters.${f}`), count: counts[f] }))}
+            end={
+              <BarButton
+                icon={view === 'calendar' ? List : CalendarDays}
+                className="quiet"
+                label={t(`tasks.page.views.${view === 'calendar' ? 'list' : 'calendar'}`)}
+                onClick={() => chooseView(view === 'calendar' ? 'list' : 'calendar')}
+              />
+            }
+          />
+          {(labelChip || today) && (
+            <div className="ph-row">
+              {labelChip}
+              {today}
+            </div>
+          )}
+          {addRow}
+          {problems}
+          {view === 'calendar' ? calendar : list}
+        </>
+      );
+    }
+
+    if (!phoneList) {
+      const wanted = fold(query.trim());
+      const found = wanted
+        ? [...all.filter((c) => c.column !== 'done'), ...doneAll].filter((c) =>
+            fold(`${c.title} ${c.description} ${c.labels.join(' ')}`).includes(wanted),
+          )
+        : [];
+      return (
+        <>
+          <PhoneHead search={{ value: query, onChange: setQuery, label: t('tasks.phone.search') }} />
+          {wanted ? (
+            found.length > 0 ? (
+              <ul className="ph-list" aria-label={t('tasks.phone.search')}>
+                {found.map(taskRow)}
+              </ul>
+            ) : (
+              <p className="ph-empty">{t('tasks.phone.noMatch')}</p>
+            )
+          ) : (
+            <>
+              {tabs}
+              {addRow}
+              {problems}
+              <nav className="ph-tiles" aria-label={t('tasks.phone.lists')}>
+                {FILTERS.map((f) => (
+                  <PhoneTile
+                    key={f}
+                    icon={PHONE_LISTS[f][0]}
+                    tone={PHONE_LISTS[f][1]}
+                    label={t(`tasks.filters.${f}`)}
+                    value={counts[f]}
+                    onOpen={() => goList(f)}
+                  />
+                ))}
+                <PhoneTile icon={CalendarDays} label={t('tasks.page.views.calendar')} onOpen={() => goList('calendar')} />
+              </nav>
+              {!projectId && shownProjects.length > 0 && (
+                <>
+                  <h2 className="ph-h">{t('tasks.phone.projects')}</h2>
+                  <ul className="ph-list">
+                    {shownProjects.map((p) => (
+                      <PhoneItem
+                        key={p.id}
+                        icon={Folder}
+                        title={p.name}
+                        right={openByProject.get(p.id) ? <span className="ph-val">{openByProject.get(p.id)}</span> : undefined}
+                        go
+                        onOpen={() => goList(`proj:${p.id}`)}
+                      />
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <PhoneHead title={phoneTitle} back={{ label: t('tasks.phone.back'), onClick: () => goList(null) }} />
+        {view === 'calendar' ? (
+          <>
+            {problems}
+            {calendar}
+          </>
+        ) : (
+          <>
+            {(labelChip || today) && (
+              <div className="ph-row">
+                {labelChip}
+                {today}
+              </div>
+            )}
+            {filter !== 'done' && <div className="tk-ph-add">{addRow}</div>}
+            {problems}
+            {list}
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className={openId ? 'tk-mine tk-with-drawer' : 'tk-mine'}>
       <div className="tk-main">
-        {phone && phoneList && <PhoneBar title={phoneTitle} onBack={() => goList(null)} />}
-        {!phone && (
-          <div className="tk-filters" role="group" aria-label={t('tasks.filters.label')}>
-            {FILTERS.map((f) => (
-              <button key={f} type="button" className="tk-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {t(`tasks.filters.${f}`)} <span className="tk-count">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {!home && (!phone || labels.length > 0 || (filter === 'overdue' && counts.overdue > 0)) && (
+        <div className="tk-filters" role="group" aria-label={t('tasks.filters.label')}>
+          {FILTERS.map((f) => (
+            <button key={f} type="button" className="tk-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {t(`tasks.filters.${f}`)} <span className="tk-count">{counts[f]}</span>
+            </button>
+          ))}
+        </div>
         <div className="tk-toolbar">
-          {!projectId && !phone && <ProjectFilter projects={projects} value={project} onChange={setProject} />}
+          {!projectId && <ProjectFilter projects={projects} value={project} onChange={setProject} />}
           {labels.length > 0 && (
             <label className="proj-filter">
               <span>{t('tasks.page.label')}</span>
@@ -495,17 +702,14 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
             </button>
           )}
           <span className="spacer" />
-          {!phone && (
-            <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
-              {(compact ? (['list', 'calendar'] as const) : (['board', 'list', 'calendar'] as const)).map((v) => (
-                <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}>
-                  {t(`tasks.page.views.${v}`)}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
+            {(compact ? (['list', 'calendar'] as const) : (['board', 'list', 'calendar'] as const)).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}>
+                {t(`tasks.page.views.${v}`)}
+              </button>
+            ))}
+          </div>
         </div>
-        )}
         <form onSubmit={(e) => void add(e)} className="tk-new" noValidate>
           <input
             aria-label={t('tasks.page.newCard')}
@@ -535,9 +739,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           {t('tasks.card.dragHint')}
         </p>
 
-        {home && phoneHome}
-
-        {!home && view === 'board' && (
+        {view === 'board' && (
           <div className="tk-board">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);
@@ -592,7 +794,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           />
         )}
 
-        {!home && view === 'list' && (phone || compact) && (
+        {view === 'list' && compact && (
           <div className="tk-list">
             {COLUMNS.map((column) => {
               const cards = shownIn(column);
@@ -622,7 +824,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           </div>
         )}
 
-        {!home && view === 'calendar' && (
+        {view === 'calendar' && (
           <TasksCalendar
             cards={all.filter((c) => matchesFilter(c, filter, now, timeZone))}
             jobs={jobs}
@@ -634,25 +836,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
           />
         )}
       </div>
-      {openId && (
-        <CardDrawer
-          key={openId}
-          cardId={openId}
-          timeZone={timeZone}
-          projects={projects}
-          inProject={Boolean(projectId)}
-          onChanged={changed}
-          onMoved={(card, from, fromIndex) => {
-            reload();
-            announceMove(card, from, fromIndex);
-          }}
-          onDelete={remove}
-          onClose={() => {
-            open(null);
-            reload();
-          }}
-        />
-      )}
+      {drawer}
     </div>
   );
 }

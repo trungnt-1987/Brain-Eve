@@ -26,6 +26,8 @@ import { type Conversation, getConversation, type PersonaProjectCount, type Sear
 import { useTwoFactorOn } from '../../auth/twoFactor';
 import { StepUpField, stepUpReady } from '../../components/StepUpField';
 import type { PersonaView } from '../../pages/ChatPage';
+import { NameSheet } from '../../ui/phoneKit';
+import { ActionSheet, type SheetEntry } from '../../ui/Sheet';
 import { createProject, patchProject, type Project, trashProject } from '../projects/api';
 import { PROJECT_ICONS, projectError } from '../projects/common';
 import '../projects/i18n';
@@ -82,6 +84,87 @@ function ProjectIcon({ icon }: { icon: string }) {
 }
 
 type Editing = { id: string; kind: 'rename' | 'icon' | 'delete'; value: string };
+
+/** The same filter on a phone: a chip that opens the projects as a sheet. What changes a project
+ * (its name, icon, pin or deleting it) is on the project's own page, one press away. */
+export function PhoneProjectFilter({ view }: { view: PersonaView }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const scope = view.scopeProject;
+  const current = scope && scope !== 'none' ? view.projects.find((p) => p.id === scope) : undefined;
+  const label = scope === 'none' ? t('partners.projects.none') : current ? current.name : t('partners.projects.all');
+  const row = (key: string | null, text: string, icon: typeof Folder): SheetEntry => {
+    const info = countOf(view.counts, view.chats, key);
+    return {
+      id: key ?? 'all',
+      icon,
+      label: text,
+      sub: `${t('partners.projects.count', { count: info.count })}${info.unread ? ` · ${t('partners.projects.hasUnread')}` : ''}`,
+      checked: scope === key,
+      onSelect: () => view.setScopeProject(key),
+    };
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className={`ph-chip${scope !== null ? ' on' : ''}`}
+        aria-haspopup="dialog"
+        aria-label={t('partners.projects.filter', { name: label })}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {current && (
+        <button type="button" className="ph-chip" onClick={() => void navigate(`/projects/${current.id}`)}>
+          {t('chat.phone.openProject')}
+        </button>
+      )}
+      {open && (
+        <ActionSheet
+          title={t('partners.projects.menuLabel')}
+          onClose={() => setOpen(false)}
+          items={[
+            row(null, t('partners.projects.all'), Folder),
+            row('none', t('partners.projects.none'), Folder),
+            ...sortedProjects(view.projects).map((p) => row(p.id, p.name, PROJECT_ICONS[p.icon] ?? Folder)),
+            '-',
+            { icon: FolderPlus, label: t('partners.projects.create'), onSelect: () => setCreating(true) },
+          ]}
+        />
+      )}
+      {creating && (
+        <NameSheet
+          title={t('partners.projects.create')}
+          label={t('partners.projects.createName')}
+          placeholder={t('partners.projects.createName')}
+          start=""
+          max={NAME_MAX}
+          action={t('partners.projects.createOk')}
+          error={error}
+          onClose={() => {
+            setCreating(false);
+            setError(null);
+          }}
+          onSave={(name) =>
+            createProject({ name })
+              .then(async (made) => {
+                await view.reload();
+                view.setScopeProject(made.id);
+                setCreating(false);
+                setError(null);
+              })
+              .catch((err: unknown) => setError(projectError(err, t)))
+          }
+        />
+      )}
+    </>
+  );
+}
 
 /** The filter button over an assistant's history, with its menu of projects. */
 export function ProjectFilter({ view }: { view: PersonaView }) {
@@ -417,33 +500,33 @@ export function ProjectFilter({ view }: { view: PersonaView }) {
       {showing && (
         <div className="pt-pf-pop">
           {open && (
-          <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
-            {row(null, t('partners.projects.all'), all)}
-            {row('none', t('partners.projects.none'), outside)}
-            {sortedProjects(view.projects).map((p) => (
-              <div key={p.id} role="none" className="pt-pf-row">
-                <div role="none" className="pt-pf-line">
-                  {row(p.id, p.name, counted(p.id), <ProjectIcon icon={p.icon} />, p.pinned)}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="icon-btn pt-pf-more"
-                    aria-label={t('partners.projects.menu', { name: p.name })}
-                    aria-haspopup="menu"
-                    aria-expanded={actions === p.id}
-                    onClick={() => {
-                      setEditing(null);
-                      setActions(actions === p.id ? null : p.id);
-                    }}
-                  >
-                    <MoreVertical aria-hidden="true" />
-                  </button>
+            <div role="menu" aria-label={t('partners.projects.menuLabel')} className="pt-pf-list" ref={list} onKeyDown={onMenuKey}>
+              {row(null, t('partners.projects.all'), all)}
+              {row('none', t('partners.projects.none'), outside)}
+              {sortedProjects(view.projects).map((p) => (
+                <div key={p.id} role="none" className="pt-pf-row">
+                  <div role="none" className="pt-pf-line">
+                    {row(p.id, p.name, counted(p.id), <ProjectIcon icon={p.icon} />, p.pinned)}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="icon-btn pt-pf-more"
+                      aria-label={t('partners.projects.menu', { name: p.name })}
+                      aria-haspopup="menu"
+                      aria-expanded={actions === p.id}
+                      onClick={() => {
+                        setEditing(null);
+                        setActions(actions === p.id ? null : p.id);
+                      }}
+                    >
+                      <MoreVertical aria-hidden="true" />
+                    </button>
+                  </div>
+                  {actions === p.id && !editing && projectMenu(p)}
+                  {editor(p)}
                 </div>
-                {actions === p.id && !editing && projectMenu(p)}
-                {editor(p)}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
           )}
           {creating !== null && (
             <form className="pt-inline pt-pf-create" onSubmit={(e) => void create(e)}>

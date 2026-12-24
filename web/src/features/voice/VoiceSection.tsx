@@ -9,7 +9,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
-import { Row, Segmented, useRowStatus } from '../settings/parts';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneChoice } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
+import { Row, Rows, Segmented, useRowStatus } from '../settings/parts';
 import { readError } from './ReadAloud';
 import { browserCanSpeak, speak, stopSpeaking } from './speaker';
 import { clearFptKey, EARS, type Ear, getVoice, saveVoice, setFptKey, type VoiceInfo, type VoiceSettings } from './voiceApi';
@@ -52,7 +56,9 @@ export function VoiceSection() {
       <h2 className="page-title" id="set-voice">
         {t('voice.section')}
       </h2>
-      <p className="muted">{t('voice.lead')}</p>
+      <PageNote text={t('voice.lead')}>
+        <p className="muted">{t('voice.lead')}</p>
+      </PageNote>
       {!info && !failed && <p className="muted">{t('voice.loading')}</p>}
       {failed && (
         <p className="error" role="alert">
@@ -100,8 +106,8 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
   return (
     <>
       <h3 className="set-group">{t('voice.groups.ears')}</h3>
-      <div className="set-rows">
-        <Row label={t('voice.ears.label')} hint={t('voice.ears.hint')} where="server" status={st('ears')} labelId={ids.ears}>
+      <Rows>
+        <Row label={t('voice.ears.label')} hint={t('voice.ears.hint')} where="server" status={st('ears')} labelId={ids.ears} fold={info.ears.length ? t('voice.ears.count', { count: s.ears.filter((x) => info.ears.includes(x)).length }) : t('voice.ears.missing')}>
           <ul className="voice-ears" aria-labelledby={ids.ears}>
             {EARS.map((ear: Ear) => {
               const ready = info.ears.includes(ear);
@@ -160,10 +166,10 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
             onChange={(v) => void change('tidy', { tidy: v === 'on' })}
           />
         </Row>
-      </div>
+      </Rows>
 
       <h3 className="set-group">{t('voice.groups.mouth')}</h3>
-      <div className="set-rows">
+      <Rows>
         <Row
           label={t('voice.reader.label')}
           hint={
@@ -195,40 +201,34 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
               void change('reader', { reader: v });
             }}
           />
-          {!info.piper_voices.length && <p className="muted">{t('voice.reader.piperMissing')}</p>}
+          {!info.piper_voices.length && (
+            <PageNote text={t('voice.reader.piperMissing')}>
+              <p className="muted">{t('voice.reader.piperMissing')}</p>
+            </PageNote>
+          )}
         </Row>
         {s.reader === 'browser' && <BrowserVoiceRow settings={s} onChange={(v) => void change('bvoice', { browser_voice: v })} status={st('bvoice')} labelId={ids.bvoice} />}
         <FptKeyRow info={info} onInfo={onInfo} labelId={ids.fpt} />
         {s.reader === 'fpt' && (
           <Row label={t('voice.fptVoice.label')} where="server" status={st('fvoice')} labelId={ids.fvoice}>
-            <select
-              aria-labelledby={ids.fvoice}
+            <VoiceList
+              labelId={ids.fvoice}
               value={s.fpt_voice}
+              options={info.fpt_voices.map((v) => ({ value: v, label: t(`voice.fptVoice.${v}`, { defaultValue: v }) }))}
               disabled={busyRow !== null}
-              onChange={(e) => void change('fvoice', { fpt_voice: e.target.value })}
-            >
-              {info.fpt_voices.map((v) => (
-                <option key={v} value={v}>
-                  {t(`voice.fptVoice.${v}`, { defaultValue: v })}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => void change('fvoice', { fpt_voice: v })}
+            />
           </Row>
         )}
         {s.reader === 'piper' && (
           <Row label={t('voice.piperVoice.label')} where="server" status={st('pvoice')} labelId={ids.pvoice}>
-            <select
-              aria-labelledby={ids.pvoice}
-              value={s.piper_voice || info.piper_voices[0]}
+            <VoiceList
+              labelId={ids.pvoice}
+              value={s.piper_voice || (info.piper_voices[0] ?? '')}
+              options={info.piper_voices.map((v) => ({ value: v, label: v }))}
               disabled={busyRow !== null}
-              onChange={(e) => void change('pvoice', { piper_voice: e.target.value })}
-            >
-              {info.piper_voices.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => void change('pvoice', { piper_voice: v })}
+            />
           </Row>
         )}
         <Row label={t('voice.speed.label')} where="server" status={st('speed')} labelId={ids.speed}>
@@ -273,7 +273,7 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
             onChange={(v) => void change('auto', { auto_read: v === 'on' })}
           />
         </Row>
-      </div>
+      </Rows>
       <div className="voice-test">
         <button
           type="button"
@@ -290,6 +290,32 @@ function VoiceForm({ info, onInfo }: { info: VoiceInfo; onInfo: (info: VoiceInfo
         </span>
       </div>
     </>
+  );
+}
+
+/** A list of voices. The names are long: on a phone the row shows what fits and a sheet has the whole names. */
+function VoiceList({
+  labelId,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  labelId: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  if (usePhone()) return <PhoneChoice labelId={labelId} value={value} options={options} disabled={disabled} onChange={onChange} />;
+  return (
+    <select aria-labelledby={labelId} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -316,23 +342,21 @@ function BrowserVoiceRow({
       status={status}
       labelId={labelId}
     >
-      <select aria-labelledby={labelId} value={settings.browser_voice} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{t('voice.browserVoice.auto')}</option>
-        {listed.map((v) => (
-          <option key={v.name} value={v.name}>
-            {`${v.name} (${v.lang})`}
-          </option>
-        ))}
-      </select>
+      <VoiceList
+        labelId={labelId}
+        value={settings.browser_voice}
+        options={[{ value: '', label: t('voice.browserVoice.auto') }, ...listed.map((v) => ({ value: v.name, label: `${v.name} (${v.lang})` }))]}
+        onChange={onChange}
+      />
     </Row>
   );
 }
 
 function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: VoiceInfo) => void; labelId: string }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useKept('voice.fpt', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useRowStatus();
+  const [status, setStatus] = useRowStatus('voice.fpt.status');
   async function run(fn: () => Promise<VoiceInfo>) {
     setBusy(true);
     try {
@@ -346,7 +370,19 @@ function FptKeyRow({ info, onInfo, labelId }: { info: VoiceInfo; onInfo: (info: 
     }
   }
   return (
-    <Row label={t('voice.fptKey.label')} hint={t('voice.fptKey.hint')} where="server" status={status} labelId={labelId}>
+    <Row
+      label={t('voice.fptKey.label')}
+      hint={t('voice.fptKey.hint')}
+      where="server"
+      status={status}
+      labelId={labelId}
+      fold={t(info.fpt_key ? 'voice.fptKey.have' : 'voice.fptKey.none')}
+      unsaved={value.trim() !== ''}
+      onLeave={() => {
+        setValue('');
+        setStatus(null);
+      }}
+    >
       {info.fpt_key && (
         <p className="muted">
           {info.fpt_hint ? t('voice.fptKey.saved', { hint: info.fpt_hint }) : t('voice.fptKey.savedNoHint')}

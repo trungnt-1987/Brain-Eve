@@ -8,8 +8,11 @@ import { useTranslation } from 'react-i18next';
 
 import { CircleAlert } from 'lucide-react';
 
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { currentOptions, formatDayMonth } from '../../ui/datetime';
+import { PhoneItem, PhonePickChip } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { GROUPS, type Group, getUsage, PERIODS, type Period, type UsageReport, type UsageRow } from './api';
 import './usageI18n';
 import './usage.css';
@@ -27,6 +30,7 @@ export function UsagePage() {
   const [group, setGroup] = useState<Group>('model');
   const [report, setReport] = useState<UsageReport | null>(null);
   const [failed, setFailed] = useState(false);
+  const phone = usePhone();
 
   useEffect(() => {
     let alive = true;
@@ -77,6 +81,109 @@ export function UsagePage() {
   const sum = totals ? totals.input + totals.output : 0;
   const peak = Math.max(1, ...(report?.series ?? []).map((p) => p.input + p.output));
   const learning = report?.sources.learning as { total: number; turns: number } | undefined;
+
+  const notes = report && totals && (
+    <>
+      {totals.estimated && <p>{t('usage.estimatedNote')}</p>}
+      {learning && learning.total > 0 && (
+        <p>{t('usage.learning', { tokens: number(learning.total, locale), runs: learning.turns })}</p>
+      )}
+      {report.truncated && <p>{t('usage.truncated')}</p>}
+      <p>{t('usage.missing')}</p>
+      <p>{t('usage.noMoney')}</p>
+    </>
+  );
+  const bars = report && (
+    <ol className="usage-bars">
+      {report.series.map((point) => {
+        const value = point.input + point.output;
+        return (
+          <li key={point.day} title={`${dayLabel(point.day)}: ${number(value, locale)}`}>
+            <span
+              className="usage-bar"
+              style={{ height: `${Math.max(3, (value * 100) / peak)}%` }}
+              role="img"
+              aria-label={`${dayLabel(point.day)}: ${number(value, locale)}`}
+            />
+            <small>{dayLabel(point.day)}</small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+  if (phone) {
+    // Phone (v0.1.29): the two choices as chips, the numbers three in a row, one row per name.
+    const kpi = (label: string, value: number) => (
+      <div>
+        <b>{number(value, locale)}</b>
+        <span>{label}</span>
+      </div>
+    );
+    return (
+      <div className="usage-page">
+        <div className="ph-strip">
+          <div className="ph-chips" role="group" aria-label={t('usage.period')}>
+            <PhonePickChip
+              label={t('usage.period')}
+              value={period}
+              options={PERIODS.map((value) => ({ value, label: t(`usage.periods.${value}`) }))}
+              onChange={setPeriod}
+            />
+            <PhonePickChip
+              label={t('usage.groupBy')}
+              value={group}
+              options={GROUPS.map((value) => ({ value, label: t(`usage.groups.${value}`) }))}
+              onChange={setGroup}
+            />
+          </div>
+        </div>
+        {failed && (
+          <p className="error ph-pad" role="alert">
+            {t('usage.loadFailed')}
+          </p>
+        )}
+        {!report && !failed && <p className="ph-empty">{t('usage.loading')}</p>}
+        {report && totals && (
+          <>
+            <div className="ph-kv">
+              {kpi(t('usage.kpi.total'), sum)}
+              {kpi(t('usage.kpi.input'), totals.input)}
+              {kpi(t('usage.kpi.output'), totals.output)}
+              {kpi(t('usage.kpi.turns'), totals.turns)}
+              {kpi(t('usage.kpi.average'), totals.turns ? sum / totals.turns : 0)}
+            </div>
+            <h3 className="ph-h">{t('usage.daily')}</h3>
+            {report.series.length === 0 ? <p className="ph-empty">{t('usage.dailyEmpty')}</p> : bars}
+            <h3 className="ph-h">{t('usage.table')}</h3>
+            {report.rows.length === 0 ? (
+              <p className="ph-empty">{t('usage.empty')}</p>
+            ) : (
+              <ul className="ph-list">
+                {[...report.rows]
+                  .sort((x, y) => y.input + y.output - x.input - x.output)
+                  .map((r) => (
+                    <PhoneItem
+                      key={r.key}
+                      title={name(r)}
+                      sub={[
+                        `${t('usage.col.turns')}: ${number(r.turns, locale)}`,
+                        `${t('usage.col.input')}: ${number(r.input, locale)}`,
+                        `${t('usage.col.output')}: ${number(r.output, locale)}`,
+                        r.estimated && t('usage.estimatedBadge'),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      right={<span className="ph-val">{number(r.input + r.output, locale)}</span>}
+                    />
+                  ))}
+              </ul>
+            )}
+            <PageNote text={notes}>{null}</PageNote>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="usage-page">
@@ -154,22 +261,7 @@ export function UsagePage() {
             {report.series.length === 0 ? (
               <p className="muted">{t('usage.dailyEmpty')}</p>
             ) : (
-              <ol className="usage-bars">
-                {report.series.map((point) => {
-                  const value = point.input + point.output;
-                  return (
-                    <li key={point.day} title={`${dayLabel(point.day)}: ${number(value, locale)}`}>
-                      <span
-                        className="usage-bar"
-                        style={{ height: `${Math.max(3, (value * 100) / peak)}%` }}
-                        role="img"
-                        aria-label={`${dayLabel(point.day)}: ${number(value, locale)}`}
-                      />
-                      <small>{dayLabel(point.day)}</small>
-                    </li>
-                  );
-                })}
-              </ol>
+              bars
             )}
           </section>
 
@@ -187,15 +279,7 @@ export function UsagePage() {
             />
           </section>
 
-          <div className="usage-notes muted">
-            {totals.estimated && <p>{t('usage.estimatedNote')}</p>}
-            {learning && learning.total > 0 && (
-              <p>{t('usage.learning', { tokens: number(learning.total, locale), runs: learning.turns })}</p>
-            )}
-            {report.truncated && <p>{t('usage.truncated')}</p>}
-            <p>{t('usage.missing')}</p>
-            <p>{t('usage.noMoney')}</p>
-          </div>
+          <div className="usage-notes muted">{notes}</div>
         </>
       )}
     </div>

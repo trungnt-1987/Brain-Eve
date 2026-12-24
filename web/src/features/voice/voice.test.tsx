@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone, PhoneScreen } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import { MicButton } from './MicButton';
 import { ReadAloud } from './ReadAloud';
 import { parts, plainText, stopSpeaking } from './speaker';
@@ -114,6 +115,40 @@ describe('VoiceSection', () => {
     await user.click(screen.getByRole('radio', { name: 'FPT.AI' }));
     await waitFor(() => expect(saved.settings.reader).toBe('fpt'));
     expect(screen.getByRole('combobox', { name: 'Giọng FPT.AI' })).toBeInTheDocument();
+  });
+});
+
+describe('VoiceSection on a phone (v0.1.29)', () => {
+  it('chooses a voice in a sheet; a key that was dropped is not kept', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Giọng nói">
+          <VoiceSection />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Giọng trên thiết bị này/ }));
+    const list = screen.getByRole('dialog', { name: 'Giọng trên thiết bị này' });
+    expect(within(list).getByRole('button', { name: 'Giọng tiếng Việt mặc định' })).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+
+    const key = () => screen.getByPlaceholderText('Dán khoá API');
+    await user.click(screen.getByRole('button', { name: /^Khoá API FPT\.AI/ }));
+    await user.type(key(), 'dang-go');
+    await user.click(screen.getByRole('button', { name: 'Lưu khoá' }));
+    expect(screen.getByText(/^Khoá không hợp lệ/)).toBeInTheDocument();
+    answerConfirm(false);
+    await user.keyboard('{Escape}');
+    expect(key()).toHaveValue('dang-go');
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: /^Khoá API FPT\.AI/ }));
+    expect(key()).toHaveValue('');
+    // Nor what was said about it.
+    expect(screen.queryByText(/^Khoá không hợp lệ/)).toBeNull();
   });
 });
 

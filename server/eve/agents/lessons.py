@@ -6,7 +6,8 @@ Rewritten after ma_nguon-mau's lesson store (0.156.0+), not copied:
 
 * a scope says where a lesson is loaded: ``dm:<slug>`` the assistant's private chats with the
   owner (and its workflow steps), ``team:<id>`` one team (Đợt 4), ``customers`` the chatbot
-  (Đợt 3), ``*`` everywhere. A turn never loads the lessons of another context;
+  (Đợt 3), ``project:<id>`` the chats and background work of one project (v0.1.29, H5), ``*``
+  everywhere. A turn never loads the lessons of another context;
 * an assistant proposes a lesson by ending its answer with ``EVE_LESSON: <one sentence>``; Eve,
   not the model, writes it: duplicates (same words without accents and punctuation) only add a
   source, at most 12 lessons of each scope go into a prompt, at most 40 stay active per scope
@@ -25,7 +26,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from eve.agents.models import AgentLesson, AgentLessonEvent
@@ -38,12 +39,14 @@ TEXT_MAX = 300
 PROMPT_LIMIT = 12
 SCOPE_ACTIVE_CAP = 40
 CUSTOMER_SCOPE = "customers"
+PROJECT_SCOPE = "project:"
 CUSTOMER_PROMPT_LIMIT = 30
 PER_TURN = 3
 LESSON_RE = re.compile(r"^[ \t]*EVE_LESSON:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
 RULE_RE = re.compile(r"^[ \t]*EVE_RULE:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
 HEADER_DM = "## Bài học của bạn trong chat riêng với chủ (có phạm vi, có nguồn)"
 HEADER_TEAM = "## Bài học của bạn trong nhóm này (có phạm vi, có nguồn)"
+_HERE = {"team": "nhóm này", "project": "dự án này"}
 NOTE = (
     "Bài học do bạn tự rút ra hay chủ thêm; luật của chủ vẫn đứng trên. "
     'Bài học chung có nhãn "mọi nơi".'
@@ -71,11 +74,13 @@ class LessonView:
 
     @property
     def where(self) -> str:
-        """all, customers, team or dm: where the lesson applies, for the page."""
+        """all, customers, project, team or dm: where the lesson applies, for the page."""
         if self.scope == "*":
             return "all"
         if self.scope == CUSTOMER_SCOPE:
             return "customers"
+        if self.scope.startswith(PROJECT_SCOPE):
+            return "project"
         return "team" if self.scope.startswith("team:") else "dm"
 
 
@@ -95,6 +100,8 @@ def valid_scope(scope: str, agent: str) -> bool:
     if scope in ("*", CUSTOMER_SCOPE):
         return True
     if scope.startswith("team:") and len(scope) > 5:
+        return True
+    if scope.startswith(PROJECT_SCOPE) and len(scope) > len(PROJECT_SCOPE):
         return True
     return scope == f"dm:{agent}"
 
@@ -313,19 +320,17 @@ class LessonStore:
                 out.extend(_view(r) for r in rows)
         return out
 
-    def prompt_block(self, agent: str, context: str) -> str:
-        """The lessons for one turn in ``context`` (``dm:<slug>`` or ``team:<id>``)."""
-        rows = self.for_prompt(agent, [context, "*"])
+    def prompt_block(self, agent: str, context: str, project_id: str | None = None) -> str:
+        """The lessons for one turn in ``context`` (``dm:<slug>`` or ``team:<id>``); a turn
+        inside a project also gets what that project taught, no other turn does (H5)."""
+        own = [f"{PROJECT_SCOPE}{project_id}"] if project_id else []
+        rows = self.for_prompt(agent, [context, *own, "*"])
         if not rows:
             return ""
         head = HEADER_TEAM if context.startswith("team:") else HEADER_DM
         lines = []
         for r in rows:
-            where = (
-                "mọi nơi"
-                if r.scope == "*"
-                else ("nhóm này" if r.scope.startswith("team:") else "chat riêng")
-            )
+            where = "mọi nơi" if r.scope == "*" else _HERE.get(r.where, "chat riêng")
             lines.append(f"- [L{r.id}] ({where}, nguồn {r.source}) {r.text}")
         return f"\n\n{head}\n" + "\n".join(lines) + "\n" + NOTE
 
@@ -350,7 +355,7 @@ class LessonStore:
         self, *, agent: str | None = None, where: str | None = None, limit: int = 300
     ) -> list[LessonView]:
         """Every lesson in use of every assistant, newest first: the "Bài học" table of the
-        Tự học page (K5). ``where``: all, dm, team or customers."""
+        Tự học page (K5). ``where``: all, dm, project, team or customers."""
         with self._db.session() as session:
             query = select(AgentLesson).where(AgentLesson.status == "active")
             if agent:
@@ -361,12 +366,22 @@ class LessonStore:
                 query = query.where(AgentLesson.scope == CUSTOMER_SCOPE)
             elif where == "team":
                 query = query.where(AgentLesson.scope.startswith("team:"))
+            elif where == "project":
+                query = query.where(AgentLesson.scope.startswith(PROJECT_SCOPE))
             elif where == "dm":
                 query = query.where(AgentLesson.scope.startswith("dm:"))
             rows = session.scalars(
                 query.order_by(AgentLesson.id.desc()).limit(max(1, min(limit, 1000)))
             ).all()
             return [_view(r) for r in rows]
+
+    @staticmethod
+    def forget_project(session: Session, project_id: str) -> None:
+        """A project deleted for good leaves no lessons of its own behind."""
+        scope = f"{PROJECT_SCOPE}{project_id}"
+        gone = select(AgentLesson.id).where(AgentLesson.scope == scope)
+        session.execute(delete(AgentLessonEvent).where(AgentLessonEvent.lesson_id.in_(gone)))
+        session.execute(delete(AgentLesson).where(AgentLesson.scope == scope))
 
     def record_self(
         self, agent: str, context: str, lessons: list[str], refs: list[str]

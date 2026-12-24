@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
+import { asPhone, asTurningPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
 import { accountStates, expiryLine, moved } from './common';
@@ -539,5 +540,54 @@ describe('ModelsPage', () => {
     api.queue('GET /api/models/page', jsonResponse(500, { error: { code: 'internal_error', message: 'x' } }));
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được trang Models.');
+  });
+});
+
+describe('Models on a phone (v0.1.29)', () => {
+  beforeEach(asPhone);
+
+  it('has one row per provider; its Model and keys open in a sheet', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const row = await screen.findByRole('button', { name: /^Anthropic API/ });
+    expect(row).toHaveTextContent('claude-opus-5-5');
+    expect(screen.queryByText('Key dự phòng')).not.toBeInTheDocument();
+    await user.click(row);
+    const sheet = within(screen.getByRole('dialog', { name: 'Anthropic API' }));
+    expect(sheet.getAllByText('Key dự phòng').length).toBeGreaterThan(0);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps a key being typed when the phone is turned, there and back', async () => {
+    const turn = asTurningPhone();
+    const user = userEvent.setup();
+    renderPage();
+    const open = async () => {
+      await user.click(await screen.findByRole('button', { name: /^Anthropic API/ }));
+      await user.click(screen.getByRole('button', { name: /Thêm key/ }));
+    };
+    const key = () => {
+      const box = document.querySelector<HTMLInputElement>('input[type="password"]');
+      if (!box) throw new Error('no key box');
+      return box;
+    };
+    await open();
+    await user.type(key(), 'dang-go');
+    turn(false);
+    await waitFor(() => expect(key()).toHaveValue('dang-go'));
+    turn(true);
+    await waitFor(() => expect(key()).toHaveValue('dang-go'));
+    expect(key().closest('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('says in the sheet why the background Model was not saved', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Model việc nền' }));
+    const box = screen.getByRole('dialog', { name: 'Model việc nền' });
+    api.queue('PUT /api/models/background', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
+    await user.click(within(box).getByRole('radio', { name: /Chọn cố định/ }));
+    expect(await within(box).findByRole('alert')).toBeInTheDocument();
   });
 });

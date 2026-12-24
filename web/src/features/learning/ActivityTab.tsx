@@ -4,6 +4,7 @@
 // default), the learning log, and the technical details. M12 (owner, 02/12): the on/off switch
 // moved to the summary line of the page; the tab is two cards (settings, "Nhật ký học gần
 // đây") and the log is a table: time, chat, result.
+import { CircleAlert, CircleCheck, CircleMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -17,7 +18,11 @@ import {
   type Run,
   type SettingsChange,
 } from '../../learningApi';
+import { Said } from '../../ui/Sheet';
 import { formatDateTime } from '../../ui/datetime';
+import { PhoneFacts, PhoneFold, PhoneItem, PhoneSelect } from '../../ui/phoneKit';
+import { useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { EveOneCard } from './EveOneCard';
 import { AutoFixCard, CuratorCard, DirectWikiCard, GuidanceCard } from './L2Panels';
 import { DiaryCards, FiguresLine, LoopCard, useMetrics } from './LoopPanels';
@@ -56,12 +61,28 @@ function NumberField({
   onChange: (change: SettingsChange) => void;
 }) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const label = useLabel();
   const names: Record<Field, string> = { idle_minutes: 'idle', min_confidence: 'confidence', max_per_run: 'perRun' };
   const name = names[field];
   const chosen = settings.chosen.includes(field);
   const choices = CHOICES[field].includes(settings[field]) ? CHOICES[field] : [...CHOICES[field], settings[field]];
   const id = `lrn-set-${field}`;
+  if (phone) {
+    return (
+      <PhoneSelect
+        title={t(`learn.phone.${name}`)}
+        value={chosen ? String(settings[field]) : ''}
+        disabled={disabled}
+        note={t(`learn.activity.${name}Hint`)}
+        onChange={(value) => onChange({ [field]: value === '' ? null : Number(value) })}
+        options={[
+          { value: '', label: t('learn.activity.byDefault', { value: label(field, settings.defaults[field]) }) },
+          ...[...choices].sort((a, b) => a - b).map((value) => ({ value: String(value), label: label(field, value) })),
+        ]}
+      />
+    );
+  }
   return (
     <div className="tk-field">
       <label htmlFor={id}>{t(`learn.activity.${name}`)}</label>
@@ -117,17 +138,37 @@ function RunRow({ run }: { run: Run }) {
   );
 }
 
+/** One line of the learning log on a phone: the chat, when and what came out of it. */
+function PhoneRun({ run }: { run: Run }) {
+  const { t } = useTranslation();
+  const gone = run.conversation_title === null;
+  const facts = [formatDateTime(run.started_at), t(`learn.activity.runStatus.${run.status}`, { defaultValue: run.status })];
+  if (run.written > 0) facts.push(t('learn.activity.runWritten', { count: run.written }));
+  const Icon = run.status === 'error' ? CircleAlert : run.status === 'ok' ? CircleCheck : CircleMinus;
+  return (
+    <PhoneItem
+      mark={<Icon className={run.status === 'error' ? 'err' : run.status === 'ok' ? 'ok' : 'quiet'} aria-hidden="true" />}
+      title={gone ? t('learn.activity.runGone') : run.conversation_title || t('learn.activity.runUntitled')}
+      sub={run.error ? `${facts.join(' · ')}: ${run.error}` : facts.join(' · ')}
+      wrap={Boolean(run.error)}
+      to={gone ? undefined : `/chat?c=${encodeURIComponent(run.conversation_id)}`}
+      go={!gone}
+    />
+  );
+}
+
 interface Props {
   status: LearningStatus;
   onSettings: (settings: LearningSettings) => void;
 }
 
 export function ActivityTab({ status, onSettings }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const phone = usePhone();
   const [settings, setSettings] = useState<LearningSettings | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useKeptNote<{ ok: boolean; text: string } | null>('learn.activity.note', null);
   const [version, setVersion] = useState(0);
   const metrics = useMetrics(version);
 
@@ -145,7 +186,7 @@ export function ActivityTab({ status, onSettings }: Props) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setNote]);
 
   async function change(next: SettingsChange) {
     const before = settings;
@@ -165,6 +206,88 @@ export function ActivityTab({ status, onSettings }: Props) {
     } finally {
       setSaving(false);
     }
+  }
+
+  const apply = (c: SettingsChange) => void change(c);
+  // Said by the page (the server's note is an English line for developers).
+  const harness = !status.harness2.vendored
+    ? t('learn.activity.harness.missing')
+    : status.harness2.license_present
+      ? t('learn.activity.harness.ready')
+      : t('learn.activity.harness.noLicense');
+
+  if (phone) {
+    return (
+      <>
+        {metrics && <FiguresLine metrics={metrics} />}
+        {note && (
+          <Said>
+            <p className={note.ok ? 'lrn-note' : 'lrn-note lrn-note-bad'} role="status">
+              {note.text}
+            </p>
+          </Said>
+        )}
+        {settings && (
+          <ul className="ph-list">
+            <LoopCard
+              settings={settings}
+              running={(status.running ?? []).length > 0}
+              saving={saving}
+              onChange={apply}
+              onNote={setNote}
+              onUndone={() => setVersion((v) => v + 1)}
+            />
+          </ul>
+        )}
+        {settings && (
+          <>
+            <h2 className="ph-h">{t('learn.phone.more')}</h2>
+            <ul className="ph-list">
+              <GuidanceCard key={settings.guidance ?? ''} settings={settings} saving={saving} onChange={apply} />
+              <AutoFixCard settings={settings} saving={saving} onChange={apply} />
+              <CuratorCard settings={settings} saving={saving} onChange={apply} />
+              <DirectWikiCard settings={settings} saving={saving} onChange={apply} />
+              <EveOneCard />
+            </ul>
+            <h2 className="ph-h">{t('learn.activity.settings')}</h2>
+            <ul className="ph-list">
+              {(['idle_minutes', 'min_confidence', 'max_per_run'] as Field[]).map((field) => (
+                <NumberField key={field} field={field} settings={settings} disabled={saving} onChange={apply} />
+              ))}
+            </ul>
+          </>
+        )}
+        <h2 className="ph-h">{t('learn.phone.logs')}</h2>
+        <ul className="ph-list">
+          <PhoneFold title={t('learn.activity.runs')} value={runs?.length || undefined}>
+            {runs && runs.length === 0 && <p className="ph-empty">{t('learn.activity.noRuns')}</p>}
+            {runs && runs.length > 0 && (
+              <ul className="ph-list">
+                {runs.map((run) => (
+                  <PhoneRun key={run.id} run={run} />
+                ))}
+              </ul>
+            )}
+          </PhoneFold>
+          <DiaryCards version={version} />
+          <PhoneFold title={t('learn.activity.tech')}>
+            <PhoneFacts
+              facts={[
+                [t('learn.activity.vault'), status.vault_is_git ? t('learn.activity.yes') : t('learn.activity.no')],
+                [t('learn.activity.provider'), status.provider ?? t('learn.activity.sameProvider')],
+                [
+                  t('learn.activity.figureTokens'),
+                  metrics
+                    ? `${new Intl.NumberFormat(i18n.language).format(metrics.tokens)} (${t('learn.activity.figureTokensToday', { count: metrics.tokens_today })})`
+                    : '',
+                ],
+                ['harness2', harness],
+              ]}
+            />
+          </PhoneFold>
+        </ul>
+      </>
+    );
   }
 
   return (
@@ -248,14 +371,7 @@ export function ActivityTab({ status, onSettings }: Props) {
           </div>
           <div>
             <dt>harness2</dt>
-            <dd>
-              {/* Said by the page (the server's note is an English line for developers). */}
-              {!status.harness2.vendored
-                ? t('learn.activity.harness.missing')
-                : status.harness2.license_present
-                  ? t('learn.activity.harness.ready')
-                  : t('learn.activity.harness.noLicense')}
-            </dd>
+            <dd>{harness}</dd>
           </div>
         </dl>
       </details>

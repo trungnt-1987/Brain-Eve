@@ -3,12 +3,14 @@
 // The Webhook screen: the secret (shown once) and the whole address can be copied (QA3-012).
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone, PhoneScreen } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import './i18n';
 import { WebhooksPage } from './WebhooksPage';
 
@@ -24,8 +26,10 @@ const HOOK = {
   path: '/webhooks/b/main0001/in/w1',
 };
 
+let api: ReturnType<typeof routedFetch>;
+
 beforeEach(async () => {
-  const api = routedFetch({
+  api = routedFetch({
     'GET /api/webhooks': () => jsonResponse(200, [HOOK]),
     'POST /api/webhooks/w1/rotate': () => jsonResponse(200, { endpoint: HOOK, secret: 'khoa-bi-mat-43-ky-tu' }),
   });
@@ -58,5 +62,60 @@ describe('Webhook', () => {
     await user.click(within(box).getByRole('button', { name: 'Chép đường dẫn' }));
     await waitFor(() => expect(written).toEqual(['khoa-bi-mat-43-ky-tu', address]));
     expect(within(box).getAllByText('Đã chép')).toHaveLength(2);
+  });
+});
+
+describe('Webhook on a phone (v0.1.29)', () => {
+  it('on a phone, lists the webhooks by name', async () => {
+    asPhone();
+    const names = ['Zabbix', 'Cảnh báo 10', 'Cảnh báo 2'];
+    api.queue('GET /api/webhooks', jsonResponse(200, names.map((name, i) => ({ ...HOOK, id: `w${i}`, name }))));
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Webhook">
+          <WebhooksPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Zabbix');
+    expect([...document.querySelectorAll('.ph-list .ph-main b')].map((el) => el.textContent)).toEqual(['Cảnh báo 2', 'Cảnh báo 10', 'Zabbix']);
+  });
+
+  it('on a phone, asks before the key is changed', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Webhook">
+          <WebhooksPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const rotate = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Thao tác khác: Cảnh báo Grafana' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đổi khoá' }));
+    };
+    const ask = answerConfirm(false, true);
+    await rotate();
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(screen.queryByText('khoa-bi-mat-43-ky-tu')).toBeNull();
+    await rotate();
+    expect(await screen.findByText('khoa-bi-mat-43-ky-tu')).toBeInTheDocument();
+  });
+
+  it('says so when the search finds nothing', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Webhook">
+          <WebhooksPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('button', { name: /^Cảnh báo Grafana/ })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Tìm/ }));
+    await user.keyboard('không có');
+    expect(await screen.findByText('Không có webhook nào khớp.')).toBeInTheDocument();
   });
 });

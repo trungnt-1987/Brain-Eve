@@ -31,6 +31,21 @@ export const SCREENS: { path: string; heading: string }[] = [
   { path: '/settings/update', heading: 'Settings' },
 ];
 
+/** On a phone every other screen of the menu too: all were drawn anew in v0.1.29. */
+export const PHONE_SCREENS: { path: string; heading: string }[] = [
+  ...SCREENS,
+  { path: '/files', heading: 'Files' },
+  { path: '/recurring', heading: 'Recurring work' },
+  { path: '/approvals', heading: 'Approvals' },
+  { path: '/partners', heading: 'Assistants' },
+  { path: '/chatbots', heading: 'Chatbot' },
+  { path: '/teams', heading: 'Teams' },
+  { path: '/skills', heading: 'Skills' },
+  { path: '/store', heading: 'Eve Store' },
+  { path: '/settings', heading: 'Settings' },
+  { path: '/settings/usage', heading: 'Settings' },
+];
+
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 /** Run axe on the page as it is now; returns one readable line per violation. */
@@ -46,11 +61,11 @@ export async function axeProblems(page: Page, where: string): Promise<string[]> 
 }
 
 /** Open every screen in light and dark and collect what axe finds. */
-export async function checkEveryScreen(page: Page, label: string): Promise<void> {
+export async function checkEveryScreen(page: Page, label: string, screens = SCREENS): Promise<void> {
   const problems: string[] = [];
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    for (const screen of SCREENS) {
+    for (const screen of screens) {
       await page.goto(screen.path);
       await expect(page.getByRole('heading', { level: 1, name: screen.heading, exact: true })).toBeVisible();
       // Let lists and charts that load after the heading arrive.
@@ -61,12 +76,17 @@ export async function checkEveryScreen(page: Page, label: string): Promise<void>
   expect(problems, problems.join('\n')).toEqual([]);
 }
 
-/** The smallest touch target on a phone (round 12, P5): 44 by 44 CSS pixels. */
-export const TOUCH_MIN = 44;
+/**
+ * The smallest press area on a phone (round 12, P5; the approved design of v0.1.29): 44 px high, less
+ * the 1 px line between two rows, and 40 px wide for the icons of the top bar. A field is drawn 36 px
+ * high: a press beside it does nothing, so there is no area to add around it.
+ */
+export const TOUCH_MIN = { height: 43, width: 40, field: 36 };
 
 /**
  * Every visible control on the page that is smaller than TOUCH_MIN on either side, one line each.
- * What a finger touches is measured: a check box or a hidden switch input counts by its label.
+ * What a finger touches is measured: a check box or a hidden switch input counts by its label, and a
+ * control that is drawn smaller counts with the clear ::after around it (web/src/shell/phone/phone.css).
  * Links inside a sentence are left out, as WCAG 2.5.5 allows; so are disabled controls and
  * anything off screen, hidden, inert or under aria-hidden.
  */
@@ -86,20 +106,27 @@ export async function smallTargets(page: Page, where: string): Promise<string[]>
       if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
         const label = el.closest('label') ?? (el.id ? document.querySelector<HTMLElement>(`label[for="${CSS.escape(el.id)}"]`) : null);
         const own = el.getBoundingClientRect();
-        if (label && (['checkbox', 'radio'].includes((el as HTMLInputElement).type) || own.width < 2 || own.height < 2)) target = label;
+        if (label && (['checkbox', 'radio', 'file'].includes((el as HTMLInputElement).type) || own.width < 2 || own.height < 2)) target = label;
       }
       if (!target.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) continue;
       const box = target.getBoundingClientRect();
       if (box.width < 1 || box.height < 1) continue;
       if (box.right <= 0 || box.left >= window.innerWidth || box.bottom <= 0) continue; // off screen: a closed panel, the skip link until focused
       if (target.tagName === 'A' && getComputedStyle(target).display === 'inline') continue; // a link in a sentence
-      // The top bar tools are 36 px squares with an invisible 4 px margin (::after, inset -4px), so a finger
-      // meets 44 px (owner 15/12; web/src/shell/shell.css).
-      const margin = target.classList.contains('tool-btn') ? 8 : 0;
-      if (box.width + margin >= min - 0.5 && box.height + margin >= min - 0.5) continue;
+      const own = el.getBoundingClientRect();
+      let width = Math.max(box.width, own.width);
+      let height = Math.max(box.height, own.height);
+      for (const pseudo of ['::before', '::after']) {
+        const area = getComputedStyle(target, pseudo);
+        if (area.content === 'none' || area.position !== 'absolute' || area.pointerEvents === 'none') continue;
+        width = Math.max(width, parseFloat(area.width) || 0);
+        height = Math.max(height, parseFloat(area.height) || 0);
+      }
+      const field = el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea');
+      if (width >= min.width - 0.5 && height >= (field ? min.field : min.height) - 0.5) continue;
       const name = (el.getAttribute('aria-label') ?? target.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
       const cls = (target.getAttribute('class') ?? '').split(/\s+/).filter(Boolean).slice(0, 2).join('.');
-      lines.add(`${target.tagName.toLowerCase()}${cls ? '.' + cls : ''} "${name}" ${Math.round(box.width)}x${Math.round(box.height)}`);
+      lines.add(`${target.tagName.toLowerCase()}${cls ? '.' + cls : ''} "${name}" ${Math.round(width)}x${Math.round(height)}`);
     }
     return Array.from(lines);
   }, TOUCH_MIN);

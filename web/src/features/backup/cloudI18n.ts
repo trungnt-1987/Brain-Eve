@@ -4,6 +4,14 @@
 import i18n from '../../i18n';
 
 const vi = {
+  phone: {
+    on: 'Bật',
+    off: 'Tắt',
+    keyDone: 'Đã tải',
+    keyTodo: 'Chưa tải',
+    connected: 'Đã kết nối',
+    notConnected: 'Chưa kết nối',
+  },
   title: 'Sao lưu lên đám mây',
   help: 'Đăng nhập Google Drive (đích chính) và/hoặc OneDrive (đích dự phòng) bằng link và mã ngắn, Eve tự gửi mỗi bản sao lưu lên đó. Bản lên đám mây được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ.',
   helpOne: 'Đăng nhập đám mây bằng link và mã ngắn, Eve tự gửi mỗi bản sao lưu lên đó. Bản lên đám mây được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ.',
@@ -115,6 +123,14 @@ const vi = {
 };
 
 const en: typeof vi = {
+  phone: {
+    on: 'On',
+    off: 'Off',
+    keyDone: 'Downloaded',
+    keyTodo: 'Not downloaded',
+    connected: 'Connected',
+    notConnected: 'Not connected',
+  },
   title: 'Back up to the cloud',
   help: 'Sign in to Google Drive (primary) and/or OneDrive (standby) with a link and a short code, and Eve sends every backup there. Cloud copies are encrypted with the code in the recovery file before they leave the server.',
   helpOne: 'Sign in to a cloud with a link and a short code, and Eve sends every backup there. Cloud copies are encrypted with the code in the recovery file before they leave the server.',

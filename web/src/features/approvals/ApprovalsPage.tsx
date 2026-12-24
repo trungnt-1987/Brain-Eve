@@ -4,12 +4,15 @@
 // An action shows exactly what will run; text that came from an outside person is marked and
 // never shown as a link. Duyệt runs that exact call once; Yêu cầu sửa needs a note; Từ chối
 // takes an optional reason. Each click carries its own key, so a double click never runs twice.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
+import { PageNote } from '../../shell/phone/PhoneBar';
 import { formatDateTime } from '../../ui/datetime';
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
 import { type Approval, APPROVALS_CHANGED, type Decision, decideApproval, listApprovals, newClickKey } from './api';
 import './i18n';
 import './approvals.css';
@@ -22,10 +25,10 @@ function errorText(err: unknown): string {
 
 function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState<'request_changes' | 'reject' | null>(null);
-  const [note, setNote] = useState('');
+  const [asking, setAsking] = useKept<'request_changes' | 'reject' | null>(`approval.${item.id}.asking`, null);
+  const [note, setNote] = useKept(`approval.${item.id}.note`, '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useKeptNote(`approval.${item.id}.asking.error`, '');
   // One key per decision on screen: pressing twice sends the same key.
   const [key, setKey] = useState(newClickKey);
 
@@ -138,12 +141,15 @@ function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
   );
 }
 
-export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
+/** The items of one tab. The bell of the phone layout shows the waiting ones too (v0.1.29). */
+export function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?: number }) {
   const { t } = useTranslation();
-  const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'done' ? 'done' : 'pending';
   const [items, setItems] = useState<Approval[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const phone = usePhone();
+  const box = useRef<HTMLUListElement>(null);
+  const none = useRef<HTMLParagraphElement>(null);
+  const decided = useRef(false);
 
   const load = useCallback(() => {
     listApprovals(tab)
@@ -155,6 +161,43 @@ export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
   }, [tab]);
 
   useEffect(load, [load, liveVersion]);
+
+  // Phone: the item that was answered goes away with its button; the focus goes to the next one.
+  useEffect(() => {
+    if (!decided.current) return;
+    decided.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (box.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? none.current)?.focus();
+  }, [items]);
+
+  return (
+    <>
+      {failed && <p className="ap-error">{t('approvals.loadFailed')}</p>}
+      {items !== null && items.length === 0 && (
+        <p className="ap-meta" ref={none} tabIndex={phone ? -1 : undefined}>{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
+      )}
+      {items !== null && items.length > 0 && (
+        <ul className="ap-list" ref={box}>
+          {items.map((item) => (
+            <Item
+              key={`${item.id}-${item.status}`}
+              item={item}
+              onDone={() => {
+                decided.current = phone;
+                load();
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get('tab') === 'done' ? 'done' : 'pending';
 
   function setTab(next: Tab) {
     const p = new URLSearchParams(params);
@@ -171,18 +214,12 @@ export function ApprovalsPage({ liveVersion = 0 }: { liveVersion?: number }) {
           </button>
         ))}
       </div>
-      {tab === 'pending' && <p className="ap-intro">{t('approvals.intro')}</p>}
-      {failed && <p className="ap-error">{t('approvals.loadFailed')}</p>}
-      {items !== null && items.length === 0 && (
-        <p className="ap-meta">{tab === 'pending' ? t('approvals.empty') : t('approvals.emptyDone')}</p>
+      {tab === 'pending' && (
+        <PageNote text={t('approvals.intro')}>
+          <p className="ap-intro">{t('approvals.intro')}</p>
+        </PageNote>
       )}
-      {items !== null && items.length > 0 && (
-        <ul className="ap-list">
-          {items.map((item) => (
-            <Item key={`${item.id}-${item.status}`} item={item} onDone={load} />
-          ))}
-        </ul>
-      )}
+      <ApprovalsList tab={tab} liveVersion={liveVersion} />
     </section>
   );
 }

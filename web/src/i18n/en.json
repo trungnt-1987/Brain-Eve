@@ -71,6 +71,23 @@
     "learnMore": "Learn more"
   },
   "chat": {
+    "phone": {
+      "model": "Model for this chat",
+      "modelIs": "Model: {{name}}",
+      "effort": "Thinking level: {{level}}",
+      "context": "Context used: {{percent}}%",
+      "contextOf": "{{used}} / {{total}} tokens",
+      "contextNone": "Context: no numbers yet",
+      "models": "Open the Models page",
+      "openProject": "Open project",
+      "projectIs": "Project: {{name}}",
+      "using": "What Eve is using",
+      "actions": "Message actions",
+      "select": "Select some of the text",
+      "selectTitle": "Select text",
+      "use": "Use",
+      "input": "Message {{name}}…"
+    },
     "title": "Chat",
     "new": "New chat",
     "search": "Search history",
@@ -775,7 +792,7 @@
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
     "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
-    "quickTools": "Language and screen lock"
+    "quickTools": "Language"
   },
   "table": {
     "density": {
@@ -798,6 +815,10 @@
     "next": "Next"
   },
   "overview": {
+    "phone": {
+      "show": "Choose what to show",
+      "refresh": "Refresh"
+    },
     "greet": {
       "morning": "Good morning, {{name}}",
       "afternoon": "Good afternoon, {{name}}",
@@ -905,6 +926,8 @@
       "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
     },
     "kpi": {
+      "modelShort": "Model",
+      "remindersShort": "Reminders",
       "label": "Key figures",
       "failed": "Could not load",
       "todoNone": "Nothing waiting",
@@ -933,6 +956,8 @@
       "brain": "Second Brain"
     },
     "where": {
+      "browserLong": "Applies to this browser only.",
+      "serverLong": "Applies to all devices.",
       "browser": "This browser",
       "server": "All devices"
     },
@@ -1285,7 +1310,7 @@
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
-    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked" },
+    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked", "waiting": "Waiting for you on GitHub" },
     "state": {
       "none": "Not connected.",
       "ok": "Connected as {{login}}.",
@@ -1332,6 +1357,10 @@
   },
 
   "connections": {
+    "phone": {
+      "search": "Find an MCP server",
+      "noMatch": "No connection matches."
+    },
     "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "kind": "Kind",
@@ -1489,6 +1518,11 @@
     "helpMore": "Add one from the MCP library, or add your own. Tokens and secret variables are write-only and never shown again."
   },
   "brains": {
+    "phone": {
+      "add": "Add a Brain",
+      "addTitle": "Add a Brain ({{count}}/{{max}} in use)",
+      "ready": "Running"
+    },
     "loadFailed": "Could not load the list of brains.",
     "retry": "Try again",
     "listTitle": "Brains",
@@ -1657,6 +1691,20 @@
     "leadMore": "Notes, chats, projects, tasks and messaging channels belong to one Brain. The account, PIN, Models and display settings are shared."
   },
   "sb": {
+    "phone": {
+      "unsaved": "Not saved",
+      "note": "Every note of the open Brain. The latest change comes first unless another order is picked in \"⋯\". Press the groups above to hide or show them. The magnifier searches by name, folder, #tag or inside the notes. The graph button draws the notes with the links between them.",
+      "graph": "Show the graph",
+      "list": "Show the list",
+      "inContent": "Inside the notes",
+      "tag": "Tag",
+      "newTag": "Add a new tag",
+      "sort": "Sort the list",
+      "sorts": { "recent": "Latest change first", "title": "By name", "links": "Most links first" },
+      "versions": "History",
+      "cap": "{{name}} ({{count}})",
+      "lit": "{{count}} matching notes. Show them in the list"
+    },
     "title": "Second Brain",
     "empty": "The Second Brain has no notes yet.",
     "view": {
@@ -1860,5 +1908,26 @@
       "medium": "Medium",
       "high": "High"
     }
+  },
+  "phone": {
+    "showMore": "Show {{count}} more",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "menu": "Menu",
+    "close": "Close",
+    "more": "Page actions",
+    "moreFor": "More actions: {{name}}",
+    "explain": "About this page",
+    "explainTitle": "About: {{name}}",
+    "dropAsk": "There are unsaved changes. Closing drops what was typed.",
+    "drop": "Drop changes",
+    "closeSearch": "Close search",
+    "clearSearch": "Clear the search",
+    "see": "See",
+    "seeFor": "See: {{name}}",
+    "back": "Back",
+    "filter": "Filter",
+    "add": "Add",
+    "search": "Search"
   }
 }

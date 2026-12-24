@@ -3,6 +3,7 @@
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
 import { reportFailure, reportResponse } from './pwa/connection';
+import { follow } from './sending';
 
 export interface SessionInfo {
   username: string;
@@ -170,12 +171,12 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
 /** The longest wait (seconds) after which a read refused with 429 is tried once more. */
 const RETRY_AFTER_MAX_S = 10;
 
-export async function request<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-  options: RequestOptions = {},
-): Promise<T> {
+export function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  const answer = send<T>(method, path, body, options);
+  return method === 'GET' || options.background ? answer : follow(answer);
+}
+
+async function send<T>(method: string, path: string, body: unknown, options: RequestOptions): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
@@ -212,7 +213,11 @@ export async function request<T>(
 }
 
 /** Send raw bytes (a piece of a file) as the request body; the answer is JSON. */
-export async function requestBytes<T>(
+export function requestBytes<T>(...args: Parameters<typeof sendBytes>): Promise<T> {
+  return follow(sendBytes<T>(...args));
+}
+
+async function sendBytes<T>(
   method: string,
   path: string,
   body: Blob,

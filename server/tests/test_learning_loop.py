@@ -491,7 +491,7 @@ def test_task_results_start_from_now_and_skip_local_tasks(
                 finished_at=long_ago, output="Máy NAS nội bộ 10.0.0.5 còn 2 TB trống, ổn định.",
             )
         )  # fmt: skip
-    picked, through = learner.pending_tasks(now=utcnow() + LATER)
+    picked, through, _ = learner.pending_tasks(now=utcnow() + LATER)
     assert picked == []  # kept on the owner's machine: never sent to a cloud Model
     assert through is not None
     assert through > old

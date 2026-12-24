@@ -46,6 +46,17 @@ def run_folder(raw: str) -> str:
     return rel
 
 
+def linked(root: Path, rel: str) -> bool:
+    """Whether any part of ``rel`` under the Brain ``root`` is a link: it could lead to the folder
+    of another project or out of the Brain, so an audit run is never read through one."""
+    path = root
+    for part in rel.split("/"):
+        path = path / part
+        if path.is_symlink():
+            return True
+    return False
+
+
 class SandboxTools:
     def __init__(
         self,
@@ -92,8 +103,9 @@ class SandboxTools:
                 raise ToolError(exc.message) from exc
             cwd = "src/target"
         if run := str(args.get("run") or "").strip():
-            folder = self.brain.root / run_folder(run)
-            if folder.is_symlink() or not folder.is_dir():
+            rel = run_folder(run)
+            folder = self.brain.root / rel
+            if linked(self.brain.root, rel) or not folder.is_dir():
                 raise ToolError("no such audit run in this Brain")
             inputs["run"] = folder
         files = args.get("files") or {}
@@ -115,10 +127,10 @@ class SandboxTools:
             raise ToolError(f"keep: at most {MAX_KEEP} paths under work/")
         collect = []
         for item in keep:
-            rel = str(item).strip().strip("/")
-            if not _NAME.match(rel) or ".." in rel:
+            kept = str(item).strip().strip("/")
+            if not _NAME.match(kept) or ".." in kept:
                 raise ToolError(f"keep path {item!r} must be a plain path under work/")
-            collect.append(f"work/{rel}")
+            collect.append(f"work/{kept}")
         timeout = int(args.get("timeout") or 120)
         return SandboxJob(
             argv=words,

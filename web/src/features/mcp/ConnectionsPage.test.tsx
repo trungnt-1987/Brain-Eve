@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
 import type { CatalogEntry, ServerInfo } from './api';
 import { problemText, ConnectionsPage, needsServerTotp } from './ConnectionsPage';
 
@@ -188,7 +189,7 @@ describe('ConnectionsPage', () => {
     renderPage('library');
     await screen.findByText('Microsoft Learn');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
-    const form = screen.getByRole('form', { name: 'Thêm Microsoft Learn' });
+    const form = screen.getByRole('form', { name: /Thêm Microsoft Learn$/ });
     await user.click(within(form).getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));
     expect(body('POST /api/mcp/servers/from-catalog')).toEqual({ catalog_id: 'mslearn', id: 'mslearn', values: {} });
@@ -387,5 +388,93 @@ describe('ConnectionsPage', () => {
     expect(top.firstElementChild).toHaveClass('conn-logo');
     expect(top.lastElementChild).toHaveClass('conn-tag');
     expect(top.lastElementChild).toHaveTextContent('Tài liệu');
+  });
+});
+
+describe('ConnectionsPage on a phone (v0.1.29)', () => {
+  beforeEach(() => asPhone());
+
+  function show(view: 'mine' | 'library' = 'mine') {
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Kết nối MCP">
+          <ConnectionsPage view={view} />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    return userEvent.setup();
+  }
+
+  it('a connection is a row; its actions open in a sheet, removing it last', async () => {
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'n8n nội bộ' }));
+    expect(sheet.getAllByRole('button').at(-1)).toHaveTextContent('Xoá');
+    await user.click(sheet.getByRole('button', { name: 'Ngắt kết nối' }));
+    // It asks in the same sheet before anything happens.
+    expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(0);
+    await user.click(sheet.getByRole('button', { name: 'Ngắt kết nối' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(1));
+  });
+
+  it('asks before a new secret is lost while the PIN is asked for', async () => {
+    const stdio = { ...SERVER, transport: 'stdio' as const, url: null, command: 'npx', args: ['x'], header_keys: [], env_keys: ['API_KEY'] };
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
+    api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    await user.click(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' }));
+    await user.type(await screen.findByLabelText('API_KEY'), 'k-moi');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(screen.getByLabelText(/Mật khẩu hoặc mã PIN/)).toBeInTheDocument();
+    const ask = answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ask).toHaveBeenCalledOnce();
+    expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(0);
+  });
+
+  it('finds an entry of the library from the search icon and adds it from its sheet', async () => {
+    const user = show('library');
+    await screen.findByRole('button', { name: /Thêm Microsoft Learn$/ });
+    await user.click(screen.getByRole('button', { name: 'Tìm máy chủ MCP' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'learn');
+    await user.click(screen.getByRole('button', { name: /Thêm Microsoft Learn$/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Microsoft Learn' }));
+    await user.click(sheet.getByRole('button', { name: 'Thêm' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));
+    await user.clear(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm máy chủ MCP' }), 'không có');
+    expect(screen.getByText('Không có kết nối nào khớp.')).toBeInTheDocument();
+  });
+
+  it('turned on its side and back: the same connection, its form and the text in it', async () => {
+    const turn = asTurningPhone();
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^n8n nội bộ/ }));
+    await user.click(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' }));
+    await user.type(await screen.findByLabelText('Authorization'), 'k-moi');
+    turn(false);
+    // The wide layout shows the tab of that connection, not the first one.
+    expect(await screen.findByRole('tab', { name: /n8n nội bộ/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('Authorization')).toHaveValue('k-moi');
+    turn(true);
+    const sheet = within(await screen.findByRole('dialog', { name: 'n8n nội bộ' }));
+    expect(await sheet.findByLabelText('Authorization')).toHaveValue('k-moi');
+    // Another tab chosen on its side: that sheet does not come back.
+    turn(false);
+    await user.click(await screen.findByRole('tab', { name: /GitHub/ }));
+    turn(true);
+    const row = await screen.findByRole('button', { name: /^n8n nội bộ/ });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Opened again, it still holds the text; closed, it starts anew.
+    await user.click(row);
+    expect(await screen.findByLabelText('Authorization')).toHaveValue('k-moi');
+    answerConfirm(true);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: /^n8n nội bộ/ }));
+    expect(within(screen.getByRole('dialog', { name: 'n8n nội bộ' })).getByRole('button', { name: 'Đăng nhập lại' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Authorization')).toBeNull();
   });
 });

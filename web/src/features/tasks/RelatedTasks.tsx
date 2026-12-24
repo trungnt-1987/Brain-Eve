@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { PhoneItem } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { type Card, linkedCards } from './api';
 import './i18n';
 
@@ -28,7 +30,28 @@ export function RelatedTasks({ path }: { path: string }) {
     };
   }, [path]);
 
+  const phone = usePhone();
+
   const list = cards?.path === path ? cards.list : null;
+  if (phone) {
+    if (!list || list.length === 0) return null;
+    return (
+      <>
+        <h2 className="ph-h">{t('tasks.links.related')}</h2>
+        <ul className="ph-list">
+          {list.map((card) => (
+            <PhoneItem
+              key={card.id}
+              title={card.title}
+              sub={t(`tasks.kanban.columns.${card.column}`)}
+              to={`/tasks?card=${encodeURIComponent(card.id)}`}
+              go
+            />
+          ))}
+        </ul>
+      </>
+    );
+  }
   return (
     <>
       <h3>{t('tasks.links.related')}</h3>

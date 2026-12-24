@@ -148,7 +148,7 @@ class ContextRuntime:
         try:
             found = memory_index.read_index(store)
             if found is not None:
-                raw = found
+                raw = memory_index.without_logs(found)
             else:
                 # a Brain the learning loop has not indexed yet: draw the list now (not saved)
                 notes = store.notes("memory") if (store.root / "memory").is_dir() else []

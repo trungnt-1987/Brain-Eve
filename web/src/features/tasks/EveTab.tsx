@@ -4,14 +4,36 @@
 // background work (view only) and the runs that failed in the last 7 days (E1); each job has
 // Chạy ngay, Tạm dừng / Bật lại, Bỏ qua lần tới, Sửa, Nhân bản, Xoá with "Hoàn tác", and Dừng
 // while it runs (E3); Danh sách or Lịch (E5).
-import { Bell, CalendarDays, Cpu, MoreHorizontal, Plus, Repeat, TriangleExclamationPoint } from 'lucide-react';
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  Bell,
+  CalendarDays,
+  CirclePlay,
+  Copy,
+  Cpu,
+  DatabaseBackup,
+  MessagesSquare,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Repeat,
+  SkipForward,
+  Sparkles,
+  Square,
+  SquareKanban,
+  Trash2,
+  TriangleExclamationPoint,
+} from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
 import { getStatus, type LearningStatus } from '../../learningApi';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
+import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
+import { PhoneChips, PhoneItem, PhoneSwitch, PhoneTile, PhoneWarn } from '../../ui/phoneKit';
+import type { SheetEntry } from '../../ui/Sheet';
+import { useKept, useKeptNote } from '../../ui/useKept';
 import { type BackupStatus, getBackup } from '../backup/api';
 import { type ChannelInfo, listChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
@@ -37,7 +59,7 @@ import { clockText, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { JobDrawer } from './JobDrawer';
 import { describeJob } from './schedule';
-import { PhoneBar, PhoneRow } from './phone';
+import { TaskRow } from './phone';
 import { TasksCalendar } from './TasksCalendar';
 import type { Undo } from './UndoToasts';
 
@@ -57,8 +79,11 @@ interface Props {
   undo: Undo;
   /** Open a card on the "Của tôi" tab. */
   onOpenCard: (id: string) => void;
-  /** A phone: the parts first, one part at a time (04/12). */
+  /** A phone: the parts first, one part at a time (04/12); in a project they are one strip of chips. */
   phone?: boolean;
+  compact?: boolean;
+  /** Phone: "Của tôi" and "Eve làm", drawn under the bar of the first screen. */
+  tabs?: ReactNode;
 }
 
 type Part = 'rem' | 'rec' | 'err' | 'sys' | 'calendar';
@@ -66,7 +91,7 @@ const PARTS: readonly Part[] = ['rem', 'rec', 'err', 'sys', 'calendar'];
 
 type Editing = { job: Job | null } | null;
 
-export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
+export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = false, tabs }: Props) {
   const { t } = useTranslation();
   useDisplay();
   const timeZone = zoneOrDevice(currentOptions().timeZone);
@@ -80,8 +105,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
   const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing>(null);
+  const [error, setError] = useKeptNote<string | null>(`job.editing.${projectId ?? ''}.error`, null);
+  const [editing, setEditing] = useKept<Editing>(`job.editing.${projectId ?? ''}`, null);
   const [menu, setMenu] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'calendar'>(readView);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
@@ -91,10 +116,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
   const askedJob = params.get('job');
   // On a phone one part at a time, from the address: ?tab=eve&list=rem (04/12).
   const asked = params.get('list');
-  const part: Part | null = phone && (PARTS as readonly string[]).includes(asked ?? '') ? (asked as Part) : null;
-  const home = phone && !part;
-  const shows = (p: Part) => !phone || part === p;
-  const shownView = phone ? (part === 'calendar' ? 'calendar' : 'list') : view;
+  const [strip, setStrip] = useState<Part>('rec');
+  const part: Part | null = compact ? strip : (PARTS as readonly string[]).includes(asked ?? '') ? (asked as Part) : null;
   const goPart = (p: Part | null) => {
     const next = new URLSearchParams(params);
     if (p) next.set('list', p);
@@ -123,7 +146,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
     return () => {
       active = false;
     };
-  }, [version, projectId]);
+  }, [version, projectId, setError]);
 
   // The job a notice points to opens once the list has it; a job that is gone shows nothing.
   const linkedJob = askedJob ? jobs.find((j) => j.id === askedJob) : undefined;
@@ -340,19 +363,274 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
   const pollingTrouble = (channels ?? []).filter((c) => c.enabled && (c.poll_failures ?? 0) >= 3);
   const onChannels = (channels ?? []).filter((c) => c.enabled);
 
+  const jobDrawer = drawer && (
+    <JobDrawer
+      key={drawer.job?.id ?? 'new'}
+      job={drawer.job}
+      projectId={projectId}
+      onSaved={() => {
+        closeEditing();
+        reload();
+      }}
+      onClose={closeEditing}
+    />
+  );
+
+  if (phone) {
+    if (drawer) return jobDrawer;
+    const add = <BarButton icon={Plus} main label={t('tasks.eveTab.new')} onClick={() => setEditing({ job: null })} />;
+    const trouble = (
+      <>
+        {meta && !meta.scheduler_running && <PhoneWarn text={t('tasks.jobs.schedulerOff')} />}
+        {error && <p className="error">{t('tasks.error', { message: error })}</p>}
+      </>
+    );
+    const jobMenu = (job: Job): SheetEntry[] =>
+      job.card_id
+        ? [
+            ...(job.running
+              ? [{ icon: Square, label: t('tasks.eveTab.actions.stop'), onSelect: () => void run(() => stopJob(job.id)) }]
+              : []),
+            { icon: SquareKanban, label: t('tasks.eveTab.openCard'), onSelect: () => openCard(job.card_id as string) },
+          ]
+        : [
+            job.running
+              ? { icon: Square, label: t('tasks.eveTab.actions.stop'), onSelect: () => void run(() => stopJob(job.id)) }
+              : { icon: CirclePlay, label: t('tasks.eveTab.actions.run'), onSelect: () => void run(() => runJob(job.id)) },
+            ...(job.schedule_kind !== 'once' && job.enabled
+              ? [
+                  {
+                    icon: SkipForward,
+                    label: job.skip_until ? t('tasks.eveTab.actions.unskip') : t('tasks.eveTab.actions.skip'),
+                    onSelect: () => void run(() => (job.skip_until ? unskipJob(job.id) : skipJob(job.id))),
+                  },
+                ]
+              : []),
+            { icon: Pencil, label: t('tasks.eveTab.actions.edit'), onSelect: () => setEditing({ job }) },
+            { icon: Copy, label: t('tasks.eveTab.actions.duplicate'), onSelect: () => void run(() => duplicateJob(job.id)) },
+            '-',
+            { icon: Trash2, label: t('tasks.eveTab.actions.delete'), danger: true, onSelect: () => remove(job) },
+          ];
+    const jobRow = (job: Job) => {
+      const next = job.running
+        ? t('tasks.eveTab.running')
+        : job.skip_until
+          ? t('tasks.eveTab.skipped', { when: time(job.skip_until, job.timezone) })
+          : job.next_run_at
+            ? t('tasks.eveTab.next', { when: time(job.next_run_at, job.timezone) })
+            : job.enabled
+              ? t('tasks.eveTab.next', { when: t('tasks.eveTab.never') })
+              : t('tasks.eveTab.paused');
+      const failedLast = job.last_status !== null && job.last_status !== undefined && job.last_status !== 'ok' && job.last_status !== 'running';
+      return (
+        <PhoneItem
+          key={job.id}
+          title={job.name}
+          wrap
+          sub={
+            <>
+              {describeJob(job, tr, clockText, (iso) => time(iso, job.timezone))} · {next}
+              {failedLast && (
+                <em> · {t(`tasks.eveTab.run.status.${job.last_status}`, { defaultValue: job.last_status ?? '' })}</em>
+              )}
+              {!projectId && job.project_id && projects.get(job.project_id) ? ` · ${projects.get(job.project_id)?.name}` : ''}
+            </>
+          }
+          onOpen={() => (job.card_id ? openCard(job.card_id) : setEditing({ job }))}
+          right={
+            job.card_id ? undefined : (
+              <PhoneSwitch
+                label={t('tasks.phone.jobOn', { name: job.name })}
+                checked={job.enabled}
+                onChange={(on) => void run(() => patchJob(job.id, { enabled: on }))}
+              />
+            )
+          }
+          menu={jobMenu(job)}
+          menuName={job.name}
+        />
+      );
+    };
+    const jobList = (list: Job[], empty: string) =>
+      list.length === 0 ? <p className="ph-empty">{empty}</p> : <ul className="ph-list">{list.map(jobRow)}</ul>;
+    const body = (shown: Part) => {
+      switch (shown) {
+        case 'rem':
+          return jobList(reminders, t('tasks.eveTab.empty.reminders'));
+        case 'rec':
+          return jobList(recurring, t('tasks.eveTab.empty.recurring'));
+        case 'err':
+          return failed.length === 0 ? (
+            <p className="ph-empty">{t('tasks.eveTab.empty.failed')}</p>
+          ) : (
+            <ul className="ph-list">
+              {failed.map((r) => {
+                const job = jobs.find((j) => j.id === r.job_id);
+                return (
+                  <PhoneItem
+                    key={r.id}
+                    title={r.job_name}
+                    wrap
+                    sub={
+                      <>
+                        {time(r.started_at)} · {t(`tasks.eveTab.run.trigger.${r.trigger}`)}
+                        {r.error && <em> · {r.error}</em>}
+                      </>
+                    }
+                    go={Boolean(r.card_id || job)}
+                    onOpen={r.card_id ? () => openCard(r.card_id as string) : job ? () => setEditing({ job }) : undefined}
+                  />
+                );
+              })}
+            </ul>
+          );
+        case 'sys':
+          return (
+            <>
+              <PageNote>{t('tasks.eveTab.system.note')}</PageNote>
+              <ul className="ph-list">
+                <PhoneItem
+                  icon={Sparkles}
+                  title={t('tasks.eveTab.system.learning')}
+                  sub={
+                    learning === null
+                      ? t('common.loading')
+                      : learning.enabled
+                        ? t('tasks.eveTab.system.learningOn', { level: learning.level, runs: learning.runs })
+                        : t('tasks.eveTab.system.off')
+                  }
+                  to="/learning"
+                  go
+                />
+                <PhoneItem
+                  icon={MessagesSquare}
+                  title={t('tasks.eveTab.system.channels')}
+                  wrap
+                  sub={
+                    channels === null
+                      ? t('common.loading')
+                      : onChannels.length === 0
+                        ? t('tasks.eveTab.system.channelsNone')
+                        : onChannels.map((c) =>
+                            pollingTrouble.includes(c) ? (
+                              <em key={c.id}>{t('tasks.eveTab.system.channelPolling', { label: c.label, count: c.poll_failures })} </em>
+                            ) : (
+                              <span key={c.id}>{t('tasks.eveTab.system.channelOk', { label: c.label, count: c.received_count })} </span>
+                            ),
+                          )
+                  }
+                  to="/channels"
+                  go
+                />
+                <PhoneItem
+                  icon={DatabaseBackup}
+                  title={t('tasks.eveTab.system.backup')}
+                  wrap
+                  sub={
+                    backup === null ? (
+                      t('common.loading')
+                    ) : backup === 'error' ? (
+                      t('tasks.eveTab.system.backupUnknown')
+                    ) : backup.last_backup ? (
+                      <>
+                        {t('tasks.eveTab.system.backupLast', {
+                          at: formatDateTime(backup.last_backup.at),
+                          result: t(backup.last_backup.ok ? 'tasks.eveTab.system.backupOk' : 'tasks.eveTab.system.backupBad'),
+                          next: formatDateTime(backup.next_run),
+                        })}
+                        {backup.stale && <em> · {t('tasks.eveTab.system.backupStale')}</em>}
+                      </>
+                    ) : (
+                      t('tasks.eveTab.system.backupNever', { next: formatDateTime(backup.next_run) })
+                    )
+                  }
+                  to="/settings/backup"
+                  go
+                />
+              </ul>
+            </>
+          );
+        case 'calendar':
+          return (
+            <TasksCalendar
+              cards={cards.filter((c) => c.column !== 'done')}
+              jobs={visible}
+              now={now}
+              timeZone={timeZone}
+              onOpenCard={openCard}
+              onOpenJob={(job) => setEditing({ job })}
+              renderCard={(card) => <TaskRow key={card.id} card={card} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+              phone
+            />
+          );
+      }
+    };
+    const nameOf = (p: Part) => t(p === 'calendar' ? 'tasks.page.views.calendar' : `tasks.phone.eve.${p}`);
+
+    if (compact) {
+      return (
+        <>
+          {tabs}
+          <PhoneChips<Part>
+            label={t('tasks.phone.lists')}
+            value={strip}
+            onChange={setStrip}
+            chips={PARTS.filter((p) => p !== 'sys').map((p) => ({
+              id: p,
+              label: nameOf(p),
+              count: p === 'rem' ? reminders.length : p === 'rec' ? recurring.length : p === 'err' ? failed.length : undefined,
+            }))}
+            end={<BarButton icon={Plus} main label={t('tasks.eveTab.new')} onClick={() => setEditing({ job: null })} />}
+          />
+          {trouble}
+          {body(strip)}
+        </>
+      );
+    }
+    if (part) {
+      return (
+        <>
+          <PhoneHead title={nameOf(part)} back={{ label: t('tasks.phone.back'), onClick: () => goPart(null) }}>
+            {part === 'rem' || part === 'rec' ? add : null}
+          </PhoneHead>
+          {trouble}
+          {body(part)}
+        </>
+      );
+    }
+    return (
+      <>
+        <PhoneHead>{add}</PhoneHead>
+        {tabs}
+        {trouble}
+        <nav className="ph-tiles" aria-label={t('tasks.phone.lists')}>
+          <PhoneTile icon={Bell} tone="warn" label={nameOf('rem')} value={reminders.length} onOpen={() => goPart('rem')} />
+          <PhoneTile icon={Repeat} label={nameOf('rec')} value={recurring.length} onOpen={() => goPart('rec')} />
+          <PhoneTile
+            icon={TriangleExclamationPoint}
+            tone={failed.length > 0 ? 'err' : 'warn'}
+            label={nameOf('err')}
+            value={failed.length}
+            onOpen={() => goPart('err')}
+          />
+          {!projectId && <PhoneTile icon={Cpu} tone="teal" label={t('tasks.phone.sysShort')} onOpen={() => goPart('sys')} />}
+          <PhoneTile icon={CalendarDays} label={nameOf('calendar')} onOpen={() => goPart('calendar')} />
+        </nav>
+      </>
+    );
+  }
+
   return (
     <div className={editing ? 'tk-mine tk-with-drawer' : 'tk-mine'}>
       <div className="tk-main">
-        {part && <PhoneBar title={t(part === 'calendar' ? 'tasks.page.views.calendar' : `tasks.phone.eve.${part}`)} onBack={() => goPart(null)} />}
         <div className="tk-toolbar">
           <button type="button" className="tk-btn" onClick={() => setEditing({ job: null })}>
             <Plus aria-hidden="true" />
             {t('tasks.eveTab.new')}
           </button>
-          {!projectId && !phone && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
+          {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
           {meta && !meta.scheduler_running && <span className="error">{t('tasks.jobs.schedulerOff')}</span>}
           <span className="spacer" />
-          {!phone && (
           <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
             {(['list', 'calendar'] as const).map((v) => (
               <button
@@ -372,19 +650,10 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
               </button>
             ))}
           </div>
-          )}
         </div>
         {error && <p className="error">{t('tasks.error', { message: error })}</p>}
 
-        {home ? (
-          <nav className="tk-pcards" aria-label={t('tasks.phone.lists')}>
-            <PhoneRow icon={Bell} tone="today" label={t('tasks.phone.eve.rem')} count={reminders.length} onOpen={() => goPart('rem')} />
-            <PhoneRow icon={Repeat} tone="rep" label={t('tasks.phone.eve.rec')} count={recurring.length} onOpen={() => goPart('rec')} />
-            <PhoneRow icon={TriangleExclamationPoint} tone="err" label={t('tasks.phone.eve.err')} count={failed.length} onOpen={() => goPart('err')} />
-            {!projectId && <PhoneRow icon={Cpu} tone="all" label={t('tasks.phone.eve.sys')} onOpen={() => goPart('sys')} />}
-            <PhoneRow icon={CalendarDays} tone="cal" label={t('tasks.page.views.calendar')} onOpen={() => goPart('calendar')} />
-          </nav>
-        ) : shownView === 'calendar' ? (
+        {view === 'calendar' ? (
           <TasksCalendar
             cards={cards.filter((c) => c.column !== 'done')}
             jobs={visible}
@@ -396,23 +665,19 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
           />
         ) : (
           <>
-            {shows('rem') && (
             <section className="tk-section" aria-labelledby="tk-sec-rem">
               <h2 id="tk-sec-rem">
                 {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
               </h2>
               {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
             </section>
-            )}
-            {shows('rec') && (
             <section className="tk-section" aria-labelledby="tk-sec-rec">
               <h2 id="tk-sec-rec">
                 {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
               </h2>
               {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
             </section>
-            )}
-            {!projectId && shows('sys') && (
+            {!projectId && (
               <section className="tk-section" aria-labelledby="tk-sec-sys">
                 <h2 id="tk-sec-sys">{t('tasks.eveTab.sections.system')}</h2>
                 <p className="tk-hint">{t('tasks.eveTab.system.note')}</p>
@@ -490,7 +755,6 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
                 </ul>
               </section>
             )}
-            {shows('err') && (
             <section className="tk-section" aria-labelledby="tk-sec-err">
               <h2 id="tk-sec-err">
                 {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
@@ -529,22 +793,10 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
                 </ul>
               )}
             </section>
-            )}
           </>
         )}
       </div>
-      {drawer && (
-        <JobDrawer
-          key={drawer.job?.id ?? 'new'}
-          job={drawer.job}
-          projectId={projectId}
-          onSaved={() => {
-            closeEditing();
-            reload();
-          }}
-          onClose={closeEditing}
-        />
-      )}
+      {jobDrawer}
     </div>
   );
 }

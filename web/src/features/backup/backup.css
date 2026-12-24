@@ -108,3 +108,14 @@
 .cl-guide ol { margin: var(--sp-2) 0; padding-left: var(--sp-4h); display: grid; gap: var(--sp-1); }
 .gh-cell { display: grid; gap: var(--sp-1); min-width: 0; }
 .gh-form { align-items: start; }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  html.phone-ui .bk-actions { flex-wrap: nowrap; align-items: stretch; background: var(--surface); }
+  html.phone-ui .bk-run { display: grid; flex: 1; min-width: 0; }
+  html.phone-ui .bk-run button { width: 100%; height: auto; padding-inline: var(--sp-2); line-height: 1.125rem; }
+  .sheet .cl-box, .sheet .bk-target { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; }
+  .sheet .cl-box > h4 { display: none; }
+  .sheet .bk-target > svg { display: none; }
+  .sheet .gh-form { grid-template-columns: minmax(0, 1fr); }
+}

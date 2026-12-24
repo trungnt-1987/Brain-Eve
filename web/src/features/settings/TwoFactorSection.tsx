@@ -19,6 +19,8 @@ import {
   type TwoFactorStart,
 } from '../../api';
 import { RecoveryCodes } from '../../components/RecoveryCodes';
+import { useUnsaved } from '../../ui/Sheet';
+import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import './i18n';
 
 interface Props {
@@ -45,13 +47,16 @@ function errorText(err: unknown, t: TFunction): string {
 export function TwoFactorSection({ session, onSessionChange }: Props) {
   const { t } = useTranslation();
   const id = useId();
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
+  const [step, setStep] = useKeptAnswer<Step>('twoFactor.step', { kind: 'idle' });
+  const [password, setPassword] = useKept('twoFactor.password', '');
+  const [code, setCode] = useKept('twoFactor.code', '');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('twoFactor.step.status', null);
   const on = Boolean(session.two_factor);
   const left = session.recovery_left ?? 0;
+
+  // The codes are shown once: closing their sheet by accident would lose them.
+  useUnsaved(step.kind === 'codes');
 
   function go(next: Step) {
     setStep(next);

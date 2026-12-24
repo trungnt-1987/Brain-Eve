@@ -30,6 +30,9 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { formatDate, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
+import { PageNote } from '../../shell/phone/PhoneBar';
+import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
+import { usePhone } from '../../ui/usePhone';
 import { announceUpdate, checkAgain, getUpdate, type HistoryEntry, type Release, type Running, type UpdateInfo } from './api';
 import { RollbackPanel, RunProgress, UpdateBlocked, UpdateHistory, UpdateNow } from './ApplyParts';
 import './i18n';
@@ -126,6 +129,34 @@ function WhatsNew({ info }: { info: UpdateInfo }) {
   const { newer } = info;
   // Counted from the server's checkout to each tag, so the newest one holds them all.
   const migrations = newer[0]?.migrations ?? null;
+  const phone = usePhone();
+  const before = (
+    <ul>
+      <li>
+        <Info aria-hidden="true" />
+        <span>{t('update.news.safety')}</span>
+      </li>
+      {migrations !== null && (
+        <li>
+          <Info aria-hidden="true" />
+          <span>
+            {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
+          </span>
+        </li>
+      )}
+      <li>
+        <Info aria-hidden="true" />
+        <span>{t('update.news.downtime')}</span>
+      </li>
+      {info.more_newer && (
+        <li>
+          <TriangleAlert aria-hidden="true" />
+          <span>{t('update.news.cut', { count: newer.length })}</span>
+        </li>
+      )}
+      <Notes releases={newer} />
+    </ul>
+  );
   return (
     <section className="panel upd-news" aria-labelledby={`${id}-w`}>
       <h3 id={`${id}-w`}>
@@ -156,34 +187,17 @@ function WhatsNew({ info }: { info: UpdateInfo }) {
         );
       })}
       {newer.length > NEWS_RELEASES && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
-      <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
-        <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
-        <ul>
-          <li>
-            <Info aria-hidden="true" />
-            <span>{t('update.news.safety')}</span>
-          </li>
-          {migrations !== null && (
-            <li>
-              <Info aria-hidden="true" />
-              <span>
-                {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
-              </span>
-            </li>
-          )}
-          <li>
-            <Info aria-hidden="true" />
-            <span>{t('update.news.downtime')}</span>
-          </li>
-          {info.more_newer && (
-            <li>
-              <TriangleAlert aria-hidden="true" />
-              <span>{t('update.news.cut', { count: newer.length })}</span>
-            </li>
-          )}
-          <Notes releases={newer} />
-        </ul>
-      </div>
+      {phone && (
+        <PhoneWarn text={t('update.news.before')}>
+          <div className="upd-before">{before}</div>
+        </PhoneWarn>
+      )}
+      {!phone && (
+        <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
+          <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
+          {before}
+        </div>
+      )}
     </section>
   );
 }
@@ -310,6 +324,7 @@ export function UpdatePage() {
   const { t } = useTranslation();
   useDisplay();
   const id = useId();
+  const phone = usePhone();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   /** When ``info`` arrived: the clock a stale check is measured against. */
   const [seenAt, setSeenAt] = useState(0);
@@ -499,6 +514,116 @@ export function UpdatePage() {
     (run !== null && run.id === shownRun) ||
     (run?.state === 'done' && (run.result === 'revert_failed' || run.result === 'interrupted'));
 
+  const progress = shown && (
+    <RunProgress
+      run={run !== null && (!following || run.id === shownRun) ? run : null}
+      pending={info.apply.pending}
+      offline={offline}
+      runningVersion={pageVersion ?? running.version}
+    />
+  );
+  const checkButton = (
+    <button
+      type="button"
+      className="secondary"
+      onClick={() => void ask()}
+      disabled={asking || waiting || !info.can_check}
+      aria-busy={waiting}
+    >
+      <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
+      {t('update.check.again')}
+    </button>
+  );
+  const updateButton = (
+    <UpdateNow
+      latest={latest ?? null}
+      apply={info.apply}
+      following={following}
+      onAsked={followRun}
+      onError={(text) => setNote({ text, bad: true })}
+      describedBy={`${id}-why`}
+    />
+  );
+  const said = (
+    <p className={`${note?.bad ? 'error' : 'muted'} upd-said`} role="status" aria-live="polite">
+      {waiting ? t('update.check.waiting') : (note?.text ?? '')}
+    </p>
+  );
+  if (phone) {
+    // Phone (v0.1.29): the state in one row, the two buttons, what is new, then the rest in rows.
+    const checked = info.checked_at ? formatDateTime(info.checked_at) : t('update.check.never');
+    const fact = (label: string, value: string) => <PhoneItem title={label} right={<span className="ph-val">{value}</span>} />;
+    return (
+      <div className="page upd-page">
+        <PageNote text={t('update.check.lead')}>{null}</PageNote>
+        {!info.installed && (
+          <PhoneWarn text={t('update.missing.title')}>
+            <p>{t('update.missing.body')}</p>
+            <p>{t('update.missing.guide')}</p>
+          </PhoneWarn>
+        )}
+        {info.problem && <PhoneWarn text={t('update.missing.unreadable')}>{t('update.missing.unreadable')}</PhoneWarn>}
+        {info.check_ok === false && (
+          <PhoneWarn text={t('update.phone.checkFailed')}>
+            {t(`update.check.error.${info.check_error ?? 'internal'}`, { defaultValue: t('update.check.error.internal') })}
+          </PhoneWarn>
+        )}
+        {stale && !waiting && <PhoneWarn text={t('update.phone.stale')}>{t('update.check.stale')}</PhoneWarn>}
+        {info.apply.warnings.map((code) => (
+          <PhoneWarn key={code} text={t(`update.apply.warning.${code}`, { defaultValue: '' })}>
+            {t(`update.apply.warning.${code}`, { defaultValue: '' })}
+          </PhoneWarn>
+        ))}
+        <ul className="ph-list">
+          <PhoneItem
+            icon={info.available ? CloudDownload : CircleCheck}
+            title={
+              info.available
+                ? t('update.running.newer', { version: latest?.version })
+                : info.latest
+                  ? t('update.running.latest')
+                  : t('update.running.noInfo')
+            }
+            sub={`${t('update.timeline.using', { version: running.version })} · ${t('update.phone.checkedAt', { at: checked })}`}
+            wrap
+          />
+        </ul>
+        <div className="ph-row upd-buttons">
+          {checkButton}
+          {updateButton}
+        </div>
+        {latest && <UpdateBlocked apply={info.apply} following={following} id={`${id}-why`} />}
+        {said}
+        {progress}
+        {latest && <WhatsNew info={info} />}
+        <h3 className="ph-h">{t('update.phone.more')}</h3>
+        <ul className="ph-list">
+          <PhoneFold title={t('update.timeline.title')} value={newer.length + info.earlier.length} tall>
+            <Timeline info={info} />
+          </PhoneFold>
+          {info.apply.installed && (
+            <PhoneFold title={t('update.phone.history')} value={info.apply.history.length} tall>
+              <UpdateHistory history={info.apply.history} />
+            </PhoneFold>
+          )}
+          {info.apply.rollback && (
+            <PhoneFold title={t('update.phone.rollback')}>
+              <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />
+            </PhoneFold>
+          )}
+          <PhoneFold title={t('update.phone.details')}>
+            <ul className="ph-list">
+              {fact(t('update.running.version'), running.tag ?? `v${running.version}`)}
+              {fact(t('update.running.commit'), running.commit ?? unknown)}
+              {fact(t('update.running.built'), running.built_at ? formatDateTime(running.built_at) : unknown)}
+              {fact(t('update.check.last'), checked)}
+            </ul>
+          </PhoneFold>
+        </ul>
+      </div>
+    );
+  }
+
   return (
     <div className="page upd-page">
       {!info.installed && (
@@ -591,38 +716,13 @@ export function UpdatePage() {
           ))}
 
           <div className="upd-actions upd-buttons">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void ask()}
-              disabled={asking || waiting || !info.can_check}
-              aria-busy={waiting}
-            >
-              <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
-              {t('update.check.again')}
-            </button>
-            <UpdateNow
-              latest={latest ?? null}
-              apply={info.apply}
-              following={following}
-              onAsked={followRun}
-              onError={(text) => setNote({ text, bad: true })}
-              describedBy={`${id}-why`}
-            />
+            {checkButton}
+            {updateButton}
           </div>
           {latest && <UpdateBlocked apply={info.apply} following={following} id={`${id}-why`} />}
-          <p className={note?.bad ? 'error' : 'muted'} role="status" aria-live="polite">
-            {waiting ? t('update.check.waiting') : (note?.text ?? '')}
-          </p>
+          {said}
 
-          {shown && (
-            <RunProgress
-              run={run !== null && (!following || run.id === shownRun) ? run : null}
-              pending={info.apply.pending}
-              offline={offline}
-              runningVersion={pageVersion ?? running.version}
-            />
-          )}
+          {progress}
         </section>
       </div>
 

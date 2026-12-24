@@ -186,16 +186,19 @@
 
 /* ---- phone ---- */
 @media (max-width: 720px) {
-  .nt-pop {
-    position: fixed; inset: 0; width: auto; max-height: none; border-radius: 0; border: 0; z-index: 60;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  }
   .nt-pop-close { display: inline-grid; }
-  .nt-pop-foot { margin-top: auto; }
   .nt-toasts { right: 16px; left: 16px; width: auto; bottom: calc(16px + var(--bottom-bar, env(safe-area-inset-bottom))); }
-  .nt-item { flex-wrap: wrap; padding: var(--sp-3); }
-  .nt-actions { width: 100%; justify-content: flex-end; }
-  .nt-search { max-width: none; }
+  /* A notice in the bell and on the page (v0.1.29, PhoneNotice.tsx). */
+  .nt-ph.unread { background: var(--brand-soft); }
+  .nt-ph.unread b { font-weight: 600; }
+  .nt-ph.focus { box-shadow: inset 0 0 0 2px var(--brand); }
+  .nt-ph { flex-wrap: wrap; }
+  .nt-ph .ph-main { min-height: 52px; }
+  .nt-ph-body { flex-basis: 100%; margin: 0; padding: 0 var(--sp-3) var(--sp-2) 30px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.25rem; }
+  .nt-ph .nt-fb-note { flex-basis: 100%; padding: 0 var(--sp-3) 0 30px; font-size: 0.78125rem; }
+  .nt-ph .nt-fb-note:not(:empty) { padding-bottom: var(--sp-2); }
+  .nt-ph .nt-fb-note:empty { position: absolute; }
+  .nt-list-more { list-style: none; margin: 0; padding: 0; }
   /* The table becomes one card per kind, each switch with its name. */
   .nt-routes thead { display: none; }
   .nt-routes,
@@ -255,3 +258,10 @@
 .nt-filter.compact .set-hint { font-size: var(--fs-xs); }
 .nt-why { color: var(--muted); font-style: italic; }
 .nt-main .nt-fb { margin-top: var(--sp-1h); }
+
+/* ---- Phone (v0.1.29) */
+@media (max-width: 720px) {
+  /* The own rules, the changes and the numbers, each in its sheet, in line with its heading. */
+  .nt-ph-fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); }
+  .nt-ph-fold > p { margin: 0; }
+}

@@ -25,8 +25,9 @@ from eve.core.notify_policy import (
 )
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.push import PushMessage
+from eve.projects.scope import ALL_PROJECTS, NO_PROJECT, ProjectView
 from eve.state import AppState
-from eve.tools.notify import NotifyTools
+from eve.tools.notify import HIDDEN, NotifyTools
 from tests.conftest import login
 
 
@@ -441,27 +442,84 @@ def test_feedback_needs_a_session(client: TestClient, state: AppState) -> None:
 def test_eve_notify_tool() -> None:
     policy, _, _ = _policy()
     tools = NotifyTools(policy)
-    receipt = tools.run({"op": "set_mode", "group": "connection", "mode": "urgent"})
+    receipt = tools.run({"op": "set_mode", "group": "connection", "mode": "urgent"}, ALL_PROJECTS)
     assert not isinstance(receipt, str)
     assert receipt.undo is not None
     assert receipt.undo["kind"] == "notify"
     assert policy.mode_of("connection")["mode"] == "urgent"
-    tools.run({"op": "mute", "group": "connection", "kind": "Đăng nhập Zalo lần 2"})
+    tools.run({"op": "mute", "group": "connection", "kind": "Đăng nhập Zalo lần 2"}, ALL_PROJECTS)
     assert policy.decide("connection", "urgent", "Đăng nhập Zalo lần 7").verdict == "quiet"
-    assert "connection" in str(tools.run({"op": "status"}))
-    unmuted = tools.run({"op": "unmute", "query": "đăng nhập zalo"})
+    assert "connection" in str(tools.run({"op": "status"}, ALL_PROJECTS))
+    unmuted = tools.run({"op": "unmute", "query": "đăng nhập zalo"}, ALL_PROJECTS)
     assert not isinstance(unmuted, str)
     assert policy.decide("connection", "urgent", "Đăng nhập Zalo lần 8").verdict == "loud"
-    done = tools.run({"op": "undo", "id": receipt.undo["id"]})
+    done = tools.run({"op": "undo", "id": receipt.undo["id"]}, ALL_PROJECTS)
     assert str(done).startswith("Đã hoàn tác")
     assert policy.mode_of("connection")["mode"] == "important"
     assert tools.tool().guard_tainted is True
     from eve.mcp.types import ToolError
 
     with pytest.raises(ToolError):
-        tools.run({"op": "set_mode", "group": "sms", "mode": "all"})
+        tools.run({"op": "set_mode", "group": "sms", "mode": "all"}, ALL_PROJECTS)
     with pytest.raises(ToolError):
-        tools.run({"op": "undo", "id": "000000000000"})
+        tools.run({"op": "undo", "id": "000000000000"}, ALL_PROJECTS)
+
+
+def test_eve_notify_tells_a_title_to_its_own_project_only() -> None:
+    policy, _, _ = _policy()
+    tools = NotifyTools(policy)
+    a, b = (ProjectView(folder=p, project_id=p) for p in ("a", "b"))
+    of_b, of_bell, of_a = "Khách B giảm 37 phần trăm", "Khách B nợ 900 triệu", "Khách A gọi lại"
+    tools.run({"op": "mute", "group": "job", "kind": of_b}, b)
+    policy.react("reminder", of_bell, priority="normal", filtered=False, axis="not_needed")
+    tools.run({"op": "mute", "group": "job", "kind": of_a}, a)
+
+    for view, told in (
+        (a, (False, False, True)),
+        (b, (True, False, False)),
+        (NO_PROJECT, (False, False, False)),
+        (ALL_PROJECTS, (True, True, True)),
+    ):
+        out = str(tools.run({"op": "status"}, view))
+        assert tuple(title in out for title in (of_b, of_bell, of_a)) == told
+        assert (HIDDEN in out) is not all(told)
+        assert out.count("mute") == 3  # the rules themselves stay
+
+    # A search neither finds nor removes a rule of another place, nor says that there is one.
+    missing = tools.run({"op": "unmute", "query": "không có"}, a)
+    assert tools.run({"op": "unmute", "query": "Khách B"}, a) == missing
+    assert len(policy.status()["rules"]) == 3
+    # An id undoes any change; the title comes back only where it belongs.
+    changes = {c["label"]: c["id"] for c in policy.status()["changes"]}
+    undone = str(tools.run({"op": "undo", "id": changes[of_b]}, a))
+    assert undone.startswith("Đã hoàn tác")
+    assert "Khách B" not in undone
+    removed = tools.run({"op": "unmute", "query": "Khách A"}, a)
+    assert not isinstance(removed, str)
+    assert of_a in removed.text
+    assert removed.undo is not None
+    # Put back, the rule still belongs to its project.
+    tools.run({"op": "undo", "id": removed.undo["id"]}, a)
+    assert of_a in str(tools.run({"op": "status"}, a))
+    assert of_a not in str(tools.run({"op": "status"}, b))
+
+
+def test_eve_notify_undo_gives_a_rule_back_to_its_project() -> None:
+    policy, _, _ = _policy()
+    tools = NotifyTools(policy)
+    a, b = (ProjectView(folder=p, project_id=p) for p in ("a", "b"))
+    of_b, of_a = "Gọi Khách B chốt nợ 900 triệu", "Gọi Khách B chốt nợ 7 triệu"
+    tools.run({"op": "mute", "group": "job", "kind": of_b}, b)
+    changed = tools.run({"op": "always", "group": "job", "kind": of_a}, a)
+    assert not isinstance(changed, str)
+    assert changed.undo is not None
+    undone = str(tools.run({"op": "undo", "id": changed.undo["id"]}, a))
+    assert of_b not in undone
+    assert [(r["rule"], r["label"], r["project"]) for r in policy.status()["rules"]] == [
+        ("mute", of_b, "b")
+    ]
+    assert of_b not in str(tools.run({"op": "status"}, a))
+    assert not isinstance(tools.run({"op": "unmute", "query": "Khách B"}, b), str)
 
 
 def test_eve_notify_is_registered(state: AppState) -> None:

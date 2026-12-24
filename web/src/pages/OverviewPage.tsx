@@ -24,8 +24,10 @@ import {
   LayoutGrid,
   type LucideIcon,
   MoveDiagonal2,
+  RefreshCw,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Sparkles,
   SquareKanban,
   Unlink,
@@ -77,6 +79,9 @@ import {
   todoItems,
 } from '../overview/data';
 import { KpiRow } from '../overview/KpiRow';
+import { PhoneHead } from '../shell/phone/PhoneBar';
+import { ActionSheet, type SheetEntry } from '../ui/Sheet';
+import { usePhone } from '../ui/usePhone';
 import '../overview/overview.css';
 import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 
@@ -143,6 +148,7 @@ function greetingName(session: SessionInfo): string {
 export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInfo; liveVersion?: number }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const phone = usePhone();
   const [now, setNow] = useState(() => new Date());
   const [data, setData] = useState<OverviewData>({});
   const [failed, setFailed] = useState<ReadonlySet<Source>>(new Set());
@@ -251,7 +257,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   // The "Hiển thị" menu closes on a click outside it or on Escape (focus back on its button).
   useEffect(() => {
-    if (!menuOpen) return;
+    // On a phone it is a bottom sheet, which closes by itself.
+    if (!menuOpen || phone) return;
     const onDown = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
@@ -266,7 +273,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [menuOpen]);
+  }, [menuOpen, phone]);
 
   // Customising is for computers: a phone or a narrow window leaves edit mode.
   useEffect(() => {
@@ -437,8 +444,35 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const backgroundCount = (data.jobs ?? []).filter((j) => j.enabled && j.action === 'prompt').length;
   const time = (date: Date) => formatTime(date);
 
+  const shownParts: SheetEntry[] = [
+    ...(['greeting', 'ask'] as const).map((part) => ({
+      id: part,
+      label: t(`overview.part.${part}`),
+      checked: parts[part],
+      stay: true,
+      onSelect: () => setParts((p) => ({ ...p, [part]: !p[part] })),
+    })),
+    ...layout.map((c) => ({
+      id: c.id,
+      icon: CARD_ICON[c.id],
+      label: title(c.id),
+      checked: !c.hidden,
+      stay: true,
+      onSelect: () => setLayout(update(layout, c.id, { hidden: !c.hidden })),
+    })),
+  ];
+
   return (
     <div className="page overview">
+      <PhoneHead
+        menu={[
+          { icon: SlidersHorizontal, label: t('overview.phone.show'), onSelect: () => setMenuOpen(true) },
+          { icon: RefreshCw, label: t('overview.phone.refresh'), onSelect: () => load(false) },
+        ]}
+      />
+      {phone && menuOpen && (
+        <ActionSheet title={t('overview.edit.show')} items={shownParts} onClose={() => setMenuOpen(false)} />
+      )}
       <div className="ov-top">
         {parts.greeting && (
           <div className="ov-hello">
@@ -470,7 +504,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             />
             <button type="submit" className="ov-primary">
               <Send aria-hidden="true" />
-              {t('overview.ask.send')}
+              <span className="ov-ask-word">{t('overview.ask.send')}</span>
             </button>
             {askEmpty && (
               <p id="ov-ask-error" role="alert" className="ov-ask-error">
@@ -479,90 +513,92 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             )}
           </form>
         )}
-        <div className="ov-tools">
-          <div className="ov-menu" ref={menuRef}>
-            <button
-              type="button"
-              className="secondary"
-              aria-expanded={menuOpen}
-              aria-controls="ov-show-menu"
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              <Eye aria-hidden="true" />
-              {t('overview.edit.showButton')}
-              <ChevronDown aria-hidden="true" className="ov-chev" />
-            </button>
-            {menuOpen && (
-              <div id="ov-show-menu" className="ov-menu-panel">
-                <fieldset className="ov-show">
-                  <legend>{t('overview.edit.show')}</legend>
-                  {(['greeting', 'ask'] as const).map((part) => (
-                    <label key={part} className="ov-toggle">
-                      <input
-                        type="checkbox"
-                        checked={parts[part]}
-                        onChange={(e) => {
-                          setParts((p) => ({ ...p, [part]: e.target.checked }));
-                          setAnnounce(
-                            t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
-                              card: t(`overview.part.${part}`),
-                            }),
-                          );
-                        }}
-                      />
-                      {t(`overview.part.${part}`)}
-                    </label>
-                  ))}
-                  {layout.map((c) => (
-                    <label key={c.id} className="ov-toggle">
-                      <input
-                        type="checkbox"
-                        checked={!c.hidden}
-                        onChange={(e) =>
-                          change(
-                            update(layout, c.id, { hidden: !e.target.checked }),
-                            t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
-                              card: title(c.id),
-                            }),
-                          )
-                        }
-                      />
-                      {title(c.id)}
-                    </label>
-                  ))}
-                </fieldset>
-              </div>
-            )}
-          </div>
-          {desktop &&
-            (editing ? (
-              <>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setParts({ ...DEFAULT_PARTS });
-                    change(
-                      DEFAULT_LAYOUT.map((c) => ({ ...c })),
-                      t('overview.edit.reset'),
-                    );
-                  }}
-                >
-                  <RotateCcw aria-hidden="true" />
-                  {t('overview.edit.reset')}
-                </button>
-                <button type="button" className="ov-primary" onClick={() => setEditing(false)}>
-                  <Check aria-hidden="true" />
-                  {t('overview.edit.done')}
-                </button>
-              </>
-            ) : (
-              <button type="button" className="secondary" onClick={() => setEditing(true)}>
-                <LayoutGrid aria-hidden="true" />
-                {t('overview.edit.start')}
+        {!phone && (
+          <div className="ov-tools">
+            <div className="ov-menu" ref={menuRef}>
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={menuOpen}
+                aria-controls="ov-show-menu"
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                <Eye aria-hidden="true" />
+                {t('overview.edit.showButton')}
+                <ChevronDown aria-hidden="true" className="ov-chev" />
               </button>
-            ))}
-        </div>
+              {menuOpen && (
+                <div id="ov-show-menu" className="ov-menu-panel">
+                  <fieldset className="ov-show">
+                    <legend>{t('overview.edit.show')}</legend>
+                    {(['greeting', 'ask'] as const).map((part) => (
+                      <label key={part} className="ov-toggle">
+                        <input
+                          type="checkbox"
+                          checked={parts[part]}
+                          onChange={(e) => {
+                            setParts((p) => ({ ...p, [part]: e.target.checked }));
+                            setAnnounce(
+                              t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
+                                card: t(`overview.part.${part}`),
+                              }),
+                            );
+                          }}
+                        />
+                        {t(`overview.part.${part}`)}
+                      </label>
+                    ))}
+                    {layout.map((c) => (
+                      <label key={c.id} className="ov-toggle">
+                        <input
+                          type="checkbox"
+                          checked={!c.hidden}
+                          onChange={(e) =>
+                            change(
+                              update(layout, c.id, { hidden: !e.target.checked }),
+                              t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
+                                card: title(c.id),
+                              }),
+                            )
+                          }
+                        />
+                        {title(c.id)}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+              )}
+            </div>
+            {desktop &&
+              (editing ? (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setParts({ ...DEFAULT_PARTS });
+                      change(
+                        DEFAULT_LAYOUT.map((c) => ({ ...c })),
+                        t('overview.edit.reset'),
+                      );
+                    }}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    {t('overview.edit.reset')}
+                  </button>
+                  <button type="button" className="ov-primary" onClick={() => setEditing(false)}>
+                    <Check aria-hidden="true" />
+                    {t('overview.edit.done')}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="secondary" onClick={() => setEditing(true)}>
+                  <LayoutGrid aria-hidden="true" />
+                  {t('overview.edit.start')}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       <KpiRow data={data} now={now} loaded={loaded} failed={failed} />

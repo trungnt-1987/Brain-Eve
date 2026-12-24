@@ -5,6 +5,21 @@ import i18n from '../../i18n';
 
 const vi = {
   files: {
+    phone: {
+      note: 'Mọi tệp trong Bộ não đang mở. Kính lúp tìm trong toàn bộ não: theo tên tệp hoặc trong nội dung các tệp chữ. Bấm dấu ba chấm của một dòng để tải, đổi tên hoặc xoá. Vừa đổi tên hoặc xoá xong có nút Hoàn tác.',
+      add: 'Thêm vào {{name}}',
+      addLabel: 'Thêm tệp hoặc thư mục',
+      upload: 'Tải tệp lên',
+      newFile: 'Tạo tệp',
+      newFolder: 'Tạo thư mục',
+      zip: 'Tải thư mục (.zip)',
+      download: 'Tải về',
+      where: 'Mở thư mục chứa tệp',
+      brain: 'Mở trong Second Brain',
+      openTab: 'Mở ở thẻ mới',
+      byName: 'Theo tên',
+      byContent: 'Theo nội dung',
+    },
     tableLabel: 'Danh sách tệp',
     col: { name: 'Tên', size: 'Kích thước', modified: 'Sửa lần cuối', actions: 'Thao tác' },
     search: 'Tìm tệp trong toàn bộ não...',
@@ -113,6 +128,21 @@ const vi = {
 
 const en = {
   files: {
+    phone: {
+      note: 'Every file of the open Brain. The magnifier searches the whole Brain: by file name or inside text files. Press the three dots of a row to download, rename or delete. After a rename or a delete there is an Undo button.',
+      add: 'Add to {{name}}',
+      addLabel: 'Add a file or a folder',
+      upload: 'Upload files',
+      newFile: 'New file',
+      newFolder: 'New folder',
+      zip: 'Download folder (.zip)',
+      download: 'Download',
+      where: 'Open its folder',
+      brain: 'Open in Second Brain',
+      openTab: 'Open in a new tab',
+      byName: 'By name',
+      byContent: 'By content',
+    },
     tableLabel: 'File list',
     col: { name: 'Name', size: 'Size', modified: 'Last modified', actions: 'Actions' },
     search: 'Search files in the whole Brain...',
