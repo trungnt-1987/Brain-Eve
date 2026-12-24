@@ -172,10 +172,16 @@ fn view(app: &AppHandle, url: Url) {
                 }
                 // Not something to look at: the main window saves it, this one is not needed.
                 if let DownloadEvent::Requested { url, .. } = event {
-                    save(&main, &url);
-                    if let Some(window) = main.get_webview_window(view.label()) {
-                        let _ = window.close();
-                    }
+                    let (main, label) = (main.clone(), view.label().to_owned());
+                    // Not in here: a window that closes before it has answered leaves this
+                    // question open, and the main window then waits for it at its next page.
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(300));
+                        save(&main, &url);
+                        if let Some(window) = main.get_webview_window(&label) {
+                            let _ = window.close();
+                        }
+                    });
                 }
                 false
             })

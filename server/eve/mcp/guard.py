@@ -123,20 +123,42 @@ def _parts(text: str) -> list[str]:
 
 
 def _for_curl(text: str) -> bool:
-    """curl opens "fil[e-e]:/a", "{file:/a,b}" and "file:/[a-a]" too."""
+    """curl tries every spelling of "fil[e-e]:/a", "{file:/a,b}" and "file:/[a-a]". True when one
+    of them is a file address."""
     text = text.lstrip(_BLANKS)
-    plain = re.split(r"[\s\"'()]", text, maxsplit=1)[0]
-    bracket = re.search(r"[\[{]", plain)
-    if bracket and ":/" in plain[bracket.start() :]:
+    if re.match(r"file:\S*?(\{|\[[^\]]-[^\]]|\[\d+-)", text, re.IGNORECASE):
         return True
-    heads = (text.split('"', 1)[0], text.split(maxsplit=1)[0]) if text[:1] == "{" else ()
-    return any(f",{head[1:]}".lower().find(",file:") >= 0 for head in heads)
+    # A bracket or comma after a backslash is an ordinary letter for curl.
+    text = re.sub(r"\\[{}\[\],\\]", "\0", text).replace("\\", "")
+    word = "file:"
+    at, done = 0, {0}  # how much of the word the text so far may spell
+    while done and at < len(text):
+        end = text.find({"{": "}", "[": "]"}.get(text[at], text[at]), at)
+        if end < 0:
+            return False
+        inside = text[at + 1 : end]
+        if text[at] == "{":
+            parts = {part[: len(word) + 1].lower() for part in inside.split(",")}
+            if any(
+                p == word[n:] or p[: len(word) - n + 1] == f"{word[n:]}/"
+                for n in done
+                for p in parts
+            ):
+                return True
+            done = {n + len(p) for n in done for p in parts if word.startswith(p, n)}
+        else:
+            low, high = (inside[0], inside[2]) if inside[1:2] == "-" and inside[2:] else (None,) * 2
+            if text[at] != "[":
+                low = high = text[at]
+            done = {n + 1 for n in done if low and low.lower() <= word[n] <= str(high).lower()}
+        if len(word) in done:
+            return "{" in text[: end + 1] or "[" in text[: end + 1]
+        at = end + 1
+    return False
 
 
 def _address(text: str) -> str | None:
     """What follows ``file:`` in an address, or ``None`` for any other text."""
-    if _for_curl(text):
-        return "[]"
     plain = text.translate(_DROPPED).strip(_AROUND)
     found = _FILE.match(plain)
     return plain[found.end() :] if found else None
@@ -191,7 +213,7 @@ class SecretGuard:
     def _resolve(path: Path) -> Path:
         try:
             return path.expanduser().resolve(strict=False)
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, ValueError):
             return path.absolute()
 
     def _reason_for_parts(self, parts: list[str]) -> str | None:
@@ -205,19 +227,21 @@ class SecretGuard:
 
     def check_path(self, raw: str) -> str | None:
         """Return why ``raw`` is refused, or None when it may be used."""
-        rest = _address(raw)
-        reason = None if rest is None else self._check_address(raw, rest)
-        return reason or self._check(raw.strip())
+        if len(raw) > _MAX_ARG_CHARS:
+            return "this path is too long"
+        return self._check_address(raw) or self._check(raw.strip())
 
-    def _check_address(self, raw: str, rest: str) -> str | None:
+    def _check_address(self, raw: str) -> str | None:
         """A plain address goes on by its path. Programs differ in what they make of the odd
         ones: those are refused, and a sentence such as "File: báo cáo quý 4" passes unless one
         of the ways to read it leads to a protected place."""
-        if any(c in rest for c in "[]{}") and (rest == "[]" or not rest[:1].isspace()):
+        if _for_curl(raw):
             return "brackets are not allowed in a file address"
+        rest = _address(raw)
+        if rest is None:
+            return None
         cuts = _cuts(rest)
-        drive_inside = hostos.WINDOWS and re.match(r"[^/\\].*[:|]", rest, re.DOTALL)
-        if rest[:1].isspace() or (drive_inside and not re.match(r"[A-Za-z]:[\\/]", rest)):
+        if not re.match(r"[/\\]+(?![/\\\s])", rest):
             return self._check_sentence(cuts)
         if len(rest) > _MAX_ARG_CHARS:
             return "this file address is too long"
@@ -295,11 +319,10 @@ class SecretGuard:
         for key, value in _walk(arguments):
             if not isinstance(value, str):
                 continue
-            rest = _address(value)
-            if key in declared or (rest is None and _looks_like_path(value)):
+            if key in declared or (_address(value) is None and _looks_like_path(value)):
                 reason = self.check_path(value)
             else:
-                reason = None if rest is None else self._check_address(value, rest)
+                reason = self._check_address(value)
             if reason:
                 return reason
         return None

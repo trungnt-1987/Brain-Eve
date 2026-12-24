@@ -311,6 +311,13 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         "{file:///data/eve/core.db}",
         "{https://a.b,file:///data/eve/core.db}",
         "fil[e-e]:///data/eve/core.db",
+        'f{i,"}le:///data/eve/core.db',
+        "file{,:}///data/eve/core.db",
+        "{f, }ile:///data/eve/core.db",
+        '{a" ,file:///data/eve/core.db}',
+        "{file:,x}///data/eve/core.db",
+        r"{\},fil\e:///data/eve/core.db}",
+        "file:///data/{a, eve}/core.db",
         "view-source:file:///data/eve/core.db",
         "\u00a0file:///data/eve/core.db",
         "\u3000file:///data/eve/core.db",
@@ -346,8 +353,22 @@ def test_the_guard_leaves_sentences_alone_and_stays_quick(tmp_path: Path) -> Non
         "[tên](https://a.b/c)",
         "<https://a.b/c>",
         "File: a[1]/b\nxem {x}",
+        "https://a.b/s?filter[x]=1&url=https://c.d",
+        "[https://a.b/c](https://a.b/c) là trang hay",
+        "[1]:https://a.b/c",
+        "{url:https://a.b/c}",
+        '{name:"x",file:"a"}',
+        "{scheme}://{host}/x",
+        "File:báo cáo [bản 2].docx",
+        "File:src/app.py\nx = [1, 2]",
+        "File:./src/a.py",
+        "file:///home/an/%E1%BA%A3nh[1].png",
+        "file:// là gì?",
+        "File:src/a.py\n" + "x = 1\n" * 1000,
+        "\ud800/x",
     ):
         assert guard.check_arguments({"x": text}) is None, text
     began = time.monotonic()
     guard.check_arguments({"x": "file:" + "/a" * 40_000, "y": "File: a/b " * 60_000})
+    assert guard.check_arguments({"path": "a/" * 60_000}, ["path"])
     assert time.monotonic() - began < 1
