@@ -24,6 +24,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
+from urllib.parse import unquote
 
 from eve.core import hostos
 from eve.core.log import redact_text
@@ -117,9 +118,9 @@ def _parts(text: str) -> list[str]:
 def _looks_like_path(text: str) -> bool:
     if not text or len(text) > _MAX_ARG_CHARS or "\n" in text:
         return False
-    if text.startswith(("file:", "/", "~", "./", "../", "\\\\")) or re.match(
-        r"^[A-Za-z]:[\\/]", text
-    ):
+    if text.lstrip().lower().startswith("file:"):
+        return True
+    if text.startswith(("/", "~", "./", "../", "\\\\")) or re.match(r"^[A-Za-z]:[\\/]", text):
         return True
     if hostos.WINDOWS:
         # Also with blanks, as in the folder "Eve Brain".
@@ -157,14 +158,36 @@ class SecretGuard:
     def check_path(self, raw: str) -> str | None:
         """Return why ``raw`` is refused, or None when it may be used."""
         text = raw.strip()
+        if not text.lower().startswith("file:"):
+            return self._check(text)
+        # As the program that opens the address may read it: "Eve%20Brain" is "Eve Brain", and
+        # "?" or "#" may end the path or belong to it.
+        for address in (text, re.split(r"[?#]", text, maxsplit=1)[0]):
+            for _ in range(5):
+                address, before = unquote(address), address
+                if address == before:
+                    break
+            else:
+                return "this file address is encoded too many times"
+            reason = self._check_address(address)
+            if reason:
+                return reason
+        return None
+
+    def _check_address(self, address: str) -> str | None:
+        address = re.sub(r"^(file:/*)localhost/", r"\1/", address, flags=re.IGNORECASE)
+        if hostos.WINDOWS:
+            address = re.sub(r"^(file:[\\/]*[A-Za-z])\|", r"\1:", address, flags=re.IGNORECASE)
+        text = re.sub(r"^file:(//)?", "", address, flags=re.IGNORECASE)
+        if hostos.WINDOWS and re.match(r"^/[A-Za-z]:", text):
+            text = text[1:]  # file:///C:/...
+        elif hostos.WINDOWS and address[5:7] == "//" and not text.startswith("/"):
+            return "network places are not allowed"  # file://server/share
+        return self._check(text)
+
+    def _check(self, text: str) -> str | None:
         if "\0" in text:
             return "a path cannot hold a NUL character"
-        if text.lower().startswith("file:"):
-            text = re.sub(r"^file:(//)?", "", text, flags=re.IGNORECASE)
-            if hostos.WINDOWS and re.match(r"^/[A-Za-z]:", text):
-                text = text[1:]  # file:///C:/...
-            elif hostos.WINDOWS and raw.strip()[5:7] == "//" and not text.startswith("/"):
-                return "network places are not allowed"  # file://server/share
         if hostos.WINDOWS and re.match(r"^[\\/]([\\/]|\?\?[\\/])", text):
             # Before anything touches the disk: only asking about a share already sends the
             # owner's Windows sign-in to the server that holds it.

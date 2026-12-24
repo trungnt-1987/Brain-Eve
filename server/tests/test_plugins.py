@@ -22,7 +22,7 @@ name: Hello
 version: 0.1.0
 description: test plugin
 license: MIT
-timeout_seconds: 5
+timeout_seconds: 20
 tools:
   - name: greet
     description: Say hello

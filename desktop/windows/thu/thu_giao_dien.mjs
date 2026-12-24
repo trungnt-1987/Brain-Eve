@@ -50,16 +50,20 @@ async function until(what, ms = 15_000) {
 }
 const pwsh = (command) =>
   execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', timeout: 30_000 }).trim();
+/** By its title: MainWindowHandle may be a helper window of the same program. */
+const user32 = `$m = '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern '
+    Add-Type -Name W -Namespace U -MemberDefinition ($m + 'System.IntPtr FindWindow(string kind, string title);' +
+      $m + 'bool IsIconic(System.IntPtr h);' + $m + 'bool IsZoomed(System.IntPtr h);' +
+      $m + 'bool IsWindowVisible(System.IntPtr h);' + $m + 'bool ShowWindow(System.IntPtr h, int how);')
+    $h = [U.W]::FindWindow([NullString]::Value, 'Eve Brain')`;
 /** What Windows says of the main window. The page cannot tell: the debugging port keeps it "seen". */
 const placed = () =>
-  pwsh(`$m = '[DllImport("user32.dll")] public static extern bool '
-    Add-Type -Name W -Namespace U -MemberDefinition ($m + 'IsIconic(System.IntPtr h);' + $m + 'IsZoomed(System.IntPtr h);')
-    $h = (Get-Process EveBrain)[0].MainWindowHandle
-    if ($h -eq 0) { 'hidden' } elseif ([U.W]::IsIconic($h)) { 'minimized' } elseif ([U.W]::IsZoomed($h)) { 'maximized' } else { 'normal' }`);
+  pwsh(`${user32}
+    if (-not [U.W]::IsWindowVisible($h)) { 'hidden' } elseif ([U.W]::IsIconic($h)) { 'minimized' } elseif ([U.W]::IsZoomed($h)) { 'maximized' } else { 'normal' }`);
 /** What a click on the taskbar does to a window that was put down there. */
 const fromTaskbar = () =>
-  pwsh(`Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int how);'
-    [void][U.W]::ShowWindow((Get-Process EveBrain)[0].MainWindowHandle, 9)`);
+  pwsh(`${user32}
+    [void][U.W]::ShowWindow($h, 9)`);
 /** Whether the page draws again: ten frames in a row. */
 const draws = () =>
   page.evaluate(
@@ -168,7 +172,7 @@ if (part === 'first') {
     }, 40_000);
     if (!zaloRuns()) throw new Error('its program is not there');
     await call('PUT', '/api/channels/zalo_personal/enabled', { enabled: false });
-    await until(() => !zaloRuns(), 20_000);
+    await until(() => !zaloRuns(), 90_000); // it stays a minute after its last use
     return made.slice(0, 160);
   });
   await check('ảnh mở ở cửa sổ riêng', async () => {

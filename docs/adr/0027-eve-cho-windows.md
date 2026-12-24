@@ -37,20 +37,25 @@ làm nặng máy.
    Phiên bản cũ hơn dữ liệu thì từ chối mở. Tên tệp kiểu Windows có thể đánh lừa (`GIT~1`, `CON`, dấu
    chấm cuối, `:`) bị từ chối ở mọi chỗ nhận tên tệp (`hostos.plain_name`).
    Khôi phục đổi chỗ từng phần dữ liệu và ghi lại đang ở bước nào: máy tắt giữa chừng thì lần mở sau
-   làm tiếp, không trộn hai bộ dữ liệu. Phần này dùng chung với bản Linux. Thiếu khoá thì Eve báo
+   làm tiếp, không trộn hai bộ dữ liệu. Phần này dùng chung với bản Linux; ở đó container làm nốt việc
+   khôi phục trước khi kiểm tra khoá. Khoá được thử giải mã dữ liệu trước khi dùng. Thiếu khoá thì Eve báo
    thiếu khoá, không tự tạo khoá mới đè lên dữ liệu cũ; tệp khoá khôi phục chép vào thư mục dữ liệu
    được chuyển vào `keys` sau khi dùng.
 6. **Khi lõi lỗi**, cửa sổ thử lại ba lần, sau đó hiện trang nêu lý do với nút Thử lại, Khôi phục bản
    sao lưu và Mở nhật ký. Lõi im quá 120 giây coi là treo thì được khởi động lại.
    Giới hạn số yêu cầu không tính cửa sổ của Eve, để phần mềm khác trên máy không làm cửa sổ bị chặn.
-   Trên Windows, Eve chỉ tin địa chỉ người dùng do Cloudflare báo khi yêu cầu đến qua Truy cập từ xa.
+   Lõi chỉ nhận tên máy `127.0.0.1`, `localhost` và địa chỉ của Truy cập từ xa khi đang bật
+   (`EVE_STRICT_HOSTS`). Yêu cầu qua địa chỉ công khai phải mang địa chỉ người truy cập do Cloudflare
+   báo, không phải địa chỉ của chính máy này: phần mềm khác trên máy không giả làm khách để dùng hết
+   lượt thử mật khẩu của cửa sổ.
 7. **Ba mức dùng máy.** Mức đặt giới hạn bộ nhớ, CPU và số việc nền cùng lúc bằng Job Object. Vòng lặp
    nền trên Windows thức dậy ít hơn ba lần so với máy chủ.
 8. **Thành phần đóng kèm** (`desktop/windows/thanh-phan.py`): Git, Node.js, rclone, cloudflared,
    Codex, Piper và giọng đọc, Zalo cá nhân. Mỗi tệp ghim phiên bản và SHA-256; thư viện Python, Rust,
    Node đều có tệp khoá kèm mã băm. Chương trình phụ chỉ
-   chạy khi tính năng của nó đang bật. Lúc Zalo tắt, Eve vẫn giữ cổng của nó để không phần mềm nào
-   đứng vào nhận dữ liệu thay. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
+   chạy khi tính năng của nó đang bật. Zalo cá nhân chạy khi kênh đang bật, khi có Chatbot dùng
+   hoặc trong một phút sau lần mở gần nhất. Nó tự lấy cổng trống rồi ghi số cổng vào thư mục riêng; Eve
+   chỉ nói chuyện với đúng chương trình mình đã mở, nên không phần mềm nào đứng vào nhận thay. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
    cửa sổ của chính nó.
 9. **Gói MSIX** cho Microsoft Store (W6). Tự khởi động cùng Windows mặc định tắt. Kênh phát hành cụ
    thể chưa chốt.

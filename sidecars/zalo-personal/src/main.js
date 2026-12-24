@@ -3,7 +3,7 @@
 // Entry point. Eve links itself to the sidecar (src/link.js); environment variables
 // (deploy/zalo-personal.env.example) only override that or tune pacing.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 import { AccountManager } from './accounts.js';
@@ -46,6 +46,16 @@ function waitForLink(file, port, host) {
       server.closeAllConnections();
     }, LINK_POLL_MS);
   });
+}
+
+/** Eve for Windows lets the system choose the port (PORT=0) and reads it here, in a folder only
+ * the owner opens: no other program can wait on a known port in this one's place. */
+function tellPort(port) {
+  log('info', 'listening', { port });
+  const file = setting('EVE_PORT_FILE');
+  if (!file) return;
+  writeFileSync(`${file}.tmp`, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
 }
 
 async function main() {
@@ -98,7 +108,12 @@ async function main() {
     },
   });
   await accounts.load();
-  buildServer({ accounts, secret }).listen(port, host, () => log('info', 'listening', { port }));
+  const server = buildServer({ accounts, secret });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
+  });
+  tellPort(server.address().port);
   await accounts.start();
   await accounts.pruneHistory();
   setInterval(() => void accounts.pruneHistory(), 3_600_000).unref();

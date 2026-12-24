@@ -160,6 +160,8 @@ logger = logging.getLogger("eve.brains")
 
 #: Learning from the pushes nobody opened runs once an hour (digest loop ticks every minute).
 LEARN_EVERY_TICKS = 60
+#: Eve for Windows: how long to wait for the Zalo program, and how long it stays after its last use.
+ZALO_START_S, ZALO_LINGER_S = 20.0, 60.0
 
 
 @dataclass
@@ -206,6 +208,8 @@ class CoreState:
     desktop: Desktop | None = None
     #: Zalo cá nhân and the tunnel as programs of this computer: only in Eve for Windows.
     helpers: Helpers | None = None
+    #: When somebody last wanted something of the Zalo program (monotonic).
+    zalo_asked: float = 0.0
 
     def __post_init__(self) -> None:
         self.store_catalog = StoreCatalog(
@@ -425,8 +429,24 @@ class CoreState:
             ticks += 1
             await asyncio.sleep(every)
 
+    async def zalo_address(self) -> str | None:
+        """Where the Zalo program answers. On Windows it starts when it is asked for, so this
+        waits for it: accounts can be added and looked at while the channel is off."""
+        if self.helpers is None:
+            return self.settings.zalo_personal_url
+        self.zalo_asked = began = time.monotonic()
+        while True:
+            found = self.helpers.address("zalo-personal")
+            waited = time.monotonic() - began
+            if found or waited > ZALO_START_S or self.helpers.failing("zalo-personal"):
+                return found
+            await asyncio.sleep(0.25)
+
     def zalo_on(self) -> bool:
-        """Whether any Brain uses Zalo cá nhân: as the owner's channel or for a chatbot."""
+        """Whether Zalo cá nhân is in use: as the owner's channel, for a chatbot, or looked at
+        a moment ago."""
+        if self.zalo_asked and time.monotonic() - self.zalo_asked < ZALO_LINGER_S:
+            return True
         for info in self.brains.infos():
             try:
                 brain = self.brains.get(info.id)
@@ -1117,6 +1137,7 @@ class AppState:
         )
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
+            zalo.address = core.zalo_address
             tooling.hub.add_provider(ZaloTools(zalo, brain, scope=scope.view))  # M12a, 3D
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.

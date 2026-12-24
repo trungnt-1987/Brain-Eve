@@ -238,7 +238,7 @@ def build_app(
         extra_hosts=core.remote.hosts,
         extra_origins=core.remote.origins,
         unlimited=lambda scope: core.desktop is not None and core.desktop.is_own(scope),
-        direct=lambda scope: core.desktop is not None and from_here(scope),
+        direct=lambda scope: from_here(scope) if core.desktop is not None else None,
     )
     return secured, core.brains.default()
 

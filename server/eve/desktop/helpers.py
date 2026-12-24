@@ -15,7 +15,6 @@ import contextlib
 import json
 import logging
 import os
-import socket
 import subprocess  # nosec B404  # fixed argv, no shell
 import sys
 import time
@@ -37,35 +36,6 @@ STOP_S = 5.0
 _PASSED = ("PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "LANG", "TZ")
 
 
-class Reserved:
-    """A port on this computer that stays Eve's while the program that will use it is off: no
-    other program may stand there and be told what was meant for it."""
-
-    def __init__(self) -> None:
-        self.port = 0
-        self._held: socket.socket | None = None
-        self.take()
-
-    def take(self) -> None:
-        if self._held is not None:
-            return
-        held = socket.socket()
-        if sys.platform == "win32":
-            held.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        try:
-            held.bind(("127.0.0.1", self.port))
-        except OSError:  # the program that had it is still letting go: at the next stop then
-            held.close()
-            return
-        self.port = int(held.getsockname()[1])
-        self._held = held
-
-    def free(self) -> None:
-        if self._held is not None:
-            self._held.close()
-            self._held = None
-
-
 @dataclass
 class Helper:
     """One side program: when it should run, and how."""
@@ -76,7 +46,8 @@ class Helper:
     env: dict[str, str]
     #: What the program was asked to do, or ``None`` for "off". It starts again when it changes.
     wanted: Callable[[], str | None]
-    door: Reserved | None = None
+    #: Where the program writes the port it got from Windows, in a folder only the owner opens.
+    port_file: Path | None = None
     proc: subprocess.Popen[bytes] | None = None
     running_for: str | None = None
     failures: int = 0
@@ -91,9 +62,7 @@ def _environment(home: Path, **extra: str) -> dict[str, str]:
     return env
 
 
-def zalo_helper(
-    app: Path, home: Path, *, eve_port: int, door: Reserved, on: Callable[[], bool]
-) -> Helper:
+def zalo_helper(app: Path, home: Path, *, eve_port: int, on: Callable[[], bool]) -> Helper:
     """Zalo cá nhân: runs while a Brain uses it. Its link stays when the channel is switched off,
     so the link alone says nothing."""
     link, data = home / "zalo-link", home / "zalo-data"
@@ -110,13 +79,14 @@ def zalo_helper(
             data,
             NODE_ENV="production",
             HOST="127.0.0.1",
-            PORT=str(door.port),
+            PORT="0",
+            EVE_PORT_FILE=str(data / "port.json"),
             DATA_DIR=str(data),
             EVE_LINK_FILE=str(link / "link.json"),
             EVE_URL=f"http://127.0.0.1:{eve_port}",
         ),
         wanted=wanted,
-        door=door,
+        port_file=data / "port.json",
     )
 
 
@@ -156,8 +126,8 @@ class Helpers:
     def _start(self, helper: Helper, wanted: str) -> None:
         helper.started = self.clock()
         helper.running_for = wanted
-        if helper.door is not None:
-            helper.door.free()
+        if helper.port_file is not None:
+            helper.port_file.unlink(missing_ok=True)  # the last run's: somebody else's by now
         try:
             with (self.log / f"{helper.name}.log").open("ab") as out:
                 helper.proc = subprocess.Popen(  # noqa: S603  # nosec B603  # fixed argv, no shell
@@ -201,11 +171,28 @@ class Helpers:
             proc.wait(STOP_S)
         logger.info("%s stopped", helper.name)
 
+    def address(self, name: str) -> str | None:
+        """Where the program listens, while it runs. It chose the port itself and said so in its
+        own folder: no other program can stand there and be told what was meant for it."""
+        for helper in self.items:
+            proc = helper.proc
+            if helper.name != name or helper.port_file is None:
+                continue
+            if proc is None or proc.poll() is not None:
+                return None
+            try:
+                said = json.loads(helper.port_file.read_text(encoding="utf-8"))
+                return f"http://127.0.0.1:{int(said['port'])}" if said["pid"] == proc.pid else None
+            except (OSError, ValueError, KeyError, TypeError):
+                return None  # it is still starting
+        return None
+
+    def failing(self, name: str) -> bool:
+        return any(helper.name == name and helper.failures for helper in self.items)
+
     def step(self) -> None:
         """One look at every switch and every program (blocking)."""
         for helper in self.items:
-            if helper.proc is None and helper.door is not None:
-                helper.door.take()
             wanted = helper.wanted()
             if helper.proc is not None and helper.proc.poll() is not None:
                 logger.warning("%s ended with code %s", helper.name, helper.proc.returncode)

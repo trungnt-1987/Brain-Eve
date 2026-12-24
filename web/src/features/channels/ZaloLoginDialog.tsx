@@ -15,6 +15,7 @@ import { ApiError } from '../../api';
 import { Sheet } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { plainMessage } from '../chatbots/errors';
 import { useDialogKeys } from '../learning/dialog';
 import {
   type ZaloAccount,
@@ -51,7 +52,7 @@ export function zaloError(err: unknown, t: TFunction): string {
   if (err instanceof ApiError) {
     const reason = typeof err.details.reason === 'string' ? err.details.reason : null;
     if (reason) return zaloReason(reason, t, err.details);
-    return err.message;
+    return plainMessage(err.message);
   }
   return zaloReason(null, t);
 }

@@ -72,7 +72,7 @@ def write_state(home: Path, phase: str, **details: object) -> None:
         os.replace(tmp, home / STATE_FILE)
 
 
-def environment(home: Path, app: Path, *, port: int, zalo_port: int) -> dict[str, str]:
+def environment(home: Path, app: Path, *, port: int) -> dict[str, str]:
     """Eve's settings on Windows: what docker-compose.yml sets for the containers."""
     programs = {
         "EVE_WEB_DIR": app / "web",
@@ -91,7 +91,11 @@ def environment(home: Path, app: Path, *, port: int, zalo_port: int) -> dict[str
         "EVE_HOST": "127.0.0.1",
         "EVE_PORT": port,
         "EVE_LOCAL_URL": f"http://127.0.0.1:{port}",
-        "EVE_ZALO_PERSONAL_URL": f"http://127.0.0.1:{zalo_port}",
+        # Only the window's own address; Remote access adds its own while it is on. Any other
+        # name would make a program on this computer look like a visitor from outside.
+        "EVE_STRICT_HOSTS": "true",
+        "EVE_ALLOWED_HOSTS": "127.0.0.1,localhost",
+        "EVE_ALLOWED_ORIGINS": f"http://127.0.0.1:{port},http://localhost:{port}",
         # Remote access: cloudflared runs on this computer and says who is really asking.
         "EVE_TRUSTED_PROXY_HEADER": "CF-Connecting-IP",
         "EVE_TRUSTED_PROXY_CIDRS": "127.0.0.1/32",
@@ -130,6 +134,8 @@ def make_private(home: Path) -> None:
 
 def prepare(home: Path) -> None:
     """Folders and room on the disk."""
+    from eve.backup.restore import PENDING, STAGING
+
     home.mkdir(parents=True, exist_ok=True)
     closed = home / PRIVATE_FILE
     if not closed.exists():
@@ -142,6 +148,9 @@ def prepare(home: Path) -> None:
         closed.touch()
     for name in FOLDERS:
         (home / name).mkdir(exist_ok=True)
+    if not (home / "backups" / PENDING).exists():
+        # Half an unpacked backup, from a restore that ran out of room: it would keep Eve shut.
+        hostos.rmtree(home / "backups" / STAGING, ignore_errors=True)
     free = shutil.disk_usage(home).free // 1_048_576
     if free < MIN_FREE_MB:
         raise CannotStartError("disk", free_mb=free, need_mb=MIN_FREE_MB)
@@ -197,17 +206,21 @@ def _known(core_db: Path, brains: Path) -> bool:
 def ready_data(settings: Settings, home: Path) -> bool:
     """Keys, backup and migrations. Returns whether the data comes from a restore that no
     start has finished yet."""
-    from eve.backup.restore import apply_pending
+    from eve.backup.restore import PENDING, UNDO, apply_pending, has_key
     from eve.security import vault
 
-    if apply_pending(settings) is not None:
-        # Written down at once: when this start fails, the next one still has to migrate.
+    if any((settings.resolved_backup_dir / name).exists() for name in (PENDING, UNDO)):
+        # Written down before the data changes: whatever ends this start, the next one still
+        # has to migrate it.
+        was = _history(home)
         _remember(home, restored=True)
+        if apply_pending(settings) is None:
+            _remember(home, **was)
     history = _history(home)
     restored, before = history.get("restored") is True, last_version(home)
     key = settings.resolved_master_key_file
     core_db = settings.data_dir / "core.db"
-    if not _has_key(key):
+    if not has_key(key):
         if core_db.exists() or any((settings.data_dir / "brains").glob("*/brain.db")):
             # A new key would make every saved password and token unreadable for good.
             raise CannotStartError("key")
@@ -238,13 +251,29 @@ def ready_data(settings: Settings, home: Path) -> bool:
     return restored
 
 
-def _has_key(path: Path) -> bool:
-    from eve.backup.restore import usable_key
+def _opens(settings: Settings, staged: Path) -> bool:
+    """Whether the keys that will be used really open the unpacked data: a wrong one looks just
+    as good, and every saved password would be lost to it."""
+    from eve.security.vault import Vault, VaultError
 
-    try:
-        return usable_key(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return False
+    own = staged / "keys"
+    master = own / "master.key" if own.is_dir() else settings.resolved_master_key_file
+    brains = own / "brains" if own.is_dir() else settings.brain_keys_dir
+    found = [(staged / "data" / "core" / "core.db", master)]
+    for path in (staged / "data" / "brains").glob("*/brain.db"):
+        found.append((path, brains / f"{path.parent.name}.key"))
+    for path, key in found:
+        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            try:
+                row = db.execute("SELECT ciphertext FROM secrets LIMIT 1").fetchone()
+            except sqlite3.OperationalError:
+                continue  # an old backup without that table
+        try:
+            if row is not None:
+                Vault.from_file(key).decrypt(row[0])
+        except VaultError:
+            return False
+    return True
 
 
 def _recovery(home: Path) -> RecoveryFile | None:
@@ -276,19 +305,22 @@ def restore_latest(settings: Settings, home: Path) -> str:
         return ""  # one was cut off half way: this start finishes it first
     recovery = _recovery(home)
     ways: list[RecoveryFile | None] = [recovery] if recovery else []
-    if _has_key(settings.resolved_master_key_file):
+    if restore.has_key(settings.resolved_master_key_file):
         ways.insert(0, None)  # with the keys that are here
     elif not ways:
         raise CannotStartError("key")
     # A backup that was put in place and still did not start is not tried a second time.
-    last = restore.done(settings) if _history(home).get("restored") is True else None
-    failed = str(last.get("archive")) if last else ""
+    last = (restore.done(settings) if _history(home).get("restored") is True else None) or {}
+    failed, had_keys = str(last.get("archive") or ""), last.get("keys") is True
     problem: Exception | None = None
     items = [
         (item, way)
         for item in list_backups(settings.resolved_backup_dir)  # the newest first
-        if not failed or item.path.name < failed
         for way in ways
+        if not failed
+        or item.path.name < failed
+        # ... except with the recovery file, when it was tried without.
+        or (item.path.name == failed and way is not None and not had_keys)
     ]
     for item, way in items:
         try:
@@ -297,8 +329,9 @@ def restore_latest(settings: Settings, home: Path) -> str:
         except restore.RestoreError as exc:
             problem = exc
             continue
-        data = settings.resolved_backup_dir / restore.STAGING / str(info["stamp"]) / "data"
-        if _known(data / "core" / "core.db", data / "brains"):
+        staged = settings.resolved_backup_dir / restore.STAGING / str(info["stamp"])
+        data = staged / "data"
+        if _known(data / "core" / "core.db", data / "brains") and _opens(settings, staged):
             return item.path.name
         restore.unstage(settings)
     raise CannotStartError("no_backup") from problem
@@ -365,7 +398,9 @@ def _failures(home: Path) -> Iterator[None]:
         full = full or "database or disk is full" in str(exc)
         if full:
             free = shutil.disk_usage(home).free // 1_048_576
-            write_state(home, "failed", reason="disk", free_mb=free, need_mb=MIN_FREE_MB)
+            # What did not fit is gone by now: there must be more room than there is.
+            need = max(MIN_FREE_MB, free + MIN_FREE_MB)
+            write_state(home, "failed", reason="disk", free_mb=free, need_mb=need)
         else:
             write_state(home, "failed", reason="data")
         logger.exception("eve desktop: cannot start")
@@ -383,11 +418,11 @@ def run(args: Namespace) -> int:
         prepare(home)
         write_state(home, "starting")
         door = listen(args.port)
-        from eve.desktop.helpers import Helpers, Reserved, tunnel_helper, zalo_helper
+        from eve.desktop.helpers import Helpers, tunnel_helper, zalo_helper
         from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_TURNS, read_settings
 
-        port, zalo_door = int(door.getsockname()[1]), Reserved()
-        os.environ.update(environment(home, app, port=port, zalo_port=zalo_door.port))
+        port = int(door.getsockname()[1])
+        os.environ.update(environment(home, app, port=port))
 
         level = read_settings(home).level
         load.background.limit = LEVEL_TURNS[level]
@@ -435,7 +470,7 @@ def run(args: Namespace) -> int:
         [
             helper
             for helper in (
-                zalo_helper(app, home, eve_port=port, door=zalo_door, on=core.zalo_on),
+                zalo_helper(app, home, eve_port=port, on=core.zalo_on),
                 tunnel_helper(app, home, eve_port=port),
             )
             if Path(helper.argv[-1]).exists()

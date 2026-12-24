@@ -30,8 +30,10 @@ import errno
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
+import sys
 import tarfile
 import threading
 import time
@@ -119,6 +121,14 @@ def usable_key(text: str) -> bool:
     return True
 
 
+def has_key(path: Path) -> bool:
+    """Whether the file is there and holds keys that can be used."""
+    try:
+        return usable_key(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def _manifest(archive: Path) -> dict[str, Any]:
     with tarfile.open(archive, mode="r:gz") as tar:
         member = tar.extractfile("manifest.json")
@@ -151,7 +161,10 @@ def _read(path: Path) -> dict[str, Any] | None:
 def _write(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
+    with tmp.open("w", encoding="utf-8", newline="\n") as out:
+        out.write(json.dumps(data, ensure_ascii=False))
+        out.flush()
+        os.fsync(out.fileno())  # the power may go: this file says where the data is
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
@@ -196,16 +209,28 @@ def _stage(
     brains = [str(b) for b in manifest.get("brains") or []]
     if not all(valid_brain_id(b) for b in brains):
         raise RestoreError("Bản sao lưu có mã bộ não không hợp lệ.")
-    stamp = _stamp()
-    folder = backups / STAGING / stamp
     hostos.rmtree(backups / STAGING, ignore_errors=True)
+    try:
+        info = _unpack(settings, archive, recovery, brains)
+        info |= {"actor": actor, "source": source}
+        _write(backups / PENDING, info)
+    except BaseException:
+        # Also when the disk is full: half an archive would keep it full.
+        hostos.rmtree(backups / STAGING, ignore_errors=True)
+        raise
+    return info
+
+
+def _unpack(
+    settings: Settings, archive: Path, recovery: RecoveryFile | None, brains: list[str]
+) -> dict[str, Any]:
+    stamp = _stamp()
+    folder = settings.resolved_backup_dir / STAGING / stamp
     try:
         extract_backup(archive, folder / "data")
     except BackupError as exc:
-        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError("Bản sao lưu không qua được kiểm tra toàn vẹn.") from exc
     if not (folder / "data" / "core" / "core.db").is_file():
-        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError("Bản sao lưu thiếu cơ sở dữ liệu chung.")
     missing: list[str] = []
     if recovery is not None:
@@ -218,25 +243,20 @@ def _stage(
             os.chmod(path, 0o600)
         missing = [b for b in brains if b not in recovery.brain_keys]
     else:
-        # Same machine: its keys stay; every Brain of the archive must have one here.
-        missing = [b for b in brains if not (settings.brain_keys_dir / f"{b}.key").is_file()]
+        # Same machine: its keys stay; every Brain of the archive must have a good one here.
+        missing = [b for b in brains if not has_key(settings.brain_keys_dir / f"{b}.key")]
     if missing:
-        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError(
             f"Thiếu khoá của {len(missing)} bộ não trong bản sao lưu: cần Tệp khoá khôi phục "
             "tải sau khi các bộ não đó được tạo."
         )
-    info = {
+    return {
         "stamp": stamp,
         "archive": archive.name,
         "keys": recovery is not None,
         "brains": len(brains),
-        "actor": actor,
-        "source": source,
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    _write(backups / PENDING, info)
-    return info
 
 
 def _held(work: Callable[[], object]) -> None:
@@ -258,6 +278,17 @@ def _remove(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+def _to_disk(path: Path) -> None:
+    """A copy is on the disk itself before the only other one goes away."""
+    if sys.platform != "win32":
+        os.sync()
+        return
+    for item in [path] if path.is_file() else path.rglob("*"):
+        if item.is_file() and not item.is_symlink():
+            with contextlib.suppress(PermissionError), item.open("rb+") as handle:
+                os.fsync(handle.fileno())  # the read-only files of git refuse
+
+
 def _put(src: Path, dst: Path, *, keep: bool = False) -> None:
     """Move ``src`` to ``dst`` (or copy it, with ``keep``). ``dst`` appears whole or not at all,
     so one that is there already was put there before this swap was cut off."""
@@ -277,6 +308,7 @@ def _put(src: Path, dst: Path, *, keep: bool = False) -> None:
         shutil.copytree(src, part, symlinks=True)
     else:
         shutil.copy2(src, part)
+    _to_disk(part)
     _held(lambda: os.replace(part, dst))
     if not keep:
         # All of it is at ``dst`` by now: what stays here is only in the way.
@@ -311,7 +343,9 @@ def _swap(
     old_data, old_keys = data / name, key.parent / name
     keys = ((key, old_keys / "master.key"), (brain_keys, old_keys / "brains"))
     arrived = info["phase"] == "in" and (data / "core.db").exists()
-    if not arrived and not new_data["core.db"].exists():
+    if info["phase"] == "back" or (not arrived and not new_data["core.db"].exists()):
+        info["phase"] = "back"  # cut off here, the next start must not take it for the new data
+        _write(marker, info)
         for part in PARTS:
             _put(old_data / part, data / part)
         for live, old in keys:
@@ -337,6 +371,11 @@ def _swap(
     return old_data, old_keys
 
 
+def _plain(name: str) -> bool:
+    """A name Eve gives a folder of its own here: never a way out of it."""
+    return re.fullmatch(r"\.?[A-Za-z0-9-]{1,120}", name) is not None
+
+
 def swapping(settings: Settings) -> bool:
     """A swap was cut off: the data is in two places, and only a start may touch it."""
     backups = settings.resolved_backup_dir
@@ -358,13 +397,19 @@ def apply_pending(settings: Settings) -> str | None:
             return None
         return _undo(settings, undo)
     if info is None:
+        # What a restore left that was cut off, or ran out of room, while it was prepared.
+        hostos.rmtree(backups / STAGING, ignore_errors=True)
         return None
     stamp = str(info.get("stamp", ""))
+    if not _plain(stamp) or not _plain(str(info.get("aside", stamp))):
+        (backups / PENDING).unlink(missing_ok=True)
+        logger.error("restore: this request was not written by Eve, nothing swapped")
+        return None
     folder = backups / STAGING / stamp
     core = folder / "data" / "core"
     with_keys = info.get("keys") is True
     if not info.get("phase"):
-        if not stamp or not (core / "core.db").is_file():
+        if not (core / "core.db").is_file():
             (backups / PENDING).unlink(missing_ok=True)
             logger.error("restore: staged files are gone, nothing swapped")
             return None
@@ -435,8 +480,11 @@ def _undo(settings: Settings, info: dict[str, Any]) -> str | None:
     backups = settings.resolved_backup_dir
     old_data = settings.data_dir / str(info.get("old_data", ""))
     old_keys = settings.resolved_master_key_file.parent / str(info.get("old_keys", ""))
-    if not old_data.name.startswith(BEFORE) or not (
-        info.get("phase") or (old_data / "core.db").is_file()
+    names = [str(info.get(key, "")) for key in ("old_data", "old_keys", "aside") if key in info]
+    if (
+        not all(_plain(name) for name in names)
+        or not old_data.name.startswith(BEFORE)
+        or not (info.get("phase") or (old_data / "core.db").is_file())
     ):
         (backups / UNDO).unlink(missing_ok=True)
         logger.error("restore undo: the data from before is gone")

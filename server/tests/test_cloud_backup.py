@@ -9,6 +9,7 @@ import asyncio
 import base64
 import configparser
 import contextlib
+import errno
 import json
 import os
 import shutil
@@ -478,6 +479,87 @@ def test_a_cut_off_restore_without_its_files_goes_back(state: AppState) -> None:
     assert note.exists()
     assert (settings.data_dir / "core.db").is_file()
     assert restore.pending(settings) is None
+
+
+def test_going_back_can_be_cut_off_too(state: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    note.write_text("sau\n", encoding="utf-8")
+    core.brains.close()
+    core.db.dispose()
+    stamp = "20261224T000000Z"
+    aside = settings.data_dir / f"{restore.BEFORE}{stamp}"
+    aside.mkdir()
+    for name in ("brains", "core.db"):
+        (settings.data_dir / name).rename(aside / name)
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"stamp": stamp, "phase": "in", "aside": stamp}), "utf-8")
+    really = os.replace
+
+    def replace(src: Path, dst: Path) -> None:
+        if Path(dst).name == "brains":
+            raise PermissionError(32, "held by another program")
+        really(src, dst)
+
+    monkeypatch.setattr(restore, "HELD_TRIES", 1)
+    monkeypatch.setattr(restore.os, "replace", replace)
+    with pytest.raises(PermissionError):
+        restore.apply_pending(settings)
+    assert (settings.data_dir / "core.db").is_file()  # the old one: not the restored one
+    monkeypatch.setattr(restore.os, "replace", really)
+    assert restore.apply_pending(settings) is None
+    assert note.exists()
+    assert restore.done(settings) is None
+
+
+def test_a_full_disk_leaves_nothing_behind(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, settings = state.core, state.core.settings
+    backup, _ = core.backup.service.create(actor="t")
+    left = settings.resolved_backup_dir / restore.STAGING
+
+    def full(archive: Path, target: Path) -> None:
+        target.mkdir(parents=True)
+        (target / "half").write_bytes(b"x" * 100)
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(restore, "extract_backup", full)
+    with pytest.raises(OSError, match="No space"):
+        restore.stage(settings, backup.path, None, actor="t", source="local")
+    assert not left.exists()
+    left.mkdir()
+    restore.apply_pending(settings)  # and what an earlier version left goes at the next start
+    assert not left.exists()
+
+
+@pytest.mark.parametrize("name", ["x/../../../OUT", "..", ""])
+def test_a_request_eve_did_not_write_moves_nothing(state: AppState, name: str) -> None:
+    settings = state.core.settings
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"stamp": "x", "phase": "out", "aside": name}), "utf-8")
+    assert restore.apply_pending(settings) is None
+    assert (settings.data_dir / "core.db").is_file()
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the entrypoint of the Docker image")
+def test_the_container_finishes_a_restore_before_it_asks_for_the_key(tmp_path: Path) -> None:
+    """The key is away while a restore with a recovery file is half way: asking first would tell
+    the owner to make a new one."""
+    entrypoint = Path(__file__).parents[2] / "deploy/docker/server-entrypoint.sh"
+    key, said = tmp_path / "master.key", tmp_path / "said"
+    eve = tmp_path / "eve"
+    eve.write_text(
+        f'#!/bin/sh\necho "$@" >> {said}\n[ "$2" != apply-restore ] || : > {key}\n', "utf-8"
+    )
+    eve.chmod(0o700)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "EVE_MASTER_KEY_FILE": str(key)}
+    subprocess.run(["/bin/sh", str(entrypoint), "eve", "serve"], env=env, check=True)  # noqa: S603
+    assert said.read_text("utf-8").splitlines() == ["backup apply-restore", "db upgrade", "serve"]
 
 
 def test_a_restore_from_another_machine_needs_its_keys(state: AppState, tmp_path: Path) -> None:

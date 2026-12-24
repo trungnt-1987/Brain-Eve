@@ -229,6 +229,20 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         str(home / "eve-tep-khoa-khoi-phuc-20261224.json"),
     ):
         assert guard.check_arguments({"x": other}), other
+    # The same places as an address: the program that opens it decodes it first.
+    for address in (
+        "file:///C:/Users/An%20Ngo/Eve%20Brain/keys/master%2Ekey",
+        "file:///C|/Users/An Ngo/Eve Brain/keys/master.key",
+        "FILE:///C:/x/%2523/../master%252Ekey",
+        "file:///C:/x?/../keys/master.key",
+        "file:///%5C%5Cserver/share/x",
+        "file:////server/share/x",
+        (home / "data" / "core.db").as_uri(),
+        (home / "tunnel" / "config.json").as_uri().replace("tunnel", "%74unnel"),
+        (home / "data" / "core.db").as_uri() + "#a",
+    ):
+        assert guard.check_arguments({"x": address}), address
+    assert guard.check_arguments({"x": (home / "work" / "a b.md").as_uri()}) is None
     for text in ("Hẹn 9:30, xem a/b", "Q: hỏi gì/ở đâu", r"dòng 1\n dòng 2", "đọc kỹ .env là gì"):
         assert guard.check_arguments({"x": text}) is None, text
     fine = ("https://example.com/a/b", "origin/main~1", "owner/repo:tag", r"C:\Users\lan\a.txt")

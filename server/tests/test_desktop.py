@@ -25,6 +25,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from packaging.requirements import Requirement
 
@@ -39,7 +40,7 @@ from eve.core.config import Settings
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError
 from eve.desktop import routes, start
-from eve.desktop.helpers import Helper, Helpers, Reserved, zalo_helper
+from eve.desktop.helpers import Helper, Helpers, zalo_helper
 from eve.desktop.host import LOCKED_TITLES, Desktop, account_name, read_settings, unknown_password
 from eve.desktop.returns import back_to_eve
 from eve.desktop.sizes import folder_mb
@@ -51,6 +52,8 @@ from eve.state import AppState
 KEY = secrets.token_hex(32)
 PORT = 8123
 BASE = f"http://127.0.0.1:{PORT}"
+PUBLIC = "https://abc.trycloudflare.com"
+AWAY = {"Host": "abc.trycloudflare.com", "Origin": PUBLIC}
 SHELL = {"X-Eve-Desktop": KEY}
 PIN = "493817"
 PASSWORD = "mat khau rieng cua Eve 27"
@@ -62,6 +65,20 @@ def desktop(state: AppState, tmp_path: Path) -> Desktop:
     home.mkdir()
     state.core.desktop = Desktop(KEY, home, state.auth, port=PORT)
     return state.core.desktop
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    """As ``start.environment`` sets them (``test_environment_...`` looks at that)."""
+    return settings.model_copy(
+        update={
+            "strict_hosts": True,
+            "allowed_hosts": ["127.0.0.1", "localhost"],
+            "allowed_origins": [BASE],
+            "trusted_proxy_header": "CF-Connecting-IP",
+            "trusted_proxy_cidrs": ["127.0.0.1/32"],
+        }
+    )
 
 
 @pytest.fixture
@@ -108,13 +125,15 @@ def test_the_wrong_key_finds_nothing(window: TestClient, key: str | None) -> Non
     assert answer.status_code == 404
 
 
-def test_the_key_does_not_work_through_remote_access(window: TestClient) -> None:
+def test_the_key_does_not_work_through_remote_access(window: TestClient, state: AppState) -> None:
     """cloudflared connects from this computer too: the Host tells it apart."""
-    for host in ("eve.local", "192.168.1.5"):
-        answer = window.get("/api/desktop/shell/events", headers={**SHELL, "Host": host})
-        assert answer.status_code == 404
+    state.core.remote._tunnel_url = lambda: PUBLIC  # type: ignore[method-assign]
+    visitor = {**AWAY, "CF-Connecting-IP": "203.0.113.5"}
+    for headers, status in ((visitor, 404), (AWAY, 403), ({"Host": "eve.local"}, 403)):
+        answer = window.get("/api/desktop/shell/events", headers={**SHELL, **headers})
+        assert answer.status_code == status
         ticket = window.post("/api/desktop/shell/ticket", headers=SHELL).json()["path"]
-        assert window.get(ticket, headers={"Host": host}).status_code == 404
+        assert window.get(ticket, headers=headers).status_code == status
 
 
 def test_a_ticket_works_once_and_for_thirty_seconds(state: AppState, tmp_path: Path) -> None:
@@ -197,7 +216,8 @@ def test_a_browser_cannot_pass_for_the_window(window: TestClient, state: AppStat
     refused = window.post("/api/auth/login", json=sign_in, headers=agent)
     assert refused.status_code == 403
     # Through Remote access the password works, without the powers of the window.
-    away = {"Host": "eve.local", "Origin": "http://eve.local", **agent}
+    state.core.remote._tunnel_url = lambda: PUBLIC  # type: ignore[method-assign]
+    away = {**AWAY, "CF-Connecting-IP": "203.0.113.5", **agent}
     answer = window.post("/api/auth/login", json=sign_in, headers=away)
     assert answer.status_code == 200, answer.text
     assert answer.json()["desktop"] is False
@@ -353,6 +373,35 @@ def test_other_programs_cannot_lock_the_password_of_the_window(
     assert set(tries) <= {403, 429}
     with state.core.db.session() as session:
         assert session.query(User).one().failed_logins == 0
+    lock(window, "user")
+    assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["127.0.0.2", "[::1]", "eve", "pc.local", "abc.trycloudflare.com"])
+def test_another_name_does_not_make_this_computer_a_visitor(
+    window: TestClient, state: AppState, name: str
+) -> None:
+    """A local program picks its Host and its CF-Connecting-IP; the window must not pay for it."""
+    owner = str(enter(window)["username"])
+    protect(window)
+    wrong = {"username": owner, "password": "sai mat khau", "totp": ""}
+    other = {"Host": name, "Origin": f"http://{name}", "Cookie": ""}
+    for visitor in ({}, {"CF-Connecting-IP": "203.0.113.5"}, {"CF-Connecting-IP": "127.0.0.1"}):
+        answer = window.post("/api/auth/login", json=wrong, headers={**other, **visitor})
+        assert answer.status_code in (400, 403), answer.text
+    # With Remote access on, its public name belongs to visitors the tunnel names.
+    state.core.remote._tunnel_url = lambda: PUBLIC  # type: ignore[method-assign]
+    for visitor in ({}, {"CF-Connecting-IP": "127.0.0.1"}, {"CF-Connecting-IP": "::1"}):
+        for _ in range(6):
+            headers = {**AWAY, "Cookie": "", **visitor}
+            assert window.post("/api/auth/login", json=wrong, headers=headers).status_code == 403
+    with state.core.db.session() as session:
+        assert session.query(User).one().failed_logins == 0
+    visitor = {**AWAY, "Cookie": "", "CF-Connecting-IP": "203.0.113.5"}
+    codes = [
+        window.post("/api/auth/login", json=wrong, headers=visitor).status_code for _ in range(6)
+    ]
+    assert codes == [401] * 5 + [403]
     lock(window, "user")
     assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
 
@@ -562,9 +611,9 @@ def test_side_programs_follow_their_switch(tmp_path: Path) -> None:
 
 def test_zalo_runs_only_while_a_brain_uses_it(state: AppState, tmp_path: Path) -> None:
     (tmp_path / "zalo-link").mkdir()
-    write_link(tmp_path / "zalo-link", "a" * 64, "/webhooks/zalo_personal/" + "b" * 32)
+    write_link(tmp_path / "zalo-link", "a" * 64, "/webhooks/ch/zalo_personal/" + "b" * 32)
     on = [False]
-    helper = zalo_helper(tmp_path, tmp_path, eve_port=1, door=Reserved(), on=lambda: on[0])
+    helper = zalo_helper(tmp_path, tmp_path, eve_port=1, on=lambda: on[0])
     assert helper.wanted() is None  # switched off, though its link is still there
     on[0] = True
     assert helper.wanted() == "a" * 64
@@ -576,44 +625,51 @@ def test_zalo_runs_only_while_a_brain_uses_it(state: AppState, tmp_path: Path) -
     assert state.core.zalo_on() is True
 
 
-def test_nobody_else_gets_the_port_of_a_side_program(tmp_path: Path) -> None:
-    door = Reserved()
-    wanted: list[str | None] = [None]
+def test_eve_only_talks_to_the_side_program_it_started(tmp_path: Path) -> None:
+    said = tmp_path / "port.json"
     code = (
-        "import socket, sys, time; s = socket.create_server(('127.0.0.1', int(sys.argv[1])));"
-        "open('up', 'w').close(); time.sleep(60)"
+        "import json, os, pathlib, sys, time;"
+        "pathlib.Path(sys.argv[1]).write_text(json.dumps({'port': 4321, 'pid': os.getpid()}));"
+        "time.sleep(60)"
     )
-    helper = Helper(
-        "demo",
-        [sys.executable, "-c", code, str(door.port)],
-        tmp_path,
-        dict(os.environ),
-        lambda: wanted[0],
-        door=door,
-    )
+    wanted: list[str | None] = [None]
+    argv = [sys.executable, "-c", code, str(said)]
+    helper = Helper("demo", argv, tmp_path, dict(os.environ), lambda: wanted[0], port_file=said)
     helpers = Helpers(tmp_path, [helper])
-
-    def taken() -> bool:
-        with socket.socket() as other:
-            try:
-                other.bind(("127.0.0.1", door.port))
-            except OSError:
-                return True
-        return False
-
+    said.write_text('{"port": 4321, "pid": 1}', "utf-8")  # left by an earlier run
     helpers.step()
-    assert taken()
+    assert helpers.address("demo") is None
     wanted[0] = "a"
     helpers.step()
     for _ in range(100):
-        if (tmp_path / "up").exists():
+        if helpers.address("demo"):
             break
         time.sleep(0.1)
-    assert (tmp_path / "up").exists()
-    wanted[0] = None
-    helpers.step()
-    helpers.step()
-    assert taken()
+    assert helpers.address("demo") == "http://127.0.0.1:4321"
+    assert helpers.address("other") is None
+    assert helper.proc is not None
+    helper.proc.kill()
+    helper.proc.wait()
+    assert helpers.address("demo") is None  # at once: its port is anybody's now
+    helpers.stop()
+
+
+def test_zalo_starts_when_it_is_asked_for(state: AppState, tmp_path: Path) -> None:
+    core, asked = state.core, []
+
+    class Later(Helpers):
+        def address(self, name: str) -> str | None:
+            asked.append(core.zalo_on())
+            return "http://127.0.0.1:9" if len(asked) > 2 else None
+
+    core.helpers = Later(tmp_path)
+    assert core.zalo_on() is False
+    assert asyncio.run(core.zalo_address()) == "http://127.0.0.1:9"
+    assert asked == [True, True, True]  # wanted from the first question on
+    core.zalo_asked -= 61
+    assert core.zalo_on() is False
+    core.helpers = None
+    assert asyncio.run(core.zalo_address()) == core.settings.zalo_personal_url
 
 
 # -- the start command ----
@@ -849,6 +905,96 @@ def test_the_recovery_file_also_brings_back_the_key_of_one_brain(state: AppState
     assert {p.stem for p in settings.brain_keys_dir.glob("*.key")} == set(keys)
 
 
+def recovery_file(settings: Settings, **changes: object) -> dict[str, object]:
+    keys = {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")}
+    return {
+        "format": "eve-recovery/1",
+        "code": show_code(new_code()),
+        "master_key": settings.resolved_master_key_file.read_text("utf-8"),
+        "brain_keys": keys,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize("harm", ["empty", "wrong"])
+def test_keys_that_do_not_open_the_backup_are_not_used(state: AppState, harm: str) -> None:
+    settings = state.core.settings
+    home = settings.data_dir.parent
+    state.secrets.set("thu", "bi mat")
+    state.core.backup.service.create(actor="t")
+    good = recovery_file(settings)
+    state.core.brains.close()
+    state.core.db.dispose()
+    (key,) = settings.brain_keys_dir.glob("*.key")
+    key.write_bytes(b"" if harm == "empty" else Fernet.generate_key())
+    with pytest.raises(start.CannotStartError, match="no_backup"):
+        start.restore_latest(settings, home)
+    (home / "eve-tep-khoa-khoi-phuc-20261224.json").write_text(json.dumps(good), encoding="utf-8")
+    start.restore_latest(settings, home)
+    assert start.ready_data(settings, home) is True
+    assert {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")} == good[
+        "brain_keys"
+    ]
+
+
+def test_the_recovery_file_gets_its_turn_with_a_backup_tried_without_it(
+    settings: Settings,
+) -> None:
+    from eve.backup import restore
+
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    archive = back_up()
+    done = settings.resolved_backup_dir / restore.DONE
+    (home / "version.json").write_text('{"restored": true}', encoding="utf-8")  # did not start
+    done.write_text(json.dumps({"archive": archive.name, "keys": False}), encoding="utf-8")
+    with pytest.raises(start.CannotStartError, match="no_backup"):
+        start.restore_latest(settings, home)
+    text = json.dumps(recovery_file(settings))
+    (home / "eve-tep-khoa-khoi-phuc-20261224.json").write_text(text, encoding="utf-8")
+    assert start.restore_latest(settings, home) == archive.name
+    restore.unstage(settings)
+    done.write_text(json.dumps({"archive": archive.name, "keys": True}), encoding="utf-8")
+    with pytest.raises(start.CannotStartError, match="no_backup"):
+        start.restore_latest(settings, home)
+
+
+def test_a_start_that_ends_right_after_the_swap_still_migrates(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.backup import restore
+
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    back_up()
+    start.restore_latest(settings, home)
+    apply = restore.apply_pending
+
+    def killed(settings: Settings) -> str | None:
+        apply(settings)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(restore, "apply_pending", killed)
+    with pytest.raises(KeyboardInterrupt):
+        start.ready_data(settings, home)
+    monkeypatch.setattr(restore, "apply_pending", apply)
+    assert start.ready_data(settings, home) is True
+
+
+def test_half_an_unpacked_backup_does_not_fill_the_disk(settings: Settings) -> None:
+    from eve.backup import restore
+
+    home = settings.data_dir.parent
+    left = home / "backups" / restore.STAGING / "20261224T000000Z"
+    left.mkdir(parents=True)
+    start.prepare(home)
+    assert not left.exists()
+    left.mkdir(parents=True)
+    (home / "backups" / restore.PENDING).write_text("{}", encoding="utf-8")
+    start.prepare(home)
+    assert left.exists()  # a restore that waits needs it
+
+
 def test_a_restore_that_was_cut_off_is_finished_not_started_over(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -962,13 +1108,21 @@ def test_only_the_owner_row_changes(state: AppState, tmp_path: Path) -> None:
         assert users[0].pin_hash is None
 
 
-def test_environment_points_into_the_two_folders(tmp_path: Path) -> None:
+def test_environment_points_into_the_two_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     app = tmp_path / "app"
     (app / "web").mkdir(parents=True)
-    env = start.environment(tmp_path / "home", app, port=1, zalo_port=2)
+    env = start.environment(tmp_path / "home", app, port=8137)
     assert env["EVE_WEB_DIR"] == str(app / "web")
     assert "EVE_CODEX_BIN" not in env  # not in this package: Eve's own default stays
-    assert env["EVE_ZALO_PERSONAL_URL"] == "http://127.0.0.1:2"
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    read = Settings()
+    assert read.auto_hosts is False
+    assert read.allowed_hosts == ["127.0.0.1", "localhost"]
+    assert read.allowed_origins == ["http://127.0.0.1:8137", "http://localhost:8137"]
+    assert read.trusted_proxy_header == "CF-Connecting-IP"
 
 
 # -- the package ----

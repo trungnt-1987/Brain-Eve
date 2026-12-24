@@ -50,7 +50,7 @@ import re
 import secrets
 import time
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -314,6 +314,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
         settings = self._settings
         self.available = settings.zalo_personal_enabled
         self.unavailable_reason = "" if self.available else DISABLED
+        #: Where the sidecar answers; Eve for Windows starts it first (``CoreState``).
+        self.address: Callable[[], Awaitable[str | None]] | None = None
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
@@ -445,11 +447,18 @@ class ZaloPersonalAdapter(ChannelAdapter):
         }
         return body, headers
 
+    async def _url(self, path: str) -> str:
+        place = await self.address() if self.address else self._settings.zalo_personal_url
+        if place is None:
+            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar")
+        return f"{place}{path}"
+
     async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+        url = await self._url(path)
         body, headers = self._signed(path, payload)
         return await self.request_json(
             "POST",
-            f"{self._settings.zalo_personal_url}{path}",
+            url,
             content=body,
             headers=headers,
             action=action,
@@ -462,12 +471,11 @@ class ZaloPersonalAdapter(ChannelAdapter):
         owner (e.g. ``busy``, ``not_allowed``), so the web UI can say what went wrong."""
         if not self.available:
             raise ChannelError(self.unavailable_reason)
+        url = await self._url(path)
         body, headers = self._signed(path, payload)
         try:
             async with self.client(timeout) as client:
-                response = await client.post(
-                    f"{self._settings.zalo_personal_url}{path}", content=body, headers=headers
-                )
+                response = await client.post(url, content=body, headers=headers)
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
             raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar") from None
         try:
