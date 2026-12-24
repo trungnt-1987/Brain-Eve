@@ -4,9 +4,9 @@
 // and the way to record a new one. On a phone the bar, the tabs, the list, the button and the bottom menu stand under
 // each other; nothing lies over the list.
 import { ArrowLeft, Mic, Plus, Trash2, Upload } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 
 import { fold } from '../../notes/search';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
@@ -16,6 +16,7 @@ import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Meeting, restoreMeeting } from './api';
 import { meetingError, type Place, placeName, useProjects } from './common';
+import { leftBehind } from './live';
 import { MeetingPage } from './MeetingPage';
 import { MeetingRows, useMeetings } from './MeetingRows';
 import { Members } from './Members';
@@ -165,6 +166,18 @@ function List({
   const phone = usePhone();
   const { rows, error, setError, reload } = useMeetings(trash);
   const [place, setPlace] = useKept('meetings.place', ALL);
+  const [left, setLeft] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let active = true;
+    void leftBehind().then((ids) => {
+      if (active) setLeft(ids);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  /** A meeting still open says it on its own page, where it is ended. */
+  const unsent = trash || !rows ? [] : left.filter((id) => rows.find((m) => m.id === id)?.status !== 'recording');
   const wanted = fold(query.trim());
   // Projects that hold a meeting: the others would only make the row of chips longer.
   const used = projects.filter((p) => p.id === place || rows?.some((m) => m.project_id === p.id));
@@ -244,6 +257,14 @@ function List({
           </p>
         </Said>
       )}
+      {unsent.map((id) => (
+        <p key={id} className="note-warn mt-offer">
+          <span>{t('meetings.rec.still', { name: rows?.find((m) => m.id === id)?.title ?? t('meetings.rec.stillGone') })}</span>
+          <Link className="secondary" to={`/meetings/${id}`}>
+            {t('meetings.rec.stillOpen')}
+          </Link>
+        </p>
+      ))}
       {rows === null
         ? !error && <p className="muted mt-none">{t('common.loading')}</p>
         : <MeetingRows rows={shown} projects={projects} empty={empty} onRecord={trash || wanted ? undefined : onRecord} onRestore={trash ? (m) => void restore(m) : undefined} />}

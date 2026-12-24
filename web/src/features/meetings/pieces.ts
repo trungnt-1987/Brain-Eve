@@ -118,6 +118,12 @@ export async function heads(meeting: string): Promise<Piece[]> {
   return (await rowsOf(meeting)).filter((r) => r.sent).map(pieceOf);
 }
 
+/** The meetings of this Brain of which something was not sent. */
+export async function leftIn(): Promise<string[]> {
+  const rows = (await run<Row[]>('readonly', (store) => store.getAll())) ?? [];
+  return [...new Set(rows.filter((r) => !r.sent && r.group === groupOf(r.meeting)).map((r) => r.meeting))];
+}
+
 /** The meeting is over or gone: nothing of it stays in the browser. */
 export async function forgetAll(meeting: string): Promise<void> {
   await run('readwrite', (store) => {

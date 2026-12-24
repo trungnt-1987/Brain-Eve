@@ -244,6 +244,30 @@ describe('the draft', () => {
     await waitFor(() => expect(sent(`PATCH ${REVIEW}/tasks/1`)).toEqual([{ due: '2026-12-30' }]));
   });
 
+  it('says that one of several times is no date', async () => {
+    review.tasks = [task(1, 'Gọi bên điện', { due: null, due_said: 'mai; tuần sau', due_other: ['2026-12-28'] })];
+    open();
+    const one = await row('Gọi bên điện');
+    expect(within(one).getByText(/Cuộc họp nêu nhiều hạn: “mai; tuần sau”/)).toBeInTheDocument();
+    await userEvent.click(within(one).getByRole('button', { name: '28/12/2026' }));
+    await waitFor(() => expect(sent(`PATCH ${REVIEW}/tasks/1`)).toEqual([{ due: '2026-12-28' }]));
+  });
+
+  it('asks before it is approved with a task typed and not added', async () => {
+    review.tasks = [task(1, 'Gọi bên điện')];
+    open();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Thêm việc' }), 'Mua cáp');
+    const no = answerConfirm(false);
+    await press('Duyệt, giao việc');
+    await waitFor(() => expect(no).toHaveBeenCalledOnce());
+    expect(no.mock.calls[0]?.[0].body).toContain('còn chữ chưa thêm vào danh sách');
+    expect(sent(`POST ${REVIEW}/approve`)).toEqual([]);
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Thêm việc' }));
+    await press('Duyệt, giao việc');
+    await waitFor(() => expect(sent(`POST ${REVIEW}/approve`)).toHaveLength(1));
+    expect(no).toHaveBeenCalledOnce();
+  });
+
   it('does not approve over a change that was refused on the way', async () => {
     review.tasks = [task(1, 'Gọi bên điện')];
     let answer: (response: Response) => void = () => undefined;

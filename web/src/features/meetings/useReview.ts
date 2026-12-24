@@ -29,6 +29,8 @@ export interface ReviewDesk {
   add: (text: string) => void;
   /** False when the server refused it. */
   writeNotes: (kind: NoteKind, texts: string[]) => Promise<boolean>;
+  /** What was changed last is saved; false when it was refused, and the reason is on show. */
+  settled: () => Promise<boolean>;
   approve: () => void;
   /** Have Eve write the draft (again). */
   write: () => Promise<void>;
@@ -115,6 +117,13 @@ export function useReview(meeting: Meeting, onChanged: (meeting: Meeting) => voi
         const notes = await putNotes(id, kind, texts);
         setReview((now) => now && { ...now, notes: [...now.notes.filter((n) => n.kind !== kind), ...notes] });
       }),
+    settled: async () => {
+      const waiting = burst.current.waiting > 0;
+      setBusy(true);
+      await chain.current;
+      setBusy(false);
+      return !(waiting && burst.current.refused);
+    },
     approve: () => {
       setBusy(true);
       // What is still on its way when the button is pressed must have been taken, or it is looked at again.

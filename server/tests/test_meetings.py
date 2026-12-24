@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import hashlib
 import os
@@ -11,9 +12,11 @@ import shutil
 import subprocess
 import tarfile
 import time
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,7 +24,7 @@ from fastapi.testclient import TestClient
 from eve.backup.archive import BrainSource, create_full_backup
 from eve.core.db import utcnow
 from eve.core.errors import DiskFullError
-from eve.meetings import audio, store
+from eve.meetings import audio, routes, store
 from eve.meetings.models import Meeting
 from eve.meetings.service import MeetingService
 from eve.projects.service import TRASH_DAYS
@@ -724,3 +727,20 @@ def test_directory(api: TestClient, state: AppState) -> None:
     assert api.post(PEOPLE, json={"name": "A", "project_ids": ["f" * 32]}).status_code == 404
     assert api.delete(url).status_code == 204
     assert api.delete(url).status_code == 404
+
+
+def test_a_piece_that_only_drips_gives_its_place_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "PIECE_IDLE_SECONDS", 0.3)
+    sent = 0
+
+    async def drip() -> AsyncIterator[bytes]:
+        nonlocal sent
+        while sent < 100:
+            sent += 1
+            await asyncio.sleep(0.05)
+            yield b"x"
+
+    request: Any = SimpleNamespace(headers={}, stream=drip)
+    with pytest.raises(routes.PieceStalledError):
+        asyncio.run(routes.put_part("a" * 32, 1, 0, request, cast(AppState, None), cast(Any, None)))
+    assert sent < 20

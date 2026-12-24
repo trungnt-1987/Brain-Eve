@@ -23,6 +23,8 @@
     "greeting": "Xin chào, tôi là Eve",
     "lead": "Đăng nhập để tiếp tục.",
     "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại.",
+    "recording": "Thẻ này vẫn đang mở micro để ghi âm cuộc họp. Phần mới ghi nằm trên trình duyệt này, đăng nhập lại thì Eve gửi tiếp.",
+    "stopRecording": "Dừng ghi",
     "code2fa": "Mã xác thực (6 số) hoặc mã khôi phục",
     "asked2fa": "Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục.",
     "back2fa": "Nhập lại tên và mật khẩu",

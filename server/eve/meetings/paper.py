@@ -189,9 +189,10 @@ _ADDRESS = re.compile(r"((?:https?://|www\.)[^\s`|]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)
 def plain(text: str) -> str:
     """Words as words: no link, picture, emphasis, heading or HTML comes out of what somebody
     said."""
-    parts = _ADDRESS.split(" ".join(text.split()))
+    # "[[name]]" opens a note: something nobody sees keeps the two apart.
+    parts = _ADDRESS.split(re.sub(r"\[(?=\[)", "[\u2060", " ".join(text.split())))
     for k, part in enumerate(parts):
-        parts[k] = f"`{part}`" if k % 2 else re.sub(r"([\\`*_~\[\]<])", r"\\\1", part)
+        parts[k] = f"`{part}`" if k % 2 else re.sub(r"([\\`*_~\[\]<]|&(?=#?\w+;))", r"\\\1", part)
     text = "".join(parts)
     return "\\" + text if text.startswith(("#", "-", "+", ">")) else text
 

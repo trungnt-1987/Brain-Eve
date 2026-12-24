@@ -24,7 +24,11 @@ Mở trang khác của Eve thì vẫn ghi tiếp. Trên điện thoại, để m
 
 Nên kết thúc ở chính máy đang ghi. Mở cuộc họp trên máy khác vẫn kết thúc được, nhưng Eve hỏi lại, vì phần máy kia chưa
 gửi xong sẽ không vào cuộc họp. Phần đó vẫn còn trên máy đã ghi: mở cuộc họp ở máy đó, bấm **Tải về** rồi tải lên thành
-cuộc họp mới, hoặc bấm **Bỏ phần này**. Eve giữ tối đa 30 ngày.
+cuộc họp mới, hoặc bấm **Bỏ phần này**. Danh sách cuộc họp báo khi trình duyệt còn giữ phần như vậy, kể cả khi cuộc
+họp đã xoá. Eve giữ tối đa 30 ngày.
+
+Bấm **Đăng xuất** ở bất kỳ thẻ nào của trình duyệt thì dừng ghi. Phiên tự hết hạn giữa cuộc họp thì vẫn ghi: trang đăng
+nhập báo micro đang mở, đăng nhập lại thì Eve gửi tiếp, bấm **Dừng ghi** thì tắt micro.
 
 ## Từ ghi âm tới lời họp
 
@@ -60,7 +64,7 @@ Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho v
 | **Tóm tắt**, **Quyết định**, **Còn để ngỏ** | Bấm **Sửa** để sửa cả khối, mỗi dòng là một ý. Bấm giờ bên cạnh để nghe lại chỗ Eve dựa vào |
 | **Việc cần làm** | Mỗi việc có nội dung, người làm, hạn, câu nói làm căn cứ. Bỏ dấu chọn thì không giao; bấm **X** để bỏ hẳn, **Hoàn tác** để lấy lại |
 | **Thiếu người** | Lời họp không nói rõ ai làm. Chọn người, hoặc **Thêm người vào danh bạ**. Còn việc được chọn mà thiếu người thì chưa duyệt được |
-| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau thì chọn một |
+| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày, thì Eve không tự điền: chọn một |
 | **Việc nhỏ được nhắc tới** | Việc vặt, để sẵn không chọn |
 | **Có thể trùng với việc ở trên** | Để sẵn không chọn; xem lại rồi quyết định |
 | **Thêm việc** | Thêm việc Eve chưa tìm thấy |
@@ -89,7 +93,7 @@ nháp); gửi đi hay lưu vào Second Brain thì phải duyệt nội dung trư
 | Nút | Tác dụng |
 |---|---|
 | **Doanh nghiệp**, **Hành chính** | Đổi mẫu. Mẫu Hành chính trình bày theo thể thức biên bản của Nghị định 30/2020/NĐ-CP; chỗ chưa có thông tin để dòng chấm |
-| **Thông tin biên bản** | Điền tên công ty hoặc cơ quan, đơn vị, số biên bản, địa điểm, chủ trì, thư ký. Số để trống thì mẫu Doanh nghiệp dùng số Eve tự đặt theo ngày họp. Tên công ty, đơn vị được nhớ cho cuộc họp sau cùng nơi lưu |
+| **Thông tin biên bản** | Điền tên công ty hoặc cơ quan, đơn vị, số biên bản, địa điểm, chủ trì, thư ký. Số để trống thì mẫu Doanh nghiệp dùng số Eve tự đặt theo ngày họp. Tên công ty, đơn vị được nhớ cho cuộc họp tạo sau ở cùng nơi lưu; biên bản đã duyệt giữ nguyên tên lúc duyệt |
 | **Word**, **PDF** | Tải tệp về máy. PDF không có chữ Trung, Nhật, Hàn và biểu tượng: chỗ đó hiện "?", trang có dòng báo. Bản Word có đủ chữ |
 | **Lưu vào Second Brain** | Tạo ghi chú trong Second Brain; cuộc họp của dự án thì ghi chú nằm trong dự án đó. Trên điện thoại nút này ở "⋯". Biên bản đổi về sau thì bấm lưu lại; ghi chú đã sửa tay thì Eve hỏi trước khi ghi đè |
 
@@ -102,8 +106,8 @@ Ngày họp sai (hay gặp khi tải tệp ghi từ hôm trước) thì sửa �
 
 1. Bấm **Gửi qua Zalo, Email** (điện thoại: **Gửi**). Chọn Zalo, Email hoặc cả hai.
 2. Xem lại người nhận. Người **Thiếu Zalo** hoặc **Thiếu email**: bấm **Thêm**. Zalo thì chọn trong danh sách bạn bè
-   của tài khoản Zalo đang kết nối. Mỗi người có thể nhận qua một kênh hoặc cả hai; kênh đã gửi thành công được bỏ chọn sẵn
-   khi gửi lại.
+   của tài khoản Zalo đang kết nối. Kênh ở bước 1 dùng chung cho cả lần gửi: người thiếu một kênh thì nhận qua kênh còn lại,
+   người đã nhận qua kênh nào thì lần sau không được chọn sẵn cho kênh đó.
 3. Sửa tiêu đề email, lời nhắn. Tệp Word gửi kèm trong mỗi tin.
 4. Bấm **Gửi cho ... người**, đọc lại danh sách rồi xác nhận. Tin đã gửi không thu hồi được từ Eve.
 

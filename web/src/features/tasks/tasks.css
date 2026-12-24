@@ -91,7 +91,7 @@
 .tk-col ul, .tk-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .tk-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-2h);
-  display: grid; gap: 5px; cursor: grab; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; cursor: grab; min-width: 0;
 }
 .tk-card:hover { border-color: var(--brand); }
 .tk-card.open, .tk-row.open { outline: 2px solid var(--brand); outline-offset: -1px; }
@@ -108,7 +108,7 @@
 .tk-face-meta svg { width: 14px; height: 14px; flex: none; }
 .tk-face-icon, .tk-due-chip { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .tk-due-chip.late { color: var(--err); font-weight: 600; }
-.tk-face-person { min-width: 0; }
+.tk-face-person { min-width: 0; max-width: 100%; }
 .tk-face-person > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-high { color: var(--err); }
 .tk-eve { color: var(--brand); }

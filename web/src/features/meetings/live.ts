@@ -7,8 +7,9 @@
 import { useSyncExternalStore } from 'react';
 
 import { ApiError } from '../../api';
+import { setRecording } from '../../recording';
 import { finishMeeting, getMeeting, type Mark, type MarkKind, type Meeting, putMarks, putPart, startTake } from './api';
-import { forget, forgetAll, heads, keep, type Piece, tidy, waiting } from './pieces';
+import { forget, forgetAll, heads, keep, leftIn, type Piece, tidy, waiting } from './pieces';
 
 /** How often the recorder hands over what it heard. */
 const SLICE_MS = 5000;
@@ -72,19 +73,23 @@ let live: Live | null = null;
 const listeners = new Set<() => void>();
 let wakeUp: (() => void) | null = null;
 
-function show(change: Partial<Live>): void {
-  if (!live) return;
-  live = { ...live, ...change };
+function tell(): void {
+  setRecording(live && (live.phase === 'recording' || live.phase === 'paused') ? { ms: live.ms, stop: leave } : null);
   listeners.forEach((listener) => listener());
 }
 
+function show(change: Partial<Live>): void {
+  if (!live) return;
+  live = { ...live, ...change };
+  tell();
+}
+
 function clear(): void {
-  forgetMine();
   session = null;
   live = null;
   wakeUp?.();
   window.removeEventListener('beforeunload', warn);
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -118,8 +123,7 @@ function remember(id: string): void {
   void navigator.locks?.request(lockName(id), () => new Promise<void>((resolve) => (unlock = resolve)));
 }
 
-function forgetMine(): void {
-  localStorage.removeItem(MINE);
+function letGo(): void {
   unlock?.();
   unlock = null;
 }
@@ -137,6 +141,12 @@ export async function whereIs(id: string): Promise<Where> {
   const held = await lockNames();
   if (held?.has(lockName(id))) return 'tab';
   return held && localStorage.getItem(MINE) === id ? 'closed' : 'unknown';
+}
+
+/** Meetings of which this browser holds sound that was not sent and that no page of it records. */
+export async function leftBehind(): Promise<string[]> {
+  const held = await lockNames();
+  return (await leftIn()).filter((id) => live?.meeting !== id && !held?.has(lockName(id)));
 }
 
 /** What is left in the browser of recordings that are over is removed. */
@@ -354,7 +364,7 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
   };
   session = s;
   live = { meeting: meeting.id, phase, ms: s.before, marks: meeting.marks, waiting: 0, offline: false, problem: null, unsent: null, mic: '' };
-  listeners.forEach((listener) => listener());
+  tell();
   window.addEventListener('beforeunload', warn);
   remember(meeting.id);
   s.queue = await waiting(meeting.id);
@@ -588,15 +598,25 @@ export async function finishLeft(meeting: Meeting): Promise<Meeting | null> {
   return finishLive();
 }
 
-/** Forget the recording of this tab (the server keeps what it has). */
-export function drop(): void {
+/** Stop here, like a page that was closed: the meeting can be ended or gone on with later, and what was
+ * not sent waits in the browser. */
+export function leave(): void {
   const s = session;
   if (!s) return;
   window.clearInterval(s.timer);
   release(s);
+  letGo();
   clear();
   drained?.();
 }
 
+/** Forget the recording of this tab (the server keeps what it has). */
+export function drop(): void {
+  if (!session) return;
+  leave();
+  localStorage.removeItem(MINE);
+}
+
 document.addEventListener('visibilitychange', onVisible);
-window.addEventListener('eve:sign-out', drop);
+window.addEventListener('eve:sign-out', leave);
+void tidyUp();

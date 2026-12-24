@@ -217,6 +217,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
 .mt-side > .mt-two { display: grid; grid-template-columns: 1fr 1fr; }
 .mt-kept { display: flex; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); }
 :is(.mt-kept, .mt-field > p) a { color: var(--brand-strong); }
+.mt-kept a { display: inline-block; padding-block: var(--sp-3); margin-block: calc(-1 * var(--sp-3)); }
 .mt-kept > svg { width: 16px; height: 16px; flex: none; margin-top: var(--sp-hair); color: var(--brand); }
 /* Paper is white in both themes: this is what will be printed. */
 .mt-paper { min-width: 0; padding: var(--sp-6) clamp(var(--sp-4), 5vw, 56px); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: #fff; color: #1b1b1b; font-family: 'Liberation Serif', 'Times New Roman', Times, serif; font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
@@ -318,13 +319,14 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-card { padding: var(--sp-3); gap: var(--sp-2h); }
   /* Everything that is pressed takes a finger: 44 px, with the space between two rows of chips. */
   html.phone-ui .mt-chips > button { min-height: 36px; }
-  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > :is(input, select) { min-height: 44px; }
+  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > :is(input, select):not([type='file']) { height: 44px; }
+  html.phone-ui .mt-tasks > .ph-add input { height: 44px; }
   .mt-ph .ph-tabs, .mt-ph .ph-tabs > button { height: 44px; }
   .mt-ph .ph-chips > .ph-chip::after { height: 44px; }
   html.phone-ui .mt-places > button { min-height: 48px; }
 
   .mt-pick { flex: 0 1 auto; min-width: 0; max-width: 45%; padding-right: var(--sp-3); }
-  .mt-pick > .ph-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .mt-pick > .ph-chip { max-width: 100%; overflow: clip visible; text-overflow: ellipsis; }
 
   .mt-ph .mt-list { border-inline: 0; border-top: 0; border-radius: 0; }
   .mt-ph .mt-row { grid-template-columns: minmax(0, 1fr) auto; gap: 1px var(--sp-2); padding: var(--sp-2) var(--sp-3); }

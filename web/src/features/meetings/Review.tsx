@@ -14,7 +14,7 @@ import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Meeting, type Member, type Note, type NoteKind, patchMeeting, type Task, type TaskPatch } from './api';
 import { meetingError, type Place, placeName, PlaceTag, shortClock, usePeople } from './common';
-import { forgetDraft, useDraft } from './drafts';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Step } from './MeetingParts';
 import type { ReviewDesk } from './useReview';
@@ -287,15 +287,23 @@ export function ReviewFoot({ meeting, projects, desk, onMinutes }: { meeting: Me
   async function approve() {
     // A phone leaves the keyboard open: what is being typed belongs to the draft too.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (!(await desk.settled())) return;
+    const adding = `meetings.review.${meeting.id}.add`;
+    const typed = hasDraft(adding) ? [t('meetings.review.typed')] : [];
     const gaps = [
       ...unheard.map(([from, to]) => t('meetings.review.unheard', { from: shortClock(from), to: shortClock(to) })),
       ...missing.map(([from, to]) => t('meetings.review.missing', { from: shortClock(from), to: shortClock(to) })),
     ];
     const agreed =
-      gaps.length === 0 ||
+      gaps.length + typed.length === 0 ||
       (await confirm({
-        title: t('meetings.review.gapsTitle'),
-        body: [...gaps.slice(0, GAPS), ...(gaps.length > GAPS ? [t('meetings.review.gapsMore', { count: gaps.length - GAPS })] : []), t('meetings.review.gapsText')].join('\n'),
+        title: t(gaps.length > 0 ? 'meetings.review.gapsTitle' : 'meetings.review.typedTitle'),
+        body: [
+          ...gaps.slice(0, GAPS),
+          ...(gaps.length > GAPS ? [t('meetings.review.gapsMore', { count: gaps.length - GAPS })] : []),
+          ...(gaps.length > 0 ? [t('meetings.review.gapsText')] : []),
+          ...typed,
+        ].join('\n'),
         confirmLabel: t('meetings.review.approveOnly'),
       }));
     if (agreed) desk.approve();
@@ -539,7 +547,8 @@ function TaskRow({
   if (task.due_other.length > 0)
     hints.push(
       <span key="other" className="mt-hint">
-        {t('meetings.review.dates')}
+        {/* One date alone: the rest of what was said is no date ("tuần sau"). */}
+        {task.due_other.length > 1 ? t('meetings.review.dates') : t('meetings.review.saidBoth', { said: task.due_said })}
         {task.due_other.map((day) => (
           <button key={day} type="button" className="btn-link" onClick={() => onChange({ due: day })}>
             {dateOf(day)}

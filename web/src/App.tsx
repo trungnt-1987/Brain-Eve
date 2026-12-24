@@ -86,12 +86,19 @@ function Screens() {
   useEffect(() => {
     const stopApi = onAuthEvent((event) => {
       if (event === 'locked') markLocked();
-      else signedOut(t('login.ended'));
+      else {
+        // The session ran out by itself: a meeting goes on being recorded, and the sign-in page says so.
+        window.dispatchEvent(new Event('eve:session-ended'));
+        signedOut(t('login.ended'));
+      }
     });
     const stopTabs = listenSession((message) => {
       if (message.type === 'locked') markLocked();
       else if (message.type === 'unlocked') reload();
-      else if (message.type === 'signed-out') signedOut();
+      else if (message.type === 'signed-out') {
+        window.dispatchEvent(new Event('eve:sign-out'));
+        signedOut();
+      }
     });
     return () => {
       stopApi();

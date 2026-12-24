@@ -43,7 +43,7 @@ from eve.meetings.models import (
     MeetingStep,
     MeetingTask,
 )
-from eve.meetings.paper import Duty, Info, Minutes, blocks, markdown
+from eve.meetings.paper import Duty, Info, Minutes, blocks, markdown, plain
 from eve.meetings.paper_files import NoFontError, to_docx, to_pdf
 from eve.meetings.post import InvalidSendError, Post, PostError, ZaloAccount, letter
 from eve.meetings.service import InvalidMeetingError, MeetingService
@@ -206,6 +206,14 @@ def test_a_line_of_the_meeting_is_no_markup_of_the_note() -> None:
     assert "[bấm]" not in text
 
 
+def test_links_written_in_other_ways_are_no_links_either() -> None:
+    text = plain("[[ghi-chu]] ![[ảnh]] &#104;ttp://xau.example www&#46;xau.example AT&T")
+    assert "[[" not in text.replace("\\", "")
+    assert "\\&#104;ttp" in text
+    assert "www\\&#46;" in text
+    assert text.endswith("AT&T")
+
+
 # -- what the owner fills in -------------------------------------------------------------------
 
 
@@ -258,6 +266,17 @@ def test_the_company_of_a_project_stays_in_it(api: TestClient, meetings: Meeting
     assert meetings.minutes.view(meeting(meetings, project=project)).info.org == "Khách hàng A"
 
 
+def test_minutes_that_were_approved_keep_their_company(meetings: MeetingService) -> None:
+    without = meeting(meetings, held=HELD - timedelta(days=7))
+    before = meeting(meetings, held=HELD - timedelta(days=6), approved=False)
+    meetings.minutes.fill(before, {"org": "Công ty A", "unit": "Phòng 1"}, actor="trung")
+    taken = meeting(meetings)  # approved with what the meeting before it had
+    meetings.minutes.fill(before, {"org": "Công ty B"}, actor="trung")
+    assert meetings.minutes.view(without).info.org == ""
+    info = meetings.minutes.view(taken).info
+    assert (info.org, info.unit) == ("Công ty A", "Phòng 1")
+
+
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
     first, second = meeting(meetings), meeting(meetings)
     assert meetings.minutes.view(first).auto == "BB-2026-12-23-01"
@@ -276,6 +295,9 @@ def test_a_number_is_never_given_twice(meetings: MeetingService) -> None:
 
 def test_the_pdf_says_what_it_cannot_show(meetings: MeetingService) -> None:
     mid = meeting(meetings, person(meetings, "Lan 😀"))
+    assert meetings.minutes.view(mid).pdf_gaps is True
+    assert "Lan ?" in pdf_text(to_pdf(*meetings.minutes.read(mid)))
+    mid = meeting(meetings, person(meetings, "Lê “An” - 5 %"))
     assert meetings.minutes.view(mid).pdf_gaps is False
     mid = meeting(meetings, person(meetings, "田中 Kenta"))
     assert meetings.minutes.view(mid).pdf_gaps is True
@@ -679,6 +701,22 @@ def test_only_the_channel_that_failed_is_sent_again(api: TestClient, state: AppS
     assert work(service) == 1
     assert [s[2] for s in states(service)] == ["sent", "sent"]
     assert len(zalo.sent) == len(mail.sent) == 1
+
+
+def test_an_old_page_sends_nothing_again(api: TestClient, state: AppState) -> None:
+    service = state.meetings
+    zalo = Zalo(PostError("zalo_off"))
+    service.post.zalo = zalo
+    minh = person(service, "Minh", zalo=True)
+    mid = meeting(service, minh)
+    by_zalo(service, mid, minh)
+    work(service)
+    ids = [d["id"] for d in api.get(f"{API}/{mid}/send").json()["sent"]]
+    by_zalo(service, mid, minh)  # by the main button of another page
+    work(service)
+    api.post(f"{API}/{mid}/send/retry", json={"ids": ids})
+    assert work(service) == 0
+    assert len(zalo.sent) == 1
 
 
 def test_a_message_nobody_knows_about_is_never_sent_by_itself(meetings: MeetingService) -> None:

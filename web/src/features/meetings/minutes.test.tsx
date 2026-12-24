@@ -394,6 +394,29 @@ describe('sending', () => {
     expect((await screen.findByLabelText<HTMLTextAreaElement>('Lời nhắn')).value).toMatch(/Cảm ơn\.$/);
   });
 
+  it('keeps the way and the people when the paper is looked at in between', async () => {
+    open('?view=send');
+    await userEvent.click(await tick(/Trần Bình/));
+    await press('Zalo');
+    cleanup();
+    open();
+    await press('Gửi qua Zalo, Email');
+    expect(await tick(/Trần Bình/)).not.toBeChecked();
+    expect(await tick(/Lê An/)).toBeChecked();
+    expect(button('Email')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Zalo')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('sends nothing again that another page has sent since', async () => {
+    post.sent = [delivery(1, AN, 'zalo', { state: 'failed', error: 'zalo_off' }), delivery(2, BINH, 'email')];
+    open('?view=send');
+    const again = await screen.findByRole('button', { name: /^Gửi lại/ });
+    post = { ...post, sent: [...post.sent, delivery(3, AN, 'zalo')] };
+    await userEvent.click(again);
+    expect(await screen.findByRole('heading', { name: 'Đã gửi cho 2 người' })).toBeInTheDocument();
+    expect(sent(`POST ${ONE}/send/retry`)).toHaveLength(0);
+  });
+
   it('says that an address belongs to someone else too', async () => {
     open('?view=send');
     await press('Thêm địa chỉ cho Trần Bình');

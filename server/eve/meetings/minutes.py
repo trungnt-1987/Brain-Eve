@@ -113,19 +113,21 @@ class MinutesDesk:
         return dict(json.loads(row.minutes))
 
     def _info(self, session: Session, row: Meeting) -> Info:
-        """What the owner filled in; the name of the company comes from the meeting before."""
+        """What the owner filled in; the name of the company comes from a meeting made before
+        this one, never from a later one."""
         own = self._own(row)
         if not any(name in own for name in _KEPT):
             before = session.scalars(
                 select(Meeting)
                 .where(
                     Meeting.id != row.id,
+                    Meeting.created_at <= row.created_at,
                     Meeting.minutes != "{}",
                     Meeting.project_id.is_(None)
                     if row.project_id is None
                     else Meeting.project_id == row.project_id,
                 )
-                .order_by(Meeting.started_at.desc())
+                .order_by(Meeting.created_at.desc())
             )
             for other in before:
                 kept = {n: v for n, v in self._own(other).items() if n in _KEPT and v}
@@ -163,8 +165,10 @@ class MinutesDesk:
         return f"{stem}{max(taken, default=0) + 1:02d}"
 
     def settle(self, session: Session, row: Meeting) -> None:
-        """The minutes are approved: their number does not change any more."""
-        row.minutes = json.dumps({**self._own(row), "auto": self._number(session, row)})
+        """The minutes are approved: their number and their company change only by hand."""
+        info = self._info(session, row)
+        kept = {name: getattr(info, name) for name in _KEPT}
+        row.minutes = json.dumps({**kept, **self._own(row), "auto": self._number(session, row)})
 
     def _minutes(self, session: Session, row: Meeting) -> Minutes:
         zone = self.zone()

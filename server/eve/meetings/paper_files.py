@@ -245,14 +245,20 @@ def _load_fonts() -> None:
 
 
 def _shown(text: str) -> str:
-    """Text for the PDF: its own markup is no markup. Of what the font does not have a letter
-    becomes "?", so that nobody takes the rest for the whole; an emoji is left out."""
+    """Text for the PDF: its own markup is no markup. What the font does not have becomes "?",
+    so that nobody takes the rest for the whole."""
     known = _letters()
     kept = "".join(
-        ch if ord(ch) in known else "?" if ch.isalnum() else ""
+        ch if ord(ch) in known else "?" if _seen(ch) else ""
         for ch in unicodedata.normalize("NFC", text)
     )
     return html.escape(" ".join(kept.split()), quote=False)
+
+
+def _seen(ch: str) -> bool:
+    """A letter or a sign of its own; not what only changes the one before it (the parts of an
+    emoji) or steers the text."""
+    return unicodedata.category(ch)[0] in "LNPS" and unicodedata.category(ch) != "Sk"
 
 
 def _letters() -> Container[int]:
@@ -262,7 +268,7 @@ def _letters() -> Container[int]:
 
 
 def pdf_gaps(paper: Sequence[Block]) -> bool:
-    """Whether the PDF will miss letters of these minutes; Word has them all."""
+    """Whether the PDF will miss letters or signs of these minutes; Word has them all."""
     try:
         _load_fonts()
     except NoFontError:
@@ -273,7 +279,7 @@ def pdf_gaps(paper: Sequence[Block]) -> bool:
         for b in paper
         for text in (b.text, *b.items, *b.left, *b.right, *(cell for row in b.rows for cell in row))
     )
-    return any(ch.isalnum() and ord(ch) not in known for ch in unicodedata.normalize("NFC", words))
+    return any(_seen(ch) and ord(ch) not in known for ch in unicodedata.normalize("NFC", words))
 
 
 def _styles() -> dict[str, ParagraphStyle]:

@@ -32,12 +32,12 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   const [file, setFile] = useState('');
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   /** null: what can be used is chosen. */
-  const [picked, setPicked] = useKept<readonly Channel[] | null>(`${key}.channels`, null);
+  const [picked, setPicked] = useDraft<readonly Channel[] | null>(`${key}.text.channels`, null);
   /** null: everybody who can be reached and has nothing yet. */
-  const [chosen, setChosen] = useKept<readonly string[] | null>(`${key}.people`, null);
+  const [chosen, setChosen] = useDraft<readonly string[] | null>(`${key}.text.people`, null);
   const [subject, setSubject] = useDraft(`${key}.text.subject`, () => t('meetings.send.subjectText', { title: meeting.title }).slice(0, 200));
   const [message, setMessage] = useDraft(`${key}.text.message`, () => t('meetings.send.messageText', { title: meeting.title, when: formatDate(meeting.started_at) }));
-  const [from, setFrom] = useKept(`${key}.from`, '');
+  const [from, setFrom] = useDraft(`${key}.text.from`, '');
   /** One press of the button, however often the request has to be repeated. */
   const [press, setPress] = useKept<{ key: string; body: string } | null>(`${key}.press`, null, false);
   const [adding, setAdding] = useKept<string | null>(`${key}.adding`, null);
@@ -162,10 +162,18 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     if (!(await run(() => sendMinutes(meeting.id, { key: mine.key, ...what })))) return;
     forgetDraft(`${key}.text`);
     setPress(null);
+    setPicked(null);
     setChosen(null);
   }
 
-  async function again(some: readonly Delivery[]) {
+  async function again(asked: readonly Delivery[]) {
+    // Another page may have sent them since this one was opened: only what still failed goes again.
+    const now = await run(() => Promise.resolve());
+    const some = asked.flatMap((d) => {
+      const last = now?.sent.filter((one) => (one.member_id === null ? one.id === d.id : one.member_id === d.member_id && one.channel === d.channel)).at(-1);
+      return last && bad(last) ? [last] : [];
+    });
+    if (some.length === 0) return;
     const unsure = some.filter((d) => d.state === 'unknown').map((d) => d.name);
     if (unsure.length > 0) {
       const agreed = await confirm({

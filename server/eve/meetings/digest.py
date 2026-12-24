@@ -457,6 +457,9 @@ _DAY = re.compile(r"\bngày (?:mồng |mùng )?(\d{1,2})\b(?: (tháng (?:sau|t�
 _WEEKDAY = re.compile(r"\b(?:thứ (hai|ba|tư|năm|sáu|bảy|bẩy|[2-7])|(chủ nhật))\b")
 _NEXT_WEEK = re.compile(r"\btuần (?:sau|tới)\b( nữa)?")
 _MONTH_END = re.compile(r"\bcuối tháng(?: (\d{1,2}|này|sau|tới))?\b")
+#: Words about a time, unlike "sớm nhất có thể" or "gấp".
+_TIME = re.compile(r"\d|\b(?:ngày|tuần|tháng|năm|quý|thứ|chủ nhật|hôm|mai|mốt)\b")
+_SPAN = re.compile(r"(?:(?:trong|nội|hết) )*(tuần|tháng) (này|sau|tới)")
 _NEAR = (
     (re.compile(r"\b(?:hôm|sáng|trưa|chiều|tối) nay\b|\btrong ngày$"), 0),
     (re.compile(r"\b(?:ngày|sáng|trưa|chiều|tối) mai\b|^(?:trước |trong )?mai$"), 1),
@@ -484,6 +487,33 @@ def _dated(year: int, month: int, day: int) -> date | None:
 def due_dates(said: Iterable[str], day: date) -> list[date]:
     """The different dates named for one task, in order; more than one contradict each other."""
     return sorted({d for d in (due_date(words, day) for words in said) if d is not None})
+
+
+def left_open(said: Iterable[str], day: date, dates: Iterable[date]) -> bool:
+    """Whether some of these words name a time that is no date and that ``dates`` do not fit
+    in: "trước thứ sáu" and later "để sang tuần sau"."""
+    dates = list(dates)
+    for words in said:
+        text = _plain(words)
+        if due_date(words, day) is not None or not _TIME.search(text):
+            continue
+        span = _span(text, day)
+        if span is None or any(not span[0] <= d <= span[1] for d in dates):
+            return True
+    return False
+
+
+def _span(text: str, day: date) -> tuple[date, date] | None:
+    """The first and last day of "tuần này", "tuần sau", "tháng này", "tháng sau"."""
+    m = _SPAN.fullmatch(text)
+    if m is None:
+        return None
+    later = 0 if m[2] == "này" else 1
+    if m[1] == "tuần":
+        monday = day - timedelta(days=day.weekday()) + timedelta(weeks=later)
+        return monday, monday + timedelta(days=6)
+    year, month = _month(day, later)
+    return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
 
 def due_date(said: str, day: date) -> date | None:

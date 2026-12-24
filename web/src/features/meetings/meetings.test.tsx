@@ -10,6 +10,7 @@ import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { LoginPage } from '../../pages/LoginPage';
 import { fromField, toField } from '../../ui/datetime';
 import type { Meeting } from './api';
 import { clock, shortClock } from './common';
@@ -191,6 +192,9 @@ function open(path = '/meetings', phone = false) {
   render(<MemoryRouter initialEntries={[path]}>{phone ? <PhoneScreen title="Cuộc họp">{page}</PhoneScreen> : page}</MemoryRouter>);
 }
 
+const locks = (...held: string[]) =>
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: () => Promise.resolve(), query: () => Promise.resolve({ held: held.map((name) => ({ name })) }) } });
+
 describe('the list', () => {
   it('shows name, length, place and state, and filters by place', async () => {
     setMeetings(MEETING, { ...MEETING, id: 'c'.repeat(32), title: 'Giao ban tuần', project_id: null, status: 'failed' });
@@ -250,6 +254,29 @@ describe('a new meeting', () => {
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
+  it('keeps place, kind and people too, for each project its own', async () => {
+    open(`/meetings/new?project=${PID}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Lê An/ }));
+    cleanup();
+    open('/meetings/new');
+    expect(await screen.findByRole('button', { name: /Lê An/ })).toHaveAttribute('aria-pressed', 'false');
+    cleanup();
+    open(`/meetings/new?project=${PID}`);
+    expect(await screen.findByRole('button', { name: /Lê An/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('forgets someone who was removed from the directory since', async () => {
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('button', { name: /Lê An/ }));
+    cleanup();
+    routes['GET /api/meeting-members'] = () => jsonResponse(200, [{ ...MEMBER, id: 'm7', name: 'Vũ Quang' }]);
+    open('/meetings/new');
+    await screen.findByRole('button', { name: /Vũ Quang/ });
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Bắt đầu ghi' }));
+    await waitFor(() => expect(bodyOf('POST /api/meetings')).toMatchObject({ member_ids: [] }));
+  });
+
   it('starts only after everyone agreed, in the chosen project', async () => {
     open(`/meetings/new?project=${PID}`);
     const start = await screen.findByRole('button', { name: 'Bắt đầu ghi' });
@@ -286,6 +313,22 @@ describe('a new meeting', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Tải lên' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eve không đọc được loại tệp này'));
     expect(screen.getByRole('checkbox')).toBeChecked();
+  });
+
+  it('asks before a corrected time of the file is lost, and only then', async () => {
+    open('/meetings/new');
+    const picker = await screen.findByLabelText('Tải tệp ghi âm lên', { selector: 'input' });
+    await userEvent.click(screen.getByRole('checkbox'));
+    const ask = answerConfirm(true);
+    const file = new File(['x'], 'hop.mp3', { type: 'audio/mpeg' });
+    await userEvent.upload(picker, file);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(ask).not.toHaveBeenCalled();
+    await userEvent.upload(picker, file);
+    fireEvent.change(await screen.findByLabelText('Họp lúc'), { target: { value: '2026-12-19T14:00' } });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
   });
 
   it('sends a file in pieces and finishes', async () => {
@@ -445,6 +488,27 @@ describe('the recording', () => {
     expect(currentLive()).toBeNull();
     expect(track.stop).toHaveBeenCalled();
   });
+
+  it('knows its own recording again after signing out and in', async () => {
+    locks();
+    await startLive(fresh(), stream(), 180);
+    window.dispatchEvent(new Event('eve:sign-out'));
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/Trang ghi âm đã đóng giữa chừng/)).toBeInTheDocument();
+  });
+
+  it('goes on when the session runs out, and the sign-in page can stop it', async () => {
+    await startLive(fresh(), stream(), 180);
+    render(<LoginPage onSignedIn={() => undefined} />);
+    window.dispatchEvent(new Event('eve:session-ended'));
+    expect(currentLive()?.phase).toBe('recording');
+    expect(screen.getByText(/Thẻ này vẫn đang mở micro/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Dừng ghi' }));
+    expect(track.stop).toHaveBeenCalled();
+    expect(currentLive()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dừng ghi' })).not.toBeInTheDocument();
+  });
 });
 
 describe('a kept meeting', () => {
@@ -484,9 +548,6 @@ describe('a kept meeting', () => {
     expect(await screen.findByRole('heading', { name: 'Chưa đọc được ghi âm' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
   });
-
-  const locks = (...held: string[]) =>
-    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: () => Promise.resolve(), query: () => Promise.resolve({ held: held.map((name) => ({ name })) }) } });
 
   it('offers to go on or to end what a closed page left', async () => {
     locks();

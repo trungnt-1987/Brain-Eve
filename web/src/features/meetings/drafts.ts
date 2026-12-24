@@ -7,7 +7,7 @@ import { currentBrain } from '../../api';
 import { useKept } from '../../ui/useKept';
 
 const drafts = new Map<string, unknown>();
-window.addEventListener('eve:sign-out', () => drafts.clear());
+for (const over of ['eve:sign-out', 'eve:session-ended']) window.addEventListener(over, () => drafts.clear());
 
 const idOf = (key: string) => `${currentBrain() ?? ''}/${key}`;
 /** ``key`` itself and what lies under it ("form", "form.name"). */

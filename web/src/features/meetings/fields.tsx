@@ -112,6 +112,11 @@ export function PeopleField({
   const { t } = useTranslation();
   const [members, setMembers] = useState<readonly Member[] | null>(null);
   const [adding, setAdding] = useKept('meetings.people.adding', false);
+  // Chosen before and removed from the directory since: nothing here could take them out again.
+  const missing = members !== null && value.some((id) => !members.some((m) => m.id === id));
+  useEffect(() => {
+    if (missing) onChange(value.filter((id) => members.some((m) => m.id === id)));
+  }, [missing, members, value, onChange]);
   useEffect(() => {
     let active = true;
     listMembers()
@@ -139,7 +144,9 @@ export function PeopleField({
           onSaved={(member) => {
             setAdding(false);
             if (!member) return;
-            setMembers((all) => [...(all ?? []), member]);
+            // Never a list of this one alone: everybody else chosen would look removed.
+            if (members) setMembers([...members, member]);
+            else void listMembers().then(setMembers, () => undefined);
             onChange([...value, member.id]);
           }}
         />

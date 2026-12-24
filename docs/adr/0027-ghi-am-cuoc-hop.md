@@ -95,7 +95,7 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
     Nội dung ghi chú được thoát ký tự để lời họp không thành liên kết hay mã HTML. Như mọi ghi chú khác, bản đã lưu còn
     trong lịch sử git của vault và trong bản sao lưu đã tạo, kể cả khi cuộc họp đã xoá hẳn.
 24. **Chỉ chủ gửi, sau khi xem lại.** Không có công cụ nào cho trợ lý gửi biên bản. Máy chủ từ chối gửi khi nội dung chưa
-    duyệt, chỉ gửi cho người dự có trong danh bạ, đúng kênh đã chọn cho từng người. Mỗi lần bấm có một khoá riêng: yêu cầu lặp lại không gửi thêm.
+    duyệt, chỉ gửi cho người dự có trong danh bạ, đúng các kênh đã chọn cho lần gửi; người thiếu một kênh thì nhận qua kênh còn lại. Mỗi lần bấm có một khoá riêng: yêu cầu lặp lại không gửi thêm.
 25. **Không tự gửi hai lần.** Mỗi người, mỗi kênh là một dòng trong `meeting_deliveries`. Dòng được đánh dấu trước khi gửi;
     không nhận được trả lời thì ghi "chưa rõ" và chờ chủ quyết định. Tin chờ quá một giờ thì thôi, không gửi trễ.
 26. **Zalo theo mã người, không theo tên.** Chủ chọn người từ danh sách của tài khoản Zalo đang kết nối; Eve lưu mã tài khoản cùng mã

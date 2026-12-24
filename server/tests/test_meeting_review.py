@@ -626,6 +626,36 @@ def test_two_deadlines_in_one_task_are_for_the_owner(
     assert task.due_said == "trước thứ sáu / trước thứ bảy"
 
 
+@pytest.mark.parametrize(
+    ("said", "asked"),
+    [
+        (["trước thứ sáu", "trong tuần sau"], True),  # put off, to no date in particular
+        (["trước thứ năm", "thứ tư tuần sau"], True),  # the meeting was on a Thursday
+        (["thứ sáu", "sang tuần sau"], True),
+        (["thứ tư tuần sau", "tuần sau"], False),  # the same, said twice
+        (["thứ sáu", "trong tuần này"], False),
+        (["thứ sáu", "sớm nhất có thể"], False),
+        (["thứ sáu", "tháng sau"], True),
+        (["thứ sáu", "tháng này"], False),
+    ],
+)
+def test_a_deadline_that_is_no_date_still_counts(said: list[str], asked: bool) -> None:
+    day = date(2026, 12, 24)
+    dates = digest.due_dates(said, day)
+    assert len(dates) == 1
+    assert digest.left_open(said, day, dates) is asked
+
+
+def test_a_task_put_off_to_no_date_is_for_the_owner(
+    meetings: MeetingService, reader: Reader
+) -> None:
+    lan = member(meetings, "Lan")
+    said = "Lan phải gửi báo giá trước thứ sáu, không kịp thì trước thứ tư"  # that very day
+    (task,) = meetings.reviews.view(draft(meetings, said, people=(lan,))).tasks
+    assert (task.due, task.due_other) == (None, ["2026-12-25"])
+    assert task.due_said == "trước thứ sáu / trước thứ tư"
+
+
 def test_the_marks_of_the_recorder_reach_the_model(
     meetings: MeetingService, reader: Reader
 ) -> None:

@@ -58,6 +58,8 @@ logger = logging.getLogger("eve.meetings")
 KINDS = ("summary", "decision", "open")
 MAX_NOTES = 60
 MAX_TASKS = 300
+#: What the deadlines of a task, or of tasks that may be the same, take together.
+SAID = 420
 #: Waits after the Model did not answer; a request is given up after as many bad answers.
 PAUSES = tuple(timedelta(minutes=m) for m in (1, 5, 15, 60, 180))
 #: A Model that is out of quota or away is asked again for about two days.
@@ -565,22 +567,34 @@ class Reviews:
     ) -> None:
         day = row.started_at.astimezone(self.zone()).date()
         dates = [digest.due_dates(t.said, day) for t in tasks]
+
+        def others(members: Iterable[int]) -> list[str]:
+            """The dates to choose from, when what was said does not agree."""
+            members = list(members)
+            named = sorted({d for i in members for d in dates[i]})
+            said = [words for i in members for words in tasks[i].said]
+            if len(named) == 1 and digest.left_open(said, day, named):
+                return [named[0].isoformat()]
+            return _iso(named)
+
         groups = {k: group for group in same for k in group}
         order: list[tuple[int, int | None, list[str]]] = []
         for k in range(len(tasks)):
             group = groups.get(k)
             if group is None:
-                order.append((k, None, _iso(dates[k])))
+                order.append((k, None, others([k])))
             elif k == group[0]:
                 # The one that says most comes first; the others stay below it, not ticked.
                 best = max(group, key=lambda i: (tasks[i].who is not None, len(dates[i]) > 0))
-                named = sorted({d for i in group for d in dates[i]})
-                order.append((best, None, _iso(named)))
-                order += [(i, best, _iso(dates[i])) for i in group if i != best]
+                order.append((best, None, others(group)))
+                order += [(i, best, others([i])) for i in group if i != best]
         rows: dict[int, MeetingTask] = {}
         for position, (k, main, other) in enumerate(order):
             task = tasks[k]
             person = people[task.who - 1] if task.who else None
+            said = task.said
+            if main is None and k in groups:  # the dates to choose from may be the others'
+                said = tuple(dict.fromkeys(w for i in groups[k] for w in tasks[i].said))
             made = MeetingTask(
                 meeting_id=row.id,
                 position=position,
@@ -588,7 +602,7 @@ class Reviews:
                 member_id=person.id if person else None,
                 name=person.name if person else "",
                 due=dates[k][0].isoformat() if dates[k] and not other else None,
-                due_said=" / ".join(task.said),
+                due_said=" / ".join(said)[:SAID],
                 due_other=json.dumps(other),
                 lines=ids(task.lines),
                 minor=task.minor,

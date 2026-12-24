@@ -23,8 +23,8 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from typing import Literal, Protocol
 
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, select, update
+from sqlalchemy.orm import Session, aliased
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
@@ -295,12 +295,22 @@ class Post:
             if self._get(session, meeting_id).status != "approved":
                 raise ConflictError("the draft is not approved yet", reason="not_approved")
             mine = select(MeetingMailing.id).where(MeetingMailing.meeting_id == meeting_id)
+            # Sent anew from another page meanwhile: only the last try of a person and a
+            # channel can be repeated.
+            newer = aliased(MeetingDelivery)
+            last = ~exists().where(
+                newer.mailing_id.in_(mine),
+                newer.member_id == MeetingDelivery.member_id,
+                newer.channel == MeetingDelivery.channel,
+                newer.id > MeetingDelivery.id,
+            )
             done = session.execute(
                 update(MeetingDelivery)
                 .where(
                     MeetingDelivery.id.in_(ids),
                     MeetingDelivery.mailing_id.in_(mine),
                     MeetingDelivery.state.in_(("failed", "unknown")),
+                    last,
                 )
                 .values(state="waiting", error=None, at=self._clock())
             )

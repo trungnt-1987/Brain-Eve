@@ -54,7 +54,7 @@ import {
   useProjects,
 } from './common';
 import { EditBox, MoveBox } from './fields';
-import { currentLive, drop, finishLeft, openMic, startLive, tidyUp, useLive, type Where, whereIs } from './live';
+import { currentLive, drop, finishLeft, openMic, startLive, useLive, type Where, whereIs } from './live';
 import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
 import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
@@ -101,6 +101,8 @@ function OneMeeting({ id }: { id: string }) {
   const every = meeting?.wait_until ? WAITING_MS : REFRESH_MS;
   const waiting = meeting === null || (isMoving(meeting) && !here && !upload);
 
+  /** Deleted, or never there: sound of it that this browser still holds is offered all the same. */
+  const [gone, setGone] = useState(false);
   const load = useCallback(
     () =>
       Promise.all([getMeeting(id), whereIs(id)])
@@ -111,14 +113,13 @@ function OneMeeting({ id }: { id: string }) {
         })
         .catch((err: unknown) => {
           // Without a network the meeting on show stays; it is read again in a moment.
-          if (err instanceof ApiError) setError(meetingError(err, t));
+          if (!(err instanceof ApiError)) return;
+          setError(meetingError(err, t));
+          if (err.status === 404) void whereIs(id).then((now) => setGone(now !== 'tab'));
         }),
     [id, setMeeting, t],
   );
-  const [unsent, dropUnsent] = useUnsent(id, !here && meeting !== null && meeting.source === 'record' && meeting.status !== 'recording' && where !== 'tab');
-  useEffect(() => {
-    void tidyUp();
-  }, []);
+  const [unsent, dropUnsent] = useUnsent(id, !here && (meeting === null ? gone : meeting.source === 'record' && meeting.status !== 'recording' && where !== 'tab'));
   const busyHere = here || upload !== null;
   useEffect(() => {
     void load();
@@ -163,6 +164,7 @@ function OneMeeting({ id }: { id: string }) {
         ) : (
           <p className="muted">{t('common.loading')}</p>
         )}
+        {unsent && <UnsentCard unsent={unsent} onDrop={dropUnsent} />}
       </Frame>
     );
   if (here) return <LiveView meeting={meeting} live={live} projects={projects} onFinished={setMeeting} />;

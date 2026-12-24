@@ -20,8 +20,9 @@ import { openMic, startLive, useLive } from './live';
 import { FormBox } from './MemberBox';
 import { sendFile } from './upload';
 
-/** The name stays when the page is left before anything was recorded or sent. */
-const TITLE = 'meetings.new.title';
+/** What was filled in stays when the page is left before anything was recorded or sent; opened from a
+ * project it is a form of its own. */
+const formOf = (project: string | null) => `meetings.new.${project ?? 'all'}`;
 
 export function NewMeeting() {
   const { t } = useTranslation();
@@ -35,15 +36,18 @@ export function NewMeeting() {
   /** The name it has until the person gives it one. */
   const nameAt = (when: Date | string) => t('meetings.new.start_name', { when: formatDateTime(when) });
   const [unnamed] = useKept('meetings.new.unnamed', () => nameAt(new Date()), false);
-  const [title, setTitle] = useDraft(TITLE, unnamed);
-  const [place, setPlace] = useKept<string | null>('meetings.new.place', params.get('project'));
-  const [kind, setKind] = useKept<MeetingKind>('meetings.new.kind', 'project');
-  const [people, setPeople] = useKept<readonly string[]>('meetings.new.people', []);
+  const key = formOf(params.get('project'));
+  const [title, setTitle] = useDraft(`${key}.title`, unnamed);
+  const [place, setPlace] = useDraft<string | null>(`${key}.place`, params.get('project'));
+  const [kind, setKind] = useDraft<MeetingKind>(`${key}.kind`, 'project');
+  const [people, setPeople] = useDraft<readonly string[]>(`${key}.people`, []);
   const [agreed, setAgreed] = useKept('meetings.new.agreed', false);
   const [error, setError] = useKeptNote<string | null>('meetings.new.error', null);
   /** The recording that was chosen, until it is sent. */
   const [chosen, setChosen] = useKept<File | null>('meetings.new.file', null, false);
   const [held, setHeld] = useKept('meetings.new.held', '');
+  /** The time the file itself says. */
+  const [guess, setGuess] = useKept('meetings.new.guess', '', false);
   const [busy, setBusy] = useState(false);
 
   const about = () => ({ title: title.trim(), kind, project_id: place, member_ids: [...people], consent: agreed });
@@ -54,7 +58,7 @@ export function NewMeeting() {
     setError(null);
     try {
       const id = await run();
-      forgetDraft(TITLE);
+      forgetDraft(key);
       void navigate(`/meetings/${id}`, { replace: true });
     } catch (err) {
       setError(meetingError(err, t));
@@ -94,6 +98,7 @@ export function NewMeeting() {
     }
     // A recorder writes the file when the meeting ends: the best guess there is for its day.
     setHeld(toField(next.lastModified));
+    setGuess(toField(next.lastModified));
     setChosen(next);
   }
 
@@ -172,7 +177,7 @@ export function NewMeeting() {
   );
   const picker = <input ref={file} type="file" hidden accept={SOUND_FILES} aria-label={t('meetings.new.upload')} onChange={choose} />;
   const sending = chosen && (
-    <FormBox title={t('meetings.new.upload')} onClose={() => setChosen(null)}>
+    <FormBox title={t('meetings.new.upload')} unsaved={held !== guess} onClose={() => setChosen(null)}>
       <form className={phone ? 'ph-form' : 'mt-form'} onSubmit={(event) => send(event, chosen)}>
         <div className="mt-file">
           <FileAudio aria-hidden="true" />

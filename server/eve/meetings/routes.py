@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import re
+from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import date, datetime
@@ -29,7 +30,7 @@ from eve.meetings.members import MemberView, ZaloFriend
 from eve.meetings.minutes import MAX_FIELD, MinutesView
 from eve.meetings.paper import Template
 from eve.meetings.paper_files import DOCX, to_docx, to_pdf
-from eve.meetings.post import MAX_MESSAGE, MAX_SUBJECT
+from eve.meetings.post import MAX_MESSAGE, MAX_SUBJECT, Channel
 from eve.meetings.review import MAX_NOTES
 from eve.meetings.service import MAX_PART_BYTES, MAX_SEQ, MAX_TAKES, MeetingView
 
@@ -41,6 +42,8 @@ terms_router = APIRouter(prefix="/api/meeting-terms", tags=["meetings"])
 _PIECES = asyncio.Semaphore(4)
 #: One that sends nothing for this long gives its place to the others.
 PIECE_IDLE_SECONDS = 15.0
+#: Over the whole piece; slower than this it only keeps the others waiting.
+PIECE_BYTES_PER_SECOND = 1024
 _RANGE = re.compile(r"^bytes=(\d{0,15})-(\d{0,15})$")
 
 MeetingId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
@@ -634,9 +637,12 @@ async def put_part(
         data = bytearray()
         try:
             async with asyncio.timeout(PIECE_IDLE_SECONDS) as patience:
+                clock = asyncio.get_running_loop().time
+                begun = clock()
                 async for chunk in request.stream():
-                    patience.reschedule(asyncio.get_running_loop().time() + PIECE_IDLE_SECONDS)
                     data += chunk
+                    behind = begun + len(data) / PIECE_BYTES_PER_SECOND
+                    patience.reschedule(min(clock(), behind) + PIECE_IDLE_SECONDS)
                     if len(data) > MAX_PART_BYTES:
                         raise PieceTooLargeError("the piece is too large", limit=MAX_PART_BYTES)
         except TimeoutError as exc:
@@ -866,10 +872,13 @@ async def get_send(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> Sen
 @router.post("/{meeting_id}/send", status_code=202)
 def send_minutes(meeting_id: MeetingId, body: SendIn, state: StateDep, info: SessionDep) -> None:
     """Send the approved minutes to these people. The same ``key`` sends nothing twice."""
+    to: dict[str, list[Channel]] = defaultdict(list)
+    for one in body.to:
+        to[one.member_id] += one.channels
     state.meetings.post.start(
         meeting_id,
         **body.model_dump(exclude={"to"}),
-        to={one.member_id: one.channels for one in body.to},
+        to=to,
         actor=info.username,
     )
     state.meetings.on_ready()

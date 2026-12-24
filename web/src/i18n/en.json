@@ -23,6 +23,8 @@
     "greeting": "Hello, I'm Eve",
     "lead": "Sign in to continue.",
     "ended": "Your session has ended. Please sign in again.",
+    "recording": "This tab still holds the microphone and records a meeting. What is recorded now stays in this browser; sign in again and Eve sends it.",
+    "stopRecording": "Stop recording",
     "code2fa": "Two-factor code (6 digits) or recovery code",
     "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
     "back2fa": "Change name or password",
