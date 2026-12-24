@@ -108,6 +108,8 @@
 .tk-face-meta svg { width: 14px; height: 14px; flex: none; }
 .tk-face-icon, .tk-due-chip { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .tk-due-chip.late { color: var(--err); font-weight: 600; }
+.tk-face-person { min-width: 0; }
+.tk-face-person > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-high { color: var(--err); }
 .tk-eve { color: var(--brand); }
 .tk-eve-running svg { animation: tk-pulse 1.4s ease-in-out infinite; }
@@ -432,6 +434,7 @@
   .tk-ph-eve > p { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; }
   .tk-ph-eve + .ph-list { border-top: 0; }
   .tk-ph-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+  .tk-ph-from { margin: 0; padding: var(--sp-3) var(--sp-3) 0; overflow-wrap: anywhere; }
   .tk-ph-foot { margin: 0; padding: var(--sp-3); color: var(--muted); font-size: 0.75rem; }
   /* A reminder or a job of Eve. */
   .tk-ph-job .ph-form { padding: var(--sp-3) var(--sp-3) 0; }

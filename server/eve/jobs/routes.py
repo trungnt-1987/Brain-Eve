@@ -401,6 +401,9 @@ class CardOut(BaseModel):
     assignee: str = "me"
     eve_state: str | None = None
     link_count: int = 0
+    member_id: str | None = None
+    member_name: str = ""
+    meeting_id: str | None = None
 
     @classmethod
     def of(cls, view: CardView) -> CardOut:
@@ -464,6 +467,9 @@ class CardPatch(BaseModel):
     remind_minutes: int | None = Field(default=None, ge=0, le=MAX_REMIND_MINUTES)
     subtasks: list[SubtaskIn] | None = Field(default=None, max_length=MAX_SUBTASKS)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    member_id: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{32}$", description="Null: given to nobody."
+    )
 
 
 class CardMove(BaseModel):
@@ -583,6 +589,8 @@ def patch_card(card_id: str, body: CardPatch, state: StateDep, _: SessionDep) ->
         extra["project_id"] = body.project_id
     if "remind_minutes" in body.model_fields_set:
         extra["remind_minutes"] = body.remind_minutes
+    if "member_id" in body.model_fields_set:
+        extra["member_id"] = body.member_id
     view = state.jobs.kanban.update(
         card_id,
         body.version,

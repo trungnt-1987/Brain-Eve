@@ -208,7 +208,8 @@ Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng kho�
 | Micro | Chỉ chạy trên trang HTTPS hoặc `localhost` |
 | nginx | Đoạn ghi âm tối đa 33 MB mỗi yêu cầu, chuyển thẳng, không đệm ra tệp |
 | Chuyển thành văn bản | Khoá Gemini ở trang Models; máy chủ cần ra được `generativelanguage.googleapis.com`. Khoảng 5 yêu cầu cho mỗi giờ họp, thêm một yêu cầu cho mỗi khoảng lặng dài. Token được đếm ở **Cài đặt > Mức dùng**, nguồn Việc nền |
-| Hàng đợi | Bảng `meeting_chunks`; khởi động lại máy chủ thì làm tiếp, mỗi lúc một yêu cầu |
+| Tóm tắt, việc cần làm | Model cho việc chạy nền ở trang Models. Khoảng 25 đến 30 yêu cầu cho mỗi giờ họp, đếm vào hạn mức trong ngày của Model đó |
+| Hàng đợi | Bảng `meeting_chunks` (nghe), `meeting_steps` (đọc); khởi động lại máy chủ thì làm tiếp, mỗi lúc một yêu cầu |
 
 | Biến `.env` | Mặc định | Ý nghĩa |
 |---|---|---|

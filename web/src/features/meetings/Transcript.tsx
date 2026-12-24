@@ -11,12 +11,15 @@ import { PhoneTabs } from '../../ui/phoneKit';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { audioUrl, type Line, listenMeeting, type MarkKind, type Meeting, putLine, type Words } from './api';
-import { MARK_ICONS, meetingError, type Place, shortClock } from './common';
+import { isNamed, MARK_ICONS, meetingError, type Place, shortClock } from './common';
 import { FormBox } from './MemberBox';
 import { Facts, Frame, type Head, KeepLine, Marked } from './MeetingParts';
 import { Player, type PlayerHandle } from './Player';
+import { NoReview, type Quote, ReviewBody, ReviewFoot } from './Review';
+import { useReview } from './useReview';
 
-type Tab = 'words' | 'info';
+/** ``content`` is what Eve found in the words; the facts have a tab of their own on a phone. */
+type Tab = 'content' | 'words' | 'info';
 
 /** The last line that had begun by then. */
 function lineAt(lines: readonly Line[], ms: number): Line | undefined {
@@ -39,6 +42,7 @@ export function Transcript({
   onKeep,
   onVoices,
   onChanged,
+  onAgain,
 }: {
   head: Head;
   meeting: Meeting;
@@ -49,11 +53,16 @@ export function Transcript({
   /** Go and name the voices. */
   onVoices: () => void;
   onChanged: (meeting: Meeting) => void;
+  /** Have the draft written anew, after asking. */
+  onAgain: () => void;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = phone && params.get('tab') === 'info' ? 'info' : 'words';
+  const named = isNamed(meeting);
+  const tabs: Tab[] = [...(named ? (['content'] as const) : []), 'words', ...(phone ? (['info'] as const) : [])];
+  const tab = tabs.find((id) => id === params.get('tab')) ?? tabs[0];
+  const desk = useReview(meeting, onChanged);
   const player = useRef<PlayerHandle>(null);
   const [hot, setHot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +87,14 @@ export function Transcript({
     }
     return at;
   }, [lines, meeting.marks]);
+
+  const quotes = useMemo(
+    () =>
+      new Map<number, Quote>(
+        lines.map((l) => [l.id, { ms: l.start_ms, who: (l.voice !== null && names.get(l.voice)) || t('meetings.words.nobody'), text: l.text }]),
+      ),
+    [lines, names, t],
+  );
 
   const play = useCallback((ms: number) => player.current?.playAt(ms), []);
   const heard = useCallback(
@@ -160,26 +177,41 @@ export function Transcript({
     </>
   );
 
+  const content = named && (
+    <div hidden={tab !== 'content'}>
+      {meeting.status === 'draft' || meeting.status === 'approved' ? (
+        <ReviewBody
+          meeting={meeting}
+          projects={projects}
+          desk={desk}
+          quotes={quotes}
+          onPlay={meeting.has_audio ? play : undefined}
+          onChanged={onChanged}
+          onAgain={onAgain}
+        />
+      ) : (
+        <NoReview meeting={meeting} desk={desk} />
+      )}
+    </div>
+  );
+  const foot = tab === 'content' && desk.review ? <ReviewFoot meeting={meeting} projects={projects} desk={desk} /> : undefined;
+  const label = (id: Tab) => t(id === 'content' ? 'meetings.review.tab' : id === 'words' ? 'meetings.words.tab' : 'meetings.words.info');
+  const go = (id: Tab) => setParams((now) => withTab(now, id), { replace: true });
+
   if (phone)
     return (
       <Frame
         {...head}
+        foot={foot}
         under={
           <>
-            <PhoneTabs<Tab>
-              label={meeting.title}
-              value={tab}
-              onChange={(id) => setParams((now) => withTab(now, id), { replace: true })}
-              tabs={[
-                { id: 'words', label: t('meetings.words.tab') },
-                { id: 'info', label: t('meetings.words.info') },
-              ]}
-            />
+            <PhoneTabs<Tab> label={meeting.title} value={tab ?? 'words'} onChange={go} tabs={tabs.map((id) => ({ id, label: label(id) }))} />
             {sound && <div className="mt-pin">{sound}</div>}
           </>
         }
       >
-        {/* Both stay: coming back to the words finds them where they were left. */}
+        {/* They all stay: coming back finds the words where they were left. */}
+        {content}
         <div hidden={tab !== 'words'}>{text}</div>
         {tab === 'info' && (
           <>
@@ -191,19 +223,33 @@ export function Transcript({
       </Frame>
     );
   return (
-    <Frame {...head}>
-      <div className="mt-cols">
+    <Frame {...head} foot={foot}>
+      {named && (
+        <div className="tabs" role="tablist" aria-label={meeting.title}>
+          {tabs.map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : undefined} onClick={() => go(id)}>
+              {label(id)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={tab === 'content' ? 'mt-main' : 'mt-cols'}>
         <div className="mt-main">
           {sound && <div className="mt-card mt-pin">{sound}</div>}
-          <div className="mt-card">{text}</div>
-        </div>
-        <div className="mt-main">
-          <Marked meeting={meeting} onPlay={meeting.has_audio ? play : undefined} />
-          <Facts meeting={meeting} projects={projects} />
-          <div className="mt-card">
-            <KeepLine meeting={meeting} onKeep={onKeep} />
+          {content}
+          <div className="mt-card" hidden={tab !== 'words'}>
+            {text}
           </div>
         </div>
+        {tab === 'words' && (
+          <div className="mt-main">
+            <Marked meeting={meeting} onPlay={meeting.has_audio ? play : undefined} />
+            <Facts meeting={meeting} projects={projects} />
+            <div className="mt-card">
+              <KeepLine meeting={meeting} onKeep={onKeep} />
+            </div>
+          </div>
+        )}
       </div>
     </Frame>
   );
@@ -211,8 +257,7 @@ export function Transcript({
 
 function withTab(now: URLSearchParams, tab: Tab): URLSearchParams {
   const next = new URLSearchParams(now);
-  if (tab === 'info') next.set('tab', tab);
-  else next.delete('tab');
+  next.set('tab', tab);
   return next;
 }
 

@@ -1,8 +1,7 @@
-# Cuộc họp: ghi âm và lời họp
+# Cuộc họp: ghi âm, lời họp, giao việc
 
 Ghi âm cuộc họp trực tiếp trong Eve hoặc tải lên tệp đã ghi sẵn. Eve chuyển lời nói thành văn bản, tách từng
-người nói. Dữ liệu giữ riêng theo từng dự án. Mở ở: thanh
-bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc họp**.
+người nói, viết tóm tắt, tìm việc cần làm để duyệt rồi giao. Dữ liệu giữ riêng theo từng dự án. Mở ở: thanh bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc họp**.
 
 ## Trên màn hình có gì
 
@@ -47,6 +46,37 @@ nói và các câu đã sửa được thay bằng bản mới.
 bản. Với gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm. Cuộc họp cần giữ kín thì dùng khoá
 trả phí, hoặc gỡ khoá Gemini trước khi ghi.
 
+## Từ lời họp tới việc được giao
+
+Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho việc chạy nền ở **Cài đặt > Models**. Thẻ
+**Nội dung** hiện bản nháp; chưa có việc nào được giao cho tới khi bấm duyệt.
+
+| Phần | Cách dùng |
+|---|---|
+| **Tóm tắt**, **Quyết định**, **Còn để ngỏ** | Bấm **Sửa** để sửa cả khối, mỗi dòng là một ý. Bấm giờ bên cạnh để nghe lại chỗ Eve dựa vào |
+| **Việc cần làm** | Mỗi việc có nội dung, người làm, hạn, câu nói làm căn cứ. Bỏ dấu chọn thì không giao; bấm **X** để bỏ hẳn, **Hoàn tác** để lấy lại |
+| **Thiếu người** | Lời họp không nói rõ ai làm. Chọn người, hoặc **Thêm người vào danh bạ**. Còn việc được chọn mà thiếu người thì chưa duyệt được |
+| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau thì chọn một |
+| **Việc nhỏ được nhắc tới** | Việc vặt, để sẵn không chọn |
+| **Có thể trùng với việc ở trên** | Để sẵn không chọn; xem lại rồi quyết định |
+| **Thêm việc** | Thêm việc Eve chưa tìm thấy |
+
+1. Đọc lại, sửa, chọn người. Mỗi thay đổi tự lưu.
+2. Bấm **Duyệt, giao việc**. Mỗi việc được chọn thành một thẻ ở cột Cần làm của **Nhiệm vụ**, có tên người làm, hạn,
+   câu nói trong cuộc họp, đường dẫn về cuộc họp. Cuộc họp thuộc dự án nào thì thẻ thuộc dự án đó.
+3. Sau khi duyệt vẫn sửa được tóm tắt, quyết định, điều còn để ngỏ. Việc thì sửa ở trang Nhiệm vụ.
+
+- **Viết lại bản nháp** (trong "⋯" hoặc nút trên thanh) cho Eve đọc lại từ đầu, thay mọi chỗ đã sửa. Dùng sau khi sửa
+  nhiều câu trong lời họp hoặc đổi tên người nói. Cuộc họp đã duyệt thì không viết lại được.
+- **Cuộc họp này giống dự án ...** hiện khi cuộc họp ở Họp chung có nhiều người dự hoặc thuật ngữ của một dự án. Chọn
+  **Chuyển vào dự án** hoặc **Để ở Họp chung**.
+
+Eve có thể hiểu sót hoặc hiểu sai, nên bản nháp luôn cần người đọc lại trước khi giao.
+
+**Dữ liệu gửi đi:** lời họp, tên cùng vai trò của người dự được gửi cho Model chạy nền; Model đó không trả
+lời thì Eve dùng Model chính rồi tới các Model dự phòng. Muốn bước này không ra ngoài thì trang Models chỉ được có
+Ollama chạy trên máy của mình. Không gửi email, tên cuộc họp hay dữ liệu khác của Bộ não.
+
 ## Khi có sự cố
 
 | Tình huống | Eve làm gì |
@@ -59,6 +89,8 @@ trả phí, hoặc gỡ khoá Gemini trước khi ghi.
 | "Đang chờ" | Hết lượt miễn phí trong ngày hoặc Gemini chưa trả lời. Trang cuộc họp ghi giờ Eve tự làm tiếp |
 | "Chưa nghe được từ ... đến ..." | Gemini không nhận đoạn đó. Bấm **Nghe lại đoạn này**; phần đã có giữ nguyên |
 | Chưa có khoá Gemini, khoá bị từ chối | Ghi âm vẫn còn. Sửa khoá ở trang Models rồi bấm **Làm lại** |
+| "Model chưa trả lời" | Eve tự thử lại vào giờ ghi trên trang, phần đã đọc giữ nguyên |
+| "Eve chưa đọc được lời họp từ ... đến ..." | Phần đó không có trong bản nháp. Xem ở thẻ **Lời họp** rồi thêm việc bằng tay, hoặc bấm **Viết lại bản nháp** |
 | "Chưa đọc được" | Trang cuộc họp nêu lý do, có nút **Thử lại** khi thử lại có ích |
 
 ## Tải tệp có sẵn
@@ -73,8 +105,9 @@ Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4. Mặc định dài tối �
   âm thanh.
 - Lời họp ở lại sau khi ghi âm tự xoá, chỉ mất khi xoá cuộc họp.
 - **Chuyển nơi lưu** chuyển cả ghi âm; nơi cũ không giữ bản sao. Chuyển từ một dự án sang Họp chung thì trợ lý
-  của mọi dự án đều đọc được.
-- Xoá thành viên khỏi danh bạ: email bị xoá, cuộc họp cũ vẫn giữ tên và vai trò.
+  của mọi dự án đều đọc được. Các thẻ việc đã giao đi theo cuộc họp.
+- Xoá thành viên khỏi danh bạ: email bị xoá, cuộc họp cũ vẫn giữ tên và vai trò, thẻ việc vẫn giữ tên.
+- Xoá cuộc họp: các việc đã giao vẫn còn ở Nhiệm vụ.
 - Ghi âm cần mở Eve bằng địa chỉ `https://`.
 
 Quyết định thiết kế: [ADR 0027](../adr/0027-ghi-am-cuoc-hop.md).

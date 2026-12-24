@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.models import CardLink, KanbanCard
+from eve.meetings.models import MeetingMember
 from eve.projects.models import Project
 
 MAX_LABELS = 10
@@ -121,6 +122,10 @@ class CardView:
     assignee: str = Assignee.ME.value
     eve_state: str | None = None
     link_count: int = 0
+    #: The person it was given to and the meeting it comes from (v0.1.30).
+    member_id: str | None = None
+    member_name: str = ""
+    meeting_id: str | None = None
 
     @classmethod
     def of(cls, row: KanbanCard, *, link_count: int = 0) -> CardView:
@@ -146,6 +151,9 @@ class CardView:
             assignee=row.assignee or Assignee.ME.value,
             eve_state=row.eve_state,
             link_count=link_count,
+            member_id=row.member_id,
+            member_name=row.member_name,
+            meeting_id=row.meeting_id,
         )
 
 
@@ -278,6 +286,55 @@ def _title(title: str) -> str:
     return text[:300]
 
 
+def add_card(
+    session: Session,
+    title: str,
+    *,
+    description: str = "",
+    column: Column = Column.BACKLOG,
+    priority: Priority = Priority.NORMAL,
+    labels: list[str] | None = None,
+    due_at: datetime | None = None,
+    due_all_day: bool = False,
+    remind_minutes: int | None = None,
+    subtasks: list[dict[str, Any]] | None = None,
+    source: str = "web",
+    project_id: str | None = None,
+) -> KanbanCard:
+    """A card at the bottom of ``column``, in the caller's transaction."""
+    project = check_project(session, project_id) if project_id else None
+    count = session.scalar(
+        select(func.count(KanbanCard.id)).where(KanbanCard.column == column.value)
+    )
+    if (count or 0) >= MAX_CARDS_PER_COLUMN:
+        raise InvalidCardError("column is full; archive or delete done cards first")
+    top = session.scalar(
+        select(func.max(KanbanCard.position)).where(KanbanCard.column == column.value)
+    )
+    all_day = bool(due_all_day and due_at is not None)
+    row = KanbanCard(
+        id=secrets.token_hex(8),
+        title=_title(title),
+        description=description[:20_000],
+        column=column.value,
+        position=(top + 1) if top is not None else 0,
+        priority=priority.value,
+        labels=_labels(labels),
+        due_at=_due(due_at, all_day),
+        due_all_day=all_day,
+        remind_minutes=_remind(remind_minutes),
+        subtasks=_subtasks(subtasks),
+        assignee=Assignee.ME.value,
+        source=source[:16],
+        project_id=project,
+        version=1,
+        completed_at=utcnow() if column is Column.DONE else None,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
 class KanbanService:
     """Create, edit, move and delete cards, and keep their links."""
 
@@ -362,36 +419,20 @@ class KanbanService:
     ) -> CardView:
         """Add a card at the bottom of ``column``."""
         with self._db.session() as session:
-            project = check_project(session, project_id) if project_id else None
-            count = session.scalar(
-                select(func.count(KanbanCard.id)).where(KanbanCard.column == column.value)
+            row = add_card(
+                session,
+                title,
+                description=description,
+                column=column,
+                priority=priority,
+                labels=labels,
+                due_at=due_at,
+                due_all_day=due_all_day,
+                remind_minutes=remind_minutes,
+                subtasks=subtasks,
+                source=source,
+                project_id=project_id,
             )
-            if (count or 0) >= MAX_CARDS_PER_COLUMN:
-                raise InvalidCardError("column is full; archive or delete done cards first")
-            top = session.scalar(
-                select(func.max(KanbanCard.position)).where(KanbanCard.column == column.value)
-            )
-            all_day = bool(due_all_day and due_at is not None)
-            row = KanbanCard(
-                id=secrets.token_hex(8),
-                title=_title(title),
-                description=description[:20_000],
-                column=column.value,
-                position=(top + 1) if top is not None else 0,
-                priority=priority.value,
-                labels=_labels(labels),
-                due_at=_due(due_at, all_day),
-                due_all_day=all_day,
-                remind_minutes=_remind(remind_minutes),
-                subtasks=_subtasks(subtasks),
-                assignee=Assignee.ME.value,
-                source=source[:16],
-                project_id=project,
-                version=1,
-                completed_at=utcnow() if column is Column.DONE else None,
-            )
-            session.add(row)
-            session.flush()
             return CardView.of(row)
 
     def update(
@@ -409,11 +450,19 @@ class KanbanService:
         remind_minutes: int | None = _UNSET,
         subtasks: list[dict[str, Any]] | None = None,
         project_id: str | None = _UNSET,
+        member_id: str | None = _UNSET,
     ) -> CardView:
         """Edit fields. Fields left as None keep their value; ``project_id=None`` takes the
-        card out of its project and ``remind_minutes=None`` turns "remind me" off."""
+        card out of its project, ``remind_minutes=None`` turns "remind me" off and
+        ``member_id=None`` takes it back from the person it was given to."""
         with self._db.session() as session:
             row = self._load(session, card_id, version)
+            if member_id is not _UNSET:
+                person = session.get(MeetingMember, member_id) if member_id else None
+                if member_id and person is None:
+                    raise InvalidCardError("unknown member")
+                row.member_id = person.id if person else None
+                row.member_name = person.name if person else ""
             if project_id is not _UNSET:
                 row.project_id = check_project(session, project_id) if project_id else None
             if title is not None:

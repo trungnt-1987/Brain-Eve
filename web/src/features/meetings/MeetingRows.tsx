@@ -92,7 +92,7 @@ export function MeetingRows({
       <span className="mt-row-name">
         <b>{m.title}</b>
         <small>
-          {[formatDateTime(m.started_at), m.duration_ms > 0 ? shortClock(m.duration_ms) : ''].filter(Boolean).join(' · ')}
+          {[formatDateTime(m.started_at), m.duration_ms > 0 ? shortClock(m.duration_ms) : '', m.given > 0 ? t('meetings.review.given', { count: m.given }) : ''].filter(Boolean).join(' · ')}
         </small>
       </span>
       <PlaceTag projectId={m.project_id} projects={projects} />

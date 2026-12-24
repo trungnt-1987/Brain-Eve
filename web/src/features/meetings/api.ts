@@ -15,7 +15,13 @@ export type MeetingStatus =
   | 'listening'
   /** The words are there, some voices still need a name. */
   | 'voices'
-  | 'text';
+  /** Every voice has its name; ``review_error`` says why there is no draft. */
+  | 'text'
+  /** The Model reads the words. */
+  | 'reading'
+  /** Summary, decisions and tasks wait for the owner. */
+  | 'draft'
+  | 'approved';
 
 export const KINDS: readonly MeetingKind[] = ['project', 'standup', 'customer', 'other'];
 export const MARKS: readonly MarkKind[] = ['important', 'decision', 'task'];
@@ -58,8 +64,11 @@ export interface Meeting {
   words_error: string | null;
   /** Set while the listening waits for its turn. */
   wait_until: string | null;
-  wait_reason: 'quota' | 'down' | null;
-  /** Stretches heard, only while listening. */
+  wait_reason: 'quota' | 'down' | 'model' | null;
+  review_error: string | null;
+  /** Tasks it put on the board. */
+  given: number;
+  /** Stretches heard, or requests to the Model answered. */
   progress: { done: number; total: number; checking: boolean } | null;
   attendees: Attendee[];
   /** Numbers of the pieces of an upload that arrived. */
@@ -93,6 +102,8 @@ export interface MeetingPatch {
   member_ids?: string[];
   keep_audio?: boolean;
   project_id?: string | null;
+  /** It stays where it is: suggest no project. */
+  place_ok?: true;
 }
 
 export interface Member {
@@ -139,6 +150,57 @@ export interface Words {
   lines: Line[];
   /** Stretches that could not be heard, [start, end] in ms. */
   missing: [number, number][];
+}
+
+export type NoteKind = 'summary' | 'decision' | 'open';
+
+export interface Note {
+  id: number;
+  kind: NoteKind;
+  text: string;
+  /** Ids of the lines it stands on. */
+  lines: number[];
+  edited: boolean;
+}
+
+export interface Task {
+  id: number;
+  text: string;
+  member_id: string | null;
+  name: string;
+  /** "YYYY-MM-DD", and the words of the meeting about it. */
+  due: string | null;
+  due_said: string;
+  /** Dates the meeting named that contradict each other. */
+  due_other: string[];
+  lines: number[];
+  chosen: boolean;
+  minor: boolean;
+  /** Eve thinks it is the same as this task. */
+  same_as: number | null;
+  by_hand: boolean;
+  card_id: string | null;
+  /** Taken out while this page is open. */
+  dropped?: boolean;
+}
+
+export interface Review {
+  notes: Note[];
+  tasks: Task[];
+  /** Stretches the Model could not read, [start, end] in ms. */
+  missing: [number, number][];
+  /** A voice got another name since. */
+  stale: boolean;
+  place: { project_id: string; people: number; terms: number } | null;
+  approved_at: string | null;
+}
+
+export interface TaskPatch {
+  text?: string;
+  member?: Pick<Member, 'id' | 'name'> | null;
+  due?: string | null;
+  chosen?: boolean;
+  dropped?: boolean;
 }
 
 export interface Term {
@@ -188,6 +250,15 @@ export const putVoice = (id: string, number: number, state: VoiceState, memberId
   request<undefined>('PUT', at(id, `/voices/${number}`), { state, member_id: memberId });
 export const confirmVoices = (id: string) => request<Meeting>('POST', at(id, '/voices/confirm'));
 export const putLine = (id: string, line: number, text: string) => request<undefined>('PUT', at(id, `/lines/${line}`), { text });
+
+/** Have the draft written, anew if there is one. */
+export const readMeeting = (id: string) => request<Meeting>('POST', at(id, '/review'));
+export const getReview = (id: string) => request<Review>('GET', at(id, '/review'), undefined, { background: true });
+export const putNotes = (id: string, kind: NoteKind, texts: readonly string[]) => request<Note[]>('PUT', at(id, `/review/notes/${kind}`), { texts });
+export const addTask = (id: string, text: string) => request<Task>('POST', at(id, '/review/tasks'), { text });
+export const patchTask = (id: string, task: number, { member, ...rest }: TaskPatch) =>
+  request<Task>('PATCH', at(id, `/review/tasks/${task}`), { ...rest, ...(member !== undefined && { member_id: member?.id ?? null }) });
+export const approveReview = (id: string) => request<Meeting>('POST', at(id, '/review/approve'));
 
 export const listTerms = () => request<Term[]>('GET', '/api/meeting-terms');
 export const createTerm = (body: Omit<Term, 'id'>) => request<Term>('POST', '/api/meeting-terms', body);

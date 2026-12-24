@@ -4,14 +4,14 @@
 // the recording gives a reason for it, and never fills it in by itself. On a phone every voice is one row
 // that opens a sheet with the people.
 import { Check, ChevronRight, Pause, Play, UserPlus } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { KeptDetails } from '../../ui/KeptDetails';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { audioUrl, confirmVoices, listMembers, type Meeting, type Member, putVoice, type Voice, type VoiceState, type Words } from './api';
-import { meetingError, type Place, shortClock } from './common';
+import { audioUrl, confirmVoices, type Meeting, type Member, putVoice, type Voice, type VoiceState, type Words } from './api';
+import { isNamed, meetingError, type Place, shortClock, usePeople } from './common';
 import { FormBox, MemberBox } from './MemberBox';
 import { Frame, type Head } from './MeetingParts';
 
@@ -72,31 +72,13 @@ export function Voices({
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [members, setMembers] = useState<readonly Member[]>([]);
+  const [people, addPerson] = usePeople(meeting);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useKept<number | null>('meetings.voice', null);
   /** The voice someone new is added for. */
   const [adding, setAdding] = useKept<number | null>('meetings.voice.adding', null);
   const { playing, toggle, sound } = useSamples(meeting);
-  useEffect(() => {
-    let active = true;
-    listMembers()
-      .then((rows) => {
-        if (active) setMembers(rows);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  /** Those who took part first, then the people of the project, then everybody else. */
-  const people = useMemo(() => {
-    const there = new Set(meeting.attendees.map((a) => a.member_id));
-    const rank = (m: Member) => (there.has(m.id) ? 0 : meeting.project_id !== null && m.project_ids.includes(meeting.project_id) ? 1 : 2);
-    return [...members].sort((a, b) => rank(a) - rank(b));
-  }, [members, meeting.attendees, meeting.project_id]);
   const lines = useMemo(() => new Map(words.lines.map((line) => [line.id, line])), [words.lines]);
   // The order never changes under the finger: who spoke most stands first.
   const voices = [...words.voices].sort((a, b) => b.talk_ms - a.talk_ms || a.number - b.number);
@@ -119,7 +101,7 @@ export function Voices({
   };
 
   async function finish() {
-    if (meeting.status === 'text') {
+    if (isNamed(meeting)) {
       onDone(null);
       return;
     }
@@ -160,7 +142,7 @@ export function Voices({
         return phone ? (
           <PhoneRow key={voice.number} {...props} onOpen={() => setOpen(voice.number)} />
         ) : (
-          <DeskRow key={voice.number} {...props} people={people} fixed={meeting.status === 'text'} choose={choose} onAdd={() => setAdding(voice.number)} />
+          <DeskRow key={voice.number} {...props} people={people} fixed={isNamed(meeting)} choose={choose} onAdd={() => setAdding(voice.number)} />
         );
       })}
     </ul>
@@ -181,7 +163,7 @@ export function Voices({
           </p>
           <button type="button" disabled={left > 0 || busy} onClick={() => void finish()}>
             <Check aria-hidden="true" />
-            {t(meeting.status === 'text' ? 'meetings.voices.done' : phone ? 'meetings.voices.confirmShort' : 'meetings.voices.confirm')}
+            {t(isNamed(meeting) ? 'meetings.voices.done' : phone ? 'meetings.voices.confirmShort' : 'meetings.voices.confirm')}
           </button>
         </div>
       }
@@ -223,7 +205,7 @@ export function Voices({
             setAdding(null);
             setOpen(null);
             if (!member) return;
-            setMembers((all) => [...all, member]);
+            addPerson(member);
             choose(addFor, { state: 'member', member });
           }}
         />

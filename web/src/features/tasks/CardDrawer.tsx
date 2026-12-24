@@ -8,6 +8,7 @@ import '../../notes/notes.css';
 import { ArrowDown, ArrowUp, Bot, Eye, Pencil, Trash2, X } from 'lucide-react';
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
 import { Markdown } from '../../chat/Markdown';
@@ -37,6 +38,7 @@ import {
   undelegateCard,
 } from './api';
 import { CardLinks } from './CardLinks';
+import { personOptions, useCardMeeting, useMembers } from './cardPeople';
 import { DuePicker, type DueValue } from './DuePicker';
 import { dueText } from './CardFace';
 import { isOverdue } from './dates';
@@ -83,6 +85,9 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
   const [dragged, setDragged] = useState<number | null>(null);
   const [eveError, setEveError] = useKeptNote<string | null>(`card.${cardId}.label.eveError`, null);
   const phone = usePhone();
+  const members = useMembers();
+  const meetingId = card?.meeting_id ?? null;
+  const meeting = useCardMeeting(meetingId);
   const [eveAt, setEveAt] = useState<string | null>(null);
 
   const base = useRef<Card | null>(null);
@@ -265,6 +270,13 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
       </aside>
     );
 
+  const people = personOptions(card, members, t('tasks.drawer.nobody'));
+  const from =
+    meeting?.gone || (card.source === 'meeting' && meetingId === null) ? (
+      <span className="muted">{t('tasks.drawer.meetingGone')}</span>
+    ) : (
+      meeting && <Link to={`/meetings/${encodeURIComponent(meetingId ?? '')}`}>{meeting.title}</Link>
+    );
   const subtasks = card.subtasks ?? [];
   const setSubtasks = (next: Subtask[]) => {
     if (!sameSubtasks(next, subtasks)) void send({ subtasks: next });
@@ -429,6 +441,14 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
             options={(['low', 'normal', 'high'] as const).map((x) => ({ value: x, label: t(`tasks.kanban.priority.${x}`) }))}
             onChange={(x) => void send({ priority: x })}
           />
+          {people.length > 0 && (
+            <PhoneSelect
+              title={t('tasks.drawer.person')}
+              value={card.member_id ?? ''}
+              options={people}
+              onChange={(x) => void send({ member_id: x || null })}
+            />
+          )}
           {!inProject && projects.size > 0 && (
             <PhoneSelect
               title={t('tasks.drawer.project')}
@@ -544,6 +564,12 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
             onText={setSubDraft}
             onAdd={(value) => setSubtasks([...subtasks, { text: value, done: false }])}
           />
+        )}
+
+        {from && (
+          <p className="tk-ph-from">
+            {t('tasks.drawer.meeting')}: {from}
+          </p>
         )}
 
         <h2 className="ph-h">{t('tasks.drawer.links')}</h2>
@@ -695,6 +721,18 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
             ))}
           </select>
         </label>
+        {people.length > 0 && (
+          <label className="tk-field">
+            <span>{t('tasks.drawer.person')}</span>
+            <select value={card.member_id ?? ''} onChange={(e) => void send({ member_id: e.target.value || null })}>
+              {people.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!inProject && projects.size > 0 && (
           <label className="tk-field">
             <span>{t('tasks.drawer.project')}</span>
@@ -872,6 +910,13 @@ export function CardDrawer({ cardId, timeZone, projects, inProject, onChanged, o
           </form>
         )}
       </section>
+
+      {from && (
+        <section className="tk-section">
+          <h3>{t('tasks.drawer.meeting')}</h3>
+          <p className="tk-hint">{from}</p>
+        </section>
+      )}
 
       <section className="tk-section">
         <h3>{t('tasks.drawer.links')}</h3>

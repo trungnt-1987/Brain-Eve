@@ -112,6 +112,7 @@ from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
 from eve.meetings.listen import CARD as LISTEN_CARD
 from eve.meetings.listen import Listener
+from eve.meetings.mind import ModelMind
 from eve.meetings.service import Limits, MeetingService
 from eve.meetings.store import SoundStore
 from eve.meetings.worker import MeetingWorker
@@ -1417,6 +1418,10 @@ class AppState:
         words = self.meetings.transcripts
         words.ready = lambda: bool(self.core.models.usable(LISTEN_CARD))
         words.count = self._count_heard
+        mind = ModelMind(self.chat.registry)
+        self.meetings.reviews.ready = mind.ready
+        self.meetings.reviews.ask = mind
+        self.meetings.reviews.zone = lambda: self.jobs.tasks.tz
         self.projects.on_purged = self.meetings.forget_project
 
     def _count_heard(self, model: str, tokens_in: int, tokens_out: int) -> None:

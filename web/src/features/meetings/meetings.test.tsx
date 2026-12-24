@@ -44,6 +44,8 @@ const MEETING: Meeting = {
   words_error: null,
   wait_until: null,
   wait_reason: null,
+  review_error: null,
+  given: 0,
   progress: null,
   attendees: [{ member_id: 'm1', name: 'Lê An', role: 'Kỹ thuật' }],
   received: [],

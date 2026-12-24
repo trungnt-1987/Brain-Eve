@@ -44,6 +44,7 @@ from eve.meetings.models import (
     MeetingPart,
     MeetingTake,
 )
+from eve.meetings.review import Reviews
 from eve.meetings.store import (
     SEGMENT_SECONDS,
     SoundDamagedError,
@@ -152,6 +153,9 @@ class MeetingView:
     wait_until: datetime | None
     wait_reason: str | None
     progress: Progress | None = None
+    #: Why there is no draft, and how many tasks were put on the board.
+    review_error: str | None = None
+    given: int = 0
     attendees: list[AttendeeView] = field(default_factory=list)
     #: Pieces of an upload that arrived (only while uploading): the page sends the others.
     received: list[int] = field(default_factory=list)
@@ -198,6 +202,12 @@ class MeetingService:
             db, audit, inbox, self.terms,
             get=self._get, key=self._key, read=self._read, lock=self._lock, clock=clock,
         )  # fmt: skip
+        self.reviews = Reviews(
+            db, audit, inbox, self.terms, get=self._get, lock=self._lock, clock=clock
+        )
+        self.transcripts.on_text = self.reviews.plan
+        self.transcripts.on_renamed = self.reviews.renamed
+        self.transcripts.on_forget = self.reviews.forget
 
     # ------------------------------------------------------------------------- reading
     @staticmethod
@@ -222,6 +232,7 @@ class MeetingService:
         recorded_ms: int = 0,
         received: list[int] | None = None,
         progress: Progress | None = None,
+        given: int = 0,
     ) -> MeetingView:
         marks = json.loads(row.marks)
         return MeetingView(
@@ -250,6 +261,8 @@ class MeetingService:
             wait_until=row.wait_until,
             wait_reason=row.wait_reason,
             progress=progress,
+            review_error=row.review_error,
+            given=given,
             attendees=attendees,
             received=received or [],
         )
@@ -282,10 +295,15 @@ class MeetingService:
                 received.setdefault(mid, []).append(seq)
         hearing = [r.id for r in rows if r.status == "listening"]
         progress = Transcripts.progress(session, hearing) if hearing else {}
+        reading = [r.id for r in rows if r.status == "reading"]
+        if reading:
+            for mid, (done, total) in Reviews.progress(session, reading).items():
+                progress[mid] = Progress(done=done, total=total, checking=False)
+        given = Reviews.given(session, [r.id for r in rows if r.status == "approved"])
         return [
             self._view(
                 r, people.get(r.id, []), recorded.get(r.id, 0), received.get(r.id),
-                progress.get(r.id),
+                progress.get(r.id), given.get(r.id, 0),
             )
             for r in rows
         ]  # fmt: skip
@@ -584,10 +602,12 @@ class MeetingService:
         keep_audio: bool | None = None,
         project_id: str | None = None,
         move: bool = False,
+        place_ok: bool = False,
         actor: str,
     ) -> MeetingView:
         """Change a meeting; what is None stays. ``move`` puts it in ``project_id`` (None:
-        "Họp chung")."""
+        "Họp chung"); the tasks it gave go with it. ``place_ok``: it stays where it is, no
+        project need be suggested."""
         details: dict[str, Any] = {}
         with self._db.session() as session:
             row = self._get(session, meeting_id)
@@ -607,6 +627,9 @@ class MeetingService:
                 self._check_project(session, project_id)
                 details["from"], details["to"] = row.project_id, project_id
                 row.project_id = project_id
+                self.reviews.follow(session, meeting_id, project_id)
+            if move or place_ok:
+                row.place_ok = True
             row.updated_at = self._clock()
         self._audit.record(
             "meeting.edit", "success", actor=actor, target=meeting_id, details=details
@@ -850,8 +873,9 @@ class MeetingService:
                 if row.status in (*_OPEN, "processing", "failed"):  # never became a whole sound
                     row.status, row.error = "failed", "expired"
                 elif row.status == "listening":  # it waited too long for the service
-                    row.status, row.words_error = "saved", "sound_gone"
+                    row.words_error = "sound_gone"
                     row.wait_until = row.wait_reason = None
+                    self.transcripts.settle(session, row)
                 session.execute(delete(MeetingChunk).where(MeetingChunk.meeting_id == meeting_id))
                 session.execute(delete(MeetingPart).where(MeetingPart.meeting_id == meeting_id))
                 session.execute(delete(MeetingTake).where(MeetingTake.meeting_id == meeting_id))
@@ -865,6 +889,7 @@ class MeetingService:
                 row = session.get(Meeting, meeting_id)
                 if row is None:
                     return
+                self.reviews.let_go(session, meeting_id)
                 session.delete(row)
             self._store.remove(meeting_id)
         self._audit.record("meeting.purge", "success", actor=actor, target=meeting_id)

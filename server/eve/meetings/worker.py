@@ -9,7 +9,8 @@ never the removal of personal data.
 
 Hearing the sound is a second loop: it only waits for the listening service, so a meeting that
 was just recorded is saved at once even while a long one is being heard. It sends one stretch at
-a time and takes the meetings in the order they were held.
+a time and takes the meetings in the order they were held. Reading the words for the draft is a
+third one, for the same reason.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ class MeetingWorker:
         self.ear = ear
         self._loop: asyncio.AbstractEventLoop | None = None
         self._events: list[asyncio.Event] = []
+        self._words: asyncio.Event | None = None
 
     def wake(self) -> None:
         """A meeting is waiting (any thread)."""
@@ -101,6 +103,7 @@ class MeetingWorker:
         async with asyncio.TaskGroup() as group:
             group.create_task(self._convert_loop())
             group.create_task(self._listen_loop())
+            group.create_task(self._read_loop())
 
     async def _listen_loop(self) -> None:
         event = asyncio.Event()
@@ -108,6 +111,27 @@ class MeetingWorker:
         while True:
             event.clear()
             while await self.listen():
+                if self._words is not None:
+                    self._words.set()  # a meeting may have all its words now
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(event.wait(), IDLE_SECONDS)
+
+    async def read(self) -> bool:
+        """One request about the words for every Brain that has some. False when none had."""
+        busy = False
+        for service in list(self._services()):
+            try:
+                busy = await service.reviews.step() or busy
+            except Exception:
+                logger.exception("reading a meeting failed")
+        return busy
+
+    async def _read_loop(self) -> None:
+        event = self._words = asyncio.Event()
+        self._events.append(event)
+        while True:
+            event.clear()
+            while await self.read():
                 pass
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(event.wait(), IDLE_SECONDS)

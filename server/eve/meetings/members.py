@@ -15,11 +15,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.jobs.models import KanbanCard
 from eve.meetings.models import MeetingMember, MeetingMemberProject
 from eve.projects.models import Project
 from eve.projects.service import clean_name
@@ -156,10 +157,13 @@ class MemberStore:
         return next(m for m in self.all() if m.id == member_id)
 
     def delete(self, member_id: str, *, actor: str) -> None:
-        """Remove a person with the addresses. Meetings keep the name and role they had."""
+        """Remove a person with the addresses. Meetings and tasks keep the name they had."""
         with self._db.session() as session:
             row = session.get(MeetingMember, member_id)
             if row is None:
                 raise NotFoundError("member not found")
+            session.execute(
+                update(KanbanCard).where(KanbanCard.member_id == member_id).values(member_id=None)
+            )
             session.delete(row)
         self._audit.record("meeting.member_delete", "success", actor=actor, target=member_id)

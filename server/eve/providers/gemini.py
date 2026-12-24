@@ -144,6 +144,9 @@ class GeminiProvider(Provider):
             body["systemInstruction"] = {"parts": [{"text": request.system}]}
         if request.tools:
             body["tools"] = to_gemini_tools(request.tools)
+        elif request.answer_schema is not None:
+            body["generationConfig"]["responseMimeType"] = "application/json"
+            body["generationConfig"]["responseSchema"] = request.answer_schema
         return body
 
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:

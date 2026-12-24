@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Tables of the meetings: sound pieces, the words that were heard, the member directory and the
-dictionary (v0.1.30).
+"""Tables of the meetings: sound pieces, the words that were heard, the draft made from them, the
+member directory and the dictionary (v0.1.30).
 
 The sound itself never enters the database: it lies encrypted under ``brains/<id>/meetings/``
 (:mod:`eve.meetings.store`), outside the vault, so no backup, no Git sync and no Brain file
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -31,7 +31,8 @@ class Meeting(Base):
     #: ``record`` (made in Eve) or ``upload`` (a file).
     source: Mapped[str] = mapped_column(String(8))
     #: recording, uploading, processing, failed (:mod:`eve.meetings.service`), then saved,
-    #: listening, voices, text (:mod:`eve.meetings.transcript`).
+    #: listening, voices, text (:mod:`eve.meetings.transcript`), then reading, draft, approved
+    #: (:mod:`eve.meetings.review`).
     status: Mapped[str] = mapped_column(String(16), index=True)
     #: Why the sound could not be read, a short code the page has a text for.
     error: Mapped[str | None] = mapped_column(String(40), default=None)
@@ -59,9 +60,19 @@ class Meeting(Base):
     words_error: Mapped[str | None] = mapped_column(String(40), default=None)
     words_at: Mapped[datetime | None] = mapped_column(default=None)
     words_model: Mapped[str] = mapped_column(String(100), default="")
-    #: The listening goes on at this time, and why it waits (``quota``, ``down``).
+    #: The listening or the reading goes on at this time, and why it waits (``quota``,
+    #: ``down``, ``model``).
     wait_until: Mapped[datetime | None] = mapped_column(default=None)
     wait_reason: Mapped[str | None] = mapped_column(String(16), default=None)
+    #: Why there is no draft, a short code; the words themselves are fine.
+    review_error: Mapped[str | None] = mapped_column(String(40), default=None)
+    review_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: A voice got another name after the draft was written.
+    review_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    approved_at: Mapped[datetime | None] = mapped_column(default=None)
+    approved_by: Mapped[str] = mapped_column(String(64), default="")
+    #: The owner settled where the meeting belongs: no project is suggested any more.
+    place_ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -224,3 +235,76 @@ class MeetingTerm(Base):
     #: Forms it is often misheard as, a JSON list.
     heard: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class MeetingStep(Base):
+    """One request to the Model about the words (the queue, :mod:`eve.meetings.review`). Rows
+    go once the draft is written; one that never got a usable answer stays and names the gap."""
+
+    __tablename__ = "meeting_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    #: "tasks" and "points" read a stretch of the lines; "whole", the last, writes the summary.
+    kind: Mapped[str] = mapped_column(String(8))
+    #: The lines it reads, by their place in the meeting; both 0 for "whole".
+    first: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    #: waiting, done, failed.
+    state: Mapped[str] = mapped_column(String(8), default="waiting")
+    #: Answers that could not be used, and times the Model gave none.
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    waits: Mapped[int] = mapped_column(Integer, default=0)
+    #: Ids of the people as they were numbered in the request, a JSON list.
+    people: Mapped[str] = mapped_column(Text, default="[]")
+    answer: Mapped[str | None] = mapped_column(Text, default=None)
+
+
+class MeetingNote(Base):
+    """A line of the summary, a decision or an open question, with the lines it stands on."""
+
+    __tablename__ = "meeting_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    #: summary, decision, open.
+    kind: Mapped[str] = mapped_column(String(8))
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    #: Ids of ``meeting_lines``, a JSON list.
+    lines: Mapped[str] = mapped_column(Text, default="[]")
+    edited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class MeetingTask(Base):
+    """A task of the draft; once approved, ``card_id`` is its card on the task board."""
+
+    __tablename__ = "meeting_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(String(300))
+    member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("meeting_members.id", ondelete="SET NULL"), default=None
+    )
+    name: Mapped[str] = mapped_column(String(120), default="")
+    #: ``YYYY-MM-DD``; the words it was read from; dates that contradict each other (JSON).
+    due: Mapped[str | None] = mapped_column(String(10), default=None)
+    due_said: Mapped[str] = mapped_column(String(100), default="")
+    due_other: Mapped[str] = mapped_column(Text, default="[]")
+    lines: Mapped[str] = mapped_column(Text, default="[]")
+    chosen: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    minor: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The owner took it out of the draft; it can be put back.
+    dropped: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Eve thinks it is the same as this one; only the owner drops either.
+    same_as: Mapped[int | None] = mapped_column(Integer, default=None)
+    card_id: Mapped[str | None] = mapped_column(String(32), default=None)

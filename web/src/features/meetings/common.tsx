@@ -4,12 +4,12 @@
 // words for what went wrong.
 import type { TFunction } from 'i18next';
 import { CircleCheck, FolderLock, Gavel, Globe, type LucideIcon, Star } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { listProjects } from '../projects/api';
-import { type Limits, listMeetings, type MarkKind, type Meeting, type MeetingStatus } from './api';
+import { type Limits, listMeetings, listMembers, type MarkKind, type Meeting, type MeetingStatus, type Member } from './api';
 import { MicError } from './live';
 import './i18n';
 import './meetings.css';
@@ -42,6 +42,9 @@ const TONES: Record<MeetingStatus, string> = {
   listening: 'info',
   voices: 'warn',
   text: 'ok',
+  reading: 'info',
+  draft: 'warn',
+  approved: 'ok',
   saved: 'ok',
   failed: 'warn',
 };
@@ -111,7 +114,32 @@ export function useLimits(): Limits {
   return limits;
 }
 
-const MOVING: readonly MeetingStatus[] = ['recording', 'uploading', 'processing', 'listening'];
+const MOVING: readonly MeetingStatus[] = ['recording', 'uploading', 'processing', 'listening', 'reading'];
+/** Every voice has its name: there is a draft, or one can be written. */
+export const isNamed = ({ status }: Pick<Meeting, 'status'>): boolean => status === 'text' || status === 'reading' || status === 'draft' || status === 'approved';
+
+/** The directory: those who took part first, then the people of the project, then everybody else. */
+export function usePeople({ attendees, project_id }: Pick<Meeting, 'attendees' | 'project_id'>): [readonly Member[], (member: Member) => void] {
+  const [members, setMembers] = useState<readonly Member[]>([]);
+  useEffect(() => {
+    let active = true;
+    listMembers()
+      .then((rows) => {
+        if (active) setMembers(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const people = useMemo(() => {
+    const there = new Set(attendees.map((a) => a.member_id));
+    const rank = (m: Member) => (there.has(m.id) ? 0 : project_id !== null && m.project_ids.includes(project_id) ? 1 : 2);
+    return [...members].sort((a, b) => rank(a) - rank(b));
+  }, [members, attendees, project_id]);
+  return [people, (member) => setMembers((all) => [...all, member])];
+}
+
 /** Something still happens to it without the person: the page reads it again. */
 export const isMoving = (meeting: Pick<Meeting, 'status'>): boolean => MOVING.includes(meeting.status);
 
@@ -121,7 +149,7 @@ export function meetingError(error: unknown, t: TFunction): string {
     if (error.status === 507) return t('meetings.errors.disk_full');
     if (error.status === 404) return t('meetings.errors.not_found');
     const { field, reason } = error.details;
-    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open') return t(`meetings.errors.${reason}`);
+    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model') return t(`meetings.errors.${reason}`);
     if (field === 'format' || field === 'email' || field === 'heard') return t(`meetings.errors.${field}`);
   }
   return t('meetings.errors.generic', { message: error instanceof Error ? error.message : String(error) });

@@ -3,7 +3,7 @@
 // The face of a task card (round 10, C2): title; due date, red when overdue; labels; subtask
 // progress; small icons for high priority, links and Eve. Every icon has words for screen
 // readers. The project name shows only when the board is not filtered to one project.
-import { AlertTriangle, Bot, CalendarClock, Link2, ListChecks } from 'lucide-react';
+import { AlertTriangle, Bot, CalendarClock, Link2, ListChecks, UserRound } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -64,6 +64,13 @@ export function CardFace({ card, now, timeZone, project, onOpen, onKey }: Props)
             <CalendarClock aria-hidden="true" />
             {dueText(card, timeZone)}
             {late && <span className="visually-hidden">{t('tasks.card.overdue')}</span>}
+          </span>
+        )}
+        {card.member_name && (
+          <span className="tk-face-icon tk-face-person" title={t('tasks.card.person', { name: card.member_name })}>
+            <UserRound aria-hidden="true" />
+            <span className="visually-hidden">{t('tasks.card.person', { name: card.member_name })}</span>
+            <span aria-hidden="true">{card.member_name}</span>
           </span>
         )}
         {subtasks.length > 0 && (

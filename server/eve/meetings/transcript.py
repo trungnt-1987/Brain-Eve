@@ -8,9 +8,10 @@ twice. A stretch in which nothing was heard for a while is heard again on its ow
 trial with a real meeting showed that such a silence can hold a sentence.
 
 A meeting is ``listening`` until every row has an answer, then ``voices`` while someone has to
-say who is who, then ``text``. When it has to wait (no free requests left today, Google does not
-answer) it keeps its place and says until when. What only the owner can settle (no key, a refused
-key) puts it back to ``saved`` with the reason; what was heard already is kept.
+say who is who, then ``text``, and :mod:`eve.meetings.review` goes on from there. When it has to
+wait (no free requests left today, Google does not answer) it keeps its place and says until
+when. What only the owner can settle (no key, a refused key) puts it back to ``saved`` with the
+reason; what was heard already is kept.
 """
 
 from __future__ import annotations
@@ -63,6 +64,8 @@ MAX_LINE = 5000
 BRIEF_MS = 10_000
 #: Reasons only the owner can settle.
 _OWNER = ("no_key", "key_refused", "no_model")
+#: The meeting has words; from "text" on every voice has its name.
+NAMED = ("text", "reading", "draft", "approved")
 #: The voice nobody can name, and someone who is not in the directory.
 DECIDED = ("member", "guest", "unknown")
 
@@ -191,6 +194,11 @@ class Transcripts:
         self._clock = clock
         #: Whether a key for the listening service is connected.
         self.ready: Callable[[], bool] = lambda: False
+        #: Every voice has its name; one of them got another name after that; the words are
+        #: removed. In the transaction that does it.
+        self.on_text: Callable[[Session, Meeting], None] = lambda *_: None
+        self.on_renamed: Callable[[Session, Meeting], None] = lambda *_: None
+        self.on_forget: Callable[[Session, str], None] = lambda *_: None
         #: Counts the tokens of one request.
         self.count: Callable[[str, int, int], None] = lambda *_: None
 
@@ -210,9 +218,9 @@ class Transcripts:
             )  # fmt: skip
         self._go(row)
 
-    @staticmethod
-    def forget(session: Session, meeting_id: str) -> None:
+    def forget(self, session: Session, meeting_id: str) -> None:
         """Remove every word of a meeting."""
+        self.on_forget(session, meeting_id)
         for table in (MeetingLine, MeetingVoice, MeetingChunk):
             session.execute(delete(table).where(table.meeting_id == meeting_id))
 
@@ -227,7 +235,8 @@ class Transcripts:
             raise ConflictError("no Gemini key is connected", reason="no_key")
         with self._lock, self._db.session() as session:
             row = self._get(session, meeting_id)
-            if row.status not in ("saved", "voices", "text") or row.audio_bytes == 0:
+            # Not once it is approved: its tasks were given from these words.
+            if row.status not in ("saved", "voices", "text", "draft") or row.audio_bytes == 0:
                 raise ConflictError("this meeting cannot be heard now", status=row.status)
             mine = MeetingChunk.meeting_id == meeting_id
             open_rows = session.scalar(select(func.count()).select_from(MeetingChunk).where(mine))
@@ -239,6 +248,7 @@ class Transcripts:
                 )
                 if not changed.rowcount:  # type: ignore[attr-defined]
                     raise ConflictError("nothing is missing")
+                self.on_forget(session, meeting_id)  # a draft without them is out of date
                 self._go(row)
             elif row.status == "saved" and open_rows:
                 self._go(row)  # it was stopped half way: what was heard stays
@@ -402,9 +412,15 @@ class Transcripts:
             row = session.get(Meeting, meeting_id)
             if row is None or row.status != "listening":
                 return
-            row.status, row.words_error = "saved", code
+            row.words_error = code
             row.wait_until = row.wait_reason = None
             row.updated_at = self._clock()
+            if self.settle(session, row):
+                session.execute(
+                    update(MeetingChunk)
+                    .where(MeetingChunk.meeting_id == row.id, MeetingChunk.state == "waiting")
+                    .values(state="failed", error=code)
+                )
             title = row.title
         self._inbox.add(
             InboxKind.SYSTEM,
@@ -414,6 +430,20 @@ class Transcripts:
             level=Level.WARNING,
             source_ref=f"meeting:{meeting_id}",
         )
+
+    def settle(self, session: Session, row: Meeting) -> bool:
+        """The listening ends before its time. True when the meeting goes back to the words it
+        had already (only something missing was heard again), else the sound is all there is."""
+        lines = session.scalar(
+            select(func.count()).select_from(MeetingLine).where(MeetingLine.meeting_id == row.id)
+        )
+        if not lines:
+            row.status = "saved"
+            return False
+        row.status = "voices" if self._undecided(session, row.id) else "text"
+        if row.status == "text":
+            self.on_text(session, row)
+        return True
 
     # -------------------------------------------------------------------------- joining
     def _join(self, meeting_id: str) -> None:
@@ -456,6 +486,8 @@ class Transcripts:
             else:
                 row.words_error, row.words_at = None, now
                 row.status = "voices" if self._undecided(session, meeting_id) else "text"
+                if row.status == "text":
+                    self.on_text(session, row)
             status = row.status
         if status == "saved":
             body = f"Không nghe được lời nào trong ghi âm của cuộc họp “{title}”."
@@ -622,7 +654,7 @@ class Transcripts:
     # ------------------------------------------------------------------------- changing
     def _with_words(self, session: Session, meeting_id: str) -> Meeting:
         row = self._get(session, meeting_id)
-        if row.status not in ("voices", "text"):
+        if row.status not in ("voices", *NAMED):
             raise ConflictError("this meeting has no words yet", status=row.status)
         return row
 
@@ -639,7 +671,7 @@ class Transcripts:
             ).first()
             if voice is None:
                 raise NotFoundError("voice not found")
-            if not state and row.status == "text":
+            if not state and row.status in NAMED:
                 raise InvalidWordsError("a confirmed voice needs a name", field="state")
             name = ""
             if member_id is not None:
@@ -647,8 +679,10 @@ class Transcripts:
                 if member is None:
                     raise NotFoundError("member not found")
                 name = member.name
-                if row.status == "text":
+                if row.status in NAMED:
                     self._attend(session, meeting_id, [member])
+            if (voice.state, voice.member_id) != (state, member_id) and row.status in NAMED:
+                self.on_renamed(session, row)
             voice.state, voice.member_id, voice.name = state, member_id, name
             row.updated_at = self._clock()
 
@@ -680,7 +714,9 @@ class Transcripts:
                 .order_by(MeetingVoice.number)
             )
             self._attend(session, meeting_id, list(members))
-            row.status = "text"
+            if row.status == "voices":
+                row.status = "text"
+                self.on_text(session, row)
             row.updated_at = self._clock()
         self._audit.record("meeting.voices", "success", actor=actor, target=meeting_id)
 

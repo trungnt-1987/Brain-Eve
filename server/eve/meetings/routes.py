@@ -13,7 +13,7 @@ import asyncio
 import re
 from collections.abc import Iterator
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Request, Response
@@ -22,7 +22,9 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import AnySessionDep, SessionDep, StateDep
 from eve.core.errors import EveError
+from eve.meetings.digest import MAX_NOTE, MAX_TEXT
 from eve.meetings.members import MemberView
+from eve.meetings.review import MAX_NOTES
 from eve.meetings.service import MAX_PART_BYTES, MAX_SEQ, MAX_TAKES, MeetingView
 
 router = APIRouter(prefix="/api/meetings", tags=["meetings"])
@@ -96,6 +98,8 @@ class MeetingOut(BaseModel):
     wait_until: datetime | None
     wait_reason: str | None
     progress: ProgressOut | None
+    review_error: str | None
+    given: int
     attendees: list[AttendeeOut]
     received: list[int]
 
@@ -152,6 +156,7 @@ class MeetingPatch(BaseModel):
     member_ids: list[RowId] | None = Field(default=None, max_length=100)
     keep_audio: bool | None = None
     project_id: RowId | None = None
+    place_ok: bool = Field(default=False, description="It stays here: suggest no project.")
 
 
 class TakeOut(BaseModel):
@@ -232,6 +237,75 @@ class LineIn(BaseModel):
     """The corrected words of a line."""
 
     text: str = Field(min_length=1, max_length=5000)
+
+
+class NoteOut(BaseModel):
+    """A line of the summary, a decision or an open question; ``lines`` it stands on."""
+
+    id: int
+    kind: str
+    text: str
+    lines: list[int]
+    edited: bool
+
+
+class TaskOut(BaseModel):
+    """A task of the draft."""
+
+    id: int
+    text: str
+    member_id: str | None
+    name: str
+    due: date | None
+    due_said: str
+    due_other: list[date]
+    lines: list[int]
+    chosen: bool
+    minor: bool
+    same_as: int | None
+    by_hand: bool
+    card_id: str | None
+
+
+class PlaceOut(BaseModel):
+    """A project the meeting looks like, by how many people and terms."""
+
+    project_id: str
+    people: int
+    terms: int
+
+
+class ReviewOut(BaseModel):
+    """The draft, or what was approved."""
+
+    notes: list[NoteOut]
+    tasks: list[TaskOut]
+    missing: list[list[int]]
+    stale: bool
+    place: PlaceOut | None
+    approved_at: datetime | None
+
+
+class NotesIn(BaseModel):
+    """One block, line by line."""
+
+    texts: list[Annotated[str, Field(max_length=MAX_NOTE)]] = Field(max_length=MAX_NOTES)
+
+
+class TaskCreate(BaseModel):
+    """A task added by hand."""
+
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+
+
+class TaskPatch(BaseModel):
+    """Change a task. Omitted fields stay; null clears the person or the date."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=MAX_TEXT)
+    member_id: RowId | None = None
+    due: date | None = None
+    chosen: bool | None = None
+    dropped: bool | None = Field(default=None, description="Out of the draft, or back in it.")
 
 
 class TermOut(BaseModel):
@@ -331,6 +405,7 @@ def patch_meeting(
         keep_audio=body.keep_audio,
         project_id=body.project_id,
         move="project_id" in body.model_fields_set,
+        place_ok=body.place_ok,
         actor=info.username,
     )
     return MeetingOut.of(view)
@@ -466,8 +541,10 @@ def put_voice(
 @router.post("/{meeting_id}/voices/confirm")
 def confirm_voices(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MeetingOut:
     """Every voice is named: the words are ready."""
-    state.meetings.transcripts.confirm(meeting_id, actor=info.username)
-    return MeetingOut.of(state.meetings.get(meeting_id))
+    service = state.meetings
+    service.transcripts.confirm(meeting_id, actor=info.username)
+    service.on_ready()
+    return MeetingOut.of(service.get(meeting_id))
 
 
 @router.put("/{meeting_id}/lines/{line_id}", status_code=204)
@@ -480,6 +557,61 @@ def put_line(
 ) -> None:
     """Correct a line."""
     state.meetings.transcripts.edit_line(meeting_id, line_id, body.text)
+
+
+# ---------------------------------------------------------------------------- the draft
+@router.post("/{meeting_id}/review")
+def read_meeting(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MeetingOut:
+    """Write the draft from the words, anew if there is one (it is replaced)."""
+    service = state.meetings
+    service.reviews.start(meeting_id, actor=info.username)
+    service.on_ready()
+    return MeetingOut.of(service.get(meeting_id))
+
+
+@router.get("/{meeting_id}/review")
+def get_review(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> ReviewOut:
+    """Summary, decisions, open questions and tasks."""
+    return ReviewOut(**asdict(state.meetings.reviews.view(meeting_id)))
+
+
+@router.put("/{meeting_id}/review/notes/{kind}")
+def put_notes(
+    meeting_id: MeetingId,
+    kind: Literal["summary", "decision", "open"],
+    body: NotesIn,
+    state: StateDep,
+    _: SessionDep,
+) -> list[NoteOut]:
+    """Write one block anew."""
+    notes = state.meetings.reviews.set_notes(meeting_id, kind, body.texts)
+    return [NoteOut(**asdict(n)) for n in notes]
+
+
+@router.post("/{meeting_id}/review/tasks", status_code=201)
+def add_task(meeting_id: MeetingId, body: TaskCreate, state: StateDep, _: SessionDep) -> TaskOut:
+    """Add a task by hand."""
+    return TaskOut(**asdict(state.meetings.reviews.add_task(meeting_id, body.text)))
+
+
+@router.patch("/{meeting_id}/review/tasks/{task_id}")
+def patch_task(
+    meeting_id: MeetingId,
+    task_id: Annotated[int, Path(ge=1)],
+    body: TaskPatch,
+    state: StateDep,
+    _: SessionDep,
+) -> TaskOut:
+    """Change a task of the draft."""
+    changes = body.model_dump(include=body.model_fields_set, mode="json")
+    return TaskOut(**asdict(state.meetings.reviews.patch_task(meeting_id, task_id, changes)))
+
+
+@router.post("/{meeting_id}/review/approve")
+def approve_meeting(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MeetingOut:
+    """Approve the draft: the chosen tasks go to the task board. Safe to repeat."""
+    state.meetings.reviews.approve(meeting_id, actor=info.username)
+    return MeetingOut.of(state.meetings.get(meeting_id))
 
 
 # ------------------------------------------------------------------------------ dictionary

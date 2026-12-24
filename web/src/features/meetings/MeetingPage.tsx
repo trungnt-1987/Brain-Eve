@@ -5,6 +5,7 @@
 import {
   FileText,
   FolderInput,
+  ListRestart,
   type LucideIcon,
   Mic,
   Pencil,
@@ -34,6 +35,7 @@ import {
   listenMeeting,
   type Meeting,
   patchMeeting,
+  readMeeting,
   retryMeeting,
   trashMeeting,
   type Voice,
@@ -42,6 +44,7 @@ import {
 import {
   clock,
   isMoving,
+  isNamed,
   megabytes,
   meetingError,
   PlaceTag,
@@ -84,7 +87,7 @@ function OneMeeting({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useKept<'edit' | 'move' | null>('meetings.box', null);
   const meeting = read?.meeting ?? null;
-  const spoken = meeting?.status === 'voices' || meeting?.status === 'text';
+  const spoken = meeting !== null && (meeting.status === 'voices' || isNamed(meeting));
   /** With the state it was read in: heard again, the words are other ones. */
   const [words, setWords] = useState<Words | null>(null);
   const [mine, setMine] = useState(false);
@@ -193,7 +196,7 @@ function OneMeeting({ id }: { id: string }) {
   async function hearAgain() {
     const agreed = await confirm({
       title: t('meetings.words.againTitle'),
-      body: t('meetings.words.againText'),
+      body: t(meeting?.status === 'draft' ? 'meetings.words.againDraft' : 'meetings.words.againText'),
       confirmLabel: t('meetings.words.againConfirm'),
       tone: 'danger',
     });
@@ -202,18 +205,34 @@ function OneMeeting({ id }: { id: string }) {
     setParams({}, { replace: true }); // the new voices have to be named first
   }
 
+  async function writeAgain() {
+    const agreed = await confirm({
+      title: t('meetings.review.againTitle'),
+      body: t('meetings.review.againText'),
+      confirmLabel: t('meetings.review.again'),
+      tone: 'danger',
+    });
+    if (!agreed) return;
+    await act(() => readMeeting(id));
+    show();
+  }
+
   /** Naming the voices comes first; the words can be read before that and the names changed after it. */
   const view = !spoken ? null : (params.get('view') ?? (meeting.status === 'voices' ? 'voices' : 'words')) === 'voices' ? 'voices' : 'words';
-  const show = (next: 'voices' | 'words') => setParams({ view: next }, { replace: true });
+  /** Without a tab the meeting opens at its first one. */
+  const show = (next?: { view: 'voices' | 'words'; tab?: 'words' }) => setParams(next ?? {}, { replace: true });
 
   const keep = () => void act(() => patchMeeting(id, { keep_audio: !meeting.keep_audio }));
   const canKeep = (meeting.status === 'saved' || spoken) && meeting.has_audio;
   const actions: { icon: LucideIcon; label: string; onSelect: () => void; danger?: boolean }[] = [
     { icon: Pencil, label: t('meetings.menu.edit'), onSelect: () => setBox('edit') },
     { icon: FolderInput, label: t('meetings.menu.move'), onSelect: () => setBox('move') },
-    ...(view === 'words' ? [{ icon: UsersRound, label: t('meetings.menu.voices'), onSelect: () => show('voices') }] : []),
-    ...(view === 'voices' ? [{ icon: FileText, label: t('meetings.voices.read'), onSelect: () => show('words') }] : []),
-    ...(spoken && meeting.has_audio ? [{ icon: RotateCcw, label: t('meetings.menu.again'), onSelect: () => void hearAgain() }] : []),
+    ...(view === 'words' ? [{ icon: UsersRound, label: t('meetings.menu.voices'), onSelect: () => show({ view: 'voices' }) }] : []),
+    ...(view === 'voices' ? [{ icon: FileText, label: t('meetings.voices.read'), onSelect: () => show({ view: 'words', tab: 'words' }) }] : []),
+    ...(meeting.status === 'draft' ? [{ icon: ListRestart, label: t('meetings.review.again'), onSelect: () => void writeAgain() }] : []),
+    ...(spoken && meeting.has_audio && meeting.status !== 'approved' && meeting.status !== 'reading'
+      ? [{ icon: RotateCcw, label: t('meetings.menu.again'), onSelect: () => void hearAgain() }]
+      : []),
     { icon: Trash2, label: t('meetings.menu.delete'), onSelect: () => void remove(), danger: true },
   ];
   const menu: SheetEntry[] = [
@@ -264,7 +283,7 @@ function OneMeeting({ id }: { id: string }) {
       <>
         {view === 'voices' ? (
           <Voices
-            head={{ ...head, back: meeting.status === 'text' ? { label: t('meetings.words.back'), onClick: () => show('words') } : undefined }}
+            head={{ ...head, back: isNamed(meeting) ? { label: t('meetings.words.back'), onClick: () => show() } : undefined }}
             meeting={meeting}
             words={words}
             projects={projects}
@@ -272,7 +291,7 @@ function OneMeeting({ id }: { id: string }) {
             onDone={(next) => {
               if (next) setMeeting(next);
               else void load();
-              show('words');
+              show();
             }}
           />
         ) : (
@@ -283,8 +302,9 @@ function OneMeeting({ id }: { id: string }) {
             projects={projects}
             onLine={onLine}
             onKeep={keep}
-            onVoices={() => show('voices')}
+            onVoices={() => show({ view: 'voices' })}
             onChanged={setMeeting}
+            onAgain={() => void writeAgain()}
           />
         )}
         {opened}

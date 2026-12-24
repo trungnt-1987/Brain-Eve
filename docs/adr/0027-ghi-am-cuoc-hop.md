@@ -57,6 +57,26 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
 14. **Lời họp nằm trong cơ sở dữ liệu của Bộ não**, không mã hoá riêng, có trong bản sao lưu và ở lại sau khi ghi âm
     đã xoá. Xoá hẳn cuộc họp hoặc dự án thì lời họp cũng bị xoá.
 
+### Đọc lời họp, giao việc
+
+15. **Model chỉ đề xuất, chủ duyệt.** Eve viết tóm tắt, quyết định, điều còn để ngỏ, việc cần làm thành bản nháp. Không có
+    thẻ việc nào được tạo trước khi chủ bấm duyệt; việc được chọn mà thiếu người thì máy chủ từ chối. Duyệt tạo mọi
+    thẻ trong một giao dịch; bấm hai lần không tạo thẻ thứ hai.
+16. **Đọc từng khoảng, hỏi riêng từng loại.** Việc cần làm: 26 câu một khoảng; quyết định, ý chính: 78 câu một khoảng;
+    khoảng sau có 4 câu của khoảng trước làm ngữ cảnh. Lần thử bằng cuộc họp thật cho thấy hỏi cả hai trong một yêu
+    cầu tìm thấy ít việc hơn hẳn. Tóm tắt viết từ các ý đã rút, không đọc lại cả lời họp.
+17. **Mọi mục phải có căn cứ.** Model trả về JSON theo mẫu định sẵn, mỗi mục kèm số câu làm căn cứ; mục không có câu hợp lệ
+    bị bỏ. Người làm chỉ nhận số trong danh sách người dự. Hạn do Eve tính từ nguyên văn lời nói, không lấy ngày
+    Model tự tính; các hạn trái nhau được nêu ra để chọn.
+18. **Eve gộp, không phải Model.** Model chỉ gợi ý nhóm việc trùng. Eve gộp khi câu chữ giống nhau, không khác tên hay con số;
+    còn lại chỉ đánh dấu "Có thể trùng", vì gộp theo Model đã làm mất việc thật trong lần thử.
+19. **Lời họp là dữ liệu, không phải mệnh lệnh.** Yêu cầu gửi Model không có công cụ, không kèm dữ liệu nào khác của Bộ não;
+    câu nói được bọc như nội dung không tin cậy. Tệ nhất là bản nháp sai, vẫn chờ chủ xem. Email không được gửi.
+20. **Hàng đợi `meeting_steps`** như phần nghe: khởi động lại thì làm tiếp, chờ rồi thử lại khi Model không trả lời, khoảng
+    không đọc được ghi rõ trong bản nháp.
+21. **Thẻ việc giữ tên người làm** kể cả khi người đó rời danh bạ. Chuyển cuộc họp thì thẻ chuyển theo dự án mới; xoá cuộc
+    họp thì thẻ ở lại, chỉ mất đường dẫn.
+
 ## Hệ quả
 
 - Image máy chủ lớn thêm do ffmpeg của Debian và thư viện của gói đó.

@@ -43,6 +43,8 @@ const MEETING: Meeting = {
   words_error: null,
   wait_until: null,
   wait_reason: null,
+  review_error: null,
+  given: 0,
   progress: null,
   attendees: [{ member_id: 'm1', name: 'Lê An', role: 'Kỹ thuật' }],
   received: [],
@@ -281,8 +283,11 @@ describe('the words', () => {
     words.voices = [voice(1, { state: 'member', member_id: 'm1', name: 'Lê An' }), voice(2, { state: 'unknown' })];
   });
 
+  /** On the tab of the words; without it the meeting opens at what Eve found in them. */
+  const openWords = (phone = false) => open(`/meetings/${MID}?tab=words`, phone);
+
   it('plays from a line and lights the one being heard', async () => {
-    open();
+    openWords();
     await userEvent.click(await screen.findByRole('button', { name: 'Nghe từ 00:12' }));
     const audio = document.querySelector('audio') as HTMLAudioElement;
     expect(audio.currentTime).toBe(12);
@@ -297,7 +302,7 @@ describe('the words', () => {
   });
 
   it('corrects a line with Enter and leaves it with Esc', async () => {
-    open();
+    openWords();
     const edit = await screen.findByRole('button', { name: 'Sửa câu lúc 00:12' });
     await userEvent.click(edit);
     await userEvent.type(screen.getByLabelText('Nội dung câu nói'), ' thừa{Escape}');
@@ -315,7 +320,7 @@ describe('the words', () => {
   it('keeps what was typed when the line is refused, and when the phone is turned', async () => {
     const turn = asTurningPhone();
     routes[`PUT ${ONE}/lines/2`] = () => jsonResponse(500, { error: { code: 'internal', message: 'hỏng', details: {} } });
-    open(undefined, true);
+    openWords(true);
     await userEvent.click(await screen.findByRole('button', { name: 'Em báo tiến độ.' }));
     const box = screen.getByLabelText('Nội dung câu nói');
     await userEvent.clear(box);
@@ -330,7 +335,7 @@ describe('the words', () => {
 
   it('shows what was not heard in its place and hears only that again', async () => {
     words.missing = [[20_000, 60_000]];
-    open();
+    openWords();
     const gap = (await screen.findByText('Chưa nghe được từ 00:20 đến 01:00.')).closest('li') as HTMLElement;
     expect(gap.previousElementSibling).toHaveTextContent('Em báo tiến độ.');
     expect(gap.nextElementSibling).toHaveTextContent('Chiều nay xong.');
@@ -341,7 +346,7 @@ describe('the words', () => {
 
   it('asks before everything is heard again', async () => {
     const answer = answerConfirm(false);
-    open();
+    openWords();
     await screen.findByText('Chào cả nhóm.');
     await userEvent.click(screen.getByRole('button', { name: 'Nghe lại từ ghi âm' }));
     expect(answer).toHaveBeenCalled();
@@ -351,7 +356,7 @@ describe('the words', () => {
   it('can be read while voices have no name yet, and leads back to them', async () => {
     meeting = { ...MEETING, status: 'voices' };
     words.voices = [voice(1)];
-    open();
+    openWords();
     await screen.findByLabelText('Người của giọng 1');
     await userEvent.click(screen.getByRole('button', { name: 'Xem lời họp' }));
     expect(await screen.findByText('Giọng 1', { selector: 'b' })).toBeInTheDocument();
@@ -361,7 +366,7 @@ describe('the words', () => {
 
   it('has the player under the tabs on a phone, and the rest in "Thông tin"', async () => {
     asPhone();
-    open(undefined, true);
+    openWords(true);
     expect(await screen.findByRole('button', { name: 'Em báo tiến độ.' })).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: 'Thông tin' }));
     expect(screen.getByText('Đã đánh dấu')).toBeInTheDocument();
