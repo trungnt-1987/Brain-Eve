@@ -56,7 +56,7 @@ jobs:
         run: |
           "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
           pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
-          desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi
+          desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -Quick:$${{ inputs.keep != true }}
       - name: Install, use and remove
         run: |
           npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1

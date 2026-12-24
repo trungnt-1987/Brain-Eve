@@ -2,7 +2,10 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Build the setup of Eve for Windows (ADR 0027) and the text that describes it for the self-update.
 # Needs: EveBrain.exe built, web/dist built, uv, npm, cargo and Python.
-param([Parameter(Mandatory)][string]$Out)
+param(
+    [Parameter(Mandatory)][string]$Out,
+    [switch]$Quick # a trial: see bo-cai.ps1
+)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -32,7 +35,7 @@ Copy-Item "$repo/LICENSE", "$repo/THIRD_PARTY_NOTICES.md" $app
 Copy-Item "$PSScriptRoot/vo/icons/icon.png" $app # for the notices of Windows
 
 $setup = Join-Path $Out "EveBrain-Setup.exe"
-& "$PSScriptRoot/bo-cai.ps1" -App $app -Out $setup -Version $Version
+& "$PSScriptRoot/bo-cai.ps1" -App $app -Out $setup -Version $Version -Quick:$Quick
 $installed = (Get-ChildItem $app -Recurse -File -Force | Measure-Object Length -Sum).Sum
 python -X utf8 "$PSScriptRoot/ban-moi.py" $setup $Version $installed "$Out/EveBrain-windows.json"
 "SHA-256 $((Get-FileHash $setup).Hash.ToLower())"

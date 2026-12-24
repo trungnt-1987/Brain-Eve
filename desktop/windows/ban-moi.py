@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 
 REPO = Path(__file__).resolve().parents[2]
 #: So many versions are described; whoever is further behind reads the release page.
@@ -31,6 +32,8 @@ def describe(setup: Path, version: str, installed: int, changelog: str) -> bytes
         raise SystemExit(f"cannot load {path}")
     updater = importlib.util.module_from_spec(spec)
     sys.modules["eve_updater"] = updater  # its dataclasses look themselves up
+    # A part of Linux it takes along; reading a changelog has no use for it.
+    sys.modules.setdefault("fcntl", ModuleType("fcntl"))
     spec.loader.exec_module(updater)
 
     dates = dict(HEAD.findall(changelog))

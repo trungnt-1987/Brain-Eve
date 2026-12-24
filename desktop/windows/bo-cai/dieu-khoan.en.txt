@@ -5,7 +5,7 @@ Email: info@eveone.vn
 Website: https://eveone.vn
 Terms number 1, 24 December 2026.
 
-Please read before installing. Install and use EveBrain ("Eve") only if you agree with everything below. If you do not agree, choose "I do not agree" or close the setup. Eve will then not be installed.
+Please read before installing. Install and use EveBrain ("Eve") only if you agree with everything below. If you do not agree, leave the agreement box unticked and click Cancel to close the setup. Eve will then not be installed.
 
 SUMMARY (for easy reading only; the full text is in the sections below)
 - Eve is free, open-source software under the MIT License and runs on your own computer.
@@ -18,7 +18,7 @@ SUMMARY (for easy reading only; the full text is in the sections below)
 1. PARTIES AND ACCEPTANCE
 1.1. "The Author" means the individual Ngô Thành Trung, who develops and releases Eve (contact: info@eveone.vn, https://eveone.vn). "Contributors" are people who submit code or content to the Eve project. "You" or "the User" means the person who installs and uses Eve.
 1.2. You confirm that you are at least 18 years old. A person under 18 may use Eve only with the consent and supervision of a parent or guardian.
-1.3. Choosing "I agree" in the setup, or continuing to install and use Eve, means that you have read and accepted these terms. The terms are published on the release page and are kept in the program folder so that you can read them again at any time.
+1.3. Ticking the box "I have read and agree to the terms of use and the disclaimer" in the setup, or continuing to install and use Eve, means that you have read and accepted these terms. The terms are published on the release page and are kept in the program folder so that you can read them again at any time.
 
 2. LICENCE AND INTELLECTUAL PROPERTY
 2.1. The source code of Eve is released under the MIT License. The full licence is in the LICENSE file in the program folder. These terms do not narrow the rights that the MIT License gives for the source code. Where the two differ about rights in the source code, the MIT License applies.
@@ -81,9 +81,9 @@ The Zalo personal connection is not official and is off by default. It may go ag
 10.3. If you find a security vulnerability in Eve, please report it privately through the security reporting feature of the GitHub repository or at info@eveone.vn before making it public.
 
 11. THE SETUP, SIGNATURES AND UPDATES
-11.1. Download Eve only from official sources: the release page https://github.com/trungnt-1987/Brain-Eve/releases or the Microsoft Store (when available). Do not use copies distributed by others.
+11.1. Download Eve only from official sources: the release page https://github.com/trungnt-1987/Brain-Eve/releases. Do not use copies distributed by others.
 11.2. The setup downloaded from the release page may not have a Windows code signature, so Windows may show a warning when it is opened. Compare the SHA-256 shown on the release page when you want to be sure.
-11.3. When Eve updates itself, it checks the Author's signature before installing. A copy installed from the Microsoft Store is updated through the Microsoft Store.
+11.3. When Eve updates itself, it checks the Author's signature before installing.
 11.4. Updates can change or remove features. Back up before updating.
 
 12. LAWFUL USE
