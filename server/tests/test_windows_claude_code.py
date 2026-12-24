@@ -224,6 +224,7 @@ def test_a_file_that_is_always_wrong_is_not_fetched_for_ever(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(claude_code, "PAUSES", (0.01,))
+    monkeypatch.setattr(claude_code, "LOOK_S", 0.01)
     pypi = PyPI(b"x" * len(WHEEL))
     tool = claude(tmp_path, pypi)
     tool.want()
@@ -232,10 +233,22 @@ def test_a_file_that_is_always_wrong_is_not_fetched_for_ever(
         task = asyncio.create_task(tool.run())
         await until(lambda: len(pypi.asked) == 3)
         await asyncio.sleep(0.1)
+        assert (len(pypi.asked), tool.problem) == (3, "damaged")
+
+        # The same when the right one is spoiled again and again.
+        def spoiled() -> bool:
+            if tool.phase == "ready":
+                tool._newest().write_bytes(b"")
+            return tool.problem is not None
+
+        pypi.data = WHEEL
+        tool.want()
+        await until(spoiled)
+        await asyncio.sleep(0.1)
+        assert (len(pypi.asked), tool.problem) == (6, "blocked")
         task.cancel()
 
     asyncio.run(go())
-    assert (len(pypi.asked), tool.problem) == (3, "damaged")
 
 
 def test_a_download_that_comes_further_is_tried_again_soon(tmp_path: Path) -> None:

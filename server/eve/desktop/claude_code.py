@@ -45,8 +45,9 @@ SPARE = 1_100_000_000
 #: Between two looks whether it is wanted and there, and after each failure in a row.
 LOOK_S = 60.0
 PAUSES = (60.0, 300.0, 1800.0, 3600.0)
-#: A file that is wrong this often will be wrong again: only the user asks for another try.
-DAMAGED_MAX = 3
+#: Whole downloads that came to nothing (a wrong file, or something takes it away each time):
+#: after this many only the user asks for another one.
+WHOLE_MAX = 3
 #: What Eve puts into the folder, and so what it may take out again.
 _OURS = re.compile(r"moi|\d+(\.\d+){1,3}(\.whl(\.part)?)?")
 
@@ -93,6 +94,7 @@ class ClaudeCode:
         self._wake = asyncio.Event()
         self._busy: Literal["downloading", "unpacking"] | None = None
         self._failures = 0
+        self._spent = 0
         self._checked = False
         self.problem: Problem | None = None
         self.done = 0
@@ -146,7 +148,7 @@ class ClaudeCode:
         if self._busy is None and self._taken_away():
             hostos.rmtree(self._newest().parent, ignore_errors=True)
         self.problem = None
-        self._failures = 0
+        self._failures = self._spent = 0
         self._wake.set()
 
     # -- fetching it ---------------------------------------------------------------------------
@@ -213,6 +215,7 @@ class ClaudeCode:
                 progress=self._progress,
                 transport=self._transport,
             )
+            self._spent += 1
             self._busy = "unpacking"
             await asyncio.to_thread(self._unpack, wheel)
             self.problem, self._failures, self._checked = None, 0, True
@@ -220,6 +223,8 @@ class ClaudeCode:
         except NoRoomError:
             self._fail("disk")
         except FetchError as exc:
+            if exc.reason == "damaged" and self._busy == "downloading":
+                self._spent += 1
             self._fail(exc.reason)
         except (httpx.HTTPError, httpx.InvalidURL):
             self._fail("network")
@@ -241,13 +246,13 @@ class ClaudeCode:
         """Until cancelled."""
         while True:
             self._wake.clear()
-            wait: float | None = LOOK_S
+            wait = LOOK_S
             try:
                 if self.folder.is_dir():
                     if not self._checked:
                         await asyncio.to_thread(self._check)
                         self._checked = True
-                    if self._taken_away():
+                    if self._taken_away() or (self._spent >= WHOLE_MAX and not self._whole()):
                         # Fetched again it would go the same way: the user allows it first.
                         if self.problem is None:
                             self._fail("blocked")
@@ -256,10 +261,8 @@ class ClaudeCode:
                     if self._whole():
                         self.problem = None
                         await asyncio.to_thread(self._tidy)
-                    elif self._taken_away():
-                        pass  # look again: it may come back out of quarantine
-                    elif self.problem == "damaged" and self._failures >= DAMAGED_MAX:
-                        wait = None
+                    elif self._taken_away() or self._spent >= WHOLE_MAX:
+                        pass  # only look: it may come back out of quarantine
                     elif self._failures:
                         wait = PAUSES[min(self._failures, len(PAUSES)) - 1]
             except Exception:
