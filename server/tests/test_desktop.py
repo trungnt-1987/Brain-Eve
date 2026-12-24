@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -404,6 +405,14 @@ def test_another_name_does_not_make_this_computer_a_visitor(
     assert codes == [401] * 5 + [403]
     lock(window, "user")
     assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
+
+
+def test_a_doubled_host_is_nobody(window: TestClient) -> None:
+    twice = [("Host", "127.0.0.1"), ("Host", "127.0.0.1"), ("CF-Connecting-IP", "203.0.113.5")]
+    wrong = {"username": "x", "password": "y", "totp": ""}
+    answer = window.post("/api/auth/login", json=wrong, headers=httpx.Headers(twice))
+    assert answer.status_code == 400
+    assert "invalid host" in answer.text
 
 
 def test_the_way_of_remote_access_still_says_who_asks(state: AppState) -> None:
@@ -935,6 +944,27 @@ def test_keys_that_do_not_open_the_backup_are_not_used(state: AppState, harm: st
     assert {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")} == good[
         "brain_keys"
     ]
+
+
+def test_a_backup_of_damaged_data_does_not_stand_in_the_way(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    first = back_up()
+    second = first.with_name(first.name.replace(first.name[11:15], "2099"))
+    shutil.copy2(first, second)
+    asked: list[Path] = []
+
+    def opens(settings: Settings, staged: Path) -> bool:
+        asked.append(staged)
+        if len(asked) == 1:
+            raise sqlite3.DatabaseError("database disk image is malformed")
+        return True
+
+    monkeypatch.setattr(start, "_opens", opens)
+    assert start.restore_latest(settings, home) == first.name
+    assert len(asked) == 2
 
 
 def test_the_recovery_file_gets_its_turn_with_a_backup_tried_without_it(

@@ -448,6 +448,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return body, headers
 
     async def _url(self, path: str) -> str:
+        self.require("sidecar_secret")  # never set up: nothing to wait for
         place = await self.address() if self.address else self._settings.zalo_personal_url
         if place is None:
             raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar")

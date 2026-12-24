@@ -213,6 +213,7 @@ def _stage(
     try:
         info = _unpack(settings, archive, recovery, brains)
         info |= {"actor": actor, "source": source}
+        _to_disk(backups / STAGING)
         _write(backups / PENDING, info)
     except BaseException:
         # Also when the disk is full: half an archive would keep it full.
@@ -279,12 +280,13 @@ def _remove(path: Path) -> None:
 
 
 def _to_disk(path: Path) -> None:
-    """A copy is on the disk itself before the only other one goes away."""
+    """A copy is on the disk itself before the only other one goes away. On Windows, where that
+    is asked file by file, the databases and the keys."""
     if sys.platform != "win32":
         os.sync()
         return
     for item in [path] if path.is_file() else path.rglob("*"):
-        if item.is_file() and not item.is_symlink():
+        if item.suffix in (".db", ".key") and item.is_file():
             with contextlib.suppress(PermissionError), item.open("rb+") as handle:
                 os.fsync(handle.fileno())  # the read-only files of git refuse
 
@@ -385,6 +387,9 @@ def swapping(settings: Settings) -> bool:
 def apply_pending(settings: Settings) -> str | None:
     """Swap staged data in (or back out). Runs before anything opens a database."""
     backups = settings.resolved_backup_dir
+    for name in (PENDING, UNDO):
+        if (backups / name).exists():
+            _held((backups / name).read_bytes)  # held by another program is not "no request"
     info = pending(settings)
     undo = _read(backups / UNDO)
     if undo is not None and not (info or {}).get("phase"):

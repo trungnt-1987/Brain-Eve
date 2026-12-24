@@ -5,7 +5,7 @@
 // the package. thu_goi.ps1 opens WebView2's debugging port for it with a test-only policy.
 // Usage: node thu_giao_dien.mjs <first|second> <picture folder>
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -39,31 +39,58 @@ async function picture(name) {
   console.log(`PICTURE ${name} ${small.toString('base64')}`);
 }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-async function until(what, ms = 15_000) {
+async function until(what, ms = 15_000, name = 'something') {
   const end = Date.now() + ms;
   for (;;) {
     const got = await what();
     if (got) return got;
-    if (Date.now() > end) throw new Error('waited too long');
+    if (Date.now() > end) throw new Error(`waited too long for ${name}`);
     await sleep(250);
   }
 }
 const pwsh = (command) =>
   execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', timeout: 30_000 }).trim();
-/** By its title: MainWindowHandle may be a helper window of the same program. */
-const user32 = `$m = '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern '
-    Add-Type -Name W -Namespace U -MemberDefinition ($m + 'System.IntPtr FindWindow(string kind, string title);' +
-      $m + 'bool IsIconic(System.IntPtr h);' + $m + 'bool IsZoomed(System.IntPtr h);' +
-      $m + 'bool IsWindowVisible(System.IntPtr h);' + $m + 'bool ShowWindow(System.IntPtr h, int how);')
-    $h = [U.W]::FindWindow([NullString]::Value, 'Eve Brain')`;
+/** The windows of Eve as Windows sees them. MainWindowHandle and the title alone are not enough:
+ * the program has helper windows, and WebView2 gives its own ones the title of the page. */
+const code = `using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
+public static class Eve {
+  delegate bool Each(IntPtr h, IntPtr x);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr x);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
+  public static string State(IntPtr h) { return !IsWindowVisible(h) ? "hidden" : IsIconic(h) ? "minimized" : IsZoomed(h) ? "maximized" : "normal"; }
+  public static List<string> All = new List<string>();
+  public static IntPtr Main(uint eve) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, x) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      var title = new StringBuilder(200); GetWindowText(h, title, 200);
+      var kind = new StringBuilder(200); GetClassName(h, kind, 200);
+      if (pid == eve || title.ToString().Contains("Eve Brain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
+      if (pid == eve && title.ToString() == "Eve Brain") found = h;
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}`;
+const library = path.join(pictures, '..', 'eve-windows.dll');
+if (!existsSync(library)) {
+  writeFileSync(`${library}.cs`, code);
+  pwsh(`Add-Type -Path '${library}.cs' -OutputAssembly '${library}'`);
+}
+const ask = (what) => pwsh(`Add-Type -Path '${library}'; $h = [Eve]::Main((Get-Process EveBrain)[0].Id); ${what}`);
 /** What Windows says of the main window. The page cannot tell: the debugging port keeps it "seen". */
-const placed = () =>
-  pwsh(`${user32}
-    if (-not [U.W]::IsWindowVisible($h)) { 'hidden' } elseif ([U.W]::IsIconic($h)) { 'minimized' } elseif ([U.W]::IsZoomed($h)) { 'maximized' } else { 'normal' }`);
+const placed = () => ask('[Eve]::State($h)');
+const windows = () => ask('[Eve]::All -join " | "');
 /** What a click on the taskbar does to a window that was put down there. */
-const fromTaskbar = () =>
-  pwsh(`${user32}
-    [void][U.W]::ShowWindow($h, 9)`);
+const fromTaskbar = () => ask('[void][Eve]::ShowWindow($h, 9)');
+/** What the icon in the Start menu does while Eve runs. */
+const again = () => pwsh("Start-Process ('shell:AppsFolder\\' + (Get-AppxPackage EveOne.EveBrain.Trial).PackageFamilyName + '!EveBrain')");
 /** Whether the page draws again: ten frames in a row. */
 const draws = () =>
   page.evaluate(
@@ -128,13 +155,17 @@ if (part === 'first') {
   await check('nút Thu nhỏ, rồi mở lại từ thanh tác vụ thì thấy lại nội dung', async () => {
     await page.locator('.dk-buttons button').first().click();
     try {
-      await until(() => placed() === 'minimized');
+      await until(() => placed() === 'minimized', 15_000, 'the window to go down');
       await sleep(1500);
-    } finally {
-      fromTaskbar(); // whatever happened: the next steps need the window
+      fromTaskbar();
+      await until(() => placed() === 'normal', 15_000, 'the window to come back');
+      if (!(await draws())) throw new Error('the page stands still');
+    } catch (error) {
+      const now = windows();
+      again(); // the next steps need the window
+      await sleep(3000);
+      throw new Error(`${error.message}; ${now}; opened again: ${placed()}, draws: ${await draws()}`);
     }
-    await until(() => placed() === 'normal');
-    if (!(await draws())) throw new Error('the page stands still');
     await picture('1a-mo-lai-tu-thanh-tac-vu');
   });
   await check('nút đóng hỏi một lần: Esc thì không đóng nữa', async () => {

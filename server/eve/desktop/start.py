@@ -331,8 +331,11 @@ def restore_latest(settings: Settings, home: Path) -> str:
             continue
         staged = settings.resolved_backup_dir / restore.STAGING / str(info["stamp"])
         data = staged / "data"
-        if _known(data / "core" / "core.db", data / "brains") and _opens(settings, staged):
-            return item.path.name
+        try:
+            if _known(data / "core" / "core.db", data / "brains") and _opens(settings, staged):
+                return item.path.name
+        except sqlite3.DatabaseError as exc:  # damaged already when it was saved
+            problem = exc
         restore.unstage(settings)
     raise CannotStartError("no_backup") from problem
 

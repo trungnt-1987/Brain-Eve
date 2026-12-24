@@ -94,10 +94,10 @@ $shell.Refresh()
 Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"  # a second start shows the first
 Start-Sleep 20
 Show-Use "window open"
-# By its title: MainWindowHandle may be a helper window of the same program. 16 is WM_CLOSE.
-Add-Type -Name W -Namespace U -MemberDefinition ('[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);' +
-    '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint what, IntPtr a, IntPtr b);')
-"Close button: $([U.W]::PostMessage([U.W]::FindWindow([NullString]::Value, "Eve Brain"), 16, 0, 0))"
+# MainWindowHandle may be a helper window of the same program. 16 is WM_CLOSE.
+Add-Type -Path "$env:RUNNER_TEMP/eve-windows.dll"  # made by thu_giao_dien.mjs
+Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint what, IntPtr a, IntPtr b);'
+"Close button: $([U.W]::PostMessage([Eve]::Main($shell.Id), 16, 0, 0))"
 Start-Sleep 20
 Show-Use "window hidden"
 

@@ -240,9 +240,13 @@ class HostGuardMiddleware:
             return
         host = _headers(scope).get("host", "")
         if (
-            not host_allowed(host, self.allowed)
-            and not (self.derive and derived_host_ok(host))
-            and not (self.extra is not None and host_allowed(host, self.extra()))
+            # Two of them: each check would believe a different one (RFC 9112 3.2 asks for 400).
+            sum(name.lower() == b"host" for name, _ in scope.get("headers", [])) > 1
+            or (
+                not host_allowed(host, self.allowed)
+                and not (self.derive and derived_host_ok(host))
+                and not (self.extra is not None and host_allowed(host, self.extra()))
+            )
         ):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})

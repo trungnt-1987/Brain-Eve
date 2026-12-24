@@ -98,6 +98,8 @@ _PRIVATE_BLOCK = re.compile(
     re.DOTALL,
 )
 _MAX_ARG_CHARS = 4096
+#: What a URL parser leaves out at both ends.
+_IN_FRONT = "".join(map(chr, range(33)))
 
 
 def _is_secret_name(name: str) -> bool:
@@ -115,11 +117,18 @@ def _parts(text: str) -> list[str]:
     return [p.lower() for p in PurePosixPath(text).parts]
 
 
+def _address(text: str) -> str | None:
+    """A ``file:`` address as a URL parser reads it: no line ends or tabs anywhere, nothing in
+    front, one kind of slash. ``None`` for any other text."""
+    plain = re.sub(r"[\t\r\n]", "", text).strip(_IN_FRONT).replace("\\", "/")
+    return plain if plain[:5].lower() == "file:" else None
+
+
 def _looks_like_path(text: str) -> bool:
+    if _address(text) is not None:
+        return True
     if not text or len(text) > _MAX_ARG_CHARS or "\n" in text:
         return False
-    if text.lstrip().lower().startswith("file:"):
-        return True
     if text.startswith(("/", "~", "./", "../", "\\\\")) or re.match(r"^[A-Za-z]:[\\/]", text):
         return True
     if hostos.WINDOWS:
@@ -157,27 +166,23 @@ class SecretGuard:
 
     def check_path(self, raw: str) -> str | None:
         """Return why ``raw`` is refused, or None when it may be used."""
-        text = raw.strip()
-        if not text.lower().startswith("file:"):
-            return self._check(text)
-        # As the program that opens the address may read it: "Eve%20Brain" is "Eve Brain", and
-        # "?" or "#" may end the path or belong to it.
-        for address in (text, re.split(r"[?#]", text, maxsplit=1)[0]):
-            for _ in range(5):
-                address, before = unquote(address), address
-                if address == before:
-                    break
-            else:
-                return "this file address is encoded too many times"
-            reason = self._check_address(address)
-            if reason:
-                return reason
-        return None
+        plain = _address(raw)
+        if plain is None:
+            return self._check(raw.strip())
+        # Programs differ in what they make of the odd forms, and nobody needs them.
+        address = unquote(plain).replace("\\", "/")
+        if re.search(r"%[0-9a-fA-F]{2}", address):
+            return "this file address is encoded more than once"
+        if any(part.strip() in (".", "..") for part in re.split(r"[/?#]", address[5:])):
+            return "this file address goes up and down folders"
+        # "?" and "#" end the path or, for a careless program, belong to it.
+        ended = unquote(re.split(r"[?#]", plain, maxsplit=1)[0]).replace("\\", "/")
+        return self._check_address(address) or self._check_address(ended)
 
     def _check_address(self, address: str) -> str | None:
         address = re.sub(r"^(file:/*)localhost/", r"\1/", address, flags=re.IGNORECASE)
         if hostos.WINDOWS:
-            address = re.sub(r"^(file:[\\/]*[A-Za-z])\|", r"\1:", address, flags=re.IGNORECASE)
+            address = re.sub(r"^(file:/*[A-Za-z])\|", r"\1:", address, flags=re.IGNORECASE)
         text = re.sub(r"^file:(//)?", "", address, flags=re.IGNORECASE)
         if hostos.WINDOWS and re.match(r"^/[A-Za-z]:", text):
             text = text[1:]  # file:///C:/...

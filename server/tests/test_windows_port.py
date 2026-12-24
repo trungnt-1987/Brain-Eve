@@ -240,11 +240,42 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         (home / "data" / "core.db").as_uri(),
         (home / "tunnel" / "config.json").as_uri().replace("tunnel", "%74unnel"),
         (home / "data" / "core.db").as_uri() + "#a",
+        "file:///x/../C:/Users/An/Eve%20Brain/a",
+        "file:///./C:/Users/An/Eve%20Brain/a",
+        "file:" + str(home / "data" / "core.db").replace("/", "\\"),
+        "fi\tle:///C:/Users/lan/.codex/x",
+        "\x01file://srv/share/x",
+        (home / "data" / "core.db").as_uri().replace("core", "\nco\tre"),
+        "file:///" + "\t" * 5000 + (home / "data" / "core.db").as_posix().lstrip("/"),
     ):
         assert guard.check_arguments({"x": address}), address
     assert guard.check_arguments({"x": (home / "work" / "a b.md").as_uri()}) is None
+    for text in ("File: báo cáo 50%\nxem thêm C:\\Users\\lan\\a.txt", "file: a/b?"):
+        assert guard.check_arguments({"x": text}) is None, text
     for text in ("Hẹn 9:30, xem a/b", "Q: hỏi gì/ở đâu", r"dòng 1\n dòng 2", "đọc kỹ .env là gì"):
         assert guard.check_arguments({"x": text}) is None, text
     fine = ("https://example.com/a/b", "origin/main~1", "owner/repo:tag", r"C:\Users\lan\a.txt")
     for text in (*fine, str(home / "work" / "a.md")):
         assert guard.check_arguments({"x": text}) is None, text
+
+
+@pytest.mark.skipif(hostos.WINDOWS, reason="Linux paths")
+@pytest.mark.parametrize(
+    "address",
+    [
+        "file:///data/eve/%252e%252e/../core.db",
+        "file:///proc/%252e%252e/../self/environ",
+        "file:///x/%2e%2e/data/eve/core.db",
+        "fi\tle:///data/eve/core.db",
+        "\x01file:///data/eve/co\nre.db",
+        "file:///data/eve/co%72e.db#x",
+        "file:\\\\\\data\\eve\\core.db",
+        "file://localhost/data/eve/core.db",
+    ],
+)
+def test_the_guard_reads_file_addresses_like_a_browser_does(address: str) -> None:
+    from eve.mcp.guard import SecretGuard
+
+    guard = SecretGuard([Path("/data/eve")])
+    assert guard.check_arguments({"x": address})
+    assert guard.check_arguments({"x": "file:///srv/work/b%C3%A1o%20c%C3%A1o.md"}) is None
