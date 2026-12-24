@@ -25,6 +25,7 @@ from collections.abc import Iterable
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from eve.core import hostos
 from eve.core.log import redact_text
 
 SECRET_NAMES: tuple[str, ...] = (
@@ -75,6 +76,18 @@ SECRET_DIRS: frozenset[str] = frozenset(
     {".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gcloud"}
 )
 
+#: The same kind of place on Windows, below the user's folder: sign-ins of the command line
+#: tools and of the browsers, and what Windows itself keeps under lock.
+WINDOWS_SECRET_DIRS: frozenset[str] = frozenset(
+    {
+        *(".claude", ".codex", ".gemini", "roaming/gcloud", "roaming/github cli", "roaming/rclone"),
+        *("microsoft/credentials", "microsoft/protect", "microsoft/vault", "microsoft/edge"),
+        *("google/chrome", "bravesoftware/brave-browser", "mozilla/firefox"),
+    }
+)
+#: Eve's own folders beside its data in "Eve Brain"; "work" stays open to tools.
+WINDOWS_OWN_DIRS: tuple[str, ...] = ("backups", "logs", "tunnel", "zalo-link", "zalo-data")
+
 SYSTEM_DIRS: tuple[str, ...] = ("/etc/ssl/private", "/proc", "/sys", "/root")
 
 _PRIVATE_BLOCK = re.compile(
@@ -92,7 +105,11 @@ def _is_secret_name(name: str) -> bool:
 
 def _parts(text: str) -> list[str]:
     if "\\" in text or re.match(r"^[A-Za-z]:", text):
-        return [p.lower() for p in PureWindowsPath(text).parts]
+        found = PureWindowsPath(text).parts
+        if hostos.WINDOWS:
+            # "master.key." and "master.key::$DATA": Windows opens master.key for both.
+            found = (*found[:1], *(p.split(":")[0].rstrip(". ") or p for p in found[1:]))
+        return [p.lower() for p in found]
     return [p.lower() for p in PurePosixPath(text).parts]
 
 
@@ -124,8 +141,9 @@ class SecretGuard:
     def _reason_for_parts(self, parts: list[str]) -> str | None:
         if parts and _is_secret_name(parts[-1]):
             return f"'{parts[-1]}' is a secret file"
+        secret = SECRET_DIRS | WINDOWS_SECRET_DIRS if hostos.WINDOWS else SECRET_DIRS
         for i, part in enumerate(parts):
-            if part in SECRET_DIRS or "/".join(parts[i : i + 2]) in SECRET_DIRS:
+            if part in secret or "/".join(parts[i : i + 2]) in secret:
                 return f"'{part}' is a secret folder"
         return None
 
@@ -136,6 +154,14 @@ class SecretGuard:
             return "a path cannot hold a NUL character"
         if text.lower().startswith("file:"):
             text = re.sub(r"^file:(//)?", "", text, flags=re.IGNORECASE)
+            if hostos.WINDOWS and re.match(r"^/[A-Za-z]:", text):
+                text = text[1:]  # file:///C:/...
+            elif hostos.WINDOWS and raw.strip()[5:7] == "//" and not text.startswith("/"):
+                return "network places are not allowed"  # file://server/share
+        if hostos.WINDOWS and re.match(r"^[\\/]{2}", text):
+            # Before anything touches the disk: only asking about a share already sends the
+            # owner's Windows sign-in to the server that holds it.
+            return "network and device places are not allowed"
         reason = self._reason_for_parts(_parts(text))
         if reason:
             return reason
@@ -188,6 +214,8 @@ def _walk(value: Any, key: str = "", depth: int = 0) -> Iterable[tuple[str, Any]
 def default_protected(data_dir: Path, master_key_file: Path) -> list[Path]:
     """Eve's data folder (database, vault, plugin state) and key folder."""
     paths = [data_dir, master_key_file.parent]
+    if hostos.WINDOWS:
+        paths += [data_dir.parent / name for name in WINDOWS_OWN_DIRS]
     home = os.environ.get("HOME")
     if home:
         paths.append(Path(home) / ".config" / "rclone")

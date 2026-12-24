@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from eve.core.errors import EveError
+from eve.core.hostos import WINDOWS
 from eve.mcp.guard import SecretGuard
 
 #: Default end of the output kept (Đợt 4 S2: "giữ mã thoát + 4000 ký tự cuối").
@@ -207,6 +208,8 @@ class SandboxClient:
         self.max_timeout = max_timeout
 
     def _connect(self, timeout: float) -> socket.socket:
+        if WINDOWS:
+            raise SandboxError("Bản Eve cho Windows chưa chạy được script của kỹ năng.")
         if not self.socket_path.exists():
             raise SandboxError(
                 "Hộp cát (eve-sandbox) chưa chạy trên máy chủ này: không có lối kết nối "

@@ -124,3 +124,19 @@ updates:
     groups:
       e2e-tools:
         patterns: ["*"]
+
+  - package-ecosystem: cargo
+
+    cooldown:
+
+      default-days: 7
+    directory: /desktop/windows/vo
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: "deps"

@@ -297,7 +297,8 @@ async def meta_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    return back_to_eve(core, f"/b/{target.brain_id}/connections?meta={outcome}")
+    path = f"/b/{target.brain_id}/connections?meta={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))
 
 
 @router.get("/webhooks/meta/{token}", tags=["webhooks"])
@@ -377,7 +378,8 @@ async def threads_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    return back_to_eve(core, f"/b/{target.brain_id}/connections?threads={outcome}")
+    path = f"/b/{target.brain_id}/connections?threads={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))
 
 
 @router.get("/webhooks/threads/{token}", tags=["webhooks"])

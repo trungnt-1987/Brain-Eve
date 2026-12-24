@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, func, select
 
 from eve.brain.notes import split_frontmatter
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
@@ -99,7 +100,8 @@ def _clip(text: str, limit: int) -> str:
 
 def _safe_name(name: str) -> str:
     s = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", "_", str(name or "").strip()).strip(" .")
-    return s[:120] or "file"
+    s = s[:120] or "file"
+    return s if hostos.plain_name(s) else f"tep-{s.replace('~', '-').rstrip('. ')}"
 
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]+")

@@ -3,7 +3,6 @@
 //! Eve's server as a child process, inside a Job Object: whatever way this program ends, even
 //! killed from Task Manager, Windows ends the server and everything it started.
 
-use crate::http::Address;
 use crate::job::Job;
 use crate::kept::Level;
 use std::io::{self, PipeReader, Read, Write};
@@ -13,7 +12,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-/// How long the server gets to end its work (it waits 5 seconds for open requests).
+/// How long the server gets to end its work (it waits 3 seconds for open requests).
 const POLITE: Duration = Duration::from_secs(8);
 const LOG_SIZE: u64 = 5 * 1024 * 1024;
 
@@ -25,8 +24,10 @@ pub struct Core {
 }
 
 impl Core {
-    /// Start `eve desktop` and hand it the key. `restore`: put the newest backup in place first.
-    pub fn start(home: &Path, address: &Address, level: Level, restore: bool) -> io::Result<Self> {
+    /// Start `eve desktop` and hand it the key. `port`: the one it had last time, or 0; the
+    /// server takes its address itself and writes the number to `start.json`.
+    /// `restore`: put the newest backup in place first.
+    pub fn start(home: &Path, key: &str, port: u16, level: Level, restore: bool) -> io::Result<Self> {
         let exe = std::env::current_exe()?;
         let root = exe.parent().ok_or_else(|| io::Error::other("no folder"))?;
         let job = Job::new(level)?;
@@ -37,7 +38,7 @@ impl Core {
             .arg(home)
             .arg("--app")
             .arg(root)
-            .args(["--port", &address.port.to_string()])
+            .args(["--port", &port.to_string()])
             .current_dir(root)
             .stdin(Stdio::piped())
             .stdout(input.try_clone()?)
@@ -52,7 +53,7 @@ impl Core {
         // The server does nothing before it has the key: all it starts lands in the job.
         let ready = job.add(&child).and_then(|()| {
             let mut pipe = child.stdin.take().ok_or_else(|| io::Error::other("no input"))?;
-            writeln!(pipe, "{}", address.key)?;
+            writeln!(pipe, "{key}")?;
             Ok(pipe)
         });
         match ready {

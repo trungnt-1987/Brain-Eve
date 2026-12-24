@@ -44,6 +44,11 @@ pub struct Eve {
     pub news: Mutex<Vec<Value>>,
     /// The page asked what closing means; a second try closes without asking.
     pub asked: AtomicBool,
+    /// The window was shown once its first page was there. Never again by itself after that: a
+    /// cancelled `eve-window:` address counts as a loaded page too.
+    pub shown: AtomicBool,
+    /// The page draws nothing now: nobody sees the window.
+    pub resting: AtomicBool,
     /// Started with Windows: the window waits in the tray until it is asked for.
     pub hidden_start: AtomicBool,
     /// "Try again": whether to restore the newest backup first.
@@ -96,6 +101,10 @@ pub fn order(app: &AppHandle, word: &str) {
         "minimize" => window::minimize(app),
         "maximize" => window::maximize(app),
         "close" => window::close(app),
+        // The answer to "what does closing mean" when the server could not write it down.
+        "quit" => quit(app),
+        "tray" => window::to_tray(app),
+        "locked" => window::close_views(app),
         // The owner changed their mind in the "what does closing mean" question.
         "stay" => eve.asked.store(false, SeqCst),
         "ready" => {
@@ -106,7 +115,7 @@ pub fn order(app: &AppHandle, word: &str) {
             }
         }
         // The session of the page ended (signed out elsewhere, data restored).
-        "signin" => aside(app, |app, _| keeper::sign_in(app)),
+        "signin" => aside(app, |app, _| _ = keeper::sign_in(app)),
         "language-vi" | "language-en" => {
             let english = word == "language-en";
             let changed = {
@@ -121,6 +130,7 @@ pub fn order(app: &AppHandle, word: &str) {
             }
         }
         "log" => win::open_folder(&eve.home.join("logs")),
+        "data" => win::open_folder(&eve.home),
         "retry" if failed => drop(eve.retry.send(false)),
         "restore" if failed => drop(eve.retry.send(true)),
         _ => {}
@@ -134,6 +144,7 @@ pub fn lock(app: &AppHandle, reason: &'static str) {
         let Ok(answer) = address.post("/api/desktop/shell/lock", json!({ "reason": reason })) else { return };
         if answer.body["locked"] == true {
             win::clear_notices();
+            window::close_views(app);
             tell(app, json!({ "kind": "locked" }));
         } else if reason == "user" && answer.status == 200 {
             window::show(app);
@@ -167,9 +178,11 @@ fn main() {
         Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows."),
     };
     if tauri::webview_version().is_err() {
-        win::warn(
-            "Eve cần Microsoft Edge WebView2 Runtime để hiện cửa sổ. Trang tải của Microsoft sẽ mở sau khi bấm OK. Cài xong rồi mở lại Eve.",
-        );
+        win::warn(if kept::Kept::load(&home).english {
+            "Eve needs the Microsoft Edge WebView2 Runtime to show its window. Microsoft's download page opens after OK. Install it, then open Eve again."
+        } else {
+            "Eve cần Microsoft Edge WebView2 Runtime để hiện cửa sổ. Trang tải của Microsoft sẽ mở sau khi bấm OK. Cài xong rồi mở lại Eve."
+        });
         if let Ok(page) = "https://go.microsoft.com/fwlink/p/?LinkId=2124703".parse() {
             win::open_address(&page);
         }
@@ -188,6 +201,8 @@ fn main() {
         page_ready: AtomicBool::new(false),
         news: Mutex::new(Vec::new()),
         asked: AtomicBool::new(false),
+        shown: AtomicBool::new(hidden),
+        resting: AtomicBool::new(false),
         hidden_start: AtomicBool::new(hidden),
         retry,
     };

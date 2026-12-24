@@ -237,6 +237,7 @@ def build_app(
         core.api_limiter,
         extra_hosts=core.remote.hosts,
         extra_origins=core.remote.origins,
+        unlimited=lambda scope: core.desktop is not None and core.desktop.is_shell(scope),
     )
     return secured, core.brains.default()
 

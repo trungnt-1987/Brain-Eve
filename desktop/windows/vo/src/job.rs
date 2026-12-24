@@ -41,7 +41,7 @@ impl Job {
     pub fn new(level: Level) -> io::Result<Self> {
         let handle = unsafe { CreateJobObjectW(None, None)? };
         let job = Self { handle, seen: Mutex::new((Instant::now(), 0)) };
-        job.limit(level)?;
+        job.limit(level, level.memory())?;
         Ok(job)
     }
 
@@ -61,13 +61,22 @@ impl Job {
         })
     }
 
-    pub fn limit(&self, level: Level) -> io::Result<()> {
+    /// Another level while Eve runs. Less memory than is in use now would end whatever asks
+    /// next: that part then waits for the next start, processor and priority do not.
+    pub fn change(&self, level: Level) -> io::Result<()> {
+        let mut now = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        self.get(JobObjectExtendedLimitInformation, &mut now)?;
+        let fits = self.used().0 * 1024 * 1024 < level.memory() as u64 * 8 / 10;
+        self.limit(level, if fits { level.memory() } else { now.JobMemoryLimit.max(level.memory()) })
+    }
+
+    fn limit(&self, level: Level, memory: usize) -> io::Result<()> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags =
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY | JOB_OBJECT_LIMIT_PRIORITY_CLASS;
         let priority = if level == Level::Strong { NORMAL_PRIORITY_CLASS } else { BELOW_NORMAL_PRIORITY_CLASS };
         limits.BasicLimitInformation.PriorityClass = priority.0;
-        limits.JobMemoryLimit = level.memory();
+        limits.JobMemoryLimit = memory;
         self.set(JobObjectExtendedLimitInformation, &limits)?;
         let rate = if level == Level::Save {
             JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {

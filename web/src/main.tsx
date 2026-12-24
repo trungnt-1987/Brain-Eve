@@ -15,6 +15,7 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
 import { inDesktop } from './desktop/bridge';
+import { speakWindows } from './desktop/words';
 import { watchInstall } from './pwa/install';
 import { registerServiceWorker } from './pwa/register';
 import { handOverConnectReturn } from './ui/connectWindow';
@@ -27,7 +28,8 @@ applyFontSize(storedFontSize());
 
 // The browser may offer installing Eve before React renders: listen from the start (P1).
 // Eve for Windows is installed already, and Windows shows its notices.
-if (!inDesktop()) {
+if (inDesktop()) speakWindows();
+else {
   watchInstall();
   registerServiceWorker();
 }

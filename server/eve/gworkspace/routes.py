@@ -122,4 +122,5 @@ async def google_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    return back_to_eve(core, f"/b/{target.brain_id}/connections?google={outcome}")
+    path = f"/b/{target.brain_id}/connections?google={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))

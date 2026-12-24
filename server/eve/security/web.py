@@ -372,14 +372,25 @@ class RateLimiter:
 class RateLimitMiddleware:
     """Per-client-IP request limit for ``/api`` and WebSocket routes."""
 
-    def __init__(self, app: ASGIApp, limiter: RateLimiter, trusted_header: str | None) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        limiter: RateLimiter,
+        trusted_header: str | None,
+        unlimited: Callable[[Scope], bool] | None = None,
+    ) -> None:
         self.app = app
         self.limiter = limiter
         self.trusted_header = trusted_header
+        #: The program that watches Eve on Windows: other programs of the same computer share
+        #: its address, and must not be able to make Eve look dead to it.
+        self.unlimited = unlimited
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] in {"http", "websocket"} and scope.get("path", "").startswith(
-            ("/api/", "/ws")
+        if (
+            scope["type"] in {"http", "websocket"}
+            and scope.get("path", "").startswith(("/api/", "/ws"))
+            and not (self.unlimited is not None and self.unlimited(scope))
         ):
             wait = self.limiter.hit(client_ip(scope, self.trusted_header))
             if wait:
@@ -443,6 +454,7 @@ def install_web_security(
     *,
     extra_hosts: Callable[[], Iterable[str]] | None = None,
     extra_origins: Callable[[], Iterable[str]] | None = None,
+    unlimited: Callable[[Scope], bool] | None = None,
 ) -> ASGIApp:
     """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin.
 
@@ -451,7 +463,7 @@ def install_web_security(
     wrapped: ASGIApp = OriginCheckMiddleware(
         app, settings.allowed_origins, extra=extra_origins, derive=settings.auto_hosts
     )
-    wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
+    wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header, unlimited)
     wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
     wrapped = HostGuardMiddleware(
         wrapped, settings.allowed_hosts, extra=extra_hosts, derive=settings.auto_hosts

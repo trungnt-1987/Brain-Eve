@@ -21,7 +21,12 @@ from eve import __version__
 from eve.auth.routes import SessionDep, set_session_cookie
 from eve.auth.service import SessionInfo
 from eve.core import load
-from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
+from eve.core.errors import (
+    AuthenticationError,
+    NotFoundError,
+    PermissionDeniedError,
+    RateLimitedError,
+)
 from eve.desktop.host import LEVEL_MB, LEVEL_TURNS, Desktop, DesktopReport, Level
 from eve.desktop.sizes import folder_mb
 from eve.providers.claude_login import LoginState
@@ -106,7 +111,9 @@ class LockOut(BaseModel):
 @router.post("/shell/lock")
 def lock(body: LockIn, desktop: ShellDep, core: CoreDep) -> LockOut:
     """Lock the window (tray menu, or Windows locked its screen and the owner wants that)."""
-    if body.reason == "windows" and not desktop.settings().lock_with_windows:
+    if body.reason == "windows" and not (
+        desktop.settings().lock_with_windows and core.auth.owner_has_pin()
+    ):
         return LockOut(locked=False)
     return LockOut(locked=core.auth.lock_desktop(reason=body.reason))
 
@@ -128,14 +135,19 @@ def open_window(
     ticket: Annotated[str, Query(min_length=1, max_length=128)],
 ) -> Response:
     """Trade the ticket for the session cookie and go to Eve's first page."""
-    if not _here(request):
+    if not _here(request) or request.headers.get("sec-fetch-site") == "cross-site":
         raise NotFoundError("not found")
-    wait = state.login_limiter.hit("desktop:open")
-    if wait:
-        raise RateLimitedError("too many attempts", retry_after=wait)
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    result = desktop.open(ticket, ip=ip)
     response = RedirectResponse("/", status_code=303)
+    try:
+        result = desktop.open(ticket, ip=ip)
+    except AuthenticationError:
+        # Only wrong tickets count, so nobody can use up the tries of the window itself. The
+        # first page then asks the window for a new ticket.
+        wait = state.login_limiter.hit("desktop:open")
+        if wait:
+            raise RateLimitedError("too many attempts", retry_after=wait) from None
+        return response
     set_session_cookie(response, request, state, result.token, result.expires_at)
     return response
 
@@ -165,7 +177,7 @@ async def _out(desktop: Desktop, info: SessionInfo) -> DesktopOut:
     return DesktopOut(
         version=__version__,
         close=settings.close,
-        lock_with_windows=settings.lock_with_windows,
+        lock_with_windows=settings.lock_with_windows and info.pin_set,
         level=settings.level,
         limit_mb=LEVEL_MB[settings.level],
         memory_mb=report.memory_mb,
@@ -232,6 +244,7 @@ def protect(
     if wait:
         raise RateLimitedError("too many attempts", retry_after=wait)
     state.auth.protect(info.user_id, body.pin, body.password, ip=ip)
+    desktop.change(lock_with_windows=True)
 
 
 @router.post("/first-run/done", status_code=204)

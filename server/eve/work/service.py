@@ -286,7 +286,7 @@ class WorkService:
         if len(pure.parts) > MAX_DEPTH:
             raise ToolError("path is too deep")
         for part in pure.parts:
-            if part.casefold() in HIDDEN or part.startswith(".git"):
+            if part.casefold() in HIDDEN or part.startswith(".git") or not hostos.plain_name(part):
                 raise ToolError(f"'{part}' is protected")
         current = folder
         for part in pure.parts:

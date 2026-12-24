@@ -185,7 +185,12 @@ class FileArea:
             raise FilePathError("path is too long", reason="path_too_long")
         parts = PurePosixPath(raw).parts
         for part in parts:
-            if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
+            if (
+                part in {"", ".", ".."}
+                or part.startswith(".")
+                or not _SEGMENT.match(part)
+                or not hostos.plain_name(part)
+            ):
                 raise FilePathError("path has a forbidden segment", reason="invalid_name")
         return "/".join(parts)
 

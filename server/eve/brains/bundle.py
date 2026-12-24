@@ -75,7 +75,9 @@ class BadBundleError(EveError):
 def allowed(rel: str) -> bool:
     """Whether a vault-relative path may travel in a Brain file."""
     parts = PurePosixPath(rel).parts
-    if not parts or any(p.startswith(".") or p in {"", ".."} for p in parts):
+    if not parts or any(
+        p.startswith(".") or p in {"", ".."} or not hostos.plain_name(p) for p in parts
+    ):
         return False
     suffix = PurePosixPath(rel).suffix.lower().lstrip(".")
     return suffix in ALLOWED

@@ -3,9 +3,10 @@
 """``eve desktop``: everything the Docker entrypoint and the installer do, for Windows, in one
 process (ADR 0027). The Eve window starts it with its key on standard input and watches it.
 
-In order: folders only this Windows account can open, room on the disk, a restore that waits,
-keys (made once, never over existing data), a backup before a newer version changes the data,
-migrations (only when something changed) and then the server. What went wrong is written to
+In order: folders only this Windows account can open, room on the disk, Eve's address (taken
+before anything else is told where it is), a restore that waits, keys (made once, never over
+existing data), a backup before a newer version changes the data, migrations (only when
+something changed) and then the server. What went wrong is written to
 ``start.json`` as a short code: the window shows the matching sentence.
 """
 
@@ -18,6 +19,7 @@ import logging
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess  # nosec B404  # fixed argv, no shell
 import sys
 import threading
@@ -31,7 +33,9 @@ from eve import __version__
 from eve.core import hostos, load
 
 if TYPE_CHECKING:
+    from eve.backup.restore import RecoveryFile
     from eve.core.config import Settings
+    from eve.core.migrate import Tree
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +44,9 @@ STOPPED, RESTART, CANNOT_START = 0, 75, 78
 MIN_FREE_MB = 1024
 STATE_FILE = "start.json"
 VERSION_FILE = "version.json"
+#: Says that the folder was closed to other accounts.
+PRIVATE_FILE = ".rieng"
+RECOVERY_FILES = "eve-tep-khoa-khoi-phuc-*.json"
 FOLDERS = ("data", "keys", "backups", "logs", "tunnel", "zalo-link", "zalo-data", "work")
 KEY_CHARS = 64
 #: Idle loops look three times less often than on a server, uvicorn's own twice a second.
@@ -48,7 +55,7 @@ SERVER_LOOK_S = 0.5
 
 
 class CannotStartError(Exception):
-    """Something the owner can act on. ``reason``: disk, key, newer or data."""
+    """Something the owner can act on. ``reason``: disk, private, key, newer, no_backup, data."""
 
     def __init__(self, reason: str, **details: object) -> None:
         super().__init__(reason)
@@ -122,9 +129,16 @@ def make_private(home: Path) -> None:
 
 def prepare(home: Path) -> None:
     """Folders and room on the disk."""
-    if not home.exists():
-        home.mkdir(parents=True)
-        make_private(home)
+    home.mkdir(parents=True, exist_ok=True)
+    closed = home / PRIVATE_FILE
+    if not closed.exists():
+        try:
+            make_private(home)
+        except (OSError, subprocess.SubprocessError) as exc:
+            # Asked again at the next start: never "it worked the second time" while the folder
+            # is open to other accounts.
+            raise CannotStartError("private") from exc
+        closed.touch()
     for name in FOLDERS:
         (home / name).mkdir(exist_ok=True)
     free = shutil.disk_usage(home).free // 1_048_576
@@ -136,64 +150,127 @@ def _number(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split(".") if part.isdigit())
 
 
+def _history(home: Path) -> dict[str, object]:
+    """``version``: the one that last opened this data. ``restored``: a backup was put in place
+    and no start finished since. ``saved_for``: the version a backup was already made for."""
+    try:
+        found = json.loads((home / VERSION_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _remember(home: Path, **values: object) -> None:
+    tmp = home / f".{VERSION_FILE}.tmp"
+    tmp.write_text(json.dumps(values), encoding="utf-8", newline="\n")
+    os.replace(tmp, home / VERSION_FILE)
+
+
 def last_version(home: Path) -> str:
     """The version that last opened this data, or empty."""
-    try:
-        found = json.loads((home / VERSION_FILE).read_text(encoding="utf-8")).get("version")
-    except (OSError, ValueError, AttributeError):
-        return ""
+    found = _history(home).get("version")
     return found if isinstance(found, str) else ""
 
 
+def _known(core_db: Path, brains: Path) -> bool:
+    """Whether this version of Eve can open these databases: a newer one marks them with a step
+    this one has never heard of."""
+    from alembic.script import ScriptDirectory
+
+    from eve.core.migrate import alembic_config
+
+    found: list[tuple[Path, Tree]] = [(core_db, "core")]
+    found += [(path, "brain") for path in sorted(brains.glob("*/brain.db"))]
+    for path, tree in found:
+        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            try:
+                rows = db.execute("SELECT version_num FROM alembic_version").fetchall()
+            except sqlite3.OperationalError:
+                continue  # empty: the migrations fill it
+        steps = ScriptDirectory.from_config(alembic_config("sqlite://", tree))
+        if not {row[0] for row in rows} <= {step.revision for step in steps.walk_revisions()}:
+            return False
+    return True
+
+
 def ready_data(settings: Settings, home: Path) -> bool:
-    """Keys, backup and migrations. Returns whether a restore was just applied."""
+    """Keys, backup and migrations. Returns whether the data comes from a restore that no
+    start has finished yet."""
     from eve.backup.restore import apply_pending
     from eve.security import vault
 
-    restored = apply_pending(settings) is not None
+    if apply_pending(settings) is not None:
+        # Written down at once: when this start fails, the next one still has to migrate.
+        _remember(home, restored=True)
+    history = _history(home)
+    restored, before = history.get("restored") is True, last_version(home)
     key = settings.resolved_master_key_file
     core_db = settings.data_dir / "core.db"
-    before = last_version(home)
     if not key.exists():
         if core_db.exists():
             # A new key would make every saved password and token unreadable for good.
             raise CannotStartError("key")
         vault.init_master_key(key)
-    if core_db.exists() and before and _number(before) > _number(__version__):
-        raise CannotStartError("newer", data=before, program=__version__)
-    if core_db.exists() and before == __version__ and not restored:
+    if core_db.exists() and before == __version__:
         return False  # opened by this very version: nothing to migrate
+    if core_db.exists() and (
+        (before and _number(before) > _number(__version__))
+        or not _known(core_db, settings.data_dir / "brains")
+    ):
+        raise CannotStartError("newer", data=before, program=__version__)
     from eve.__main__ import _backup_service, cmd_db
 
-    if core_db.exists() and not restored:
+    if core_db.exists() and not restored and history.get("saved_for") != __version__:
         write_state(home, "backup")
         service = _backup_service()
         with service.lock():
             service.create(actor="upgrade")
+        # One is enough: tries that fail must not push the older backups out.
+        _remember(home, **{**history, "saved_for": __version__})
     write_state(home, "upgrade")
     cmd_db(Namespace(action="upgrade", core=False, brain=None, revision=None))
-    (home / VERSION_FILE).write_text(
-        json.dumps({"version": __version__}), encoding="utf-8", newline="\n"
-    )
+    _remember(home, version=__version__)
     return restored
 
 
-def restore_latest(settings: Settings) -> str:
+def _recovery(home: Path) -> RecoveryFile | None:
+    """The recovery file the owner copied into "Eve Brain", the newest first."""
+    from eve.backup.restore import RestoreError, read_recovery
+
+    for path in sorted(home.glob(RECOVERY_FILES), reverse=True):
+        with contextlib.suppress(OSError, RestoreError):
+            return read_recovery(path.read_bytes())
+    return None
+
+
+def restore_latest(settings: Settings, home: Path) -> str:
     """The error screen's "Khôi phục bản sao lưu": put the newest good archive in place at this
     start. What is there now is kept aside, as with a restore from the Backup screen."""
     from eve.backup import restore
     from eve.backup.archive import list_backups
 
+    recovery = None
+    if not settings.resolved_master_key_file.is_file():
+        recovery = _recovery(home)
+        if recovery is None:
+            raise CannotStartError("key")
+    # A backup that was put in place and still did not start is not tried a second time.
+    last = restore.done(settings) if _history(home).get("restored") is True else None
+    failed = str(last.get("archive")) if last else ""
     problem: Exception | None = None
-    for item in sorted(
-        list_backups(settings.resolved_backup_dir), key=lambda b: b.created, reverse=True
-    ):
+    for item in list_backups(settings.resolved_backup_dir):  # the newest first
+        if failed and item.path.name >= failed:
+            continue
         try:
             restore.unstage(settings)
-            restore.stage(settings, item.path, None, actor="windows", source="local")
-            return item.path.name
+            info = restore.stage(settings, item.path, recovery, actor="windows", source="local")
         except restore.RestoreError as exc:
             problem = exc
+            continue
+        data = settings.resolved_backup_dir / restore.STAGING / str(info["stamp"]) / "data"
+        if _known(data / "core" / "core.db", data / "brains"):
+            return item.path.name
+        restore.unstage(settings)
     raise CannotStartError("no_backup") from problem
 
 
@@ -201,6 +278,29 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return int(probe.getsockname()[1])
+
+
+def listen(wanted: int) -> socket.socket:
+    """Eve's address: the wanted port, or a free one when another program has it. Taken for good
+    before the window hears about it, so that nobody can stand there in Eve's place."""
+    problem: OSError | None = None
+    for port in [*([wanted] * 10 if wanted else []), 0]:
+        found = socket.socket()
+        if sys.platform == "win32":
+            found.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            found.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            found.bind(("127.0.0.1", port))
+            found.listen(128)
+        except OSError as exc:  # the last run may still be letting go of it
+            found.close()
+            problem = exc
+            time.sleep(0.1)
+            continue
+        found.set_inheritable(False)
+        return found
+    raise CannotStartError("data") from problem
 
 
 def read_key(source: BinaryIO) -> str:
@@ -224,15 +324,19 @@ def take_stdin() -> BinaryIO:
 @contextlib.contextmanager
 def _failures(home: Path) -> Iterator[None]:
     """Turn whatever stopped the start into a short code for the window."""
+    from alembic.util import CommandError
+    from sqlalchemy.exc import SQLAlchemyError
+
     from eve.core.errors import EveError
 
+    broken = (EveError, OSError, RuntimeError, ValueError, sqlite3.Error)
     try:
         yield
     except CannotStartError as exc:
         write_state(home, "failed", reason=exc.reason, **exc.details)
         print(f"eve desktop: cannot start: {exc.reason} {exc.details}", file=sys.stderr)
         raise SystemExit(CANNOT_START) from exc
-    except (EveError, OSError, RuntimeError, ValueError) as exc:
+    except (*broken, SQLAlchemyError, CommandError) as exc:
         reason = "disk" if isinstance(exc, OSError) and exc.errno == 28 else "data"
         write_state(home, "failed", reason=reason)
         logger.exception("eve desktop: cannot start")
@@ -249,8 +353,9 @@ def run(args: Namespace) -> int:
     with _failures(home):
         prepare(home)
         write_state(home, "starting")
-        zalo_port = free_port()
-        os.environ.update(environment(home, app, port=args.port, zalo_port=zalo_port))
+        door = listen(args.port)
+        port, zalo_port = int(door.getsockname()[1]), free_port()
+        os.environ.update(environment(home, app, port=port, zalo_port=zalo_port))
         from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_TURNS, read_settings
 
         level = read_settings(home).level
@@ -263,7 +368,7 @@ def run(args: Namespace) -> int:
         settings = get_settings()
         if args.restore_latest:
             write_state(home, "restore")
-            restore_latest(settings)
+            restore_latest(settings, home)
         restored = ready_data(settings, home)
         import uvicorn
 
@@ -278,24 +383,30 @@ def run(args: Namespace) -> int:
             def capture_signals(self) -> Iterator[None]:
                 yield
 
+            async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+                await super().startup(sockets)
+                if self.started:
+                    write_state(home, "serving", port=port)
+
             async def main_loop(self) -> None:
                 step = round(SERVER_LOOK_S * 10)  # uvicorn counts in tenths of a second
                 counter = 0
                 while not await self.on_tick(counter):
                     await asyncio.sleep(SERVER_LOOK_S)
                     counter = (counter + step) % 864_000
+                desktop.ending()
 
         application, state = build_app(settings)
     core = state.core
-    core.desktop = Desktop(key, home, core.auth, port=args.port, start_locked=restored)
-    core.push.on_this_computer = core.desktop.notice
+    core.desktop = desktop = Desktop(key, home, core.auth, port=port, start_locked=restored)
+    core.push.on_this_computer = desktop.notice
     core.helpers = Helpers(
         home / "logs",
         [
             helper
             for helper in (
-                zalo_helper(app, home, eve_port=args.port, port=zalo_port),
-                tunnel_helper(app, home, eve_port=args.port),
+                zalo_helper(app, home, eve_port=port, port=zalo_port),
+                tunnel_helper(app, home, eve_port=port),
             )
             if Path(helper.argv[-1]).exists()
         ],
@@ -305,11 +416,11 @@ def run(args: Namespace) -> int:
         uvicorn.Config(
             application,
             host="127.0.0.1",
-            port=args.port,
+            port=port,
             proxy_headers=False,
             server_header=False,
             log_config=None,
-            timeout_graceful_shutdown=5,
+            timeout_graceful_shutdown=3,
         )
     )
     code = STOPPED
@@ -330,7 +441,9 @@ def run(args: Namespace) -> int:
     logger.info(
         "eve desktop: ready to serve", extra={"seconds": round(time.monotonic() - began, 1)}
     )
-    write_state(home, "serving", port=args.port)
-    server.run()
-    write_state(home, "stopped" if server.started else "failed", reason="port")
+    server.run(sockets=[door])
+    if server.started:
+        write_state(home, "stopped")
+    else:
+        write_state(home, "failed", reason="data")
     return code if server.started else CANNOT_START

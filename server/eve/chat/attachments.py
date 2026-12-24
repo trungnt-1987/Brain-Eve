@@ -118,7 +118,8 @@ def wants_ingest(text: str) -> bool:
 def _safe_name(name: str) -> str:
     base = Path(name.replace("\\", "/")).name.strip()
     base = re.sub(r"[\x00-\x1f<>:\"/\\|?*]", "_", base)[:120]
-    return base or "tep"
+    base = base or "tep"
+    return base if hostos.plain_name(base) else f"tep-{base.replace('~', '-').rstrip('. ')}"
 
 
 class AttachmentStore:

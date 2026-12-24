@@ -6,7 +6,6 @@
 
 use serde_json::{json, Value};
 use std::io;
-use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 
 /// Eve's folder sits in the user's own, outside the package: Windows deletes a package's own
@@ -77,16 +76,6 @@ impl Kept {
             let _ = std::fs::rename(draft, home.join("window.json"));
         }
     }
-}
-
-/// The remembered port when nobody else took it, or a free one.
-pub fn port(wanted: Option<u16>) -> io::Result<u16> {
-    if let Some(port) = wanted {
-        if TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
-            return Ok(port);
-        }
-    }
-    Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,14 +151,5 @@ mod tests {
         std::fs::write(home.join("windows.json"), r#"{"close": "quit", "level": "save"}"#).unwrap();
         assert_eq!(settings(&home), (Close::Quit, Level::Save));
         std::fs::remove_dir_all(&home).unwrap();
-    }
-
-    #[test]
-    fn a_taken_port_is_left_alone() {
-        let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let number = taken.local_addr().unwrap().port();
-        assert_ne!(port(Some(number)).unwrap(), number);
-        drop(taken);
-        assert_eq!(port(Some(number)).unwrap(), number);
     }
 }

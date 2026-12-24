@@ -28,7 +28,7 @@ REPO = Path(__file__).resolve().parents[2]
 DOCKER = REPO / "deploy" / "docker"
 GIT, NODE, RCLONE = "2.56.1.2", "24.24.0", "1.76.1"
 #: The same as in the tunnel image: sidecars/tunnel/Dockerfile.
-CLOUDFLARED = "2025.8.1"
+CLOUDFLARED = "2026.12.2"
 GITHUB = "https://github.com"
 FILES = {
     "git": (
@@ -46,7 +46,7 @@ FILES = {
     "cloudflared": (
         f"{GITHUB}/cloudflare/cloudflared/releases/download/{CLOUDFLARED}/"
         "cloudflared-windows-amd64.exe",
-        "b5d598b00cc3a28cabc5812d9f762819334614bae452db4e7f23eefe7b081556",
+        "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
     ),
 }
 

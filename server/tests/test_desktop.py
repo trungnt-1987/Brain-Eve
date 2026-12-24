@@ -6,14 +6,17 @@ lock, the settings page and the start command. Runs on Linux too: nothing here i
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
 import secrets
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import tomllib
 import urllib.request
 from collections.abc import Iterator
 from datetime import timedelta
@@ -22,18 +25,20 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from packaging.requirements import Requirement
 
 from eve import __version__
 from eve.auth.models import AuthSession, User
 from eve.auth.passwords import WeakPasswordError
 from eve.auth.service import DESKTOP_AGENT, WeakPinError
+from eve.backup.cloud import new_code, show_code
 from eve.core import hostos, load
 from eve.core.config import Settings
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError
 from eve.desktop import routes, start
 from eve.desktop.helpers import Helper, Helpers
-from eve.desktop.host import LOCKED_TITLE, Desktop, account_name, read_settings, unknown_password
+from eve.desktop.host import LOCKED_TITLES, Desktop, account_name, read_settings, unknown_password
 from eve.desktop.returns import back_to_eve
 from eve.desktop.sizes import folder_mb
 from eve.jobs.push import PushMessage
@@ -265,10 +270,56 @@ def test_windows_locks_eve_only_when_wanted(window: TestClient) -> None:
     enter(window)
     refused = window.patch("/api/desktop", json={"lock_with_windows": True})
     assert refused.status_code == 403
-    protect(window)
+    protect(window)  # "Lưu và bật khoá"
+    assert window.get("/api/desktop").json()["lock_with_windows"] is True
+    window.patch("/api/desktop", json={"lock_with_windows": False})
     assert lock(window, "windows") is False
     assert window.patch("/api/desktop", json={"lock_with_windows": True}).status_code == 200
     assert lock(window, "windows") is True
+
+
+def test_without_a_pin_windows_does_not_lock_eve(
+    window: TestClient, state: AppState, desktop: Desktop
+) -> None:
+    enter(window)
+    protect(window)
+    with state.core.db.session() as session:
+        owner = session.query(User).one().id
+    state.auth.remove_pin(owner)
+    assert window.get("/api/desktop").json()["lock_with_windows"] is False
+    assert lock(window, "windows") is False
+
+
+def test_a_new_start_takes_no_old_cookie_and_asks_for_the_pin(
+    window: TestClient, state: AppState, desktop: Desktop
+) -> None:
+    enter(window)
+    again = Desktop(KEY, desktop.home, state.auth, port=PORT)
+    state.core.desktop = again
+    assert window.get("/api/desktop").status_code == 401
+    assert enter(window)["locked"] is False  # no PIN yet: Windows' own sign-in is enough
+    protect(window)
+    assert enter(window)["locked"] is False  # the same run: only the page asked again
+    state.core.desktop = Desktop(KEY, desktop.home, state.auth, port=PORT)
+    assert enter(window)["locked"] is True
+
+
+def test_other_programs_cannot_use_up_the_tries_of_the_window(
+    window: TestClient, state: AppState, desktop: Desktop
+) -> None:
+    wrong = "/api/desktop/open?ticket=wrong"
+    state.login_limiter.limit = 10
+    codes = [window.get(wrong, follow_redirects=False).status_code for _ in range(12)]
+    assert codes[0] == 303
+    assert codes[-1] == 429
+    assert "set-cookie" not in window.get(wrong, follow_redirects=False).headers
+    enter(window)
+    ticket = window.post("/api/desktop/shell/ticket", headers=SHELL).json()["path"]
+    assert window.get(ticket, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 404
+    state.core.api_limiter.limit = 1
+    assert window.get("/api/health").status_code == 429
+    assert window.post("/api/desktop/shell/ticket", headers=SHELL).status_code == 200
+    assert window.post("/api/desktop/shell/ticket").status_code == 429
 
 
 # -- notices and events ----
@@ -290,7 +341,7 @@ def test_a_notice_keeps_its_words_to_itself_while_locked(
     assert seen[0]["url"] == "/b/x/tasks"
     assert seen[1] == {
         "kind": "notice",
-        "title": LOCKED_TITLE,
+        "title": LOCKED_TITLES["vi"],
         "body": "",
         "url": "",
         "tag": "locked",
@@ -346,13 +397,15 @@ def test_the_device_list_names_the_window(window: TestClient) -> None:
 
 def test_a_sign_in_elsewhere_ends_in_the_window(state: AppState, desktop: Desktop) -> None:
     """Google, Meta and the channels answer in the user's own browser, which has no session."""
-    answer = back_to_eve(state.core, "/b/x/connections?google=ok")
+    answer = back_to_eve(state.core, "/b/x/connections?google=ok", asked=True)
     assert answer.status_code == 200
     assert "location" not in answer.headers
     _, told = desktop._events[-1]
     assert (told["kind"], told["url"]) == ("open", "/b/x/connections?google=ok")
+    back_to_eve(state.core, "/b/x/connections?google=expired", asked=False)
+    assert len(desktop._events) == 1  # an answer nobody waits for does not raise the window
     state.core.desktop = None
-    assert back_to_eve(state.core, "/b/x/connections").status_code == 303
+    assert back_to_eve(state.core, "/b/x/connections", asked=False).status_code == 303
 
 
 def test_ollama_on_this_computer(window: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -468,7 +521,7 @@ def start_eve(home: Path, app: Path, port: int, *more: str) -> subprocess.Popen[
     proc = subprocess.Popen(  # noqa: S603
         [*command, "--port", str(port), *more],
         stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
+        stdout=(home.parent / "eve.txt").open("ab"),  # a full pipe would stop the server
         stderr=subprocess.STDOUT,
         env={
             **env,
@@ -494,14 +547,16 @@ def ask(port: int, path: str, method: str = "GET") -> dict[str, object]:
         return found
 
 
-def wait_up(port: int, proc: subprocess.Popen[bytes]) -> None:
-    for _ in range(300):
-        assert proc.poll() is None, proc.communicate()[0].decode()[-3000:]
-        try:
-            ask(port, "/api/health")
-            return
-        except OSError:
-            time.sleep(0.1)
+def wait_up(home: Path, proc: subprocess.Popen[bytes]) -> int:
+    """The way the window does it: the port is in ``start.json``, never guessed."""
+    for _ in range(600):
+        assert proc.poll() is None, (home.parent / "eve.txt").read_text("utf-8")[-3000:]
+        with contextlib.suppress(OSError, ValueError):
+            state = json.loads((home / "start.json").read_text("utf-8"))
+            if state["phase"] == "serving":
+                ask(state["port"], "/api/health")
+                return int(state["port"])
+        time.sleep(0.1)
     raise AssertionError("eve did not start")
 
 
@@ -509,16 +564,31 @@ def test_start_serve_and_stop_with_the_window(tmp_path: Path) -> None:
     home, port = tmp_path / "Eve Brain", start.free_port()
     for again in (False, True):
         proc = start_eve(home, tmp_path / "app", port)
-        wait_up(port, proc)
+        assert wait_up(home, proc) == port
         assert ask(port, "/api/desktop/shell/ticket", "POST")["path"]
-        assert json.loads((home / "start.json").read_text())["phase"] == "serving"
+        # The window's open question must not hold up the end.
+        asking = threading.Thread(target=ask, args=(port, "/api/desktop/shell/events"), daemon=True)
+        asking.start()
+        time.sleep(0.5)
+        began = time.monotonic()
         assert proc.stdin is not None
         proc.stdin.close()  # the window ended
         assert proc.wait(15) == start.STOPPED
+        assert time.monotonic() - began < 3
+        assert "Cancel " not in (tmp_path / "eve.txt").read_text("utf-8")
         assert (home / "backups").is_dir()
         assert list((home / "backups").glob("*.tar.gz")) == [], again
     assert (home / "keys" / "master.key").is_file()
     assert start.last_version(home) == __version__
+
+
+def test_eve_owns_its_address_before_it_tells_anyone() -> None:
+    door = start.listen(0)
+    port = door.getsockname()[1]
+    other = start.listen(port)  # somebody else has the wanted one: another is taken
+    assert other.getsockname()[1] != port
+    door.close()
+    other.close()
 
 
 def test_an_upgrade_makes_a_backup_first(settings: Settings, tmp_path: Path) -> None:
@@ -549,17 +619,131 @@ def test_it_refuses_rather_than_harms(
     assert caught.value.reason == "disk"
 
 
+def test_a_failed_upgrade_makes_one_backup_only(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    (home / "version.json").write_text('{"version": "0.0.9"}', encoding="utf-8")
+
+    def broken(args: object) -> None:
+        raise RuntimeError("no migration today")
+
+    monkeypatch.setattr("eve.__main__.cmd_db", broken)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            start.ready_data(settings, home)
+    assert len(list(settings.resolved_backup_dir.glob("*.tar.gz"))) == 1
+    assert start.last_version(home) == "0.0.9"
+
+
+def mark(archive_or_db: Path, revision: str) -> None:
+    with contextlib.closing(sqlite3.connect(archive_or_db)) as db, db:
+        db.execute("UPDATE alembic_version SET version_num = ?", (revision,))
+
+
+def test_a_restore_that_did_not_finish_is_finished_later(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.__main__ import _backup_service, cmd_db
+
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    _backup_service().create()
+    start.restore_latest(settings, home)
+
+    def broken(args: object) -> None:
+        raise RuntimeError("no migration today")
+
+    monkeypatch.setattr("eve.__main__.cmd_db", broken)
+    with pytest.raises(RuntimeError):
+        start.ready_data(settings, home)
+    monkeypatch.setattr("eve.__main__.cmd_db", cmd_db)
+    assert start.ready_data(settings, home) is True  # migrated now, and it still opens locked
+    assert start.ready_data(settings, home) is False
+
+
+def test_data_of_a_newer_eve_goes_back_to_a_backup_that_fits(settings: Settings) -> None:
+    from eve.__main__ import _backup_service
+
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    good = _backup_service().create()[0].path
+    mark(settings.data_dir / "core.db", "c9999_future")
+    newer = _backup_service().create()[0].path
+    if newer == good:  # both in the same second
+        pytest.skip("one archive only")
+    (home / "version.json").write_text('{"version": "99.0.0"}', encoding="utf-8")
+    with pytest.raises(start.CannotStartError, match="newer"):
+        start.ready_data(settings, home)
+    assert start.restore_latest(settings, home) == good.name
+    assert start.ready_data(settings, home) is True
+    assert start.last_version(home) == __version__
+
+
+def test_a_lost_key_comes_back_from_the_recovery_file(settings: Settings) -> None:
+    from eve.__main__ import _backup_service
+
+    home, key = settings.data_dir.parent, settings.resolved_master_key_file
+    start.ready_data(settings, home)
+    _backup_service().create()
+    kept = key.read_text("utf-8")
+    key.unlink()
+    with pytest.raises(start.CannotStartError, match="key"):
+        start.restore_latest(settings, home)
+    keys = {p.stem: p.read_text("utf-8") for p in settings.brain_keys_dir.glob("*.key")}
+    code = show_code(new_code())
+    text = {"format": "eve-recovery/1", "code": code, "master_key": kept, "brain_keys": keys}
+    (home / "eve-tep-khoa-khoi-phuc-20261224.json").write_text(json.dumps(text), encoding="utf-8")
+    start.restore_latest(settings, home)
+    assert start.ready_data(settings, home) is True
+    assert key.read_text("utf-8") == kept
+
+
+def test_the_folder_is_closed_before_anything_is_in_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "Eve Brain"
+    asked: list[int] = []
+
+    def refused(folder: Path) -> None:
+        asked.append(1)
+        raise subprocess.CalledProcessError(5, "icacls")
+
+    close = start.make_private
+    monkeypatch.setattr(start, "make_private", refused)
+    for _ in range(2):
+        with pytest.raises(start.CannotStartError, match="private"):
+            start.prepare(home)
+    assert len(asked) == 2
+    assert not (home / "data").exists()
+    monkeypatch.setattr(start, "make_private", close)
+    start.prepare(home)
+    assert (home / "data").is_dir()
+
+
+def test_damaged_data_says_so(settings: Settings) -> None:
+    home = settings.data_dir.parent
+    start.ready_data(settings, home)
+    (settings.data_dir / "core.db").write_bytes(b"not a database" * 100)
+    (home / "version.json").unlink()
+    with pytest.raises(SystemExit) as ended, start._failures(home):
+        start.ready_data(settings, home)
+    assert ended.value.code == start.CANNOT_START
+    assert json.loads((home / "start.json").read_text("utf-8"))["reason"] == "data"
+
+
 def test_restore_the_newest_good_backup(settings: Settings) -> None:
     home = settings.data_dir.parent
     start.ready_data(settings, home)
     with pytest.raises(start.CannotStartError, match="no_backup"):
-        start.restore_latest(settings)
+        start.restore_latest(settings, home)
     from eve.__main__ import _backup_service
 
     made = _backup_service().create()[0].path
     broken = made.with_name(made.name.replace(made.name[11:15], "2099"))
     broken.write_bytes(b"not an archive")
-    assert start.restore_latest(settings) in {made.name}
+    assert start.restore_latest(settings, home) in {made.name}
     assert start.ready_data(settings, home) is True
 
 
@@ -611,3 +795,14 @@ def test_the_package_has_the_same_versions_as_the_images() -> None:
     assert pins is not None
     for number in pins[1].replace('"', "").split(", "):
         assert number in notices, f"THIRD_PARTY_NOTICES.md does not name {number}"
+
+
+def test_every_python_package_of_the_package_is_locked() -> None:
+    repo = Path(__file__).parents[2]
+    wanted = tomllib.loads((repo / "server/pyproject.toml").read_text(encoding="utf-8"))
+    locked = (repo / "desktop/windows/python-requirements.txt").read_text(encoding="utf-8")
+    pins = dict(re.findall(r"^([a-z0-9-]+)==(\S+) ", locked, re.MULTILINE))
+    assert locked.count("--hash=sha256:") >= len(pins) > 40
+    for line in wanted["project"]["dependencies"]:
+        need = Requirement(line)
+        assert need.specifier.contains(pins[need.name]), f"make the lock file again: {need}"

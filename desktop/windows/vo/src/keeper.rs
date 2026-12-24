@@ -38,12 +38,9 @@ enum End {
 pub fn keep(app: &AppHandle, retries: &Receiver<bool>) {
     let eve = app.state::<Eve>();
     let (mut failures, mut restore) = (0, false);
-    // The page has to be opened: the first time, after a restore and after the error page.
-    // When only the server ended, the page stays and finds the new one by itself.
-    let mut open = true;
     loop {
         let began = Instant::now();
-        let end = run_once(app, &mut open, restore).unwrap_or(End::Failed);
+        let end = run_once(app, restore).unwrap_or(End::Failed);
         *eve.address.lock().unwrap() = None;
         eve.core.lock().unwrap().take();
         restore = false;
@@ -52,7 +49,7 @@ pub fn keep(app: &AppHandle, retries: &Receiver<bool>) {
         }
         match end {
             End::Restart => {
-                (failures, open) = (0, true);
+                failures = 0;
                 window::go_here(app, false);
                 continue;
             }
@@ -72,24 +69,24 @@ pub fn keep(app: &AppHandle, retries: &Receiver<bool>) {
             Ok(wanted) => restore = wanted,
             Err(_) => return,
         }
-        (failures, open) = (0, true);
+        failures = 0;
         kept::forget_start(&eve.home);
         window::go_here(app, false);
     }
 }
 
 /// One life of the server, from start to end.
-fn run_once(app: &AppHandle, open: &mut bool, restore: bool) -> io::Result<End> {
+fn run_once(app: &AppHandle, restore: bool) -> io::Result<End> {
     let eve = app.state::<Eve>();
-    let wanted = eve.kept.lock().unwrap().port;
-    let address = Address { port: kept::port(wanted)?, key: win::random_key()? };
+    let (wanted, key) = (eve.kept.lock().unwrap().port.unwrap_or(0), win::random_key()?);
     kept::forget_start(&eve.home);
-    let core = Core::start(&eve.home, &address, kept::settings(&eve.home).1, restore)?;
+    let core = Core::start(&eve.home, &key, wanted, kept::settings(&eve.home).1, restore)?;
     *eve.core.lock().unwrap() = Some(core);
 
-    if let Some(end) = wait_ready(app, &address) {
-        return Ok(end);
-    }
+    let address = match wait_ready(app) {
+        Ok(port) => Address { port, key },
+        Err(end) => return Ok(end),
+    };
     *eve.address.lock().unwrap() = Some(address.clone());
     {
         let mut kept = eve.kept.lock().unwrap();
@@ -99,9 +96,12 @@ fn run_once(app: &AppHandle, open: &mut bool, restore: bool) -> io::Result<End> 
     if let Some(core) = eve.core.lock().unwrap().as_ref() {
         core.job.used(); // the processor time of the start does not count as use
     }
-    if *open {
-        sign_in(app);
-        *open = false;
+    // Every start of the server ends the page's session: it is opened again with a new ticket.
+    while !sign_in(app) {
+        if let Some(end) = ended(&eve) {
+            return Ok(end);
+        }
+        std::thread::sleep(Duration::from_millis(500));
     }
     Ok(listen(app, &address))
 }
@@ -116,19 +116,22 @@ fn ended(eve: &Eve) -> Option<End> {
     Some(match code {
         RESTART => End::Restart,
         CANNOT_START => match kept::start_state(&eve.home)["reason"].as_str() {
-            Some("disk" | "key" | "newer" | "no_backup") => End::Cannot,
+            Some("disk" | "private" | "key" | "newer" | "no_backup") => End::Cannot,
             _ => End::Failed,
         },
         _ => End::Failed,
     })
 }
 
-fn wait_ready(app: &AppHandle, address: &Address) -> Option<End> {
+/// The port of the ready server. It holds that address since before it wrote the number down in
+/// a folder only this Windows account can open: nothing asks, or shows the key to, a program
+/// that merely stands there.
+fn wait_ready(app: &AppHandle) -> Result<u16, End> {
     let eve = app.state::<Eve>();
     let (mut until, mut shown) = (Instant::now() + START, String::new());
     loop {
         if let Some(end) = ended(&eve) {
-            return Some(end);
+            return Err(end);
         }
         let state = kept::start_state(&eve.home);
         let phase = state["phase"].as_str().unwrap_or("");
@@ -137,32 +140,28 @@ fn wait_ready(app: &AppHandle, address: &Address) -> Option<End> {
             window::fill(app);
         }
         match phase {
-            "serving" => {
-                if address.get("/api/health", Duration::from_secs(3)).is_ok_and(|a| a.status == 200) {
-                    return None;
-                }
-            }
+            "serving" => return state["port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or(End::Failed),
             "backup" | "upgrade" | "restore" => until = Instant::now() + START,
             _ => {}
         }
         if Instant::now() > until {
-            return Some(End::Failed);
+            return Err(End::Failed);
         }
         std::thread::sleep(Duration::from_millis(80));
     }
 }
 
 /// Open Eve in the window, signed in, with a ticket that works once.
-pub fn sign_in(app: &AppHandle) {
+pub fn sign_in(app: &AppHandle) -> bool {
     let address = app.state::<Eve>().address.lock().unwrap().clone();
-    let Some(address) = address else { return };
+    let Some(address) = address else { return false };
     let path = address
         .post("/api/desktop/shell/ticket", json!({}))
         .ok()
         .and_then(|answer| answer.body["path"].as_str().map(str::to_owned));
-    if let Some(path) = path.filter(|p| p.starts_with("/api/desktop/open?")) {
-        window::go(app, &format!("http://127.0.0.1:{}{path}", address.port));
-    }
+    let Some(path) = path.filter(|p| p.starts_with("/api/desktop/open?")) else { return false };
+    window::go(app, &format!("http://127.0.0.1:{}{path}", address.port));
+    true
 }
 
 /// Wait for what the server wants from the window, until the server ends.
@@ -170,6 +169,10 @@ fn listen(app: &AppHandle, address: &Address) -> End {
     let eve = app.state::<Eve>();
     let (mut last, mut heard) = (0, Instant::now());
     loop {
+        // Asked first: the address of a server that ended may belong to another program now.
+        if let Some(end) = ended(&eve) {
+            return end;
+        }
         let path = format!("/api/desktop/shell/events?after={last}");
         match address.get(&path, Duration::from_secs(40)) {
             Ok(answer) if answer.status == 200 => {
@@ -180,9 +183,6 @@ fn listen(app: &AppHandle, address: &Address) -> End {
                 }
             }
             _ => std::thread::sleep(Duration::from_millis(500)),
-        }
-        if let Some(end) = ended(&eve) {
-            return end;
         }
         if heard.elapsed() > SILENCE {
             return End::Failed;
@@ -214,11 +214,7 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
         "settings" => {
             let level = kept::settings(&eve.home).1;
             if let Some(core) = eve.core.lock().unwrap().as_ref() {
-                // Less memory than is in use now would end whatever asks next: that waits
-                // for the next start.
-                if core.job.used().0 * 1024 * 1024 < level.memory() as u64 * 8 / 10 {
-                    let _ = core.job.limit(level);
-                }
+                let _ = core.job.change(level);
             }
         }
         "show" => win::open_folder(&if word("what") == "log" { eve.home.join("logs") } else { eve.home.clone() }),

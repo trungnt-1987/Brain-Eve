@@ -4,6 +4,7 @@
 # remove it. GitHub's Windows machines only: it trusts the throw-away certificate.
 param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Pictures)
 $ErrorActionPreference = "Stop"
+if (-not $env:GITHUB_ACTIONS) { throw "Only for the throw-away machines of GitHub: it opens a debugging port and trusts a test certificate." }
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -29,11 +30,11 @@ function Show-Use([string]$When) {
     $rows = Get-Family $shell.Id | Group-Object Name | ForEach-Object {
         "{0} x{1}: {2:N0} MB private" -f $_.Name, $_.Count, (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)
     }
-    $before = Get-Family $shell.Id | Group-Object Name -AsHashTable; Start-Sleep 60
-    $after = Get-Family $shell.Id | Group-Object Name -AsHashTable
-    $use = foreach ($name in $after.Keys) {
-        [pscustomobject]@{ Name = $name; Percent = (($after[$name] | Measure-Object CPU -Sum).Sum - ($before[$name] | Measure-Object CPU -Sum).Sum) / 60 * 100 }
-    }
+    # A Process object reads its numbers when asked: they are taken down at once.
+    $before = @{}; Get-Family $shell.Id | ForEach-Object { $before[$_.Id] = $_.CPU }
+    Start-Sleep 60
+    $use = Get-Family $shell.Id | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Percent = ($_.CPU - ($before[$_.Id] ?? 0)) / 60 * 100 } } |
+        Group-Object Name | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Percent = ($_.Group | Measure-Object Percent -Sum).Sum } }
     "== $When"; $rows
     "CPU over 60 s: {0:N2}% of one core ({1})" -f ($use | Measure-Object Percent -Sum).Sum, (($use | ForEach-Object { "{0} {1:N2}" -f $_.Name, $_.Percent }) -join ", ")
 }
@@ -56,10 +57,12 @@ foreach ($program in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--ve
     if ($LASTEXITCODE) { $problems++ }
 }
 
-# Test only: lets thu_giao_dien.mjs press the buttons of the real window.
-$policy = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+# Test only: lets thu_giao_dien.mjs press the buttons of the real window. These machines run
+# everything elevated, where WebView2 reads the policies of the machine, not of the user.
+$policy = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 New-Item $policy -Force | Out-Null
 Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222"
+try {
 
 Import-Certificate "$Out/thu.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -115,4 +118,5 @@ Get-ChildItem "$env:USERPROFILE/Eve Brain/logs" | ForEach-Object { "$($_.Name): 
 
 Remove-AppxPackage $package.PackageFullName
 "Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/data/core.db")"
+} finally { Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue }
 if ($left.Count -or $problems) { exit 1 }

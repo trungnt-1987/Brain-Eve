@@ -13,6 +13,8 @@ import { useTranslation } from 'react-i18next';
 import type { ModelsAccount, ModelsCard } from './api';
 import type { CardActions } from './CardPanel';
 import { ClaudeSignIn } from './ClaudeSignIn';
+import { inDesktop } from '../../desktop/bridge';
+import { ClaudeWindow } from '../../desktop/ClaudeWindow';
 import { useKept } from '../../ui/useKept';
 
 interface Props {
@@ -32,6 +34,23 @@ export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }:
   // Step 1 is saved already: reload the page and say so, then close the box.
   function later() {
     void run(async () => saved, t('models.login.later', { email: saved?.email ?? '' })).then(() => onDone());
+  }
+
+  // Eve for Windows: Claude Code signs in by itself, in a window of its own. A second or a named
+  // account still goes through the steps below.
+  if (inDesktop() && phase === 'login' && !card.connected && !askLabel) {
+    return (
+      <div className="md-steps">
+        <p className="muted small">{t('desktop.first.claudeHelp')}</p>
+        <ClaudeWindow onDone={() => void run(async () => undefined, t('desktop.first.claudeDone')).then(onDone)} />
+        <div className="md-row-actions">
+          <button type="button" className="secondary" onClick={() => setPhase('tokenOnly')}>
+            <KeyRound aria-hidden="true" />
+            {t('models.login.useToken')}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (phase === 'tokenOnly') {

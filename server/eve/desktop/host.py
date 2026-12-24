@@ -32,7 +32,7 @@ import threading
 import time
 import unicodedata
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -53,7 +53,7 @@ WAIT_S = 25.0
 REPORT_WAIT_S = 1.5
 EVENTS_KEPT = 200
 SETTINGS_FILE = "windows.json"
-LOCKED_TITLE = "Eve có thông báo mới"
+LOCKED_TITLES = {"vi": "Eve có thông báo mới", "en": "Eve has something new"}
 
 Level = Literal["save", "balanced", "strong"]
 #: Most memory Eve and all it starts may use together, in MB. The window sets the limit.
@@ -116,6 +116,11 @@ class Desktop:
         self._news = asyncio.Event()
         self._report = DesktopReport()
         self._reported = asyncio.Event()
+        self._ending = False
+        self._first = True
+        # A cookie of the last run is worth nothing: between two runs another program of this
+        # computer may have stood at Eve's address and been given it.
+        auth.forget_desktop_cookies()
 
     # -- who is asking -------------------------------------------------------------------------
 
@@ -123,6 +128,13 @@ class Desktop:
         """Constant-time check of the ``X-Eve-Desktop`` header."""
         given = hashlib.sha256((presented or "").encode("utf-8", "replace")).digest()
         return hmac.compare_digest(self._key, given)
+
+    def is_shell(self, scope: Mapping[str, Any]) -> bool:
+        """A request of the window program itself, for the general request limit."""
+        if not scope.get("path", "").startswith("/api/desktop/shell/"):
+            return False
+        given = [v for k, v in scope.get("headers", []) if k == b"x-eve-desktop"]
+        return len(given) == 1 and self.key_ok(given[0].decode("latin-1"))
 
     def ticket(self) -> str:
         """One use, 30 seconds."""
@@ -148,7 +160,8 @@ class Desktop:
                     two_factor=False,
                     desktop=True,
                 )
-        result = self._auth.desktop_sign_in(__version__, ip=ip)
+        result = self._auth.desktop_sign_in(__version__, ip=ip, opening=self._first)
+        self._first = False
         if self._start_locked and self._auth.lock_desktop(reason="restore"):
             logger.info("desktop: the restored data opens locked")
         self._start_locked = False
@@ -168,7 +181,7 @@ class Desktop:
     async def events(self, after: int, wait: float = WAIT_S) -> tuple[int, list[dict[str, Any]]]:
         """Events newer than ``after``, waiting for one when there is none. ``after`` 0 (a
         window that just started) skips what happened before."""
-        deadline = time.monotonic() + wait
+        deadline = time.monotonic() + (0 if self._ending else wait)
         with self._lock:
             self._loop = asyncio.get_running_loop()
             if after <= 0 or after > self._last:
@@ -178,7 +191,7 @@ class Desktop:
             with self._lock:
                 fresh = [data for number, data in self._events if number > after]
                 last = self._last
-            left = deadline - time.monotonic()
+            left = 0 if self._ending else deadline - time.monotonic()
             if fresh or left <= 0:
                 return last if fresh else after, fresh
             try:
@@ -186,11 +199,18 @@ class Desktop:
             except TimeoutError:
                 continue
 
+    def ending(self) -> None:
+        """The server stops: answer the window's open question now instead of making both wait."""
+        self._ending = True
+        self._news.set()
+
     def notice(self, message: PushMessage) -> None:
         """A notice Eve would send to a phone, for the Windows notification area. While Eve is
         locked it says only that there is one."""
         if self._auth.desktop_locked():
-            self.emit("notice", title=LOCKED_TITLE, body="", url="", tag="locked")
+            self.emit(
+                "notice", title=LOCKED_TITLES[self._language()], body="", url="", tag="locked"
+            )
             return
         self.emit(
             "notice",
@@ -216,6 +236,14 @@ class Desktop:
         return self._report
 
     # -- settings --------------------------------------------------------------------------------
+
+    def _language(self) -> str:
+        """The language of the window, as it wrote it down for its own menus."""
+        try:
+            kept = json.loads((self.home / "window.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "vi"
+        return "en" if isinstance(kept, dict) and kept.get("language") == "en" else "vi"
 
     def settings(self) -> DesktopSettings:
         return read_settings(self.home)

@@ -8,6 +8,7 @@ Everything here behaves exactly as before on Linux. On Windows:
   into ``\\r\\n``, which would damage keys, archives and sealed files without any error;
 - ``O_NOFOLLOW`` does not exist: :func:`open_fd` looks for a link itself, before and after;
 - a program written in Python (Piper of the package) needs the interpreter in front of it;
+- one file answers to several names (``GIT~1``, ``name.``): :func:`plain_name` refuses those;
 - file locks go through ``msvcrt`` instead of ``fcntl``;
 - a child process is stopped together with everything it started through ``taskkill``;
 - a child that reads untrusted files caps its own memory and CPU time through a job object,
@@ -22,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import re
 import shutil
 import signal
 import stat
@@ -56,6 +58,12 @@ _SYSTEM_ENV = (
     "PROCESSOR_ARCHITECTURE",
 )
 _LOCK_POLL_S = 0.05
+#: Other names of a file on Windows: the short one (``GIT~1`` is ``.git``), a device whatever
+#: the ending (``nul.md``), a name whose last dots or blanks Windows drops, a data stream.
+_SHORT_NAME = re.compile(r"^(?=[^.]{2,8}(\.|$))[^.]*~\d+(\.[^.]{0,3})?$")
+_DEVICE = re.compile(
+    r"^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3])\s*(\.|$)", re.I
+)
 #: Set by Eve for Windows: ends the server the polite way (there is no SIGTERM to catch).
 stop_hook: Callable[[], None] | None = None
 
@@ -66,6 +74,24 @@ def stop_self() -> None:
         stop_hook()
     else:
         os.kill(os.getpid(), signal.SIGTERM)
+
+
+def plain_name(part: str) -> bool:
+    """Whether a file or folder name means only itself. Every check that refuses names (``.git``,
+    ``..``, key files) asks this too: on Windows one file answers to several names. Always true
+    on Linux, where a name is just bytes."""
+    if not WINDOWS:
+        return True
+    return not (
+        part != part.rstrip(". ") or ":" in part or _SHORT_NAME.match(part) or _DEVICE.match(part)
+    )
+
+
+def nowhere(posix: str) -> str:
+    """A place that does not exist and that nobody else can make, for git's hooks and home. On
+    Windows ``/dev/null`` is the folder ``C:\\dev\\null``, which any account may create; a
+    folder inside Eve's own Python is as well guarded as Eve's program itself."""
+    return (Path(sys.prefix) / "eve-nowhere").as_posix() if WINDOWS else posix
 
 
 def _is_link(info: os.stat_result) -> bool:

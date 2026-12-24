@@ -14,18 +14,15 @@ import { EveSymbol } from '../shell/Logo';
 import { knownZones } from '../ui/datetime';
 import {
   changeDesktop,
-  claudeState,
   type DesktopState,
   findOllama,
   finishFirstRun,
   getDesktop,
-  startClaude,
-  stopClaude,
 } from './bridge';
+import { ClaudeWindow } from './ClaudeWindow';
 import './desktop.css';
 import './i18n';
 
-const CLAUDE_POLL_MS = 2000;
 /** The providers of "Dùng API key", the usual ones first; the others wait in Models AI. */
 const KEY_CARDS = ['anthropic', 'openai', 'gemini', 'openrouter', 'groq'];
 
@@ -147,7 +144,8 @@ function PickModel({ heading, onBack, onNext }: { heading: Heading; onBack: () =
   const [provider, setProvider] = useState(KEY_CARDS[0] ?? '');
   const [key, setKey] = useState('');
   const [local, setLocal] = useState<{ url: string | null; models: string[] } | null>(null);
-  const [claude, setClaude] = useState<{ run: string; ended?: boolean } | null>(null);
+  /** The window of Claude Code is open: the other ways wait. */
+  const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The name of what was connected here. */
@@ -169,23 +167,7 @@ function PickModel({ heading, onBack, onNext }: { heading: Heading; onBack: () =
     );
   }, [look]);
 
-  const waiting = claude !== null && !claude.ended;
-  const run = claude?.run;
-  useEffect(() => {
-    if (!waiting || !run) return undefined;
-    const timer = window.setInterval(() => {
-      claudeState(run).then(
-        (now) => {
-          if (now.state === 'done') {
-            setClaude(null);
-            setDone(t('desktop.first.claude'));
-          } else if (now.state !== 'waiting') setClaude({ run, ended: true });
-        },
-        () => undefined,
-      );
-    }, CLAUDE_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [waiting, run, t]);
+  const claudeDone = useCallback(() => setDone(t('desktop.first.claude')), [t]);
 
   const keyCards = KEY_CARDS.map((id) => cards.find((c) => c.id === id)).filter((c): c is ModelsCard => c !== undefined);
 
@@ -215,14 +197,6 @@ function PickModel({ heading, onBack, onNext }: { heading: Heading; onBack: () =
       await setEndpoint('ollama', { url: local?.url ?? '', models: [] });
       return 'Ollama';
     });
-  const openClaude = async () => {
-    setError(null);
-    try {
-      setClaude({ run: (await startClaude()).run });
-    } catch {
-      setError(t('desktop.first.connectFailed'));
-    }
-  };
 
   function choose(next: Way) {
     setWay(next);
@@ -280,27 +254,7 @@ function PickModel({ heading, onBack, onNext }: { heading: Heading; onBack: () =
           </button>
         </form>
       )}
-      {way === 'claude' && (
-        <div className="dk-way-form">
-          <p className="grow">{waiting ? t('desktop.first.claudeWait') : claude?.ended ? t('desktop.first.claudeEnded') : ''}</p>
-          {waiting ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                void stopClaude(claude.run).catch(() => undefined);
-                setClaude(null);
-              }}
-            >
-              {t('desktop.first.claudeStop')}
-            </button>
-          ) : (
-            <button type="button" className="secondary" onClick={() => void openClaude()}>
-              {t('desktop.first.claudeOpen')}
-            </button>
-          )}
-        </div>
-      )}
+      {way === 'claude' && <ClaudeWindow onDone={claudeDone} onWaiting={setWaiting} />}
       {way === 'ollama' && local && (
         <div className="dk-way-form">
           <p className="grow">

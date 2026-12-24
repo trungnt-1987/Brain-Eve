@@ -10,21 +10,22 @@
   </head>
   <body>
     <nav class="caption">
-      <a href="eve-window:minimize" title="Thu nhỏ" aria-label="Thu nhỏ"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="M0 5.5h11" /></svg></a>
-      <a href="eve-window:close" class="x" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="m.5.5 10 10m0-10-10 10" /></svg></a>
+      <a href="eve-window:minimize" title="Thu nhỏ" aria-label="Thu nhỏ" data-en="Minimize"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="M0 5.5h11" /></svg></a>
+      <a href="eve-window:close" class="x" title="Đóng" aria-label="Đóng" data-en="Close"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="m.5.5 10 10m0-10-10 10" /></svg></a>
     </nav>
     <main class="failed" role="alert">
       <svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01" /></svg>
       <h1><span class="vi">Eve chưa khởi động được</span><span class="en">Eve could not start</span></h1>
       <p>
-        <span class="vi">Dữ liệu vẫn còn nguyên. Nguyên nhân: </span>
-        <span class="en">The data is untouched. Reason: </span>
+        <span class="vi">Nguyên nhân: </span>
+        <span class="en">Reason: </span>
         <span id="line"></span>
       </p>
       <div class="row">
         <a class="button main" href="eve-window:retry"><span class="vi">Thử lại</span><span class="en">Try again</span></a>
         <a class="button" href="#khoi-phuc"><span class="vi">Khôi phục bản sao lưu</span><span class="en">Restore a backup</span></a>
         <a class="button" href="eve-window:log"><span class="vi">Mở nhật ký</span><span class="en">Open the log</span></a>
+        <a class="button" href="eve-window:data"><span class="vi">Mở thư mục dữ liệu</span><span class="en">Open the data folder</span></a>
       </div>
       <section id="khoi-phuc" class="ask">
         <p>

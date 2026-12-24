@@ -35,6 +35,7 @@ from typing import Any
 from eve.agents.shareclean import clean_note, secret_in
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning.extract import slugify
 
@@ -899,9 +900,9 @@ def read_share(data: bytes) -> SharePackage:
                 except (ValueError, AttributeError):
                     kind = "agent"
                 continue
-            if any(p in ("", ".", "..") or p.startswith(".") for p in parts) or not name.endswith(
-                ".md"
-            ):
+            if any(
+                p in ("", ".", "..") or p.startswith(".") or not hostos.plain_name(p) for p in parts
+            ) or not name.endswith(".md"):
                 raise InvalidAgentError(
                     "the package holds a file Eve does not take", path=name[:200]
                 )

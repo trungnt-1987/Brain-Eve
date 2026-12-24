@@ -90,7 +90,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   source: https://github.com/git-for-windows/git/tree/v2.56.1.windows.2 and
   https://github.com/git-for-windows/build-extra), **Node.js** 24.24.0 (MIT and the licenses in
   `licenses/node-LICENSE.txt`) for the Zalo personal helper, **rclone** 1.76.1 (MIT) for
-  cloud backups, **cloudflared** 2025.8.1 (Apache-2.0) for Remote access, and Codex, Piper
+  cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, and Codex, Piper
   and the voice exactly as in the server image. Their license texts are in `licenses/`,
   which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
   used under Anthropic's Commercial Terms) comes unmodified inside the

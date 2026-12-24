@@ -28,6 +28,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from eve.brain.notes import split_frontmatter
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.skills.store import (
     IMPORT_MAX_FILES,
@@ -110,7 +111,10 @@ def _name_ok(name: str) -> bool:
         and "\\" not in name
         and not name.startswith("/")
         and len(name) <= 240
-        and all(p not in ("", ".", "..") and not p.startswith(".") for p in parts)
+        and all(
+            p not in ("", ".", "..") and not p.startswith(".") and hostos.plain_name(p)
+            for p in parts
+        )
         and "\x00" not in name
     )
 

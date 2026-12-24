@@ -292,7 +292,8 @@ def test_update_leaves_request(
         "tag": f"eve-v{NEWER}",
         "commit": COMMIT,
     }
-    assert path.stat().st_mode & 0o777 == 0o644
+    if os.name != "nt":  # Windows has no such mode
+        assert path.stat().st_mode & 0o777 == 0o644
     with state.core.db.session() as session:
         event = session.scalars(
             select(AuditEvent).where(AuditEvent.action == "system.update")

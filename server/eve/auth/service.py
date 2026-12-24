@@ -654,13 +654,36 @@ class AuthService:
             )
         return LoginResult(token, csrf, user.id, user.username, expires)
 
-    def desktop_sign_in(self, agent: str, *, ip: str | None = None) -> LoginResult:
+    def forget_desktop_cookies(self) -> None:
+        """The window's session stays, with its lock, but no cookie opens it any more: the
+        window asks for a new one each time the server starts."""
+        with self._db.session() as session:
+            session.execute(
+                update(AuthSession)
+                .where(AuthSession.user_agent.startswith(DESKTOP_AGENT, autoescape=True))
+                .values(id=func.lower(func.hex(func.randomblob(32))))
+            )
+
+    def owner_has_pin(self) -> bool:
+        with self._db.session() as session:
+            return bool(
+                session.scalar(
+                    select(User.pin_hash)
+                    .where(User.role == "owner", User.is_active.is_(True))
+                    .limit(1)
+                )
+            )
+
+    def desktop_sign_in(
+        self, agent: str, *, ip: str | None = None, opening: bool = False
+    ) -> LoginResult:
         """A session for the window of Eve for Windows, without a password: Windows already
         signed this person in, and only the app that started the server can ask (ADR 0027).
 
         It replaces the window's earlier session. A window that was locked opens locked again,
         and so does one whose session was ended (wrong PINs, or signed out from another device):
-        closing and opening the app is no way around the lock.
+        closing and opening the app is no way around the lock. ``opening``: the program just
+        started, so an owner with a PIN is asked for it.
         """
         now = utcnow()
         token = secrets.token_urlsafe(32)
@@ -680,7 +703,7 @@ class AuthService:
                 .order_by(AuthSession.created_at.desc(), AuthSession.last_seen_at.desc())
             ).all()
             can_open = self._has_secret(user)
-            locked = (
+            locked = (opening and bool(user.pin_hash)) or (
                 bool(earlier)
                 and can_open
                 and (
@@ -689,7 +712,7 @@ class AuthService:
                     or self._idle_locked(earlier[0], now)
                 )
             )
-            signed_in = _signed_in(earlier[0]) if locked else None
+            signed_in = _signed_in(earlier[0]) if locked and earlier else None
             for row in earlier:
                 session.delete(row)
             session.flush()

@@ -174,7 +174,9 @@ def safe_rel(rel: str) -> bool:
     if not rel or rel.startswith("/") or "\\" in rel:
         return False
     parts = PurePosixPath(rel).parts
-    return all(p not in {".", ".."} and _SEGMENT.fullmatch(p) for p in parts)
+    return all(
+        p not in {".", ".."} and _SEGMENT.fullmatch(p) and hostos.plain_name(p) for p in parts
+    )
 
 
 def _seed(rel: str, path: Path) -> bool:
@@ -307,7 +309,7 @@ def github_private(repo_url: str, token: str, *, timeout: float = 15.0) -> bool 
 # ------------------------------------------------------------------------------- git
 #: Nothing in the repository runs, symbolic links come out as plain files, bytes stay as sent.
 _GIT_CONFIG = (
-    "core.hooksPath=/dev/null",
+    f"core.hooksPath={hostos.nowhere('/dev/null')}",
     "core.fsmonitor=false",
     "core.symlinks=false",
     "core.autocrlf=false",
@@ -332,10 +334,10 @@ class _Git:
         self.binary = binary
         self.token = token
         self.env = {
-            **hostos.system_env("/nonexistent-eve-git-home"),
+            **hostos.system_env(hostos.nowhere("/nonexistent-eve-git-home")),
             "PATH": os.environ.get("PATH", hostos.default_path()),
             # Never a folder the repository fills: libcurl would read a ``.netrc`` from it.
-            "HOME": "/nonexistent-eve-git-home",
+            "HOME": hostos.nowhere("/nonexistent-eve-git-home"),
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,

@@ -4,6 +4,7 @@
 // the three window buttons, closing, the PIN, the settings page, and every program that travels in
 // the package. thu_goi.ps1 opens WebView2's debugging port for it with a test-only policy.
 // Usage: node thu_giao_dien.mjs <first|second> <picture folder>
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -46,6 +47,16 @@ async function until(what, ms = 15_000) {
     await sleep(250);
   }
 }
+/** What a click on the taskbar does to a window that was put down there. */
+const fromTaskbar = () =>
+  execFileSync('pwsh', [
+    '-NoProfile',
+    '-Command',
+    `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int how);'
+     [U.W]::ShowWindow((Get-Process EveBrain)[0].MainWindowHandle, 9)`,
+  ]);
+const seen = () => page.evaluate(() => document.visibilityState === 'visible');
+const pages = () => browser.contexts()[0].pages();
 /** A request of the page itself: its cookie, its origin, its CSRF token. */
 const call = (method, url, body) =>
   page.evaluate(
@@ -78,6 +89,14 @@ if (part === 'first') {
     await until(async () => (await width()) === before);
     return `${before} thành ${full} rồi về ${before}`;
   });
+  await check('nút Thu nhỏ, rồi mở lại từ thanh tác vụ thì thấy lại nội dung', async () => {
+    await page.locator('.dk-buttons button').first().click();
+    await until(async () => !(await seen()));
+    await sleep(1500);
+    fromTaskbar();
+    await until(seen);
+    await picture('1a-mo-lai-tu-thanh-tac-vu');
+  });
   await check('nút đóng hỏi một lần: Esc thì không đóng nữa', async () => {
     await page.locator('.dk-buttons button.x').click();
     await page.getByRole('alertdialog').waitFor();
@@ -95,7 +114,6 @@ if (part === 'first') {
     await picture('3-cach-chay');
     await page.getByRole('button', { name: /Bắt đầu dùng Eve|Start using Eve/ }).click();
     await page.locator('.topbar').waitFor();
-    await call('PATCH', '/api/desktop', {});
     await sleep(1500);
     await picture('4-tong-quan');
   });
@@ -114,6 +132,11 @@ if (part === 'first') {
     }, 40_000);
     await call('PUT', '/api/channels/zalo_personal/enabled', { enabled: false });
     return made.slice(0, 160);
+  });
+  await check('tệp mở ở cửa sổ riêng', async () => {
+    await page.evaluate(() => void window.open('/api/desktop'));
+    const file = await until(() => pages().find((one) => one !== page && one.url().endsWith('/api/desktop')));
+    return `${pages().length} cửa sổ, ${file.url().replace(/:\d+/, '')}`;
   });
   await check('Cài đặt, mục Eve trên Windows', async () => {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'settings' } })));
@@ -139,6 +162,7 @@ if (part === 'first') {
     await page.locator('.topbar').waitFor();
     await page.locator('.topbar-actions button').last().click();
     await page.locator('.pin-input').waitFor();
+    await until(() => pages().length === 1); // the files close with the lock
     await sleep(400);
     await picture('6-khoa');
     await page.keyboard.type(PIN, { delay: 40 });
@@ -150,14 +174,14 @@ if (part === 'first') {
   });
 }
 if (part === 'second') {
-  await check('mở lại sau khi bị tắt đột ngột: đang khoá thì vẫn khoá, mở bằng PIN', async () => {
+  await check('mở lại sau khi bị tắt đột ngột: đã có PIN thì phải khoá, mở bằng PIN', async () => {
     await page.locator('.topbar, .pin-input').first().waitFor();
-    const locked = await page.locator('.pin-input').count();
-    if (locked) await page.keyboard.type(PIN, { delay: 40 });
+    if (!(await page.locator('.pin-input').count())) throw new Error('not locked');
+    await picture('7-mo-lai');
+    await page.keyboard.type(PIN, { delay: 40 });
     await page.locator('.topbar').waitFor();
-    return locked ? 'đang khoá' : 'không khoá';
   });
-  await check('mở nhật ký và chọn mức Tiết kiệm', async () => {
+  await check('chọn mức Tiết kiệm', async () => {
     await call('PATCH', '/api/desktop', { level: 'save' });
     const { data } = await call('GET', '/api/desktop');
     if (data.level !== 'save' || data.limit_mb !== 1024) throw new Error(JSON.stringify(data));

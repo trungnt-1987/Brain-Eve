@@ -141,3 +141,74 @@ def test_a_python_program_gets_its_interpreter_on_windows(monkeypatch: pytest.Mo
     assert hostos.program(Path("codex.exe")) == ["codex.exe"]
     monkeypatch.setattr(hostos, "WINDOWS", False)
     assert hostos.program(Path("piper.py")) == ["piper.py"]
+
+
+# -- one file, several names (security review of Eve for Windows) ----
+
+
+@pytest.fixture
+def on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+
+
+OTHER_NAMES = [
+    *("GIT~1", "MASTER~1.KEY", "a~12.md", "CON", "nul.md", "com1.txt", "LPT9", "aux .md"),
+    *("skills.", "ghi chú ", "master.key::$DATA"),
+]
+
+
+@pytest.mark.parametrize("name", OTHER_NAMES)
+def test_other_names_of_a_file_are_refused(name: str, on_windows: None, tmp_path: Path) -> None:
+    from eve.backup.github_sync import safe_rel
+    from eve.brain.store import InvalidPathError, normalize_path
+    from eve.brains.bundle import allowed
+
+    assert not hostos.plain_name(name)
+    with pytest.raises(InvalidPathError):
+        normalize_path(f"{name}/config", notes_only=False)
+    assert not safe_rel(f"{name}/x.md")
+    assert not allowed(f"{name}/x.md")
+
+
+def test_ordinary_names_pass(on_windows: None) -> None:
+    for name in ("Ghi chú 12.md", "v~thu", "báo cáo~2026 quý 4.docx", "console.log", ".git", "a b"):
+        assert hostos.plain_name(name), name
+
+
+def test_linux_names_are_left_alone() -> None:
+    if not hostos.WINDOWS:
+        assert all(hostos.plain_name(name) for name in OTHER_NAMES)
+        assert hostos.nowhere("/dev/null") == "/dev/null"
+
+
+def test_git_looks_for_hooks_where_only_eve_can_write(on_windows: None) -> None:
+    place = hostos.nowhere("/dev/null")
+    assert place.startswith(Path(sys.prefix).as_posix())
+    assert not Path(place).exists()
+
+
+def test_the_guard_never_asks_a_server_and_knows_windows_places(
+    on_windows: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.mcp.guard import SecretGuard, default_protected
+
+    home = tmp_path / "Eve Brain"
+    guard = SecretGuard(default_protected(home / "data", home / "keys" / "master.key"))
+    with monkeypatch.context() as patch:
+        patch.setattr(SecretGuard, "_resolve", lambda path: pytest.fail("asked the disk"))
+        for place in (r"\\server\share\x", "//server/share", r"\\?\C:\x", "file://server/share/x"):
+            assert guard.check_path(place), place
+    for secret in (
+        str(home / "tunnel" / "config.json"),
+        str(home / "zalo-link" / "link.json"),
+        r"C:\Users\lan\.claude\.credentials.json",
+        r"C:\Users\lan\.codex\auth.json",
+        r"C:\Users\lan\AppData\Roaming\gcloud\x.db",
+        r"C:\Users\lan\AppData\Local\Google\Chrome\User Data\x",
+        r"D:\cu\master.key::$DATA",
+        r"D:\cu\master.key.",
+    ):
+        assert guard.check_path(secret), secret
+    fine = ("https://example.com/a/b", "origin/main~1", "owner/repo:tag", r"C:\Users\lan\a.txt")
+    for text in (*fine, str(home / "work" / "a.md")):
+        assert guard.check_arguments({"x": text}) is None, text

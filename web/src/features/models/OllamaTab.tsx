@@ -37,7 +37,7 @@ export function bridgeHost(suggested: string | null): string | null {
 /** Steps to install Ollama and let Eve reach it (the sample's "Local Model" guide). */
 function OllamaGuide({ suggested }: { suggested: string | null }) {
   const { t } = useTranslation();
-  const host = bridgeHost(suggested);
+  const host = inDesktop() ? null : bridgeHost(suggested);
   const override = host
     ? `sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\\nEnvironment="OLLAMA_HOST=${host}:11434"\\n' | sudo tee /etc/systemd/system/ollama.service.d/override.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
     : null;

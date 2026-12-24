@@ -282,7 +282,9 @@ class AuditWorkspaces:
             parts = PurePosixPath(rel).parts
             if (
                 rel.startswith("/")
-                or any(p in ("", ".", "..") or "\x00" in p for p in parts)
+                or any(
+                    p in ("", ".", "..") or "\x00" in p or not hostos.plain_name(p) for p in parts
+                )
                 or len(rel) > 400
                 or (len(parts[0]) == 2 and parts[0][1] == ":")
             ):

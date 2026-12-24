@@ -69,10 +69,10 @@ function CloseQuestion({ onDone }: { onDone: () => void }) {
     try {
       await changeDesktop({ close });
     } catch {
-      // not saved: the window asks again next time, and still does what was chosen now
+      // not saved (Eve is locked or just ended): asked again next time
     }
     onDone();
-    press('close');
+    press(close);
   }
 
   return createPortal(
@@ -140,6 +140,12 @@ export function WindowFrame({ session, onLocked, onSessionChange }: Props) {
     };
   }, []);
 
+  // Files open in windows of their own: the lock covers those too.
+  const locked = session?.locked === true;
+  useEffect(() => {
+    if (locked) say('locked');
+  }, [locked]);
+
   // The tray menu and the notices speak the language of Eve.
   const language = i18n.resolvedLanguage ?? i18n.language;
   useEffect(() => {
@@ -150,8 +156,7 @@ export function WindowFrame({ session, onLocked, onSessionChange }: Props) {
     <>
       <div className="dk-strip" aria-hidden="true" />
       {createPortal(<Buttons />, document.body)}
-      {/* Without a signed-in page there is nobody to ask: the next press closes. */}
-      {asking && usable && <CloseQuestion onDone={() => setAsking(false)} />}
+      {asking && <CloseQuestion onDone={() => setAsking(false)} />}
       {pin && usable && session && (
         <ProtectDialog
           username={session.username}

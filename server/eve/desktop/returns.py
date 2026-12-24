@@ -16,13 +16,17 @@ from eve.state import CoreState
 DONE_PAGE = """<!doctype html><html lang="vi"><meta charset="utf-8"><title>Eve Brain</title>
 <body style="font-family:'Segoe UI',sans-serif;display:grid;place-items:center;height:90vh">
 <main style="text-align:center"><h1 style="font-size:20px">Đã nhận kết quả đăng nhập</h1>
-<p>Quay lại cửa sổ Eve để xem tiếp. Có thể đóng trang này.</p></main></body></html>"""
+<p>Quay lại cửa sổ Eve để xem tiếp. Có thể đóng trang này.</p>
+<p lang="en" style="opacity:.7">Go back to the Eve window to continue. This page can be closed.</p>
+</main></body></html>"""
 
 
-def back_to_eve(core: CoreState, path: str) -> Response:
-    """``path`` is made by the callback itself, never taken from the request."""
+def back_to_eve(core: CoreState, path: str, *, asked: bool) -> Response:
+    """``path`` is made by the callback itself, never taken from the request. ``asked``: a Brain
+    waits for this answer; without that any web page could bring the Eve window to the front."""
     if core.desktop is not None:
-        core.desktop.emit("open", url=path)
+        if asked:
+            core.desktop.emit("open", url=path)
         response: Response = HTMLResponse(DONE_PAGE)
     else:
         # 303 drops the code from the address bar and the history.

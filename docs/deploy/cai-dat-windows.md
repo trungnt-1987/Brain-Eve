@@ -28,8 +28,8 @@ Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
 ## 3. Khoá Eve
 
 Mặc định ai mở được tài khoản Windows thì mở được Eve. Muốn thêm một lớp: bấm nút khoá, Eve đề nghị
-đặt **mã PIN 6 số** kèm **mật khẩu Eve**. Sau đó Eve khoá khi bấm nút khoá hoặc khi Windows khoá màn
-hình. Các việc nhạy cảm cũng hỏi lại mã PIN hoặc mật khẩu.
+đặt **mã PIN 6 số** kèm **mật khẩu Eve**. Từ đó Eve khoá mỗi lần mở lên, khi bấm nút khoá
+hoặc khi Windows khoá màn hình. Các việc nhạy cảm cũng hỏi lại mã PIN hoặc mật khẩu.
 
 Hãy giữ mật khẩu Eve ở nơi an toàn: quên cả mã PIN lẫn mật khẩu thì không mở được dữ liệu từ trong Eve.
 Phải đặt mật khẩu trước khi bật **Truy cập từ xa**.
@@ -66,6 +66,7 @@ Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì c
 |---|---|
 | Thử lại | Sau khi đã xử lý lý do trên màn hình, ví dụ đĩa đầy |
 | Khôi phục bản sao lưu | Dữ liệu hỏng. Eve dùng bản sao lưu tốt gần nhất, dữ liệu đang có được cất riêng |
+| Mở thư mục dữ liệu | Màn hình báo thiếu khoá: chép **Tệp khoá khôi phục** (`eve-tep-khoa-khoi-phuc-….json`) vào thư mục này rồi bấm Khôi phục bản sao lưu |
 | Mở nhật ký | Gửi kèm khi báo lỗi. Nhật ký không chứa mật khẩu và API key |
 
 ## 7. Khác với bản trên máy chủ

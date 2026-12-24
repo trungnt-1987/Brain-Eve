@@ -96,7 +96,12 @@ def normalize_path(path: str, *, notes_only: bool = True) -> str:
         raise InvalidPathError("path must be relative to the vault")
     parts = pure.parts
     for part in parts:
-        if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
+        if (
+            part in {"", ".", ".."}
+            or part.startswith(".")
+            or not _SEGMENT.match(part)
+            or not hostos.plain_name(part)
+        ):
             raise InvalidPathError("path has a forbidden segment")
     if notes_only and not raw.lower().endswith(".md"):
         raise InvalidPathError("only .md notes are allowed")

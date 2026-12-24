@@ -15,11 +15,14 @@ $app = Join-Path $Out "app"
 New-Item -ItemType Directory -Force $app, "$app/Assets" | Out-Null
 
 # Python itself, then Eve and its packages, all in one folder that never changes afterwards.
-uv python install 3.12 --install-dir "$Out/py" --no-bin
+uv python install 3.12.16 --install-dir "$Out/py" --no-bin
 $python = Get-ChildItem "$Out/py" -Directory -Filter "cpython-3.12*" | Where-Object { -not $_.LinkType } | Select-Object -First 1
 Copy-Item $python.FullName "$app/python" -Recurse
 Remove-Item "$app/python/Lib/EXTERNALLY-MANAGED" -ErrorAction SilentlyContinue
-uv pip install --python "$app/python/python.exe" --break-system-packages --only-binary :all: --no-binary brain-eve "$repo/server"
+# uv carries the checksum of that Python; the lock files carry those of every package.
+uv pip install --python "$app/python/python.exe" --break-system-packages --only-binary :all: --require-hashes -r "$PSScriptRoot/python-requirements.txt"
+uv pip install --python "$app/python/python.exe" --break-system-packages --no-deps --build-constraints "$PSScriptRoot/python-build.txt" "$repo/server"
+uv pip check --python "$app/python/python.exe"
 Remove-Item "$app/python/Lib/test", "$app/python/Lib/idlelib", "$app/python/tcl", "$app/python/include", "$app/python/libs" -Recurse -ErrorAction SilentlyContinue
 & "$app/python/python.exe" -m compileall -q "$app/python/Lib" --invalidation-mode unchecked-hash
 

@@ -10,11 +10,13 @@ import type { SessionInfo } from '../api';
 import { setNoSecret } from '../auth/twoFactor';
 import { StepUpField } from '../components/StepUpField';
 import { TotpPrompt } from '../components/TotpPrompt';
-import { handleScreens, openScreen, press } from './bridge';
+import { handleScreens, openScreen, press, say } from './bridge';
 import { FirstRun } from './FirstRun';
 import { ProtectDialog } from './ProtectDialog';
 import { WindowFrame } from './WindowFrame';
 import { WindowsSection } from './WindowsSection';
+
+vi.mock('./bridge', async (original) => ({ ...(await original<typeof import('./bridge')>()), say: vi.fn() }));
 
 const session: SessionInfo = {
   username: 'may-ban',
@@ -98,11 +100,11 @@ describe('the window', () => {
     expect(words).toEqual([]);
   });
 
-  it('asks once what closing means, saves the answer and closes', async () => {
+  it('asks once what closing means, saves the answer and does it', async () => {
     frame();
     news({ kind: 'close' });
     fireEvent.click(screen.getByRole('button', { name: 'Chạy tiếp ở khay' }));
-    await waitFor(() => expect(words).toEqual(['eve-window:close']));
+    await waitFor(() => expect(words).toEqual(['eve-window:tray']));
     expect(sent('PATCH /api/desktop')).toEqual([{ close: 'tray' }]);
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
@@ -115,14 +117,20 @@ describe('the window', () => {
     expect(sent('PATCH /api/desktop')).toEqual([]);
   });
 
-  it('locks with the window, and asks a locked page nothing', () => {
+  it('locks with the window, together with the windows of files', () => {
     const locked = frame({ locked: true });
     news({ kind: 'locked' });
     expect(locked).toHaveBeenCalled();
-    news({ kind: 'close' });
+    expect(say).toHaveBeenCalledWith('locked');
     news({ kind: 'pin' });
-    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('can be closed for good while Eve is locked', async () => {
+    frame({ locked: true });
+    news({ kind: 'close' });
+    fireEvent.click(screen.getByRole('button', { name: 'Thoát hẳn' }));
+    await waitFor(() => expect(words).toContain('eve-window:quit'));
   });
 
   it('keeps a wanted screen until Eve can open it', () => {

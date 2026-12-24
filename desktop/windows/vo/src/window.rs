@@ -3,10 +3,11 @@
 //! The one window: what it may show, how it opens, closes and rests.
 
 use crate::kept::{self, Bounds, Close};
-use crate::{order, quit, tell, text, win, Eve};
+use crate::{open, order, quit, tell, text, win, Eve};
 use serde_json::json;
-use std::sync::atomic::Ordering::SeqCst;
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::time::Duration;
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -16,11 +17,19 @@ use windows::core::Interface;
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const WORD: &str = "eve-window";
+/// Labels of the windows that show one file.
+const VIEW: &str = "xem-";
 /// Eve's own waiting and error pages, inside the program.
 const HERE: &str = "http://tauri.localhost/";
 
 pub fn get(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
+}
+
+/// An address of the server that runs now.
+fn own(app: &AppHandle, url: &Url) -> bool {
+    let port = app.state::<Eve>().address.lock().unwrap().as_ref().map(|a| a.port);
+    url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && port.is_some() && url.port() == port
 }
 
 /// Whether the address stays in the window; everything else goes to the user's browser.
@@ -29,9 +38,7 @@ fn stays(app: &AppHandle, url: &Url) -> bool {
         order(app, url.path());
         return false;
     }
-    let port = app.state::<Eve>().address.lock().unwrap().as_ref().map(|a| a.port);
-    let own = url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == port && port.is_some();
-    if own || url.as_str().starts_with(HERE) || url.as_str() == "about:blank" {
+    if own(app, url) || url.as_str().starts_with(HERE) || url.as_str() == "about:blank" {
         return true;
     }
     win::open_address(url);
@@ -50,14 +57,20 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
         .shadow(true)
         .zoom_hotkeys_enabled(true)
         .general_autofill_enabled(false)
+        .devtools(false)
         .disable_drag_drop_handler() // files are dropped on the page itself
         .initialization_script("window.__EVE_DESKTOP__ = true;")
         .on_navigation(move |url| stays(&going, url))
         .on_new_window(move |url, _| {
             if url.scheme() == WORD {
                 order(&opening, url.path());
-            } else {
+            } else if !own(&opening, &url) {
                 win::open_address(&url);
+            } else if url.path().starts_with("/api/") {
+                view(&opening, url);
+            } else {
+                let query = url.query().map_or(String::new(), |q| format!("?{q}"));
+                open(&opening, &format!("{}{query}", url.path()));
             }
             NewWindowResponse::Deny
         })
@@ -66,13 +79,14 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
             let own_page = load.url().as_str().starts_with(HERE);
             match load.event() {
                 PageLoadEvent::Started => app.state::<Eve>().page_ready.store(false, SeqCst),
-                PageLoadEvent::Finished if own_page => {
-                    fill(app);
-                    if !app.state::<Eve>().hidden_start.load(SeqCst) && !window.is_visible().unwrap_or(true) {
+                PageLoadEvent::Finished => {
+                    if own_page {
+                        fill(app);
+                    }
+                    if !app.state::<Eve>().shown.swap(true, SeqCst) {
                         show(app);
                     }
                 }
-                PageLoadEvent::Finished => {}
             }
         })
         .build()?;
@@ -117,7 +131,60 @@ fn place(window: &WebviewWindow, bounds: Bounds) {
     }
 }
 
-/// Remember the place; rest while minimized.
+/// A file or a picture of Eve in a window of its own, like a browser's new tab. The user's
+/// browser could not show it: it has no session, and must not get one.
+fn view(app: &AppHandle, url: Url) {
+    static NUMBER: AtomicU32 = AtomicU32::new(0);
+    let app = app.clone();
+    // Not on the window's own thread: making a window there while it handles this one hangs.
+    std::thread::spawn(move || {
+        let label = format!("{VIEW}{}", NUMBER.fetch_add(1, SeqCst));
+        let (inside, main) = (app.clone(), app.clone());
+        let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
+            .title("Eve Brain")
+            .inner_size(980.0, 720.0)
+            .center()
+            .general_autofill_enabled(false)
+            .devtools(false)
+            .on_navigation(move |url| {
+                let stays = own(&inside, url) && url.path().starts_with("/api/");
+                if !stays && !own(&inside, url) {
+                    win::open_address(url);
+                }
+                stays || url.as_str() == "about:blank"
+            })
+            .on_new_window(|url, _| {
+                win::open_address(&url);
+                NewWindowResponse::Deny
+            })
+            .on_download(move |view, event| {
+                // Not something to look at: the main window saves it, this one is not needed.
+                if let DownloadEvent::Requested { url, .. } = event {
+                    go(&main, url.as_str());
+                    if let Some(window) = main.get_webview_window(view.label()) {
+                        let _ = window.close();
+                    }
+                }
+                false
+            })
+            .build();
+        if let Ok(window) = made {
+            let _ = window.set_focus();
+        }
+    });
+}
+
+/// Eve is locked: what these windows show is part of what the lock covers.
+pub fn close_views(app: &AppHandle) {
+    for (label, window) in app.webview_windows() {
+        if label.starts_with(VIEW) {
+            let _ = window.close();
+        }
+    }
+}
+
+/// Remember the place; rest while minimized, and wake up when that ends: the taskbar and
+/// Alt+Tab bring the window back without asking this program.
 fn moved(app: &AppHandle) {
     let Some(window) = get(app) else { return };
     if window.is_minimized().unwrap_or(false) {
@@ -126,6 +193,7 @@ fn moved(app: &AppHandle) {
     if !window.is_visible().unwrap_or(false) {
         return;
     }
+    rest(&window, false);
     let maximized = window.is_maximized().unwrap_or(false);
     let place = window.outer_position().ok().zip(window.inner_size().ok());
     let eve = app.state::<Eve>();
@@ -141,6 +209,9 @@ fn moved(app: &AppHandle) {
 
 /// While nobody sees the page it draws nothing and gives back what memory it can.
 fn rest(window: &WebviewWindow, on: bool) {
+    if window.state::<Eve>().resting.swap(on, SeqCst) == on {
+        return;
+    }
     let _ = window.with_webview(move |view| unsafe {
         let controller = view.controller();
         let _ = controller.SetIsVisible(!on);
@@ -155,6 +226,7 @@ pub fn show(app: &AppHandle) {
     let Some(window) = get(app) else { return };
     let eve = app.state::<Eve>();
     eve.hidden_start.store(false, SeqCst);
+    eve.shown.store(true, SeqCst);
     eve.asked.store(false, SeqCst);
     rest(&window, false);
     let _ = window.unminimize();
@@ -171,6 +243,12 @@ pub fn put_away(app: &AppHandle) {
     let eve = app.state::<Eve>();
     let kept = eve.kept.lock().unwrap().clone();
     kept.save(&eve.home);
+}
+
+/// Close to the icon next to the clock.
+pub fn to_tray(app: &AppHandle) {
+    put_away(app);
+    win::come_back_after_update(true);
 }
 
 pub fn minimize(app: &AppHandle) {
@@ -196,10 +274,7 @@ pub fn close(app: &AppHandle) {
         Close::Ask if eve.page_ready.load(SeqCst) && !eve.asked.swap(true, SeqCst) => {
             tell(app, json!({ "kind": "close" }));
         }
-        Close::Ask | Close::Tray => {
-            put_away(app);
-            win::come_back_after_update(true);
-        }
+        Close::Ask | Close::Tray => to_tray(app),
     }
 }
 
@@ -209,8 +284,13 @@ pub fn in_front(app: &AppHandle) -> bool {
 }
 
 pub fn go(app: &AppHandle, address: &str) {
-    if let (Some(window), Ok(url)) = (get(app), address.parse()) {
-        let _ = window.navigate(url);
+    // The server may be ready before the window is made.
+    for _ in 0..600 {
+        if let (Some(window), Ok(url)) = (get(app), address.parse()) {
+            let _ = window.navigate(url);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -234,6 +314,9 @@ pub fn fill(app: &AppHandle) {
            document.documentElement.lang = '{}'; \
            const line = document.getElementById('line'); \
            if (line) line.textContent = {}; \
+           if ({english}) for (const e of document.querySelectorAll('[data-en]')) {{ \
+             e.title = e.dataset.en; e.setAttribute('aria-label', e.dataset.en); \
+           }} \
          }}",
         if english { "en" } else { "vi" },
         json!(line)

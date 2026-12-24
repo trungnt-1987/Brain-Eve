@@ -436,4 +436,5 @@ async def oauth_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    return back_to_eve(core, f"/channels?oauth={channel}&result={outcome}")
+    path = f"/channels?oauth={channel}&result={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))
