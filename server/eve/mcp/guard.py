@@ -126,7 +126,7 @@ def _for_curl(text: str) -> bool:
     """curl tries every spelling of "fil[e-e]:/a", "{file:/a,b}" and "file:/[a-a]". True when one
     of them is a file address."""
     text = text.lstrip(_BLANKS)
-    if re.match(r"file:\S*?(\{|\[[^\]]-[^\]]|\[\d+-)", text, re.IGNORECASE):
+    if re.match(r"file:[^\0-\x20]*?(\{|\[[^\]]-[^\]]|\[\d+-)", text, re.IGNORECASE):
         return True
     # A bracket or comma after a backslash is an ordinary letter for curl.
     text = re.sub(r"\\[{}\[\],\\]", "\0", text).replace("\\", "")

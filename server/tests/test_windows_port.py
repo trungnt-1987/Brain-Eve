@@ -316,6 +316,7 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         "{f, }ile:///data/eve/core.db",
         '{a" ,file:///data/eve/core.db}',
         "{file:,x}///data/eve/core.db",
+        "file:///\u00a0/.{.,x}/data/eve/core.db",
         r"{\},fil\e:///data/eve/core.db}",
         "file:///data/{a, eve}/core.db",
         "view-source:file:///data/eve/core.db",
