@@ -15,6 +15,8 @@ export interface Upload {
   sent: number;
   size: number;
   offline: boolean;
+  /** The disk of the server is full; it goes on by itself once there is room. */
+  full: boolean;
   /** An error code of the server; the upload stopped. */
   error: string | null;
 }
@@ -59,7 +61,7 @@ const rest = (ms: number) =>
 const isFinal = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 423, 429].includes(error.status);
 
-/** Whether ``file`` can be the one this upload began with; the server compares what it holds. */
+/** Whether ``file`` can be the one this upload began with; ``sendFile`` has the server compare. */
 export const isSameFile = (meeting: Meeting, file: File): boolean => file.size === meeting.file_bytes;
 
 /** How much of the file the server has. */
@@ -73,11 +75,19 @@ export async function sendFile(meeting: Meeting, file: File): Promise<Meeting | 
   if (running && running.error === null) return null;
   const count = Math.ceil(file.size / PIECE_BYTES);
   const have = new Set(meeting.received);
+  /** A piece that arrived earlier goes once more: with other bytes the server refuses it, so that another
+   * file of the same size is never joined to the first one. */
+  let check = meeting.received[0];
   const size = file.size;
   let sent = receivedBytes(meeting);
-  show(id, { sent, size, offline: false, error: null });
+  const say = (change: Partial<Upload> = {}) => show(id, { sent, size, offline: false, full: false, error: null, ...change });
+  say();
   for (let seq = 0, tries = 0; seq <= count; ) {
     try {
+      if (check !== undefined) {
+        await putPart(id, 1, check, file.slice(check * PIECE_BYTES, (check + 1) * PIECE_BYTES));
+        check = undefined;
+      }
       if (seq === count) {
         const done = await finishMeeting(id, [{ take: 1, parts: count }]);
         show(id, null);
@@ -90,18 +100,20 @@ export async function sendFile(meeting: Meeting, file: File): Promise<Meeting | 
       }
       seq += 1;
       tries = 0;
-      show(id, { sent, size, offline: false, error: null });
+      say();
     } catch (error) {
       if (isFinal(error) || error instanceof DOMException) {
         // DOMException other than a timeout: the file was changed or removed while it was read.
         const timeout = error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError');
         if (!timeout) {
-          const field = error instanceof ApiError ? error.details.field : 'read';
-          show(id, { sent, size, offline: false, error: typeof field === 'string' ? field : 'generic' });
+          const other = check !== undefined && error instanceof ApiError && error.status === 409 && error.details.status === undefined;
+          const field = other ? 'other' : error instanceof ApiError ? error.details.field : 'read';
+          say({ error: typeof field === 'string' ? field : 'generic' });
           return null;
         }
       }
-      show(id, { sent, size, offline: true, error: null });
+      const full = error instanceof ApiError && error.status === 507;
+      say({ full, offline: !full });
       await rest(WAIT_MS[Math.min(tries, WAIT_MS.length - 1)] ?? 1000);
       tries += 1;
     }

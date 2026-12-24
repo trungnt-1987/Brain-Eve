@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -168,6 +168,9 @@ beforeEach(async () => {
 
 afterEach(() => {
   drop();
+  window.dispatchEvent(new Event('eve:sign-out')); // forgets what was typed
+  localStorage.clear();
+  Reflect.deleteProperty(navigator, 'locks');
   setCsrfToken(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -235,6 +238,18 @@ describe('the list', () => {
 });
 
 describe('a new meeting', () => {
+  it('keeps its name when the page is left, but not the agreement', async () => {
+    open('/meetings/new');
+    const name = await screen.findByLabelText('Tên cuộc họp');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Họp khách hàng');
+    await userEvent.click(screen.getByRole('checkbox'));
+    cleanup();
+    open('/meetings/new');
+    expect(await screen.findByLabelText('Tên cuộc họp')).toHaveValue('Họp khách hàng');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+  });
+
   it('starts only after everyone agreed, in the chosen project', async () => {
     open(`/meetings/new?project=${PID}`);
     const start = await screen.findByRole('button', { name: 'Bắt đầu ghi' });
@@ -291,6 +306,42 @@ describe('a new meeting', () => {
   });
 });
 
+describe('a file that was not sent to the end', () => {
+  const size = 9 * 1024 * 1024;
+  const open9 = async (name: string) => {
+    setMeetings({ ...MEETING, status: 'uploading', source: 'upload', file_name: 'hop.mp3', file_bytes: size, duration_ms: 0, received: [0] });
+    open(`/meetings/${MID}`);
+    await screen.findByText('Tệp chưa tải lên xong');
+    await userEvent.upload(screen.getByLabelText('Chọn lại tệp', { selector: 'input' }), new File([new Uint8Array(size)], name, { type: 'audio/mpeg' }));
+  };
+
+  it('goes on with the same file', async () => {
+    await open9('hop.mp3');
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+    // The first piece once more, to be compared, then what was missing.
+    expect([...parts.keys()]).toEqual(['1/0', '1/1', '1/2']);
+  });
+
+  it('takes no other file of the same size', async () => {
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = () =>
+      jsonResponse(409, { error: { code: 'conflict', message: 'another piece', request_id: 'r', details: { take: 1, seq: 0 } } });
+    await open9('khac.mp3');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đây không phải tệp ban đầu. Chọn đúng tệp hop.mp3.');
+    expect(parts.size).toBe(0);
+  });
+
+  it('says that the disk of the server is full', async () => {
+    let full = true;
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/1`] = () =>
+      full ? jsonResponse(507, { error: { code: 'disk_full', message: 'full', request_id: 'r', details: {} } }) : jsonResponse(204, null);
+    await open9('hop.mp3');
+    expect(await screen.findByText(/Máy chủ sắp hết dung lượng. Tự gửi tiếp/)).toBeInTheDocument();
+    full = false;
+    window.dispatchEvent(new Event('online')); // no need to wait for the next try
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+  });
+});
+
 describe('the recording', () => {
   const fresh = () => ({ ...MEETING, status: 'recording' as const, duration_ms: 0, marks: [] });
 
@@ -338,13 +389,34 @@ describe('the recording', () => {
     await waitFor(() => expect(currentLive()).toMatchObject({ phase: 'recording', problem: 'full', waiting: 1 }));
   });
 
-  it('stops when the meeting was ended elsewhere', async () => {
-    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = () =>
-      jsonResponse(409, { error: { code: 'conflict', message: 'closed', request_id: 'r', details: { status: 'processing' } } });
+  it('stops when the meeting was ended elsewhere and hands over what was not sent', async () => {
+    const closed = () => jsonResponse(409, { error: { code: 'conflict', message: 'closed', request_id: 'r', details: { status: 'processing' } } });
+    let over = false;
+    const works = routes[`PUT /api/meetings/${MID}/takes/1/parts/0`];
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = (init) => (over ? closed() : works?.(init) ?? closed());
+    for (const seq of [1, 2, 3]) routes[`PUT /api/meetings/${MID}/takes/1/parts/${seq}`] = closed;
+    setMeetings(fresh());
     await startLive(fresh(), stream(), 180);
-    FakeRecorder.last.hear('một');
-    await waitFor(() => expect(currentLive()?.problem).toBe('gone'));
+    open(`/meetings/${MID}`);
+    FakeRecorder.last.hear('đầu.');
+    await waitFor(() => expect(parts.size).toBe(1));
+    over = true;
+    FakeRecorder.last.hear('hai.');
+    await waitFor(() => expect(currentLive()?.unsent).not.toBeNull());
     expect(track.stop).toHaveBeenCalled();
+    // The first piece tells a player how to read the others, so it goes with them.
+    const file = currentLive()?.unsent?.files[0];
+    expect(await file?.text()).toBe('đầu.hai.cuối');
+    expect(await screen.findByText(/chỉ có trên trình duyệt này/)).toBeInTheDocument();
+    const no = answerConfirm(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Quay lại danh sách' }));
+    await waitFor(() => expect(no).toHaveBeenCalledOnce());
+    expect(currentLive()).not.toBeNull();
+    answerConfirm(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Bỏ phần này' }));
+    await waitFor(() => expect(screen.queryByText(/chỉ có trên trình duyệt này/)).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Quay lại danh sách' }));
+    await waitFor(() => expect(currentLive()).toBeNull());
   });
 
   it('says when the microphone went away and goes on with it later', async () => {
@@ -406,10 +478,47 @@ describe('a kept meeting', () => {
     expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
   });
 
+  it.each(['no_audio', 'too_long', 'unreadable'])('offers no second try that finds the same (%s)', async (error) => {
+    setMeetings({ ...MEETING, status: 'failed', error });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByRole('heading', { name: 'Chưa đọc được ghi âm' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  });
+
+  const locks = (...held: string[]) =>
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: () => Promise.resolve(), query: () => Promise.resolve({ held: held.map((name) => ({ name })) }) } });
+
   it('offers to go on or to end what a closed page left', async () => {
+    locks();
+    localStorage.setItem('eve.meeting.recording', MID);
+    const ask = answerConfirm(true);
     setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
     open(`/meetings/${MID}`);
-    expect(await screen.findByText(/Đã giữ được 00:01:30/)).toBeInTheDocument();
+    expect(await screen.findByText(/Trang ghi âm đã đóng giữa chừng. Đã giữ được 00:01:30/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Kết thúc họp' }));
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('leaves a meeting alone that another tab records', async () => {
+    locks(`eve-meeting-${MID}`);
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/ở một thẻ khác của trình duyệt này/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kết thúc họp' })).not.toBeInTheDocument();
+  });
+
+  it('warns that the recording device may hold more before it is ended here', async () => {
+    locks();
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/Đã giữ được 00:01:30. Đã một lúc không có tiếng mới/)).toBeInTheDocument();
+    expect(screen.queryByText(/đã đóng giữa chừng/)).not.toBeInTheDocument();
+    const no = answerConfirm(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Kết thúc họp' }));
+    await waitFor(() => expect(no.mock.calls[0]?.[0].body).toContain('còn giữ phần chưa gửi'));
+    expect(fetchApi.fn.mock.calls.some(([u]) => urlOf(u).endsWith('/finish'))).toBe(false);
+    answerConfirm(true);
     await userEvent.click(screen.getByRole('button', { name: 'Kết thúc họp' }));
     expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
     expect(bodyOf(`POST /api/meetings/${MID}/finish`)).toEqual({ takes: [], accept_missing: false });

@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.errors import MessageError
@@ -234,21 +234,21 @@ class Post:
         meeting_id: str,
         *,
         key: str,
-        member_ids: Sequence[str],
-        channels: Sequence[str],
+        to: Mapping[str, Sequence[str]],
         subject: str,
         message: str,
         template: Template | None,
         sender: str,
         actor: str,
     ) -> None:
-        """Queue the minutes for these people. ``key`` is made by the page for one press of the
-        button: the same key a second time sends nothing more."""
+        """Queue the minutes for these people, each by their channels. ``key`` is made by the page
+        for one press of the button: the same key a second time sends nothing more."""
+        mailing = any("email" in channels for channels in to.values())
         subject = clean(subject)[:MAX_SUBJECT]
         message = "\n".join(clean(line) for line in message.splitlines()).strip()
         if len(message) > MAX_MESSAGE:
             raise InvalidSendError("the message is too long", field="message", limit=MAX_MESSAGE)
-        if "email" in channels:
+        if mailing:
             if not subject:
                 raise InvalidSendError("a mail needs a subject", field="subject")
             if self.mail is None or sender not in self.mail.accounts():
@@ -263,9 +263,9 @@ class Post:
             letters = [
                 (person, channel)
                 for person in self._recipients(session, meeting_id)
-                if person.member_id in member_ids
                 for channel in CHANNELS
-                if channel in channels and (person.zalo if channel == "zalo" else person.email)
+                if channel in to.get(person.member_id, ())
+                and (person.zalo if channel == "zalo" else person.email)
             ]
             if not letters:
                 raise InvalidSendError("nobody can be reached like this", field="members")
@@ -273,7 +273,7 @@ class Post:
                 MeetingMailing(
                     id=key, meeting_id=meeting_id, subject=subject, message=message,
                     template=template or self._minutes.template_of(row),
-                    sender=sender if "email" in channels else "", created_at=now,
+                    sender=sender if mailing else "", created_at=now,
                 )
             )  # fmt: skip
             session.flush()
@@ -371,7 +371,13 @@ class Post:
             data = to_docx(minutes, template, self._clock())
             return person, self._minutes.file_name(minutes, "docx"), data
 
-        person, name, data = await asyncio.to_thread(prepare)
+        try:
+            person, name, data = await asyncio.to_thread(prepare)
+        except EveError:
+            raise
+        except Exception as exc:  # nothing has left yet
+            logger.exception("the minutes could not be written")
+            raise PostError("error") from exc
         if job.channel == "zalo":
             if person is None or person.zalo is None:
                 raise PostError("no_address")

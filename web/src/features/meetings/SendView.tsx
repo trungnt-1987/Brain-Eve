@@ -13,6 +13,7 @@ import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
 import { meetingError, type Place } from './common';
+import { forgetDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Frame, type Head } from './MeetingParts';
 
@@ -34,8 +35,8 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   const [picked, setPicked] = useKept<readonly Channel[] | null>(`${key}.channels`, null);
   /** null: everybody who can be reached and has nothing yet. */
   const [chosen, setChosen] = useKept<readonly string[] | null>(`${key}.people`, null);
-  const [subject, setSubject] = useKept(`${key}.subject`, () => t('meetings.send.subjectText', { title: meeting.title }).slice(0, 200));
-  const [message, setMessage] = useKept(`${key}.message`, () => t('meetings.send.messageText', { title: meeting.title, when: formatDate(meeting.started_at) }));
+  const [subject, setSubject] = useDraft(`${key}.text.subject`, () => t('meetings.send.subjectText', { title: meeting.title }).slice(0, 200));
+  const [message, setMessage] = useDraft(`${key}.text.message`, () => t('meetings.send.messageText', { title: meeting.title, when: formatDate(meeting.started_at) }));
   const [from, setFrom] = useKept(`${key}.from`, '');
   /** One press of the button, however often the request has to be repeated. */
   const [press, setPress] = useKept<{ key: string; body: string } | null>(`${key}.press`, null, false);
@@ -43,7 +44,14 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   const [members, setMembers] = useState<readonly Member[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => getSend(meeting.id).then(setState), [meeting.id]);
+  const load = useCallback(
+    () =>
+      getSend(meeting.id).then((next) => {
+        setState(next);
+        return next;
+      }),
+    [meeting.id],
+  );
   useEffect(() => {
     let active = true;
     const failed = (err: unknown) => {
@@ -94,36 +102,65 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   const label = channels.length === 0 ? t('meetings.send.noChannel') : to.length === 0 ? t('meetings.send.nobody') : t('meetings.send.to', { count: to.length });
   const person = members.find((m) => m.id === adding);
 
-  async function run(work: () => Promise<unknown>) {
+  /** Do it, then read what became of it; null when that failed. */
+  async function run(work: () => Promise<unknown>): Promise<SendState | null> {
     setBusy(true);
     setError(null);
     try {
       await work();
-      await load();
-      return true;
+      return await load();
     } catch (err) {
       setError(meetingError(err, t));
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
+  /** What goes out, by what is sent already: a person gets what is still missing; only someone who has
+   * everything and was chosen all the same gets it again. */
+  function plan(now: SendState) {
+    const has = (who: Recipient, c: Channel) => now.sent.some((d) => d.member_id === who.member_id && d.channel === c && d.state !== 'failed');
+    return to.flatMap((who) => {
+      const open = ways(who).filter((c) => !has(who, c));
+      if (open.length === 0 && chosen === null) return [];
+      return [{ who, channels: open.length > 0 ? open : ways(who), twice: open.length === 0 }];
+    });
+  }
+
   async function submit() {
-    const names = channels.map((c) => `${t(`meetings.send.channels.${c}`)}: ${to.filter((who) => who[c]).map((who) => who.name).join(', ') || t('meetings.send.none')}`);
-    const twice = to.filter((who) => ways(who).some((c) => had(who, c))).map((who) => who.name);
+    // Another page may have sent them since this one was opened.
+    const now = await run(() => Promise.resolve());
+    const letters = now ? plan(now) : [];
+    if (letters.length === 0) return;
+    const names = channels.map(
+      (c) =>
+        `${t(`meetings.send.channels.${c}`)}: ${
+          letters
+            .filter((one) => one.channels.includes(c))
+            .map((one) => one.who.name)
+            .join(', ') || t('meetings.send.none')
+        }`,
+    );
+    const twice = letters.filter((one) => one.twice).map((one) => one.who.name);
     const agreed = await confirm({
       title: t('meetings.send.askTitle'),
       body: [...names, ...(twice.length > 0 ? [t('meetings.send.twice', { names: twice.join(', ') })] : []), t('meetings.send.askText')].join('\n\n'),
       confirmLabel: t('meetings.send.go'),
     });
     if (!agreed) return;
-    const what = { member_ids: to.map((who) => who.member_id), channels, subject: subject.trim(), message: message.trim(), sender: mailing ? sender : '' };
+    const what = {
+      to: letters.map((one) => ({ member_id: one.who.member_id, channels: one.channels })),
+      subject: subject.trim(),
+      message: message.trim(),
+      sender: letters.some((one) => one.channels.includes('email')) ? sender : '',
+    };
     const body = JSON.stringify(what);
     // The answer to the same press may have been lost: with its key the server sends nothing twice.
-    const now = press?.body === body ? press : { key: newKey(), body };
-    setPress(now);
-    if (!(await run(() => sendMinutes(meeting.id, { key: now.key, ...what })))) return;
+    const mine = press?.body === body ? press : { key: newKey(), body };
+    setPress(mine);
+    if (!(await run(() => sendMinutes(meeting.id, { key: mine.key, ...what })))) return;
+    forgetDraft(`${key}.text`);
     setPress(null);
     setChosen(null);
   }

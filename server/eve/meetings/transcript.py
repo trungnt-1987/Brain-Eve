@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from eve.core.db import Database, utcnow
@@ -42,6 +42,7 @@ from eve.meetings.models import (
     MeetingMemberProject,
     MeetingVoice,
 )
+from eve.meetings.review import unheard
 from eve.meetings.terms import TermStore
 from eve.projects.models import Project
 from eve.security.audit import AuditLog
@@ -59,6 +60,8 @@ MAX_AGAIN = 40
 _DEEPER_MS = 60_000
 #: Waits after the service did not answer; then the stretch is given up and named.
 PAUSES = tuple(timedelta(minutes=m) for m in (1, 5, 15, 60, 180))
+#: A shorter wait for free requests is the limit per minute, not that of the day.
+_SOON = timedelta(minutes=30)
 MAX_LINE = 5000
 #: Someone who spoke for less than this in the whole meeting need not be named.
 BRIEF_MS = 10_000
@@ -194,6 +197,8 @@ class Transcripts:
         self._clock = clock
         #: Whether a key for the listening service is connected.
         self.ready: Callable[[], bool] = lambda: False
+        #: Whether one of the keys has requests left now.
+        self.free: Callable[[], bool] = lambda: False
         #: Every voice has its name; one of them got another name after that; the words are
         #: removed. In the transaction that does it.
         self.on_text: Callable[[Session, Meeting], None] = lambda *_: None
@@ -251,7 +256,13 @@ class Transcripts:
                 self.on_forget(session, meeting_id)  # a draft without them is out of date
                 self._go(row)
             elif row.status == "saved" and open_rows:
-                self._go(row)  # it was stopped half way: what was heard stays
+                # It was stopped half way, or nobody answered: what was heard stays.
+                session.execute(
+                    update(MeetingChunk)
+                    .where(mine, MeetingChunk.state == "failed")
+                    .values(state="waiting", attempts=0, error=None)
+                )
+                self._go(row)
             else:
                 self.plan(session, row)
             row.updated_at = self._clock()
@@ -284,6 +295,18 @@ class Transcripts:
 
     def _next(self) -> _Task | str | None:
         """The next stretch to hear, or the id of a meeting whose stretches are all heard."""
+        # A key added meanwhile has free requests, whatever the others are waiting for.
+        over: list[ColumnElement[bool]] = [Meeting.wait_until <= self._clock()]
+        if self.free():
+            over.append(Meeting.wait_reason.in_(("quota", "busy")))
+        while True:
+            found, broken = self._pick(over)
+            if broken is None:
+                return found
+            self._stop(broken, "sound_gone")
+
+    def _pick(self, over: list[ColumnElement[bool]]) -> tuple[_Task | str | None, str | None]:
+        """What :meth:`_next` returns, or the meeting whose sound cannot be opened."""
         live = select(Project.id).where(Project.deleted_at.is_(None))
         with self._lock, self._db.session() as session:
             row = session.scalars(
@@ -292,13 +315,13 @@ class Transcripts:
                     Meeting.status == "listening",
                     Meeting.deleted_at.is_(None),
                     or_(Meeting.project_id.is_(None), Meeting.project_id.in_(live)),
-                    or_(Meeting.wait_until.is_(None), Meeting.wait_until <= self._clock()),
+                    or_(Meeting.wait_until.is_(None), *over),
                 )
                 .order_by(Meeting.started_at, Meeting.id)
                 .limit(1)
             ).first()
             if row is None:
-                return None
+                return None, None
             chunk = session.scalars(
                 select(MeetingChunk)
                 .where(MeetingChunk.meeting_id == row.id, MeetingChunk.state == "waiting")
@@ -306,14 +329,17 @@ class Transcripts:
                 .limit(1)
             ).first()
             if chunk is None:
-                return row.id
+                return row.id, None
+            try:
+                key = self._key(row)
+            except EveError:  # one meeting never holds up the others
+                logger.warning("the sound of a meeting cannot be opened", extra={"meeting": row.id})
+                return None, row.id
             row.wait_until = row.wait_reason = None
-            task = _Task(
-                row.id, chunk.id, chunk.start_ms, chunk.end_ms, row.audio_bytes, self._key(row)
-            )
+            task = _Task(row.id, chunk.id, chunk.start_ms, chunk.end_ms, row.audio_bytes, key)
             words = self._vocabulary(session, row)
         task.words.extend(words)
-        return task
+        return task, None
 
     def _people(self, session: Session, row: Meeting) -> list[tuple[str, str]]:
         """Who may have spoken: those who took part, then the members of the project."""
@@ -396,8 +422,10 @@ class Transcripts:
             if chunk is None or row is None:
                 return
             if problem.code == "quota" and problem.again_at is not None:
-                row.wait_reason = "quota"
                 row.wait_until = datetime.fromtimestamp(problem.again_at, UTC)
+                # Too many requests in one minute, or none left today.
+                soon = row.wait_until - self._clock() < _SOON
+                row.wait_reason = "busy" if soon else "quota"
                 return
             chunk.attempts += 1
             if problem.code == "refused_sound" or chunk.attempts > len(PAUSES):
@@ -476,13 +504,15 @@ class Transcripts:
             row.updated_at = now
             title = row.title
             if not lines:
-                failed = session.scalar(
-                    select(func.count())
-                    .select_from(MeetingChunk)
-                    .where(MeetingChunk.meeting_id == meeting_id)
+                why = set(
+                    session.scalars(
+                        select(MeetingChunk.error).where(MeetingChunk.meeting_id == meeting_id)
+                    )
                 )
                 row.status = "saved"
-                row.words_error = "refused_sound" if failed else "silent"
+                row.words_error = (
+                    "refused_sound" if "refused_sound" in why else "down" if why else "silent"
+                )
             else:
                 row.words_error, row.words_at = None, now
                 row.status = "voices" if self._undecided(session, meeting_id) else "text"
@@ -615,14 +645,7 @@ class Transcripts:
                     .order_by(MeetingLine.start_ms, MeetingLine.id)
                 )
             ]  # fmt: skip
-            missing = [
-                [c.keep_start_ms, c.keep_end_ms]
-                for c in session.scalars(
-                    select(MeetingChunk)
-                    .where(MeetingChunk.meeting_id == meeting_id, MeetingChunk.state == "failed")
-                    .order_by(MeetingChunk.start_ms)
-                )
-            ]
+            missing = unheard(session, meeting_id)
             of: dict[int | None, list[LineView]] = defaultdict(list)
             for line in lines:
                 of[line.voice].append(line)

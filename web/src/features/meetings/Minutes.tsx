@@ -25,6 +25,7 @@ import {
   TEMPLATES,
 } from './api';
 import { meetingError } from './common';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { FormBox } from './MemberBox';
 
 const FIELD_MAX = 160;
@@ -140,7 +141,12 @@ export function MinutesBody({ meeting, desk, onSend }: { meeting: Meeting; desk:
       </span>
     </p>
   );
-  const hint = draft && <p className="note-warn">{t('meetings.paper.draft')}</p>;
+  const hint = (
+    <>
+      {draft && <p className="note-warn">{t('meetings.paper.draft')}</p>}
+      {minutes.pdf_gaps && <p className="note-warn">{t('meetings.paper.gaps')}</p>}
+    </>
+  );
   const box = filling && <InfoBox meeting={meeting} minutes={minutes} desk={desk} onClose={() => setFilling(false)} />;
   if (phone)
     return (
@@ -302,11 +308,15 @@ function Piece({ block }: { block: PaperBlock }) {
   }
 }
 
-function InfoBox({ meeting, minutes, desk, onClose }: { meeting: Meeting; minutes: Minutes; desk: MinutesDesk; onClose: () => void }) {
+function InfoBox({ meeting, minutes, desk, onClose: closed }: { meeting: Meeting; minutes: Minutes; desk: MinutesDesk; onClose: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
   const key = `meetings.paper.${meeting.id}.info`;
-  const [info, setInfo] = useKept<MinutesInfo>(key, minutes.info);
+  const [info, setInfo] = useDraft<MinutesInfo>(key, minutes.info);
+  const onClose = () => {
+    forgetDraft(key);
+    closed();
+  };
   const [failed, setFailed] = useKeptNote(`${key}.failed`, false);
   const names = [...new Set(meeting.attendees.map((a) => a.name))];
   async function save(event: FormEvent) {
@@ -315,7 +325,7 @@ function InfoBox({ meeting, minutes, desk, onClose }: { meeting: Meeting; minute
     else setFailed(true);
   }
   return (
-    <FormBox title={t('meetings.paper.fill')} onClose={onClose}>
+    <FormBox title={t('meetings.paper.fill')} unsaved={hasDraft(key)} onClose={onClose}>
       <form className={phone ? 'ph-form' : 'mt-form'} onSubmit={(event) => void save(event)}>
         {INFO_FIELDS.map((name) => (
           <label key={name} className="field">

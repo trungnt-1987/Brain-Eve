@@ -35,6 +35,9 @@ MAX_NOTE = 600
 #: An item names at most this many lines.
 MAX_CITED = 6
 MAX_SUMMARY = 12
+#: Deadlines named for one task, and how long the words for one may be.
+MAX_DUES = 4
+MAX_DUE = 100
 #: "Not later than" a day that has just passed is no deadline for next year.
 _JUST_PASSED = timedelta(days=60)
 
@@ -55,11 +58,12 @@ class Spoken:
 
 @dataclass(frozen=True)
 class FoundTask:
-    """A task in the words of a meeting. ``lines`` are indexes of its lines."""
+    """A task in the words of a meeting. ``said`` are the deadlines named for it, usually one;
+    ``lines`` are indexes of its lines."""
 
     text: str
     who: int | None
-    said: str
+    said: tuple[str, ...]
     minor: bool
     lines: tuple[int, ...]
 
@@ -128,8 +132,8 @@ _TASKS_FORM = _object(
     tasks=_list(
         _object(
             text=_TEXT,
-            who={**_INT, "nullable": True},
-            due={**_TEXT, "nullable": True},
+            who={**_TEXT, "nullable": True},
+            dues=_list(_TEXT),
             minor={"type": "BOOLEAN"},
             lines=_list(_INT),
         )
@@ -156,18 +160,30 @@ _READ = """Người dự họp:
 <loi_hop>
 {lines}
 </loi_hop>
-
+{marked}
 Đọc các câu từ [{first}] đến [{last}]; những câu trước đó chỉ để hiểu ngữ cảnh. """
+
+#: Moments the owner marked while recording. The hand comes a little after the words.
+_MARKED = """
+Trong lúc họp, chủ cuộc họp đã đánh dấu các chỗ sau, đừng bỏ sót điều được nói ở đó hoặc ngay \
+trước đó: {places}.
+"""
+_MARKS = {"important": "quan trọng", "decision": "quyết định", "task": "việc cần làm"}
 
 _TASKS = """Liệt kê MỌI việc phải làm sau câu nói: việc được giao, việc tự nhận, việc được nhờ và \
 đã đồng ý, kể cả việc chưa rõ ai làm. Không ghi việc đã làm xong. Trả về JSON:
-{"tasks": [{"text": "...", "who": 1, "due": "...", "minor": false, "lines": [12]}]}
+{"tasks": [{"text": "...", "who": "...", "dues": ["..."], "minor": false, \
+"lines": [12]}]}
 
 - text: một câu ngắn bắt đầu bằng động từ, đủ để người không dự họp hiểu. Hai việc khác nhau là \
 hai mục.
-- who: số của người làm trong danh sách trên, chỉ khi lời họp nói rõ người đó nhận hoặc được \
-giao; không chắc thì null.
-- due: chép đúng nguyên văn cụm từ nói về hạn, ví dụ "trước thứ sáu"; không nói hạn thì null.
+- who: tên người LÀM việc, chép đúng như trong danh sách người dự, chỉ khi lời họp nói rõ người \
+đó nhận hoặc được giao; không chắc thì null. Người giao việc không phải người làm: A nói "B gửi \
+giúp em" thì who là B; A nói "em sẽ gửi" thì who là A.
+- dues: MỌI cụm từ nói về hạn của việc này, chép đúng nguyên văn, ví dụ ["trước thứ sáu"]. Khi \
+các câu nêu hai hạn khác nhau cho cùng một việc (nói lại, dời hạn, nhớ nhầm) thì chép cả hai, ví \
+dụ ["trước thứ sáu", "thứ tư tuần sau"], đừng tự chọn một; lines gồm câu của cả hai hạn. Không \
+nói hạn thì để danh sách rỗng.
 - minor: true nếu là việc vặt làm ngay trong ngày hoặc ngay trong cuộc họp.
 - lines: số trong ngoặc vuông của các câu làm căn cứ, ít nhất một câu.
 Viết cùng ngôn ngữ với lời họp. Không có việc nào thì trả về danh sách rỗng."""
@@ -213,16 +229,24 @@ def _numbered(items: Iterable[str]) -> str:
 
 
 def part_prompt(
-    kind: str, spoken: Sequence[Spoken], first: int, end: int, people: Sequence[str]
+    kind: str,
+    spoken: Sequence[Spoken],
+    first: int,
+    end: int,
+    people: Sequence[str],
+    marks: Sequence[tuple[int, str]] = (),
 ) -> str:
-    """Ask for the tasks or the points in lines ``first`` to ``end``."""
+    """Ask for the tasks or the points in lines ``first`` to ``end``. ``marks``: the line that
+    was spoken when the owner marked a moment, and what it was marked as."""
     start = max(0, first - BEFORE)
     lines = "\n".join(
         f"[{k}] {fence_data(spoken[k].who)}: {fence_data(spoken[k].text)}"
         for k in range(start, end)
     )
     names = _numbered(people) or "(chưa có ai)"
-    head = _READ.format(people=names, lines=lines, first=first, last=end - 1)
+    here = dict.fromkeys(f"[{k}] ({_MARKS[sort]})" for k, sort in marks if first <= k < end)
+    marked = _MARKED.format(places=", ".join(here)) if here else ""
+    head = _READ.format(people=names, lines=lines, first=first, last=end - 1, marked=marked)
     return head + (_TASKS if kind == "tasks" else _POINTS)
 
 
@@ -233,7 +257,7 @@ def whole_prompt(
 
     def of(task: FoundTask) -> str:
         who = people[task.who - 1] if task.who else "chưa rõ người làm"
-        return f"{task.text} | {who} | {task.said or 'không nói hạn'}"
+        return f"{task.text} | {who} | {' / '.join(task.said) or 'không nói hạn'}"
 
     return _WHOLE.format(
         points=_numbered(f"({_KINDS[p.kind]}) {p.text}" for p in points) or "(không có)",
@@ -276,10 +300,31 @@ def _text(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _who(value: Any, people: Sequence[str], near: str) -> int | None:
+    """Number of the person an answer names, from the list that went out. A name shared by two,
+    and somebody who neither speaks nor is spoken of around those lines, is nobody."""
+    if not isinstance(value, str):
+        return None
+    wanted = _plain(value)
+    names = [_plain(p) for p in people]
+    # "Lan (Kế toán)" is on the list; the answer may leave the brackets out.
+    bare = [_plain(re.sub(r"\s*\([^()]*\)$", "", p)) for p in people]
+    for known in (names, bare):
+        if known.count(wanted) == 1:
+            k = known.index(wanted)
+            break
+    else:
+        return None
+    # People are called by the last word of their name, "Minh" for "Phạm Văn Minh".
+    called = bare[k].split()[-1:] or [bare[k]]
+    return k + 1 if called[0] in near.split() or bare[k] in near else None
+
+
 def read_part(
-    kind: str, answer: str, spoken: Sequence[Spoken], first: int, end: int, people: int
+    kind: str, answer: str, spoken: Sequence[Spoken], first: int, end: int, people: Sequence[str]
 ) -> Found:
-    """The checked items of one answer. What names no line it was asked about is dropped."""
+    """The checked items of one answer. What names no line it was asked about is dropped.
+    ``people``: the names as the request listed them."""
     data = _read(answer)
     found = Found()
 
@@ -292,13 +337,27 @@ def read_part(
         text, lines = _text(item.get("text"), MAX_TEXT), cited(item)
         if not text or not lines:
             continue
-        who = _numbers([item.get("who")], 1, people)
-        said = _text(item.get("due"), 100)
-        near = range(max(0, lines[0] - 2), min(len(spoken), lines[-1] + 3))
-        if said and _plain(said) not in _plain(" ".join(spoken[k].text for k in near)):
-            said = ""  # nobody said that
+        near = _plain(
+            " ".join(
+                f"{spoken[k].who} {spoken[k].text}"
+                for k in range(max(0, lines[0] - 2), min(len(spoken), lines[-1] + 3))
+            )
+        )
+        dues = item.get("dues")
+        said: list[str] = []
+        for value in dues if isinstance(dues, list) else [dues]:
+            words = _text(value, MAX_DUE)
+            # Nobody said that, or it is only another way to write the same.
+            if words and _plain(words) in near and _plain(words) not in map(_plain, said):
+                said.append(words)
         found.tasks.append(
-            FoundTask(text, who[0] if who else None, said, item.get("minor") is True, lines)
+            FoundTask(
+                text,
+                _who(item.get("who"), people, near),
+                tuple(said[:MAX_DUES]),
+                item.get("minor") is True,
+                lines,
+            )
         )
     for item in _items(data, "points") if kind == "points" else ():
         text, lines, sort = _text(item.get("text"), MAX_NOTE), cited(item), item.get("kind")
@@ -420,6 +479,11 @@ def _dated(year: int, month: int, day: int) -> date | None:
         return date(year, month, day)
     except ValueError:
         return None
+
+
+def due_dates(said: Iterable[str], day: date) -> list[date]:
+    """The different dates named for one task, in order; more than one contradict each other."""
+    return sorted({d for d in (due_date(words, day) for words in said) if d is not None})
 
 
 def due_date(said: str, day: date) -> date | None:

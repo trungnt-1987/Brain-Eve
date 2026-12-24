@@ -78,7 +78,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   program over pipes and does not import or link it, and nothing of it is in
   this repository. Its copyright file is in the image at
   `/usr/share/doc/ffmpeg/copyright`; the corresponding source is the Debian
-  source package `ffmpeg` (https://packages.debian.org/source/stable/ffmpeg,
+  source package `ffmpeg` (https://packages.debian.org/source/bookworm/ffmpeg,
   snapshots at https://snapshot.debian.org/package/ffmpeg/).
 - Minutes of a meeting (v0.1.30): `python-docx` (MIT) writes the Word file; it
   brings `lxml` (BSD-3-Clause; its wheels bundle libxml2 and libxslt, MIT).

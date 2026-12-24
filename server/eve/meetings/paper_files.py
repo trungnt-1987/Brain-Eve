@@ -9,14 +9,14 @@ Serif, a free font with the same measures, taken from the system (Debian package
 
 from __future__ import annotations
 
+import html
 import io
 import threading
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from xml.sax.saxutils import escape
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -245,12 +245,35 @@ def _load_fonts() -> None:
 
 
 def _shown(text: str) -> str:
-    """Text for the PDF: its own markup is no markup, and a sign the font does not have (an
-    emoji) is left out instead of an empty box."""
+    """Text for the PDF: its own markup is no markup. Of what the font does not have a letter
+    becomes "?", so that nobody takes the rest for the whole; an emoji is left out."""
+    known = _letters()
+    kept = "".join(
+        ch if ord(ch) in known else "?" if ch.isalnum() else ""
+        for ch in unicodedata.normalize("NFC", text)
+    )
+    return html.escape(" ".join(kept.split()), quote=False)
+
+
+def _letters() -> Container[int]:
     font: Any = pdfmetrics.getFont("EveSerif")
-    known = font.face.charToGlyph
-    kept = "".join(ch for ch in unicodedata.normalize("NFC", text) if ord(ch) in known)
-    return escape(" ".join(kept.split()))
+    known: Container[int] = font.face.charToGlyph
+    return known
+
+
+def pdf_gaps(paper: Sequence[Block]) -> bool:
+    """Whether the PDF will miss letters of these minutes; Word has them all."""
+    try:
+        _load_fonts()
+    except NoFontError:
+        return False
+    known = _letters()
+    words = "".join(
+        text
+        for b in paper
+        for text in (b.text, *b.items, *b.left, *b.right, *(cell for row in b.rows for cell in row))
+    )
+    return any(ch.isalnum() and ord(ch) not in known for ch in unicodedata.normalize("NFC", words))
 
 
 def _styles() -> dict[str, ParagraphStyle]:

@@ -64,7 +64,8 @@ export interface Meeting {
   words_error: string | null;
   /** Set while the listening waits for its turn. */
   wait_until: string | null;
-  wait_reason: 'quota' | 'down' | 'model' | null;
+  /** quota: no more today; busy: too many requests within a minute. */
+  wait_reason: 'quota' | 'busy' | 'down' | 'model' | null;
   review_error: string | null;
   /** Tasks it put on the board. */
   given: number;
@@ -80,6 +81,8 @@ export interface Limits {
   max_upload_bytes: number;
   max_part_bytes: number;
   audio_days: number;
+  /** A deleted meeting can be restored this long. */
+  trash_days: number;
 }
 
 export interface MeetingList {
@@ -211,7 +214,9 @@ export interface Review {
   tasks: Task[];
   /** Stretches the Model could not read, [start, end] in ms. */
   missing: [number, number][];
-  /** A voice got another name since. */
+  /** Stretches whose sound was never turned into words. */
+  unheard: [number, number][];
+  /** A voice got another name, or the meeting another day, since. */
   stale: boolean;
   place: { project_id: string; people: number; terms: number } | null;
   approved_at: string | null;
@@ -254,6 +259,8 @@ export interface Minutes {
   blocks: PaperBlock[];
   /** The note in the Second Brain. ``changed`` by hand; ``stale``: the minutes are different now. */
   note: { path: string; changed: boolean; stale: boolean } | null;
+  /** The font of the PDF lacks letters that are used here. */
+  pdf_gaps: boolean;
 }
 
 export type Channel = 'zalo' | 'email';
@@ -292,8 +299,8 @@ export interface SendState {
 export interface SendInput {
   /** The same for one press of the button, however often it is sent. */
   key: string;
-  member_ids: string[];
-  channels: Channel[];
+  /** Each person with the ways to send to them. */
+  to: { member_id: string; channels: Channel[] }[];
   subject: string;
   message: string;
   sender: string;
@@ -373,7 +380,7 @@ export const createTerm = (body: Omit<Term, 'id'>) => request<Term>('POST', '/ap
 export const deleteTerm = (id: number) => request<undefined>('DELETE', `/api/meeting-terms/${id}`);
 
 export const findOnZalo = (account: string, query: string) =>
-  request<ZaloFound>('GET', `/api/meeting-members/zalo?${new URLSearchParams({ account, query }).toString()}`, undefined, { background: true });
+  request<ZaloFound>('POST', '/api/meeting-members/zalo', { account, query }, { background: true });
 
 export const listMembers = () => request<Member[]>('GET', '/api/meeting-members');
 export const createMember = (body: MemberInput) => request<Member>('POST', '/api/meeting-members', body);

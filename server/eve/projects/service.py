@@ -85,7 +85,8 @@ _MEMORY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 _DOC_ID = re.compile(r"^[0-9a-f]{32}$")
 _FOLDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 _STORED = re.compile(r"^[0-9a-f]{32}\.[a-z0-9]{1,5}$")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+#: The last two are no characters: XML, so a Word file, cannot hold them.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\ufffe\uffff]")
 
 #: Text of the tool Eve uses to save project memory (round 4 U3, round 5 Y3).
 MEMORY_TOOL_DESCRIPTION = (

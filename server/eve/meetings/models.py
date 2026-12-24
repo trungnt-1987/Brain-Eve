@@ -61,13 +61,14 @@ class Meeting(Base):
     words_at: Mapped[datetime | None] = mapped_column(default=None)
     words_model: Mapped[str] = mapped_column(String(100), default="")
     #: The listening or the reading goes on at this time, and why it waits (``quota``,
-    #: ``down``, ``model``).
+    #: ``busy``, ``down``, ``model``).
     wait_until: Mapped[datetime | None] = mapped_column(default=None)
     wait_reason: Mapped[str | None] = mapped_column(String(16), default=None)
     #: Why there is no draft, a short code; the words themselves are fine.
     review_error: Mapped[str | None] = mapped_column(String(40), default=None)
     review_at: Mapped[datetime | None] = mapped_column(default=None)
-    #: A voice got another name after the draft was written.
+    #: A voice got another name, or the meeting another day, after the draft was written or
+    #: approved.
     review_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     approved_at: Mapped[datetime | None] = mapped_column(default=None)
     approved_by: Mapped[str] = mapped_column(String(64), default="")
@@ -266,7 +267,7 @@ class MeetingStep(Base):
     #: Answers that could not be used, and times the Model gave none.
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     waits: Mapped[int] = mapped_column(Integer, default=0)
-    #: Ids of the people as they were numbered in the request, a JSON list.
+    #: The people the request listed, a JSON list of ``[id, name]``.
     people: Mapped[str] = mapped_column(Text, default="[]")
     answer: Mapped[str | None] = mapped_column(Text, default=None)
 
@@ -306,7 +307,7 @@ class MeetingTask(Base):
     name: Mapped[str] = mapped_column(String(120), default="")
     #: ``YYYY-MM-DD``; the words it was read from; dates that contradict each other (JSON).
     due: Mapped[str | None] = mapped_column(String(10), default=None)
-    due_said: Mapped[str] = mapped_column(String(100), default="")
+    due_said: Mapped[str] = mapped_column(String(420), default="")
     due_other: Mapped[str] = mapped_column(Text, default="[]")
     lines: Mapped[str] = mapped_column(Text, default="[]")
     chosen: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())

@@ -10,6 +10,7 @@ connection costs one piece, not the whole recording.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import re
 from collections.abc import Iterator
 from dataclasses import asdict
@@ -38,11 +39,20 @@ terms_router = APIRouter(prefix="/api/meeting-terms", tags=["meetings"])
 
 #: Pieces held in memory at the same time; others wait their turn instead of being refused.
 _PIECES = asyncio.Semaphore(4)
+#: One that sends nothing for this long gives its place to the others.
+PIECE_IDLE_SECONDS = 15.0
 _RANGE = re.compile(r"^bytes=(\d{0,15})-(\d{0,15})$")
 
 MeetingId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 RowId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 Kind = Literal["project", "standup", "customer", "other"]
+
+
+class PieceStalledError(EveError):
+    """Nothing more of a piece came for a while; the page sends it again."""
+
+    status_code = 408
+    code = "timeout"
 
 
 class PieceTooLargeError(EveError):
@@ -121,6 +131,7 @@ class LimitsOut(BaseModel):
     max_upload_bytes: int
     max_part_bytes: int
     audio_days: int
+    trash_days: int
 
 
 class MeetingListOut(BaseModel):
@@ -290,6 +301,7 @@ class ReviewOut(BaseModel):
     notes: list[NoteOut]
     tasks: list[TaskOut]
     missing: list[list[int]]
+    unheard: list[list[int]]
     stale: bool
     place: PlaceOut | None
     approved_at: datetime | None
@@ -360,6 +372,7 @@ class MinutesOut(BaseModel):
     auto: str
     file_name: str
     blocks: list[BlockOut]
+    pdf_gaps: bool
     note: NoteStateOut | None
 
     @classmethod
@@ -426,12 +439,18 @@ class SendOut(BaseModel):
     sent: list[DeliveryOut]
 
 
+class SendTo(BaseModel):
+    """One person and the ways to send to them."""
+
+    member_id: RowId
+    channels: list[Literal["zalo", "email"]] = Field(min_length=1, max_length=2)
+
+
 class SendIn(BaseModel):
     """Send the approved minutes. ``key``: made by the page for one press of the button."""
 
     key: RowId
-    member_ids: list[RowId] = Field(min_length=1, max_length=100)
-    channels: list[Literal["zalo", "email"]] = Field(min_length=1, max_length=2)
+    to: list[SendTo] = Field(min_length=1, max_length=100)
     subject: str = Field(default="", max_length=MAX_SUBJECT)
     message: str = Field(default="", max_length=MAX_MESSAGE)
     template: Template | None = None
@@ -467,6 +486,13 @@ class ZaloIO(BaseModel):
     account: str = Field(pattern=r"^[a-f0-9]{12}$")
     id: str = Field(pattern=r"^[0-9]{1,40}$")
     name: str = Field(max_length=100)
+
+
+class ZaloFind(BaseModel):
+    """Whom to look for."""
+
+    account: str = Field("", pattern=r"^([a-f0-9]{12})?$")
+    query: str = Field("", max_length=100)
 
 
 class ZaloOut(BaseModel):
@@ -606,10 +632,15 @@ async def put_part(
         raise PieceTooLargeError("the piece is too large", limit=MAX_PART_BYTES)
     async with _PIECES:
         data = bytearray()
-        async for chunk in request.stream():
-            data += chunk
-            if len(data) > MAX_PART_BYTES:
-                raise PieceTooLargeError("the piece is too large", limit=MAX_PART_BYTES)
+        try:
+            async with asyncio.timeout(PIECE_IDLE_SECONDS) as patience:
+                async for chunk in request.stream():
+                    patience.reschedule(asyncio.get_running_loop().time() + PIECE_IDLE_SECONDS)
+                    data += chunk
+                    if len(data) > MAX_PART_BYTES:
+                        raise PieceTooLargeError("the piece is too large", limit=MAX_PART_BYTES)
+        except TimeoutError as exc:
+            raise PieceStalledError("the piece stopped arriving") from exc
         await asyncio.to_thread(state.meetings.add_part, meeting_id, take, seq, bytes(data), ms)
 
 
@@ -662,7 +693,13 @@ def get_audio(meeting_id: MeetingId, request: Request, state: StateDep, _: Sessi
         headers["Content-Range"] = f"bytes {start}-{end - 1}/{sound.size}"
     headers["Content-Length"] = str(end - start)
     body: Iterator[bytes] = sound.read(start, end)
-    return StreamingResponse(body, status_code=status, media_type="audio/mpeg", headers=headers)
+    first = next(body)  # damaged sound is an error, not a broken answer that began well
+    return StreamingResponse(
+        itertools.chain((first,), body),
+        status_code=status,
+        media_type="audio/mpeg",
+        headers=headers,
+    )
 
 
 @router.post("/{meeting_id}/listen")
@@ -829,7 +866,12 @@ async def get_send(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> Sen
 @router.post("/{meeting_id}/send", status_code=202)
 def send_minutes(meeting_id: MeetingId, body: SendIn, state: StateDep, info: SessionDep) -> None:
     """Send the approved minutes to these people. The same ``key`` sends nothing twice."""
-    state.meetings.post.start(meeting_id, **body.model_dump(), actor=info.username)
+    state.meetings.post.start(
+        meeting_id,
+        **body.model_dump(exclude={"to"}),
+        to={one.member_id: one.channels for one in body.to},
+        actor=info.username,
+    )
     state.meetings.on_ready()
 
 
@@ -867,19 +909,15 @@ def list_members(state: StateDep, _: SessionDep) -> list[MemberOut]:
     return [MemberOut.of(m) for m in state.meetings.members.all()]
 
 
-@members_router.get("/zalo")
-async def find_on_zalo(
-    state: StateDep,
-    _: SessionDep,
-    account: Annotated[str, Query(pattern=r"^([a-f0-9]{12})?$")] = "",
-    query: Annotated[str, Query(max_length=100)] = "",
-) -> ZaloOut:
-    """The owner's Zalo accounts and, with ``account``, the people it knows by this name."""
+@members_router.post("/zalo")
+async def find_on_zalo(body: ZaloFind, state: StateDep, _: SessionDep) -> ZaloOut:
+    """The owner's Zalo accounts and, with ``account``, the people it knows by this name. A POST
+    because a name in the address would end up in the web server's log."""
     zalo = state.meetings.post.zalo
     if zalo is None:
         return ZaloOut(accounts=[], friends=[])
     accounts = await zalo.accounts()
-    friends = await zalo.friends(account, query) if account else []
+    friends = await zalo.friends(body.account, body.query) if body.account else []
     return ZaloOut(
         accounts=[ZaloAccountOut(**asdict(a)) for a in accounts],
         friends=[ZaloIO(**asdict(f)) for f in friends],

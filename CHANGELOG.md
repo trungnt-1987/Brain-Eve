@@ -12,7 +12,9 @@
 - **Xác nhận người nói:** nghe thử từng giọng rồi chọn tên. Eve gợi ý khi có căn cứ, không tự điền.
 - **Tóm tắt, quyết định, việc cần làm:** Eve đọc lời họp rồi viết bản nháp, mỗi mục dẫn về câu nói làm căn cứ. Sửa, chọn người, chọn hạn rồi bấm **Duyệt, giao việc**; mỗi việc thành một thẻ trong Nhiệm vụ. Không có việc nào được giao trước khi duyệt.
 - **Biên bản:** hai mẫu Doanh nghiệp, Hành chính; xem trước ngay trên trang, tải Word, PDF hoặc lưu thành ghi chú trong Second Brain.
-- **Gửi biên bản** qua Zalo, Email hoặc cả hai, có xem trước, xác nhận, kết quả từng người cùng nút gửi lại.
+- **Gửi biên bản** qua Zalo, Email hoặc cả hai, có xem trước, xác nhận, kết quả từng người cùng nút gửi lại. Mỗi người chọn được kênh riêng.
+- **Ghi âm chưa gửi không mất:** cuộc họp bị kết thúc từ máy khác thì máy đã ghi vẫn tải về được phần còn lại.
+- **Chữ chưa lưu** trong trang Cuộc họp còn nguyên khi chuyển trang rồi quay lại.
 - **Người làm** trên thẻ của Nhiệm vụ, chọn từ danh bạ thành viên; thẻ giao từ cuộc họp có đường dẫn về cuộc họp.
 - **Từ điển** tên riêng, dùng chung hoặc theo dự án, để Eve nghe đúng.
 - **Danh bạ thành viên** dùng chung, mỗi dự án chọn người của mình; thành viên không cần tài khoản Eve.
@@ -25,6 +27,8 @@
 - Từ điển và tên thành viên của một dự án chỉ gửi kèm cuộc họp của dự án đó. Khoá Gemini không vào địa chỉ yêu cầu hay nhật ký.
 - Model đọc lời họp không có công cụ, không nhận email hay dữ liệu khác của Bộ não; câu nói trong cuộc họp được xử lý như dữ liệu.
 - Biên bản chỉ gửi được sau khi duyệt nội dung, do chủ bấm gửi, tới người dự có trong danh bạ. Tin chưa rõ kết quả không tự gửi lại.
+- Nhập một Bộ não: email, Zalo của thành viên phải nhập lại; cuộc họp hay lượt gửi đang chờ không tự chạy tiếp.
+- Lỗi cơ sở dữ liệu không còn ghi giá trị của dòng dữ liệu vào nhật ký.
 - Cơ sở dữ liệu: migration `0044_meetings`.
 
 ## [0.1.29] - 2026-12-23

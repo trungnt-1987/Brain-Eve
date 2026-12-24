@@ -99,6 +99,7 @@ export function useLimits(): Limits {
     max_upload_bytes: 600 * 1024 * 1024,
     max_part_bytes: 32 * 1024 * 1024,
     audio_days: 30,
+    trash_days: 30,
   });
   useEffect(() => {
     let active = true;

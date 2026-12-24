@@ -44,7 +44,8 @@ a.mt-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; 
 .mt-field > span { font-size: var(--fs-sm); font-weight: 600; }
 .mt-field > p { margin: 0; }
 .mt-field > :is(input, select) { width: 100%; }
-.mt-chips > button > svg { width: 14px; height: 14px; }
+.mt-chips > button { max-width: 100%; height: auto; min-height: var(--ctl-sm); padding-block: 3px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.mt-chips > button > svg { width: 14px; height: 14px; flex: none; }
 .mt-places { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2h); }
 .mt-places > button { justify-content: flex-start; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); font-weight: 600; text-align: left; }
 .mt-places > button > svg { color: var(--muted); }
@@ -139,7 +140,7 @@ button.mt-hear { width: 36px; height: 36px; border: 1px solid var(--line-strong)
 .mt-voice .mt-said > q { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mt-voice > select { width: 100%; }
 .mt-voice > select.mt-open { border-color: var(--warn); }
-.mt-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1h) var(--sp-3); margin: 0; font-size: var(--fs-sm); }
+.mt-offer { display: flex; text-align: left; flex-wrap: wrap; align-items: center; gap: var(--sp-1h) var(--sp-3); margin: 0; font-size: var(--fs-sm); }
 .mt-voice > .mt-offer { grid-column: 2 / -1; }
 .mt-brief { padding-top: var(--sp-1); }
 .mt-brief summary { padding: var(--sp-2) 0; cursor: pointer; font-weight: 600; }
@@ -305,7 +306,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-pad { display: grid; align-content: start; gap: var(--sp-3); padding: var(--sp-3); }
   .mt-foot { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-top: 1px solid var(--line); }
   .mt-foot > p { margin: 0; }
-  .mt-foot .mt-tick { align-items: center; min-height: 40px; }
+  .mt-foot .mt-tick { align-items: center; min-height: 44px; }
   .mt-foot .mt-tick > input { width: 22px; height: 22px; margin: 0; }
   html.phone-ui .mt-wide, html.phone-ui .mt-foot .mt-big { width: 100%; min-height: 44px; }
   .mt-foot .mt-two, .mt-ph .mt-main .mt-two { flex-wrap: nowrap; gap: var(--sp-2); }
@@ -315,6 +316,12 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-cols { gap: var(--sp-3); }
   .mt-main { gap: var(--sp-3); }
   .mt-card { padding: var(--sp-3); gap: var(--sp-2h); }
+  /* Everything that is pressed takes a finger: 44 px, with the space between two rows of chips. */
+  html.phone-ui .mt-chips > button { min-height: 36px; }
+  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > :is(input, select) { min-height: 44px; }
+  .mt-ph .ph-tabs, .mt-ph .ph-tabs > button { height: 44px; }
+  .mt-ph .ph-chips > .ph-chip::after { height: 44px; }
+  html.phone-ui .mt-places > button { min-height: 48px; }
 
   .mt-pick { flex: 0 1 auto; min-width: 0; max-width: 45%; padding-right: var(--sp-3); }
   .mt-pick > .ph-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -336,9 +343,13 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-foot .mt-marks > button { flex: 1 1 0; flex-direction: column; gap: var(--sp-hair); min-width: 0; min-height: 54px; padding: 0; font-size: 0.8125rem; }
   .mt-foot .mt-marks > button > svg { width: 18px; height: 18px; }
   .mt-track { order: 5; flex-basis: 100%; }
+  html.phone-ui .mt-track > input { height: 44px; min-height: 0; }
+  html.phone-ui button.mt-play { width: 44px; height: 44px; }
+  html.phone-ui .mt-speed { min-height: 44px; }
+  .mt-track > i { bottom: 8px; }
   .mt-player > time:first-of-type { flex: 1; }
 
-  .mt-pin { padding: var(--sp-1h) var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .mt-pin { padding: var(--sp-hair) var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--line); }
   .mt-pin .mt-player { flex-wrap: nowrap; gap: var(--sp-2); }
   .mt-pin .mt-track { order: 0; flex: 1 1 0; min-width: 0; }
   .mt-pin .mt-player > time:first-of-type { flex: none; }
@@ -348,7 +359,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-count > :is(button, a) { flex: none; min-height: 44px; }
 
   .mt-voice { grid-template-columns: 44px minmax(0, 1fr); gap: 0; padding: 0 0 0 var(--sp-2); }
-  html.phone-ui button.mt-hear { width: 40px; height: 40px; }
+  html.phone-ui button.mt-hear { width: 44px; height: 44px; }
   html.phone-ui .mt-ask { display: grid; grid-template-columns: minmax(0, 1fr) 18px; align-items: center; gap: 1px var(--sp-2); width: 100%; min-height: 60px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: 0; border-radius: 0; background: none; color: var(--ink); text-align: left; font-weight: 400; }
   .mt-ask > :is(b, small, q) { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mt-ask > b { font-size: 0.9375rem; font-weight: 600; }
@@ -365,20 +376,21 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-people > button > :is(b, small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 
   .mt-review, .mt-blocks { gap: var(--sp-3); }
-  .mt-task { grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: start; gap: 0; padding: var(--sp-1) 0 var(--sp-2h) var(--sp-1); }
+  .mt-task { grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: start; gap: 0; padding: var(--sp-1) 0 var(--sp-2h) var(--sp-1); }
   .mt-tasks > .mt-list { margin-inline: calc(-1 * var(--sp-3)); }
-  .mt-check { width: 40px; height: 40px; }
+  .mt-check { width: 44px; height: 44px; }
   .mt-check > input { width: 22px; height: 22px; }
-  .mt-task > textarea { min-height: 40px; padding: 10px var(--sp-1h) var(--sp-1h); font-size: 1rem; line-height: 1.35; }
+  html.phone-ui :is(.mt-task > .ibtn, .mt-marked .ibtn) { width: 44px; height: 44px; }
+  .mt-task > textarea { min-height: 44px; padding: 11px var(--sp-1h) var(--sp-1h); font-size: 1rem; line-height: 1.35; }
   .mt-one { display: flex; gap: var(--sp-1h); padding-right: var(--sp-2h); }
-  .mt-one > select { display: flex; align-items: center; flex: 1 1 0; min-height: 36px; padding-left: var(--sp-2); overflow: hidden; white-space: nowrap; font-size: 1rem; }
+  html.phone-ui .mt-one > select { display: flex; align-items: center; flex: 1 1 0; height: 44px; padding-left: var(--sp-2); overflow: hidden; white-space: nowrap; font-size: 1rem; }
   .mt-one > select::picker-icon { flex: none; margin-left: auto; }
-  .mt-date { min-width: 64px; height: 36px; font-size: 0.9375rem; }
-  .mt-date > input { inset: -4px 0; height: 44px; font-size: 1rem; }
+  .mt-date { min-width: 64px; height: 44px; font-size: 0.9375rem; }
+  .mt-date > input { height: 44px; font-size: 1rem; }
   .mt-one > .mt-time { flex: none; }
   .mt-why { padding: var(--sp-1) var(--sp-3) 0 var(--sp-1h); }
   .mt-why:empty { display: none; }
-  .mt-why .btn-link { min-height: 32px; }
+  .mt-why .btn-link { min-height: 44px; }
   .mt-place-offer .mt-two { flex: 1 0 100%; }
   .mt-tasks > .ph-add { margin-inline: calc(-1 * var(--sp-3)); }
 
@@ -395,8 +407,10 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-lines { margin: 0 calc(-1 * var(--sp-1h)); }
   .mt-line { grid-template-columns: 52px minmax(0, 1fr); padding: var(--sp-1h); scroll-margin-top: var(--sp-2); }
   html.phone-ui button.mt-time { position: relative; min-height: 0; height: 24px; }
-  html.phone-ui button.mt-time::after { content: ''; position: absolute; inset: -10px -4px; }
-  html.phone-ui .mt-text { display: block; width: 100%; min-height: 28px; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  html.phone-ui button.mt-time::after { content: ''; position: absolute; inset: -10px -4px; width: auto; height: auto; transform: none; }
+  /* A line cuts off what reaches out of it, so here the button itself is tall. */
+  html.phone-ui .mt-line > button.mt-time { display: flex; align-items: flex-start; width: 100%; height: 44px; }
+  html.phone-ui .mt-text { display: block; width: 100%; min-height: 32px; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   .mt-ph .mt-term { gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3); }
   .mt-ph .mt-term > .mt-place { max-width: 34vw; }
 }

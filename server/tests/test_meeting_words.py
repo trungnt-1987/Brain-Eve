@@ -284,6 +284,56 @@ def test_out_of_quota_waits_until_the_next_day(meetings: MeetingService, ear: Ea
     assert meetings.get(mid).wait_until is None
 
 
+def test_a_new_key_ends_the_waiting(meetings: MeetingService, ear: Ear) -> None:
+    mid = held(meetings, 3)
+    listen(meetings, mid)
+    later = utcnow() + timedelta(hours=9)
+    ear.fail = lambda *_: ListenError("quota", later.timestamp())
+    hear(meetings, ear)
+    ear.fail = lambda *_: None
+    assert hear(meetings, ear) == 0
+    meetings.transcripts.free = lambda: True
+    hear(meetings, ear)
+    assert said(meetings, mid) == expected(3)
+
+
+def test_a_limit_per_minute_is_not_that_of_the_day(meetings: MeetingService, ear: Ear) -> None:
+    mid = held(meetings, 3)
+    listen(meetings, mid)
+    ear.fail = lambda *_: ListenError("quota", (utcnow() + timedelta(seconds=20)).timestamp())
+    hear(meetings, ear)
+    assert meetings.get(mid).wait_reason == "busy"
+
+
+def test_nobody_answered_is_not_refused_sound(meetings: MeetingService, ear: Ear) -> None:
+    now = [utcnow()]
+    meetings.transcripts._clock = lambda: now[0]
+    mid = held(meetings, 3)
+    listen(meetings, mid)
+    ear.fail = lambda *_: ListenError("down")
+    for _ in range(len(PAUSES) + 1):
+        hear(meetings, ear)
+        now[0] += PAUSES[-1] + timedelta(seconds=1)
+    view = meetings.get(mid)
+    assert (view.status, view.words_error) == ("saved", "down")
+    ear.fail = lambda *_: None  # and it can be tried again
+    listen(meetings, mid)
+    hear(meetings, ear)
+    assert said(meetings, mid) == expected(3)
+
+
+def test_a_sound_that_cannot_be_opened_holds_up_nobody(meetings: MeetingService, ear: Ear) -> None:
+    lost, fine = held(meetings, 1, ago=5), held(meetings, 1)
+    with meetings._db.session() as session:
+        session.get_one(Meeting, lost).audio_key_enc = "of-another-key"
+    listen(meetings, lost)
+    listen(meetings, fine)
+    hear(meetings, ear)
+    view = meetings.get(lost)
+    assert (view.status, view.words_error) == ("saved", "sound_gone")
+    assert said(meetings, fine) == expected(1)
+
+
 def test_a_service_that_is_down_is_tried_later_then_the_stretch_is_named(
     meetings: MeetingService, ear: Ear
 ) -> None:

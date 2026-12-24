@@ -113,7 +113,8 @@ class Converter:
         return [
             sys.executable, "-I", "-B", "-m", "eve.meetings.limited", os.path.abspath(program),
             "-nostdin", "-hide_banner", "-v", "error",
-            "-protocol_whitelist", "file,pipe", "-threads", "1", "-f", kind, "-i", source,
+            "-protocol_whitelist", source.partition(":")[0],
+            "-threads", "1", "-f", kind, "-i", source,
             "-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
             "-t", str(seconds), "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "64k",
             "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-write_id3v1", "0",

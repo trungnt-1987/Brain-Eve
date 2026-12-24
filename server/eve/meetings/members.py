@@ -9,6 +9,7 @@ account. Addresses are personal data and lie encrypted (ISO/IEC 27001:2022 A.5.3
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from collections.abc import Callable
@@ -26,7 +27,9 @@ from eve.meetings.models import MeetingMember, MeetingMemberProject
 from eve.projects.models import Project
 from eve.projects.service import clean_name
 from eve.security.audit import AuditLog
-from eve.security.vault import Vault
+from eve.security.vault import Vault, VaultError
+
+logger = logging.getLogger("eve.meetings")
 
 MAX_MEMBERS = 500
 #: A Zalo account of the owner (:data:`eve.channels.zalo_personal.ACCOUNT_ID`), a person there.
@@ -83,7 +86,13 @@ class MemberStore:
         )
 
     def _read_contact(self, row: MeetingMember) -> dict[str, Any]:
-        return json.loads(self._vault.decrypt(row.contact_enc)) if row.contact_enc else {}
+        if not row.contact_enc:
+            return {}
+        try:
+            return dict(json.loads(self._vault.decrypt(row.contact_enc)))
+        except VaultError:  # one address that cannot be opened never hides the whole directory
+            logger.warning("the addresses of a member cannot be opened", extra={"member": row.id})
+            return {}
 
     def all(self) -> list[MemberView]:
         """Everyone, by name."""

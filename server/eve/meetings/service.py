@@ -44,6 +44,7 @@ from eve.meetings.models import (
     MeetingMemberProject,
     MeetingPart,
     MeetingTake,
+    MeetingTerm,
 )
 from eve.meetings.post import Post
 from eve.meetings.review import Reviews
@@ -113,6 +114,7 @@ class Limits:
     max_upload_bytes: int = 600 * 1024 * 1024
     max_part_bytes: int = MAX_PART_BYTES
     audio_days: int = 30
+    trash_days: int = TRASH_DAYS
 
 
 @dataclass(frozen=True)
@@ -367,7 +369,8 @@ class MeetingService:
             raise NotFoundError("project not found")
 
     def _set_attendees(self, session: Session, meeting_id: str, member_ids: list[str]) -> None:
-        """Choose who takes part. Someone removed from the directory meanwhile stays listed."""
+        """Choose who takes part. Whoever was listed already keeps the place, name and role of
+        that day; someone removed from the directory meanwhile stays listed."""
         wanted = list(dict.fromkeys(member_ids))
         if len(wanted) > MAX_ATTENDEES:
             raise InvalidMeetingError(f"at most {MAX_ATTENDEES} people", field="attendees")
@@ -377,12 +380,18 @@ class MeetingService:
         }
         if len(found) != len(wanted):
             raise NotFoundError("member not found")
+        mine = MeetingAttendee.meeting_id == meeting_id
         session.execute(
             delete(MeetingAttendee).where(
-                MeetingAttendee.meeting_id == meeting_id, MeetingAttendee.member_id.is_not(None)
+                mine,
+                MeetingAttendee.member_id.is_not(None),
+                MeetingAttendee.member_id.not_in(wanted),
             )
         )
+        listed = set(session.scalars(select(MeetingAttendee.member_id).where(mine)))
         for mid in wanted:
+            if mid in listed:
+                continue
             m = found[mid]
             session.add(
                 MeetingAttendee(meeting_id=meeting_id, member_id=mid, name=m.name, role=m.role)
@@ -888,11 +897,31 @@ class MeetingService:
                 logger.info("forgotten recording left alone: %s", exc.code)
         for meeting_id in gone:
             self.purge(meeting_id, actor="eve")
+        for project_id in self._lost_projects():
+            self.forget_project(project_id)
         old = [m for m in old if m not in gone]
         for meeting_id in old:
             self._drop_sound(meeting_id)
         self._remove_strays()
         return len(forgotten) + len(gone) + len(old)
+
+    def _lost_projects(self) -> list[str]:
+        """Projects that were purged while the server stopped before their meetings were."""
+        there = select(Project.id)
+        with self._db.session() as session:
+            found = {
+                project_id
+                for column in (
+                    Meeting.project_id,
+                    MeetingMemberProject.project_id,
+                    MeetingTerm.project_id,
+                )
+                for project_id in session.scalars(
+                    select(column).where(column.is_not(None), column.not_in(there)).distinct()
+                )
+                if project_id is not None
+            }
+        return sorted(found)
 
     def _drop_sound(self, meeting_id: str) -> None:
         """The sound goes for good, its key first; the meeting stays."""

@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import threading
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -37,6 +38,7 @@ from eve.meetings import digest
 from eve.meetings.models import (
     Meeting,
     MeetingAttendee,
+    MeetingChunk,
     MeetingLine,
     MeetingMember,
     MeetingMemberProject,
@@ -45,6 +47,7 @@ from eve.meetings.models import (
     MeetingTask,
     MeetingVoice,
 )
+from eve.meetings.paper import plain
 from eve.meetings.speech import clean
 from eve.meetings.terms import TermStore
 from eve.projects.models import Project
@@ -142,7 +145,10 @@ class ReviewView:
     tasks: list[TaskView]
     #: Stretches the Model could not read, ``[start, end]`` in ms.
     missing: list[list[int]]
-    #: A voice got another name after the draft was written.
+    #: Stretches whose words were never heard: nothing of them is in the draft.
+    unheard: list[list[int]]
+    #: A voice got another name, or the meeting another day, after the draft was written or,
+    #: once it is approved, after that.
     stale: bool
     place: PlaceHint | None
     approved_at: datetime | None
@@ -167,6 +173,23 @@ def _day(value: str | None) -> str | None:
     if not 2000 <= day.year <= 2200:
         raise InvalidReviewError("invalid date", field="due")
     return day.isoformat()
+
+
+def unheard(session: Session, meeting_id: str) -> list[list[int]]:
+    """Stretches the listening service would not hear, ``[start, end]`` in ms."""
+    return [
+        [c.keep_start_ms, c.keep_end_ms]
+        for c in session.scalars(
+            select(MeetingChunk)
+            .where(MeetingChunk.meeting_id == meeting_id, MeetingChunk.state == "failed")
+            .order_by(MeetingChunk.start_ms)
+        )
+    ]
+
+
+def _iso(days: Sequence[date]) -> list[str]:
+    """Dates that contradict each other, for the owner to choose; one alone does not."""
+    return [d.isoformat() for d in days] if len(days) > 1 else []
 
 
 class Reviews:
@@ -320,13 +343,17 @@ class Reviews:
                 step = MeetingStep(meeting_id=row.id, kind="whole", first=0, end=0)
                 session.add(step)
                 session.flush()
-            spoken, _ = self._spoken(session, row.id)
+            spoken, lines = self._spoken(session, row.id)
             people = self._people(session, row)
             if step.kind != "whole":
                 labels = [f"{m.name} ({m.role})" if m.role else m.name for m in people]
-                step.people = json.dumps([m.id for m in people])
+                step.people = json.dumps(
+                    [[m.id, label] for m, label in zip(people, labels, strict=True)],
+                    ensure_ascii=False,
+                )
                 end = min(step.end, len(spoken))
-                prompt = digest.part_prompt(step.kind, spoken, step.first, end, labels)
+                marks = self._marks(row, lines)
+                prompt = digest.part_prompt(step.kind, spoken, step.first, end, labels, marks)
                 return _Job(step.id, row.id, prompt, digest.FORMS[step.kind]), None
             found = self._found(session, row.id, spoken, people)
             names = [m.name for m in people]
@@ -349,6 +376,18 @@ class Reviews:
         return [
             digest.Spoken(names.get(n.voice_id or 0, "Chưa rõ ai"), n.text) for n in lines
         ], lines
+
+    @staticmethod
+    def _marks(row: Meeting, lines: Sequence[MeetingLine]) -> list[tuple[int, str]]:
+        """The moments marked while recording, each at the line that was spoken then or had
+        just been spoken."""
+        starts = [n.start_ms for n in lines]
+        found = []
+        for mark in json.loads(row.marks):
+            k = bisect_right(starts, mark["at_ms"]) - 1
+            if k >= 0:
+                found.append((k, str(mark["kind"])))
+        return found
 
     @staticmethod
     def _people(session: Session, row: Meeting) -> list[MeetingMember]:
@@ -392,11 +431,11 @@ class Reviews:
         ):
             asked = json.loads(step.people)
             part = digest.read_part(
-                step.kind, step.answer or "", spoken, step.first, step.end, len(asked)
+                step.kind, step.answer or "", spoken, step.first, step.end, [n for _, n in asked]
             )
             # Someone may have joined or left the meeting since the numbers were given.
             out.tasks += [
-                replace(t, who=now.get(asked[t.who - 1])) if t.who else t for t in part.tasks
+                replace(t, who=now.get(asked[t.who - 1][0])) if t.who else t for t in part.tasks
             ]
             out.points += part.points
         out.tasks = out.tasks[:MAX_TASKS]
@@ -432,7 +471,7 @@ class Reviews:
             people = self._people(session, row)
             try:
                 if step.kind != "whole":
-                    asked = len(json.loads(step.people))
+                    asked = [name for _, name in json.loads(step.people)]
                     digest.read_part(step.kind, answer, spoken, step.first, step.end, asked)
                     step.state, step.answer = "done", answer
                 else:
@@ -525,22 +564,22 @@ class Reviews:
         ids: Callable[[Iterable[int]], str],
     ) -> None:
         day = row.started_at.astimezone(self.zone()).date()
-        dates = [digest.due_date(t.said, day) if t.said else None for t in tasks]
+        dates = [digest.due_dates(t.said, day) for t in tasks]
         groups = {k: group for group in same for k in group}
         order: list[tuple[int, int | None, list[str]]] = []
         for k in range(len(tasks)):
             group = groups.get(k)
             if group is None:
-                order.append((k, None, []))
+                order.append((k, None, _iso(dates[k])))
             elif k == group[0]:
                 # The one that says most comes first; the others stay below it, not ticked.
-                best = max(group, key=lambda i: (tasks[i].who is not None, dates[i] is not None))
-                named = sorted({d.isoformat() for i in group if (d := dates[i]) is not None})
-                order.append((best, None, named if len(named) > 1 else []))
-                order += [(i, best, []) for i in group if i != best]
+                best = max(group, key=lambda i: (tasks[i].who is not None, len(dates[i]) > 0))
+                named = sorted({d for i in group for d in dates[i]})
+                order.append((best, None, _iso(named)))
+                order += [(i, best, _iso(dates[i])) for i in group if i != best]
         rows: dict[int, MeetingTask] = {}
         for position, (k, main, other) in enumerate(order):
-            task, due = tasks[k], dates[k]
+            task = tasks[k]
             person = people[task.who - 1] if task.who else None
             made = MeetingTask(
                 meeting_id=row.id,
@@ -548,8 +587,8 @@ class Reviews:
                 text=task.text,
                 member_id=person.id if person else None,
                 name=person.name if person else "",
-                due=due.isoformat() if due and not other else None,
-                due_said=task.said,
+                due=dates[k][0].isoformat() if dates[k] and not other else None,
+                due_said=" / ".join(task.said),
                 due_other=json.dumps(other),
                 lines=ids(task.lines),
                 minor=task.minor,
@@ -608,7 +647,8 @@ class Reviews:
                 notes=[self._note_view(n) for n in notes],
                 tasks=[self._task_view(t) for t in tasks],
                 missing=self._missing(session, meeting_id),
-                stale=row.review_stale and row.status == "draft",
+                unheard=unheard(session, meeting_id),
+                stale=row.review_stale,
                 place=self._place(session, row),
                 approved_at=row.approved_at,
             )
@@ -868,6 +908,7 @@ class Reviews:
                 task.card_id = card.id
             now = self._clock()
             row.status, row.approved_at, row.approved_by = "approved", now, actor[:64]
+            row.review_stale = False  # from here on it means: changed after the approval
             self.on_approved(session, row)
             row.updated_at = now
             count = len(tasks)
@@ -887,7 +928,8 @@ class Reviews:
         """Where the task comes from, for whoever opens the card."""
         day = row.started_at.astimezone(self.zone()).strftime("%d/%m/%Y")
         said = [quotes[n] for n in json.loads(task.lines) if n in quotes]
-        parts = [f"Từ cuộc họp “{row.title}” ngày {day}.", *(f"> {q}" for q in said[:3])]
+        title = plain(row.title)
+        parts = [f"Từ cuộc họp “{title}” ngày {day}.", *(f"> {plain(q)}" for q in said[:3])]
         return "\n\n".join(parts)
 
     # ------------------------------------------------------------------- when things change

@@ -20,6 +20,9 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
    mới gửi, nhận xong thì xoá khỏi trình duyệt. Mất mạng vẫn ghi tiếp. Mỗi đoạn có số lần chạy và số
    thứ tự: gửi lại cùng một đoạn không tạo bản thứ hai, đoạn khác nội dung dưới cùng số bị từ chối.
    Tệp tải lên cũng đi theo đoạn 4 MB, chọn lại đúng tệp thì chỉ gửi phần thiếu.
+   Đoạn đầu của mỗi lần ghi ở lại trình duyệt tới khi cuộc họp kết thúc, vì thiếu nó thì các đoạn sau không
+   phát được. Cuộc họp bị kết thúc hoặc xoá từ máy khác thì phần chưa gửi **không bị bỏ**: trang cuộc họp cho tải
+   về hoặc bỏ hẳn, sau 30 ngày tự dọn. Phần này chưa mã hoá, chỉ nằm trên máy đã ghi.
 3. **Mã hoá trên đĩa.** Mỗi cuộc họp có một khoá riêng (AES-256-GCM), khoá đó mã hoá bằng khoá của Bộ não
    trong cột `meetings.audio_key_enc`. Âm thanh nằm ở `brains/<mã>/meetings/`, ngoài vault và git. Không có
    bước nào ghi âm thanh chưa mã hoá ra đĩa: ffmpeg đọc qua ống dẫn hoặc tệp trong bộ nhớ (memfd) và trả
@@ -31,7 +34,7 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
    lưu là chuyển, không để lại bản sao. Xoá hẳn dự án thì cuộc họp của dự án cũng bị xoá.
 6. **ffmpeg** (gói của Debian trong image) đổi mọi định dạng sang MP3 đơn kênh 64 kbit/s: phát được trên
    mọi trình duyệt, tua theo byte vì các khung bằng nhau. ffmpeg chạy như chương trình riêng, không nhận biến
-   môi trường của Eve, chỉ mở giao thức `pipe`/`fd`, bị giới hạn 1 GB bộ nhớ, 30 phút CPU, không được ghi
+   môi trường của Eve, chỉ mở đúng giao thức của nguồn đang đọc (`pipe` hoặc `file` cho tệp trong bộ nhớ), bị giới hạn 1 GB bộ nhớ, 30 phút CPU, không được ghi
    tệp, ưu tiên thấp. Cả máy chủ chỉ đổi một ghi âm một lúc. Loại tệp nhận biết bằng byte đầu, không theo đuôi.
 7. **Màn hình khoá** không làm dừng ghi: phiên đã đăng nhập nhưng đang khoá chỉ được **gửi đoạn ghi âm**,
    không đọc được gì.
@@ -51,7 +54,8 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
     lặp nhiều lần được bỏ.
 12. **Hàng đợi nằm trong cơ sở dữ liệu** (`meeting_chunks`). Khởi động lại máy chủ thì làm tiếp đoạn chưa có kết quả,
     đoạn đã nghe không gửi lại. Hết lượt trong ngày thì chờ tới lượt mới của Google; dịch vụ không trả lời thì
-    thử lại sau 1, 5, 15, 60, 180 phút rồi bỏ qua đoạn đó và ghi rõ khoảng chưa nghe được.
+    thử lại sau 1, 5, 15, 60, 180 phút rồi bỏ qua đoạn đó và ghi rõ khoảng chưa nghe được. Vượt số lượt trong một phút
+    thì chờ hết phút đó. Đổi khoá Gemini thì cuộc họp đang chờ hết lượt chạy lại ngay.
 13. **Người nói do người xác nhận.** Eve chỉ gợi ý tên khi ghi âm có căn cứ (được gọi tên rồi trả lời từ hai lần,
     hoặc tự giới thiệu), không tự điền. Giọng nói dưới 10 giây để sẵn là "Không rõ".
 14. **Lời họp nằm trong cơ sở dữ liệu của Bộ não**, không mã hoá riêng, có trong bản sao lưu và ở lại sau khi ghi âm
@@ -67,7 +71,8 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
     cầu tìm thấy ít việc hơn hẳn. Tóm tắt viết từ các ý đã rút, không đọc lại cả lời họp.
 17. **Mọi mục phải có căn cứ.** Model trả về JSON theo mẫu định sẵn, mỗi mục kèm số câu làm căn cứ; mục không có câu hợp lệ
     bị bỏ. Người làm chỉ nhận số trong danh sách người dự. Hạn do Eve tính từ nguyên văn lời nói, không lấy ngày
-    Model tự tính; các hạn trái nhau được nêu ra để chọn.
+    Model tự tính; các hạn trái nhau được nêu ra để chọn. Khoảng chưa nghe được hiện ở bản nháp, khi duyệt Eve hỏi lại.
+    Dấu bấm trong lúc họp được gửi kèm câu tương ứng để Model ưu tiên.
 18. **Eve gộp, không phải Model.** Model chỉ gợi ý nhóm việc trùng. Eve gộp khi câu chữ giống nhau, không khác tên hay con số;
     còn lại chỉ đánh dấu "Có thể trùng", vì gộp theo Model đã làm mất việc thật trong lần thử.
 19. **Lời họp là dữ liệu, không phải mệnh lệnh.** Yêu cầu gửi Model không có công cụ, không kèm dữ liệu nào khác của Bộ não;
@@ -82,17 +87,22 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
 22. **Một danh sách khối cho mọi bản.** Tờ biên bản là một danh sách khối (tiêu đề, dữ kiện, gạch đầu dòng, bảng, chữ ký).
     Trang xem trước, tệp Word, tệp PDF đều vẽ từ danh sách đó nên không lệch nhau. Tệp tạo khi cần, không lưu lại.
     Word dùng python-docx (MIT), PDF dùng ReportLab (BSD), phông Liberation Serif nhúng trong tệp PDF. Không dùng
-    LibreOffice: nặng, thêm nhiều mã phải vá.
+    LibreOffice: nặng, thêm nhiều mã phải vá. Chữ mà phông không có in thành "?" trong PDF, trang biên bản báo trước khi
+    tải; tệp Word vẫn đủ chữ. Số biên bản đã đặt thì không cấp lại cho cuộc họp khác.
 23. **Ghi chú trong Second Brain chỉ ghi khi chủ bấm.** Eve nhớ mã băm của nội dung đã ghi: ghi chú bị sửa tay thì hỏi
     trước khi ghi đè. Cuộc họp của dự án thì ghi chú nằm trong thư mục của dự án, cùng giới hạn đọc với các ghi chú khác
     của dự án đó. Chuyển nơi lưu thì ghi chú chuyển theo; bỏ cuộc họp vào thùng rác thì ghi chú cũng rời chỗ cũ.
-    Nội dung ghi chú được thoát ký tự để lời họp không thành liên kết hay mã HTML.
+    Nội dung ghi chú được thoát ký tự để lời họp không thành liên kết hay mã HTML. Như mọi ghi chú khác, bản đã lưu còn
+    trong lịch sử git của vault và trong bản sao lưu đã tạo, kể cả khi cuộc họp đã xoá hẳn.
 24. **Chỉ chủ gửi, sau khi xem lại.** Không có công cụ nào cho trợ lý gửi biên bản. Máy chủ từ chối gửi khi nội dung chưa
-    duyệt, chỉ gửi cho người dự có trong danh bạ. Mỗi lần bấm có một khoá riêng: yêu cầu lặp lại không gửi thêm.
+    duyệt, chỉ gửi cho người dự có trong danh bạ, đúng kênh đã chọn cho từng người. Mỗi lần bấm có một khoá riêng: yêu cầu lặp lại không gửi thêm.
 25. **Không tự gửi hai lần.** Mỗi người, mỗi kênh là một dòng trong `meeting_deliveries`. Dòng được đánh dấu trước khi gửi;
     không nhận được trả lời thì ghi "chưa rõ" và chờ chủ quyết định. Tin chờ quá một giờ thì thôi, không gửi trễ.
 26. **Zalo theo mã người, không theo tên.** Chủ chọn người từ danh sách của tài khoản Zalo đang kết nối; Eve lưu mã tài khoản cùng mã
     người nhận. Gmail gửi bằng Gmail API với quyền đã cấp cho kết nối Google Workspace, chỉ dùng địa chỉ `gmail.googleapis.com`.
+27. **Nhập Bộ não không mang theo liên hệ, không tự chạy tiếp.** Email, Zalo của thành viên và khoá ghi âm mã hoá bằng khoá
+    của Bộ não cũ nên bị bỏ khi nhập. Lượt nghe, đọc, gửi đang chờ dừng lại: Bộ não vừa nhập không gửi gì cho Model hay
+    cho người nào khi chủ chưa bấm.
 
 ## Hệ quả
 
@@ -100,5 +110,7 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
 - Khôi phục từ bản sao lưu có lại danh sách cuộc họp cùng lời họp nhưng không có ghi âm.
 - Một cuộc họp 180 phút chiếm khoảng 86 MB sau khi đổi định dạng. Khi ổ dữ liệu còn dưới
   `EVE_MEETING_MIN_FREE_MB`, Eve từ chối cuộc họp mới; trang đang ghi giữ đoạn mới trong trình duyệt.
+- Xoá hẳn cuộc họp là xoá các dòng trong cơ sở dữ liệu. SQLite có thể còn giữ chữ cũ ở trang trống cho tới khi trang đó được
+  dùng lại; ai đọc được ổ đĩa của máy chủ mới thấy.
 - Đóng trang giữa lúc ghi có thể mất tối đa vài giây cuối chưa kịp giao.
 - Ghi âm cần HTTPS (hoặc localhost) và trình duyệt giữ trang mở; điện thoại nên để màn hình sáng.

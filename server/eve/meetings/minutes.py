@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta
@@ -30,6 +31,7 @@ from eve.core.errors import ConflictError, EveError
 from eve.learning.extract import slugify
 from eve.meetings.models import Meeting, MeetingAttendee, MeetingNote, MeetingTask
 from eve.meetings.paper import TEMPLATES, Block, Duty, Info, Minutes, Template, blocks, markdown
+from eve.meetings.paper_files import pdf_gaps
 from eve.meetings.speech import clean
 from eve.projects.models import Project
 from eve.projects.scope import PROJECTS_DIR
@@ -73,6 +75,8 @@ class MinutesView:
     auto: str
     file_name: str
     blocks: list[Block]
+    #: The PDF has no letters for some of the words (Chinese, Japanese, Korean...).
+    pdf_gaps: bool
     note: NoteState | None
 
 
@@ -95,6 +99,7 @@ class MinutesDesk:
         #: The vault and the project documents; without them no note can be kept.
         self.brain: BrainStore | None = None
         self.documents: Documents | None = None
+        self._saving = threading.Lock()
 
     # ------------------------------------------------------------------------- reading
     def _open(self, session: Session, meeting_id: str) -> Meeting:
@@ -147,14 +152,11 @@ class MinutesDesk:
         day = self._day_of(row)
         stem = f"BB-{day:%Y-%m-%d}-"
         taken = set()
-        near = session.scalars(
-            select(Meeting.minutes).where(
-                Meeting.id != row.id,
-                Meeting.started_at >= row.started_at - timedelta(days=2),
-                Meeting.started_at <= row.started_at + timedelta(days=2),
-            )
+        # Wherever it is now: a meeting keeps its number when its day is corrected.
+        given = session.scalars(
+            select(Meeting.minutes).where(Meeting.id != row.id, Meeting.minutes.contains(stem))
         )
-        for text in near:
+        for text in given:
             auto = str(json.loads(text).get("auto", ""))
             if auto.startswith(stem) and auto[len(stem) :].isdigit():
                 taken.add(int(auto[len(stem) :]))
@@ -223,6 +225,7 @@ class MinutesDesk:
                 auto=minutes.number,
                 file_name=self.file_name(minutes, "docx"),
                 blocks=blocks(minutes, chosen),
+                pdf_gaps=pdf_gaps(blocks(minutes, chosen)),
                 note=self._note_state(row, minutes),
             )
 
@@ -283,7 +286,8 @@ class MinutesDesk:
         replaced only with ``overwrite``."""
         if self.brain is None:
             raise ConflictError("no Brain is open", reason="no_brain")
-        with self._db.session() as session:
+        # Two pages at once must not make two notes, one of which nobody would know of.
+        with self._saving, self._db.session() as session:
             row = self._open(session, meeting_id)
             if row.status != "approved":
                 raise ConflictError("the draft is not approved yet", reason="not_approved")

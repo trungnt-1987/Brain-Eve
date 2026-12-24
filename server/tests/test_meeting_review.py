@@ -29,6 +29,7 @@ from eve.meetings.mind import ModelMind
 from eve.meetings.models import (
     Meeting,
     MeetingAttendee,
+    MeetingChunk,
     MeetingLine,
     MeetingMember,
     MeetingMemberProject,
@@ -82,11 +83,9 @@ class Reader:
         for n in range(first, last + 1):
             if kind == "tasks" and "phải" in said[n]:
                 name, _, rest = said[n].partition(" phải ")
-                due = re.search(r"trước thứ \w+", rest)
-                who = next((k for k, p in enumerate(people, 1) if p.startswith(name)), None)
-                items.append(
-                    {"text": rest, "who": who, "due": due and due[0], "minor": False, "lines": [n]}
-                )
+                dues = re.findall(r"trước thứ \w+", rest)
+                who = next((p for p in people if p.startswith(name)), None)
+                items.append({"text": rest, "who": who, "dues": dues, "minor": False, "lines": [n]})
             if kind == "points" and "chốt" in said[n]:
                 items.append({"kind": "decision", "text": said[n], "lines": [n]})
         return json.dumps({kind: items})
@@ -570,7 +569,9 @@ def test_a_card_can_be_given_to_someone_else(api: TestClient, meetings: MeetingS
 # -- reading answers -------------------------------------------------------------------------
 
 SAID = [Spoken("Lan", f"câu {n}") for n in range(40)]
-SAID[30] = Spoken("Lan", "Xong trước thứ sáu, nhé")
+SAID[30] = Spoken("Lan", "Anh Minh xong trước thứ sáu, nhé")
+PEOPLE = ["Nguyễn Văn Hùng", "Phạm Văn Minh (Kỹ thuật)"]
+DUE = "trước thứ sáu"
 
 
 def test_windows_cover_every_line_once() -> None:
@@ -584,28 +585,96 @@ def test_windows_cover_every_line_once() -> None:
 def test_only_what_stands_on_the_words_is_kept() -> None:
     def tasks(*items: Any) -> list[FoundTask]:
         answer = "```json\n" + json.dumps({"tasks": list(items)}) + "\n```"
-        return digest.read_part("tasks", answer, SAID, 26, 40, 2).tasks
+        return digest.read_part("tasks", answer, SAID, 26, 40, PEOPLE).tasks
 
-    good = {"text": "Gọi", "who": 2, "due": "trước thứ sáu", "minor": False, "lines": [30]}
-    assert tasks(good) == [FoundTask("Gọi", 2, "trước thứ sáu", False, (30,))]
+    good = {"text": "Gọi", "who": PEOPLE[1], "dues": [DUE], "minor": False, "lines": [30]}
+    assert tasks(good) == [FoundTask("Gọi", 2, (DUE,), False, (30,))]
     assert tasks({**good, "lines": ["[30]", 30, 999, -1]})[0].lines == (30,)
-    assert tasks({**good, "who": 3})[0].who is None
-    assert tasks({**good, "who": True})[0].who is None
-    assert tasks({**good, "due": "trước thứ hai"})[0].said == ""  # nobody said that
+    assert tasks({**good, "who": "PHẠM VĂN MINH"})[0].who == 2  # the role may be left out
+    for nobody in ("Trần Thị Hoa", 2, True, None, ""):
+        assert tasks({**good, "who": nobody})[0].who is None
+    # On the list, but neither speaks nor is spoken of there.
+    assert tasks({**good, "who": PEOPLE[0]})[0].who is None
+    assert tasks({**good, "dues": ["trước thứ hai"]})[0].said == ()  # nobody said that
+    assert tasks({**good, "dues": [DUE, "Trước thứ Sáu,", 5]})[0].said == (DUE,)
+    assert tasks({**good, "dues": None})[0].said == ()
     # No line, a line of the request before, no words: not a task of this stretch.
     assert tasks({**good, "lines": []}, {**good, "lines": [23]}, {**good, "text": " "}) == []
     assert tasks("x", 7, None) == []
     for bad in ("", "[]", "{", '{"tasks": 3}', '{"points": []}'):
         with pytest.raises(BadAnswerError):
-            digest.read_part("tasks", bad, SAID, 26, 40, 2)
+            digest.read_part("tasks", bad, SAID, 26, 40, PEOPLE)
+
+
+def test_two_people_of_one_name_are_told_apart_by_their_roles() -> None:
+    def who(name: str) -> digest.Found:
+        item = {"text": "Gọi", "who": name, "dues": [], "minor": False, "lines": [30]}
+        two = ["Lê Minh (Kho)", "Lê Minh (Kế toán)"]
+        return digest.read_part("tasks", json.dumps({"tasks": [item]}), SAID, 26, 40, two)
+
+    assert who("Lê Minh (Kế toán)").tasks[0].who == 2
+    assert who("Lê Minh").tasks[0].who is None
+
+
+def test_two_deadlines_in_one_task_are_for_the_owner(
+    meetings: MeetingService, reader: Reader
+) -> None:
+    lan = member(meetings, "Lan")
+    mid = draft(meetings, "Lan phải gửi báo giá trước thứ sáu à không trước thứ bảy", people=(lan,))
+    (task,) = meetings.reviews.view(mid).tasks
+    assert (task.due, task.due_other) == (None, ["2026-12-25", "2026-12-26"])
+    assert task.due_said == "trước thứ sáu / trước thứ bảy"
+
+
+def test_the_marks_of_the_recorder_reach_the_model(
+    meetings: MeetingService, reader: Reader
+) -> None:
+    mid = talk(meetings, "một", "hai", "ba")
+    meetings.set_marks(mid, [(12_000, "task"), (29_500, "decision")])
+    meetings.reviews.start(mid, actor="trung")
+    read(meetings)
+    asked = [prompt for kind, prompt in reader.asked if kind != "whole"]
+    assert asked
+    assert all("[1] (việc cần làm), [2] (quyết định)" in prompt for prompt in asked)
+
+
+def test_what_was_never_heard_is_named_with_the_draft(meetings: MeetingService) -> None:
+    mid = draft(meetings, "Lan phải gọi")
+    with meetings._db.session() as session:
+        session.add(
+            MeetingChunk(
+                meeting_id=mid, depth=0, start_ms=0, end_ms=90_000, keep_start_ms=10_000,
+                keep_end_ms=80_000, state="failed", error="down",
+            )
+        )  # fmt: skip
+    assert meetings.reviews.view(mid).unheard == [[10_000, 80_000]]
+
+
+def test_the_words_of_a_meeting_are_no_link_on_the_card(meetings: MeetingService) -> None:
+    lan = member(meetings, "Lan")
+    said = "Lan phải mở https://xau.example/a hoặc [đây](http://xau.example) *ngay*"
+    mid = draft(meetings, said, people=(lan,))
+    meetings.reviews.approve(mid, actor="trung")
+    with meetings._db.session() as session:
+        about = session.scalars(select(KanbanCard.description)).one()
+    assert "`https://xau.example/a`" in about
+    assert "\\[đây\\](`http://xau.example)`" in about
+    assert "\\*ngay\\*" in about
+
+
+def test_marked_moments_are_pointed_out_where_they_are_read() -> None:
+    marks = [(3, "task"), (30, "decision"), (30, "decision"), (31, "task")]
+    asked = digest.part_prompt("tasks", SAID, 26, 40, PEOPLE, marks)
+    assert "ngay trước đó: [30] (quyết định), [31] (việc cần làm)." in asked
+    assert "đánh dấu" not in digest.part_prompt("tasks", SAID, 0, 3, PEOPLE, marks)
 
 
 def test_groups_never_join_two_people_or_two_kinds() -> None:
     tasks = [
-        FoundTask("Gửi báo giá máy in", 1, "", False, (1,)),
-        FoundTask("Gửi báo giá máy in cho kho", 2, "", False, (2,)),
-        FoundTask("Gửi báo giá máy in", None, "", False, (3,)),
-        FoundTask("Gửi báo giá máy in ngay", 1, "", False, (4,)),
+        FoundTask("Gửi báo giá máy in", 1, (), False, (1,)),
+        FoundTask("Gửi báo giá máy in cho kho", 2, (), False, (2,)),
+        FoundTask("Gửi báo giá máy in", None, (), False, (3,)),
+        FoundTask("Gửi báo giá máy in ngay", 1, (), False, (4,)),
     ]
     points = [FoundPoint("decision", "a", (1,)), FoundPoint("open", "a", (2,))]
     answer = {

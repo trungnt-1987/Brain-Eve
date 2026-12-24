@@ -18,7 +18,9 @@ import { MemberBox } from './MemberBox';
 /** Two letters of the name, on a quiet circle. */
 function Initials({ name }: { name: string }) {
   const words = name.trim().split(/\s+/);
-  const letters = words.length > 1 ? `${words[0]?.[0] ?? ''}${words.at(-1)?.[0] ?? ''}` : name.trim().slice(0, 2);
+  // By letter: an emoji is two characters long.
+  const start = (word = '', count = 1) => Array.from(word).slice(0, count).join('');
+  const letters = words.length > 1 ? start(words[0]) + start(words.at(-1)) : start(words[0], 2);
   return (
     <span className="mt-avatar" aria-hidden="true">
       {letters.toUpperCase()}

@@ -13,6 +13,8 @@ import { usePhone } from '../../ui/usePhone';
 import { MARKS, type Meeting } from './api';
 import { clock, MARK_ICONS, meetingError, type Place, PlaceTag } from './common';
 import { addMark, drop, finishLive, goOn, type Live, loudness, pauseLive, removeMark, resumeLive } from './live';
+import { forgetAll } from './pieces';
+import { askToDrop, UnsentCard } from './Unsent';
 
 const BARS = 38;
 const BEAT_MS = 110;
@@ -55,7 +57,10 @@ export function LiveView({
   const phone = usePhone();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const { phase, problem, offline } = live;
+  const { phase, problem, offline, unsent } = live;
+  /** What was not sent stays in the browser until the person removed it. */
+  const [dropped, setDropped] = useState(false);
+  const left = dropped ? null : unsent;
   const gone = problem === 'gone';
   const running = phase === 'recording';
 
@@ -78,6 +83,15 @@ export function LiveView({
         .catch((err: unknown) => setError(meetingError(err, t)));
   }
 
+  async function leave() {
+    if (left) {
+      if (!(await askToDrop(t, left.ms))) return;
+      await forgetAll(meeting.id);
+    }
+    drop();
+    void navigate('/meetings', { replace: true });
+  }
+
   const marks = (
     <div className="mt-marks">
       {MARKS.map((kind) => {
@@ -96,10 +110,7 @@ export function LiveView({
       <button
         type="button"
         className="mt-big"
-        onClick={() => {
-          drop();
-          void navigate('/meetings', { replace: true });
-        }}
+        onClick={() => void leave()}
       >
         {t('meetings.back')}
       </button>
@@ -126,6 +137,15 @@ export function LiveView({
   const notes = (
     <div className="mt-notes" role="status">
       {gone && <Note text={t('meetings.rec.goneElsewhere')} />}
+      {left && (
+        <UnsentCard
+          unsent={left}
+          onDrop={() => {
+            setDropped(true);
+            void forgetAll(meeting.id);
+          }}
+        />
+      )}
       {problem === 'mic' && <Note text={t(phase === 'interrupted' ? 'meetings.rec.lost' : 'meetings.rec.silent')} />}
       {problem === 'full' && <Note text={t('meetings.rec.full')} />}
       {offline && !gone && (

@@ -11,6 +11,7 @@ import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { KINDS, listMembers, type Meeting, type MeetingKind, type MeetingPatch, type Member, patchMeeting } from './api';
 import { meetingError, type Place } from './common';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { FormBox, MemberBox, Toggles } from './MemberBox';
 
 export function PlaceField({
@@ -195,22 +196,29 @@ function Ends({ busy, error, label, disabled = false, onClose }: { busy: boolean
   );
 }
 
-export function EditBox({ meeting, projects, onClose, onSaved }: BoxProps) {
+export function EditBox({ meeting, projects, onClose: closed, onSaved }: BoxProps) {
   const { t } = useTranslation();
   const phone = usePhone();
   const key = `meetings.edit.${meeting.id}`;
-  const [title, setTitle] = useKept(`${key}.title`, meeting.title);
-  const [kind, setKind] = useKept<MeetingKind>(`${key}.kind`, meeting.kind);
-  const [people, setPeople] = useKept<readonly string[]>(`${key}.people`, () =>
+  const [title, setTitle] = useDraft(`${key}.title`, meeting.title);
+  const [kind, setKind] = useDraft<MeetingKind>(`${key}.kind`, meeting.kind);
+  const [people, setPeople] = useDraft<readonly string[]>(`${key}.people`, () =>
     meeting.attendees.flatMap((a) => (a.member_id === null ? [] : [a.member_id])),
   );
   const before = toField(meeting.started_at);
-  const [held, setHeld] = useKept(`${key}.held`, before);
-  const { busy, error, save } = useSave(meeting, key, onSaved);
+  const [held, setHeld] = useDraft(`${key}.held`, before);
+  const onClose = () => {
+    forgetDraft(key);
+    closed();
+  };
+  const { busy, error, save } = useSave(meeting, key, (next) => {
+    forgetDraft(key);
+    onSaved(next);
+  });
   // The field knows no seconds: a time that was not touched is not sent.
   const at = held === before ? undefined : (fromField(held) ?? undefined);
   return (
-    <FormBox title={t('meetings.menu.edit')} onClose={onClose}>
+    <FormBox title={t('meetings.menu.edit')} unsaved={hasDraft(key)} onClose={onClose}>
       <form
         className={phone ? 'ph-form' : 'mt-form'}
         onSubmit={(event: FormEvent) => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The minutes of a meeting (v0.1.30, part 4): the paper, its files, the note and sending it.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,6 +72,7 @@ const MINUTES: Minutes = {
     block('sign', { left: ['*THƯ KÝ'], right: ['*CHỦ TRÌ'] }),
   ],
   note: null,
+  pdf_gaps: false,
 };
 
 const delivery = (id: number, who: Member, channel: Delivery['channel'], more: Partial<Delivery> = {}): Delivery => ({
@@ -119,7 +120,7 @@ beforeEach(async () => {
       return one();
     },
     [`GET ${ONE}/words`]: () => jsonResponse(200, { voices: [], lines: [{ id: 1, start_ms: 0, end_ms: 4000, voice: null, text: 'Chào cả nhóm.', edited: false }], missing: [] }),
-    [`GET ${ONE}/review`]: () => jsonResponse(200, { notes: [], tasks: [], missing: [], stale: false, place: null, approved_at: '2026-12-24T04:00:00Z' }),
+    [`GET ${ONE}/review`]: () => jsonResponse(200, { notes: [], tasks: [], missing: [], unheard: [], stale: false, place: null, approved_at: '2026-12-24T04:00:00Z' }),
     [`GET ${ONE}/minutes`]: paper,
     [`PATCH ${ONE}/minutes`]: (init) => {
       const { template = minutes.template, ...info } = parse(init) as Partial<Minutes['info']> & { template?: Minutes['template'] };
@@ -148,6 +149,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  window.dispatchEvent(new Event('eve:sign-out')); // forgets what was typed
   setCsrfToken(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -299,7 +301,7 @@ describe('sending', () => {
     expect(await screen.findByRole('heading', { name: 'Đã gửi cho 2 người' })).toBeInTheDocument();
     expect(ask.mock.calls[0]?.[0].body).toContain('Zalo: Lê An\n\nEmail: Lê An, Trần Bình\n\nTệp Word gửi kèm');
     const [body] = sent(`POST ${ONE}/send`) as SendInput[];
-    expect(body).toMatchObject({ member_ids: ['m1', 'm2'], channels: ['zalo', 'email'], subject: 'Biên bản: Họp tiến độ', sender: 'toi@example.com' });
+    expect(body).toMatchObject({ to: [{ member_id: 'm1', channels: ['zalo', 'email'] }, { member_id: 'm2', channels: ['email'] }], subject: 'Biên bản: Họp tiến độ', sender: 'toi@example.com' });
     expect(body?.key).toMatch(/^[0-9a-f]{32}$/);
     // Nobody is chosen for a second time by itself.
     expect(await tick(/Lê An/)).not.toBeChecked();
@@ -323,7 +325,7 @@ describe('sending', () => {
     answerConfirm(true);
     await press('Gửi cho 1 người');
     await screen.findByRole('region', { name: 'Kết quả gửi' });
-    expect(sent(`POST ${ONE}/send`)).toMatchObject([{ member_ids: ['m1'], channels: ['zalo'], sender: '' }]);
+    expect(sent(`POST ${ONE}/send`)).toMatchObject([{ to: [{ member_id: 'm1', channels: ['zalo'] }], sender: '' }]);
   });
 
   it('keeps the key of a press whose answer was lost, and takes a new one for another message', async () => {
@@ -362,6 +364,45 @@ describe('sending', () => {
     expect(no).toHaveBeenCalledOnce();
   });
 
+  it('sends only the way that has not arrived', async () => {
+    post.sent = [delivery(1, AN, 'zalo', { state: 'failed', error: 'zalo_off' }), delivery(2, AN, 'email'), delivery(3, BINH, 'email')];
+    open('?view=send');
+    expect(await tick(/Lê An/)).toBeChecked();
+    const ask = answerConfirm(true);
+    await press('Gửi cho 1 người');
+    await waitFor(() => expect(sent(`POST ${ONE}/send`)).toMatchObject([{ to: [{ member_id: 'm1', channels: ['zalo'] }], sender: '' }]));
+    expect(ask.mock.calls[0]?.[0].body).toContain('Zalo: Lê An\n\nEmail: không có ai');
+    expect(ask.mock.calls[0]?.[0].body).not.toContain('lần nữa');
+  });
+
+  it('looks at what another page sent before it asks', async () => {
+    open('?view=send');
+    expect(await tick(/Lê An/)).toBeChecked();
+    post = { ...post, sent: [delivery(1, AN, 'zalo'), delivery(2, AN, 'email'), delivery(3, BINH, 'email')] };
+    const ask = answerConfirm(true);
+    await press('Gửi cho 2 người');
+    expect(await screen.findByRole('heading', { name: 'Đã gửi cho 2 người' })).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+    expect(sent(`POST ${ONE}/send`)).toHaveLength(0);
+  });
+
+  it('keeps the message when the page is left', async () => {
+    open('?view=send');
+    await userEvent.type(await screen.findByLabelText('Lời nhắn'), ' Cảm ơn.');
+    cleanup();
+    open('?view=send');
+    expect((await screen.findByLabelText<HTMLTextAreaElement>('Lời nhắn')).value).toMatch(/Cảm ơn\.$/);
+  });
+
+  it('says that an address belongs to someone else too', async () => {
+    open('?view=send');
+    await press('Thêm địa chỉ cho Trần Bình');
+    const email = await screen.findByLabelText('Email');
+    await userEvent.clear(email);
+    await userEvent.type(email, 'AN@example.com');
+    expect(await screen.findByText(/Lê An trong danh bạ có cùng email/)).toBeInTheDocument();
+  });
+
   it('follows the messages until the last one is through', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -398,11 +439,11 @@ describe('sending', () => {
   it('finds a missing person among the friends on Zalo', async () => {
     const found = { accounts: post.zalo, friends: [{ account: 'a1', id: '22', name: 'Bình Trần' }] };
     const base = fetchApi.fn.getMockImplementation();
-    const asked: string[] = [];
+    const asked: unknown[] = [];
     fetchApi.fn.mockImplementation((input, init) => {
       const url = String(input);
       if (!url.includes('/api/meeting-members/zalo')) return base?.(input, init) ?? Promise.reject(new Error(url));
-      asked.push(url.split('?')[1] ?? '');
+      asked.push(parse(init));
       return Promise.resolve(jsonResponse(200, found));
     });
     routes['PATCH /api/meeting-members/m2'] = (init) => {
@@ -415,7 +456,8 @@ describe('sending', () => {
     expect(asked).toHaveLength(0);
     await userEvent.click(within(box).getByRole('button', { name: 'Chọn trong danh sách bạn bè Zalo' }));
     const friend = await within(box).findByRole('button', { name: 'Bình Trần' });
-    expect(asked[0]).toContain('query=Tr%E1%BA%A7n+B%C3%ACnh');
+    // In the body: a name does not end up in the logs of a server.
+    expect(asked[0]).toEqual({ account: '', query: 'Trần Bình' });
     await userEvent.type(within(box).getByLabelText('Tìm bạn bè Zalo'), '{Enter}');
     expect(sent('PATCH /api/meeting-members/m2')).toHaveLength(0);
     await userEvent.click(friend);
@@ -434,6 +476,44 @@ describe('sending', () => {
     expect((screen.getByLabelText<HTMLTextAreaElement>('Lời nhắn')).value).toMatch(/Cảm ơn\.$/);
     expect(await tick(/Lê An/)).not.toBeChecked();
     expect(button('Gửi cho 1 người')).toBeEnabled();
+  });
+});
+
+describe('a box on a computer', () => {
+  it('asks before what was typed is lost, and only then', async () => {
+    open();
+    await press('Thông tin biên bản');
+    await userEvent.type(await screen.findByLabelText('Địa điểm họp'), 'Phòng họp 2');
+    const no = answerConfirm(false);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(no).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText('Địa điểm họp')).toHaveValue('Phòng họp 2');
+    answerConfirm(true);
+    await press('Đóng');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const ask = answerConfirm(true);
+    await press('Thông tin biên bản');
+    expect(await screen.findByLabelText('Địa điểm họp')).toHaveValue('');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('closes with Esc only the one on top', async () => {
+    open('');
+    await screen.findByRole('button', { name: 'Mở biên bản' });
+    await press('Sửa thông tin');
+    await press('Thêm người');
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    expect(screen.getByRole('dialog', { name: 'Sửa thông tin' })).toBeInTheDocument();
+  });
+
+  it('says that the PDF lacks letters', async () => {
+    minutes = { ...MINUTES, pdf_gaps: true };
+    open();
+    expect(await screen.findByText(/Bản PDF không in được một số chữ/)).toBeInTheDocument();
   });
 });
 

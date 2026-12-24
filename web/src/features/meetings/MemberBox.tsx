@@ -2,46 +2,62 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Người dự" as chips, and the box that adds or changes one person of the directory (v0.1.30).
 import { Check, Plus, Trash2, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { useDialogKeys } from '../learning/dialog';
 import { confirm } from '../../ui/confirm';
-import { Sheet } from '../../ui/Sheet';
-import { useKept, useKeptNote } from '../../ui/useKept';
+import { Sheet, useAsk } from '../../ui/Sheet';
+import { useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { createMember, deleteMember, type Member, patchMember, type ZaloFriend } from './api';
+import { createMember, deleteMember, listMembers, type Member, patchMember, type ZaloFriend } from './api';
 import { meetingError, type Place } from './common';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { ZaloField } from './ZaloField';
 
+interface FormBoxProps {
+  title: string;
+  /** Whether the form holds something that is not saved: then closing it by the cross, Esc and the like asks
+   * first. Left out, a sheet looks at its fields itself. */
+  unsaved?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}
+
 /** The box around a form: a sheet on a phone, a dialog on a computer. */
-export function FormBox({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function FormBox({ title, unsaved, onClose, children }: FormBoxProps) {
   const phone = usePhone();
   if (phone)
     return (
-      <Sheet title={title} className="fold" onClose={onClose}>
+      <Sheet title={title} className="fold" unsaved={unsaved} onClose={onClose}>
         {children}
       </Sheet>
     );
   return (
-    <DeskBox title={title} onClose={onClose}>
+    <DeskBox title={title} unsaved={unsaved} onClose={onClose}>
       {children}
     </DeskBox>
   );
 }
 
-function DeskBox({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function DeskBox({ title, unsaved = false, onClose, children }: FormBoxProps) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  useDialogKeys(box, box, onClose);
+  const ask = useAsk();
+  async function leave() {
+    // Esc belongs to what lies on top: a question, or a box that was opened from this one.
+    if (document.querySelector('.cf-scrim') || [...document.querySelectorAll('.mt-dialog')].at(-1) !== box.current) return;
+    if (!unsaved || (await ask())) onClose();
+  }
+  useDialogKeys(box, box, () => void leave());
   // Outside the page: a form that opens this box would otherwise hold a form inside a form.
   return createPortal(
     <div className="key-scrim">
       <div className="key-dialog mt-dialog" role="dialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1}>
         <div className="key-dialog-head">
           <h2>{title}</h2>
-          <button type="button" className="ibtn" aria-label={t('meetings.close')} title={t('meetings.close')} onClick={onClose}>
+          <button type="button" className="ibtn" aria-label={t('meetings.close')} title={t('meetings.close')} onClick={() => void leave()}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -55,8 +71,8 @@ function DeskBox({ title, onClose, children }: { title: string; onClose: () => v
 export function MemberBox({
   member,
   projects,
-  onClose,
-  onSaved,
+  onClose: closed,
+  onSaved: saved,
 }: {
   /** null adds someone new. */
   member: Member | null;
@@ -67,13 +83,38 @@ export function MemberBox({
   const { t } = useTranslation();
   const phone = usePhone();
   const key = `meetings.member.${member?.id ?? 'new'}`;
-  const [name, setName] = useKept(`${key}.name`, member?.name ?? '');
-  const [role, setRole] = useKept(`${key}.role`, member?.role ?? '');
-  const [email, setEmail] = useKept(`${key}.email`, member?.email ?? '');
-  const [zalo, setZalo] = useKept<ZaloFriend | null>(`${key}.zalo`, member?.zalo ?? null);
-  const [chosen, setChosen] = useKept<readonly string[]>(`${key}.projects`, member?.project_ids ?? []);
+  const [name, setName] = useDraft(`${key}.name`, member?.name ?? '');
+  const [role, setRole] = useDraft(`${key}.role`, member?.role ?? '');
+  const [email, setEmail] = useDraft(`${key}.email`, member?.email ?? '');
+  const [zalo, setZalo] = useDraft<ZaloFriend | null>(`${key}.zalo`, member?.zalo ?? null);
+  const [chosen, setChosen] = useDraft<readonly string[]>(`${key}.projects`, member?.project_ids ?? []);
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState<readonly Member[]>([]);
+  useEffect(() => {
+    let active = true;
+    listMembers()
+      .then((rows) => {
+        if (active) setAll(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const address = email.trim().toLowerCase();
+  /** Someone else who gets what is sent to the same address. */
+  const twin = all.find(
+    (m) => m.id !== member?.id && ((address !== '' && m.email.toLowerCase() === address) || (zalo !== null && m.zalo?.id === zalo.id && m.zalo.account === zalo.account)),
+  );
+  const onClose = () => {
+    forgetDraft(key);
+    closed();
+  };
+  const onSaved = (who: Member | null) => {
+    forgetDraft(key);
+    saved(who);
+  };
 
   async function run(work: () => Promise<Member | null>) {
     setBusy(true);
@@ -105,7 +146,7 @@ export function MemberBox({
   }
 
   return (
-    <FormBox title={member ? t('meetings.members.edit') : t('meetings.members.add')} onClose={onClose}>
+    <FormBox title={member ? t('meetings.members.edit') : t('meetings.members.add')} unsaved={hasDraft(key)} onClose={onClose}>
       <form className={phone ? 'ph-form' : 'mt-form'} onSubmit={submit}>
         <label className="field">
           <span>{t('meetings.members.name')}</span>
@@ -120,6 +161,11 @@ export function MemberBox({
           <input type="email" maxLength={254} autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <ZaloField id={`${key}.friend`} value={zalo} name={name} onChange={setZalo} />
+        {twin && (
+          <p className="note-warn" role="status">
+            {t('meetings.members.twin', { name: twin.name })}
+          </p>
+        )}
         {projects.length > 0 && (
           <div className="mt-field" role="group" aria-label={t('meetings.members.projects')}>
             <span>{t('meetings.members.projects')}</span>

@@ -10,10 +10,11 @@ import { fold } from '../../notes/search';
 import { confirm } from '../../ui/confirm';
 import { EmptyState } from '../../ui/EmptyState';
 import { usePart } from '../../ui/phoneKit';
-import { useKept, useKeptNote } from '../../ui/useKept';
+import { useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { createTerm, deleteTerm, listTerms, type Term } from './api';
 import { meetingError, type Place, PlaceTag } from './common';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { FormBox } from './MemberBox';
 
 export function Terms({
@@ -127,14 +128,20 @@ export function Terms({
   );
 }
 
-function TermBox({ projects, onClose, onSaved }: { projects: readonly Place[]; onClose: () => void; onSaved: () => void }) {
+const KEY = 'meetings.term';
+
+function TermBox({ projects, onClose: closed, onSaved }: { projects: readonly Place[]; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [word, setWord] = useKept('meetings.term.word', '');
-  const [heard, setHeard] = useKept('meetings.term.heard', '');
-  const [place, setPlace] = useKept('meetings.term.place', '');
-  const [error, setError] = useKeptNote<string | null>('meetings.term.error', null);
+  const [word, setWord] = useDraft(`${KEY}.word`, '');
+  const [heard, setHeard] = useDraft(`${KEY}.heard`, '');
+  const [place, setPlace] = useDraft(`${KEY}.place`, '');
+  const [error, setError] = useKeptNote<string | null>(`${KEY}.error`, null);
   const [busy, setBusy] = useState(false);
+  const onClose = () => {
+    forgetDraft(KEY);
+    closed();
+  };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,6 +158,7 @@ function TermBox({ projects, onClose, onSaved }: { projects: readonly Place[]; o
     setError(null);
     try {
       await createTerm({ word: word.trim(), heard: forms, project_id: place || null });
+      forgetDraft(KEY);
       onSaved();
     } catch (err) {
       setError(meetingError(err, t));
@@ -159,7 +167,7 @@ function TermBox({ projects, onClose, onSaved }: { projects: readonly Place[]; o
   }
 
   return (
-    <FormBox title={t('meetings.dict.add')} onClose={onClose}>
+    <FormBox title={t('meetings.dict.add')} unsaved={hasDraft(KEY)} onClose={onClose}>
       <form className={phone ? 'ph-form' : 'mt-form'} onSubmit={(e) => void submit(e)}>
         <label className="field">
           <span>{t('meetings.dict.word')}</span>

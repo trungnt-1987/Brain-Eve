@@ -33,7 +33,7 @@ export function Listening({ meeting }: { meeting: Meeting }) {
       </div>
       {meeting.wait_until && (
         <p className="note-warn" role="status">
-          {t(meeting.wait_reason === 'quota' ? 'meetings.hear.quota' : 'meetings.hear.down', { when: formatDateTime(meeting.wait_until) })}
+          {t(`meetings.hear.${meeting.wait_reason === 'quota' || meeting.wait_reason === 'busy' ? meeting.wait_reason : 'down'}`, { when: formatDateTime(meeting.wait_until) })}
         </p>
       )}
       <p className="muted small">{t('meetings.hear.close')}</p>

@@ -314,7 +314,7 @@ def upgrade() -> None:
         sa.Column("member_id", sa.String(length=32), nullable=True),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("due", sa.String(length=10), nullable=True),
-        sa.Column("due_said", sa.String(length=100), nullable=False),
+        sa.Column("due_said", sa.String(length=420), nullable=False),
         sa.Column("due_other", sa.Text(), nullable=False),
         sa.Column("lines", sa.Text(), nullable=False),
         sa.Column("chosen", sa.Boolean(), server_default=sa.true(), nullable=False),

@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 
 import { ApiError } from '../../api';
 import { finishMeeting, getMeeting, type Mark, type MarkKind, type Meeting, putMarks, putPart, startTake } from './api';
-import { forget, forgetAll, keep, type Piece, waiting } from './pieces';
+import { forget, forgetAll, heads, keep, type Piece, tidy, waiting } from './pieces';
 
 /** How often the recorder hands over what it heard. */
 const SLICE_MS = 5000;
@@ -21,6 +21,13 @@ export type Phase = 'recording' | 'paused' | 'interrupted' | 'finishing';
 /** mic: the microphone went away. full: the server's disk. gone: finished or deleted elsewhere. */
 export type Problem = 'mic' | 'full' | 'gone';
 
+/** Sound that only this browser has: the meeting was over before it could be sent. */
+export interface Unsent {
+  ms: number;
+  /** One for each run of the recorder. */
+  files: readonly File[];
+}
+
 export interface Live {
   meeting: string;
   phase: Phase;
@@ -31,6 +38,8 @@ export interface Live {
   waiting: number;
   offline: boolean;
   problem: Problem | null;
+  /** With ``gone``: what the meeting does not have. */
+  unsent: Unsent | null;
   /** The name of the microphone in use, as the browser gives it. */
   mic: string;
 }
@@ -40,6 +49,8 @@ interface Session {
   /** Pieces made in each run of this page. */
   counts: Map<number, number>;
   queue: Piece[];
+  /** The first piece of each of those runs. */
+  heads: Piece[];
   marksDirty: boolean;
   maxMs: number;
   /** Recorded time before the current stretch. */
@@ -113,11 +124,50 @@ function forgetMine(): void {
   unlock = null;
 }
 
-/** Whether this browser recorded the meeting and no page of it does any more. */
-export async function wasLeftHere(id: string): Promise<boolean> {
-  if (localStorage.getItem(MINE) !== id || !navigator.locks) return false;
+async function lockNames(): Promise<Set<string | undefined> | null> {
+  if (!navigator.locks) return null;
   const { held = [] } = await navigator.locks.query();
-  return !held.some((one) => one.name === lockName(id));
+  return new Set(held.map((one) => one.name));
+}
+
+/** Where a meeting is recorded that this page does not record: in another tab of this browser, by nobody
+ * any more because the page of this browser that did was closed, or it cannot be known from here. */
+export type Where = 'tab' | 'closed' | 'unknown';
+export async function whereIs(id: string): Promise<Where> {
+  const held = await lockNames();
+  if (held?.has(lockName(id))) return 'tab';
+  return held && localStorage.getItem(MINE) === id ? 'closed' : 'unknown';
+}
+
+/** What is left in the browser of recordings that are over is removed. */
+export async function tidyUp(): Promise<void> {
+  const held = await lockNames();
+  if (held) await tidy((id) => live?.meeting === id || held.has(lockName(id)));
+}
+
+// ------------------------------------------------------------------------------ what was not sent
+
+const ENDINGS: readonly (readonly [string, string])[] = [
+  ['mp4', 'm4a'],
+  ['ogg', 'ogg'],
+];
+
+/** What this browser holds of a meeting and the server does not: ``more`` is what waits in memory alone. */
+export async function unsentOf(meeting: string, more: readonly Piece[] = [], firsts: readonly Piece[] = []): Promise<Unsent | null> {
+  const all = new Map<string, Piece>();
+  for (const piece of [...(await waiting(meeting)), ...more]) all.set(`${piece.take}/${piece.seq}`, piece);
+  if (all.size === 0) return null;
+  const first = new Map([...(await heads(meeting)), ...firsts].map((piece) => [piece.take, piece]));
+  const runs = new Map<number, Piece[]>();
+  for (const piece of [...all.values()].sort((a, b) => a.take - b.take || a.seq - b.seq)) runs.set(piece.take, [...(runs.get(piece.take) ?? []), piece]);
+  const files = [...runs].map(([take, pieces]) => {
+    const head = first.get(take);
+    const type = pieces[0]?.data.type || head?.data.type || 'audio/webm';
+    const ending = ENDINGS.find(([part]) => type.includes(part))?.[1] ?? 'webm';
+    const data = [...(head && pieces[0]?.seq !== 0 ? [head] : []), ...pieces].map((piece) => piece.data);
+    return new File(data, `ghi-am-chua-gui-${take}.${ending}`, { type });
+  });
+  return { ms: [...all.values()].reduce((sum, piece) => sum + piece.ms, 0), files };
 }
 
 // ------------------------------------------------------------------------------ the microphone
@@ -241,6 +291,7 @@ async function run(s: Session, stream: MediaStream): Promise<void> {
     const now = recorded(s);
     const piece: Piece = { meeting: s.meeting, take, seq, ms: Math.max(0, Math.round(now - s.handed)), data: event.data };
     s.handed = now;
+    if (seq === 0) s.heads.push(piece);
     s.storing = s.storing.then(async () => {
       await keep(piece);
       s.queue.push(piece);
@@ -289,6 +340,7 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
     meeting: meeting.id,
     counts: new Map(),
     queue: [],
+    heads: [],
     marksDirty: false,
     maxMs: maxMinutes * 60_000,
     before: meeting.duration_ms,
@@ -301,7 +353,7 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
     timer: undefined,
   };
   session = s;
-  live = { meeting: meeting.id, phase, ms: s.before, marks: meeting.marks, waiting: 0, offline: false, problem: null, mic: '' };
+  live = { meeting: meeting.id, phase, ms: s.before, marks: meeting.marks, waiting: 0, offline: false, problem: null, unsent: null, mic: '' };
   listeners.forEach((listener) => listener());
   window.addEventListener('beforeunload', warn);
   remember(meeting.id);
@@ -404,7 +456,7 @@ const isFinal = (error: unknown): error is ApiError =>
   error instanceof ApiError && [404, 409, 410, 413, 422].includes(error.status);
 
 async function pump(s: Session): Promise<void> {
-  if (s.pumping) return;
+  if (s.pumping || live?.problem === 'gone') return;
   s.pumping = true;
   let tries = 0;
   while (session === s && (s.queue.length > 0 || s.marksDirty)) {
@@ -446,14 +498,19 @@ async function pump(s: Session): Promise<void> {
 
 let drained: (() => void) | null = null;
 
-/** The meeting was finished or deleted on another device: stop, keep nothing here. */
+/** The meeting was finished or deleted on another device: stop. What the server did not take is offered
+ * to the person, it is nowhere else. */
 async function stopLost(s: Session): Promise<void> {
   hold(s);
+  show({ phase: 'interrupted', problem: 'gone', ms: s.before });
+  await lastPiece(s);
+  release(s);
+  await s.storing;
+  const unsent = await unsentOf(s.meeting, s.queue, s.heads);
   s.queue = [];
   s.marksDirty = false;
-  release(s);
-  await forgetAll(s.meeting);
-  show({ phase: 'interrupted', problem: 'gone', waiting: 0 });
+  if (!unsent) await forgetAll(s.meeting);
+  if (session === s) show({ waiting: 0, offline: false, unsent });
 }
 
 async function allSent(s: Session): Promise<void> {

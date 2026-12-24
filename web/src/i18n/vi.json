@@ -1618,6 +1618,7 @@
         "reminders": "Nhắc hẹn và việc định kỳ",
         "webhooks": "Webhook vào (tạo lại khoá bí mật)",
         "channels": "Kênh nhắn tin (nhập token, ghép đôi lại)",
+        "meeting_members": "Email, Zalo của thành viên cuộc họp (nhập lại)",
         "tool_settings": "Cài đặt riêng của công cụ (về mặc định)",
         "paused": "Việc nền của bộ não (bộ não đang tạm dừng, bấm Chạy lại)"
       },
@@ -1627,6 +1628,7 @@
         "reminders": "Nhiệm vụ, thẻ Eve làm",
         "webhooks": "Webhook",
         "channels": "Kênh nhắn tin",
+        "meeting_members": "Cuộc họp, tab Thành viên",
         "tool_settings": "Công cụ",
         "paused": "Quản lý bộ não"
       },

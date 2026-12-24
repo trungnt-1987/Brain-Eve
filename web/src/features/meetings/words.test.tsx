@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The words of a meeting (v0.1.30, part 2): the listening, the voices, the lines and the dictionary.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -126,6 +126,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  window.dispatchEvent(new Event('eve:sign-out')); // forgets what was typed
   setCsrfToken(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -166,6 +167,13 @@ describe('the listening', () => {
     open();
     expect(await screen.findByText(/hết lượt miễn phí của Gemini hôm nay/)).toHaveTextContent('25/12/2026');
     expect(screen.getByText('Đang chờ')).toBeInTheDocument();
+  });
+
+  it('does not call a busy minute the end of the day', async () => {
+    meeting = { ...MEETING, status: 'listening', progress: { done: 1, total: 4, checking: false }, wait_until: '2026-12-25T08:05:00Z', wait_reason: 'busy' };
+    open();
+    expect(await screen.findByText(/giới hạn số lượt trong một phút/)).toBeInTheDocument();
+    expect(screen.queryByText(/hôm nay/)).not.toBeInTheDocument();
   });
 
   it('starts from a kept recording', async () => {
@@ -342,6 +350,21 @@ describe('the words', () => {
     await userEvent.click(within(gap).getByRole('button', { name: 'Nghe lại đoạn này' }));
     expect(await screen.findByText('Eve đang nghe cuộc họp')).toBeInTheDocument();
     expect(sent(`POST ${ONE}/listen`)).toEqual({ missing: true });
+  });
+
+  it('asks before a draft is written anew for it, and offers it no more once approved', async () => {
+    words.missing = [[20_000, 60_000]];
+    meeting = { ...meeting, status: 'draft' };
+    openWords();
+    const no = answerConfirm(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Nghe lại đoạn này' }));
+    await waitFor(() => expect(no.mock.calls[0]?.[0].body).toContain('được viết lại từ đầu'));
+    expect(sent(`POST ${ONE}/listen`)).toBeUndefined();
+    cleanup();
+    meeting = { ...meeting, status: 'approved' };
+    openWords();
+    expect(await screen.findByText('Chưa nghe được từ 00:20 đến 01:00.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nghe lại đoạn này' })).not.toBeInTheDocument();
   });
 
   it('asks before everything is heard again', async () => {

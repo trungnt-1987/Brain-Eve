@@ -123,7 +123,11 @@ def _business(m: Minutes) -> list[Block]:
         ("Thành phần", "; ".join(m.people)),
     ]
     return [
-        Block("pair", left=[f"*{info.org}"], right=[info.number or m.number]),
+        Block(
+            "pair",
+            left=[f"*{info.org}", *([info.unit] if info.unit else [])],
+            right=[info.number or m.number],
+        ),
         Block("title", items=["BIÊN BẢN HỌP", m.title]),
         *(Block("fact", label=label, text=text) for label, text in facts if text),
         Block("text", text=RECORDED),
@@ -178,30 +182,38 @@ def blocks(minutes: Minutes, template: Template) -> list[Block]:
 
 
 # --------------------------------------------------------------------------------- the note
-def _plain(text: str) -> str:
-    """Words as words: no link, picture, heading or HTML comes out of what somebody said."""
-    text = re.sub(r"([\\`\[\]<])", r"\\\1", " ".join(text.split()))
-    return "\\" + text if text.startswith("#") else text
+#: What a Markdown page turns into a link by itself. Written as code it stays what was said.
+_ADDRESS = re.compile(r"((?:https?://|www\.)[^\s`|]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)", re.IGNORECASE)
+
+
+def plain(text: str) -> str:
+    """Words as words: no link, picture, emphasis, heading or HTML comes out of what somebody
+    said."""
+    parts = _ADDRESS.split(" ".join(text.split()))
+    for k, part in enumerate(parts):
+        parts[k] = f"`{part}`" if k % 2 else re.sub(r"([\\`*_~\[\]<])", r"\\\1", part)
+    text = "".join(parts)
+    return "\\" + text if text.startswith(("#", "-", "+", ">")) else text
 
 
 def _cell(text: str) -> str:
-    return _plain(text).replace("|", "\\|")
+    return plain(text).replace("|", "\\|")
 
 
 def markdown(minutes: Minutes) -> str:
     """The minutes as the body of a note; the frontmatter is the caller's."""
-    out = [f"# Biên bản họp: {_plain(minutes.title)}"]
+    out = [f"# Biên bản họp: {plain(minutes.title)}"]
     for block in blocks(minutes, "business"):
         if block.kind == "fact":
-            out.append(f"**{block.label}:** {_plain(block.text)}")
+            out.append(f"**{block.label}:** {plain(block.text)}")
         elif block.kind == "head":
             out.append(f"## {block.text}")
         elif block.kind == "items":
-            out.append("\n".join(f"- {_plain(item)}" for item in block.items))
+            out.append("\n".join(f"- {plain(item)}" for item in block.items))
         elif block.kind == "table":
             head, *rows = [[_cell(c) for c in row] for row in block.rows]
             lines = [head, ["---"] * len(head), *rows]
             out.append("\n".join(f"| {' | '.join(row)} |" for row in lines))
         elif block.kind == "text":
-            out.append(_plain(block.text))
+            out.append(plain(block.text))
     return "\n\n".join(out) + "\n"

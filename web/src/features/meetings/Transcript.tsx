@@ -7,11 +7,13 @@ import { type FormEvent, memo, type ReactNode, useCallback, useEffect, useMemo, 
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { confirm } from '../../ui/confirm';
 import { PhoneTabs } from '../../ui/phoneKit';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { audioUrl, type Line, listenMeeting, type MarkKind, type Meeting, putLine, type Words } from './api';
 import { isNamed, MARK_ICONS, meetingError, type Place, shortClock } from './common';
+import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { FormBox } from './MemberBox';
 import { Facts, Frame, type Head, KeepLine, Marked } from './MeetingParts';
 import { keepLabel, MinutesBody, MinutesFoot, useMinutes } from './Minutes';
@@ -123,6 +125,15 @@ export function Transcript({
   }, [hot]);
 
   async function again() {
+    if (written) {
+      const agreed = await confirm({
+        title: t('meetings.words.gapTitle'),
+        body: t('meetings.words.gapText'),
+        confirmLabel: t('meetings.words.againConfirm'),
+        tone: 'danger',
+      });
+      if (!agreed) return;
+    }
     setError(null);
     try {
       onChanged(await listenMeeting(meeting.id, true));
@@ -141,7 +152,8 @@ export function Transcript({
       .map((g) => (
         <li key={`gap${g.from}`} className="mt-gap">
           <span>{t('meetings.words.missing', { from: shortClock(g.from), to: shortClock(g.to) })}</span>
-          {meeting.has_audio && (
+          {/* Approved, its tasks were given from these words. */}
+          {meeting.has_audio && meeting.status !== 'approved' && meeting.status !== 'reading' && (
             <button type="button" className="secondary" onClick={() => void again()}>
               <RotateCcw aria-hidden="true" />
               {t('meetings.words.again')}
@@ -296,11 +308,16 @@ interface LineProps {
 const LineRow = memo(function LineRow({ line, name, marks, hot, before, meetingId, onPlay, onSaved }: LineProps) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const [editing, setEditing] = useKept(`meetings.line.${line.id}`, false);
+  const key = `meetings.line.${line.id}`;
+  const [editing, setEditing] = useKept(key, () => hasDraft(key));
+  const close = () => {
+    forgetDraft(key);
+    setEditing(false);
+  };
   const [copied, copy] = useCopy(line.text);
   const time = shortClock(line.start_ms);
   const editLabel = t('meetings.words.edit', { time });
-  const form = editing && <LineForm line={line} meetingId={meetingId} onPlay={onPlay} onClose={() => setEditing(false)} onSaved={onSaved} />;
+  const form = editing && <LineForm line={line} meetingId={meetingId} onPlay={onPlay} onClose={close} onSaved={onSaved} />;
   return (
     <>
       {before}
@@ -350,7 +367,7 @@ const LineRow = memo(function LineRow({ line, name, marks, hot, before, meetingI
           </span>
         )}
         {phone && form && (
-          <FormBox title={t('meetings.words.editTitle')} onClose={() => setEditing(false)}>
+          <FormBox title={t('meetings.words.editTitle')} onClose={close}>
             {form}
           </FormBox>
         )}
@@ -380,7 +397,7 @@ function LineForm({ line, meetingId, onPlay, onClose, onSaved }: Pick<LineProps,
   const { t } = useTranslation();
   const phone = usePhone();
   const key = `meetings.line.${line.id}`;
-  const [text, setText] = useKept(`${key}.text`, line.text);
+  const [text, setText] = useDraft(`${key}.text`, line.text);
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   const [busy, setBusy] = useState(false);
   const [copied, copy] = useCopy(text);

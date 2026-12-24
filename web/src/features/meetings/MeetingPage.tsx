@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
 import { confirm } from '../../ui/confirm';
@@ -54,13 +54,14 @@ import {
   useProjects,
 } from './common';
 import { EditBox, MoveBox } from './fields';
-import { currentLive, drop, finishLeft, openMic, startLive, useLive, wasLeftHere } from './live';
+import { currentLive, drop, finishLeft, openMic, startLive, tidyUp, useLive, type Where, whereIs } from './live';
 import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
 import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
 import { Player, type PlayerHandle } from './Player';
 import { SendView } from './SendView';
 import { Transcript } from './Transcript';
+import { UnsentCard, useUnsent } from './Unsent';
 import { isSameFile, receivedBytes, sendFile, useUpload } from './upload';
 import { Voices } from './Voices';
 
@@ -69,6 +70,8 @@ const REFRESH_MS = 3000;
 const WAITING_MS = 30_000;
 /** Pieces come every 5 seconds: heard from within this time, another device is recording. */
 const FRESH_MS = 20_000;
+/** Reading these files again finds the same. */
+const FOR_GOOD = ['expired', 'empty', 'unreadable', 'no_audio', 'too_long'];
 
 export function MeetingPage() {
   const { meetingId = '' } = useParams();
@@ -91,16 +94,8 @@ function OneMeeting({ id }: { id: string }) {
   const spoken = meeting !== null && (meeting.status === 'voices' || isNamed(meeting));
   /** With the state it was read in: heard again, the words are other ones. */
   const [words, setWords] = useState<Words | null>(null);
-  const [mine, setMine] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void wasLeftHere(id).then((left) => {
-      if (active) setMine(left);
-    });
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  const [where, setWhere] = useState<Where>('unknown');
+  const location = useLocation();
   const setMeeting = useCallback((next: Meeting) => setRead({ meeting: next, at: Date.now() }), []);
   const here = live?.meeting === id;
   const every = meeting?.wait_until ? WAITING_MS : REFRESH_MS;
@@ -108,9 +103,10 @@ function OneMeeting({ id }: { id: string }) {
 
   const load = useCallback(
     () =>
-      getMeeting(id)
-        .then((next) => {
+      Promise.all([getMeeting(id), whereIs(id)])
+        .then(([next, now]) => {
           setMeeting(next);
+          setWhere(now);
           setError(null);
         })
         .catch((err: unknown) => {
@@ -119,6 +115,10 @@ function OneMeeting({ id }: { id: string }) {
         }),
     [id, setMeeting, t],
   );
+  const [unsent, dropUnsent] = useUnsent(id, !here && meeting !== null && meeting.source === 'record' && meeting.status !== 'recording' && where !== 'tab');
+  useEffect(() => {
+    void tidyUp();
+  }, []);
   const busyHere = here || upload !== null;
   useEffect(() => {
     void load();
@@ -180,7 +180,7 @@ function OneMeeting({ id }: { id: string }) {
     if (!meeting) return;
     const agreed = await confirm({
       title: t('meetings.delete.title'),
-      body: t(meeting.status === 'recording' ? 'meetings.delete.recording' : 'meetings.delete.text', { days: limits.audio_days }),
+      body: t(meeting.status === 'recording' ? 'meetings.delete.recording' : 'meetings.delete.text', { days: limits.trash_days }),
       confirmLabel: t('meetings.delete.confirm'),
       tone: 'danger',
     });
@@ -221,7 +221,13 @@ function OneMeeting({ id }: { id: string }) {
   /** Naming the voices comes first; the words can be read before that and the names changed after it. */
   const view = !spoken ? null : (params.get('view') ?? (meeting.status === 'voices' ? 'voices' : 'words')) === 'voices' ? 'voices' : 'words';
   /** Without a tab the meeting opens at its first one. */
-  const show = (next?: { view: 'voices' | 'words' | 'send'; tab?: 'words' | 'minutes' }) => setParams(next ?? {}, { replace: true });
+  const show = (next?: { view: 'voices' | 'words'; tab?: 'words' | 'minutes' }) => setParams(next ?? {}, { replace: true });
+  /** A step of its own: Back leads from there to the minutes. */
+  const openSend = () => setParams({ view: 'send' }, { state: { fromPaper: true } });
+  const closeSend = () => {
+    if ((location.state as { fromPaper?: boolean } | null)?.fromPaper) void navigate(-1);
+    else show({ view: 'words', tab: 'minutes' });
+  };
 
   const keep = () => void act(() => patchMeeting(id, { keep_audio: !meeting.keep_audio }));
   const canKeep = (meeting.status === 'saved' || spoken) && meeting.has_audio;
@@ -255,10 +261,15 @@ function OneMeeting({ id }: { id: string }) {
     title: meeting.title,
     place: <PlaceTag projectId={meeting.project_id} projects={projects} />,
     badge: <StatusBadge meeting={meeting} />,
-    note: error && (
-      <p className="error" role="alert">
-        {error}
-      </p>
+    note: (error || unsent) && (
+      <>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {unsent && <UnsentCard unsent={unsent} onDrop={dropUnsent} />}
+      </>
     ),
     menu,
     buttons: actions.map(({ icon: Icon, label, onSelect, danger }) => (
@@ -280,7 +291,7 @@ function OneMeeting({ id }: { id: string }) {
     />
   );
   if (meeting.status === 'approved' && params.get('view') === 'send')
-    return <SendView head={head} meeting={meeting} projects={projects} onPaper={() => show({ view: 'words', tab: 'minutes' })} />;
+    return <SendView head={head} meeting={meeting} projects={projects} onPaper={closeSend} />;
   if (view && words)
     return (
       <>
@@ -308,7 +319,7 @@ function OneMeeting({ id }: { id: string }) {
             onVoices={() => show({ view: 'voices' })}
             onChanged={setMeeting}
             onAgain={() => void writeAgain()}
-            onSend={() => show({ view: 'send' })}
+            onSend={openSend}
           />
         )}
         {opened}
@@ -317,15 +328,15 @@ function OneMeeting({ id }: { id: string }) {
 
   let body: ReactNode;
   if (meeting.status === 'recording') {
-    const fresh = !mine && read !== null && read.at - Date.parse(meeting.updated_at) < FRESH_MS && meeting.duration_ms > 0;
-    body = fresh ? (
+    const fresh = where === 'unknown' && read !== null && read.at - Date.parse(meeting.updated_at) < FRESH_MS && meeting.duration_ms > 0;
+    body = fresh || where === 'tab' ? (
       <div className="mt-card">
         <h2>{t('meetings.status.recording')}</h2>
-        <p>{t('meetings.rec.elsewhere')}</p>
+        <p>{t(where === 'tab' ? 'meetings.rec.otherTab' : 'meetings.rec.elsewhere')}</p>
         <p className="mt-timer">{clock(meeting.duration_ms)}</p>
       </div>
     ) : (
-      <Left meeting={meeting} limits={limits} busy={live !== null} onError={setError} onFinished={setMeeting} />
+      <Left meeting={meeting} limits={limits} sure={where === 'closed'} busy={live !== null} onError={setError} onFinished={setMeeting} />
     );
   } else if (meeting.status === 'uploading') body = <Sending meeting={meeting} onSent={setMeeting} />;
   else if (meeting.status === 'processing')
@@ -347,7 +358,7 @@ function OneMeeting({ id }: { id: string }) {
         <p>
           {t([`meetings.failed.reasons.${meeting.error ?? 'generic'}`, 'meetings.failed.reasons.generic'], { minutes: limits.max_minutes })}
         </p>
-        {meeting.error !== 'expired' && meeting.error !== 'empty' && (
+        {!FOR_GOOD.includes(meeting.error ?? '') && (
           <>
             <p className="muted small">{t('meetings.failed.kept')}</p>
             <div className="mt-two">
@@ -375,16 +386,20 @@ function OneMeeting({ id }: { id: string }) {
   );
 }
 
-/** The page that recorded was closed: go on, or end with what is there. */
+/** Nobody sends sound any more: go on, or end with what is there. */
 function Left({
   meeting,
   limits,
+  sure,
   busy,
   onError,
   onFinished,
 }: {
   meeting: Meeting;
   limits: Limits;
+  /** The page that recorded was closed. Otherwise it may still run on another device, without a network or
+   * paused, and hold sound that is nowhere else. */
+  sure: boolean;
   /** Another meeting is recorded in this tab. */
   busy: boolean;
   onError: (text: string | null) => void;
@@ -392,10 +407,21 @@ function Left({
 }) {
   const { t } = useTranslation();
   const [working, setWorking] = useState(false);
-  async function run(work: () => Promise<unknown>) {
+  async function run(what: 'end' | 'resume', work: () => Promise<unknown>) {
+    if (!sure) {
+      const agreed = await confirm({
+        title: t(`meetings.rec.here.${what}Title`),
+        body: t(`meetings.rec.here.${what}`),
+        confirmLabel: t(what === 'end' ? 'meetings.rec.endConfirm' : 'meetings.rec.resume'),
+        tone: 'danger',
+      });
+      if (!agreed) return;
+    }
     setWorking(true);
     onError(null);
     try {
+      // A tab that was opened meanwhile.
+      if ((await whereIs(meeting.id)) === 'tab') throw new Error(t('meetings.rec.otherTab'));
       await work();
     } catch (err) {
       onError(meetingError(err, t));
@@ -406,10 +432,11 @@ function Left({
   return (
     <div className="mt-card">
       <h2>{t('meetings.rec.left')}</h2>
-      <p>{t('meetings.rec.leftText', { time: clock(meeting.duration_ms) })}</p>
+      <p>{t(sure ? 'meetings.rec.leftText' : 'meetings.rec.quietText', { time: clock(meeting.duration_ms) })}</p>
+      {!sure && <p className="note-warn">{t('meetings.rec.quietWarn')}</p>}
       {busy && <p className="note-warn">{t('meetings.new.busy')}</p>}
       <div className="mt-two">
-        <button type="button" className="secondary" disabled={off} onClick={() => void run(async () => startLive(meeting, await openMic(), limits.max_minutes))}>
+        <button type="button" className="secondary" disabled={off} onClick={() => void run('resume', async () => startLive(meeting, await openMic(), limits.max_minutes))}>
           <Mic aria-hidden="true" />
           {t('meetings.rec.resume')}
         </button>
@@ -417,7 +444,7 @@ function Left({
           type="button"
           disabled={off}
           onClick={() =>
-            void run(async () => {
+            void run('end', async () => {
               const done = await finishLeft(meeting);
               if (done) onFinished(done);
             })
@@ -456,26 +483,27 @@ function Sending({ meeting, onSent }: { meeting: Meeting; onSent: (meeting: Meet
         <h2>{t('meetings.up.title')}</h2>
         <progress value={upload.sent} max={upload.size} aria-label={t('meetings.up.title')} />
         <p>{t('meetings.up.progress', { sent: size(upload.sent), size: size(upload.size) })}</p>
-        {upload.offline && (
+        {(upload.offline || upload.full) && (
           <p className="note-warn" role="status">
-            {t('meetings.up.offline')}
+            {t(upload.full ? 'meetings.up.full' : 'meetings.up.offline')}
           </p>
         )}
         <p className="muted small">{t('meetings.up.stay')}</p>
       </div>
     );
+  const wrong = other || upload?.error === 'other';
   const refused = upload?.error === 'format' ? t('meetings.errors.format') : upload?.error === 'read' ? t('meetings.errors.read') : t('meetings.errors.upload');
   return (
     <div className="mt-card">
       <h2>{t('meetings.up.left')}</h2>
-      {upload?.error ? (
+      {upload?.error && upload.error !== 'other' ? (
         <p className="error" role="alert">
           {refused}
         </p>
       ) : (
         <p>{t('meetings.up.leftText', { sent: size(receivedBytes(meeting)), size: size(meeting.file_bytes), name })}</p>
       )}
-      {other && (
+      {wrong && (
         <p className="error" role="alert">
           {t('meetings.up.other', { name })}
         </p>

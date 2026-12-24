@@ -29,11 +29,13 @@ from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
+from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
 from eve.learning.models import LearnedMemory
 from eve.mcp.external import ServerConfig, ServerInput
 from eve.mcp.models import McpServer, PluginState, ToolSetting
+from eve.meetings.models import Meeting, MeetingChunk, MeetingDelivery, MeetingMailing
 from eve.projects.models import Project
 from eve.security.models import AuditEvent
 from eve.state import AppState
@@ -276,6 +278,59 @@ def test_export_download_is_audited_once_with_the_address(api: TestClient, state
         assert {e.ip for e in rows if e.action in {"brain.create", "brain.export"}} == {
             "testclient"
         }
+
+
+def test_meetings_of_a_whole_brain_wait_for_the_owner(
+    api: TestClient, state: AppState, code: Any
+) -> None:
+    """Nothing of them runs by itself, and what was under the old Brain's key is let go."""
+    src = new_brain(api, "Có họp")
+    one = state.core.brains.get(src)
+    lan = one.meetings.members.create(
+        name="Lan", role="", email="lan@example.com", project_ids=[], actor="test"
+    )
+    now = utcnow()
+    with one.db.session() as session:
+        for k, status in enumerate(("processing", "listening", "reading", "approved")):
+            session.add(
+                Meeting(
+                    id=f"{k:032x}", title=status, source="record", status=status, consent_at=now,
+                    consent_by="test", audio_bytes=100, audio_key_enc="k", audio_delete_at=now,
+                    wait_until=now, wait_reason="quota",
+                )
+            )  # fmt: skip
+        session.flush()
+        session.add(
+            MeetingChunk(
+                meeting_id=f"{1:032x}", start_ms=0, end_ms=9, keep_start_ms=0, keep_end_ms=9,
+            )
+        )  # fmt: skip
+        session.add(MeetingMailing(id="m" * 32, meeting_id=f"{3:032x}", template="business"))
+        session.flush()
+        for person, wait in ((lan.id, "waiting"), (None, "sent")):
+            session.add(
+                MeetingDelivery(
+                    mailing_id="m" * 32, member_id=person, name="Lan", channel="email", state=wait
+                )
+            )
+    job, data = export(api, src, kind="full", code=code(), password=PASSWORD)
+    done = finish(api, upload(api, data, name=job["name"]), password=PASSWORD)
+    assert done["state"] == "done", done
+    assert {d["key"]: d["count"] for d in done["disabled"]}["meeting_members"] == 1
+    new = f"/api/b/{done['brain_id']}"
+    assert [(m["name"], m["email"]) for m in api.get(f"{new}/meeting-members").json()] == [
+        ("Lan", "")
+    ]
+    found = {m["title"]: m for m in api.get(f"{new}/meetings").json()["meetings"]}
+    assert {title: m["status"] for title, m in found.items()} == {
+        "processing": "failed",
+        "listening": "saved",
+        "reading": "text",
+        "approved": "approved",
+    }
+    assert not any(m["has_audio"] or m["wait_until"] for m in found.values())
+    sent = api.get(f"{new}/meetings/{3:032x}/send").json()["sent"]
+    assert [s["state"] for s in sent] == ["failed", "sent"]
 
 
 def test_full_export_is_sealed_and_imports_switched_off(

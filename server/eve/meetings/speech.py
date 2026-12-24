@@ -125,11 +125,13 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
 
 
 def clean(text: str) -> str:
-    """One line of visible characters: control and direction marks are dropped."""
+    """One line of visible characters: control and direction marks are dropped, and so are the
+    two code points XML, a Word file that is, cannot hold."""
     kept = "".join(
         " " if ch.isspace() else ch
         for ch in text
-        if ch.isspace() or unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cs")
+        if ch.isspace()
+        or (unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cs") and ch not in "\ufffe\uffff")
     )
     return " ".join(kept.split())
 

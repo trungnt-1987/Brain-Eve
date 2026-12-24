@@ -540,6 +540,33 @@ def test_routes_need_a_session(client: TestClient, owner_secret: str) -> None:
 # -- places, trash and time ------------------------------------------------------------------
 
 
+def test_meetings_of_a_project_that_is_gone_are_swept(
+    api: TestClient, state: AppState, webm: bytes
+) -> None:
+    pid = new_project(api)["id"]
+    lost, kept = record(api, webm, project_id=pid), record(api, webm)
+    state.projects.on_purged = lambda _: None  # the server stopped just then
+    state.projects.trash(1, pid, actor="trung")
+    state.projects.purge(pid, actor="trung")
+    assert len(state.meetings._store.folders()) == 2
+    state.meetings.sweep()
+    assert [name for name, _ in state.meetings._store.folders()] == [kept]
+    with state.db.session() as session:
+        assert session.get(Meeting, lost) is None
+
+
+def test_damaged_sound_is_an_error_from_the_start(
+    api: TestClient, state: AppState, webm: bytes
+) -> None:
+    mid = record(api, webm)
+    settled(api, mid)
+    (sound,) = (state.meetings._store.folder(mid) / "audio").iterdir()
+    data = bytearray(sound.read_bytes())
+    data[len(data) // 2] ^= 1
+    sound.write_bytes(data)
+    assert api.get(f"{API}/{mid}/audio").status_code >= 400
+
+
 def test_a_meeting_follows_its_project(api: TestClient, state: AppState, webm: bytes) -> None:
     pid = new_project(api)["id"]
     mid = record(api, webm, project_id=pid)
@@ -576,7 +603,7 @@ def test_move_rename_and_people(api: TestClient) -> None:
     assert api.patch(f"{API}/{mid}", json={"project_id": pid}).json()["project_id"] == pid
     assert api.patch(f"{API}/{mid}", json={"project_id": None}).json()["project_id"] is None
     both = api.patch(f"{API}/{mid}", json={"member_ids": [minh, lan]}).json()["attendees"]
-    assert [a["name"] for a in both] == ["Minh", "Lan"]
+    assert [a["name"] for a in both] == ["Lan", "Minh"]  # whoever was there keeps the place
     # Removed from the directory: the meeting still says who was there.
     assert api.delete(f"{PEOPLE}/{lan}").status_code == 204
     left = api.get(f"{API}/{mid}").json()["attendees"]

@@ -9,10 +9,12 @@ import { Link } from 'react-router';
 
 import { currentOptions, formatDate, formatDateTime, formatDayMonth } from '../../ui/datetime';
 import { PhoneAdd } from '../../ui/phoneKit';
+import { confirm } from '../../ui/confirm';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Meeting, type Member, type Note, type NoteKind, patchMeeting, type Task, type TaskPatch } from './api';
 import { meetingError, type Place, placeName, PlaceTag, shortClock, usePeople } from './common';
+import { forgetDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Step } from './MeetingParts';
 import type { ReviewDesk } from './useReview';
@@ -30,6 +32,8 @@ const NOTE_MAX = 600;
 const TASK_MAX = 300;
 /** Times shown behind one item. */
 const TIMES = 3;
+/** Unread stretches named in the question before approving. */
+const GAPS = 5;
 const NEW = '+';
 
 /** A day without a time is the same day everywhere. */
@@ -113,7 +117,7 @@ export function ReviewBody({
   const { t } = useTranslation();
   const phone = usePhone();
   const [people, addPerson] = usePeople(meeting);
-  const [text, setText] = useKept(`meetings.review.${meeting.id}.add`, '');
+  const [text, setText] = useDraft(`meetings.review.${meeting.id}.add`, '');
   /** The task someone new is added for. */
   const [adding, setAdding] = useKept<number | null>(`meetings.review.${meeting.id}.person`, null);
   const { review } = desk;
@@ -167,6 +171,16 @@ export function ReviewBody({
   return (
     <div className="mt-review">
       {review.place && <PlaceOffer meeting={meeting} place={review.place} projects={projects} onChanged={onChanged} onDone={desk.reload} />}
+      {review.stale && fixed && <p className="note-warn">{t('meetings.review.staleDone')}</p>}
+      {review.unheard.length > 0 && !fixed && (
+        <div className="note-warn">
+          {review.unheard.map(([from, to]) => (
+            <span key={from} className="mt-unread">
+              {t('meetings.review.unheard', { from: shortClock(from), to: shortClock(to) })}
+            </span>
+          ))}
+        </div>
+      )}
       {(review.stale || review.missing.length > 0) && !fixed && (
         <div className="note-warn mt-offer">
           <span>
@@ -267,8 +281,25 @@ export function ReviewFoot({ meeting, projects, desk, onMinutes }: { meeting: Me
         </button>
       </div>
     );
-  const chosen = given(desk.review.tasks);
+  const { tasks, missing, unheard } = desk.review;
+  const chosen = given(tasks);
   const open = chosen.filter(isOpen);
+  async function approve() {
+    // A phone leaves the keyboard open: what is being typed belongs to the draft too.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const gaps = [
+      ...unheard.map(([from, to]) => t('meetings.review.unheard', { from: shortClock(from), to: shortClock(to) })),
+      ...missing.map(([from, to]) => t('meetings.review.missing', { from: shortClock(from), to: shortClock(to) })),
+    ];
+    const agreed =
+      gaps.length === 0 ||
+      (await confirm({
+        title: t('meetings.review.gapsTitle'),
+        body: [...gaps.slice(0, GAPS), ...(gaps.length > GAPS ? [t('meetings.review.gapsMore', { count: gaps.length - GAPS })] : []), t('meetings.review.gapsText')].join('\n'),
+        confirmLabel: t('meetings.review.approveOnly'),
+      }));
+    if (agreed) desk.approve();
+  }
   const first = open[0];
   return (
     <div className="mt-count">
@@ -296,11 +327,7 @@ export function ReviewFoot({ meeting, projects, desk, onMinutes }: { meeting: Me
       <button
         type="button"
         disabled={open.length > 0 || desk.busy}
-        onClick={() => {
-          // A phone leaves the keyboard open: what is being typed belongs to the draft too.
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          desk.approve();
-        }}
+        onClick={() => void approve()}
       >
         <Check aria-hidden="true" />
         {t(chosen.length > 0 || first ? 'meetings.review.approve' : 'meetings.review.approveOnly')}
@@ -402,14 +429,19 @@ function Block({
   onSave: ReviewDesk['writeNotes'];
 }) {
   const { t } = useTranslation();
-  const [text, setText] = useKept<string | null>(`meetings.review.${meetingId}.${kind}`, null);
+  // Eve wrote other ones meanwhile: what was typed over the old ones does not come back.
+  const key = `meetings.review.${meetingId}.${kind}.${notes.map((n) => n.id).join('-')}`;
+  const [text, setText] = useDraft<string | null>(key, null);
   const [busy, setBusy] = useState(false);
   const title = t(`meetings.review.blocks.${kind}`);
   const lines = (text ?? '').split('\n').filter((line) => line.trim());
   const long = lines.some((line) => line.trim().length > NOTE_MAX);
   async function save() {
     setBusy(true);
-    if (await onSave(kind, lines)) setText(null);
+    if (await onSave(kind, lines)) {
+      forgetDraft(key);
+      setText(null);
+    }
     setBusy(false);
   }
   return (

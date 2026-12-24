@@ -10,11 +10,13 @@ import io
 import json
 import uuid
 import zipfile
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes, policy
 from email.errors import MessageError
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -265,6 +267,80 @@ def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
     assert meetings.minutes.view(meeting(meetings)).auto == "BB-2026-12-23-03"
 
 
+def test_a_number_is_never_given_twice(meetings: MeetingService) -> None:
+    first = meeting(meetings)
+    meetings.update(first, started_at=HELD - timedelta(days=8), actor="trung")
+    assert meetings.minutes.view(first).auto == "BB-2026-12-23-01"  # it is on paper already
+    assert meetings.minutes.view(meeting(meetings)).auto == "BB-2026-12-23-02"
+
+
+def test_the_pdf_says_what_it_cannot_show(meetings: MeetingService) -> None:
+    mid = meeting(meetings, person(meetings, "Lan 😀"))
+    assert meetings.minutes.view(mid).pdf_gaps is False
+    mid = meeting(meetings, person(meetings, "田中 Kenta"))
+    assert meetings.minutes.view(mid).pdf_gaps is True
+    minutes, template = meetings.minutes.read(mid)
+    assert "?? Kenta" in pdf_text(to_pdf(minutes, template))
+    assert "田中 Kenta" in docx_text(to_docx(minutes, template, HELD))
+
+
+def test_what_word_cannot_hold_never_gets_in(meetings: MeetingService) -> None:
+    bad = chr(0xFFFE) + chr(0xFFFF)
+    mid = meeting(meetings, person(meetings, f"Lan{bad}"), approved=False)
+    meetings.update(mid, title=f"Họp{bad} tuần", actor="trung")
+    meetings.reviews.set_notes(mid, "summary", [f"Tóm{bad} tắt"])
+    minutes, template = meetings.minutes.read(mid)
+    assert "Tóm tắt" in docx_text(to_docx(minutes, template, HELD))
+
+
+def test_two_pages_save_one_note(api: TestClient, state: AppState) -> None:
+    mid = meeting(state.meetings)
+    with ThreadPoolExecutor(4) as pool:
+        for done in [
+            pool.submit(state.meetings.minutes.save_note, mid, actor="trung") for _ in range(4)
+        ]:
+            done.result()
+    assert len(list((state.brain.root / "notes/cuoc-hop").glob("*.md"))) == 1
+
+
+def test_people_of_an_old_meeting_keep_the_role_they_had(meetings: MeetingService) -> None:
+    lan, minh = person(meetings, "Lan"), person(meetings, "Minh")
+    mid = meeting(meetings, minh, lan)
+    meetings.members.update(
+        minh, name="Minh Trần", role="Giám đốc", email=None, project_ids=None, actor="trung"
+    )
+    hoa = person(meetings, "Hoa")
+    view = meetings.update(mid, title="Tên mới", member_ids=[lan, minh, hoa], actor="trung")
+    assert [(a.name, a.role) for a in view.attendees] == [
+        ("Minh", "Kỹ thuật"),
+        ("Lan", "Kỹ thuật"),
+        ("Hoa", "Kỹ thuật"),
+    ]
+
+
+def test_an_address_that_cannot_be_opened_hides_nobody(
+    api: TestClient, meetings: MeetingService
+) -> None:
+    lan = person(meetings, "Lan", email=True)
+    person(meetings, "Minh", email=True)
+    with meetings._db.session() as session:
+        session.get_one(MeetingMember, lan).contact_enc = "of-another-key"
+    found = {m["name"]: bool(m["email"]) for m in api.get(MEMBERS).json()}
+    assert found == {"Lan": False, "Minh": True}
+
+
+def test_a_paper_that_cannot_be_written_was_not_sent(
+    meetings: MeetingService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    meetings.post.zalo = Zalo()
+    lan = person(meetings, "Lan", zalo=True)
+    mid = meeting(meetings, lan)
+    by_zalo(meetings, mid, lan)
+    monkeypatch.setattr("eve.meetings.post.to_docx", Mock(side_effect=ValueError("bad")))
+    work(meetings)
+    assert states(meetings) == [("Lan", "zalo", "failed", "error")]
+
+
 def test_files_over_the_api(api: TestClient, meetings: MeetingService) -> None:
     mid = meeting(meetings)
     word = api.get(f"{API}/{mid}/minutes/file?format=docx")
@@ -484,27 +560,31 @@ class Mail:
 
 def test_looking_for_someone_on_zalo(api: TestClient, state: AppState) -> None:
     state.meetings.post.zalo = Zalo()
-    found = api.get(f"{MEMBERS}/zalo?account={MINH['account']}&query=minh").json()
+    find = f"{MEMBERS}/zalo"
+    found = api.post(find, json={"account": MINH["account"], "query": "minh"}).json()
     assert found["friends"] == [MINH]
     assert found["accounts"][0]["ready"] is True
-    assert api.get(f"{MEMBERS}/zalo").json()["friends"] == []
-    assert api.get(f"{MEMBERS}/zalo?account=../x").status_code == 422
+    assert api.post(find, json={}).json()["friends"] == []
+    assert api.post(find, json={"account": "../x"}).status_code == 422
     state.meetings.post.zalo = None
-    assert api.get(f"{MEMBERS}/zalo").json() == {"accounts": [], "friends": []}
+    assert api.post(find, json={}).json() == {"accounts": [], "friends": []}
 
 
 # -- sending -----------------------------------------------------------------------------------
 
 
-def ask(**more: Any) -> dict[str, Any]:
+def ask(
+    member_ids: Sequence[str], channels: Sequence[str] = ("zalo", "email"), **more: Any
+) -> dict[str, Any]:
     return {
-        "key": uuid.uuid4().hex, "channels": ["zalo", "email"], "subject": "Biên bản họp",
+        "key": uuid.uuid4().hex, "subject": "Biên bản họp",
+        "to": [{"member_id": one, "channels": list(channels)} for one in member_ids],
         "message": "Gửi mọi người.\nNhờ xem lại.", "sender": "owner@example.com", **more,
     }  # fmt: skip
 
 
 def by_zalo(service: MeetingService, mid: str, *people: str) -> None:
-    body = ask(member_ids=list(people), channels=["zalo"])
+    body = {**ask([]), "to": {one: ["zalo"] for one in people}}
     service.post.start(mid, **body, template=None, actor="trung")
 
 
@@ -557,6 +637,24 @@ def test_sending_by_both_channels(api: TestClient, state: AppState) -> None:
     assert attached.get_filename() == "Bien-ban-hop-2026-12-23.docx"
     assert [d["state"] for d in api.get(f"{API}/{mid}/send").json()["sent"]] == ["sent"] * 3
     assert api.get("/api/inbox").json() is not None
+
+
+def test_each_person_has_their_own_ways(api: TestClient, state: AppState) -> None:
+    service = state.meetings
+    service.post.zalo, service.post.mail = Zalo(), Mail()
+    minh = person(service, "Minh", zalo=True, email=True)
+    lan = person(service, "Lan", zalo=True, email=True)
+    mid = meeting(service, minh, lan)
+    to = [
+        {"member_id": minh, "channels": ["zalo"]},
+        {"member_id": lan, "channels": ["email"]},
+    ]
+    assert api.post(f"{API}/{mid}/send", json={**ask([]), "to": to}).status_code == 202
+    work(service)
+    assert [s[:3] for s in states(service)] == [
+        ("Lan", "email", "sent"),
+        ("Minh", "zalo", "sent"),
+    ]
 
 
 def test_only_the_channel_that_failed_is_sent_again(api: TestClient, state: AppState) -> None:

@@ -22,6 +22,10 @@ người nói, viết tóm tắt, tìm việc cần làm để duyệt rồi gia
 
 Mở trang khác của Eve thì vẫn ghi tiếp. Trên điện thoại, để máy giữa bàn, giữ màn hình sáng.
 
+Nên kết thúc ở chính máy đang ghi. Mở cuộc họp trên máy khác vẫn kết thúc được, nhưng Eve hỏi lại, vì phần máy kia chưa
+gửi xong sẽ không vào cuộc họp. Phần đó vẫn còn trên máy đã ghi: mở cuộc họp ở máy đó, bấm **Tải về** rồi tải lên thành
+cuộc họp mới, hoặc bấm **Bỏ phần này**. Eve giữ tối đa 30 ngày.
+
 ## Từ ghi âm tới lời họp
 
 Cần một khoá Gemini ở **Cài đặt > Models**. Có khoá thì Eve tự làm sau khi lưu ghi âm xong; cuộc họp 37 phút đã thử
@@ -86,7 +90,7 @@ nháp); gửi đi hay lưu vào Second Brain thì phải duyệt nội dung trư
 |---|---|
 | **Doanh nghiệp**, **Hành chính** | Đổi mẫu. Mẫu Hành chính trình bày theo thể thức biên bản của Nghị định 30/2020/NĐ-CP; chỗ chưa có thông tin để dòng chấm |
 | **Thông tin biên bản** | Điền tên công ty hoặc cơ quan, đơn vị, số biên bản, địa điểm, chủ trì, thư ký. Số để trống thì mẫu Doanh nghiệp dùng số Eve tự đặt theo ngày họp. Tên công ty, đơn vị được nhớ cho cuộc họp sau cùng nơi lưu |
-| **Word**, **PDF** | Tải tệp về máy |
+| **Word**, **PDF** | Tải tệp về máy. PDF không có chữ Trung, Nhật, Hàn và biểu tượng: chỗ đó hiện "?", trang có dòng báo. Bản Word có đủ chữ |
 | **Lưu vào Second Brain** | Tạo ghi chú trong Second Brain; cuộc họp của dự án thì ghi chú nằm trong dự án đó. Trên điện thoại nút này ở "⋯". Biên bản đổi về sau thì bấm lưu lại; ghi chú đã sửa tay thì Eve hỏi trước khi ghi đè |
 
 Trợ lý chỉ đọc được biên bản đã lưu vào Second Brain, chưa đọc thẳng lời họp hay bản nháp: hội thoại trong dự án đọc được
@@ -98,7 +102,8 @@ Ngày họp sai (hay gặp khi tải tệp ghi từ hôm trước) thì sửa �
 
 1. Bấm **Gửi qua Zalo, Email** (điện thoại: **Gửi**). Chọn Zalo, Email hoặc cả hai.
 2. Xem lại người nhận. Người **Thiếu Zalo** hoặc **Thiếu email**: bấm **Thêm**. Zalo thì chọn trong danh sách bạn bè
-   của tài khoản Zalo đang kết nối.
+   của tài khoản Zalo đang kết nối. Mỗi người có thể nhận qua một kênh hoặc cả hai; kênh đã gửi thành công được bỏ chọn sẵn
+   khi gửi lại.
 3. Sửa tiêu đề email, lời nhắn. Tệp Word gửi kèm trong mỗi tin.
 4. Bấm **Gửi cho ... người**, đọc lại danh sách rồi xác nhận. Tin đã gửi không thu hồi được từ Eve.
 
@@ -115,12 +120,15 @@ Cần có trước:
 | Tình huống | Eve làm gì |
 |---|---|
 | Mất mạng | Vẫn ghi; các đoạn chờ được giữ trên máy, tự gửi khi có mạng |
-| Lỡ đóng trang | Mở lại cuộc họp, bấm **Ghi tiếp** hoặc **Kết thúc họp**. Có thể mất vài giây cuối |
+| Lỡ đóng trang | Mở lại cuộc họp trên cùng máy đó, bấm **Ghi tiếp** hoặc **Kết thúc họp**. Có thể mất vài giây cuối |
 | Có cuộc gọi đến, rút micro | Trang báo micro không còn tiếng; bấm **Ghi tiếp** khi micro dùng lại được |
 | Đang tải tệp thì đứt | Mở lại cuộc họp, bấm **Chọn lại tệp** với đúng tệp đó; Eve chỉ gửi phần thiếu |
+| "Cuộc họp đang được ghi ở một thẻ khác" | Trình duyệt này đang ghi ở thẻ khác. Mở thẻ đó để dừng hoặc kết thúc |
+| "Còn ... ghi âm chưa gửi được" | Cuộc họp đã kết thúc hoặc bị xoá từ máy khác. Bấm **Tải về** để giữ phần còn trên máy này |
 | Máy chủ hết dung lượng | Đang ghi thì đoạn mới giữ trên máy; cuộc họp mới bị từ chối cho tới khi có chỗ trống |
-| "Đang chờ" | Hết lượt miễn phí trong ngày hoặc Gemini chưa trả lời. Trang cuộc họp ghi giờ Eve tự làm tiếp |
-| "Chưa nghe được từ ... đến ..." | Gemini không nhận đoạn đó. Bấm **Nghe lại đoạn này**; phần đã có giữ nguyên |
+| "Đang chờ" | Hết lượt miễn phí trong ngày, quá số lượt trong một phút hoặc Gemini chưa trả lời. Trang cuộc họp ghi giờ Eve tự làm tiếp. Đổi khoá Gemini thì Eve làm tiếp ngay |
+| "Chưa nghe được từ ... đến ..." | Gemini không nhận đoạn đó. Bấm **Nghe lại đoạn này**: lời họp đã có giữ nguyên, bản nháp đang chờ duyệt được viết lại từ đầu nên Eve hỏi trước. Cuộc họp đã duyệt thì không nghe lại được |
+| "Không nghe được ghi âm từ ... đến ..." | Bản nháp không có nội dung đoạn đó. Duyệt khi còn đoạn thiếu thì Eve hỏi lại |
 | Chưa có khoá Gemini, khoá bị từ chối | Ghi âm vẫn còn. Sửa khoá ở trang Models rồi bấm **Làm lại** |
 | "Model chưa trả lời" | Eve tự thử lại vào giờ ghi trên trang, phần đã đọc giữ nguyên |
 | "Eve chưa đọc được lời họp từ ... đến ..." | Phần đó không có trong bản nháp. Xem ở thẻ **Lời họp** rồi thêm việc bằng tay, hoặc bấm **Viết lại bản nháp** |
@@ -142,6 +150,9 @@ ngày này vào biên bản và dùng để tính hạn của việc. Mặc đ�
   của mọi dự án đều đọc được. Các thẻ việc đã giao, ghi chú biên bản đi theo cuộc họp.
 - Xoá thành viên khỏi danh bạ: email, Zalo bị xoá, cuộc họp cũ vẫn giữ tên và vai trò, thẻ việc vẫn giữ tên.
 - Xoá cuộc họp: các việc đã giao vẫn còn ở Nhiệm vụ. Ghi chú biên bản vào thùng rác cùng cuộc họp, khôi phục thì có lại.
+- Xoá hẳn: biên bản đã lưu vào Second Brain vẫn còn trong lịch sử ghi chú và trong các bản sao lưu đã tạo trước đó.
+- Nhập một Bộ não đã xuất: thành viên có đủ tên, vai trò; email, Zalo phải nhập lại ở thẻ **Thành viên**. Cuộc họp đang xử lý
+  dở thì dừng, Eve không tự gửi gì.
 - Ghi âm cần mở Eve bằng địa chỉ `https://`.
 
 Quyết định thiết kế: [ADR 0027](../adr/0027-ghi-am-cuoc-hop.md).

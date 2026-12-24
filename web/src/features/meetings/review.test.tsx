@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // What Eve found in the words of a meeting (v0.1.30, part 3): the way there, the draft and its approval.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,6 +85,7 @@ beforeEach(async () => {
     notes: [note(1, 'summary', 'Nguồn điện chưa xong.'), note(2, 'decision', 'Dùng tạm đường cũ.')],
     tasks: [task(1, 'Gọi bên điện'), task(2, 'Hỏi nhà mạng', { member_id: null, name: '', due: null, due_said: 'tuần sau' })],
     missing: [],
+    unheard: [],
     stale: false,
     place: null,
     approved_at: null,
@@ -134,6 +135,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  window.dispatchEvent(new Event('eve:sign-out')); // forgets what was typed
   setCsrfToken(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -157,6 +159,7 @@ function open(phone = false) {
   render(<MemoryRouter initialEntries={[`/meetings/${MID}`]}>{phone ? <PhoneScreen title="Cuộc họp">{page}</PhoneScreen> : page}</MemoryRouter>);
 }
 
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
 const row = async (text: string) => (await screen.findByRole('checkbox', { name: `Giao việc: ${text}` })).closest('li') as HTMLElement;
 const approve = () => screen.getByRole('button', { name: 'Duyệt, giao việc' });
 
@@ -278,6 +281,36 @@ describe('the draft', () => {
     await waitFor(() => expect(within(block).queryByRole('textbox')).not.toBeInTheDocument());
     expect(within(block).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names what was not heard, and asks before it is approved like that', async () => {
+    review = { ...review, tasks: [task(1, 'Gọi bên điện')], unheard: [[60_000, 125_000]] };
+    open();
+    expect(await screen.findByText(/Không nghe được ghi âm từ 01:00 đến 02:05/)).toBeInTheDocument();
+    const no = answerConfirm(false);
+    await press('Duyệt, giao việc');
+    await waitFor(() => expect(no).toHaveBeenCalledOnce());
+    expect(no.mock.calls[0]?.[0].body).toContain('từ 01:00 đến 02:05');
+    expect(sent(`POST ${REVIEW}/approve`)).toHaveLength(0);
+    answerConfirm(true);
+    await press('Duyệt, giao việc');
+    await waitFor(() => expect(sent(`POST ${REVIEW}/approve`)).toHaveLength(1));
+  });
+
+  it('says after the approval that dates stay as they were', async () => {
+    meeting = { ...meeting, status: 'approved', given: 1 };
+    review = { ...review, stale: true };
+    open();
+    expect(await screen.findByText(/Hạn của việc, thẻ trong Nhiệm vụ, số biên bản vẫn như lúc duyệt/)).toBeInTheDocument();
+  });
+
+  it('keeps a block that is being changed when the page is left', async () => {
+    open();
+    await press('Sửa: Quyết định');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Quyết định' }), ' Thêm ý.');
+    cleanup();
+    open();
+    expect(await screen.findByRole('textbox', { name: 'Quyết định' })).toHaveValue('Dùng tạm đường cũ. Thêm ý.');
   });
 
   it('adds a task, and someone new for it', async () => {

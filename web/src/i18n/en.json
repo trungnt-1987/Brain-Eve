@@ -1618,6 +1618,7 @@
         "reminders": "Reminders and schedules",
         "webhooks": "Incoming webhooks (make new secret keys)",
         "channels": "Messaging channels (enter tokens, pair again)",
+        "meeting_members": "E-mail and Zalo of the meeting members (enter again)",
         "tool_settings": "Per-tool settings (back to defaults)",
         "paused": "Background work of the brain (the brain is paused, press Resume)"
       },
@@ -1627,6 +1628,7 @@
         "reminders": "Tasks, Eve does tab",
         "webhooks": "Webhooks",
         "channels": "Messaging channels",
+        "meeting_members": "Meetings, Members tab",
         "tool_settings": "Tools",
         "paused": "Manage brains"
       },

@@ -14,10 +14,14 @@ import { usePhone } from '../../ui/usePhone';
 import i18n from '../../i18n';
 import { createMeeting, fileHead, type MeetingKind, trashMeeting } from './api';
 import { meetingError, megabytes, SOUND_FILES, useLimits, useProjects } from './common';
+import { forgetDraft, useDraft } from './drafts';
 import { HeldField, KindField, PeopleField, PlaceField } from './fields';
 import { openMic, startLive, useLive } from './live';
 import { FormBox } from './MemberBox';
 import { sendFile } from './upload';
+
+/** The name stays when the page is left before anything was recorded or sent. */
+const TITLE = 'meetings.new.title';
 
 export function NewMeeting() {
   const { t } = useTranslation();
@@ -31,7 +35,7 @@ export function NewMeeting() {
   /** The name it has until the person gives it one. */
   const nameAt = (when: Date | string) => t('meetings.new.start_name', { when: formatDateTime(when) });
   const [unnamed] = useKept('meetings.new.unnamed', () => nameAt(new Date()), false);
-  const [title, setTitle] = useKept('meetings.new.title', unnamed);
+  const [title, setTitle] = useDraft(TITLE, unnamed);
   const [place, setPlace] = useKept<string | null>('meetings.new.place', params.get('project'));
   const [kind, setKind] = useKept<MeetingKind>('meetings.new.kind', 'project');
   const [people, setPeople] = useKept<readonly string[]>('meetings.new.people', []);
@@ -50,6 +54,7 @@ export function NewMeeting() {
     setError(null);
     try {
       const id = await run();
+      forgetDraft(TITLE);
       void navigate(`/meetings/${id}`, { replace: true });
     } catch (err) {
       setError(meetingError(err, t));
