@@ -1033,6 +1033,7 @@ Section
   !insertmacro Folder "" remove "$INSTDIR\cu"
   ${If} $Old != ""
   ${AndIf} $Old != $INSTDIR
+    !insertmacro Folder "" remove "$Old\moi"
     StrCpy $0 $Old
     Call LeaveFolder
   ${EndIf}
