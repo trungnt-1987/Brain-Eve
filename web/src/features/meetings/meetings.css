@@ -182,7 +182,8 @@ button.mt-time:hover { background: none; text-decoration: underline; }
 .mt-tasks h2 { font-size: var(--fs-lg); font-weight: 600; }
 .mt-tasks h2 > small, .mt-tasks h3 { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
 .mt-task { display: grid; grid-template-columns: 24px minmax(0, 1fr) 330px 34px; align-items: center; gap: var(--sp-hair) var(--sp-2h); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); scroll-margin: 180px 0 100px; }
-.mt-task.off > :not(.mt-check, .ibtn) { opacity: 0.65; }
+/* What Eve found about a task stays easy to read on a task that is not chosen. */
+.mt-task.off > :not(.mt-check, .ibtn, .mt-why), .mt-task.off > .mt-why > :not(.mt-hint) { opacity: 0.65; }
 .mt-check { display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .mt-check > input { width: 18px; height: 18px; margin: 0; accent-color: var(--btn); }
 .mt-task > textarea { width: 100%; max-width: none; min-height: 34px; padding: 5px var(--sp-2); border-color: transparent; background: none; line-height: 1.4; resize: none; field-sizing: content; }
@@ -197,8 +198,8 @@ button.mt-time:hover { background: none; text-decoration: underline; }
 .mt-one select.mt-open { border-color: var(--warn); background-color: var(--warn-soft); }
 .mt-why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2h); min-width: 0; margin: 0; padding-left: var(--sp-2); font-size: var(--fs-sm); }
 .mt-why > q { flex: 0 1 auto; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); quotes: '“' '”'; }
-.mt-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); color: var(--warn); }
-.mt-hint.quiet { color: var(--muted); }
+.mt-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); color: var(--err); font-weight: 500; }
+.mt-hint.quiet { color: var(--muted); font-weight: 400; }
 .mt-dropped { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 .mt-dropped > span { min-width: 0; overflow-wrap: anywhere; }
 .mt-add { display: flex; gap: var(--sp-2); }
