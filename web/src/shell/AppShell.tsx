@@ -16,6 +16,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
+import { handleScreens } from '../desktop/bridge';
 import { AccountNudges } from '../features/welcome/AccountNudges';
 import { useApprovalsCount } from '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
@@ -142,7 +143,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     return () => document.documentElement.classList.remove('phone-ui');
   }, [phone]);
 
-  useIdleLock(session.lock_minutes, onLock);
+  // Nothing could open it again before the first PIN of Eve for Windows.
+  useIdleLock(session.no_secret ? 0 : session.lock_minutes, onLock);
 
   // Ids of notices counted from the live stream since the server last gave the number: one
   // that arrives twice (a reconnect, another tab) is counted once (v0.1.13).
@@ -226,15 +228,21 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     refresh();
     // A click on a push notification focuses this tab and asks for the notice's screen: in this
     // Brain the router goes there, a notice of another Brain loads that Brain (ADR 0012).
-    const onMessage = (event: MessageEvent<{ type?: string; url?: string }>) => {
-      if (event.data?.type !== 'eve-open') return;
-      const target = pagePath(String(event.data.url ?? '/notifications'), window.location.origin, brain.id);
+    const open = (url: string) => {
+      const target = pagePath(url, window.location.origin, brain.id);
       if (target === null) return;
       if (target.brain === brain.id) navigate(target.path === '/' ? '/notifications' : target.path);
       else window.location.assign(`/b/${target.brain}${target.path}`);
     };
+    const onMessage = (event: MessageEvent<{ type?: string; url?: string }>) => {
+      if (event.data?.type === 'eve-open') open(String(event.data.url ?? '/notifications'));
+    };
     navigator.serviceWorker?.addEventListener('message', onMessage);
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+    const stopScreens = handleScreens(open); // Eve for Windows: the tray menu, a notice of Windows
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+      stopScreens();
+    };
   }, [refresh, navigate, brain.id]);
 
   const screen = screenForPath(location.pathname);

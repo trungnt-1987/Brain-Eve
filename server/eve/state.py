@@ -1052,14 +1052,16 @@ class AppState:
         tooling.files.hidden_for = lambda ctx: scope.hides_file(ctx, brain.root)
         # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
         tooling.servers.redirect_source = lambda: (
-            f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
+            f"{url}/api/mcp/oauth/callback"
+            if (url := settings.local_url or core.remote.public_url())
+            else None
         )
         # Google Workspace through Google's own MCP servers (v0.1.3).
         google = GoogleWorkspace(
             secrets,
             audit,
             version=__version__,
-            public_url=core.remote.public_url,
+            public_url=lambda: settings.local_url or core.remote.public_url(),
             call_timeout=max(5.0, settings.tool_timeout_seconds - 5),
         )
         tooling.hub.add_provider(google)

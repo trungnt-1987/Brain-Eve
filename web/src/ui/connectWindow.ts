@@ -10,6 +10,8 @@
 // (Cross-Origin-Opener-Policy). A window that opens on Eve with a sign-in result asks whether an
 // Eve window is waiting; no answer means it is the only one and carries on as a normal page.
 
+import { inDesktop } from '../desktop/bridge';
+
 const CHANNEL = 'eve-connect';
 const WINDOW = 'eve-connect';
 /** The query markers the services' return pages use (see the cards that read them). */
@@ -33,9 +35,15 @@ function channel(): BroadcastChannel | null {
 /**
  * Opens ``url`` in a separate window and waits for its result. ``onGone`` runs when the window
  * is closed without a result (so the button that started it can be pressed again). If the browser
- * blocks the window, the sign-in goes on in this one, as it used to.
+ * blocks the window, the sign-in goes on in this one, as it used to. In Eve for Windows the page
+ * opens in the person's own browser; Eve's window hears of the result from the server.
  */
 export function openConnectWindow(url: string, onGone?: () => void): void {
+  if (inDesktop()) {
+    window.open(url, '_blank', 'noopener');
+    window.setTimeout(() => onGone?.(), 1000); // nothing to watch: the button can be pressed again
+    return;
+  }
   const popup = window.open(url, WINDOW, 'popup=yes,width=640,height=780');
   const bus = channel();
   if (!popup || !bus) {

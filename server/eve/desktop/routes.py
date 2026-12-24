@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, Any, Literal
 
+import httpx
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +30,7 @@ from eve.state import AppState, CoreState, get_core, get_state
 
 router = APIRouter(prefix="/api/desktop", tags=["desktop"])
 
+OLLAMA = "http://127.0.0.1:11434"
 KEY_HEADER = "X-Eve-Desktop"
 CoreDep = Annotated[CoreState, Depends(get_core)]
 StateDep = Annotated[AppState, Depends(get_state)]
@@ -235,6 +237,23 @@ def protect(
 @router.post("/first-run/done", status_code=204)
 def first_run_done(desktop: WindowDep, info: SessionDep, core: CoreDep) -> None:
     core.auth.finish_first_run(info.user_id)
+
+
+class OllamaOut(BaseModel):
+    url: str | None = None
+    models: list[str] = []
+
+
+@router.get("/ollama")
+async def ollama(desktop: WindowDep) -> OllamaOut:
+    """Whether Ollama runs on this computer, and the models it has: for the first start."""
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            answer = await client.get(f"{OLLAMA}/api/tags")
+            names = [str(m["name"])[:100] for m in answer.raise_for_status().json()["models"]]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return OllamaOut()
+    return OllamaOut(url=OLLAMA, models=names[:50])
 
 
 # -- Claude Code signs in in its own window  ----

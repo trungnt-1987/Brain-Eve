@@ -4,7 +4,7 @@
 // only the lock screen; the app is unmounted until it opens again (M9 PR2). While the server
 // cannot be reached at start, a waiting message instead of the sign-in page (M9 PR10).
 // The connection and new-version bands sit above all of them.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter } from 'react-router';
 
@@ -13,12 +13,18 @@ import { LockScreen } from './auth/LockScreen';
 import { BrainsProvider } from './brains/BrainsContext';
 import { listenSession, postSession } from './auth/sessionChannel';
 import { SignInGate } from './auth/setup/SignInGate';
-import { setTwoFactorOn } from './auth/twoFactor';
+import { setNoSecret, setTwoFactorOn } from './auth/twoFactor';
+import { inDesktop, say, tellPage } from './desktop/bridge';
+import { FirstRun } from './desktop/FirstRun';
+import { WindowFrame } from './desktop/WindowFrame';
 import { isReachable, useReachable } from './pwa/connection';
 import { PwaBands } from './pwa/PwaBands';
 import { AppShell } from './shell/AppShell';
 import { forgetCachedPalette } from './ui/display';
 import { forgetBrainData } from './notes/drafts';
+
+/** Eve for Windows asks for a new session at most this often. */
+const SIGN_IN_AGAIN_MS = 5000;
 
 type State =
   | { kind: 'loading' }
@@ -39,8 +45,11 @@ function Screens() {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const reachable = useReachable();
+  const [desktop] = useState(inDesktop);
   const twoFactor = state.kind === 'signed-in' ? state.session.two_factor : undefined;
   useEffect(() => setTwoFactorOn(twoFactor), [twoFactor]);
+  const noSecret = state.kind === 'signed-in' && state.session.no_secret === true;
+  useEffect(() => setNoSecret(noSecret), [noSecret]);
 
   const markLocked = useCallback(() => {
     setState((s) => (s.kind === 'signed-in' && !s.session.locked ? { ...s, session: { ...s.session, locked: true } } : s));
@@ -100,6 +109,10 @@ function Screens() {
   }, [markLocked, signedOut, reload, t]);
 
   async function lock() {
+    if (noSecret) {
+      tellPage({ kind: 'pin' }); // nothing could open it again: offer the first PIN
+      return;
+    }
     markLocked();
     postSession({ type: 'locked' });
     try {
@@ -120,61 +133,102 @@ function Screens() {
     }
   }
 
-  if (state.kind === 'signed-in' && state.session.locked) {
+  // Eve for Windows has no sign-in page: its window signs in by itself (ADR 0027).
+  const away = desktop && state.kind === 'anonymous';
+  const asked = useRef(-SIGN_IN_AGAIN_MS);
+  useEffect(() => {
+    if (!away) return undefined;
+    const ask = () => {
+      if (performance.now() - asked.current < SIGN_IN_AGAIN_MS) return;
+      asked.current = performance.now();
+      say('signin');
+    };
+    ask();
+    const timer = window.setInterval(ask, SIGN_IN_AGAIN_MS);
+    return () => window.clearInterval(timer);
+  }, [away]);
+
+  const screen = () => {
+    if (state.kind === 'signed-in' && state.session.locked) {
+      return (
+        <LockScreen
+          session={state.session}
+          onUnlocked={(session) => {
+            setState({ kind: 'signed-in', session });
+            postSession({ type: 'unlocked' });
+          }}
+          onEnded={(notice) => signedOut(notice)}
+          onSignOut={signOut}
+        />
+      );
+    }
+
+    if (state.kind === 'signed-in' && desktop && state.session.first_run) {
+      return <FirstRun session={state.session} onDone={(session) => setState({ kind: 'signed-in', session })} />;
+    }
+
+    if (state.kind === 'signed-in') {
+      // Pages live under /b/<Brain id>/ (ADR 0012); links inside the app stay "/chat", ...
+      return (
+        <BrainsProvider>
+          {(brainId) => (
+            <BrowserRouter basename={`/b/${brainId}`}>
+              <AppShell
+                session={state.session}
+                onSignOut={signOut}
+                onLock={lock}
+                onSessionChange={(session) => setState({ kind: 'signed-in', session })}
+              />
+            </BrowserRouter>
+          )}
+        </BrainsProvider>
+      );
+    }
+
+    if (state.kind === 'unreachable') {
+      return (
+        <p className="pwa-unreachable" role="status">
+          {t('pwa.unreachable')}
+        </p>
+      );
+    }
+
+    if (away) {
+      return (
+        <p className="auth-loading" role="status">
+          {t('desktop.reopening')}
+        </p>
+      );
+    }
+
+    if (state.kind === 'loading') {
+      return (
+        <p className="auth-loading" role="status">
+          {t('common.loading')}
+        </p>
+      );
+    }
+
     return (
-      <LockScreen
-        session={state.session}
-        onUnlocked={(session) => {
+      <SignInGate
+        notice={state.notice}
+        onSignedIn={(session) => {
           setState({ kind: 'signed-in', session });
           postSession({ type: 'unlocked' });
         }}
-        onEnded={(notice) => signedOut(notice)}
-        onSignOut={signOut}
       />
     );
-  }
+  };
 
-  if (state.kind === 'signed-in') {
-    // Pages live under /b/<Brain id>/ (ADR 0012); links inside the app stay "/chat", ...
-    return (
-      <BrainsProvider>
-        {(brainId) => (
-          <BrowserRouter basename={`/b/${brainId}`}>
-            <AppShell
-              session={state.session}
-              onSignOut={signOut}
-              onLock={lock}
-              onSessionChange={(session) => setState({ kind: 'signed-in', session })}
-            />
-          </BrowserRouter>
-        )}
-      </BrainsProvider>
-    );
-  }
-
-  if (state.kind === 'unreachable') {
-    return (
-      <p className="pwa-unreachable" role="status">
-        {t('pwa.unreachable')}
-      </p>
-    );
-  }
-
-  if (state.kind === 'loading') {
-    return (
-      <p className="auth-loading" role="status">
-        {t('common.loading')}
-      </p>
-    );
-  }
-
+  if (!desktop) return screen();
   return (
-    <SignInGate
-      notice={state.notice}
-      onSignedIn={(session) => {
-        setState({ kind: 'signed-in', session });
-        postSession({ type: 'unlocked' });
-      }}
-    />
+    <>
+      <WindowFrame
+        session={state.kind === 'signed-in' ? state.session : null}
+        onLocked={markLocked}
+        onSessionChange={(session) => setState({ kind: 'signed-in', session })}
+      />
+      {screen()}
+    </>
   );
 }

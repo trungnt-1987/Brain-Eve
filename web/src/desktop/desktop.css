@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Eve for Windows: Eve's top bar is the title bar of the window. html.desktop-ui is set by
+   WindowFrame; in a browser none of this applies. */
+html.desktop-ui { --title-h: 48px; --caption-w: 46px; }
+
+/* ---- the strip that moves the window, for screens without a top bar ---- */
+.dk-strip { position: fixed; inset: 0 0 auto; height: var(--title-h); app-region: drag; }
+body:has(.topbar) .dk-strip { display: none; }
+
+/* ---- the three buttons, as Windows draws them ---- */
+.dk-buttons { position: fixed; top: 0; right: 0; z-index: 400; display: flex; app-region: no-drag; }
+.dk-buttons button {
+  display: grid;
+  place-items: center;
+  width: var(--caption-w);
+  height: var(--title-h);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.dk-buttons button:hover { background: var(--surface-3); }
+.dk-buttons button.x:hover { background: #c42b1c; color: #fff; } /* Windows' own close red */
+.dk-buttons svg { width: 11px; height: 11px; fill: none; stroke: currentColor; }
+
+/* ---- the top bar and the head of the sidebar move the window; what is in them is pressed ---- */
+html.desktop-ui .topbar { min-height: var(--title-h); padding-block: var(--sp-1h); padding-right: calc(3 * var(--caption-w) + var(--sp-3)); app-region: drag; }
+html.desktop-ui .topbar :is(button, a, input, select, label, [role='menu'], [role='listbox'], [role='dialog'], .brain-pop, .nt-pop) { app-region: no-drag; }
+html.desktop-ui .side-head { app-region: drag; }
+html.desktop-ui .side-head a { app-region: no-drag; }
+html.desktop-ui.phone-ui { --caption-w: 40px; }
+
+/* ---- nothing opens under the buttons ---- */
+html.desktop-ui :is(.key-scrim, .cf-scrim, .za-scrim, .sb-modal-wrap, .proj-modal-wrap, .lrn-modal-wrap) { padding-top: calc(var(--title-h) + var(--sp-2)); }
+html.desktop-ui :is(.key-scrim, .cf-scrim, .za-scrim, .sb-modal-wrap, .proj-modal-wrap, .lrn-modal-wrap) > * { max-height: calc(100dvh - var(--title-h) - var(--sp-5)); }
+html.desktop-ui .pt-docs-scrim { padding-top: var(--title-h); }
+html.desktop-ui .sheet-wrap { padding-top: var(--title-h); }
+html.desktop-ui .pwa-bands { top: var(--title-h); }
+html.desktop-ui .auth-page { padding-top: calc(var(--title-h) + var(--sp-2)); }
+
+/* ---- small cards ---- */
+.dk-card { width: min(460px, 100%); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-pop); overflow: auto; }
+.dk-card:focus { outline: none; }
+.dk-card h2 { margin: 0; font-size: var(--fs-xl); }
+.dk-card p { margin: var(--sp-2) 0 0; }
+.dk-note { font-size: var(--fs-sm); }
+.dk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2h); margin-top: var(--sp-5); }
+.dk-actions.split > span { flex: 1; }
+.dk-dialog { width: min(520px, 100%); }
+.dk-dialog .dk-form { max-width: none; }
+.dk-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }
+
+/* ---- the first start ---- */
+.dk-first { min-height: 100dvh; display: grid; place-items: center; padding: calc(var(--title-h, 0px) + var(--sp-2)) var(--sp-5) var(--sp-5); }
+.dk-first-box { width: min(560px, 100%); }
+.dk-steps { display: flex; gap: var(--sp-1h); margin: var(--sp-5) 0; }
+.dk-steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.dk-steps i.on { background: var(--brand); }
+.dk-form { display: grid; gap: var(--sp-3h); }
+.dk-form h1 { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); }
+.dk-form h1:focus { outline: none; }
+.dk-form p { margin: 0; }
+.dk-form > p.muted { margin-top: calc(-1 * var(--sp-2)); }
+.dk-form label:not(.dk-way, .set-row) { display: grid; gap: var(--sp-1h); font-weight: 600; }
+.dk-form label > :is(input, select) { width: 100%; font-weight: 400; }
+.dk-form .dk-actions { margin-top: var(--sp-2); }
+.dk-ways { display: grid; gap: var(--sp-2); }
+.dk-way { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3h); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; }
+.dk-way:hover { border-color: var(--line-strong); }
+.dk-way.on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.dk-way:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.dk-way input { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
+.dk-way svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.dk-way.on svg { color: var(--brand); }
+.dk-way span { flex: 1; min-width: 0; }
+.dk-way b { display: block; font-weight: 600; }
+.dk-way small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.dk-way .dk-tag { flex: none; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-full); background: var(--ok-soft); color: var(--ok); font-size: var(--fs-xs); font-weight: 600; }
+.dk-way-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); }
+.dk-way-form > .grow { flex: 1 1 220px; min-width: 0; align-self: center; }
+.dk-ok { min-height: 1.5em; color: var(--ok); font-weight: 600; }
+.dk-switch-row { cursor: pointer; font-size: inherit; }
+.dk-switch-row .switch { flex: none; }
+
+/* ---- Cài đặt > Eve trên Windows ---- */
+.dk-set { display: grid; gap: var(--sp-4); }
+.dk-set .set-hint { overflow-wrap: anywhere; }
+.dk-meter-row { flex: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.dk-meter { flex: 1 0 100%; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.dk-meter i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--brand); transition: width 0.3s; }
+.dk-meter i.high { background: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .dk-meter i { transition: none; } }

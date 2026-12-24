@@ -23,6 +23,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
+import { NO_SECRET, useNoSecret } from '../../auth/twoFactor';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
@@ -95,6 +96,7 @@ export function SecretTotpPrompt(props: {
 }) {
   const { t } = useTranslation();
   const [secret, setSecret] = useKept(`secret:${props.title}`, '');
+  const noSecret = useNoSecret();
   return (
     <TotpPrompt
       title={props.title}
@@ -102,20 +104,22 @@ export function SecretTotpPrompt(props: {
       confirmLabel={props.confirmLabel}
       busy={props.busy}
       error={props.error}
-      ready={secret.length > 0}
-      onConfirm={(code) => props.onConfirm(secret, code)}
+      ready={noSecret || secret.length > 0}
+      onConfirm={(code) => props.onConfirm(noSecret ? NO_SECRET : secret, code)}
       onCancel={props.onCancel}
     >
-      <label className="totp-field">
-        <span>{t('cloud.password')}</span>
-        <input
-          type="password"
-          autoComplete="current-password"
-          maxLength={256}
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-        />
-      </label>
+      {!noSecret && (
+        <label className="totp-field">
+          <span>{t('cloud.password')}</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            maxLength={256}
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+          />
+        </label>
+      )}
     </TotpPrompt>
   );
 }

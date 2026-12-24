@@ -148,13 +148,17 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Another start of the program, or a pressed notice: `evebrain:/inbox`.
-fn arrived(app: &AppHandle, arguments: &[String]) {
+/// Bring the window to the front at a path of Eve's own pages.
+pub fn open(app: &AppHandle, path: &str) {
     window::show(app);
-    let path = arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME));
-    if let Some(path) = path.filter(|p| *p != "/" && win::inside(p)) {
+    if path != "/" && win::inside(path) {
         tell(app, json!({ "kind": "open", "url": path }));
     }
+}
+
+/// Another start of the program, or a pressed notice: `evebrain:/inbox`.
+fn arrived(app: &AppHandle, arguments: &[String]) {
+    open(app, arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME)).unwrap_or("/"));
 }
 
 fn main() {

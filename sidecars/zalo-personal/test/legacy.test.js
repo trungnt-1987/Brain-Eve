@@ -23,7 +23,7 @@ test('an empty data volume takes the logins of the old folder, once', async () =
   await writeFile(join(legacy, 'accounts', 'a1', 'session.enc'), 'x', { mode: 0o600 });
   assert.equal(await adoptLegacy(data, legacy), true);
   assert.equal(await readFile(join(data, 'accounts', 'a1', 'session.enc'), 'utf8'), 'x');
-  assert.equal((await stat(join(data, 'accounts', 'a1', 'session.enc'))).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(join(data, 'accounts', 'a1', 'session.enc'))).mode & 0o777, 0o600); // Windows: the folder's own permissions
   await writeFile(join(legacy, 'accounts', 'a1', 'session.enc'), 'newer');
   assert.equal(await adoptLegacy(data, legacy), false);
   assert.equal(await readFile(join(data, 'accounts', 'a1', 'session.enc'), 'utf8'), 'x');

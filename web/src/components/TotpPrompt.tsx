@@ -9,7 +9,7 @@
 import { type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useTwoFactorOn } from '../auth/twoFactor';
+import { NO_SECRET, useNoSecret, useTwoFactorOn } from '../auth/twoFactor';
 import { useKept } from '../ui/useKept';
 import './totp.css';
 
@@ -48,14 +48,15 @@ export function TotpPrompt({
 }: TotpPromptProps) {
   const { t } = useTranslation();
   const twoFactor = useTwoFactorOn();
-  const mode: ConfirmMode = asked === 'totp' && !twoFactor ? 'secret' : asked;
+  const noSecret = useNoSecret();
+  const mode: ConfirmMode = noSecret ? 'none' : asked === 'totp' && !twoFactor ? 'secret' : asked;
   const [code, setCode] = useKept(`totp:${title}`, '');
 
   const filled = mode === 'none' || (mode === 'secret' ? code.length > 0 : code.length === 6);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (filled && ready) onConfirm(code);
+    if (filled && ready) onConfirm(noSecret && asked !== 'none' ? NO_SECRET : code);
   }
 
   return (

@@ -382,6 +382,9 @@ class Settings(BaseSettings):
         default=None,
         description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
     )
+    #: Eve on a personal computer (ADR 0027): the address there. Google and MCP servers send the
+    #: browser back to it after a sign-in; both allow this computer's own address over http.
+    local_url: str | None = Field(default=None, pattern=r"^http://127\.0\.0\.1:\d{1,5}$")
     channel_polling: bool = Field(
         default=True,
         description=(

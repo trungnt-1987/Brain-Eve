@@ -7,6 +7,7 @@ import { Check, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { inDesktop } from '../../desktop/bridge';
 import { listOllamaModels, type ModelsCard, removeEndpoint, setCardSetting } from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
@@ -45,8 +46,16 @@ function OllamaGuide({ suggested }: { suggested: string | null }) {
       <summary>{t('models.ollama.guideTitle')}</summary>
       <ol>
         <li>
-          {t('models.ollama.guideInstall')}
-          <pre>{INSTALL}</pre>
+          {inDesktop() ? (
+            <a href="https://ollama.com/download/windows" target="_blank" rel="noreferrer">
+              {t('desktop.ollamaInstall')}
+            </a>
+          ) : (
+            <>
+              {t('models.ollama.guideInstall')}
+              <pre>{INSTALL}</pre>
+            </>
+          )}
         </li>
         {override && (
           <li>

@@ -23,6 +23,7 @@ import {
   Keyboard,
   type LucideIcon,
   Mic,
+  Monitor,
   Palette,
   LogOut,
   ShieldCheck,
@@ -33,6 +34,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, useParams } from 'react-router';
 
 import type { SessionInfo } from '../../api';
+import { inDesktop } from '../../desktop/bridge';
+import { WindowsSection } from '../../desktop/WindowsSection';
 import { BrainsPage } from '../../brains/BrainsPage';
 import { BackupPage } from '../backup/BackupPage';
 import { ModelsPage } from '../models/ModelsPage';
@@ -55,7 +58,7 @@ import './i18n';
 import './settings.css';
 
 export type SectionId = 'about' | 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
-export type SystemId = 'brains' | 'models' | 'usage' | 'backup' | 'tools' | 'remote' | 'update';
+export type SystemId = 'windows' | 'brains' | 'models' | 'usage' | 'backup' | 'tools' | 'remote' | 'update';
 
 interface Section {
   id: SectionId;
@@ -64,6 +67,8 @@ interface Section {
   planned?: boolean;
   /** Only the owner sees it (Cập nhật, round 13). */
   ownerOnly?: boolean;
+  /** Only in Eve for Windows, or never there (its releases come through Windows). */
+  desktop?: 'only' | 'never';
 }
 
 export const SECTIONS: readonly Section[] = [
@@ -85,6 +90,8 @@ export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
+  // Eve trên Windows (ADR 0027): how Eve runs on this computer.
+  { id: 'windows', icon: Monitor, desktop: 'only' },
   { id: 'brains', icon: Brain },
   // Mức dùng (v0.1.0, F12): tokens by period, Model, assistant and chat.
   { id: 'usage', icon: ChartColumn },
@@ -93,7 +100,7 @@ export const SYSTEM: readonly Section[] = [
   // Truy cập từ xa (v0.1.0, as ma_nguon-mau): the Cloudflare Tunnel, turned on here.
   { id: 'remote', icon: Globe, ownerOnly: true },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
-  { id: 'update', icon: CircleArrowUp, ownerOnly: true },
+  { id: 'update', icon: CircleArrowUp, ownerOnly: true, desktop: 'never' },
 ];
 
 const WIDE = '(min-width: 769px)';
@@ -200,7 +207,7 @@ function SectionNav({
         <h2 className="ph-h">{t('settings.phone.more')}</h2>
         <div className="ph-tiles">
           {[...LAST, ...SECTIONS.filter((s) => s.id === 'about')].map(tile)}
-          <PhoneTile icon={LogOut} label={t('home.logout')} danger onOpen={onSignOut} />
+          {!inDesktop() && <PhoneTile icon={LogOut} label={t('home.logout')} danger onOpen={onSignOut} />}
         </div>
       </nav>
     );
@@ -230,12 +237,14 @@ function SectionNav({
           <SectionLink key={section.id} section={section} current={current} />
         ))}
         {/* v0.1.13 (owner, 16/12): "Đăng xuất" is the last row of the list, no longer in the sidebar. */}
-        <li>
-          <button type="button" className="set-signout" onClick={onSignOut}>
-            <LogOut aria-hidden="true" />
-            <span className="set-nav-name">{t('home.logout')}</span>
-          </button>
-        </li>
+        {!inDesktop() && (
+          <li>
+            <button type="button" className="set-signout" onClick={onSignOut}>
+              <LogOut aria-hidden="true" />
+              <span className="set-nav-name">{t('home.logout')}</span>
+            </button>
+          </li>
+        )}
       </ul>
     </nav>
   );
@@ -279,7 +288,8 @@ export function SettingsPage(props: Props) {
   const phone = usePhone();
   const { section } = useParams();
   const owner = props.session.role === 'owner';
-  const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
+  const desktop = inDesktop();
+  const system = SYSTEM.filter((s) => (owner || !s.ownerOnly) && (desktop ? s.desktop !== 'never' : s.desktop !== 'only'));
   const known = [...SECTIONS, ...system, ...LAST].find((s) => s.id === section)?.id ?? null;
 
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
@@ -319,7 +329,8 @@ export function SettingsPage(props: Props) {
             />
           )}
           {known === 'shortcuts' && <ShortcutsSection />}
-          {(known === 'models' || system.some((s) => s.id === known)) && <SystemSection id={known as SystemId} />}
+          {known === 'windows' && <WindowsSection session={props.session} onSessionChange={props.onSessionChange} />}
+          {known !== 'windows' && (known === 'models' || system.some((s) => s.id === known)) && <SystemSection id={known as SystemId} />}
         </div>
       )}
     </div>

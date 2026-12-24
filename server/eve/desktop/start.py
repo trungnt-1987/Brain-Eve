@@ -78,6 +78,7 @@ def environment(home: Path, app: Path, *, port: int, zalo_port: int) -> dict[str
         "EVE_ZALO_LINK_DIR": home / "zalo-link",
         "EVE_HOST": "127.0.0.1",
         "EVE_PORT": port,
+        "EVE_LOCAL_URL": f"http://127.0.0.1:{port}",
         "EVE_ZALO_PERSONAL_URL": f"http://127.0.0.1:{zalo_port}",
         # Remote access: cloudflared runs on this computer and says who is really asking.
         "EVE_TRUSTED_PROXY_HEADER": "CF-Connecting-IP",

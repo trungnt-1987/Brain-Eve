@@ -6,7 +6,7 @@
 use crate::core::Core;
 use crate::http::Address;
 use crate::win::{self, Notice};
-use crate::{kept, window, Eve};
+use crate::{kept, open, window, Eve};
 use serde_json::{json, Value};
 use std::io;
 use std::sync::atomic::Ordering::SeqCst;
@@ -204,6 +204,8 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
             };
             let _ = win::show_notice(&notice, eve.words());
         }
+        // A sign-in in the user's browser ended: Eve shows the result.
+        "open" => open(app, word("url")),
         "report" => report(&eve, address),
         "autostart" => {
             win::set_autostart(event["on"] == true);

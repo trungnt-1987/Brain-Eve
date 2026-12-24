@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from eve.auth.confirm import confirm_with_secret
@@ -33,6 +33,7 @@ from eve.core.errors import (
     NotFoundError,
     RateLimitedError,
 )
+from eve.desktop.returns import back_to_eve
 from eve.security.web import client_ip
 from eve.state import CoreState, get_core
 
@@ -419,7 +420,7 @@ async def oauth_callback(
     code: str = Query(default="", max_length=4096),
     state_param: str = Query(default="", alias="state", max_length=256),
     error: str = Query(default="", max_length=200),
-) -> RedirectResponse:
+) -> Response:
     """The platform sends the browser back here (no Eve session: the cookie is SameSite
     strict). The code is exchanged at once; the page then shows the result to the owner."""
     _limit(request, state, channel_id)
@@ -435,8 +436,4 @@ async def oauth_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(f"/channels?oauth={channel}&result={outcome}", status_code=303)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    return response
+    return back_to_eve(core, f"/channels?oauth={channel}&result={outcome}")

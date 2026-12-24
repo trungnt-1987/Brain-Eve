@@ -117,7 +117,7 @@ fn place(window: &WebviewWindow, bounds: Bounds) {
     }
 }
 
-/// Remember the place, tell the page about the maximize button, rest while minimized.
+/// Remember the place; rest while minimized.
 fn moved(app: &AppHandle) {
     let Some(window) = get(app) else { return };
     if window.is_minimized().unwrap_or(false) {
@@ -129,20 +129,13 @@ fn moved(app: &AppHandle) {
     let maximized = window.is_maximized().unwrap_or(false);
     let place = window.outer_position().ok().zip(window.inner_size().ok());
     let eve = app.state::<Eve>();
-    let changed = {
-        let mut kept = eve.kept.lock().unwrap();
-        let before = kept.bounds.is_some_and(|b| b.maximized);
-        match (&mut kept.bounds, place) {
-            (Some(bounds), _) if maximized => bounds.maximized = true,
-            (bounds, Some((at, size))) => {
-                *bounds = Some(Bounds { x: at.x, y: at.y, width: size.width, height: size.height, maximized });
-            }
-            _ => {}
+    let mut kept = eve.kept.lock().unwrap();
+    match (&mut kept.bounds, place) {
+        (Some(bounds), _) if maximized => bounds.maximized = true,
+        (bounds, Some((at, size))) => {
+            *bounds = Some(Bounds { x: at.x, y: at.y, width: size.width, height: size.height, maximized });
         }
-        before != maximized
-    };
-    if changed && eve.page_ready.load(SeqCst) {
-        tell(app, json!({ "kind": "maximized", "on": maximized }));
+        _ => {}
     }
 }
 

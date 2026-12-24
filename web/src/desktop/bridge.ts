@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Eve for Windows (ADR 0027): this page runs in Eve's own window, not in a browser.
+// The page may say a few words to the window (minimize, close ...) by opening an
+// ``eve-window:`` address; it has no other way in. The window tells the page what happened
+// with an ``eve-desktop`` event, and only after the page said it is ready.
+import { request, type SessionInfo } from '../api';
+
+declare global {
+  interface Window {
+    /** Set by the window before any script of the page runs. */
+    __EVE_DESKTOP__?: boolean;
+  }
+}
+
+export const inDesktop = (): boolean => window.__EVE_DESKTOP__ === true;
+
+/** What the person's own press sends; "stay" takes a first press of the X back. */
+type PressWord = 'minimize' | 'maximize' | 'close' | 'stay';
+/** What the page says by itself: a browser may stop a window.open nobody pressed for. */
+type OwnWord = 'ready' | 'signin' | 'language-vi' | 'language-en';
+
+const GAP_MS = 250;
+let line: Promise<unknown> = Promise.resolve();
+
+export function press(word: PressWord): void {
+  if (inDesktop()) window.open(`eve-window:${word}`);
+}
+
+/** One after the other: a second address asked for at once would replace the first. */
+export function say(word: OwnWord): void {
+  if (!inDesktop()) return;
+  line = line.then(() => {
+    window.location.assign(`eve-window:${word}`); // refused by the window: the page stays
+    return new Promise((next) => window.setTimeout(next, GAP_MS));
+  });
+}
+
+export interface DesktopNews {
+  /** locked: from the tray or with Windows; close: ask what the X means; pin: locking needs a
+   * PIN first; settings, open: show that screen. */
+  kind: 'locked' | 'close' | 'pin' | 'settings' | 'open';
+  url?: string;
+}
+
+export function onDesktop(listener: (news: DesktopNews) => void): () => void {
+  const hear = (event: Event) => listener((event as CustomEvent<DesktopNews>).detail);
+  window.addEventListener('eve-desktop', hear);
+  return () => window.removeEventListener('eve-desktop', hear);
+}
+
+/** The page's own screens ask the same way the window does. */
+export function tellPage(news: DesktopNews): void {
+  window.dispatchEvent(new CustomEvent('eve-desktop', { detail: news }));
+}
+
+// -- a screen the window asked for, kept until Eve's screens are there ------------------------
+
+let wanted: string | null = null;
+let go: ((url: string) => void) | null = null;
+
+export function openScreen(url: string): void {
+  if (go) go(url);
+  else wanted = url;
+}
+
+/** The signed-in frame says how to get to a screen; one asked for before opens now. */
+export function handleScreens(open: (url: string) => void): () => void {
+  go = open;
+  if (wanted !== null) {
+    const url = wanted;
+    wanted = null;
+    open(url);
+  }
+  return () => {
+    go = null;
+  };
+}
+
+// -- /api/desktop -----------------------------------------------------------------------------
+
+export type Level = 'save' | 'balanced' | 'strong';
+
+export interface DesktopState {
+  version: string;
+  /** What the X does; null: asked at the first press. */
+  close: 'tray' | 'quit' | null;
+  lock_with_windows: boolean;
+  level: Level;
+  limit_mb: number;
+  memory_mb: number;
+  cpu_percent: number;
+  /** blocked: switched off in Windows itself, only there it comes back on. */
+  autostart: 'on' | 'off' | 'blocked' | 'unknown';
+  home: string;
+  size_mb: number;
+  pin_set: boolean;
+}
+
+export type DesktopChange = Partial<Pick<DesktopState, 'close' | 'lock_with_windows' | 'level'>> & { autostart?: boolean };
+
+export const getDesktop = (background = false) => request<DesktopState>('GET', '/api/desktop', undefined, { background });
+export const changeDesktop = (change: DesktopChange) => request<DesktopState>('PATCH', '/api/desktop', change);
+export const showInWindows = (what: 'data' | 'log') => request<undefined>('POST', `/api/desktop/show/${what}`);
+export const protect = (pin: string, password: string) => request<undefined>('POST', '/api/desktop/protect', { pin, password });
+export const finishFirstRun = () => request<undefined>('POST', '/api/desktop/first-run/done');
+export const findOllama = () => request<{ url: string | null; models: string[] }>('GET', '/api/desktop/ollama');
+
+export interface ClaudeRun {
+  state: 'idle' | 'waiting' | 'ended' | 'done';
+  account: string | null;
+  run: string;
+}
+export const startClaude = () => request<ClaudeRun>('POST', '/api/desktop/claude/start');
+export const claudeState = (run: string) =>
+  request<ClaudeRun>('GET', `/api/desktop/claude/${encodeURIComponent(run)}`, undefined, { background: true });
+export const stopClaude = (run: string) => request<undefined>('POST', `/api/desktop/claude/${encodeURIComponent(run)}/stop`);
+
+/** Nothing opens Eve but Windows itself yet: no PIN, no password. */
+export const isOpenAccount = (session: SessionInfo): boolean => session.no_secret === true;
