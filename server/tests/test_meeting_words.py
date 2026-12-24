@@ -692,7 +692,7 @@ def test_times_and_amounts_no_sound_can_have() -> None:
 
 
 def test_the_voices_of_an_answer_are_few_and_can_be_kept() -> None:
-    one = [("1s", "2s", "vâng")]
+    one: list[tuple[str | None, str, str]] = [("1s", "2s", "vâng")]
     (turn,) = speech.read_answer(answer(("\ud83d", one)), 0, 5_000)
     json.dumps(speech.dump([turn]), ensure_ascii=False).encode()  # as the database takes it
     many = speech.read_answer(answer(*((f"spk:{k}", one) for k in range(500))), 0, 60_000)
