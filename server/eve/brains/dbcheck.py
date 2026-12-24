@@ -305,7 +305,9 @@ def _check_meetings(con: sqlite3.Connection) -> None:
                 # SQLite keeps longer values than a column declares: only the absurd is refused.
                 most = 2 * int(size[1]) if size else _LONGEST.get((table, column))
                 ok = text(most)
-            rows = con.execute(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL')  # noqa: S608
+            # Fixed names: check_schema refused any table or column Eve did not make.
+            sql = f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL'  # noqa: S608  # nosec B608
+            rows = con.execute(sql)
             if not all(ok(value) for (value,) in rows):
                 raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")
 

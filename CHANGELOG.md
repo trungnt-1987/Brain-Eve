@@ -13,7 +13,7 @@
 - **Lời họp:** Eve chuyển ghi âm thành văn bản bằng Gemini, tách từng người nói, tự nghe lại khoảng trống. Bấm vào giờ để nghe lại đúng câu; sửa hoặc sao chép từng câu. Hết lượt miễn phí trong ngày thì cuộc họp xếp hàng chờ, khởi động lại máy chủ thì làm tiếp.
 - **Xác nhận người nói:** nghe thử từng giọng rồi chọn tên. Eve gợi ý khi có căn cứ, không tự điền.
 - **Tóm tắt, quyết định, việc cần làm:** Eve đọc lời họp rồi viết bản nháp, mỗi mục dẫn về câu nói làm căn cứ. Sửa, chọn người, chọn hạn rồi bấm **Duyệt, giao việc**; mỗi việc thành một thẻ trong Nhiệm vụ. Không có việc nào được giao trước khi duyệt.
-- **Biên bản:** hai mẫu Doanh nghiệp, Hành chính; xem trước ngay trên trang, tải Word, PDF hoặc lưu thành ghi chú trong Second Brain.
+- **Biên bản:** hai mẫu Doanh nghiệp, Hành chính; xem trước ngay trên trang, tải Word, PDF hoặc lưu thành ghi chú trong Second Brain. Thẻ việc đổi sau khi duyệt thì trang báo, nút **Lấy theo Nhiệm vụ** cập nhật biên bản theo thẻ.
 - **Gửi biên bản** qua Zalo, Email hoặc cả hai, có xem trước, xác nhận, kết quả từng người cùng nút gửi lại. Người thiếu một kênh thì nhận qua kênh còn lại.
 - **Ghi âm chưa gửi không mất:** cuộc họp bị kết thúc hoặc xoá từ máy khác thì máy đã ghi vẫn tải về được phần còn lại, danh sách cuộc họp báo khi còn phần như vậy.
 - **Chữ chưa lưu** trong trang Cuộc họp còn nguyên khi chuyển trang rồi quay lại.
