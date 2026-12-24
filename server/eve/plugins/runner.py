@@ -26,12 +26,16 @@ MAX_INPUT = 1_000_000
 
 
 def _limit_resources() -> None:
-    try:
-        import resource
-    except ImportError:  # pragma: no cover - not on Windows
-        return
     memory_mb = int(os.environ.get("EVE_PLUGIN_MEMORY_MB", "512"))
     cpu = int(os.environ.get("EVE_PLUGIN_CPU_SECONDS", "60"))
+    try:
+        import resource
+    except ImportError:  # pragma: no cover - Windows
+        from eve.core import hostos
+
+        with contextlib.suppress(OSError):
+            hostos.limit_self(memory_mb * 1024 * 1024, cpu)
+        return
     limits = (
         (resource.RLIMIT_AS, memory_mb * 1024 * 1024),
         (resource.RLIMIT_CPU, cpu),

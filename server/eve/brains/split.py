@@ -427,7 +427,7 @@ def _clean_tmp(settings: Settings, layout: _Layout) -> None:
             if key.exists():
                 key.unlink()
                 logger.info("removed key of an interrupted split", extra={"brain": brain_id})
-    shutil.rmtree(layout.tmp)
+    hostos.rmtree(layout.tmp)
 
 
 def _build(
@@ -532,7 +532,7 @@ def _finish(
     if layout.legacy.exists():
         report.notes.append(f"eve.db kept as {_keep_legacy(layout.legacy).name}")
     _fsync_dir(layout.data)
-    shutil.rmtree(layout.tmp, ignore_errors=True)
+    hostos.rmtree(layout.tmp, ignore_errors=True)
 
 
 def _run(settings: Settings, layout: _Layout, report: SplitReport, actor: str | None) -> None:

@@ -18,7 +18,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
-import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -27,6 +26,7 @@ from typing import Any
 from sqlalchemy import delete, select
 
 from eve.audit.workspace import AuditWorkspaces, WorkspaceError
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.github.client import REF, REPO_MAX_KB, GitHubClient, GitHubError, valid_repo
@@ -337,7 +337,7 @@ class GitHubService:
         for workspace in ids:
             with contextlib.suppress(NotFoundError):
                 self.store.delete(workspace)
-        shutil.rmtree(self.store.root / ".dl", ignore_errors=True)
+        hostos.rmtree(self.store.root / ".dl", ignore_errors=True)
 
     # ------------------------------------------------------------------ reading
     def workspace_for(self, conversation_id: str, key: str) -> str:

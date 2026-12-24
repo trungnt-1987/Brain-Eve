@@ -27,7 +27,6 @@ import logging
 import os
 import re
 import secrets
-import shutil
 import signal
 import subprocess  # nosec B404  # runs claude auth with a fixed argument list
 import threading
@@ -172,15 +171,15 @@ class ClaudeSessions:
             if moved:
                 old.rename(target)  # the working session stays
             raise
-        shutil.rmtree(old, ignore_errors=True)
+        hostos.rmtree(old, ignore_errors=True)
 
     def remove(self, account: str) -> None:
         with contextlib.suppress(ValueError):
-            shutil.rmtree(self.folder(account), ignore_errors=True)
+            hostos.rmtree(self.folder(account), ignore_errors=True)
 
     def discard(self, folder: Path) -> None:
         if folder.parent == self.root and folder.name.startswith(".login-"):
-            shutil.rmtree(folder, ignore_errors=True)
+            hostos.rmtree(folder, ignore_errors=True)
 
     def clean(self, older_than: float = SESSION_S + 60) -> None:
         """Remove what a stopped server left behind (unfinished sign-ins, replaced sessions).
@@ -194,7 +193,7 @@ class ClaudeSessions:
                 continue
             with contextlib.suppress(OSError):
                 if now - path.lstat().st_mtime > older_than:
-                    shutil.rmtree(path, ignore_errors=True)
+                    hostos.rmtree(path, ignore_errors=True)
 
 
 def read_status(cli: str, folder: Path, *, timeout: float = STATUS_WAIT_S) -> LoginStatus:

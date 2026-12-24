@@ -15,9 +15,9 @@ pub struct Core {
     _job: job::Job,
 }
 
-/// Eve's data sits in the user's folder, outside the package: Windows deletes a package's own
-/// data folder when the app is removed.
-fn data_dir() -> io::Result<PathBuf> {
+/// Eve's folder sits in the user's own, outside the package: Windows deletes a package's own
+/// data folder when the app is removed. Data goes in `data`, keys next to it in `keys`.
+fn home_dir() -> io::Result<PathBuf> {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .ok_or_else(|| io::Error::other("no user folder"))?;
@@ -58,11 +58,12 @@ impl Core {
     pub fn start(port: u16) -> io::Result<Self> {
         let exe = std::env::current_exe()?;
         let root = exe.parent().ok_or_else(|| io::Error::other("no folder"))?;
-        let data = data_dir()?;
+        let home = home_dir()?;
+        let data = home.join("data");
         std::fs::create_dir_all(&data)?;
         #[cfg(windows)]
         let job = job::Job::new()?;
-        if !data.join("keys").exists() {
+        if !home.join("keys").join("master.key").exists() {
             eve(root, &data, &["keys", "init"])?.status()?;
         }
         eve(root, &data, &["db", "upgrade"])?.status()?;

@@ -332,6 +332,8 @@ class PluginManager:
             sys.executable,
             "-I",
             "-X",
+            "utf8",
+            "-X",
             f"pycache_prefix={cache}",
             str(RUNNER),
             str(folder),

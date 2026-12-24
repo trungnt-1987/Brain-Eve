@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tempfile
 import threading
 import time
@@ -23,6 +22,7 @@ from typing import Any
 
 from eve.brain.git import Commit, GitRepo
 from eve.brain.notes import Note, parse_note, render_note
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Folders Eve creates and understands. Users may add any other folder.
@@ -410,7 +410,7 @@ class BrainStore:
         with self._lock:
             if not full.is_dir():
                 return None
-            shutil.rmtree(full)
+            hostos.rmtree(full)
             return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
 
     def created_times(self) -> dict[str, int]:

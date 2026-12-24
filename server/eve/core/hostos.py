@@ -9,6 +9,9 @@ Everything here behaves exactly as before on Linux. On Windows:
 - flags Windows does not have (``O_NOFOLLOW``) are left out;
 - file locks go through ``msvcrt`` instead of ``fcntl``;
 - a child process is stopped together with everything it started through ``taskkill``;
+- a child that reads untrusted files caps its own memory and CPU time through a job object,
+  the Windows counterpart of ``setrlimit``;
+- folders with read-only files in them (every git vault) can still be deleted;
 - child processes keep the variables Windows itself needs (``SYSTEMROOT``...), because
   without them a program cannot open a network connection.
 """
@@ -17,11 +20,15 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import signal
+import stat
 import subprocess  # nosec B404  # fixed argv, no shell
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 WINDOWS = os.name == "nt"
 O_BINARY: int = getattr(os, "O_BINARY", 0)
@@ -122,6 +129,89 @@ def pipe_ready(fd: int, timeout: float) -> bool:
         poller = select.poll()
         poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
         return bool(poller.poll(max(0, int(timeout * 1000))))
+
+
+def rmtree(path: str | os.PathLike[str], *, ignore_errors: bool = False) -> None:
+    """``shutil.rmtree`` that also removes read-only files on Windows.
+
+    Git marks every object read-only, and Windows refuses to delete such a file.
+    """
+    if not WINDOWS:
+        shutil.rmtree(path, ignore_errors=ignore_errors)
+        return
+
+    def retry(function: Callable[..., Any], name: str, error: BaseException) -> None:
+        try:
+            if not isinstance(error, PermissionError):
+                raise error
+            os.chmod(name, stat.S_IWRITE)
+            function(name)
+        except OSError:
+            if not ignore_errors:
+                raise
+
+    shutil.rmtree(path, onexc=retry)
+
+
+def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
+    """Cap this process's own memory and CPU time on Windows. Does nothing on Linux.
+
+    The process joins a new job object that nothing else can open. The limits stay for as long
+    as it lives; a process over the CPU time is ended by Windows.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [
+            ("process_time", ctypes.c_longlong),  # in 100 ns
+            ("job_time", ctypes.c_longlong),
+            ("flags", wintypes.DWORD),
+            ("min_working_set", ctypes.c_size_t),
+            ("max_working_set", ctypes.c_size_t),
+            ("active_processes", wintypes.DWORD),
+            ("affinity", ctypes.c_size_t),
+            ("priority", wintypes.DWORD),
+            ("scheduling", wintypes.DWORD),
+        ]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [
+            ("basic", Basic),
+            ("io", ctypes.c_ulonglong * 6),
+            ("process_memory", ctypes.c_size_t),
+            ("job_memory", ctypes.c_size_t),
+            ("peak_process_memory", ctypes.c_size_t),
+            ("peak_job_memory", ctypes.c_size_t),
+        ]
+
+    process_time, process_memory, extended_info = 0x2, 0x100, 9
+    limits = Extended()
+    limits.basic.flags = process_time | process_memory
+    limits.basic.process_time = cpu_seconds * 10_000_000
+    limits.process_memory = memory_bytes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel32.SetInformationJobObject.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    )
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    job = kernel32.CreateJobObjectW(None, None)
+    if (
+        not job
+        or not kernel32.SetInformationJobObject(
+            job, extended_info, ctypes.byref(limits), ctypes.sizeof(limits)
+        )
+        or not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess())
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def default_path() -> str:

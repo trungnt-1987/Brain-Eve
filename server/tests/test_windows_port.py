@@ -66,6 +66,37 @@ def test_pipe_ready() -> None:
     os.close(out)
 
 
+def test_rmtree_removes_read_only_files(tmp_path: Path) -> None:
+    folder = tmp_path / "vault" / ".git"
+    folder.mkdir(parents=True)
+    (folder / "object").write_bytes(b"x")
+    (folder / "object").chmod(0o400)
+    hostos.rmtree(tmp_path / "vault")
+    assert not (tmp_path / "vault").exists()
+    with pytest.raises(FileNotFoundError):
+        hostos.rmtree(tmp_path / "vault")
+    hostos.rmtree(tmp_path / "vault", ignore_errors=True)
+
+
+@pytest.mark.skipif(not hostos.WINDOWS, reason="Linux uses setrlimit")
+@pytest.mark.parametrize(
+    "code", ["bytearray(600 * 1048576)", "[None for _ in iter(int, 1)]"], ids=["memory", "time"]
+)
+def test_limit_self(code: str) -> None:
+    setup = (
+        "from eve.core.hostos import limit_self as cap; cap(256 << 20, 2); print('in', flush=True)"
+    )
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", f"{setup}; {code}; print('out')"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert done.stdout.split() == ["in"]
+
+
 def test_web_files(tmp_path: Path) -> None:
     web = tmp_path / "web"
     (web / "assets").mkdir(parents=True)

@@ -5,6 +5,7 @@
 param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Pictures)
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $Pictures | Out-Null
+Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
 function Save-Screen([string]$Name) {
@@ -44,7 +45,7 @@ while (-not $port -and $clock.Elapsed.TotalSeconds -lt 120) {
     $ids = @(Get-Family $shell.Id | Where-Object Name -eq python | ForEach-Object Id)
     $port = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -in $ids | Select-Object -First 1
 }
-Get-Content "$env:USERPROFILE/Eve Brain/eve.log" -Tail 15 -ErrorAction SilentlyContinue
+Get-Content "$env:USERPROFILE/Eve Brain/data/eve.log" -Tail 15 -ErrorAction SilentlyContinue
 if (-not $port) { Save-Screen "loi"; throw "Eve did not start in 120 s" }
 "Server listening after {0:N1} s on {1}" -f $clock.Elapsed.TotalSeconds, $port.LocalAddress
 Start-Sleep 12
@@ -58,6 +59,8 @@ $shell.Refresh()
 Save-Screen "sau-khi-dong"
 Show-Use "window hidden"
 
+"Who can read the keys folder:"; icacls "$env:USERPROFILE/Eve Brain/keys" | Select-Object -SkipLast 2
+
 $family = Get-Family $shell.Id
 Stop-Process -Id $shell.Id -Force
 Start-Sleep 5
@@ -65,5 +68,5 @@ $left = @($family | Where-Object { $_.Id -ne $shell.Id -and -not $_.HasExited })
 "Left running after the program is killed: $($left.Count) $($left.Name -join ', ')"
 
 Remove-AppxPackage $package.PackageFullName
-"Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/core.db")"
+"Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/data/core.db")"
 if ($left.Count) { exit 1 }

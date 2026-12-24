@@ -510,7 +510,7 @@ class Mirror:
             path.parent.mkdir(parents=True, exist_ok=True)
             data = {"folder": folder, "deleted_at": int(time.time()), "host": _host_tag()}
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
-            shutil.rmtree(self.root / folder, ignore_errors=True)
+            hostos.rmtree(self.root / folder, ignore_errors=True)
             (meta / "brains" / f"{folder}.json").unlink(missing_ok=True)
         for folder in untomb:
             (meta / "tombstones" / f"{folder}.json").unlink(missing_ok=True)
@@ -725,7 +725,7 @@ class Mirror:
 
     def drop_folder(self, folder: str) -> None:
         self.git.run("rm", "--quiet", "-r", "-f", "--ignore-unmatch", "--", folder)
-        shutil.rmtree(self.root / folder, ignore_errors=True)
+        hostos.rmtree(self.root / folder, ignore_errors=True)
 
     def commit(self, message: str) -> None:
         self.git.run("add", "-A", timeout=GIT_TIMEOUT)
@@ -978,7 +978,7 @@ class GitHubSync:
             changed.append("enabled")
         if new_repo:
             # Another repository: the mirror of the old one must not be pushed into it.
-            shutil.rmtree(self.mirror_dir, ignore_errors=True)
+            hostos.rmtree(self.mirror_dir, ignore_errors=True)
             data["tombstoned"] = []
             data["last"] = None
             data["fail_streak"] = 0
@@ -993,7 +993,7 @@ class GitHubSync:
         """Forget the token and the repository. The repository on GitHub is never touched."""
         with contextlib.suppress(EveError):
             self.core.secrets.delete(TOKEN_SECRET, actor=actor)
-        shutil.rmtree(self.mirror_dir, ignore_errors=True)
+        hostos.rmtree(self.mirror_dir, ignore_errors=True)
         data = self.config()
         data.update(repo_url="", enabled=False, tombstoned=[], last=None, fail_streak=0)
         self._save(data)

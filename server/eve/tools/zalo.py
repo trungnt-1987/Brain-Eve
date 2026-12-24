@@ -39,7 +39,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import shutil
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +46,7 @@ from typing import Any
 
 from eve.brain.store import BrainStore
 from eve.channels.zalo_personal import FILE_MAX_BYTES, ZaloPersonalAdapter
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
 from eve.projects.scope import ScopeOf, no_project
@@ -186,7 +186,7 @@ class ZaloTools:
             return
         folder = self._brain.root / MEDIA_FOLDER / account_id
         if folder.is_dir() and not folder.is_symlink():
-            shutil.rmtree(folder, ignore_errors=True)
+            hostos.rmtree(folder, ignore_errors=True)
 
     def _maybe_prune(self) -> None:
         """At most hourly, on any Zalo tool call: delete downloads older than 30 days."""

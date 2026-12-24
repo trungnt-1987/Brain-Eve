@@ -232,7 +232,7 @@ class TransferService:
                 with contextlib.suppress(OSError):
                     if moment - entry.stat().st_mtime > EXPORT_KEEP_SECONDS:
                         if entry.is_dir() and not entry.is_symlink():
-                            shutil.rmtree(entry)
+                            hostos.rmtree(entry)
                         else:
                             entry.unlink()
 
@@ -557,12 +557,12 @@ class TransferService:
         except BaseException:
             for folder in (staging, paths.root):
                 if folder.exists() and not folder.is_symlink():
-                    shutil.rmtree(folder, ignore_errors=True)
+                    hostos.rmtree(folder, ignore_errors=True)
             if made_key:
                 paths.key_file.unlink(missing_ok=True)
             raise
         finally:
-            shutil.rmtree(work, ignore_errors=True)
+            hostos.rmtree(work, ignore_errors=True)
 
     def _populate(
         self, job: ImportJob, info: BrainInfo, notes: dict[str, Any], user_id: int

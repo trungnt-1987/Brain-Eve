@@ -33,6 +33,7 @@ from typing import Any
 
 from eve.brain.notes import fold, render_note
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.extract import slugify
@@ -179,7 +180,7 @@ class AttachmentStore:
         try:
             found = prepare_image(upload, folder / "image")
         except ImagePrepError as exc:
-            shutil.rmtree(folder, ignore_errors=True)
+            hostos.rmtree(folder, ignore_errors=True)
             reason = exc.code if exc.code in {"too_large", "unsupported_type"} else "unreadable"
             raise AttachmentError("không đọc được ảnh", reason=reason) from exc
         item = Attachment(
@@ -262,7 +263,7 @@ class AttachmentStore:
             try:
                 if entry.stat().st_mtime < cutoff and not entry.is_symlink():
                     if entry.is_dir():
-                        shutil.rmtree(entry)
+                        hostos.rmtree(entry)
                     else:
                         entry.unlink()
                     removed += 1

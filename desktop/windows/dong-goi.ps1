@@ -38,10 +38,12 @@ $source.Dispose()
 
 $kit = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
 $package = Join-Path $Out "EveBrain_$Version`_x64.msix"
-& $kit.FullName pack /o /q /d $app /p $package
+& $kit.FullName pack /o /d $app /p $package | Select-Object -Last 3
+if ($LASTEXITCODE) { throw "makeappx failed" }
 if ($SelfSign) {
     $certificate = New-SelfSignedCertificate -Type Custom -Subject "CN=Eve Brain Trial" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(7) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
     & (Join-Path $kit.DirectoryName "signtool.exe") sign /q /fd SHA256 /sha1 $certificate.Thumbprint $package
+    if ($LASTEXITCODE) { throw "signtool failed" }
     Export-Certificate -Cert $certificate -FilePath "$Out/thu.cer" | Out-Null
 }
 $folder = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

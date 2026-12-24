@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import shutil
 import tempfile
 import unicodedata
 import zipfile
@@ -26,6 +25,7 @@ from pathlib import Path, PurePosixPath
 
 from eve.brain.notes import fold
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Files the page opens in its text editor (ma_nguon-mau's list).
@@ -371,7 +371,7 @@ class FileArea:
         with self.store.lock:
             if full.is_dir():
                 before = self._tracked(rel)
-                shutil.rmtree(full)
+                hostos.rmtree(full)
             elif full.is_file():
                 before = self._tracked(rel)
                 full.unlink()

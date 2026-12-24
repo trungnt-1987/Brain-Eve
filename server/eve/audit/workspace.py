@@ -22,7 +22,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import stat
 import subprocess  # nosec B404  # runs this interpreter with fixed code (the regex search)
 import sys
@@ -181,13 +180,13 @@ class AuditWorkspaces:
                 or stale_tmp
                 or (ws is None and _ID.match(folder.name) and folder.stat().st_mtime < now - 3600)
             ):
-                shutil.rmtree(folder, ignore_errors=True)
+                hostos.rmtree(folder, ignore_errors=True)
                 removed += 1
         return removed
 
     def delete(self, ws_id: str) -> None:
         ws = self.get(ws_id)
-        shutil.rmtree(ws.root, ignore_errors=True)
+        hostos.rmtree(ws.root, ignore_errors=True)
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict[str, str | None]:
@@ -245,7 +244,7 @@ class AuditWorkspaces:
             (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8", newline="\n")
             os.replace(tmp, self.root / ws_id)
         except BaseException:
-            shutil.rmtree(tmp, ignore_errors=True)
+            hostos.rmtree(tmp, ignore_errors=True)
             raise
         removed: list[str] = []
         with self._lock:
@@ -253,7 +252,7 @@ class AuditWorkspaces:
             # Oldest first, until the new one fits under the cap.
             extra = max(0, len(others) + 1 - MAX_WORKSPACES)
             for old in sorted(others, key=lambda w: w.stamp)[:extra]:
-                shutil.rmtree(old.root, ignore_errors=True)
+                hostos.rmtree(old.root, ignore_errors=True)
                 removed.append(old.name)
         return self.get(ws_id), removed
 
@@ -445,7 +444,7 @@ class AuditWorkspaces:
                 input=job.encode(),
                 capture_output=True,
                 timeout=GREP_SECONDS,
-                env={"LANG": "C.UTF-8"},
+                env={**hostos.system_env(), "LANG": "C.UTF-8"},
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:

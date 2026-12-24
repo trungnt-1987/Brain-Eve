@@ -66,12 +66,12 @@ def server(work: Path, idle: int, web: Path | None) -> dict[str, Any]:
         env["EVE_WEB_DIR"] = str(web)
     eve = [sys.executable, "-X", "utf8", "-m", "eve"]
     for step in (["keys", "init"], ["db", "upgrade"]):
-        subprocess.run([*eve, *step], env=env, check=True, capture_output=True)
+        subprocess.run([*eve, *step], env=env, check=True, capture_output=True)  # noqa: S603
     log = (work / "server.log").open("wb")
     result: dict[str, Any] = {}
     for run in ("first_start_s", "second_start_s"):
         started = time.monotonic()
-        proc = subprocess.Popen([*eve, "serve"], env=env, stdout=log, stderr=log)
+        proc = subprocess.Popen([*eve, "serve"], env=env, stdout=log, stderr=log)  # noqa: S603
         while True:
             if proc.poll() is not None:
                 raise RuntimeError(f"eve stopped with {proc.returncode}")
@@ -118,7 +118,9 @@ def claude_version() -> str:
     cli = find_cli()
     if cli is None:
         raise FileNotFoundError("claude is not installed")
-    done = subprocess.run([cli, "--version"], capture_output=True, text=True, timeout=90)
+    done = subprocess.run(  # noqa: S603
+        [cli, "--version"], capture_output=True, text=True, timeout=90
+    )
     return f"{done.stdout.strip()} ({Path(cli).stat().st_size // 1048576} MB)"
 
 

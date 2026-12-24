@@ -106,7 +106,13 @@ def _default_runner(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         "XDG_CACHE_HOME": tempfile.gettempdir(),
     }
     return subprocess.run(  # noqa: S603  # nosec B603
-        list(args), capture_output=True, text=True, timeout=6 * 3600, check=False, env=env
+        list(args),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=6 * 3600,
+        check=False,
+        env=env,
     )
 
 

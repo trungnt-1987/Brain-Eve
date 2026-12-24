@@ -39,6 +39,7 @@ from cryptography.fernet import Fernet
 from eve.auth.about import PROFILE_FILE
 from eve.backup.archive import IMPROVEMENT_DIR, BackupError, extract_backup
 from eve.brains.layout import valid_brain_id
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.errors import EveError
 
@@ -185,14 +186,14 @@ def _stage(
         raise RestoreError("Bản sao lưu có mã bộ não không hợp lệ.")
     stamp = _stamp()
     folder = backups / STAGING / stamp
-    shutil.rmtree(backups / STAGING, ignore_errors=True)
+    hostos.rmtree(backups / STAGING, ignore_errors=True)
     try:
         extract_backup(archive, folder / "data")
     except BackupError as exc:
-        shutil.rmtree(folder, ignore_errors=True)
+        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError("Bản sao lưu không qua được kiểm tra toàn vẹn.") from exc
     if not (folder / "data" / "core" / "core.db").is_file():
-        shutil.rmtree(folder, ignore_errors=True)
+        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError("Bản sao lưu thiếu cơ sở dữ liệu chung.")
     missing: list[str] = []
     if recovery is not None:
@@ -208,7 +209,7 @@ def _stage(
         # Same machine: its keys stay; every Brain of the archive must have one here.
         missing = [b for b in brains if not (settings.brain_keys_dir / f"{b}.key").is_file()]
     if missing:
-        shutil.rmtree(folder, ignore_errors=True)
+        hostos.rmtree(folder, ignore_errors=True)
         raise RestoreError(
             f"Thiếu khoá của {len(missing)} bộ não trong bản sao lưu: cần Tệp khoá khôi phục "
             "tải sau khi các bộ não đó được tạo."
@@ -288,7 +289,7 @@ def apply_pending(settings: Settings) -> str | None:
         else:
             settings.brain_keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     _end_sessions(data / "core.db")
-    shutil.rmtree(backups / STAGING, ignore_errors=True)
+    hostos.rmtree(backups / STAGING, ignore_errors=True)
     result = {**info, "old_data": old_data.name, "old_keys": old_keys.name}
     _write(backups / DONE, result)
     (backups / PENDING).unlink(missing_ok=True)
@@ -326,7 +327,7 @@ def unstage(settings: Settings) -> None:
     (backups / UNDO).unlink(missing_ok=True)
     if (backups / PENDING).is_file():
         (backups / PENDING).unlink(missing_ok=True)
-        shutil.rmtree(backups / STAGING, ignore_errors=True)
+        hostos.rmtree(backups / STAGING, ignore_errors=True)
 
 
 def _undo(settings: Settings, info: dict[str, Any]) -> str | None:

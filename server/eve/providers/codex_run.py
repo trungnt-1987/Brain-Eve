@@ -20,7 +20,6 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
@@ -130,7 +129,7 @@ def forget_account(root: Path, tokens: ChatGPTTokens) -> None:
     home = account_home(root, tokens)
     if _POOL is not None:
         _POOL.forget_home(str(home.path))
-    shutil.rmtree(home.path, ignore_errors=True)
+    hostos.rmtree(home.path, ignore_errors=True)
 
 
 def turn_error(error: object) -> ProviderError:
