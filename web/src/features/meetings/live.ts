@@ -512,13 +512,16 @@ function rest(ms: number): Promise<void> {
   });
 }
 
+/** Eve itself says there is no such meeting; a 404 of a proxy or a tunnel on the way says nothing about it. */
+export const isGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404 && error.code === 'not_found';
+
 /** The server will never take this: trying again changes nothing. */
 const isFinal = (error: unknown): error is ApiError =>
-  error instanceof ApiError && [404, 409, 410, 413, 422].includes(error.status);
+  error instanceof ApiError && (isGone(error) || [409, 410, 413, 422].includes(error.status));
 
 /** The meeting was ended or deleted; a 409 about one number only means that another page sent it. */
 const isOver = (error: unknown): boolean =>
-  error instanceof ApiError && (error.status === 404 || (error.status === 409 && error.details.status !== undefined));
+  isGone(error) || (error instanceof ApiError && error.status === 409 && error.details.status !== undefined);
 
 async function pump(s: Session): Promise<void> {
   if (s.pumping || live?.problem === 'gone') return;

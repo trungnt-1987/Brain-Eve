@@ -440,6 +440,24 @@ describe('the recording', () => {
     expect([...parts.keys()]).toEqual(['1/0', '1/1']);
   });
 
+  it('keeps a piece that something else than Eve answered with 404, and sends it again', async () => {
+    let up = false;
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = (init) => {
+      if (!up) return new Response('<h1>404 Not Found</h1>', { status: 404 });
+      parts.set('1/0', (init?.body as Blob).size);
+      return jsonResponse(204, null);
+    };
+    await startLive(fresh(), stream(), 180);
+    FakeRecorder.last.hear('một');
+    await waitFor(() => expect(currentLive()).toMatchObject({ phase: 'recording', waiting: 1 }));
+    expect(currentLive()?.over).toBe(false);
+    expect(track.stop).not.toHaveBeenCalled();
+    up = true;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(currentLive()?.waiting).toBe(0));
+    expect([...parts.keys()]).toEqual(['1/0']);
+  });
+
   it('says that the disk of the server is full and keeps recording', async () => {
     routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = () =>
       jsonResponse(507, { error: { code: 'disk_full', message: 'full', request_id: 'r', details: {} } });
@@ -652,6 +670,19 @@ describe('a kept meeting', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Kết thúc họp' }));
     expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('says why going on did not work, until the meeting was ended elsewhere', async () => {
+    locks();
+    localStorage.setItem('eve.meeting.recording', MID);
+    getUserMedia.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ghi tiếp' }));
+    expect(await screen.findByText(/chưa được phép dùng micro/)).toBeInTheDocument();
+    setMeetings({ ...MEETING, status: 'processing' });
+    expect(await screen.findByText('Eve đang xử lý ghi âm', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByText(/chưa được phép dùng micro/)).not.toBeInTheDocument();
   });
 
   it('leaves a meeting alone that another tab records', async () => {

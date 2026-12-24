@@ -314,17 +314,23 @@ class Post:
                 newer.channel == MeetingDelivery.channel,
                 newer.id > MeetingDelivery.id,
             )
-            done = session.execute(
-                update(MeetingDelivery)
+            again = session.scalars(
+                select(MeetingDelivery)
                 .where(
                     MeetingDelivery.id.in_(ids),
                     MeetingDelivery.mailing_id.in_(mine),
                     MeetingDelivery.state.in_(("failed", "unknown")),
                     last,
                 )
-                .values(state="waiting", error=None, at=self._clock())
-            )
-            count = int(done.rowcount)  # type: ignore[attr-defined]
+                .order_by(MeetingDelivery.id)
+            ).all()
+            # With a newer number each: a page that still shows the failed one cannot send the
+            # same once more (``last`` of :meth:`start`).
+            number = session.scalar(select(func.max(MeetingDelivery.id))) or 0
+            for row in again:
+                number += 1
+                row.id, row.state, row.error, row.at = number, "waiting", None, self._clock()
+            count = len(again)
         if count:
             self._audit.record(
                 "meeting.send", "success", actor=actor, target=meeting_id,

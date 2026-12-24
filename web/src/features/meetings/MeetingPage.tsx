@@ -54,7 +54,7 @@ import {
   useProjects,
 } from './common';
 import { EditBox, MoveBox } from './fields';
-import { currentLive, drop, finishLeft, lookAgain, openMic, startLive, useLive, type Where, whereIs } from './live';
+import { currentLive, drop, finishLeft, isGone, lookAgain, openMic, startLive, useLive, type Where, whereIs } from './live';
 import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
 import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
@@ -89,11 +89,13 @@ function OneMeeting({ id }: { id: string }) {
   /** With the time it was read: how old a meeting is follows from that, not from the clock while drawing. */
   const [read, setRead] = useState<{ meeting: Meeting; at: number } | null>(null);
   /** Why the last thing that was pressed did not work, and why the meeting could not be read. */
-  const [failed, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ text: string; status: string | undefined } | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
-  const error = failed ?? unread;
   const [box, setBox] = useKept<'edit' | 'move' | null>('meetings.box', null);
   const meeting = read?.meeting ?? null;
+  /** It is about the meeting as it was then: ended from another page, that press no longer matters. */
+  const error = (failed && failed.status === meeting?.status ? failed.text : null) ?? unread;
+  const setError = (text: string | null) => setFailed(text === null ? null : { text, status: meeting?.status });
   const spoken = meeting !== null && (meeting.status === 'voices' || isNamed(meeting));
   /** With the state it was read in: heard again, the words are other ones. */
   const [words, setWords] = useState<Words | null>(null);
@@ -118,7 +120,7 @@ function OneMeeting({ id }: { id: string }) {
           // Without a network the meeting on show stays; it is read again in a moment.
           if (!(err instanceof ApiError)) return;
           setUnread(meetingError(err, t));
-          if (err.status !== 404) return;
+          if (!isGone(err)) return;
           if (currentLive()?.meeting === id) void lookAgain();
           void whereIs(id).then((now) => setGone(now !== 'tab'));
         }),

@@ -33,6 +33,9 @@ export function useUnsent(meeting: string, over: boolean): [Unsent | null, () =>
   return [unsent, drop];
 }
 
+/** Never "00:00:00": what is left can be shorter than a second. */
+const lengthOf = (ms: number) => clock(Math.max(1000, ms));
+
 function save(file: File): void {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
@@ -50,7 +53,7 @@ export function UnsentCard({ unsent, onDrop }: { unsent: Unsent; onDrop: () => v
   }
   return (
     <div className="note-warn mt-offer">
-      <span role="status">{t('meetings.rec.unsent', { time: clock(ms) })}</span>
+      <span role="status">{t('meetings.rec.unsent', { time: lengthOf(ms) })}</span>
       {files.map((file, k) => (
         <button key={file.name} type="button" className="secondary" onClick={() => save(file)}>
           <Download aria-hidden="true" />
@@ -68,7 +71,7 @@ export function UnsentCard({ unsent, onDrop }: { unsent: Unsent; onDrop: () => v
 export const askToDrop = (t: TFunction, ms: number) =>
   confirm({
     title: t('meetings.rec.unsentAsk'),
-    body: t('meetings.rec.unsentAskText', { time: clock(ms) }),
+    body: t('meetings.rec.unsentAskText', { time: lengthOf(ms) }),
     confirmLabel: t('meetings.rec.unsentDrop'),
     tone: 'danger',
   });

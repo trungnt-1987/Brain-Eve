@@ -151,7 +151,7 @@ export function meetingError(error: unknown, t: TFunction): string {
   if (error instanceof MicError) return t(`meetings.mic.${error.reason}`);
   if (error instanceof ApiError) {
     if (error.status === 507) return t('meetings.errors.disk_full');
-    if (error.status === 404) return t('meetings.errors.not_found');
+    if (error.code === 'not_found') return t('meetings.errors.not_found');
     const { field, reason } = error.details;
     if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model' || reason === 'no_brain' || reason === 'mail_off' || reason === 'sent_meanwhile') return t(`meetings.errors.${reason}`);
     if (field === 'format' || field === 'email' || field === 'heard' || field === 'started_at' || field === 'subject') return t(`meetings.errors.${field}`);

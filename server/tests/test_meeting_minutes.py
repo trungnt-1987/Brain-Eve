@@ -318,10 +318,15 @@ def test_saving_the_box_does_not_make_a_company_ones_own(
         assert (view.info.org, view.info.chair) == ("Công ty X", "Lan")
         meetings.update(moved, project_id=theirs, move=True, actor="trung")
         assert meetings.minutes.view(meeting(meetings, project=theirs)).info.org == ""
-    # One of the two changed: both are this meeting's own, here and for the next ones.
-    meetings.minutes.fill(moved, {"org": "Công ty Y", "unit": "Phòng 1"}, actor="trung")
+    # Only one of the two changed: this meeting shows both, the next ones there take that one.
+    own = meetings.minutes.fill(moved, {"org": "Công ty Y"}, actor="trung").info
+    assert (own.org, own.unit) == ("Công ty Y", "Phòng 1")
     info = meetings.minutes.view(meeting(meetings, project=theirs)).info
-    assert (info.org, info.unit) == ("Công ty Y", "Phòng 1")
+    assert (info.org, info.unit) == ("Công ty Y", "")
+    meetings.minutes.fill(moved, {"unit": "Phòng 9"}, actor="trung")
+    info = meetings.minutes.view(meeting(meetings, project=theirs)).info
+    assert (info.org, info.unit) == ("Công ty Y", "Phòng 9")
+    assert meetings.minutes.view(meeting(meetings, project=ours)).info.org == "Công ty X"
 
 
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
@@ -783,6 +788,30 @@ def test_an_old_page_sends_nothing_again(api: TestClient, state: AppState) -> No
     api.post(f"{API}/{mid}/send/retry", json={"ids": ids})
     assert work(service) == 0
     assert len(zalo.sent) == 1
+
+
+def test_the_main_button_of_an_old_page_knows_of_the_second_try(
+    api: TestClient, state: AppState
+) -> None:
+    service = state.meetings
+    zalo = Zalo(PostError("zalo_off"))
+    service.post.zalo = zalo
+    minh, lan = person(service, "Minh", zalo=True), person(service, "Lan", zalo=True)
+    mid = meeting(service, minh, lan)
+    by_zalo(service, mid, minh, lan)
+    work(service)
+    seen = api.get(f"{API}/{mid}/send").json()["sent"]
+    newest = max(d["id"] for d in seen)
+    failed = [d["id"] for d in seen if d["state"] == "failed"]
+    assert len(failed) == 1
+    api.post(f"{API}/{mid}/send/retry", json={"ids": failed})
+    work(service)
+    assert [s[2] for s in states(service)] == ["sent", "sent"]
+    old = ask(member_ids=[minh, lan], channels=["zalo"], last=newest)
+    answer = api.post(f"{API}/{mid}/send", json=old)
+    assert answer.json()["error"]["details"]["reason"] == "sent_meanwhile"
+    assert work(service) == 0
+    assert len(zalo.sent) == 2
 
 
 def test_a_message_nobody_knows_about_is_never_sent_by_itself(meetings: MeetingService) -> None:

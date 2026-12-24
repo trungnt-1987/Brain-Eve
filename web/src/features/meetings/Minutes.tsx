@@ -312,7 +312,14 @@ function InfoBox({ meeting, minutes, desk, onClose: closed }: { meeting: Meeting
   const { t } = useTranslation();
   const phone = usePhone();
   const key = `meetings.paper.${meeting.id}.info`;
-  const [info, setInfo] = useDraft<MinutesInfo>(key, minutes.info);
+  /** Only what was typed: the rest follows the minutes, which change when the meeting is moved meanwhile. */
+  const [typed, setTyped] = useDraft<Partial<MinutesInfo>>(key, {});
+  const info = (name: keyof MinutesInfo) => typed[name] ?? minutes.info[name];
+  function type(name: keyof MinutesInfo, value: string) {
+    const next = { ...typed, [name]: value };
+    if (value === minutes.info[name]) next[name] = undefined;
+    setTyped(next);
+  }
   const onClose = () => {
     forgetDraft(key);
     closed();
@@ -321,7 +328,7 @@ function InfoBox({ meeting, minutes, desk, onClose: closed }: { meeting: Meeting
   const names = [...new Set(meeting.attendees.map((a) => a.name))];
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (await desk.change(info)) onClose();
+    if (!hasDraft(key) || (await desk.change(typed))) onClose();
     else setFailed(true);
   }
   return (
@@ -335,8 +342,8 @@ function InfoBox({ meeting, minutes, desk, onClose: closed }: { meeting: Meeting
               autoComplete="off"
               list={name === 'chair' || name === 'secretary' ? 'mt-names' : undefined}
               placeholder={name === 'number' && minutes.template === 'business' ? minutes.auto : undefined}
-              value={info[name]}
-              onChange={(e) => setInfo({ ...info, [name]: e.target.value })}
+              value={info(name)}
+              onChange={(e) => type(name, e.target.value)}
             />
           </label>
         ))}

@@ -68,6 +68,19 @@ it('leads from the list to what a deleted meeting left in the browser', async ()
   expect(kept).toEqual([]);
 });
 
+it('never says that nothing is left', async () => {
+  kept = kept.map((p) => ({ ...p, ms: 240 }));
+  render(
+    <MemoryRouter initialEntries={[`/meetings/${GONE}`]}>
+      <Routes>
+        <Route path="meetings/*" element={<MeetingsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/00:00:01/)).toBeInTheDocument();
+  expect(screen.queryByText(/00:00:00/)).not.toBeInTheDocument();
+});
+
 it('lets go of a recording whose meeting was deleted elsewhere, with what was not sent', async () => {
   kept = [];
   class Recorder extends EventTarget {

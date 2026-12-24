@@ -66,6 +66,11 @@
 .side-nav { display: flex; flex-direction: column; gap: var(--sp-1h); min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); padding-bottom: var(--sp-1h); border-bottom: 1px solid var(--line); }
 .nav-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); align-content: start; overflow: hidden auto; min-height: 0; flex: 1; }
+/* A low window (a phone held sideways): the groups alone have no room left, the whole menu scrolls. */
+@media (max-height: 560px) {
+  .side-nav { overflow: hidden auto; }
+  .nav-top, .nav-groups { flex: none; }
+}
 .nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .nav-grp-btn {
   display: flex;

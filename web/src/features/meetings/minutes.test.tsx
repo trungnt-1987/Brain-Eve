@@ -226,7 +226,12 @@ describe('the paper', () => {
     await userEvent.type(within(box).getByLabelText('Địa điểm họp'), 'Phòng 2');
     await userEvent.click(within(box).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(box).not.toBeInTheDocument());
-    expect(sent(`PATCH ${ONE}/minutes`).at(-1)).toMatchObject({ place: 'Phòng 2', chair: '' });
+    // Only what was typed: names shown there may belong to the place the meeting was in before.
+    expect(sent(`PATCH ${ONE}/minutes`).at(-1)).toEqual({ place: 'Phòng 2' });
+    await press('Thông tin biên bản');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent(`PATCH ${ONE}/minutes`)).toHaveLength(3);
   });
 
   it('keeps the box open with its text when the server refuses', async () => {
