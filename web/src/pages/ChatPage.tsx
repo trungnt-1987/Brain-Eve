@@ -164,7 +164,7 @@ export interface PersonaView {
   remove: (chat: Conversation) => void;
   /** The "..." menu of a row (v0.1.16 #18): the same actions as the main chat list. */
   act: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
-  rename: (chat: Conversation, title: string) => void;
+  rename: (chat: Conversation, title: string) => Promise<boolean>;
   /** The active projects of the Brain, for "Chuyển vào dự án". */
   projects: Project[];
   /** The archived chats of this Trợ lý (loaded with the list). */
@@ -1680,14 +1680,16 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   }
 
   /** Change a chat from its row menu or the header, then refresh both lists. */
-  async function patchChat(chat: Conversation, patch: Parameters<typeof updateConversation>[1]) {
+  async function patchChat(chat: Conversation, patch: Parameters<typeof updateConversation>[1]): Promise<boolean> {
     setError(null);
     try {
       const updated = await updateConversation(chat.id, patch);
       if (updated.id === activeId) setOpened(updated);
       await Promise.all([refreshChats(), refreshArchived()]);
+      return true;
     } catch {
       setError(t('chat.actionFailed'));
+      return false;
     }
   }
 
@@ -1797,6 +1799,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       await Promise.all([refreshChats(), refreshArchived()]);
     } catch {
       setError(t('chat.actionFailed'));
+      setRenaming((now) => now ?? title);
     }
   }
 
@@ -1922,7 +1925,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     open: (c) => void openChat(c),
     remove: (c) => void remove(c),
     act: rowAction,
-    rename: (c, title) => void patchChat(c, { title }),
+    rename: (c, title) => patchChat(c, { title }),
     projects,
     archived: archivedChats,
     scopeProject: personaFilter,
@@ -1964,7 +1967,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       }}
       onOpenHit={(hit) => void openHit(hit)}
       onAction={rowAction}
-      onRename={(c, title) => void patchChat(c, { title })}
+      onRename={(c, title) => patchChat(c, { title })}
       scopeMenu={
         <ProjectScope
           projects={projects}
@@ -2037,7 +2040,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           }}
           onNew={() => void openChat(null)}
           onAction={rowAction}
-          onRename={(c, title) => void patchChat(c, { title })}
+          onRename={(c, title) => patchChat(c, { title })}
           model={picksModel ? modelProps : null}
         />
       )}

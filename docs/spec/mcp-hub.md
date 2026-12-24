@@ -60,8 +60,10 @@ Việc chạy nền giữ dự án của nơi giao, kết quả không đi vòng
 | `eve_notify` trong hội thoại của dự án | Bộ lọc thông báo dùng chung cho cả máy chủ. Hội thoại của dự án chỉ xem và gỡ theo tên được luật đặt trong chính dự án đó; luật khác hiện nhóm, kiểu và mã để hoàn tác, tiêu đề được ẩn. Đặt luật cho một loại tin đã có luật ở nơi khác thì thay luật đó; câu trả lời hay danh sách luật cho biết luật đó đã có. Dự án kia khi ấy không gỡ được theo tên nữa, chỉ hoàn tác hoặc gỡ trong Cài đặt |
 
 Giới hạn: hội thoại ngoài dự án và trang Team đọc được mọi dự án nên điều rút ra ở đó (ghi nhớ, bài
-học, ghi chú) là phần chung. Bộ chấm của Team đọc cả hội thoại của Team, kể cả phần thuộc dự án khác. Báo cáo trong `exports/security-audit/` cũng là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
-khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ. Plugin và máy chủ MCP ngoài
+học, ghi chú) là phần chung. Hội thoại của dự án cũng ghi được vào phần chung: ghi chú tạo ở `notes/`, trang `wiki/` cùng `sources/`,
+kỹ năng, trợ lý (`agents/`), quy trình (`workflows/`), việc lặp (`loops/`). Nội dung ghi vào đó thì dự án khác đọc được; dữ liệu riêng để
+trong thư mục của dự án hoặc Ghi nhớ của dự án. Bộ chấm của Team đọc cả hội thoại của Team, kể cả phần thuộc dự án khác. Báo cáo trong `exports/security-audit/` cũng là phần chung. Kết quả công cụ đã nằm trong một hội thoại thì đi theo khi chuyển hội thoại sang dự án
+khác. Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ; việc Team do việc theo lịch, việc lặp, quy trình giao từ trước bản này không ghi nơi giao nên vẫn đọc mọi dự án như lúc được giao. Plugin và máy chủ MCP ngoài
 tự mở thư mục bộ não thì nằm ngoài phạm vi này: chỉ cài thứ đáng tin và giới hạn thư mục của nó.
 
 **Việc nền (v0.0.3 B4).** Việc chạy theo lịch dùng `BackgroundTools`: chỉ công cụ `readonly`,

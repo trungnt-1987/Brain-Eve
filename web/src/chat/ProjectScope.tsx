@@ -101,7 +101,7 @@ export function ProjectScope({ projects, scope, disabled, onScope, onCreate, onO
             text={creating}
             onText={setCreating}
             onClose={() => setCreating(null)}
-            onSave={(name) => void onCreate(name).then((ok) => ok && setCreating(null))}
+            onSave={(name) => onCreate(name).then((ok) => ok && setCreating(null))}
           />
         )}
       </>

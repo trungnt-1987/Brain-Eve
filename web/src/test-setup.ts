@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { setConfirmHandler } from './ui/confirm';
+import { forgetKept } from './ui/useKept';
 
 // The test DOM has no canvas: answer "no context" quietly instead of printing "not implemented".
 HTMLCanvasElement.prototype.getContext = function getContext() {
@@ -12,5 +13,7 @@ HTMLCanvasElement.prototype.getContext = function getContext() {
 
 afterEach(() => {
   cleanup();
+  // A test that ends as a phone leaves no open form to the next one.
+  forgetKept();
   setConfirmHandler(null);
 });

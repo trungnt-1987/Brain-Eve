@@ -1310,7 +1310,7 @@
   "github": {
     "title": "GitHub",
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
-    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked" },
+    "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked", "waiting": "Waiting for you on GitHub" },
     "state": {
       "none": "Not connected.",
       "ok": "Connected as {{login}}.",
@@ -1693,12 +1693,14 @@
   "sb": {
     "phone": {
       "unsaved": "Not saved",
-      "note": "Every note of the open Brain, the latest change first. Press the groups above to hide or show them. The magnifier searches by name, folder, #tag or inside the notes. The graph button draws the notes with the links between them.",
+      "note": "Every note of the open Brain. The latest change comes first unless another order is picked in \"⋯\". Press the groups above to hide or show them. The magnifier searches by name, folder, #tag or inside the notes. The graph button draws the notes with the links between them.",
       "graph": "Show the graph",
       "list": "Show the list",
       "inContent": "Inside the notes",
       "tag": "Tag",
       "newTag": "Add a new tag",
+      "sort": "Sort the list",
+      "sorts": { "recent": "Latest change first", "title": "By name", "links": "Most links first" },
       "versions": "History",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} matching notes. Show them in the list"

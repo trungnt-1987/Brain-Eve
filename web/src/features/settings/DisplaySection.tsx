@@ -129,13 +129,14 @@ function ThemeRow() {
 
 /** Ask the server, show the result in the row. The change is already on screen. */
 function useServerChange(setStatus: (status: Status) => void) {
-  const { t } = useTranslation();
+  const { i18n } = useTranslation();
   return async (patch: Parameters<typeof changeDisplay>[0]) => {
+    // Said in the language of that moment: the change may be the language itself.
     try {
       await changeDisplay(patch);
-      setStatus({ ok: true, text: t('settings.saved') });
+      setStatus({ ok: true, text: i18n.t('settings.saved') });
     } catch {
-      setStatus({ ok: false, text: t('settings.saveFailed') });
+      setStatus({ ok: false, text: i18n.t('settings.saveFailed') });
     }
   };
 }

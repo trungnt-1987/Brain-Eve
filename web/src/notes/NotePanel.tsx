@@ -446,7 +446,7 @@ export function NotePanel(props: Props) {
             <div className="sb-ph-tags" role="group" aria-label={t('sb.tags.label')}>
               {tags.map((tag) => (
                 <button key={tag} type="button" className="ph-chip" aria-haspopup="dialog" onClick={() => setTagging(true)}>
-                  #{tag}
+                  <span>#{tag}</span>
                 </button>
               ))}
               <button type="button" className="ph-chip" aria-label={t('sb.tags.add')} aria-haspopup="dialog" onClick={() => setTagging(true)}>

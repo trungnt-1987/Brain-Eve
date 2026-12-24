@@ -39,10 +39,15 @@ const MAX_DOCUMENTS = 100;
 
 // -- instructions ----------------------------------------------------------------------------
 
-export function InstructionsPanel({ project }: { project: Project }) {
+interface InstructionsProps {
+  project: Project;
+  /** What is typed, null while it is the saved text. Held by the page: another tab does not drop it. */
+  draft: string | null;
+  setDraft: (text: string | null) => void;
+}
+
+export function InstructionsPanel({ project, draft, setDraft }: InstructionsProps) {
   const { t } = useTranslation();
-  // What is typed, null while it is the saved text.
-  const [draft, setDraft] = useKept<string | null>(`project.${project.id}.instructions`, null);
   const [saved, setSaved] = useState<{ body: string; hash: string } | null>(null);
   const [status, setStatus] = useKeptNote<string | null>(`project.${project.id}.instructions.status`, null);
   const [error, setError] = useKept<string | null>(`project.${project.id}.instructionsError`, null);

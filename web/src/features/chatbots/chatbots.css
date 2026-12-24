@@ -73,7 +73,6 @@
 html.phone-ui .ib-unsaved > .link { padding-inline: 0; color: var(--brand-strong); font-weight: 600; }
 .cb-error {
   margin: 0;
-  overflow-wrap: anywhere;
   color: var(--err);
   font-size: var(--fs-sm);
 }
@@ -2505,7 +2504,7 @@ button.ib-pen { min-height: 0; min-width: 0; }
 @media (max-width: 720px) {
   /* ---- the page and its tabs ---- */
   html.phone-ui .cb-page { display: block; }
-  html.phone-ui .cb-error { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; }
+  html.phone-ui .cb-error { margin: 0; overflow-wrap: anywhere; font-size: 0.8125rem; line-height: 1.125rem; }
   .cb-ph-logo { width: 22px; height: 22px; flex: none; }
   .st-ph-pick { display: flex; margin-right: var(--sp-3); }
   .ph-kv .st-delta { font-size: 0.6875rem; font-weight: 500; }
@@ -2567,6 +2566,8 @@ button.ib-pen { min-height: 0; min-width: 0; }
   .ib-ph-info .ib-cards { gap: 0; padding: 0; }
   .ib-ph-info .ib-card { padding: var(--sp-2) var(--sp-4) var(--sp-2h); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
   .ib-ph-info .ib-card:last-of-type { border-bottom: 0; }
+  .ib-ph-info .ib-facts-list { gap: 0; }
+  .ib-ph-info .ib-fact { min-height: 44px; }
   .ib-ph-info .ib-card-head h4 { font-size: 0.8125rem; color: var(--muted); }
   .ib-ph-info textarea { min-height: 72px; }
   .ib-ph-info .ib-advisor { padding: var(--sp-2) var(--sp-3) 0; }

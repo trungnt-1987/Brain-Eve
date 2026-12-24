@@ -149,7 +149,9 @@ function ChatRow({
             e.preventDefault();
             const next = renaming.trim();
             done();
-            if (next && next !== chat.title) view.rename(chat, next);
+            if (!next || next === chat.title) return;
+            // Not taken: the box opens again with the text.
+            void view.rename(chat, next).then((ok) => ok || onRename(next));
           }}
         >
           <input

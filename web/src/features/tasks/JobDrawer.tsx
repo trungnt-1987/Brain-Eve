@@ -12,6 +12,7 @@ import { createJob, type Job, type JobRun, jobRuns, patchJob, type ToolMode } fr
 import { clockOf, dayKey, zoneOrDevice } from './dates';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem, PhoneSeg, PhoneSelect, PhoneSwitch } from '../../ui/phoneKit';
+import { useLayer, useLeave } from '../../ui/Sheet';
 import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { jobErrorMessage } from './errors';
@@ -57,6 +58,11 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const [level, setLevel] = useKept<ToolMode>(`${kept}.level`, job?.tool_mode ?? 'full');
   const phone = usePhone();
   const [remember, setRemember] = useKept(`${kept}.remember`, job?.remember_last ?? false);
+  // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
+  const filled = JSON.stringify([action, name, payload, draft, level, remember]);
+  const [untouched] = useKeptNote(`${kept}.untouched`, filled);
+  const leave = useLeave(!busy && filled !== untouched, onClose);
+  useLayer(leave);
 
   useEffect(() => {
     if (!job) return undefined;
@@ -114,7 +120,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
     const title = job ? t('tasks.jobForm.titleEdit') : t('tasks.jobForm.titleNew');
     return (
       <section className="tk-ph-job" aria-label={title}>
-        <PhoneHead title={title} back={{ label: t('tasks.drawer.close'), onClick: onClose }} bell={false} noHelp />
+        <PhoneHead title={title} back={{ label: t('tasks.drawer.close'), onClick: leave }} bell={false} noHelp />
         <form onSubmit={(e) => void submit(e)}>
           {!job && (
             <PhoneSeg

@@ -1377,6 +1377,67 @@ describe('Trò chuyện on a phone (v0.1.29)', () => {
     expect(screen.getByRole('textbox', { name: 'Tên dự án' })).toHaveValue('Kho');
   });
 
+  it('makes one project however many times its button is pressed', async () => {
+    asPhone();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Trò chuyện">
+          <ChatPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /Lịch sử/ }));
+    await user.click(await screen.findByRole('button', { name: /^Xem cuộc trò chuyện theo dự án:/ }));
+    await user.click(screen.getByRole('button', { name: 'Tạo dự án mới' }));
+    let answer: (response: Response) => void = () => {};
+    fetchApi.queue('POST /api/projects', new Promise<Response>((done) => (answer = done)));
+    await user.type(screen.getByRole('textbox', { name: 'Tên dự án' }), 'Kho');
+    const make = screen.getByRole('button', { name: 'Tạo dự án' });
+    await user.click(make);
+    await user.click(make);
+    await user.click(make);
+    const posts = () => fetchApi.fn.mock.calls.filter(([url, init]) => init?.method === 'POST' && String(url) === '/api/projects');
+    expect(posts()).toHaveLength(1);
+    await act(async () => answer(jsonResponse(201, { ...PROJECT, id: 'b'.repeat(32), name: 'Kho', chats: 0 })));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Tên dự án' })).toBeNull());
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('on a computer, a name the server refuses comes back into its box', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    const refused = () => jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } });
+    const box = () => screen.findByDisplayValue('Tên mới');
+    // In the list.
+    await user.click(await screen.findByRole('button', { name: `Thêm thao tác cho "${CONV.title}"` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    fetchApi.queue(`PATCH /api/chat/conversations/${CONV.id}`, refused());
+    await user.clear(screen.getByDisplayValue(CONV.title));
+    await user.keyboard('Tên mới{Enter}');
+    expect(await box()).toBeInTheDocument();
+    expect(await screen.findByText(/^Không /)).toBeInTheDocument();
+    await user.click(await box());
+    await user.keyboard('{Escape}');
+    // Over the open chat.
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${CONV.title}`) }));
+    await user.click(await screen.findByRole('button', { name: 'Đổi tên' }));
+    fetchApi.queue(`PATCH /api/chat/conversations/${CONV.id}`, refused());
+    await user.clear(screen.getByDisplayValue(CONV.title));
+    await user.keyboard('Tên mới{Enter}');
+    expect(await box()).toBeInTheDocument();
+  });
+
   it('a chat named on its side: the sheet that asked for its name does not come back', async () => {
     const turn = asTurningPhone();
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));
@@ -1420,5 +1481,32 @@ describe('Trò chuyện on a phone (v0.1.29)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.click(bar.getByRole('button', { name: /Lịch sử/ }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('keeps the new name in its sheet when the server refuses it', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PhoneScreen title="Trò chuyện">
+          <ChatPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /Lịch sử/ }));
+    await user.click(await screen.findByRole('button', { name: `Thêm thao tác cho "${CONV.title}"` }));
+    await user.click(await screen.findByRole('button', { name: 'Đổi tên' }));
+    const box = await screen.findByDisplayValue(CONV.title);
+    await user.type(box, ' 2027');
+    fetchApi.queue(`PATCH /api/chat/conversations/${CONV.id}`, jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+    expect(await screen.findByDisplayValue(`${CONV.title} 2027`)).toBeInTheDocument();
+    fetchApi.queue(`PATCH /api/chat/conversations/${CONV.id}`, jsonResponse(200, { ...CONV, title: `${CONV.title} 2027` }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(screen.queryByDisplayValue(`${CONV.title} 2027`)).toBeNull());
   });
 });

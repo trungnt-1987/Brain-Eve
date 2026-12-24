@@ -17,7 +17,7 @@ import {
   RequiredMark,
 } from "../../ui/FieldError";
 import { PhoneItem, PhoneTabs } from "../../ui/phoneKit";
-import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
+import { ActionSheet, Sheet, type SheetEntry, useLayer, useLeave } from "../../ui/Sheet";
 import { useKept, useKeptNote } from "../../ui/useKept";
 import { usePhone } from "../../ui/usePhone";
 import { ChannelLogo } from "../channels/ChannelLogo";
@@ -135,6 +135,14 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [error, setError] = useKeptNote(`${kept}.error`, "");
   const [nameError, setNameError] = useKeptNote(`${kept}.nameError`, "");
   const [agentError, setAgentError] = useKeptNote(`${kept}.agentError`, "");
+  // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
+  const filled = JSON.stringify([
+    name, agent, accountIds, audience, replyWhen, level, allDay, from, to, days, yieldMin, quiet,
+    groupTyping, avatarHint, profile, friends, useGuide, labels, aliases,
+  ]);
+  const [untouched] = useKeptNote(`${kept}.untouched`, filled);
+  const leave = useLeave(!busy && filled !== untouched, onCancel);
+  useLayer(leave);
 
   const needsRisk =
     (RAISED.includes(level) && bot?.level !== level) ||
@@ -227,7 +235,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       <PhoneHead
         title={bot ? t("chatbots.form.titleEdit", { name: bot.name }) : t("chatbots.form.titleNew")}
         sub=""
-        back={{ label: t("chatbots.form.cancel"), onClick: onCancel }}
+        back={{ label: t("chatbots.form.cancel"), onClick: leave }}
         noHelp
       />
       <h2>
@@ -524,7 +532,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           type="button"
           className="secondary"
           disabled={busy}
-          onClick={onCancel}
+          onClick={leave}
         >
           {t("chatbots.form.cancel")}
         </button>

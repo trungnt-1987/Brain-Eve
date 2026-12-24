@@ -134,6 +134,9 @@ describe('Settings › Display', () => {
     expect(screen.getByRole('option', { name: /Theo máy chủ: \(UTC\+07:00\) Asia\/Ho Chi Minh/ })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'English' }));
     expect(await screen.findByRole('heading', { name: 'Language and region' })).toBeInTheDocument();
+    // Said in the language just picked.
+    const row = screen.getByRole('radio', { name: 'English' }).closest('.set-row, li, div[class*="row"]') as HTMLElement;
+    expect(await within(row).findByText('Saved')).toBeInTheDocument();
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
   });
 

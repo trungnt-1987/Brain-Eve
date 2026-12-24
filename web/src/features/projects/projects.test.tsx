@@ -468,6 +468,35 @@ describe('Dự án on a phone (v0.1.29)', () => {
     return () => act(async () => go());
   }
 
+  it('answers the first question of a new chat, though it opens as a screen of its own meanwhile', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=chats`);
+    const ws = await waitFor(() => FakeWebSocket.last());
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Hỏi Eve trong dự án này…' }), 'VLAN nào cho camera?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    act(() => ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, provider: 'anthropic', model: null }));
+    act(() => ws.emit({ type: 'delta', text: 'VLAN 20.' }));
+    expect(await screen.findByText('VLAN 20.')).toBeInTheDocument();
+    // The same chat on the same line: a second one would have hung up on the answer.
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(ws.readyState).toBe(FakeWebSocket.OPEN);
+  });
+
+  it('keeps the instructions being typed while another part of the project is looked at', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=instructions`);
+    const box = await screen.findByDisplayValue('Trả lời ngắn');
+    await user.type(box, ' thôi');
+    await user.click(screen.getByRole('tab', { name: 'Tài liệu' }));
+    expect(screen.queryByDisplayValue('Trả lời ngắn thôi')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Hướng dẫn' }));
+    expect(await screen.findByDisplayValue('Trả lời ngắn thôi')).toBeInTheDocument();
+  });
+
   it('says that a save failed also when the phone was turned meanwhile, and keeps the form open', async () => {
     const turn = asTurningPhone();
     const user = userEvent.setup();

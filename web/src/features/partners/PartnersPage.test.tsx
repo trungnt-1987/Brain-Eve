@@ -361,6 +361,24 @@ describe('PartnersPage', () => {
     expect(await prompt()).toHaveValue(text);
   });
 
+  it('a phone turned twice shows the same tab of the side sheet again', async () => {
+    const turn = asTurningPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Lịch sử trò chuyện' }));
+    const tab = async () => within(await screen.findByRole('dialog')).findByRole('tab', { name: /^Công việc/ });
+    await user.click(await tab());
+    turn(false);
+    turn(true);
+    expect(await tab()).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('on a phone, asks before a pasted link is dropped with the documents panel', async () => {
     asPhone();
     render(
@@ -472,6 +490,32 @@ describe("an assistant's history by project (#15)", () => {
 
   const filterButton = () => screen.findByRole('button', { name: /^Lọc theo dự án:/ });
   const listed = () => [...document.querySelectorAll('.pt-chat-list .pt-chat-open > span:first-of-type')].map((e) => e.textContent);
+
+  it('on a phone makes one project however many times its button is pressed (v0.1.29)', async () => {
+    asPhone();
+    render(
+      <MemoryRouter initialEntries={['/partners?p=agent:viet-bai']}>
+        <PhoneScreen title="Trợ lý">
+          <PartnersPage />
+        </PhoneScreen>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác của trang' }));
+    await user.click(await screen.findByRole('button', { name: /^Lịch sử/ }));
+    await user.click(await filterButton());
+    await user.click(await screen.findByRole('button', { name: 'Tạo dự án mới' }));
+    let answer: (response: Response) => void = () => {};
+    fetchApi.queue('POST /api/projects', new Promise<Response>((done) => (answer = done)));
+    await user.type(screen.getByRole('textbox', { name: 'Tên dự án mới' }), 'Kho');
+    const make = screen.getByRole('button', { name: 'Tạo' });
+    await user.click(make);
+    await user.click(make);
+    expect(calls('POST', '/api/projects')).toHaveLength(1);
+    await act(async () => answer(jsonResponse(201, { ...projects[0], id: 'moi', name: 'Kho' })));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Tên dự án mới' })).toBeNull());
+    expect(calls('POST', '/api/projects')).toHaveLength(1);
+  });
 
   it('filters by project with counts, unread dots, pinned first, and remembers it per assistant', async () => {
     page('/partners?p=agent:viet-bai');

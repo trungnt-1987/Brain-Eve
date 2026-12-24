@@ -92,6 +92,41 @@ def test_upgrade_puts_full_access_projects_back(at_0010: Path) -> None:
     con.close()
 
 
+def _old_goal(con: sqlite3.Connection, goal_id: int, message: int | None) -> None:
+    """A goal as a version before v0.1.29 left it, with just enough in its columns."""
+    row: dict[str, object] = {"id": goal_id, "source_message_id": message}
+    for _, name, kind, required, default, _pk in con.execute("PRAGMA table_info(goals)"):
+        if required and default is None and name not in row:
+            row[name] = {"JSON": "[]", "DATETIME": NOW}.get(kind, 0 if "CHAR" not in kind else "x")
+    marks = ", ".join("?" for _ in row)
+    con.execute(f"INSERT INTO goals ({', '.join(row)}) VALUES ({marks})", tuple(row.values()))  # noqa: S608
+
+
+def test_goals_from_before_take_the_project_of_their_message(at_0010: Path) -> None:
+    """v0.1.29: only a goal formed from a message says which project it came from."""
+    _seed(at_0010)
+    url = _url(at_0010)
+    migrate.upgrade(url, "0042_conversation_meta")
+    con = sqlite3.connect(at_0010)
+    first = {
+        chat: con.execute(
+            "SELECT min(id) FROM chat_messages WHERE conversation_id = ?", (chat,)
+        ).fetchone()[0]
+        for chat in ("c1", "c2")
+    }
+    for goal, message in ((1, first["c1"]), (2, first["c2"]), (3, None), (4, 9999)):
+        _old_goal(con, goal, message)
+    con.commit()
+    con.close()
+    migrate.upgrade(url, "0043_goal_project")
+    con = sqlite3.connect(at_0010)
+    rows = con.execute("SELECT id, project_id FROM goals ORDER BY id").fetchall()
+    assert rows == [(1, "p1"), (2, None), (3, None), (4, None)]
+    con.close()
+    migrate.downgrade(url, "0042_conversation_meta")
+    assert _count(at_0010, "goals") == 4
+
+
 def test_chat_list_upgrade_and_downgrade_keep_messages(at_0010: Path) -> None:
     _seed(at_0010)
     url = _url(at_0010)

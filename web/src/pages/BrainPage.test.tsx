@@ -514,6 +514,52 @@ describe('Second Brain on a phone (v0.1.29)', () => {
     expect(screen.queryByRole('button', { name: /^Ngưỡng cảnh báo.*notes/ })).not.toBeInTheDocument();
   });
 
+  it('orders the list as picked in "⋯" and remembers it', async () => {
+    asPhone();
+    const week = (n: number, day: string) => ({ path: `notes/tuan-${n}.md`, title: `Tuần ${n}`, folder: 'notes', tags: [], modified_at: `2026-11-${day}T03:00:00Z` });
+    const more = [week(9, '10'), week(10, '28')];
+    const nodes = more.map((n) => ({ id: n.path, title: n.title, folder: 'notes', tags: [], missing: false }));
+    for (let i = 0; i < 2; i += 1) {
+      api.queue('GET /api/brain/notes', jsonResponse(200, [...SUMMARIES, ...more]));
+      api.queue('GET /api/brain/graph', jsonResponse(200, { ...GRAPH, nodes: [...GRAPH.nodes, ...nodes] }));
+    }
+    const user = userEvent.setup();
+    const show = () =>
+      render(
+        <MemoryRouter initialEntries={['/brain']}>
+          <PhoneScreen title="Second Brain">
+            <Routes>
+              <Route path="/brain" element={<BrainPage />} />
+            </Routes>
+          </PhoneScreen>
+        </MemoryRouter>,
+      );
+    const titles = () => [...document.querySelectorAll('.ph-list .ph-main b')].map((el) => el.textContent ?? '');
+    const first = show();
+    await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ });
+    const pick = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Thao tác của trang' }));
+      const row = within(screen.getByRole('dialog')).getByRole('button', { name });
+      const on = row.getAttribute('aria-pressed');
+      await user.click(row);
+      return on;
+    };
+    // As the server gives them, so that no order comes for free.
+    expect(titles()).toEqual(['Tuần 10', 'Kiểm tra hằng tuần', 'Ngưỡng cảnh báo', 'Tuần 9']);
+    expect(await pick('Nhiều liên kết trước')).toBe('false');
+    expect(titles()).toEqual(['Ngưỡng cảnh báo', 'Kiểm tra hằng tuần', 'Tuần 9', 'Tuần 10']);
+    expect(await pick('Theo tên')).toBe('false');
+    const byName = ['Kiểm tra hằng tuần', 'Ngưỡng cảnh báo', 'Tuần 9', 'Tuần 10'];
+    expect(titles()).toEqual(byName);
+    first.unmount();
+    show();
+    await screen.findByRole('button', { name: /^Kiểm tra hằng tuần/ });
+    expect(titles()).toEqual(byName);
+    expect(await pick('Theo tên')).toBe('true');
+    expect(await pick('Mới sửa trước')).toBe('false');
+    expect(titles()[0]).toBe('Tuần 10');
+  });
+
   it('a link to a note is one step back, also when it opens the note', async () => {
     asPhone();
     const user = userEvent.setup();

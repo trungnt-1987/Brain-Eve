@@ -235,7 +235,7 @@ export function ZaloAccounts({
             error={error}
             onClose={() => setEditing(null)}
             onSave={(name) =>
-              void run(async () => {
+              run(async () => {
                 await renameZaloAccount(renamed.id, name);
                 setEditing(null);
               })

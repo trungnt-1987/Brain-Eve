@@ -3,7 +3,7 @@
 // The tabs of the Trợ lý page's right column (v0.1.4): Lịch sử, Công việc, Cài đặt. The first
 // tab is the one that shows whenever an assistant, Eve Core or a workflow is picked.
 import { History, ListChecks, Settings } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { usePersonaView } from '../../pages/ChatPage';
@@ -28,11 +28,11 @@ export function SideTabs(props: Props) {
   return usePhone() ? <SheetTabs {...props} /> : <ColumnTabs {...props} />;
 }
 
-function SheetTabs({ tabs, badges, children }: Props) {
+function SheetTabs({ name, tabs, badges, children }: Props) {
   const { t } = useTranslation();
   // A phone opens this as a sheet, from "Lịch sử" or from "Cài đặt trợ lý".
   const asked = usePersonaView()?.sideTab;
-  const [tab, setTab] = useState<SideTabId>(asked && tabs.includes(asked) ? asked : (tabs[0] ?? 'history'));
+  const [tab, setTab] = useKept<SideTabId>(`partners.sheet.${name}`, asked && tabs.includes(asked) ? asked : (tabs[0] ?? 'history'));
   return (
     <>
       <PhoneTabs<SideTabId>

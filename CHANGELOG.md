@@ -32,8 +32,9 @@ Bản làm lại giao diện trên điện thoại (khung hẹp từ 720 px tr�
 
 ### Thêm (chỉ trên điện thoại)
 
-- Tìm nhanh trên thanh trên của Nhiệm vụ, Dự án, Kết nối MCP. Ghim và lưu trữ dự án ngay từ danh sách. Nút chép mã ghép ở Kênh nhắn tin. Tìm ghi chú trên Đồ thị của Second Brain.
-- Bảng nhập đang có chữ chưa lưu thì hỏi trước khi đóng, kể cả khi máy chủ vừa từ chối. Nút Back của điện thoại đóng bảng đang mở, trang bên dưới giữ nguyên. Xoay ngang màn hình không làm mất chữ đang nhập hay câu báo lỗi.
+- Tìm nhanh trên thanh trên của Nhiệm vụ, Dự án, Kết nối MCP. Ghim và lưu trữ dự án ngay từ danh sách. Nút chép mã ghép ở Kênh nhắn tin. Tìm ghi chú trên Đồ thị của Second Brain. Chọn thứ tự danh sách ghi chú trong "⋯" của Second Brain.
+- Kéo tay nắm của bảng trượt xuống để đóng. Đổi khoá Webhook có hỏi trước.
+- Bảng nhập và biểu mẫu đang có chữ chưa lưu thì hỏi trước khi đóng, kể cả khi máy chủ vừa từ chối. Nút Back của điện thoại đóng bảng đang mở, trang bên dưới giữ nguyên. Xoay ngang màn hình không làm mất chữ đang nhập hay câu báo lỗi.
 - Câu báo lỗi hiện ngay trong bảng đang mở và không theo sang biểu mẫu mở sau.
 
 ### Sửa
@@ -41,10 +42,14 @@ Bản làm lại giao diện trên điện thoại (khung hẹp từ 720 px tr�
 - **Trợ năng trên điện thoại:** tên đọc lên của mỗi dòng khớp với chữ đang hiện; ô chọn Model mặc định của trợ lý Eve có tên.
 - **Tài liệu hướng dẫn:** mô tả đúng vị trí các nút trên điện thoại.
 - **Câu báo trên cả máy tính:** Team > Mục tiêu giữ câu từ chối trên màn hình; Dự án > Hướng dẫn báo "Đã lưu."; ghi chú khách trong Chatbot chưa lưu được thì có dòng báo để lưu lại hoặc bỏ; câu lỗi cũ mất khi đóng biểu mẫu Webhook hoặc khi mở Đổi tên tài khoản Zalo cá nhân khác; tạo xong một thử nghiệm cải tiến thì hai ô nhập được xoá trống.
+- **Chữ đổi trên cả máy tính do phần phạm vi dự án:** hai đoạn giải thích ở Team > Tài liệu, câu hỏi khi hoàn tác lần học gần nhất ở Tự học, mục "Trong dự án" ở bộ lọc bài học, mục "Chỉ trong một dự án" ở phạm vi bài học của trợ lý. Tên đọc của nhóm nút cuối thanh bên là "Ngôn ngữ".
+- **Không mất chữ vừa nhập (cả máy tính):** hướng dẫn của dự án đang viết dở còn nguyên khi mở phần khác của dự án rồi quay lại; tên cuộc trò chuyện mới và nhiệm vụ thêm nhanh mà máy chủ từ chối thì trở lại ô nhập để gửi lại.
+- **Cài đặt > Hiển thị:** đổi ngôn ngữ xong, dòng "Đã lưu" hiện bằng ngôn ngữ vừa chọn.
 
 ### Kiểm thử
 
 - Thêm kiểm thử phạm vi dự án cho từng nơi gọi: hội thoại, Trợ lý, việc theo lịch, Team, chatbot, công cụ đọc tệp.
+- Rà soát độc lập lần cuối toàn bộ bản này: 1 lỗi High, 1 Medium, 18 Low; đã sửa và kiểm lại đạt (mục 3 của docs/release/v0.1.29.md).
 - Thêm kiểm thử giao diện điện thoại cho từng màn hình. Kiểm thử toàn trình trên điện thoại quét thêm 10 màn hình về trợ năng (axe) và vùng chạm.
 
 ## [0.1.28] - 2026-12-23

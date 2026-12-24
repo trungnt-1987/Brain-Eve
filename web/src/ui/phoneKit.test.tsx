@@ -26,6 +26,7 @@ import {
   usePart,
 } from './phoneKit';
 import { asTurningPhone } from '../test-phone';
+import { answerConfirm } from '../test-utils';
 import { useLongPress } from './useLongPress';
 import { usePhone } from './usePhone';
 
@@ -208,6 +209,28 @@ describe('phone choices', () => {
     await user.type(field, '  Mới ');
     await user.click(screen.getByRole('button', { name: 'Lưu' }));
     expect(save).toHaveBeenCalledWith('Mới');
+  });
+
+  it('NameSheet sends a name once, and asks for it again only when it was not taken', async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    const ask = answerConfirm(false);
+    let answer: () => void = () => undefined;
+    const save = vi.fn(() => new Promise<void>((done) => (answer = done)));
+    render(<NameSheet title="Đổi tên" label="Tên" start="Cũ" max={60} action="Lưu" onSave={save} onClose={close} />);
+    await user.type(screen.getByLabelText('Tên'), ' hơn{Enter}');
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Tên'), '{Enter}');
+    expect(save).toHaveBeenCalledOnce();
+    // On its way: closing loses nothing.
+    await user.keyboard('{Escape}');
+    expect(close).toHaveBeenCalledOnce();
+    expect(ask).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeEnabled();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('PhoneFold with a name of its own: of two rows with one title only the open one comes back', async () => {

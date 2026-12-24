@@ -364,6 +364,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
       setError(null);
     } catch (err) {
       setError(jobErrorMessage(err, t));
+      // Not taken: the text goes back into its box, unless the next one is being typed there.
+      setDraft((now) => now || title);
     }
     reload();
   }

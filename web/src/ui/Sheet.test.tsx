@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The bottom sheet of the phone layout (v0.1.29): a real dialog with rows.
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -62,6 +62,30 @@ describe('Sheet', () => {
       await user.click(close());
       expect(screen.queryByRole('dialog')).toBeNull();
     }
+  });
+
+  it('closes when the grip is pulled down far enough, and comes back up when it is not', () => {
+    const close = vi.fn();
+    render(
+      <Sheet title="Bảng giá" onClose={close}>
+        <p>Nội dung</p>
+      </Sheet>,
+    );
+    const box = screen.getByRole('dialog');
+    const grip = within(box).getByRole('button', { name: 'Đóng' });
+    const pull = (to: number) => {
+      fireEvent.pointerDown(grip, { clientY: 100 });
+      fireEvent.pointerMove(grip, { clientY: to });
+      expect(box.style.translate).toBe(`0px ${to - 100}px`);
+      fireEvent.pointerUp(grip, { clientY: to });
+      // The browser makes a press of it; it is not a tap.
+      fireEvent.click(grip);
+      expect(box.style.translate).toBe('');
+    };
+    pull(130);
+    expect(close).not.toHaveBeenCalled();
+    pull(190);
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('closes before the action runs; a row that stays keeps the sheet open', async () => {
@@ -629,6 +653,62 @@ describe('Sheet', () => {
       // The router never heard of it.
       expect(left).not.toHaveBeenCalled();
       window.removeEventListener('popstate', left);
+    });
+
+    it('closes a sheet on the first screen of a visit too, then leaves as if it had not been there', async () => {
+      const left = vi.fn();
+      window.addEventListener('popstate', left);
+      // The page before Eve, then Eve's first screen: nothing of Eve is under it.
+      window.history.replaceState({ page: 'trước' }, '', '/truoc');
+      window.history.pushState({ idx: 0, key: 'k' }, '', '/files');
+      noteStep();
+      function One() {
+        const [open, setOpen] = useState(true);
+        return open ? (
+          <Sheet title="Tệp" onClose={() => setOpen(false)}>
+            <p>Nội dung</p>
+          </Sheet>
+        ) : null;
+      }
+      render(<One />);
+      window.history.back();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(backed);
+      expect(window.location.pathname).toBe('/files');
+      expect(left).not.toHaveBeenCalled();
+      window.history.back();
+      await waitFor(() => expect(window.location.pathname).toBe('/truoc'));
+      window.removeEventListener('popstate', left);
+    });
+
+    it('knows the copy of the first screen again after a reload, and after Back and Forward', async () => {
+      const close = vi.fn();
+      const step = async (go: () => void) => {
+        go();
+        await act(backed);
+      };
+      window.history.replaceState({ page: 'trước' }, '', '/truoc');
+      window.history.pushState({ idx: 0, key: 'k' }, '', '/files');
+      noteStep();
+      const one = render(<Sheet title="Tệp" onClose={close}>x</Sheet>);
+      one.unmount();
+      expect(window.history.state).toMatchObject({ idx: 1, twin: true });
+      // The router puts a filter in the address of the copy.
+      window.history.replaceState({ idx: 1, key: 'l' }, '', '/files?q=a');
+      noteStep();
+      expect(window.history.state).toMatchObject({ idx: 1, key: 'l', twin: true });
+      // Reloaded there: Back leaves at once, no press is lost on the same screen.
+      await step(() => window.history.back());
+      expect(window.location.pathname).toBe('/truoc');
+      // Forward to the screen, then to its copy: the router draws nothing anew and says nothing.
+      await step(() => window.history.forward());
+      noteStep();
+      await step(() => window.history.forward());
+      expect(window.location.search).toBe('?q=a');
+      render(<Sheet title="Tệp" onClose={close}>x</Sheet>);
+      await step(() => window.history.back());
+      expect(close).toHaveBeenCalledOnce();
+      expect(window.location.pathname).toBe('/files');
     });
 
     it('closes a box of its own over a sheet, not the sheet under it, and only on a phone', async () => {

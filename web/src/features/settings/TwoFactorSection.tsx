@@ -19,6 +19,7 @@ import {
   type TwoFactorStart,
 } from '../../api';
 import { RecoveryCodes } from '../../components/RecoveryCodes';
+import { useUnsaved } from '../../ui/Sheet';
 import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import './i18n';
 
@@ -53,6 +54,9 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
   const [status, setStatus] = useKeptNote<{ ok: boolean; text: string } | null>('twoFactor.step.status', null);
   const on = Boolean(session.two_factor);
   const left = session.recovery_left ?? 0;
+
+  // The codes are shown once: closing their sheet by accident would lose them.
+  useUnsaved(step.kind === 'codes');
 
   function go(next: Step) {
     setStep(next);

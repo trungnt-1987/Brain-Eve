@@ -93,7 +93,8 @@
   .app.phone-full .content { padding-bottom: 0; }
 
   /* ---- bottom bar ---- */
-  .app.phone .bb-item { min-height: 48px; gap: 1px; padding: 3px var(--sp-hair); font-size: 0.6875rem; }
+  /* Five whole names also on the narrowest phone with large text. */
+  .app.phone .bb-item { min-height: 48px; gap: 1px; padding: 3px var(--sp-hair); font-size: min(0.6875rem, 3.5vw); }
   .app.phone .bb-item svg { width: 20px; height: 20px; }
 
   /* ---- rows edge to edge ---- */
@@ -205,6 +206,8 @@
 
   /* ---- dialogs come up from the bottom edge, like the sheets ---- */
   html.phone-ui :is(.key-scrim, .cf-scrim) { place-items: end stretch; padding: 0; }
+  /* A question stands over the form it asks about. */
+  html.phone-ui .cf-scrim { z-index: 90; }
   html.phone-ui :is(.key-dialog, .cf-dialog) { width: 100%; max-width: none; max-height: calc(100dvh - 40px); border: 0; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   html.phone-ui .key-dialog-head { min-height: 48px; padding: 0 var(--sp-1) 0 var(--sp-4); }
   html.phone-ui .key-dialog-head h2 { min-width: 0; font-size: 1rem; }
@@ -216,6 +219,8 @@
   html.phone-ui .cf-body { font-size: 0.875rem; line-height: 1.25rem; }
   html.phone-ui .cf-actions button { flex: 1; min-height: 36px; }
   html.phone-ui :is(.tk-toasts, .nt-toasts) { z-index: 95; }
+  /* A sheet leaves the top of the screen free: a toast goes there, off the rows and the buttons. */
+  html.phone-ui:has(.sheet-wrap, .key-scrim, .cf-scrim) :is(.tk-toasts, .nt-toasts) { top: calc(var(--sp-hair) + env(safe-area-inset-top)); bottom: auto; }
 
   /* ---- a list of choices opens as a sheet where the browser lets us draw it ---- */
   @supports (appearance: base-select) {

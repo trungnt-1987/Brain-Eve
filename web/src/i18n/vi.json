@@ -1310,7 +1310,7 @@
   "github": {
     "title": "GitHub",
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
-    "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được" },
+    "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được", "waiting": "Đang chờ cho phép trên GitHub" },
     "state": {
       "none": "Chưa kết nối.",
       "ok": "Đã kết nối với tài khoản {{login}}.",
@@ -1693,12 +1693,14 @@
   "sb": {
     "phone": {
       "unsaved": "Chưa lưu",
-      "note": "Mọi ghi chú của Bộ não đang mở, mới sửa đứng trước. Bấm các nhóm ở trên để ẩn hoặc hiện. Kính lúp tìm theo tên, thư mục, #thẻ hoặc trong nội dung. Nút đồ thị vẽ các ghi chú cùng liên kết giữa chúng.",
+      "note": "Mọi ghi chú của Bộ não đang mở. Mặc định mới sửa đứng trước; đổi thứ tự trong \"⋯\". Bấm các nhóm ở trên để ẩn hoặc hiện. Kính lúp tìm theo tên, thư mục, #thẻ hoặc trong nội dung. Nút đồ thị vẽ các ghi chú cùng liên kết giữa chúng.",
       "graph": "Xem đồ thị",
       "list": "Xem danh sách",
       "inContent": "Trong nội dung",
       "tag": "Thẻ",
       "newTag": "Thêm thẻ mới",
+      "sort": "Sắp xếp danh sách",
+      "sorts": { "recent": "Mới sửa trước", "title": "Theo tên", "links": "Nhiều liên kết trước" },
       "versions": "Lịch sử",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} ghi chú khớp. Xem trong danh sách"

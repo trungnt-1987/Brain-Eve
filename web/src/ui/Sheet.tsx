@@ -33,6 +33,9 @@ import { comesBack, isTurning, justTurned, usePhone } from './usePhone';
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
 
+/** How far the grip is pulled down to close the sheet. */
+const PULL_PX = 56;
+
 const ERRORS = '[role="alert"], .error, .set-status.bad, .imp-note-bad, .lrn-note-bad, .sk-note-bad';
 
 /** The forms in the sheet that hold text not saved yet. */
@@ -262,6 +265,15 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
   useEffect(() => {
     close.current = leave;
   });
+  /** A finger pulls the grip: the sheet follows it, and closes when it was pulled far enough. */
+  const pull = useRef<{ from: number; moved: boolean } | null>(null);
+  function letGo() {
+    box.current?.style.removeProperty('translate');
+    const ended = pull.current;
+    window.setTimeout(() => {
+      if (pull.current === ended) pull.current = null;
+    });
+  }
 
   useEffect(() => {
     const remove = addLayer({ id, over, close: () => void close.current(), slot: said.current });
@@ -331,7 +343,31 @@ export function Sheet({ title, quiet = false, onClose, tall = false, className, 
           turned.clear();
         }}
       >
-        <button type="button" className="sheet-grip" aria-label={closeLabel ?? t('phone.close')} onClick={() => void leave()} />
+        <button
+          type="button"
+          className="sheet-grip"
+          aria-label={closeLabel ?? t('phone.close')}
+          onPointerDown={(e) => {
+            pull.current = { from: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!pull.current) return;
+            const down = Math.max(0, e.clientY - pull.current.from);
+            if (down > 8) pull.current.moved = true;
+            if (pull.current.moved) box.current?.style.setProperty('translate', `0px ${down}px`);
+          }}
+          onPointerUp={(e) => {
+            const pulled = pull.current?.moved ? e.clientY - pull.current.from : 0;
+            letGo();
+            if (pulled > PULL_PX) void leave();
+          }}
+          onPointerCancel={letGo}
+          onClick={() => {
+            // The press that ends a pull is not a tap.
+            if (!pull.current?.moved) void leave();
+          }}
+        />
         {quiet && !actions ? (
           <h2 id={id} className="visually-hidden">
             {title}

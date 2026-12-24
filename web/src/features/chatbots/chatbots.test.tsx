@@ -10,7 +10,7 @@ import "../../i18n";
 import { setCsrfToken } from "../../api";
 import i18n from "../../i18n";
 import { asPhone, asTurningPhone, PhoneScreen } from "../../test-phone";
-import { jsonResponse, routedFetch } from "../../test-utils";
+import { answerConfirm, jsonResponse, routedFetch } from "../../test-utils";
 import type {
   Account,
   Bot,
@@ -18,6 +18,7 @@ import type {
   ConversationDetail,
   InboxMessage,
 } from "./api";
+import { noteStep } from "../../ui/layers";
 import { nameNote } from "./InfoPanel";
 import { ChatbotsPage } from "./ChatbotsPage";
 
@@ -1245,6 +1246,40 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Danh sách" }));
     expect(await screen.findByRole("button", { name: /Chị Lan/ })).toBeInTheDocument();
+  });
+
+  it("asks before a bot being set up is dropped, not when nothing was changed", async () => {
+    const user = userEvent.setup();
+    const ask = answerConfirm(false, true);
+    phonePage("/chatbots?tab=bots");
+    const open = async () => {
+      await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+      return screen.findByRole("textbox", { name: /^Tên/ });
+    };
+    const back = () => user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Huỷ" }));
+    await open();
+    await back();
+    expect(ask).not.toHaveBeenCalled();
+    await user.type(await open(), "Bot bán hàng");
+    await back();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: /^Tên/ })).toHaveValue("Bot bán hàng");
+    await back();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /^Tên/ })).toBeNull());
+  });
+
+  it("the browser's Back closes the bot form only", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({ idx: 0 }, "", "/");
+    window.history.pushState({ idx: 1 }, "", "/chatbots");
+    noteStep();
+    phonePage("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Tạo bot" }));
+    await screen.findByRole("textbox", { name: /^Tên/ });
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /^Tên/ })).toBeNull());
+    await waitFor(() => expect(window.location.pathname).toBe("/chatbots"));
+    expect(screen.getByRole("button", { name: "Tạo bot" })).toBeInTheDocument();
   });
 
   it("keeps the open chat and a reply being typed when the phone is turned", async () => {

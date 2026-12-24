@@ -11,8 +11,10 @@ import { type BrainInfo } from '../brains/api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
 import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
-import { asPhone } from '../test-phone';
+import { asPhone, asTurningPhone } from '../test-phone';
 import { setTheme } from '../ui/theme';
+import { useKept } from '../ui/useKept';
+import { usePhone } from '../ui/usePhone';
 import { AppShell } from './AppShell';
 
 const CARD = {
@@ -636,6 +638,35 @@ describe('AppShell', () => {
         expect(banner.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
         expect(banner.queryByRole('button', { name: /^Phê duyệt/ })).toBeNull();
         expect(banner.queryByRole('button', { name: /chế độ/ })).toBeNull();
+      });
+
+      it('forgets what a form of the phone held once another screen is opened on its side', async () => {
+        const user = userEvent.setup();
+        const turn = asTurningPhone();
+        function Typed() {
+          const [text, setText] = useKept('shell.test', '');
+          return <input aria-label="Ô thử" value={text} onChange={(e) => setText(e.target.value)} />;
+        }
+        const OnPhone = () => (usePhone() ? <Typed /> : null);
+        setBrain(BRAIN.id);
+        render(
+          <BrainsValueProvider value={{ current: BRAIN, brains: [BRAIN], maxBrains: 10, reload }}>
+            <MemoryRouter initialEntries={['/projects']}>
+              <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
+              <OnPhone />
+            </MemoryRouter>
+          </BrainsValueProvider>,
+        );
+        const typed = () => screen.getByRole('textbox', { name: 'Ô thử' });
+        await user.type(typed(), 'mật khẩu');
+        turn(false);
+        turn(true);
+        expect(typed()).toHaveValue('mật khẩu');
+        turn(false);
+        await user.click(nav('Tệp tin'));
+        await waitFor(() => expect(document.title).toMatch(/^Tệp tin/));
+        turn(true);
+        expect(typed()).toHaveValue('');
       });
 
       it('keeps the line under the title behind "⋯ > Giải thích trang này"', async () => {

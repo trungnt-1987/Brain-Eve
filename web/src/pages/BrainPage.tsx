@@ -7,6 +7,7 @@
 import { Said } from '../ui/Sheet';
 import { confirm } from '../ui/confirm';
 import {
+  ArrowDownAZ,
   ArrowLeft,
   Bot,
   Clock,
@@ -87,6 +88,7 @@ type View = 'graph' | 'list';
 type GraphMode = '3d' | '2d';
 
 const VIEW_KEY = 'eve.brain.view';
+const SORT_KEY = 'eve.brain.phoneSort';
 const MODE_KEY = 'eve.brain.graphMode';
 const PANEL_KEY = 'eve.brain.panel';
 const PANEL_MIN = 300;
@@ -94,6 +96,10 @@ const PANEL_MAX = 680;
 const NARROW = '(max-width: 900px)';
 /** The list view does not lay out the graph (never changed: the canvas is not shown then). */
 const NO_POSITIONS = new Map<string, Pos>();
+/** Phone: how the list of notes can be ordered. */
+const SORTS = ['recent', 'title', 'links'] as const;
+type NoteSort = (typeof SORTS)[number];
+const SORT_ICONS = { recent: Clock, title: ArrowDownAZ, links: Link2 } as const;
 /** Timelapse: one more note every 0.16 s, as ma_nguon-mau. */
 const TIMELAPSE_MS = 160;
 
@@ -159,6 +165,8 @@ export function BrainPage() {
   const [chosenView, setView] = useState<View>(
     () => readStored<View>(VIEW_KEY, (v) => (v === 'graph' || v === 'list' ? v : null)) ?? (narrow ? 'list' : 'graph'),
   );
+  // Phone: the order of the list, from "⋯" (a computer sorts by the heads of the columns).
+  const [sort, setSort] = useState<NoteSort>(() => readStored(SORT_KEY, (v) => SORTS.find((s) => s === v) ?? null) ?? 'recent');
   // Settings > Display can turn the graph off for every device: then only the list shows.
   const graphOff = useDisplay().prefs.graph === false;
   const view: View = graphOff ? 'list' : chosenView;
@@ -880,7 +888,19 @@ export function BrainPage() {
                       ]
                     : []),
                 ]
-              : []
+              : [
+                  { heading: t('sb.phone.sort') },
+                  ...SORTS.map((id) => ({
+                    id,
+                    icon: SORT_ICONS[id],
+                    label: t(`sb.phone.sorts.${id}`),
+                    checked: sort === id,
+                    onSelect: () => {
+                      setSort(id);
+                      store(SORT_KEY, id);
+                    },
+                  })),
+                ]
           }
         >
           <BarButton icon={Plus} main label={t('sb.create.title')} aria-haspopup="dialog" onClick={() => setCreating({})} />
@@ -934,7 +954,7 @@ export function BrainPage() {
         ) : (
           <PhoneNotes
             rows={typed ? results.flatMap((r) => byPath.get(r.id) ?? []).map(rowOf) : rows}
-            byRank={typed !== ''}
+            sort={typed ? null : sort}
             onOpen={(path) => void open(path)}
             empty={
               !graph && !loadError ? (
@@ -1131,26 +1151,28 @@ export function BrainPage() {
   );
 }
 
-/** Phone: the notes one under the other, the latest change first (a search keeps its own order). */
+/** Phone: the notes one under the other, in the chosen order (null: a search keeps its own). */
 function PhoneNotes({
   rows,
-  byRank,
+  sort,
   empty,
   onOpen,
 }: {
   rows: readonly ListRow[];
-  byRank: boolean;
+  sort: NoteSort | null;
   empty: ReactNode;
   onOpen: (path: string) => void;
 }) {
   const { t } = useTranslation();
-  const ordered = useMemo(
-    () =>
-      byRank
-        ? rows
-        : [...rows].sort((a, b) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? '') || a.title.localeCompare(b.title, 'vi')),
-    [rows, byRank],
-  );
+  const ordered = useMemo(() => {
+    if (!sort) return rows;
+    const first = {
+      recent: (a: ListRow, b: ListRow) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? ''),
+      links: (a: ListRow, b: ListRow) => b.links - a.links,
+      title: () => 0,
+    }[sort];
+    return [...rows].sort((a, b) => first(a, b) || a.title.localeCompare(b.title, 'vi', { numeric: true, sensitivity: 'base' }));
+  }, [rows, sort]);
   const { part, more } = usePart(ordered);
   if (part.length === 0) return <div className="ph-empty">{empty}</div>;
   return (

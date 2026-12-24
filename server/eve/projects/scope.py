@@ -169,12 +169,14 @@ def work_ref(origin: Mapping[str, Any] | None) -> str | None:
 
 
 def given_from(origin: Mapping[str, Any] | None) -> str | None:
-    """The chat or job a Team job was given from; None: on the Team's own page."""
+    """The chat or job a Team job was given from; None: on the Team's own page. A job given
+    before v0.1.29 by something that is no chat (a schedule, a loop, a workflow) does not say
+    where it came from: like the goals and check-backs of that time it stays as it was."""
     if origin is None:
         return None
     if "scope" in origin:
         return str(origin["scope"]) or None
-    return str(origin.get("report_to") or "").removeprefix("conv:") or "unknown"
+    return str(origin.get("report_to") or "").removeprefix("conv:") or None
 
 
 def origin_of(view: ProjectView, ctx: ToolContext) -> dict[str, Any]:

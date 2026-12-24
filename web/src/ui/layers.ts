@@ -25,6 +25,7 @@ export function addLayer(layer: Layer): () => void {
   const question = layer.last ? -1 : layers.findIndex((other) => other.last);
   const at = [inner, question].filter((index) => index >= 0);
   layers.splice(at.length > 0 ? Math.min(...at) : layers.length, 0, layer);
+  addTwin();
   tellWatchers();
   return () => {
     layers.splice(layers.indexOf(layer), 1);
@@ -50,9 +51,31 @@ function stepOf(state: unknown): number | null {
   return typeof step === 'number' ? step : null;
 }
 
+/** The first screen of a visit (a link, the app just opened) has no step of Eve under it: Back would leave Eve
+ * with the sheet still open. While something opens over it, it gets a copy of itself as step 1. The copy is
+ * marked in the history itself, so that it is known again after a reload. */
+let twin = false;
+const isTwin = (state: unknown): boolean => stepOf(state) === 1 && (state as { twin?: unknown }).twin === true;
+/** The screen that is drawn, as the browser keeps it. */
+let screen: { state: unknown; url: string } | null = null;
+
+function addTwin(): void {
+  const state: unknown = window.history.state;
+  if (here !== 0 || stepOf(state) !== 0) return;
+  window.history.pushState({ ...(state as object), idx: 1, twin: true }, '');
+  here = 1;
+  twin = true;
+}
+
 /** The shell says that a screen was drawn. */
 export function noteStep(): void {
-  here = stepOf(window.history.state);
+  const state: unknown = window.history.state;
+  const step = stepOf(state);
+  // The router put another address on the copy (a filter, a tab): it is the first screen still.
+  if (twin && here === 1 && step === 1 && !isTwin(state)) window.history.replaceState({ ...(state as object), twin: true }, '');
+  else twin = isTwin(state);
+  here = step;
+  screen = { state: window.history.state, url: window.location.href };
 }
 
 function returnHere(): void {
@@ -72,7 +95,22 @@ function onPop(event: PopStateEvent): void {
     return;
   }
   const top = layers[layers.length - 1];
-  if (!top || to === null || here === null || to >= here) return;
+  if (to === null || here === null) return;
+  if (to >= here || (!top && !(twin && here === 1 && to === 0))) {
+    // The router draws nothing anew between the two copies of one screen, so ``noteStep`` is not called then.
+    here = to;
+    twin = isTwin(event.state);
+    return;
+  }
+  if (!top) {
+    // From the copy to the screen it was made of: nothing changes to the eye, so Back goes on from there.
+    event.stopImmediatePropagation();
+    twin = false;
+    here = 0;
+    if (screen) window.history.replaceState({ ...(screen.state as object), idx: 0, twin: undefined }, '', screen.url);
+    window.history.back();
+    return;
+  }
   event.stopImmediatePropagation();
   undoing = true;
   returnHere();

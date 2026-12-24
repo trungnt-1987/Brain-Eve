@@ -226,6 +226,8 @@ class PageTools:
             if not urls or parts.scheme != "https" or not parts.hostname or parts.username:
                 raise ToolError("only a plain https address or a file of the Brain works here")
             return Media(url=text)
+        if view.hides(text):  # before the disk is asked: nothing there may answer otherwise
+            raise ToolError(f"no such file in the Brain: {text}")
         rel, path = self._files.resolve(text)
         if path.suffix.lower() not in exts:
             raise ToolError("this file type is not accepted: " + ", ".join(sorted(exts)))

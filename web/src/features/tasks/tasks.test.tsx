@@ -12,8 +12,9 @@ import { setCsrfToken } from '../../api';
 import { MessageView } from '../../chat/MessageView';
 import i18n from '../../i18n';
 import { asPhone, PhoneScreen } from '../../test-phone';
-import { jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
+import { answerConfirm, jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
 import { setConfirmHandler } from '../../ui/confirm';
+import { noteStep } from '../../ui/layers';
 import './i18n';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
@@ -511,6 +512,48 @@ describe('Nhiệm vụ on a phone (04/12)', () => {
     const rows = menu.getAllByRole('button').map((b) => b.textContent);
     expect(rows.at(-1)).toBe('Xoá việc');
     expect(menu.getByRole('button', { name: 'Chuyển sang Đang làm' })).toBeInTheDocument();
+  });
+
+  it('puts a task that was not saved back into its box', async () => {
+    const user = setup();
+    api.queue('POST /api/kanban/cards', jsonResponse(500, { error: { code: 'x', message: 'Máy chủ bận' } }));
+    renderPhone('/tasks?list=all');
+    const box = await screen.findByRole('textbox', { name: /Thêm việc/ });
+    await user.type(box, 'Gọi nhà cung cấp{Enter}');
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Thêm việc/ })).toHaveValue('Gọi nhà cung cấp'));
+  });
+
+  it('asks before a job being written is dropped, not when nothing was changed', async () => {
+    const user = setup();
+    renderPhone('/tasks?tab=eve');
+    const back = () => within(screen.getByRole('banner')).getByRole('button', { name: 'Đóng' });
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    const ask = answerConfirm(false, true);
+    await user.click(back());
+    expect(ask).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    const typed = () => screen.queryAllByRole('textbox').find((box) => (box as HTMLInputElement).value === 'Xem nhật ký');
+    await user.type((await screen.findAllByRole('textbox'))[0] as HTMLElement, 'Xem nhật ký');
+    await user.click(back());
+    expect(ask).toHaveBeenCalledOnce();
+    expect(typed()).toBeInTheDocument();
+    await user.click(back());
+    await waitFor(() => expect(typed()).toBeUndefined());
+  });
+
+  it('the browser’s Back closes the job form only', async () => {
+    const user = setup();
+    window.history.replaceState({ idx: 0 }, '', '/');
+    window.history.pushState({ idx: 1 }, '', '/tasks');
+    noteStep();
+    renderPhone('/tasks?tab=eve');
+    await user.click(await screen.findByRole('button', { name: 'Việc mới cho Eve' }));
+    expect((await screen.findAllByRole('textbox')).length).toBeGreaterThan(0);
+    window.history.back();
+    await waitFor(() => expect(screen.queryAllByRole('textbox')).toEqual([]));
+    await waitFor(() => expect(window.location.pathname).toBe('/tasks'));
+    expect(screen.getByRole('button', { name: 'Việc mới cho Eve' })).toBeInTheDocument();
   });
 
   it('"Eve làm" lists its parts and opens one at a time', async () => {

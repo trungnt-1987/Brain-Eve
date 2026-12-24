@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { DeviceCode } from '../../components/DeviceCode';
+import { useUnsaved } from '../../ui/Sheet';
 import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { ConnLogo } from '../mcp/ConnLogo';
 import { ConnTab } from '../mcp/ConnTabs';
@@ -38,6 +39,12 @@ interface Signin {
 
 /** Give up after this many failed polls in a row (network down, session ended...). */
 const MAX_FAILS = 5;
+
+/** The pasted token is not on the screen while its question is answered: the sheet asks before it goes. */
+function TokenWaits() {
+  useUnsaved(true);
+  return null;
+}
 
 export function GitHubCard() {
   const { t } = useTranslation();
@@ -177,11 +184,13 @@ export function GitHubCard() {
       logo="github"
       state={!status.connected ? 'off' : status.state === 'ok' ? 'ok' : 'error'}
       sub={
-        status.connected && status.state === 'ok'
+        signin
+          ? t('github.badge.waiting')
+          : status.connected && status.state === 'ok'
           ? t('github.state.ok', { login: status.login })
           : t(`github.badge.${status.connected ? status.state : 'none'}`)
       }
-      pill={status.connected ? undefined : t('meta.connect')}
+      pill={status.connected || signin ? undefined : t('meta.connect')}
       onSheet={(on) => {
         if (!on) reset();
       }}
@@ -290,6 +299,7 @@ export function GitHubCard() {
         </form>
       )}
 
+      {mode === 'connect' && asking && !busy && <TokenWaits />}
       {mode !== null && asking && (
         <TotpPrompt
           mode="secret"

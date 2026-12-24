@@ -265,9 +265,11 @@ def test_where_a_team_job_comes_from() -> None:
     assert work_ref({"report_to": "conv:abc", "scope": "abc"}) == "abc"
     assert work_ref({"report_to": "", "scope": "job:1:2"}) == "job:1:2"
     assert work_ref({"report_to": "", "scope": ""}) is None  # handed on by a team on its own page
-    # Given before v0.1.29: the chat it reports to, else a caller nobody can place.
+    # Given before v0.1.29: the chat it reports to, else (a schedule, a loop) as it was then.
     assert work_ref({"report_to": "conv:abc"}) == "abc"
-    assert work_ref({"report_to": ""}) == "unknown"
+    assert work_ref({"report_to": "", "channel": "", "via": "eve"}) is None
+    # Since then every job says where it came from: a caller nobody can place is not "as it was".
+    assert work_ref({"report_to": "", "scope": "unknown"}) == "unknown"
 
 
 def test_a_team_that_hands_work_on_keeps_the_first_chat() -> None:
@@ -322,8 +324,12 @@ def test_page_tools_publish_only_from_the_own_project(two: Two) -> None:
     view = ProjectView(folder=two.a.folder)
     assert tools._media(f"projects/{two.a.folder}/files/anh.png", PHOTO_EXTS, PHOTO_MAX, view).size
     other = f"projects/{two.b.folder}/files/anh.png"
-    with pytest.raises(ToolError, match="no such file in the Brain"):
-        tools._media(other, PHOTO_EXTS, PHOTO_MAX, view)
+    link = f"projects/{two.b.folder}/files/lien-ket.png"
+    (state.brain.root / link).symlink_to(state.brain.root / other)
+    # One answer for a file, a link and nothing at all, whatever the disk would say to each.
+    for hidden in (other, link, f"projects/{two.b.folder}/files/khong-co.txt"):
+        with pytest.raises(ToolError, match=r"^no such file in the Brain: "):
+            tools._media(hidden, PHOTO_EXTS, PHOTO_MAX, view)
     assert tools._media(other, PHOTO_EXTS, PHOTO_MAX, ALL_PROJECTS).size
 
 

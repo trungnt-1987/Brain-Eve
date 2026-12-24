@@ -37,7 +37,7 @@ interface Props {
   onOpenHit: (hit: SearchHit) => void;
   /** An item of the row menu (rename is done here and arrives through ``onRename``). */
   onAction: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
-  onRename: (chat: Conversation, title: string) => void;
+  onRename: (chat: Conversation, title: string) => Promise<boolean>;
   /** The project menu, shown under the new chat button. */
   scopeMenu?: ReactNode;
   projects?: Project[];
@@ -164,7 +164,9 @@ export function ChatList({
     event.preventDefault();
     const title = renaming?.value.trim();
     setRenaming(null);
-    if (title && title !== chat.title) onRename(chat, title);
+    if (!title || title === chat.title) return;
+    // Not taken: the box opens again with the text, unless another one was opened meanwhile.
+    void onRename(chat, title).then((ok) => ok || setRenaming((now) => now ?? { id: chat.id, value: title }));
   }
 
   // Phone: the list fills a sheet. One search box, one strip of chips, then one line per chat.

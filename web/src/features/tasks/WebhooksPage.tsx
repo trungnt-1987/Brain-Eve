@@ -128,6 +128,13 @@ export function WebhooksPage() {
 
   const rotate = (hook: Webhook) => void run(async () => setSecret(await rotateWebhook(hook.id)));
 
+  /** Phone: "Đổi khoá" stands next to other rows of a sheet, so it asks first. */
+  function askRotate(hook: Webhook) {
+    void confirm({ body: t('tasks.webhooks.confirmRotate', { name: hook.name }), confirmLabel: t('tasks.webhooks.rotate') }).then((ok) => {
+      if (ok) rotate(hook);
+    });
+  }
+
   // v0.1.10 (doc 07 section 10): the list is the shared table. The path sits under the name in
   // small mono text so it can still be read and selected in full; row actions are icon buttons.
   const columns: Column<Webhook>[] = [
@@ -346,7 +353,7 @@ export function WebhooksPage() {
         {hooks.length > 0 && shown.length === 0 && <p className="ph-empty">{t('tasks.webhooks.noMatch')}</p>}
         {shown.length > 0 && (
           <ul className="ph-list">
-            {shown.map((h) => (
+            {[...shown].sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' })).map((h) => (
               <PhoneItem
                 key={h.id}
                 mark={<WebhookIcon className={h.enabled ? undefined : 'quiet'} aria-hidden="true" />}
@@ -358,7 +365,7 @@ export function WebhooksPage() {
                 ].join(' · ')}
                 onOpen={() => setReading(h.id)}
                 menu={[
-                  { icon: KeyRound, label: t('tasks.webhooks.rotate'), onSelect: () => rotate(h) },
+                  { icon: KeyRound, label: t('tasks.webhooks.rotate'), onSelect: () => askRotate(h) },
                   {
                     icon: h.enabled ? PowerOff : Power,
                     label: h.enabled ? t('tasks.webhooks.disable') : t('tasks.webhooks.enable'),

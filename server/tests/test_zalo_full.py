@@ -247,10 +247,15 @@ def test_sends_reactions_reviews_and_files(full: Any) -> None:
     folder.mkdir(parents=True)
     (folder / "gia.pdf").write_bytes(b"%PDF-1.4 b")
     sent = len(sidecar.calls)
-    for name in ("gia.pdf", "nope.pdf"):
-        path = f"projects/khach-b-1/files/{name}"
-        with pytest.raises(ToolError, match=r"^file not found$"):
-            run(tools, "zalo_send_file", {"thread_id": "111", "path": path})
+    # Also what the disk would refuse by itself: a link there is no more than a missing file.
+    (folder / "lien-ket.pdf").symlink_to(folder / "gia.pdf")
+    for name in ("gia.pdf", "nope.pdf", "lien-ket.pdf"):
+        for path in (
+            f"projects/khach-b-1/files/{name}",
+            f"\u3000/projects//khach-b-1/files/{name}",
+        ):
+            with pytest.raises(ToolError, match=r"^file not found$"):
+                run(tools, "zalo_send_file", {"thread_id": "111", "path": path})
     assert [c for c in sidecar.calls[sent:] if "file" in c[0]] == []
 
 

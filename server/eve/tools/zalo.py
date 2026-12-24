@@ -464,11 +464,15 @@ class ZaloTools:
             thread = str(_id(args.get("thread_id"), "thread_id"))
             if self._brain is None:
                 raise ToolError("no Brain is open")
+            path = str(args.get("path") or "").strip()
+            view = await asyncio.to_thread(self._scope, ctx)
+            if view.hides(path):  # before the disk is asked: nothing there may answer otherwise
+                raise ToolError("file not found")
             try:
-                rel, full = FileArea(self._brain).file_path(str(args.get("path") or ""))
+                rel, full = FileArea(self._brain).file_path(path)
             except EveError as exc:
                 raise ToolError(exc.message) from None
-            if (await asyncio.to_thread(self._scope, ctx)).hides(rel):
+            if view.hides(rel):
                 raise ToolError("file not found")  # as for a file that does not exist
             size = full.stat().st_size
             if not size or size > FILE_MAX_BYTES:

@@ -466,21 +466,27 @@ export function NameSheet({
   /** Held by the screen when a computer draws the same name in a box of its own. */
   text?: string;
   onText?: (text: string) => void;
-  onSave: (name: string) => void;
+  /** Returns the work (a promise) when the sheet stays open until it is done: meanwhile the name is on its way. */
+  onSave: (name: string) => unknown;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
   const [own, setOwn] = useKept(`name:${title}:${start}`, start);
   const value = text ?? own;
   const setValue = onText ?? setOwn;
   return (
-    <Sheet title={title} className="fold" unsaved={value.trim() !== start.trim()} onClose={onClose}>
+    <Sheet title={title} className="fold" unsaved={!busy && value.trim() !== start.trim()} onClose={onClose}>
       <form
         className="ph-form"
         onSubmit={(event) => {
           event.preventDefault();
           const name = value.trim();
-          if (name) onSave(name);
+          if (!name || busy) return;
+          const work = onSave(name);
+          if (!(work instanceof Promise)) return;
+          setBusy(true);
+          void work.finally(() => setBusy(false));
         }}
       >
         <input
@@ -502,7 +508,7 @@ export function NameSheet({
           <button type="button" className="secondary" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="submit" disabled={!value.trim()}>
+          <button type="submit" disabled={busy || !value.trim()}>
             {action}
           </button>
         </div>

@@ -29,6 +29,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
 import { PhoneTabs, PhoneWarn } from '../../ui/phoneKit';
+import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import './i18n';
 import './projects.css';
@@ -55,6 +56,7 @@ export function ProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [memoryTick, setMemoryTick] = useState(0);
   const phone = usePhone();
+  const [instructions, setInstructions] = useKept<string | null>(`project.${projectId}.instructions`, null);
 
   const tabParam = params.get('tab') === 'reminders' ? 'tasks' : params.get('tab');
   const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as Tab) : 'instructions';
@@ -150,7 +152,8 @@ export function ProjectPage() {
     if (part === 'chats' && activeChat) {
       return (
         <section className="page proj-ph-page">
-          <ProjectChat project={project} activeId={activeChat} onOpen={openChat} onChanged={onChatChanged} phone />
+          {/* The same key as in the list below: a first question opens its chat while the answer comes. */}
+          <ProjectChat key="chat" project={project} activeId={activeChat} onOpen={openChat} onChanged={onChatChanged} phone />
         </section>
       );
     }
@@ -217,8 +220,8 @@ export function ProjectPage() {
             </p>
           </Said>
         )}
-        {part === 'chats' && <ProjectChat project={project} activeId={null} onOpen={openChat} onChanged={onChatChanged} phone />}
-        {part === 'instructions' && <InstructionsPanel project={project} />}
+        {part === 'chats' && <ProjectChat key="chat" project={project} activeId={null} onOpen={openChat} onChanged={onChatChanged} phone />}
+        {part === 'instructions' && <InstructionsPanel project={project} draft={instructions} setDraft={setInstructions} />}
         {part === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
         {part === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
         {part === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}
@@ -284,7 +287,7 @@ export function ProjectPage() {
             })}
           </div>
           <div id="proj-tabpanel" className="proj-tabpanel" role="tabpanel" aria-labelledby={`proj-tab-${tab}`}>
-            {tab === 'instructions' && <InstructionsPanel project={project} />}
+            {tab === 'instructions' && <InstructionsPanel project={project} draft={instructions} setDraft={setInstructions} />}
             {tab === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
             {tab === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
             {tab === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}

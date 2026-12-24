@@ -400,6 +400,8 @@ button.sb-list-open:hover span { text-decoration: underline; }
   .sb-ph-note > .sb-view { padding: var(--sp-3) var(--sp-3) 0; font-size: 0.9375rem; line-height: 1.375rem; }
   .sb-ph-note > .sb-view > :first-child, .sb-ph-note > .sb-view .md > :first-child { margin-top: 0; }
   .sb-ph-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-3h) var(--sp-3); }
+  .sb-ph-tags .ph-chip { max-width: 100%; }
+  .sb-ph-tags .ph-chip > span { overflow: hidden; line-height: 1.25rem; text-overflow: ellipsis; }
   .sb-ph-tags .ph-chip > svg { width: 14px; height: 14px; margin-right: 2px; }
   .sb-ph-trouble { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: var(--warn-soft); }
   .sb-ph-trouble > button { justify-self: start; }

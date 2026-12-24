@@ -38,7 +38,8 @@ interface Options {
   /** Eve is answering: a chat cannot change project now. */
   busy: boolean;
   onAction: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
-  onRename: (chat: Conversation, title: string) => void;
+  /** Whether the new name was taken: the box stays open with it otherwise. */
+  onRename: (chat: Conversation, title: string) => Promise<boolean>;
 }
 
 /** ``rows(chat)`` for a "⋯" sheet; ``sheets`` must be drawn by the caller, outside that sheet. */
@@ -150,9 +151,14 @@ export function useChatRows({ name, projects, busy, onAction, onRename }: Option
         action={t(naming ? 'chat.scope.createSave' : 'chat.menu.save')}
         onClose={close}
         onSave={(typed) => {
+          if (!naming && typed !== chat.title) {
+            // Another sheet that was opened meanwhile stays.
+            return onRename(chat, typed).then((ok) => {
+              if (ok) setOpen((now) => (now?.view === 'rename' && now.chat.id === chat.id ? null : now));
+            });
+          }
           close();
           if (naming) onAction(chat, { type: 'newProject', name: typed });
-          else if (typed !== chat.title) onRename(chat, typed);
         }}
       />
     );

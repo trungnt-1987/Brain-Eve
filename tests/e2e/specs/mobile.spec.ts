@@ -84,6 +84,36 @@ test('phone layout: Tasks shows its lists first, one opens under a back arrow, a
   await expectAccessibleBasics(page);
 });
 
+test('phone layout: the first question of a new chat in a project is answered; Back closes a sheet first', async ({ page }) => {
+  await openEnglish(page);
+  await goTo(page, 'Projects');
+  const projects = new URL(page.url()).pathname;
+  // A link straight to the screen: nothing of Eve is under it, and Back still closes the sheet only.
+  await page.goto('about:blank');
+  await page.goto(projects);
+  await page.getByRole('banner').getByRole('button', { name: 'New project' }).click();
+  await page.goBack({ waitUntil: 'commit' }).catch(() => null);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible();
+  // Nothing open: Back leaves with one press, also after a reload.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible();
+  await page.goBack({ waitUntil: 'commit' }).catch(() => null);
+  await expect(page).toHaveURL('about:blank');
+  await page.goto(projects);
+  await page.getByRole('banner').getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByRole('textbox', { name: 'Project name' }).fill('Phone project');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  // The chat opens as a screen of its own while the answer is on its way.
+  await page.getByRole('tab', { name: 'Chats' }).click();
+  await page.getByRole('textbox', { name: 'Ask Eve in this project…' }).fill('Which VLAN?');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]c=/);
+  await expect(page.getByText('Eve E2E: Which VLAN?')).toBeVisible();
+  await noHorizontalScroll(page);
+});
+
 test('phone layout: the bottom bar takes its own strip and opens the whole menu (PR10, P4)', async ({ page }) => {
   await openEnglish(page);
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });

@@ -689,7 +689,7 @@ export function FilesPage() {
               setCreating(null);
               setNewName('');
             }}
-            onSave={(name) => void create(name)}
+            onSave={create}
           />
         )}
         {renaming && (
@@ -702,10 +702,7 @@ export function FilesPage() {
             max={255}
             action={t('files.save')}
             onClose={() => setRenaming(null)}
-            onSave={(name) => {
-              if (name === nameOf(renaming.path)) setRenaming(null);
-              else void rename(name);
-            }}
+            onSave={(name) => (name === nameOf(renaming.path) ? setRenaming(null) : rename(name))}
           />
         )}
       </>

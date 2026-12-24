@@ -150,7 +150,7 @@ export function PhoneProjectFilter({ view }: { view: PersonaView }) {
             setCreating(false);
             setError(null);
           }}
-          onSave={(name) => {
+          onSave={(name) =>
             createProject({ name })
               .then(async (made) => {
                 await view.reload();
@@ -158,8 +158,8 @@ export function PhoneProjectFilter({ view }: { view: PersonaView }) {
                 setCreating(false);
                 setError(null);
               })
-              .catch((err: unknown) => setError(projectError(err, t)));
-          }}
+              .catch((err: unknown) => setError(projectError(err, t)))
+          }
         />
       )}
     </>

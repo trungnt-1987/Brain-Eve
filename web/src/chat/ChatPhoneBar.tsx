@@ -45,7 +45,7 @@ interface Props {
   onPanel: (panel: 'list' | 'side' | null, tab?: PersonaTab) => void;
   onNew: () => void;
   onAction: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
-  onRename: (chat: Conversation, title: string) => void;
+  onRename: (chat: Conversation, title: string) => Promise<boolean>;
   /** Null where there is no Model to pick (a workflow runs on its assistants' own). */
   model: ComposerToolsProps | null;
 }
