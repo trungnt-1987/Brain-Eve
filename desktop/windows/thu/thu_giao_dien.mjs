@@ -15,12 +15,20 @@ const PIN = '739204';
 const PASSWORD = 'troi xanh may trang 27';
 let failed = 0;
 
-// noDefaults: Playwright would take the downloads for itself and keep the page "in front".
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 30_000, noDefaults: true });
-const page = browser.contexts()[0].pages()[0];
-page.setDefaultTimeout(15_000);
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
+let browser, page;
+/** Take hold of the window. Again after each reload: the first thing the page then does is to
+ * tell the window it is ready, with an address the window refuses, and Playwright waits for the
+ * end of that journey for ever. */
+async function attach() {
+  await browser?.close();
+  // noDefaults: Playwright would take the downloads for itself and keep the page "in front".
+  browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 30_000, noDefaults: true });
+  page = browser.contexts()[0].pages().find((one) => !one.url().includes('/api/'));
+  page.setDefaultTimeout(15_000);
+  page.on('pageerror', (e) => errors.push(e.message));
+}
+await attach();
 
 async function check(name, run) {
   const began = Date.now();
@@ -69,14 +77,18 @@ public static class Eve {
   public static bool Answers(IntPtr h) { IntPtr said; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out said) != IntPtr.Zero; }
   public static string State(IntPtr h) { return !IsWindowVisible(h) ? "hidden" : IsIconic(h) ? "minimized" : IsZoomed(h) ? "maximized" : "normal"; }
   public static List<string> All = new List<string>();
+  public static IntPtr Front;
   public static IntPtr Main(uint eve) {
-    IntPtr found = IntPtr.Zero;
+    IntPtr found = IntPtr.Zero; Front = IntPtr.Zero;
     EnumWindows((h, x) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       var title = new StringBuilder(200); GetWindowText(h, title, 200);
       var kind = new StringBuilder(200); GetClassName(h, kind, 200);
       if (pid == eve || title.ToString().Contains("Eve Brain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
-      if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "Eve Brain") found = h; // the last one: a file opens in front of it
+      if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "Eve Brain") {
+        if (Front == IntPtr.Zero) Front = h;
+        found = h; // the last one: a file opens in front of it
+      }
       return true;
     }, IntPtr.Zero);
     return found;
@@ -91,19 +103,15 @@ const ask = (what) => pwsh(`Add-Type -Path '${library}'; $h = [Eve]::Main((Get-P
 /** What Windows says of the main window. The page cannot tell: the debugging port keeps it "seen". */
 const placed = () => ask('[Eve]::State($h)');
 const windows = () => ask('[Eve]::All -join " | "');
-/** Whether the program still handles its windows, and what it stands in when it does not. */
+/** Whether the program still handles its windows. */
 const answers = () => ask('[Eve]::Answers($h)') === 'True';
-const stands = () => {
-  const debug = 'C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe';
-  if (!existsSync(debug)) return 'no debugger here';
-  const pid = pwsh('(Get-Process EveBrain)[0].Id');
-  try {
-    const env = { ...process.env, _NT_SYMBOL_PATH: 'srv*C:\\sym*https://msdl.microsoft.com/download/symbols' };
-    return execFileSync(debug, ['-p', pid, '-pv', '-c', '~*kc 40; qd'], { encoding: 'utf8', timeout: 240_000, maxBuffer: 1e8, env });
-  } catch (error) {
-    return `${error.message} ${error.stdout ?? ''}`;
-  }
-};
+/** The whole screen, also what Windows and WebView2 draw over the page. */
+const screen = (name) =>
+  console.log(
+    pwsh(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $a = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      $p = [System.Drawing.Bitmap]::new($a.Width, $a.Height); [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($a.Location, [System.Drawing.Point]::Empty, $a.Size)
+      $m = [System.IO.MemoryStream]::new(); $p.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); 'PICTURE ${name} ' + [Convert]::ToBase64String($m.ToArray())`),
+  );
 /** What a click on the taskbar does to a window that was put down there. */
 const fromTaskbar = () => ask('[void][Eve]::ShowWindow($h, 9)');
 /** What the icon in the Start menu does while Eve runs. */
@@ -153,7 +161,20 @@ const upload = (name, base64) =>
     },
     [name, base64],
   );
-const openWindow = (url) => page.evaluate((url) => void window.open(url), url);
+/** Follow a link with the mouse: the web view treats what nobody pressed for differently. */
+const follow = async (url, set) => {
+  await page.evaluate(
+    ([url, set]) => {
+      const link = Object.assign(document.createElement('a'), { id: 'thu', href: url, textContent: 'Thử', ...set });
+      link.style.cssText = 'position:fixed;left:300px;top:200px;width:200px;height:60px;z-index:99999;background:#fff';
+      document.body.append(link);
+    },
+    [url, set],
+  );
+  await page.mouse.click(400, 230);
+  await page.evaluate(() => document.getElementById('thu')?.remove());
+};
+const openWindow = (url) => follow(url, { target: '_blank' });
 
 if (part === 'first') {
   await check('cửa sổ mở thẳng vào lần đầu dùng, không có trang đăng nhập', async () => {
@@ -230,7 +251,7 @@ if (part === 'first') {
     const shown = await until(() => pages().find((one) => one !== page && one.url().includes('/api/files/raw')));
     await sleep(1500);
     if (!pages().includes(shown)) throw new Error('it closed by itself');
-    ask('[void][Eve]::PostMessage($h, 16, 0, 0)');
+    ask('[void][Eve]::PostMessage([Eve]::Front, 16, 0, 0)');
     await until(() => !pages().includes(shown), 15_000, 'it to close');
     if (!answers()) throw new Error('the program stands still');
   });
@@ -238,27 +259,20 @@ if (part === 'first') {
   const arrives = (name) => {
     const saved = path.join(downloads, name);
     return until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào' && saved, 15_000, 'the file').catch((error) => {
-      throw new Error(`${error.message}; in Downloads: ${existsSync(downloads) ? readdirSync(downloads).join(', ') : 'no folder'}; windows: ${windows()}`);
+      screen('man-hinh');
+      throw new Error(`${error.message}; answers: ${answers()}; in Downloads: ${existsSync(downloads) ? readdirSync(downloads).join(', ') : 'no folder'}; windows: ${windows()}`);
     });
   };
   await check('tải một tệp ngay trong cửa sổ chính', async () => {
     const at = encodeURIComponent(await upload('tải thử.txt', Buffer.from('Xin chào').toString('base64')));
-    await page.evaluate((url) => {
-      const link = Object.assign(document.createElement('a'), { href: url, download: '' });
-      document.body.append(link);
-      link.click();
-      link.remove();
-    }, `/api/files/raw?path=${at}&download=true`);
+    await follow(`/api/files/raw?path=${at}&download=true`, { download: '' });
     return arrives('tải thử.txt');
   });
   await check('tệp chỉ để lưu thì vào thư mục Downloads, không để lại cửa sổ trống', async () => {
     const before = pages().length;
     const at = encodeURIComponent(await upload('báo cáo thử.txt', Buffer.from('Xin chào').toString('base64')));
     await openWindow(`/api/files/raw?path=${at}&download=true`);
-    const saved = await arrives('báo cáo thử.txt').catch((error) => {
-      console.log(`Answers: ${answers()}\n${stands()}`);
-      throw error;
-    });
+    const saved = await arrives('báo cáo thử.txt');
     await until(() => pages().length === before, 15_000, 'the empty window to close');
     await page.locator('.topbar').waitFor();
     return saved;
@@ -283,7 +297,9 @@ if (part === 'first') {
   await check('đặt mã PIN, khoá rồi mở', async () => {
     const answer = await call('POST', '/api/desktop/protect', { pin: PIN, password: PASSWORD });
     if (answer.status !== 204) throw new Error(JSON.stringify(answer));
-    await page.reload();
+    await page.evaluate(() => window.location.reload());
+    await sleep(5000);
+    await attach();
     await page.locator('.topbar').waitFor();
     await page.locator('.topbar-actions button').last().click();
     await page.locator('.pin-input').waitFor();
