@@ -115,7 +115,7 @@ export interface WindowsUpdate {
   done_mb: number;
   when: 'now' | 'tonight' | null;
   phase: 'idle' | 'downloading' | 'installing' | 'failed';
-  problem: 'disk' | 'network' | 'damaged' | 'setup' | 'in_use' | null;
+  problem: 'disk' | 'network' | 'damaged' | 'setup' | 'in_use' | 'terms' | null;
   checked_at: string | null;
   check_ok: boolean | null;
   /** What the versions after this one bring, newest first. */

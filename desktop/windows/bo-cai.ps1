@@ -24,6 +24,12 @@ if (-not (Test-Path $zip) -or (Get-FileHash $zip).Hash -ne $sum) {
     Expand-Archive $zip $work -Force
 }
 
+# The small program that looks after folders. It needs no other file of Windows (crt-static).
+$cargo = @("build", "--release", "--locked", "--manifest-path", "$PSScriptRoot/thu-muc/Cargo.toml", "--config", 'target.x86_64-pc-windows-msvc.rustflags=["-C","target-feature=+crt-static"]')
+cargo @cargo
+if ($LASTEXITCODE) { throw "thu-muc.exe was not built" }
+$folders = (Resolve-Path "$PSScriptRoot/thu-muc/target/release/thu-muc.exe").Path
+
 # The text box of the setup wants UTF-16 and Windows line ends.
 foreach ($name in "dieu-khoan.vi.txt", "dieu-khoan.en.txt") {
     $text = [IO.File]::ReadAllText("$PSScriptRoot/bo-cai/$name").Replace("`r", "").Replace("`n", "`r`n")
@@ -36,7 +42,7 @@ $bytes = ($files | Where-Object { -not $_.PSIsContainer } | Measure-Object Lengt
 # C:\Users\<20 letters>\AppData\Local\Programs\EveBrain.moi\ leaves this much of Windows' 260.
 if ($longest -gt 190) { throw "a path of $longest letters inside the program is too long" }
 
-$options = @("/V2", "/WX", "/INPUTCHARSET", "UTF8", "/DAPP=$App", "/DTEXTS=$work", "/DOUT=$Out", "/DVERSION=$Version", "/DLONGEST=$longest", "/DNEED_MB=$([Math]::Ceiling($bytes / 1MB))")
+$options = @("/V2", "/WX", "/INPUTCHARSET", "UTF8", "/DAPP=$App", "/DTEXTS=$work", "/DFOLDERS=$folders", "/DOUT=$Out", "/DVERSION=$Version", "/DLONGEST=$longest", "/DNEED_MB=$([Math]::Ceiling($bytes / 1MB))")
 if ($Quick) { $options += "/DQUICK" }
 if ($Terms) { $options += "/DTERMS=$Terms" }
 & "$work/nsis-3.12/makensis.exe" @options "$PSScriptRoot/bo-cai/bo-cai.nsi"

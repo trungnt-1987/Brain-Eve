@@ -70,6 +70,11 @@ function Run-Setup([string]$File, [string]$Options) {
 $log = Join-Path ([IO.Path]::GetTempPath()) "eve-gia.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 
+# Only administrators there: as in the user's own folder, nobody else can swap a folder.
+New-Item -ItemType Directory -Force "C:\Thu" | Out-Null
+icacls "C:\Thu" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+function Test-Closed([string]$Folder) { -not (icacls $Folder | Select-String "Everyone|BUILTIN\\Users|Authenticated") }
+
 "== Two versions with a stand-in program"
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 foreach ($version in "0.1.33", "0.1.34") {
@@ -95,6 +100,15 @@ Check "a folder with other files: 2" ((Run-Setup $one "/S /ACCEPT /D=C:\Thu\co-s
 Check "data in the program: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\EveBrain\data /D=C:\Thu\a\EveBrain") -eq 2)
 Check "data through ..: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\x\..\evebrain\data /D=C:\Thu\a\EveBrain") -eq 2)
 Check "a network folder: 2" ((Run-Setup $one "/S /ACCEPT /DATA=\\localhost\c$\Thu\b /D=C:\Thu\a\EveBrain") -eq 2)
+New-Item -ItemType Directory -Force "C:\Chung" | Out-Null # everybody may rename it
+Check "a folder others may take away: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\b /D=C:\Chung\EveBrain") -eq 2)
+Check "the same for the data: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Chung\EveBrain /D=C:\Thu\a\EveBrain") -eq 2)
+New-Item -ItemType Directory -Force "C:\Thu\la" | Out-Null; icacls "C:\Thu\la" /setowner "*S-1-5-32-545" | Out-Null
+Check "an empty folder of another account: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\la /D=C:\Thu\a\EveBrain") -eq 2)
+$disk = "$Out\nho.vhdx"
+"create vdisk file=`"$disk`" maximum=300 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=V" | diskpart | Out-Null
+Check "a disk without room: 6" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\b /D=V:\EveBrain") -eq 6)
+Check "a disk that is not there: 2" ((Run-Setup $one "/S /ACCEPT /DATA=Q:\EveBrain /D=C:\Thu\a\EveBrain") -eq 2)
 Check "nothing was written" (-not (Test-Path "C:\Thu\a") -and -not (Read-Key "Software\EveBrain" "Program") -and (Test-Path "C:\Thu\co-san\cua-nguoi-khac.txt"))
 
 "== The pages"
@@ -134,8 +148,13 @@ Write-Field $fields[0] "C:\"
 Press $window "Cài đặt"
 Check "a whole disk is refused" ($null -ne (Wait-For { Find-Part $window "OK" } 5))
 Press $window "OK"
-Write-Field $fields[0] $program
+Write-Field $fields[0] "C:\Chung\EveBrain"
 Write-Field $fields[1] $data
+Press $window "Cài đặt"
+$message = Wait-For { Find-Part $window "Tài khoản Windows khác trên máy này*" } 5
+Check "a place others may take away is asked about" ($null -ne $message)
+if ($message) { Save-Window $window "bo-cai-2-hoi"; Press $window "*No*" }
+Write-Field $fields[0] $program
 Press $window "Cài đặt"
 $done = Wait-For { Find-Part $window "Mở EveBrain ngay" } 60
 Check "installed" ($null -ne $done)
@@ -151,16 +170,21 @@ $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Unins
 Check "a name with accents was unpacked" (Test-Path "$program\python\Lib\thư mục có dấu\tệp 0.1.33.txt")
 Check "shortcuts" ((Test-Path "$([Environment]::GetFolderPath('Programs'))\EveBrain.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\EveBrain.lnk"))
 "  who may change the program:"; icacls $program | Select-Object -SkipLast 2
-Check "nobody else may" (-not (icacls $program | Select-String "Everyone|BUILTIN\\Users|Authenticated"))
+Check "nobody else may" (Test-Closed $program)
+Check "nor open the data" (Test-Closed $data)
 
 "== An update while the program runs"
 New-Item -ItemType Directory -Force "$data\data" | Out-Null; Set-Content "$data\data\core.db" "du lieu"
 New-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue | Out-Null
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" EveBrain '"cũ" --tray'
+# Somebody put links where the setup unpacks and puts the old program away.
+New-Item -ItemType Directory -Force "C:\Thu\quy" | Out-Null; Set-Content "C:\Thu\quy\giu-lai.txt" "x"
+foreach ($link in "$program.moi", "$program.cu") { New-Item -ItemType Junction $link -Target "C:\Thu\quy" | Out-Null }
 $clock = [Diagnostics.Stopwatch]::StartNew()
 Check "code 0" ((Run-Setup $two "/S /UPDATE /TRAY") -eq 0)
 "  {0:N1} s" -f $clock.Elapsed.TotalSeconds
 Check "the new version started in the tray" ($null -ne (Wait-For { (Get-Content $log -Tail 1) -eq "0.1.34 --tray" } 10))
+Check "what the links led to is still there" (Test-Path "C:\Thu\quy\giu-lai.txt")
 Check "files of the old version are gone" (-not (Test-Path "$program\python\Lib\thư mục có dấu\tệp 0.1.33.txt"))
 Check "nothing is left beside it" (@(Get-ChildItem (Split-Path $program)).Count -eq 1)
 Check "the data is untouched" ((Get-Content "$data\data\core.db") -eq "du lieu" -and (Read-Key "Software\EveBrain" "Data") -eq $data)
@@ -172,7 +196,8 @@ Check "one entry in Installed apps" ((Read-Key "Software\Microsoft\Windows\Curre
 $held = [IO.File]::Open("$program\icon.png", "Open", "Read", "None")
 Check "code 5" ((Run-Setup $one "/S /UPDATE") -eq 5)
 $held.Close()
-Check "the old one runs again" ($null -ne (Wait-For { Get-Process EveBrain -ErrorAction SilentlyContinue } 10))
+Check "the old one runs again, with its window as before" ($null -ne (Wait-For { (Get-Content $log -Tail 1) -eq "0.1.34" -and (Get-Process EveBrain -ErrorAction SilentlyContinue) } 10))
+Check "it can say why" ((Read-Key "Software\EveBrain" "UpdateCode") -eq "5")
 Check "it is whole, with nothing beside it" ((Get-Content "$program\ban.txt") -eq "0.1.34" -and @(Get-ChildItem (Split-Path $program)).Count -eq 1)
 
 "== Cut short between the two renames"
@@ -183,12 +208,14 @@ Check "the program is back" (Test-Path "$program\EveBrain.exe")
 Check "nothing is left beside it" (@(Get-ChildItem (Split-Path $program)).Count -eq 1)
 
 "== New terms are shown before an update"
+Check "at night nobody is asked: 4" ((Run-Setup $three "/S /UPDATE /TRAY /NIGHT") -eq 4)
+Check "the program goes on" ((Get-Content "$program\ban.txt") -eq "0.1.34")
 $setup = Start-Process $three "/S /UPDATE" -PassThru
 $window = Find-Window $setup
-Check "the terms come up, not agreed yet" ($null -ne $window -and -not (Find-Part $window "Tiếp tục").Current.IsEnabled)
+Check "the terms come up, not agreed yet" ($null -ne $window -and -not (Find-Part $window "Cập nhật").Current.IsEnabled)
 Save-Window $window "bo-cai-dieu-khoan-moi"
 Press $window "Tôi đã đọc và đồng ý*"
-Press $window "Tiếp tục"
+Press $window "Cập nhật"
 Check "then it goes on by itself" ($setup.WaitForExit(60000) -and (Read-Key "Software\EveBrain" "Terms") -eq 2)
 
 "== A second setup by hand keeps the data where it is"
@@ -219,8 +246,15 @@ Check "no program runs" (-not (Get-Process EveBrain -ErrorAction SilentlyContinu
 
 "== The data folder was moved by hand"
 Move-Item $data "C:\Thu\chỗ mới"
+icacls "C:\Thu\chỗ mới" /grant "*S-1-5-11:(OI)(CI)M" | Out-Null; icacls "C:\Thu\chỗ mới\data\core.db" /grant "*S-1-5-11:F" | Out-Null
 Check "code 0" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\chỗ mới /D=$program") -eq 0)
 Check "the setup takes the folder with the data" ((Read-Key "Software\EveBrain" "Data") -eq "C:\Thu\chỗ mới")
+Check "and closes it again" ((Test-Closed "C:\Thu\chỗ mới") -and (Test-Closed "C:\Thu\chỗ mới\data\core.db"))
+"== Windows forgot the program"
+Remove-ItemProperty "HKCU:\Software\EveBrain" Program
+Start-Process "$program\EveBrain.exe"; Start-Sleep 2
+Check "code 0" ((Run-Setup $two "/S /ACCEPT /D=$program") -eq 0)
+Check "it was replaced" ((Get-Content "$program\ban.txt") -eq "0.1.34" -and @(Get-ChildItem (Split-Path $program)).Count -eq 1)
 Start-Process "$program\Uninstall.exe" "/S" -Wait
 Check "removed" ($null -ne (Wait-For { -not (Test-Path $program) -and -not (Test-Path "$program.cu") } 40))
 $data = "C:\Thu\chỗ mới"

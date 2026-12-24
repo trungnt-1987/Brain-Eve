@@ -48,6 +48,8 @@ fn stays(app: &AppHandle, url: &Url) -> bool {
 
 pub fn make(app: &AppHandle) -> tauri::Result<()> {
     let (going, opening) = (app.clone(), app.clone());
+    // Until the user picks a language on the page: the one of the setup.
+    let language = if app.state::<Eve>().english() { "en" } else { "vi" };
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("EveBrain")
         .inner_size(1200.0, 800.0)
@@ -60,7 +62,7 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
         .general_autofill_enabled(false)
         .devtools(false)
         .disable_drag_drop_handler() // files are dropped on the page itself
-        .initialization_script("window.__EVE_DESKTOP__ = true;")
+        .initialization_script(format!("window.__EVE_DESKTOP__ = true; window.__EVE_LANG__ = '{language}';"))
         .on_navigation(move |url| stays(&going, url))
         .on_new_window(move |url, _| {
             if url.scheme() == WORD {
@@ -330,7 +332,8 @@ pub fn go_here(app: &AppHandle, failed: bool) {
 /// Put the words into our own page. It has no script of its own.
 pub fn fill(app: &AppHandle) {
     let (Some(window), eve) = (get(app), app.state::<Eve>()) else { return };
-    let (english, state) = (eve.english(), kept::start_state(&eve.home));
+    let refused = eve.refused.lock().unwrap().clone();
+    let (english, state) = (eve.english(), if refused.is_null() { kept::start_state(&eve.home) } else { refused });
     let line = if eve.failed.load(SeqCst) {
         text::reason(english, &state)
     } else {

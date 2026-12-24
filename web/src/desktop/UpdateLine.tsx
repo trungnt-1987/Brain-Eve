@@ -211,7 +211,7 @@ export function UpdateLine() {
           {t('desktop.update.tonight')}
         </button>
         <button type="button" disabled={sending} onClick={() => pick('now')}>
-          {t(problem ? 'desktop.update.again' : 'desktop.update.now')}
+          {t(problem && problem !== 'terms' ? 'desktop.update.again' : 'desktop.update.now')}
         </button>
         {x(hide)}
       </div>

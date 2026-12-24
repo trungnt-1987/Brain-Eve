@@ -56,8 +56,8 @@ $app = "$Out/app"
 $text = "Xin chào, đây là giọng đọc của Eve."
 $text | & "$app/python/python.exe" -I -X utf8 "$app/piper/piper.py" --model "$app/piper/voices/vi_VN-vais1000-medium.onnx" --output_file "$env:RUNNER_TEMP/thu.wav" 2>&1 | Select-Object -Last 3
 "piper: {0:N0} KB of sound" -f ((Get-Item "$env:RUNNER_TEMP/thu.wav").Length / 1KB)
-foreach ($program in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--version"), @("rclone/rclone.exe", "version"), @("tunnel/cloudflared.exe", "--version"), @("codex/codex.exe", "--version")) {
-    "$($program[0]): $(& "$app/$($program[0])" $program[1] 2>&1 | Select-Object -First 1)"
+foreach ($one in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--version"), @("rclone/rclone.exe", "version"), @("tunnel/cloudflared.exe", "--version"), @("codex/codex.exe", "--version")) {
+    "$($one[0]): $(& "$app/$($one[0])" $one[1] 2>&1 | Select-Object -First 1)"
     if ($LASTEXITCODE) { $problems++ }
 }
 

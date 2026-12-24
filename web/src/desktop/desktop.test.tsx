@@ -333,12 +333,18 @@ describe('a newer version', () => {
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
   });
 
+  it('asks for the new terms with the button that shows them', async () => {
+    await offered({ ...newer, phase: 'failed', problem: 'terms' });
+    expect((await screen.findByRole('alert')).textContent).toContain('Bản này có điều khoản mới');
+    expect(screen.getByRole('button', { name: 'Cập nhật ngay' })).toBeTruthy();
+  });
+
   it('is looked for from the settings', async () => {
     answers['GET /api/desktop/update'] = update;
     answers['POST /api/desktop/update/check'] = newer;
     answers['GET /api/system/update/brief'] = { available: true, version: '0.1.34', running: null };
     render(<WindowsSection session={session} onSessionChange={vi.fn()} />);
-    expect(await screen.findByText(/Đang là bản mới nhất\. Kiểm tra lúc/)).toBeTruthy();
+    expect(await screen.findByText(/Không có bản mới\. Kiểm tra lúc/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra bản mới' }));
     expect(await screen.findByRole('button', { name: 'Cập nhật ngay' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tối nay' })).toBeTruthy();

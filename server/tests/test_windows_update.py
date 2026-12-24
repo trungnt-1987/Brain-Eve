@@ -126,13 +126,13 @@ class GitHub:
 def make(tmp_path: Path, signer: Signer) -> Callable[..., WindowsUpdates]:
     home, app = tmp_path / "Eve Brain", tmp_path / "Programs" / "Eve Brain"
     home.mkdir(exist_ok=True)
-    app.mkdir(parents=True)
+    app.mkdir(parents=True, exist_ok=True)
 
     def one(github: GitHub, **values: Any) -> WindowsUpdates:
         async def quiet() -> bool:
             return True
 
-        given = {"run_setup": lambda path: None, "quiet": quiet, "keys": (signer.public,)}
+        given = {"run_setup": lambda path, night: None, "quiet": quiet, "keys": (signer.public,)}
         return WindowsUpdates(
             home, app, transport=httpx.MockTransport(github), **{**given, **values}
         )
@@ -300,7 +300,7 @@ async def test_now_downloads_checks_and_runs_the_setup(
 ) -> None:
     ran: list[bytes] = []
     github = GitHub(signer.tag())
-    updates = make(github, run_setup=lambda path: ran.append(path.read_bytes()))
+    updates = make(github, run_setup=lambda path, night: ran.append(path.read_bytes()))
     await updates.check()
     looking = asyncio.create_task(updates.run())
     updates.choose("now")
@@ -309,7 +309,7 @@ async def test_now_downloads_checks_and_runs_the_setup(
     assert updates.phase == "installing"
     updates.choose("tonight")  # too late
     assert updates.when is None
-    updates.ended(update.IN_USE)
+    updates.ended(5)
     await until(lambda: updates.phase == "failed")
     assert updates.problem == "in_use"
     # The file is still right: nothing is downloaded a second time.
@@ -344,7 +344,7 @@ async def test_another_file_never_runs(
     make: Callable[..., WindowsUpdates], signer: Signer, setup: bytes
 ) -> None:
     ran: list[Path] = []
-    updates = make(GitHub(signer.tag(), setup), run_setup=ran.append)
+    updates = make(GitHub(signer.tag(), setup), run_setup=lambda path, night: ran.append(path))
     await updates.check()
     assert updates.setup is not None
     await updates._update(updates.setup)
@@ -384,7 +384,7 @@ async def test_a_full_disk_is_said_before_the_download(
 async def test_tonight_waits_for_the_night_and_a_quiet_computer(
     make: Callable[..., WindowsUpdates], signer: Signer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ran: list[Path] = []
+    ran: list[tuple[Path, bool]] = []
     hour, calm = [15], [False]
 
     async def quiet() -> bool:
@@ -392,7 +392,7 @@ async def test_tonight_waits_for_the_night_and_a_quiet_computer(
 
     monkeypatch.setattr(update, "LOOK_S", 0.02)
     given: dict[str, Any] = {
-        "run_setup": ran.append,
+        "run_setup": lambda path, night: ran.append((path, night)),
         "quiet": quiet,
         "now": lambda: datetime(2027, 1, 2, hour[0], 0),
     }
@@ -411,11 +411,94 @@ async def test_tonight_waits_for_the_night_and_a_quiet_computer(
     assert ran == []
     calm[0] = True
     await until(lambda: bool(ran))
+    assert updates.when is None  # not again every night
     updates.ended(2)
     await until(lambda: updates.phase == "failed")
-    assert updates.when is None  # not again every night
     assert make(GitHub(None)).when is None
     looking.cancel()
+
+
+@awaited
+async def test_somebody_comes_back_during_the_download(
+    make: Callable[..., WindowsUpdates], signer: Signer
+) -> None:
+    ran: list[tuple[Path, bool]] = []
+    calm = [True, False]
+
+    async def quiet() -> bool:
+        return calm.pop(0)
+
+    updates = make(
+        GitHub(signer.tag()),
+        run_setup=lambda path, night: ran.append((path, night)),
+        quiet=quiet,
+        now=lambda: datetime(2027, 1, 2, 23, 0),
+    )
+    await updates.check()
+    updates.choose("tonight")
+    looking = asyncio.create_task(updates.run())
+    await until(lambda: not calm and updates.phase == "idle")
+    assert (ran, updates.when) == ([], "tonight")
+    assert (updates.folder / SETUP_FILE).exists()
+    # The next quiet moment.
+    calm += [True, True]
+    updates._wake.set()
+    await until(lambda: bool(ran))
+    assert ran == [(updates.folder / SETUP_FILE, True)]
+    looking.cancel()
+
+
+@awaited
+async def test_now_stays_now_when_a_newer_one_appears(
+    make: Callable[..., WindowsUpdates], signer: Signer
+) -> None:
+    github = GitHub(signer.tag())
+    updates = make(github)
+    await updates.check()
+    updates.choose("now")
+    github.tag, updates.checked_at = signer.tag("9.0.2"), None
+    assert await updates.check()
+    assert updates.setup is not None
+    assert (updates.setup.version, updates.when) == ("9.0.2", "now")
+
+
+@pytest.mark.parametrize(
+    ("code", "problem"),
+    [(1, "terms"), (2, "setup"), (4, "terms"), (5, "in_use"), (6, "disk"), (-1, "setup")],
+)
+@awaited
+async def test_why_the_setup_did_not_work(
+    make: Callable[..., WindowsUpdates], signer: Signer, code: int, problem: str
+) -> None:
+    ran: list[Path] = []
+    updates = make(GitHub(signer.tag()), run_setup=lambda path, night: ran.append(path))
+    await updates.check()
+    updates.choose("now")
+    looking = asyncio.create_task(updates.run())
+    await until(lambda: bool(ran))
+    updates.ended(code)
+    await until(lambda: updates.phase == "failed")
+    assert updates.problem == problem
+    looking.cancel()
+    # The setup had closed Eve already and brought the old one back: said after its start.
+    again = make(GitHub(None))
+    assert again.phase == "idle"
+    again.ended(code)
+    assert (again.phase, again.problem, again.when) == ("failed", problem, None)
+
+
+@awaited
+async def test_room_is_counted_again_when_the_file_is_there(
+    make: Callable[..., WindowsUpdates], signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[Path] = []
+    updates = make(GitHub(signer.tag()), run_setup=lambda path, night: ran.append(path))
+    await updates.check()
+    assert updates.setup is not None
+    await updates._download(updates.setup)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=1000))
+    await updates._update(updates.setup)
+    assert (updates.problem, ran) == ("disk", [])
 
 
 @awaited

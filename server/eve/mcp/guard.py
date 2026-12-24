@@ -87,8 +87,11 @@ WINDOWS_SECRET_DIRS: frozenset[str] = frozenset(
         *("google/chrome", "bravesoftware/brave-browser", "mozilla/firefox"),
     }
 )
-#: Eve's own folders beside its data in "EveBrain"; "work" stays open to tools.
-WINDOWS_OWN_DIRS: tuple[str, ...] = ("backups", "logs", "tunnel", "zalo-link", "zalo-data")
+#: Eve's own folders and files beside its data in "EveBrain"; "work" stays open to tools.
+WINDOWS_OWN_DIRS: tuple[str, ...] = (
+    *("backups", "logs", "tunnel", "updates", "zalo-link", "zalo-data"),
+    *(".rieng", "start.json", "window.json", "windows.json"),
+)
 
 SYSTEM_DIRS: tuple[str, ...] = ("/etc/ssl/private", "/proc", "/sys", "/root")
 

@@ -61,7 +61,10 @@ impl Kept {
         Self {
             port: value["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p >= 1024),
             bounds,
-            english: value["language"] == "en",
+            english: match value["language"].as_str() {
+                Some(language) => language == "en",
+                None => reg::text(reg::EVE, "Language").as_deref() == Some("en"), // of the setup
+            },
         }
     }
 

@@ -208,6 +208,8 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
     for secret in (
         str(home / "tunnel" / "config.json"),
         str(home / "zalo-link" / "link.json"),
+        str(home / "updates" / "EveBrain-Setup.exe"),
+        str(home / "windows.json"),
         r"C:\Users\lan\.claude\.credentials.json",
         r"C:\Users\lan\.codex\auth.json",
         r"C:\Users\lan\AppData\Roaming\gcloud\x.db",

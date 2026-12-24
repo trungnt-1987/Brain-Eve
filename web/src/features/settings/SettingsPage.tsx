@@ -295,6 +295,8 @@ export function SettingsPage(props: Props) {
   const system = SYSTEM.filter((s) => (owner || !s.ownerOnly) && (desktop ? s.desktop !== 'never' : s.desktop !== 'only'));
   const known = [...SECTIONS, ...system, ...LAST].find((s) => s.id === section)?.id ?? null;
 
+  // The notice of a new version: on Windows it is installed from another section.
+  if (desktop && section === 'update') return <Navigate to="/settings/windows" replace />;
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
   if (known === null && wide) return <Navigate to="/settings/display" replace />;

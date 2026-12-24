@@ -20,6 +20,7 @@
 
   !insertmacro W Version "Phiên bản ${VERSION} cho Windows 10 và 11" "Version ${VERSION} for Windows 10 and 11"
   !insertmacro W Intro "Trợ lý AI chạy ngay trên máy này: trò chuyện, ghi nhớ, nhắc hẹn và làm việc theo lịch. Dữ liệu nằm trên máy này." "An AI assistant that runs on this computer: chat, memory, reminders and scheduled work. Your data stays on your computer."
+  !insertmacro W NewTerms "Phiên bản này có điều khoản mới. Đọc và đánh dấu đồng ý để cập nhật. Bấm Huỷ thì bản đang dùng vẫn chạy bình thường." "This version has new terms. Read them and tick the box to update. If you cancel, the version you have works as before."
   !insertmacro W Agree "Tôi đã đọc và đồng ý với điều khoản sử dụng và miễn trừ trách nhiệm" "I have read and agree to the terms of use and the disclaimer"
   !insertmacro W By "Phát triển bởi ${AUTHOR}" "Developed by ${AUTHOR}"
 
@@ -52,6 +53,9 @@
   !insertmacro W NotDisk "Chọn thư mục trên ổ đĩa gắn trong máy và định dạng NTFS. EveBrain không giữ an toàn được tệp ở ổ mạng, USB hoặc ổ FAT." "Choose a folder on a disk inside this computer, formatted as NTFS. EveBrain cannot protect files on network, USB or FAT drives."
   !insertmacro W TooLong "Đường dẫn này quá dài. Chọn thư mục ngắn hơn." "This path is too long. Choose a shorter one."
   !insertmacro W NotOurs "Thư mục này đã có tệp khác. Chọn thư mục trống hoặc thư mục mới." "This folder already holds other files. Choose an empty or a new folder."
+  !insertmacro W OtherUser "Thư mục này thuộc về một tài khoản Windows khác hoặc là một liên kết. Chọn thư mục khác." "This folder belongs to another Windows account or is a link. Choose another folder."
+  !insertmacro W NoDrive "Không thấy ổ $3. Gắn lại ổ đó hoặc chọn thư mục trên ổ khác." "Drive $3 is not there. Connect it or choose a folder on another drive."
+  !insertmacro W OpenAbove "Tài khoản Windows khác trên máy này có thể đổi tên hoặc thay thư mục chứa nơi vừa chọn. Nơi an toàn hơn là một thư mục mới ngay trong ổ đĩa, ví dụ $3\EveBrain.$\r$\n$\r$\nVẫn dùng nơi này?" "Other Windows accounts on this computer could rename or replace the folder that holds the place you chose. A new folder directly on the disk is safer, for example $3\EveBrain.$\r$\n$\r$\nUse this place anyway?"
   !insertmacro W NoRight "Windows không cho ghi vào thư mục này. Chọn thư mục khác." "Windows does not let this account write there. Choose another folder."
   !insertmacro W Inside "Thư mục dữ liệu và thư mục phần mềm không được nằm trong nhau, vì mỗi lần cập nhật sẽ thay toàn bộ thư mục phần mềm." "The data folder and the program folder must not be inside each other, because every update replaces the whole program folder."
   !insertmacro W OneDrive "Không đặt dữ liệu trong OneDrive: tệp đang mở mà bị đồng bộ thì có thể hỏng. Chọn thư mục khác." "Do not keep the data in OneDrive: files that are synced while in use can be damaged. Choose another folder."
@@ -59,6 +63,7 @@
   !insertmacro W StillOpen "EveBrain hoặc một tệp của nó đang mở. Đóng EveBrain rồi thử lại." "EveBrain or one of its files is still open. Close EveBrain, then try again."
   !insertmacro W Failed "Chưa cài được. Bản đang có và dữ liệu vẫn còn nguyên." "The installation did not work. What was there before and the data are untouched."
 
+  !insertmacro W UnNotHere "Thư mục này không phải nơi EveBrain đang được cài, nên không có gì bị xoá. Gỡ EveBrain từ Settings > Apps > Installed apps." "EveBrain is not installed in this folder, so nothing was removed. Remove EveBrain from Settings > Apps > Installed apps."
   !insertmacro W UnTitle "Gỡ EveBrain khỏi máy này" "Remove EveBrain from this computer"
   !insertmacro W UnText "Phần mềm và biểu tượng sẽ bị xoá. Dữ liệu được giữ lại để dùng khi cài lại. Muốn xoá hết thì tự xoá thư mục này sau khi gỡ:" "The program and its shortcuts are removed. The data stays for the next installation. To erase it too, delete this folder yourself afterwards:"
   !insertmacro W Remove "Gỡ" "Remove"

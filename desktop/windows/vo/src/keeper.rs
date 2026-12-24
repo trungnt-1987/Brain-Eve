@@ -6,10 +6,11 @@
 use crate::core::Core;
 use crate::http::Address;
 use crate::win::{self, Notice};
-use crate::{aside, kept, open, window, Eve};
+use crate::{aside, kept, open, reg, window, Eve};
 use serde_json::{json, Value};
 use std::io;
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::mpsc::Receiver;
@@ -27,6 +28,8 @@ const SILENCE: Duration = Duration::from_secs(120);
 
 /// The setup of a newer Eve, in `updates` of the data folder.
 const SETUP: &str = "EveBrain-Setup.exe";
+/// Where the setup writes down why an update did not work.
+const UPDATE_CODE: &str = "UpdateCode";
 const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 
 /// Exit codes of `eve desktop`.
@@ -84,6 +87,11 @@ pub fn keep(app: &AppHandle, retries: &Receiver<bool>) {
 /// One life of the server, from start to end.
 fn run_once(app: &AppHandle, restore: bool) -> io::Result<End> {
     let eve = app.state::<Eve>();
+    let refused = check_home(&eve.home);
+    eve.refused.lock().unwrap().clone_from(&refused);
+    if !refused.is_null() {
+        return Ok(End::Cannot);
+    }
     let (wanted, key) = (eve.kept.lock().unwrap().port.unwrap_or(0), win::random_key()?);
     kept::forget_start(&eve.home);
     let core = Core::start(&eve.home, &key, wanted, kept::settings(&eve.home).1, restore)?;
@@ -109,7 +117,26 @@ fn run_once(app: &AppHandle, restore: bool) -> io::Result<End> {
         }
         std::thread::sleep(Duration::from_millis(500));
     }
+    if !eve.updating.load(SeqCst) {
+        // The setup had ended the Eve before this one and could not put the new one in place.
+        if let Some(code) = reg::text(reg::EVE, UPDATE_CODE).and_then(|code| code.parse().ok()) {
+            say_update_ended(&address, code);
+        }
+    }
     Ok(listen(app, &address))
+}
+
+/// The data folder: there, ours and closed to other accounts, before anything is read from it or
+/// written to it. Null when all is well, or else why not.
+fn check_home(home: &Path) -> Value {
+    let reason = if home.ancestors().last().is_some_and(|disk| !disk.exists()) {
+        "away"
+    } else if thu_muc::close(home).is_ok_and(|code| code == thu_muc::FINE) {
+        return Value::Null;
+    } else {
+        "private"
+    };
+    json!({ "phase": "failed", "reason": reason, "home": home })
 }
 
 /// `Some` when the server ended or this program is ending.
@@ -217,7 +244,7 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
             win::set_autostart(event["on"] == true);
             report(&eve, address);
         }
-        "update" if word("file") == SETUP => update(app, address.clone()),
+        "update" if word("file") == SETUP => update(app, address.clone(), event["night"] == true),
         "settings" => {
             let level = kept::settings(&eve.home).1;
             if let Some(core) = eve.core.lock().unwrap().as_ref() {
@@ -232,7 +259,8 @@ fn handle(app: &AppHandle, address: &Address, event: &Value) {
 /// Run the setup the server downloaded and checked. It unpacks next to this program while Eve
 /// goes on, then asks this program to end and starts the new one. When it returns to a program
 /// that still runs, it did not work: the server hears why.
-fn update(app: &AppHandle, address: Address) {
+/// `night`: nobody is there to answer it.
+fn update(app: &AppHandle, address: Address, night: bool) {
     aside(app, move |app, eve| {
         if eve.updating.swap(true, SeqCst) {
             return;
@@ -242,12 +270,25 @@ fn update(app: &AppHandle, address: Address) {
         if !window::visible(app) {
             setup.arg("/TRAY");
         }
+        if night {
+            setup.arg("/NIGHT");
+        }
         let code = setup.status().ok().and_then(|status| status.code()).unwrap_or(-1);
         eve.updating.store(false, SeqCst);
         if !eve.quitting.load(SeqCst) {
-            let _ = address.post("/api/desktop/shell/update", json!({ "code": code }));
+            say_update_ended(&address, code);
         }
     });
+}
+
+fn say_update_ended(address: &Address, code: i32) {
+    for _ in 0..10 {
+        if address.post("/api/desktop/shell/update", json!({ "code": code })).is_ok_and(|answer| answer.status == 204) {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    reg::remove(reg::EVE, UPDATE_CODE);
 }
 
 fn report(eve: &Eve, address: &Address) {

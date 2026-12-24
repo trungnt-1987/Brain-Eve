@@ -57,10 +57,7 @@ jobs:
           "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
           pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
           desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -Quick:$${{ inputs.keep != true }}
-      - name: Install, use and remove
-        run: |
-          npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1
-          desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
+      # Before the trial, which runs a program from npm next to the finished setup.
       - if: inputs.keep
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -71,6 +68,10 @@ jobs:
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+      - name: Install, use and remove
+        run: |
+          npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1
+          desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

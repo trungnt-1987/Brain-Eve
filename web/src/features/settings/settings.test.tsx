@@ -615,6 +615,19 @@ describe('Phím tắt', () => {
   });
 });
 
+describe('Cài đặt in Eve for Windows', () => {
+  afterEach(() => {
+    delete window.__EVE_DESKTOP__;
+  });
+
+  it('opens the notice of a new version where it can be installed', async () => {
+    screenIs(true);
+    window.__EVE_DESKTOP__ = true;
+    renderSettings('/settings/update');
+    await waitFor(() => expect(where()).toBe('/settings/windows'));
+  });
+});
+
 describe('Cài đặt on a phone (v0.1.29)', () => {
   beforeEach(asPhone);
 

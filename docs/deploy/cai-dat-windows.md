@@ -12,7 +12,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 |---|---|
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
-| Đĩa trống | Khoảng 4 GB lúc cài và cập nhật, sau đó phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu |
+| Đĩa trống | Khoảng 2 GB lúc cài, 2,5 GB lúc cập nhật. Sau đó phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu |
 | WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
 | Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
@@ -32,7 +32,11 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 | Phần mềm | `C:\Users\<tên>\AppData\Local\Programs\EveBrain` | Được thay toàn bộ mỗi lần cập nhật |
 | Dữ liệu | `C:\Users\<tên>\EveBrain` | Hội thoại, ghi chú, tệp, bản sao lưu. Được giữ khi cập nhật hoặc gỡ |
 
-Cả hai phải nằm trên ổ cứng của máy (NTFS). Bộ cài không nhận ổ mạng, USB, thư mục OneDrive.
+Cả hai phải nằm trên ổ cứng của máy (NTFS). Bộ cài không nhận ổ mạng, USB, thư mục OneDrive. Muốn dùng ổ
+khác thì chọn một thư mục mới ngay trong ổ đĩa, ví dụ `D:\EveBrain`. Bộ cài hỏi lại khi tài khoản Windows
+khác trên máy có thể đổi tên thư mục chứa nơi vừa chọn. Nó từ chối thư mục của tài khoản khác: sau khi cài lại
+Windows, quản trị viên cần lấy lại quyền sở hữu thư mục dữ liệu cũ (**Properties > Security > Advanced >
+Owner > Change**, tick **Replace owner on subcontainers and objects**) rồi mới chọn được.
 
 **Kiểm tệp tải về** (không bắt buộc): chạy `Get-FileHash EveBrain-Setup.exe` trong PowerShell rồi so với
 tệp `EveBrain-Setup.exe.sha256` trên trang Releases.
@@ -49,7 +53,8 @@ EveBrain-Setup.exe /S /ACCEPT /DATA=D:\Du-lieu\EveBrain /D=D:\Phan-mem\EveBrain
 ```
 
 Mã trả về: 0 xong, 1 người dùng huỷ, 2 không cài được, 3 Windows không phù hợp, 4 chưa đồng ý điều khoản,
-5 Eve đang được dùng.
+5 Eve đang được dùng, 6 ổ đĩa không đủ chỗ. Cài không hiện cửa sổ thì bộ cài từ chối (mã 2) những nơi mà tài khoản khác
+có thể thay thư mục.
 
 ## 3. Lần mở đầu
 
@@ -106,12 +111,16 @@ Eve hỏi GitHub hai lần mỗi ngày. Có bản mới thì một dòng hiện 
 | Nút | Việc Eve làm |
 |---|---|
 | Có gì mới | Hiện các thay đổi của bản mới |
-| Tối nay | Tải và cài sau 22:00, khi không ai dùng máy trong 10 phút và Eve không có việc đang chạy |
+| Tối nay | Tải và cài sau 22:00, khi không ai dùng máy trong 10 phút và Eve không có việc đang chạy. Bản có điều khoản mới thì Eve chờ người dùng bấm **Cập nhật ngay** để đọc và đồng ý |
 | Cập nhật ngay | Tải, đóng Eve, cài rồi tự mở lại |
 | X | Ẩn dòng này cho tới bản sau |
 
 Không bấm thì Eve không tải gì. **Kiểm tra bản mới** nằm ở **Cài đặt hệ thống > Eve trên Windows**. Eve chỉ cài
-tệp khớp với nội dung chủ dự án đã ký, tệp khác bị bỏ. Cập nhật không thành thì bản đang dùng vẫn chạy.
+tệp khớp với nội dung chủ dự án đã ký, tệp khác bị bỏ. Cập nhật không thành thì bản đang dùng vẫn chạy, dòng
+trên cửa sổ nêu lý do.
+
+**Mất điện giữa lúc thay phần mềm** (vài giây cuối): biểu tượng EveBrain có thể không mở được. Chạy lại
+`EveBrain-Setup.exe`, bộ cài tự lấy lại bản đang dở. Dữ liệu không bị ảnh hưởng.
 
 **Quay lại bản cũ:** tải bản cũ ở trang Releases rồi cài đè lên, không cần gỡ. Dữ liệu đã được bản mới nâng cấp thì
 bản cũ không mở; màn hình báo lỗi có nút **Khôi phục bản sao lưu** để dùng bản Eve tự sao lưu ngay trước khi nâng cấp.

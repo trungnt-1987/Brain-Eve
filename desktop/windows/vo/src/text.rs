@@ -88,6 +88,8 @@ pub fn reason(english: bool, state: &Value) -> String {
         ("disk", true) => format!("the disk is nearly full, {} MB left. Eve needs at least {} MB. The data is untouched.", number("free_mb"), number("need_mb").max(1)),
         ("private", false) => "Windows không cho đặt quyền riêng cho thư mục dữ liệu, nên Eve chưa ghi gì vào đó. Chọn thư mục khác bằng cách cài lại Eve.".into(),
         ("private", true) => "Windows did not let Eve close the data folder to other accounts, so Eve wrote nothing there. Install Eve again to choose another folder.".into(),
+        ("away", false) => format!("không thấy ổ đĩa chứa dữ liệu ({}). Gắn lại ổ đó rồi bấm Thử lại.", state["home"].as_str().unwrap_or("")),
+        ("away", true) => format!("the disk with the data is not there ({}). Connect it, then press Try again.", state["home"].as_str().unwrap_or("")),
         ("key", false) => "không tìm thấy khoá mã hoá trong thư mục keys. Mở thư mục dữ liệu, chép Tệp khoá khôi phục (eve-tep-khoa-khoi-phuc-….json) vào đó rồi bấm Khôi phục bản sao lưu.".into(),
         ("key", true) => "the encryption key is missing from the keys folder. Open the data folder, copy the recovery key file (eve-tep-khoa-khoi-phuc-….json) into it, then press Restore a backup.".into(),
         ("newer", false) => format!("dữ liệu đã được mở bằng một bản Eve{} mới hơn bản đang cài. Cần cập nhật Eve. Dữ liệu vẫn còn nguyên.", version("data")),
@@ -112,6 +114,8 @@ mod tests {
         assert!(reason(false, &full).contains("còn 90 MB. Eve cần ít nhất 1024 MB"));
         // A server that ended after it had started left another phase behind.
         assert!(reason(false, &json!({"phase": "serving", "reason": "disk"})).contains("đột ngột"));
+        let away = json!({"phase": "failed", "reason": "away", "home": r"D:\EveBrain"});
+        assert!(reason(false, &away).contains(r"(D:\EveBrain)"));
         assert!(running(false, 161, 0.4).ends_with("CPU dưới 1%"));
         assert!(running(true, 161, 12.6).ends_with("CPU 13%"));
     }

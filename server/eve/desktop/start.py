@@ -477,7 +477,7 @@ def run(args: Namespace) -> int:
     desktop.updates = WindowsUpdates(
         home,
         app,
-        run_setup=lambda path: desktop.emit("update", file=path.name),
+        run_setup=lambda path, night: desktop.emit("update", file=path.name, night=night),
         quiet=desktop.quiet,
     )
     core.helpers = Helpers(

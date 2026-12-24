@@ -6,7 +6,7 @@ import '../features/channels/i18n';
 import '../features/learning/i18n';
 import '../features/tasks/i18n';
 import { JOB_ERROR_CODES } from '../features/tasks/errors';
-import i18n, { LANGUAGES } from './index';
+import i18n, { LANGUAGES, rememberLanguage, storedLanguage } from './index';
 import en from './en.json';
 import vi from './vi.json';
 
@@ -33,6 +33,19 @@ describe('translations', () => {
         .jobs.errors;
       expect(Object.keys(errors).sort(), lng).toEqual([...JOB_ERROR_CODES].sort());
     }
+  });
+
+  it('starts in the language of the Windows setup until another one is chosen', () => {
+    const before = window.localStorage.getItem('eve.lang');
+    window.localStorage.removeItem('eve.lang');
+    expect(storedLanguage()).toBe('vi');
+    window.__EVE_LANG__ = 'en';
+    expect(storedLanguage()).toBe('en');
+    rememberLanguage('vi');
+    expect(storedLanguage()).toBe('vi');
+    delete window.__EVE_LANG__;
+    if (before === null) window.localStorage.removeItem('eve.lang');
+    else window.localStorage.setItem('eve.lang', before);
   });
 
   it('sets <html lang> from the current language (WCAG 3.1.1)', () => {

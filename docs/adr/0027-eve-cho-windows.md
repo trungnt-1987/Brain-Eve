@@ -65,12 +65,18 @@ làm nặng máy.
      (`/ACCEPT`). Điều khoản đổi số thì lần cập nhật sau hỏi lại.
    - Thư mục phần mềm chỉ cho tài khoản đó, nhóm quản trị và Windows ghi. Không nhận ổ mạng, ổ rời, ổ
      không có phân quyền, thư mục đang có tệp khác, hay thư mục dữ liệu nằm trong thư mục phần mềm.
+     Một chương trình nhỏ (`desktop/windows/thu-muc`) lo phần NSIS không làm được: tạo thư mục kín ngay
+     từ đầu, xoá mà không đi theo liên kết, từ chối thư mục của tài khoản khác, nhận ra thư mục cha mà
+     tài khoản khác đổi tên được. Eve kiểm lại thư mục dữ liệu mỗi lần mở.
    - Bản mới được bung ở thư mục bên cạnh rồi mới đổi tên thay bản cũ. Mất điện giữa chừng thì lần
      cài sau nhận lại bản cũ.
    - **Tự cập nhật.** Windows không biết ai làm ra tệp chưa ký, nên Eve tự kiểm: chỉ tin thẻ git
      `windows-vX.Y.Z` ký bằng khoá phát hành, nội dung ghi kích thước và SHA-256 của bộ cài. Khoá công
-     khai nằm trong Eve. Ai chiếm được tài khoản GitHub cũng không làm Eve cài bản khác. Eve hỏi GitHub
+     khai nằm trong Eve. Eve hỏi GitHub
      hai lần mỗi ngày, chỉ tải và cài khi người dùng bấm. Không bao giờ hạ phiên bản.
+   - **Trước khi ký,** máy của chủ dự án kiểm chứng thực nguồn gốc (attestation) của bộ cài: đúng workflow
+     của kho này, đúng commit mà tag `eve-vX.Y.Z` do chủ dự án ký đang chỉ tới. Ai chiếm được tài khoản
+     GitHub thì thay được tệp trên trang Release nhưng không qua được bước này.
    - Tự khởi động cùng Windows mặc định tắt.
 10. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
     container Linux.
@@ -93,6 +99,11 @@ làm nặng máy.
   Mua chứng chỉ ký mã sau này thì chỉ thêm một bước vào lúc đóng gói.
 - Lần cài đầu, người dùng dựa vào HTTPS và trang GitHub; SHA-256 đăng kèm chỉ giúp phát hiện tệp hỏng
   hoặc bị thay ở nơi khác. Từ lần cập nhật đầu tiên trở đi mới có chữ ký của khoá phát hành.
+- Ai chặn được đường tới GitHub, hoặc chiếm được tài khoản GitHub, có thể giấu bản mới để máy ở lại bản
+  cũ. Eve không cài bản lạ, nhưng cũng không tự biết là có bản mới. Vì vậy Cài đặt chỉ ghi "Không có bản mới"
+  kèm giờ kiểm tra.
+- Chứng thực nguồn gốc dựa vào GitHub Actions và Sigstore. Hai nơi này bị xâm nhập thì bước kiểm không còn
+  giá trị; việc cài thử trong máy ảo trước khi ký là lớp còn lại.
 
 - `O_NOFOLLOW` không có trên Windows: `hostos.open_fd` tự kiểm liên kết và junction trước rồi sau khi
   mở. Có khe rất ngắn giữa hai bước, chỉ phần mềm đang chạy bằng chính tài khoản đó lợi dụng được.

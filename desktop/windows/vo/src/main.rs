@@ -54,6 +54,8 @@ pub struct Eve {
     pub hidden_start: AtomicBool,
     /// The setup of a newer version runs.
     pub updating: AtomicBool,
+    /// Why the server was not even started, in the form of its own `start.json`.
+    pub refused: Mutex<Value>,
     /// "Try again": whether to restore the newest backup first.
     pub retry: Sender<bool>,
 }
@@ -173,22 +175,33 @@ pub fn open(app: &AppHandle, path: &str) {
 /// How the setup asks a running Eve to end before it replaces the program.
 const QUIT: &str = "--quit";
 
+/// Only alone: an `evebrain:` address from a web page must not end Eve by a word behind it.
+fn wants_quit(arguments: &[String]) -> bool {
+    matches!(arguments, [_, only] if only == QUIT)
+}
+
 /// Another start of the program, or a pressed notice: `evebrain:/inbox`.
 fn arrived(app: &AppHandle, arguments: &[String]) {
-    if arguments.iter().skip(1).any(|a| a == QUIT) {
+    if wants_quit(arguments) {
         return quit(app);
     }
     open(app, arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME)).unwrap_or("/"));
 }
 
 fn main() {
+    // The setup of an update runs below that and hands it on.
+    win::normal_priority();
     let home = match kept::home() {
         Ok(home) => home,
         // Without it nobody knows the language either.
         Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows.\n\nWindows did not say where the user's folder is."),
     };
     let english = kept::Kept::load(&home).english;
+    let arguments: Vec<String> = std::env::args().collect();
     if tauri::webview_version().is_err() {
+        if wants_quit(&arguments) {
+            return; // nobody could have opened Eve
+        }
         win::warn(if english {
             "Eve needs the Microsoft Edge WebView2 Runtime to show its window. Microsoft's download page opens after OK. Install it, then open Eve again."
         } else {
@@ -199,7 +212,6 @@ fn main() {
         }
         return;
     }
-    let arguments: Vec<String> = std::env::args().collect();
     let hidden = arguments.iter().any(|a| a == "--tray");
     let (retry, retries) = std::sync::mpsc::channel();
     let eve = Eve {
@@ -216,13 +228,14 @@ fn main() {
         resting: AtomicBool::new(false),
         hidden_start: AtomicBool::new(hidden),
         updating: AtomicBool::new(false),
+        refused: Mutex::new(Value::Null),
         retry,
     };
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, arguments, _| arrived(app, &arguments)))
         .manage(eve)
         .setup(move |app| {
-            if arguments.iter().any(|a| a == QUIT) {
+            if wants_quit(&arguments) {
                 std::process::exit(0); // no other Eve runs: nothing to end
             }
             let handle = app.handle().clone();
@@ -260,4 +273,16 @@ fn main() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_setup_ends_eve() {
+        let given = |all: &[&str]| super::wants_quit(&all.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>());
+        assert!(given(&["EveBrain.exe", "--quit"]));
+        assert!(!given(&["EveBrain.exe", "evebrain:x", "--quit"]));
+        assert!(!given(&["EveBrain.exe", "--quit", "evebrain:x"]));
+        assert!(!given(&["--quit"]));
+    }
 }

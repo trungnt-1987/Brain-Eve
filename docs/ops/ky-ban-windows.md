@@ -12,13 +12,19 @@ nằm trên máy của chủ dự án, GitHub không có.
 | # | Ai làm | Việc |
 |---|---|---|
 | 1 | Chủ dự án | Ký và đẩy tag `eve-vX.Y.Z` như mọi bản |
-| 2 | GitHub | Workflow **Phát hành cho Windows** tạo bộ cài từ đúng commit đó, cài thử trên máy sạch, rồi đưa lên trang Release: `EveBrain-Setup.exe`, `EveBrain-Setup.exe.sha256`, `EveBrain-windows.json` (khoảng 40 phút) |
-| 3 | Chủ dự án | Chạy lệnh ở mục 2: tải bộ cài, so SHA-256, cài thử, gõ số phiên bản để ký và đẩy tag `windows-vX.Y.Z` |
+| 2 | GitHub | Workflow **Phát hành cho Windows** tạo bộ cài từ đúng commit đó, cài thử trên máy sạch, rồi đưa lên trang Release: `EveBrain-Setup.exe`, `EveBrain-Setup.exe.sha256`, `EveBrain-windows.json`, `EveBrain-windows.sigstore.json` (chứng thực nguồn gốc), hai tệp điều khoản và thông báo quyền riêng tư (khoảng 40 phút) |
+| 3 | Chủ dự án | Chạy lệnh ở mục 2: tải bộ cài, kiểm nguồn gốc, so SHA-256, cài thử, gõ số phiên bản để ký và đẩy tag `windows-vX.Y.Z` |
 | 4 | GitHub | Kiểm chữ ký, so lại với bộ cài trên trang, đăng `EveBrain-windows.update`. Từ lúc này Eve trên Windows báo có bản mới |
 
 Người tải bộ cài mới từ trang Release dùng được ngay sau bước 2. Bước 3 chỉ dành cho máy đã cài Eve.
 
 ## 2. Lệnh ký
+
+Cần **GitHub CLI**, cài một lần, không phải đăng nhập:
+
+```powershell
+winget install --id GitHub.cli
+```
 
 Trong **PowerShell**, tại thư mục kho dùng để ký tag `eve-vX.Y.Z`:
 
@@ -27,8 +33,17 @@ git switch eve; git pull
 powershell -ExecutionPolicy Bypass -File desktop\windows\ky-ban.ps1 -Version X.Y.Z
 ```
 
-Kết quả cần có: hai dòng `Good "git" signature for release@eve`, cuối cùng là `Xong.`. Lệnh dừng mà không
-ký khi SHA-256 không khớp, tag `eve-vX.Y.Z` sai chữ ký hoặc số gõ vào khác số phiên bản.
+Kết quả cần có: hai dòng `Good "git" signature for release@eve`, hai lần `Verification succeeded`, cuối cùng
+là `Xong.`. Lệnh dừng mà không ký khi tag `eve-vX.Y.Z` sai chữ ký, bộ cài không phải do GitHub tạo từ đúng
+commit của tag đó, SHA-256 không khớp hoặc số gõ vào khác số phiên bản.
+
+Vì sao phải kiểm nguồn gốc: ai chiếm được tài khoản GitHub có thể thay cả bộ cài lẫn tệp mô tả trên trang
+Release, khi đó SHA-256 vẫn khớp. Chứng thực (attestation) gắn từng tệp với workflow và commit đã tạo ra nó.
+Commit được so với tag do chủ dự án tự ký, nên bộ cài tạo từ mã nguồn khác bị từ chối trước khi mở.
+Khi cài thử, nên dùng **Windows Sandbox** hoặc máy ảo thay cho máy đang giữ khoá ký.
+
+Lần phát hành đầu tiên cũng là lần đầu bước kiểm nguồn gốc chạy với chứng thực thật. Nếu nó báo lỗi thì
+đừng ký: người dùng vẫn cài mới được, chỉ chưa tự cập nhật.
 
 ## 3. Khi có sự cố
 

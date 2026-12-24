@@ -52,8 +52,6 @@ LOOK_S = 60.0
 CHECK_GAP_S = 20.0
 #: "Tối nay": from 22:00 to 6:00 by the computer's clock.
 NIGHT = (22, 6)
-#: The window tells how the setup ended; silence for this long counts as a failure.
-SETUP_S = 45 * 60.0
 #: Room that must be left over on every disk.
 SPARE = 500_000_000
 PIECE = 1 << 20
@@ -61,8 +59,11 @@ PIECE = 1 << 20
 When = Literal["now", "tonight"]
 Phase = Literal["idle", "downloading", "installing", "failed"]
 #: Why an update did not happen: disk, network, damaged (not what was signed), setup (it could
-#: not put the new files in place), in_use (Eve or one of its files did not close).
-Problem = Literal["disk", "network", "damaged", "setup", "in_use"]
+#: not put the new files in place), in_use (Eve or one of its files did not close), terms (the new
+#: version has other terms and nobody agreed to them).
+Problem = Literal["disk", "network", "damaged", "setup", "in_use", "terms"]
+#: Exit codes of the setup (desktop/windows/bo-cai/bo-cai.nsi); any other one is "setup".
+CODES: dict[int, Problem] = {1: "terms", 4: "terms", 5: "in_use", 6: "disk"}
 
 
 class UpdateFailedError(Exception):
@@ -85,7 +86,7 @@ class WindowsUpdates:
         home: Path,
         app: Path,
         *,
-        run_setup: Callable[[Path], None],
+        run_setup: Callable[[Path, bool], None],
         quiet: Callable[[], Awaitable[bool]],
         transport: httpx.AsyncBaseTransport | None = None,
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
@@ -101,7 +102,7 @@ class WindowsUpdates:
         self._wake = asyncio.Event()
         self._ended = asyncio.Event()
         self._checking = asyncio.Lock()
-        self._code: int | None = None
+        self._code = 0
         self.checked_at: datetime | None = None
         self.check_ok: bool | None = None
         self.phase: Phase = "idle"
@@ -124,10 +125,13 @@ class WindowsUpdates:
             setup = signed.read((self.folder / SIGNED_FILE).read_bytes(), self._keys)
             if self._newer(setup, than=__version__):
                 return setup
+        self._tidy()
+        return None
+
+    def _tidy(self) -> None:
         for name in (SIGNED_FILE, PLAN_FILE, STATUS_NAME, SETUP_FILE, f"{SETUP_FILE}.part"):
             with contextlib.suppress(OSError):
                 (self.folder / name).unlink(missing_ok=True)
-        return None
 
     def _plan(self) -> When | None:
         """ "Tối nay" stays chosen while Eve or the computer is off."""
@@ -217,8 +221,8 @@ class WindowsUpdates:
         _write(self.folder / SIGNED_FILE, raw)
         self._tell(setup)
         self.setup = setup
-        if self.when is not None:  # "tonight" meant the newest one
-            self.choose("tonight")
+        if self.when is not None:  # "tonight" and "now" meant the newest one
+            self.choose(self.when)
 
     def _tell(self, setup: signed.Setup) -> None:
         """For the bell, the red dot and the release notes."""
@@ -266,6 +270,7 @@ class WindowsUpdates:
         if target.exists():
             found = await asyncio.to_thread(self._hash, target)
             if target.stat().st_size == setup.size and found.hexdigest() == setup.sha256:
+                self._room(setup, setup.size)
                 return target
             target.unlink()
         have = part.stat().st_size if part.exists() else 0
@@ -297,36 +302,55 @@ class WindowsUpdates:
         return target
 
     async def _update(self, setup: signed.Setup) -> None:
-        self.choose(None)  # tried once: a night that fails does not come back every night
-        self.phase = "downloading"
+        """``when`` says whether it is "tonight": nobody is there to answer the setup, and the
+        moment must still be right once the file is there."""
+        tonight = self.when == "tonight"
+        self.phase, self.problem = "downloading", None
         try:
             path = await self._download(setup)
+            if tonight and not await self._good_moment():
+                self.phase = "idle"  # the file stays, for the next quiet hour
+                return
+            # The file that runs is the signed one, not only the one that arrived.
+            if (await asyncio.to_thread(self._hash, path)).hexdigest() != setup.sha256:
+                path.unlink(missing_ok=True)
+                raise UpdateFailedError("damaged")
+            # Tried once: a night that fails does not come back every night.
+            self.phase = "idle"
+            self.choose(None)
             self.phase = "installing"
             self._ended.clear()
-            self._run_setup(path)
-            # When it works, this program ends before the answer comes.
-            await asyncio.wait_for(self._ended.wait(), SETUP_S)
-            raise UpdateFailedError("in_use" if self._code == IN_USE else "setup")
+            self._run_setup(path, tonight)
+            # The window always says how it ended. When it worked, this program ends before.
+            await self._ended.wait()
+            self._fail(setup, CODES.get(self._code, "setup"))
         except UpdateFailedError as exc:
-            self.problem = exc.reason
+            self._fail(setup, exc.reason)
         except (httpx.HTTPError, httpx.InvalidURL):
-            self.problem = "network"
-        except TimeoutError:
-            self.problem = "setup"
+            self._fail(setup, "network")
         except OSError as exc:
             logger.warning("update: %s", type(exc).__name__)
-            self.problem = "disk"
-        self.phase = "failed"
-        logger.warning("update to %s failed: %s", setup.version, self.problem)
+            self._fail(setup, "disk")
+
+    def _fail(self, setup: signed.Setup, problem: Problem) -> None:
+        self.phase = "idle"
+        self.choose(None)
+        self.phase, self.problem = "failed", problem
+        logger.warning("update to %s failed: %s", setup.version, problem)
 
     def ended(self, code: int) -> None:
-        """The window says the setup ended while Eve still runs: it did not work."""
-        self._code = code
-        self._ended.set()
+        """The window says the setup ended without the new version: while Eve ran, or after it
+        had closed Eve already and brought the old one back."""
+        if self.phase == "installing":
+            self._code = code
+            self._ended.set()
+        elif self.setup is not None and self.phase == "idle":
+            self._fail(self.setup, CODES.get(code, "setup"))
 
-    def _night(self) -> bool:
+    async def _good_moment(self) -> bool:
+        """Night, and nobody at the computer."""
         hour = self._now().hour
-        return hour >= NIGHT[0] or hour < NIGHT[1]
+        return (hour >= NIGHT[0] or hour < NIGHT[1]) and await self._quiet()
 
     async def run(self) -> None:
         """Until cancelled."""
@@ -335,11 +359,12 @@ class WindowsUpdates:
         while True:
             self._wake.clear()
             try:
+                if self.setup is None:
+                    self._tidy()  # the setup may still have run when Eve started
                 if clock() >= next_check:
                     next_check = clock() + (CHECK_S if await self.check() else AGAIN_S)
                 if self.setup is not None and (
-                    self.when == "now"
-                    or (self.when == "tonight" and self._night() and await self._quiet())
+                    self.when == "now" or (self.when == "tonight" and await self._good_moment())
                 ):
                     await self._update(self.setup)
             except Exception:
@@ -347,7 +372,3 @@ class WindowsUpdates:
             wait = LOOK_S if self.when else max(1.0, next_check - clock())
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), wait)
-
-
-#: Exit code of the setup: Eve or one of its files did not close.
-IN_USE = 5
