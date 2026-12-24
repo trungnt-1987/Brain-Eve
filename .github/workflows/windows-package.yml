@@ -9,6 +9,12 @@ on:
     branches: [claude/project-thread-1kq22c]
     paths: ["desktop/windows/**", "server/eve/**", "web/src/**", "sidecars/**", "deploy/docker/*.py", ".github/workflows/windows-package.yml"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      keep:
+        description: Hand the setup to the calling workflow (windows-release.yml)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,6 +61,16 @@ jobs:
         run: |
           npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1
           desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
+      - if: inputs.keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bo-cai
+          path: |
+            ${{ runner.temp }}/goi/EveBrain-Setup.exe
+            ${{ runner.temp }}/goi/EveBrain-windows.json
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

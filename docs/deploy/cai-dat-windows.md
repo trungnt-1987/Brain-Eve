@@ -1,7 +1,6 @@
 # Eve cho Windows 10 và 11
 
-> **Trạng thái:** đang phát triển, chưa phát hành. Tài liệu này mô tả bản đang thử, sẽ bổ sung chỗ tải
-> khi kênh phát hành được chốt. Thiết kế: [ADR 0027](../adr/0027-eve-cho-windows.md). ISO/IEC 27001:2022:
+> **Trạng thái:** đang phát triển, chưa phát hành. Tài liệu này mô tả bản đang thử. Thiết kế: [ADR 0027](../adr/0027-eve-cho-windows.md). ISO/IEC 27001:2022:
 > A.5.15 (kiểm soát truy cập), A.8.9 (quản lý cấu hình), A.8.13 (sao lưu), A.8.32 (quản lý thay đổi).
 
 Eve chạy như một phần mềm Windows: có cửa sổ riêng, biểu tượng ở khay cạnh đồng hồ và thông báo của
@@ -13,11 +12,46 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 |---|---|
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
-| Đĩa trống | Khoảng 1,5 GB cho phần mềm, thêm chỗ cho dữ liệu |
+| Đĩa trống | Khoảng 4 GB lúc cài và cập nhật, sau đó phần mềm dùng khoảng 1,5 GB, thêm chỗ cho dữ liệu |
 | WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
+| Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
 
-## 2. Lần mở đầu
+## 2. Tải và cài
+
+1. Mở trang [Releases](https://github.com/trungnt-1987/Brain-Eve/releases/latest), tải
+   **EveBrain-Setup.exe**. Chỉ tải ở trang này. Trình duyệt có thể báo tệp ít người tải: chọn giữ lại.
+2. Mở tệp vừa tải. Bộ cài chưa ký bằng chứng chỉ trả phí nên Windows hiện "Windows protected your PC":
+   bấm **More info > Run anyway**.
+3. Đọc điều khoản, tick **Tôi đã đọc và đồng ý** rồi bấm **Tiếp tục**. Chọn **English** ở góc phải để
+   đổi ngôn ngữ, lúc nào cũng được.
+4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn, rồi bấm **Cài đặt**.
+
+| Thư mục | Mặc định | Ghi chú |
+|---|---|---|
+| Phần mềm | `C:\Users\<tên>\AppData\Local\Programs\EveBrain` | Được thay toàn bộ mỗi lần cập nhật |
+| Dữ liệu | `C:\Users\<tên>\EveBrain` | Hội thoại, ghi chú, tệp, bản sao lưu. Được giữ khi cập nhật hoặc gỡ |
+
+Cả hai phải nằm trên ổ cứng của máy (NTFS). Bộ cài không nhận ổ mạng, USB, thư mục OneDrive.
+
+**Kiểm tệp tải về** (không bắt buộc): chạy `Get-FileHash EveBrain-Setup.exe` trong PowerShell rồi so với
+tệp `EveBrain-Setup.exe.sha256` trên trang Releases.
+
+**Smart App Control** không có nút bỏ qua cho từng phần mềm. Máy nào đang bật thì xem ở **Windows Security >
+App & browser control > Smart App Control settings**. Tắt nó làm máy bớt một lớp bảo vệ với mọi phần
+mềm, bản Windows cũ còn không bật lại được. Máy của công ty hãy hỏi người quản trị trước.
+
+**Cài hàng loạt**, không hiện cửa sổ. `/ACCEPT` nghĩa là người cài đồng ý điều khoản; `/D=` phải đứng cuối,
+không có dấu ngoặc kép:
+
+```
+EveBrain-Setup.exe /S /ACCEPT /DATA=D:\Du-lieu\EveBrain /D=D:\Phan-mem\EveBrain
+```
+
+Mã trả về: 0 xong, 1 người dùng huỷ, 2 không cài được, 3 Windows không phù hợp, 4 chưa đồng ý điều khoản,
+5 Eve đang được dùng.
+
+## 3. Lần mở đầu
 
 Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
 
@@ -25,7 +59,7 @@ Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
 2. Kết nối một Model: API key, Claude Code hoặc Ollama trên máy. Bấm **Để sau** thì vào Eve ngay.
 3. Có chạy cùng Windows không, bấm nút đóng thì thu xuống khay hay thoát hẳn.
 
-## 3. Khoá Eve
+## 4. Khoá Eve
 
 Mặc định ai mở được tài khoản Windows thì mở được Eve. Muốn thêm một lớp: bấm nút khoá, Eve đề nghị
 đặt **mã PIN 6 số** kèm **mật khẩu Eve**. Từ đó Eve khoá mỗi lần mở lên, khi bấm nút khoá
@@ -33,9 +67,9 @@ hoặc khi Windows khoá màn hình. Các việc nhạy cảm cũng hỏi lại 
 
 Hãy giữ mật khẩu Eve ở nơi an toàn: quên cả mã PIN lẫn mật khẩu thì không mở được dữ liệu từ trong Eve.
 Phải đặt mật khẩu trước khi bật **Truy cập từ xa**. Trên chính máy này, Eve chỉ mở bằng cửa sổ
-Eve Brain, trình duyệt không đăng nhập được. Từ thiết bị khác thì đăng nhập bằng mật khẩu qua Truy cập từ xa.
+EveBrain, trình duyệt không đăng nhập được. Từ thiết bị khác thì đăng nhập bằng mật khẩu qua Truy cập từ xa.
 
-## 4. Cài đặt riêng của Windows
+## 5. Cài đặt riêng của Windows
 
 **Cài đặt hệ thống > Eve trên Windows:**
 
@@ -47,15 +81,15 @@ Eve Brain, trình duyệt không đăng nhập được. Từ thiết bị khác
 | Mức dùng máy | Tiết kiệm: tối đa 1 GB RAM. Cân bằng: tối đa 2 GB. Mạnh: tối đa 4 GB |
 | Thư mục dữ liệu, Nhật ký hoạt động | Mở bằng File Explorer |
 
-## 5. Dữ liệu
+## 6. Dữ liệu
 
-Mọi dữ liệu nằm ở `C:\Users\<tên>\Eve Brain`. Chỉ tài khoản đó, quản trị viên của máy và Windows mở được.
+Mọi dữ liệu nằm ở thư mục chọn lúc cài, xem lại ở **Cài đặt hệ thống > Eve trên Windows**. Chỉ tài khoản đó, quản trị viên của máy và Windows mở được.
 
 | Việc | Cách làm |
 |---|---|
 | Sao lưu | Màn hình **Sao lưu** trong Eve, như bản trên máy chủ. Trước khi nâng cấp, Eve tự sao lưu |
 | Chuyển sang máy khác | Tạo bản sao lưu kèm **Tệp khoá khôi phục**, cài Eve ở máy mới rồi khôi phục |
-| Gỡ Eve | **Settings > Apps > Installed apps > Eve Brain > Uninstall**. Thư mục dữ liệu được giữ lại, muốn xoá hết thì tự xoá thư mục |
+| Gỡ Eve | **Settings > Apps > Installed apps > EveBrain > Uninstall**. Thư mục dữ liệu được giữ lại, muốn xoá hết thì tự xoá thư mục |
 
 Không đặt thư mục này trong OneDrive hay phần mềm đồng bộ khác: tệp dữ liệu đang mở có thể hỏng.
 
@@ -64,7 +98,24 @@ tắc của Windows: không kết thúc bằng dấu chấm, không dùng các t
 
 Tệp người khác gửi tới Eve cần được cẩn thận như tệp đính kèm trong thư: chỉ mở khi biết người gửi.
 
-## 6. Khi Eve không mở được
+## 7. Cập nhật
+
+Eve hỏi GitHub hai lần mỗi ngày. Có bản mới thì một dòng hiện ở đầu cửa sổ:
+
+| Nút | Việc Eve làm |
+|---|---|
+| Có gì mới | Hiện các thay đổi của bản mới |
+| Tối nay | Tải và cài sau 22:00, khi không ai dùng máy trong 10 phút và Eve không có việc đang chạy |
+| Cập nhật ngay | Tải, đóng Eve, cài rồi tự mở lại |
+| X | Ẩn dòng này cho tới bản sau |
+
+Không bấm thì Eve không tải gì. **Kiểm tra bản mới** nằm ở **Cài đặt hệ thống > Eve trên Windows**. Eve chỉ cài
+tệp khớp với nội dung chủ dự án đã ký, tệp khác bị bỏ. Cập nhật không thành thì bản đang dùng vẫn chạy.
+
+**Quay lại bản cũ:** tải bản cũ ở trang Releases rồi cài đè lên, không cần gỡ. Dữ liệu đã được bản mới nâng cấp thì
+bản cũ không mở; màn hình báo lỗi có nút **Khôi phục bản sao lưu** để dùng bản Eve tự sao lưu ngay trước khi nâng cấp.
+
+## 8. Khi Eve không mở được
 
 Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì cửa sổ nêu lý do kèm các nút:
 
@@ -75,10 +126,9 @@ Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì c
 | Mở thư mục dữ liệu | Màn hình báo thiếu khoá: chép **Tệp khoá khôi phục** (`eve-tep-khoa-khoi-phuc-….json`) vào thư mục này rồi bấm Khôi phục bản sao lưu. Dùng xong Eve cất tệp này vào thư mục `keys` |
 | Mở nhật ký | Gửi kèm khi báo lỗi. Nhật ký không chứa mật khẩu và API key |
 
-## 7. Khác với bản trên máy chủ
+## 9. Khác với bản trên máy chủ
 
 - **Chưa chạy script của kỹ năng do người khác viết.** Bản sau mới có.
 - Máy tắt hoặc ngủ thì Eve cũng dừng. Chatbot cần trực cả ngày nên đặt trên máy chủ.
-- Cập nhật đi theo kênh phát hành của Windows, không dùng nút **Cập nhật ngay**.
 - **Zalo cá nhân** mặc định tắt. Đây là kết nối chưa chính thức: Zalo có thể khoá tài khoản, chỉ nên
   dùng tài khoản phụ.

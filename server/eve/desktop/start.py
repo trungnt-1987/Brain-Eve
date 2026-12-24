@@ -280,7 +280,7 @@ def _opens(settings: Settings, staged: Path) -> bool:
 
 
 def _recovery(home: Path) -> RecoveryFile | None:
-    """The recovery file the owner copied into "Eve Brain", the newest first. It holds every
+    """The recovery file the owner copied into the data folder, the newest first. It holds every
     key as plain text: from now on it waits in the keys folder, where no tool may read."""
     from eve.backup.restore import RestoreError, read_recovery
 

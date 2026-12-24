@@ -42,6 +42,7 @@ ManifestDPIAware true
 !endif
 SetDatablockOptimize on
 AllowSkipFiles off
+AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 SetFont "Segoe UI" 9
@@ -726,7 +727,7 @@ FunctionEnd
   RMDir /r "$INSTDIR.moi"
   SetErrorLevel ${Code}
   MessageBox MB_OK|MB_ICONSTOP "$W_Failed" /SD IDOK
-  Abort
+  Quit
 !macroend
 
 Section
@@ -1113,7 +1114,7 @@ Section "Uninstall"
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$W_StillOpen" /SD IDCANCEL IDRETRY again
     SetErrorLevel 5
-    Abort
+    Quit
     again:
   ${Loop}
   DetailPrint "$W_Removing"

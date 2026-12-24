@@ -100,6 +100,10 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of
   every crate compiled in into `licenses/rust-crates.txt` of the package. It shows
   its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
+- The setup and the uninstaller of Eve for Windows are made with **NSIS** 3.12 (zlib/libpng
+  license; its LZMA module: CPL-1.0 with an exception that puts no condition on the setup files
+  made with it). Copyright (C) 1999-2026 Contributors. Used unmodified, downloaded with a pinned
+  SHA-256 when the setup is built.
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
 - Project documents (EVE-095, M10): `pypdf` (BSD-3-Clause) reads PDF text and
   `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are

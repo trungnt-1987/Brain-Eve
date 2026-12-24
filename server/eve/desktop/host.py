@@ -71,7 +71,7 @@ LEVEL_CODEX_MB: dict[str, int] = {"save": 300, "balanced": 700, "strong": 1200}
 
 
 class DesktopSettings(BaseModel):
-    """``Eve Brain\\windows.json``: read by the window before the server runs."""
+    """``EveBrain\\windows.json``: read by the window before the server runs."""
 
     model_config = ConfigDict(extra="ignore")
 

@@ -87,7 +87,7 @@ WINDOWS_SECRET_DIRS: frozenset[str] = frozenset(
         *("google/chrome", "bravesoftware/brave-browser", "mozilla/firefox"),
     }
 )
-#: Eve's own folders beside its data in "Eve Brain"; "work" stays open to tools.
+#: Eve's own folders beside its data in "EveBrain"; "work" stays open to tools.
 WINDOWS_OWN_DIRS: tuple[str, ...] = ("backups", "logs", "tunnel", "zalo-link", "zalo-data")
 
 SYSTEM_DIRS: tuple[str, ...] = ("/etc/ssl/private", "/proc", "/sys", "/root")
@@ -193,7 +193,7 @@ def _looks_like_path(text: str) -> bool:
     if text.startswith(("/", "~", "./", "../", "\\\\")) or re.match(r"^[A-Za-z]:[\\/]", text):
         return True
     if hostos.WINDOWS:
-        # Also with blanks, as in the folder "Eve Brain".
+        # Also with blanks, as in a folder "My Eve".
         if "\\" in text or re.match(r"^[A-Za-z]:.*/", text):
             return True
         if "/" in text and _is_secret_name(_parts(text)[-1]):

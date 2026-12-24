@@ -8,7 +8,7 @@
 ## Bối cảnh
 
 Eve chạy trên Linux bằng năm container. Người dùng laptop hoặc PC Windows cần một phần mềm bình
-thường: cài từ Store, bấm biểu tượng là mở, không cần Docker, không mở trong trình duyệt, không
+thường: tải về, cài, bấm biểu tượng là mở, không cần Docker, không mở trong trình duyệt, không
 làm nặng máy.
 
 ## Quyết định
@@ -32,7 +32,8 @@ làm nặng máy.
    được: nếu cho phép thì phần mềm khác có thể thử sai liên tục để khoá mật khẩu của chủ. Từ xa vẫn
    đăng nhập như bản máy chủ. Đã có PIN thì mỗi lần mở Eve đều bắt đầu ở màn hình khoá. Khoá
    theo thời gian không dùng để tắt sẵn, vì Windows đã tự khoá màn hình và Eve khoá theo.
-5. **Dữ liệu** ở `%USERPROFILE%\Eve Brain`, ngoài gói cài: gỡ Eve không mất dữ liệu. Thư mục chỉ cho
+5. **Dữ liệu** ở thư mục người dùng chọn lúc cài (mặc định `%USERPROFILE%\EveBrain`), ngoài thư mục phần
+   mềm: cập nhật hay gỡ Eve không mất dữ liệu. Thư mục chỉ cho
    tài khoản đó, nhóm quản trị và Windows mở. Trước khi phiên bản mới đổi dữ liệu, Eve tự sao lưu.
    Phiên bản cũ hơn dữ liệu thì từ chối mở. Tên tệp kiểu Windows có thể đánh lừa (`GIT~1`, `CON`, dấu
    chấm cuối, `:`) bị từ chối ở mọi chỗ nhận tên tệp (`hostos.plain_name`).
@@ -57,8 +58,20 @@ làm nặng máy.
    hoặc trong một phút sau lần mở gần nhất. Nó tự lấy cổng trống rồi ghi số cổng vào thư mục riêng; Eve
    chỉ nói chuyện với đúng chương trình mình đã mở, nên không phần mềm nào đứng vào nhận thay. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
    cửa sổ của chính nó.
-9. **Gói MSIX** cho Microsoft Store (W6). Tự khởi động cùng Windows mặc định tắt. Kênh phát hành cụ
-   thể chưa chốt.
+9. **Phát hành qua GitHub bằng bộ cài `.exe` chưa ký** (chủ dự án chọn ngày 24/12/2026, thay W6).
+   - Bộ cài làm bằng NSIS 3.12, cài cho đúng một tài khoản, không cần quyền quản trị. Người dùng chọn
+     thư mục phần mềm và thư mục dữ liệu; chữ tiếng Việt trước, đổi sang tiếng Anh ngay trong hộp thoại.
+     Phải tick đồng ý điều khoản và miễn trừ trách nhiệm mới cài được, kể cả khi cài bằng dòng lệnh
+     (`/ACCEPT`). Điều khoản đổi số thì lần cập nhật sau hỏi lại.
+   - Thư mục phần mềm chỉ cho tài khoản đó, nhóm quản trị và Windows ghi. Không nhận ổ mạng, ổ rời, ổ
+     không có phân quyền, thư mục đang có tệp khác, hay thư mục dữ liệu nằm trong thư mục phần mềm.
+   - Bản mới được bung ở thư mục bên cạnh rồi mới đổi tên thay bản cũ. Mất điện giữa chừng thì lần
+     cài sau nhận lại bản cũ.
+   - **Tự cập nhật.** Windows không biết ai làm ra tệp chưa ký, nên Eve tự kiểm: chỉ tin thẻ git
+     `windows-vX.Y.Z` ký bằng khoá phát hành, nội dung ghi kích thước và SHA-256 của bộ cài. Khoá công
+     khai nằm trong Eve. Ai chiếm được tài khoản GitHub cũng không làm Eve cài bản khác. Eve hỏi GitHub
+     hai lần mỗi ngày, chỉ tải và cài khi người dùng bấm. Không bao giờ hạ phiên bản.
+   - Tự khởi động cùng Windows mặc định tắt.
 10. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
     container Linux.
 
@@ -67,11 +80,19 @@ làm nặng máy.
 | Phương án | Vì sao loại |
 |---|---|
 | Docker Desktop | Nặng, giấy phép trả phí với công ty lớn, người dùng phải tự cài |
-| WSL2 kèm bộ cài Linux | Cần bật tính năng Windows và khởi động lại, tốn RAM cố định, khó cập nhật qua Store |
+| WSL2 kèm bộ cài Linux | Cần bật tính năng Windows và khởi động lại, tốn RAM cố định, khó cập nhật |
 | Electron | Nặng hơn WebView2 khoảng 150 MB đĩa và nhiều RAM hơn |
 | Viết lại lõi bằng ngôn ngữ khác | Hai bộ mã phải giữ giống nhau |
+| Gói MSIX qua Microsoft Store | Store cần tài khoản công ty vì Eve giữ API key; chủ dự án là cá nhân. Mã của gói này còn trong lịch sử git |
+| Inno Setup, WiX | NSIS đủ dùng, giấy phép zlib tự do, đổi ngôn ngữ ngay trên trang đang mở được |
 
 ## Rủi ro còn lại
+
+- Bộ cài chưa ký nên trình duyệt và SmartScreen cảnh báo ở lần cài đầu. Máy bật **Smart App Control**
+  chặn hẳn phần mềm chưa ký, không có nút bỏ qua cho từng phần mềm: các máy đó chưa dùng được Eve.
+  Mua chứng chỉ ký mã sau này thì chỉ thêm một bước vào lúc đóng gói.
+- Lần cài đầu, người dùng dựa vào HTTPS và trang GitHub; SHA-256 đăng kèm chỉ giúp phát hiện tệp hỏng
+  hoặc bị thay ở nơi khác. Từ lần cập nhật đầu tiên trở đi mới có chữ ký của khoá phát hành.
 
 - `O_NOFOLLOW` không có trên Windows: `hostos.open_fd` tự kiểm liên kết và junction trước rồi sau khi
   mở. Có khe rất ngắn giữa hai bước, chỉ phần mềm đang chạy bằng chính tài khoản đó lợi dụng được.
