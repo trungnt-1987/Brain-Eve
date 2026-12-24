@@ -172,7 +172,7 @@ fn view(app: &AppHandle, url: Url) {
                 }
                 // Not something to look at: the main window saves it, this one is not needed.
                 if let DownloadEvent::Requested { url, .. } = event {
-                    go(&main, url.as_str());
+                    save(&main, &url);
                     if let Some(window) = main.get_webview_window(view.label()) {
                         let _ = window.close();
                     }
@@ -184,6 +184,17 @@ fn view(app: &AppHandle, url: Url) {
             let _ = window.set_focus();
         }
     });
+}
+
+/// The main window saves this file of Eve, with the web view's own list of downloads. Not by
+/// going there: the page would count as leaving until the file is complete.
+fn save(app: &AppHandle, url: &Url) {
+    let Some(window) = get(app).filter(|_| own(app, url)) else { return };
+    let address = json!(url.as_str());
+    let _ = window.eval(format!(
+        "{{ const link = document.createElement('a'); link.href = {address}; link.download = ''; \
+         document.body.append(link); link.click(); link.remove(); }}"
+    ));
 }
 
 /// Eve is locked: what these windows show is part of what the lock covers.

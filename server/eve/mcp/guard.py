@@ -98,11 +98,13 @@ _PRIVATE_BLOCK = re.compile(
     re.DOTALL,
 )
 _MAX_ARG_CHARS = 4096
-#: What the readers of an address leave out: these anywhere, and blanks of any kind around it.
+#: What the readers of a file address leave out: these anywhere, and around it blanks of any kind,
+#: quotes and the "<" ">" of a letter.
 _DROPPED = {9: None, 10: None, 13: None}
-_AROUND = "".join(c for c in map(chr, range(0x3001)) if ord(c) < 33 or c.isspace()) + "\u200b\ufeff"
-#: Also behind another scheme: "view-source:file:", "url:file:".
-_FILE = re.compile(r"(?:[a-z][a-z0-9+.-]*:)*?file:", re.IGNORECASE)
+_BLANKS = "".join(c for c in map(chr, range(0x3001)) if ord(c) < 33 or c.isspace()) + "\u200b\ufeff"
+_AROUND = _BLANKS + "<>\"'`"
+#: Also behind another scheme: "view-source:file:", "URL: file:".
+_FILE = re.compile(rf"(?:[a-z][a-z0-9+.-]*:[{re.escape(_AROUND)}]*)*?file:", re.IGNORECASE)
 
 
 def _is_secret_name(name: str) -> bool:
@@ -120,55 +122,50 @@ def _parts(text: str) -> list[str]:
     return [p.lower() for p in PurePosixPath(text).parts]
 
 
+def _for_curl(text: str) -> bool:
+    """curl opens "fil[e-e]:/a", "{file:/a,b}" and "file:/[a-a]" too."""
+    text = text.lstrip(_BLANKS)
+    plain = re.split(r"[\s\"'()]", text, maxsplit=1)[0]
+    bracket = re.search(r"[\[{]", plain)
+    if bracket and ":/" in plain[bracket.start() :]:
+        return True
+    heads = (text.split('"', 1)[0], text.split(maxsplit=1)[0]) if text[:1] == "{" else ()
+    return any(f",{head[1:]}".lower().find(",file:") >= 0 for head in heads)
+
+
 def _address(text: str) -> str | None:
-    """What follows ``file:`` in an address, as the programs that open one read it: no line ends
-    or tabs anywhere, no blanks around it, one kind of slash, decoded once. ``None`` for any
-    other text, also for a sentence such as "File: báo cáo quý 4"."""
+    """What follows ``file:`` in an address, or ``None`` for any other text."""
+    if _for_curl(text):
+        return "[]"
     plain = text.translate(_DROPPED).strip(_AROUND)
     found = _FILE.match(plain)
-    if found is None:
-        return None
-    rest = plain[found.end() :].replace("\\", "/")
-    if rest[:1].isspace():
-        rest = unquote(rest[: _MAX_ARG_CHARS + 1]).replace("\\", "/")
-        if len(rest) > _MAX_ARG_CHARS:
-            return None
-        # A folder whose name starts with a blank: a sentence, unless ".." leaves it again.
-        paths = (_without_dots(rest), _without_dots(rest, ends="/"))
-        return next((f"/{path}" for path in paths if not path[:1].isspace()), None)
-    return rest
+    return plain[found.end() :] if found else None
 
 
-def _drives_named(text: str) -> list[str]:
-    """Places on a drive that a sentence after ``file:`` names, as in "File: C:/a/b". Python on
-    Windows opens such an address too: the letter before the colon, whatever stands before it."""
-    plain = text.translate(_DROPPED).strip(_AROUND)
-    found = _FILE.match(plain) if hostos.WINDOWS else None
-    if found is None:
-        return []
-    rest = plain[found.end() :]
-    places = []
-    for form in (rest, rest.split("#")[0], re.split(r"[?#]", rest, maxsplit=1)[0]):
-        before, colon, after = unquote(form).replace("|", ":").rpartition(":")
-        if colon and re.search(r"[A-Za-z]$", before):
-            after = after.replace("\\", "/")
-            places.append(f"{before[-1]}:/{_without_dots(after)}"[:_MAX_ARG_CHARS])
-    return places
+def _cuts(rest: str) -> list[str]:
+    """The path in an address, decoded, for every place where a program may end it: "?", the
+    first or the last "#", or nowhere."""
+    texts = {rest, unquote(rest)}
+    ended = {t.split("#")[0] for t in texts} | {t.rpartition("#")[0] or t for t in texts}
+    ended |= {re.split(r"[?#]", t, maxsplit=1)[0] for t in texts}
+    return sorted({unquote(t).replace("\\", "/") for t in texts | ended})
 
 
-def _without_dots(path: str, ends: str = "/?#") -> str:
-    kept: list[str] = []
-    for part in re.split(f"[{ends}]", path):
-        if part == "..":
-            del kept[-1:]
-        elif part not in ("", "."):
-            kept.append(part)
-    return "/".join(kept)
+def _without_dots(path: str) -> set[str]:
+    """``path`` with its ".." followed, by the two ways to count "a//b"."""
+    found = set()
+    for empty_counts in (True, False):
+        kept: list[str] = []
+        for part in path.split("/"):
+            if part.strip() == "..":
+                del kept[-1:]
+            elif part.strip() != "." and (part or empty_counts):
+                kept.append(part)
+        found.add("/".join(kept).lstrip("/"))
+    return found
 
 
 def _looks_like_path(text: str) -> bool:
-    if _address(text) is not None or _drives_named(text):
-        return True
     if not text or len(text) > _MAX_ARG_CHARS or "\n" in text:
         return False
     if text.startswith(("/", "~", "./", "../", "\\\\")) or re.match(r"^[A-Za-z]:[\\/]", text):
@@ -209,25 +206,44 @@ class SecretGuard:
     def check_path(self, raw: str) -> str | None:
         """Return why ``raw`` is refused, or None when it may be used."""
         rest = _address(raw)
-        if rest is None:
-            places = _drives_named(raw) or [raw.strip()]
-            return next(filter(None, map(self._check, places)), None)
-        # Only the plain form goes on, with the whole path and an empty or "localhost" host:
-        # programs differ in what they make of the odd ones, and nobody needs them.
+        reason = None if rest is None else self._check_address(raw, rest)
+        return reason or self._check(raw.strip())
+
+    def _check_address(self, raw: str, rest: str) -> str | None:
+        """A plain address goes on by its path. Programs differ in what they make of the odd
+        ones: those are refused, and a sentence such as "File: báo cáo quý 4" passes unless one
+        of the ways to read it leads to a protected place."""
+        if any(c in rest for c in "[]{}") and (rest == "[]" or not rest[:1].isspace()):
+            return "brackets are not allowed in a file address"
+        cuts = _cuts(rest)
+        drive_inside = hostos.WINDOWS and re.match(r"[^/\\].*[:|]", rest, re.DOTALL)
+        if rest[:1].isspace() or (drive_inside and not re.match(r"[A-Za-z]:[\\/]", rest)):
+            return self._check_sentence(cuts)
         if len(rest) > _MAX_ARG_CHARS:
             return "this file address is too long"
         if hostos.WINDOWS and re.search(r"file:[\\/]*(\\/|/\\)", raw.translate(_DROPPED), re.I):
             return "this file address mixes two kinds of slashes"  # a share for some programs
-        ended = unquote(re.split(r"[?#]", rest, maxsplit=1)[0]).replace("\\", "/")
-        rest = unquote(rest).replace("\\", "/")
-        if re.search(r"%[0-9a-fA-F]{2}", rest):
+        if any(re.search(r"%[0-9a-fA-F]{2}", cut) for cut in cuts):
             return "this file address is encoded more than once"
-        if any(part.strip() in (".", "..") for part in re.split(r"[/?#]", rest)):
+        if any(part.strip() in (".", "..") for cut in cuts for part in re.split(r"[/?#]", cut)):
             return "this file address goes up and down folders"
-        # "?" and "#" end the path or, for a careless program, belong to it.
-        return self._check_address(rest) or self._check_address(ended)
+        return next(filter(None, map(self._check_plain, cuts)), None)
 
-    def _check_address(self, rest: str) -> str | None:
+    def _check_sentence(self, cuts: list[str]) -> str | None:
+        places: set[str] = set()
+        for cut in cuts:
+            for path in _without_dots(cut):
+                # Otherwise it is in a folder whose name starts with a blank: there is none.
+                if not path[:1].isspace():
+                    places |= {path, f"/{path}"}
+            before, colon, after = cut.replace("|", ":").rpartition(":")
+            before = before.rstrip(":")
+            if hostos.WINDOWS and colon and re.search(r"[A-Za-z]$", before):
+                # Python opens the drive before the colon, whatever stands in front of it.
+                places |= {f"{before[-1]}:/{path}" for path in _without_dots(after)}
+        return next(filter(None, (self._check(p[:_MAX_ARG_CHARS]) for p in sorted(places))), None)
+
+    def _check_plain(self, rest: str) -> str | None:
         host = re.match(r"//([^/]*)", rest)
         if host is not None:
             if host[1].lower() not in ("", "localhost"):
@@ -238,7 +254,7 @@ class SecretGuard:
                 return "network places are not allowed"
             drive = re.match(r"/?([A-Za-z]:/)", rest)
             path = rest[drive.end() :] if drive else rest
-            if re.search(r"[:|]" if rest.startswith("/") else r"[:|].*/", path):
+            if ":" in path or "|" in path:
                 return "this file address names its drive in an odd way"
             if drive:
                 return self._check(drive[1] + path)
@@ -264,8 +280,10 @@ class SecretGuard:
         for system in SYSTEM_DIRS:
             if posix == system or posix.startswith(system + "/"):
                 return f"'{system}' is a protected system folder"
+        names = _parts(str(resolved)) if hostos.WINDOWS else []
         for protected in self._protected:
-            if resolved.is_relative_to(protected):
+            own = _parts(str(protected)) if hostos.WINDOWS else [""]  # "data " is data there
+            if resolved.is_relative_to(protected) or names[: len(own)] == own:
                 return "Eve's own data and key folders are protected"
         return None
 
@@ -277,10 +295,13 @@ class SecretGuard:
         for key, value in _walk(arguments):
             if not isinstance(value, str):
                 continue
-            if key in declared or _looks_like_path(value):
+            rest = _address(value)
+            if key in declared or (rest is None and _looks_like_path(value)):
                 reason = self.check_path(value)
-                if reason:
-                    return reason
+            else:
+                reason = None if rest is None else self._check_address(value, rest)
+            if reason:
+                return reason
         return None
 
     @staticmethod

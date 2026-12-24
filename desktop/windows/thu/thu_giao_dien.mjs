@@ -5,7 +5,7 @@
 // the package. thu_goi.ps1 opens WebView2's debugging port for it with a test-only policy.
 // Usage: node thu_giao_dien.mjs <first|second> <picture folder>
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -216,12 +216,28 @@ if (part === 'first') {
     if (!pages().includes(shown)) throw new Error('it closed by itself');
     return `${pages().length} cửa sổ`;
   });
+  const downloads = path.join(process.env.USERPROFILE, 'Downloads');
+  const arrives = (name) => {
+    const saved = path.join(downloads, name);
+    return until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào' && saved, 15_000, 'the file').catch((error) => {
+      throw new Error(`${error.message}; in Downloads: ${existsSync(downloads) ? readdirSync(downloads).join(', ') : 'no folder'}; windows: ${windows()}`);
+    });
+  };
+  await check('tải một tệp ngay trong cửa sổ chính', async () => {
+    const at = encodeURIComponent(await upload('tải thử.txt', Buffer.from('Xin chào').toString('base64')));
+    await page.evaluate((url) => {
+      const link = Object.assign(document.createElement('a'), { href: url, download: '' });
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }, `/api/files/raw?path=${at}&download=true`);
+    return arrives('tải thử.txt');
+  });
   await check('tệp chỉ để lưu thì vào thư mục Downloads, không để lại cửa sổ trống', async () => {
     const before = pages().length;
     const at = encodeURIComponent(await upload('báo cáo thử.txt', Buffer.from('Xin chào').toString('base64')));
     await openWindow(`/api/files/raw?path=${at}&download=true`);
-    const saved = path.join(process.env.USERPROFILE, 'Downloads', 'báo cáo thử.txt');
-    await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào', 15_000, 'the file');
+    const saved = await arrives('báo cáo thử.txt');
     await until(() => pages().length === before, 15_000, 'the empty window to close');
     await page.locator('.topbar').waitFor();
     return saved;

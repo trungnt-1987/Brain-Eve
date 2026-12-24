@@ -258,8 +258,9 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         f"file:////{data}",
         "file:///x/C:/Users/An/Eve%20Brain/a",
         "file:///xC:/Users/An/a",
-        "file:x/C:/a",
-        "file:xC:Users/An/Eve Brain/data/core.db",
+        f"file:x/C:/{data[2:].lstrip('/') if data[1] == ':' else 'Users/lan/.codex/a'}",
+        "file: C:/Users/lan/?/../.codex/a",
+        "file: #C:/Users/lan/a/.env#x",
         "file:///C:Users/An/a",
         "file:///C%7C/Users/An/a",
         "file://\\evil/share/a",
@@ -273,6 +274,7 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         "File: báo cáo 50%\nxem thêm C:\\Users\\lan\\a.txt",
         "file: a/b?",
         "File: tên: a/b",
+        "File:báo cáo: a/b",
     ):
         assert guard.check_arguments({"x": text}) is None, text
     for text in ("Hẹn 9:30, xem a/b", "Q: hỏi gì/ở đâu", r"dòng 1\n dòng 2", "đọc kỹ .env là gì"):
@@ -300,6 +302,15 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         "file: x/../data/eve/core.db",
         "file: /%2e%2e/data/eve/core.db",
         "file: %23x/../data/eve/core.db",
+        "file: " + "x/../" * 1000 + "../data/eve/core.db",
+        "file: /../home/u/.env?x",
+        "<file:///data/eve/core.db>",
+        "<URL:file:///home/u/.env>",
+        "URL: file:///data/eve/core.db",
+        "file:///data/ev[e-e]/core.db",
+        "{file:///data/eve/core.db}",
+        "{https://a.b,file:///data/eve/core.db}",
+        "fil[e-e]:///data/eve/core.db",
         "view-source:file:///data/eve/core.db",
         "\u00a0file:///data/eve/core.db",
         "\u3000file:///data/eve/core.db",
@@ -331,6 +342,10 @@ def test_the_guard_leaves_sentences_alone_and_stays_quick(tmp_path: Path) -> Non
         "File: https://a.b/c%2520d",
         "~50 người",
         "Ghi chú, file: a/b",
+        '{"link": "https://a.b/{x}", "file": "a[1]"}',
+        "[tên](https://a.b/c)",
+        "<https://a.b/c>",
+        "File: a[1]/b\nxem {x}",
     ):
         assert guard.check_arguments({"x": text}) is None, text
     began = time.monotonic()
