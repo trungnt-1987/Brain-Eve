@@ -785,7 +785,10 @@ def test_directory(api: TestClient, state: AppState, owner_secret: str) -> None:
     )
     for bad in (
         {"name": " "},
-        *({"name": "A", "email": e} for e in ("khong-phai-email", "a@b..co", "a@b.co\x1b[31m")),
+        *(
+            {"name": "A", "email": e}
+            for e in ("khong-phai", "a@b..co", "a@b.co\x1b[31m", "\uff41@b.co", "a(c)@b.co")
+        ),
     ):
         assert api.post(PEOPLE, json=bad).status_code == 422
     assert api.post(PEOPLE, json={"name": "A", "project_ids": ["f" * 32]}).status_code == 404
@@ -879,8 +882,8 @@ def test_a_brain_file_with_a_meeting_nobody_can_read_is_refused(
         (
             'meeting_steps (meeting_id, kind, first, "end", state, attempts, waits, people) '
             "VALUES (?, 'tasks', 0, 1, 'done', 0, 0, ?)",
-            '[[1, "Lan (PM)"]]',
-            '[["1", "Lan"]]',
+            '[["a1", "Lan (PM)"]]',
+            '[[1, "Lan"]]',
         ),
     ],
 )

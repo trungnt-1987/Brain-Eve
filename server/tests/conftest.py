@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -12,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from eve.app import build_app
 from eve.auth import totp
+from eve.brains import dbcheck
 from eve.core import migrate
 from eve.core.config import Settings, get_settings
 from eve.core.db import Database
@@ -65,8 +68,13 @@ def app_and_state(settings: Settings, db: Database, vault: Vault) -> tuple[objec
 
 
 @pytest.fixture
-def state(app_and_state: tuple[object, AppState]) -> AppState:
-    return app_and_state[1]
+def state(app_and_state: tuple[object, AppState]) -> Iterator[AppState]:
+    state = app_and_state[1]
+    yield state
+    # Whatever Eve wrote during the test, Eve has to take back: an export of it is an import later.
+    if state.paths.db_file.exists():
+        with contextlib.closing(sqlite3.connect(state.paths.db_file)) as con:
+            dbcheck.check_values(con)
 
 
 @pytest.fixture

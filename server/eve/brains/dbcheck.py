@@ -153,12 +153,39 @@ def check_schema(path: Path, work: Path) -> str:
     return revision
 
 
+#: What Eve takes out of every text it prints.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_NO_NUMBER = "BB-2000-01-01-01"
+_NUMBER = re.compile(r"BB-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{1,9}")
+
+
 def _ints(value: object) -> bool:
     return isinstance(value, list) and all(type(one) is int for one in value)
 
 
 def _words(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(one, str) for one in value)
+
+
+def _dates(value: object) -> bool:
+    return isinstance(value, list) and all(_due(one) for one in value)
+
+
+def _due(value: object) -> bool:
+    try:
+        # The years a task may have (eve.jobs.kanban), written as Eve writes them.
+        return (
+            isinstance(value, str)
+            and len(value) == 10
+            and 1970 <= date.fromisoformat(value).year <= 9000
+        )
+    except ValueError:
+        return False
+
+
+def _forms(value: object) -> bool:
+    """The misheard forms of a term: the API takes 10 of 80 letters."""
+    return _words(value) and len(value) <= 100 and all(len(f) <= 400 for f in value)  # type: ignore[arg-type, attr-defined]
 
 
 def _paper(value: object) -> bool:
@@ -170,9 +197,11 @@ def _paper(value: object) -> bool:
     if not isinstance(names, dict) or not isinstance(names.get("at"), dict):
         return False
     given, at = {k: v for k, v in names.items() if k != "at"}, names["at"]
+    texts = [*own.values(), *given.values()]
     return (
-        _words([*own.values(), *given.values()])
-        and str(own.get("auto", "")).isascii()
+        _words(texts)
+        and not any(len(text) > 1_000 or _CONTROL.search(text) for text in texts)
+        and bool(_NUMBER.fullmatch(own.get("auto") or _NO_NUMBER))
         and at.keys() <= given.keys()
         and all(place is None or isinstance(place, str) for place in at.values())
     )
@@ -180,8 +209,7 @@ def _paper(value: object) -> bool:
 
 def _people(value: object) -> bool:
     return isinstance(value, list) and all(
-        isinstance(one, list) and len(one) == 2 and type(one[0]) is int and isinstance(one[1], str)
-        for one in value
+        isinstance(one, list) and len(one) == 2 and _words(one) for one in value
     )
 
 
@@ -205,18 +233,18 @@ def _turns(value: object) -> bool:
 #: JSON of the meetings, which Eve reads back without another look.
 _JSON: dict[tuple[str, str], Callable[[object], bool]] = {
     ("meetings", "minutes"): _paper,
-    ("meeting_terms", "heard"): _words,
+    ("meeting_terms", "heard"): _forms,
     ("meeting_steps", "people"): _people,
     ("meeting_chunks", "turns"): _turns,
     ("meeting_notes", "lines"): _ints,
     ("meeting_tasks", "lines"): _ints,
-    ("meeting_tasks", "due_other"): _words,
+    ("meeting_tasks", "due_other"): _dates,
 }
 #: The longest text Eve keeps where the column sets no limit, with room to spare: a page of a
 #: million letters without a space takes a PDF minutes.
 _LONGEST = {("meeting_notes", "text"): 2_000, ("meeting_lines", "text"): 20_000}
-#: What Eve takes out of every text, and a Word file cannot hold.
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+#: The columns that stand in the minutes; Eve cleans them, and a Word file cannot hold the rest.
+_PRINTED = {"title", "name", "role", "text", "word"}
 
 
 def _check_meetings(con: sqlite3.Connection) -> None:
@@ -226,7 +254,7 @@ def _check_meetings(con: sqlite3.Connection) -> None:
         try:
             # With room for the hours of a time zone and the days in the trash. A file without a
             # date says 1970, and the owner may write any due date.
-            return isinstance(value, str) and 2 <= datetime.fromisoformat(value).year <= 9990
+            return isinstance(value, str) and 2 <= datetime.fromisoformat(value).year <= 9000
         except ValueError:
             return False
 
@@ -247,13 +275,6 @@ def _check_meetings(con: sqlite3.Connection) -> None:
             and one.get("kind") in ("important", "decision", "task")
             for one in json.loads(str(value))
         )
-
-    def due(value: object) -> bool:
-        try:
-            # The years a task may have (eve.jobs.kanban).
-            return isinstance(value, str) and 1970 <= date.fromisoformat(value).year <= 9000
-        except ValueError:
-            return False
 
     def text(most: int | None, *, plain: bool) -> Callable[[object], bool]:
         def ok(value: object) -> bool:
@@ -277,7 +298,7 @@ def _check_meetings(con: sqlite3.Connection) -> None:
             elif (table, column) in _JSON:
                 ok = written(_JSON[table, column])
             elif (table, column) == ("meeting_tasks", "due"):
-                ok = due
+                ok = _due
             elif kind.startswith("DATE"):
                 ok = moment
             elif kind.startswith(("INT", "BOOL")):
@@ -286,8 +307,8 @@ def _check_meetings(con: sqlite3.Connection) -> None:
                 size = re.search(r"\((\d+)\)", kind)
                 # SQLite keeps longer values than a column declares: only the absurd is refused.
                 most = 4 * int(size[1]) if size else _LONGEST.get((table, column))
-                # The words of the Model as they came (meeting_steps).
-                ok = text(most, plain=column != "answer")
+                # Not the words of the Model as they came, nor a note the owner edited.
+                ok = text(most, plain=column in _PRINTED)
             rows = con.execute(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL')  # noqa: S608
             if not all(ok(value) for (value,) in rows):
                 raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")

@@ -177,7 +177,7 @@ class MinutesDesk:
         )
         for text in given:
             auto = str(json.loads(text).get("auto", ""))
-            if auto.startswith(stem) and auto[len(stem) :].isdigit():
+            if auto.startswith(stem) and re.fullmatch("[0-9]{1,9}", auto[len(stem) :]):
                 taken.add(int(auto[len(stem) :]))
         return f"{stem}{max(taken, default=0) + 1:02d}"
 

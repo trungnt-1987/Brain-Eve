@@ -36,7 +36,10 @@ MAX_MEMBERS = 500
 #: A Zalo account of the owner (:data:`eve.channels.zalo_personal.ACCOUNT_ID`), a person there.
 _ACCOUNT = re.compile(r"^[a-f0-9]{12}$")
 _FRIEND = re.compile(r"^[0-9]{1,40}$")
-_EMAIL = re.compile(r"^[^\s@<>\"',;]+@[^\s@<>\"',;.]+(?:\.[^\s@<>\"',;.]+)+$")
+#: The addresses a mail can really go to, without quotes, comments or other letters than ASCII.
+_ATOM = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_EMAIL = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@{_LABEL}(?:\.{_LABEL})+")
 
 
 class InvalidMemberError(EveError):
@@ -111,7 +114,7 @@ class MemberStore:
     def _contact(self, email: str, zalo: ZaloFriend | None) -> str | None:
         # A pasted address brings zero-width characters nobody sees; it could not be sent to.
         email = "".join(ch for ch in email if unicodedata.category(ch) != "Cf").strip()
-        if email and (len(email) > 254 or not email.isprintable() or not _EMAIL.match(email)):
+        if email and (len(email) > 254 or not _EMAIL.fullmatch(email)):
             raise InvalidMemberError("this is not an e-mail address", field="email")
         contact: dict[str, Any] = {"email": email} if email else {}
         if zalo is not None:

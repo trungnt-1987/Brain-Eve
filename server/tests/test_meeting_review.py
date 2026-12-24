@@ -365,6 +365,17 @@ def test_when_nothing_can_be_read_there_is_no_empty_draft(
     assert meetings.get(mid).status == "draft"
 
 
+def test_a_draft_that_failed_can_be_moved_to_another_server(
+    meetings: MeetingService, reader: Reader
+) -> None:
+    reader.answers["whole"] = lambda _: "hỏng"
+    mid = talk(meetings, "Lan chốt mua máy", people=(member(meetings, "Lan"),))
+    meetings.reviews.start(mid, actor="trung")
+    read(meetings)
+    # What is left of it names the people; the ``state`` fixture has the import check it.
+    assert count(meetings, MeetingStep) > 0
+
+
 def test_a_bad_summary_stops_and_keeps_the_rest(meetings: MeetingService, reader: Reader) -> None:
     reader.answers["whole"] = lambda _: '{"summary": [], "same_tasks": [], "same_points": []}'
     mid = talk(meetings, "Lan chốt mua máy")
@@ -871,6 +882,15 @@ def test_groups_never_join_two_people_or_two_kinds() -> None:
         ("ngày 31 tháng 12 năm 9999", None),
         ("ngày 1 tháng 1 năm 0001", None),
         ("thứ sáu ngày 26/12", None),
+        ("mai nhé anh", "2026-12-24"),
+        ("để mai", "2026-12-24"),
+        ("cuối ngày", "2026-12-23"),
+        ("25 tháng này", "2026-12-25"),
+        ("25 tháng 12 ta", None),
+        ("không phải ngày mai", None),
+        ("thứ hai, tư, sáu", None),
+        ("một tuần sau thứ sáu", None),
+        ("thứ hai tuần sau", "2026-12-28"),
     ],
 )
 def test_dates_are_worked_out_by_eve_or_left_open(said: str, day: str | None) -> None:

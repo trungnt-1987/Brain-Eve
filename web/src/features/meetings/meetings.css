@@ -329,7 +329,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > input:not([type='file']) { height: 44px; }
   html.phone-ui .mt-tasks > .ph-add input { height: 44px; }
   /* A long name takes a second line where the browser wraps it (Chrome). */
-  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > select { height: auto; min-height: 44px; padding-block: var(--sp-1h); overflow-wrap: anywhere; }
+  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > select { height: auto; padding-block: 9px; line-height: 24px; overflow-wrap: anywhere; }
   .mt-ph .ph-tabs, .mt-ph .ph-tabs > button { height: 44px; }
   /* Above the paragraph that follows, which would take the lower part of the touch. */
   .mt-lead > a { position: relative; z-index: 1; display: inline-block; margin-block: -14px; padding-block: 14px; }
@@ -395,9 +395,8 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-check > input { width: 22px; height: 22px; }
   html.phone-ui :is(.mt-task > .ibtn, .mt-marked .ibtn) { width: 44px; height: 44px; }
   .mt-task > textarea { min-height: 44px; padding: 11px var(--sp-1h) var(--sp-1h); font-size: 1rem; line-height: 1.35; }
-  .mt-one { display: flex; gap: var(--sp-1h); padding-right: var(--sp-2h); }
-  html.phone-ui .mt-one > select { display: flex; align-items: center; flex: 1 1 0; height: 44px; padding-left: var(--sp-2); overflow: hidden; white-space: nowrap; font-size: 1rem; }
-  .mt-one > select::picker-icon { flex: none; margin-left: auto; }
+  .mt-one { display: flex; align-items: center; gap: var(--sp-1h); padding-right: var(--sp-2h); }
+  html.phone-ui .mt-one > select { flex: 1 1 0; min-width: 0; height: auto; padding: 9px var(--sp-2); overflow: hidden; overflow-wrap: anywhere; font-size: 1rem; line-height: 24px; }
   .mt-date { min-width: 64px; height: 44px; font-size: 0.9375rem; }
   .mt-date > input { height: 44px; font-size: 1rem; }
   .mt-one > .mt-time { flex: none; }

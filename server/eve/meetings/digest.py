@@ -491,7 +491,7 @@ _SPELT_DAY = re.compile(
 _SPELT_COUNT = re.compile(rf"(?<!thứ )\b({_SPELT})(?= (?:ngày|tuần|tháng) (?:nữa|tới)\b)")
 _SPELT_WITHIN = re.compile(rf"(?<=\btrong )({_SPELT})(?= ngày\b)|(?<=\bvòng )({_SPELT})(?= ngày\b)")
 #: Another calendar: no date can be told from the words alone.
-_MOON = re.compile(r"\b(?:tết|âm|giêng|chạp|nhuận|rằm)\b")
+_MOON = re.compile(r"\b(?:tết|âm|giêng|chạp|nhuận|rằm|lịch ta|\d{1,2} ta)\b")
 _YEARS = re.compile(r"\bnăm (?:(\d{4})|(sau|tới)|nay)\b")
 _COUNT = r"(\d{1,2})"
 #: Not the "2 tuần tới" in "thứ 2 tuần tới", nor the "5 tháng tới" in "ngày 5 tháng tới".
@@ -519,9 +519,16 @@ _WITHIN_DAY = re.compile(
 _MORE = re.compile(
     r"\b(?:ngày|tuần|tháng|năm|hôm|quý|mốt|nay|hoặc|hay|kể|sau|nữa|mỗi|chủ nhật)\b|\d"
     r"|\bthứ (?:hai|ba|tư|năm|sáu|bảy|bẩy)\b|\b(?:sáng|trưa|chiều|tối) mai\b|\btừ ;"
+    r"|\b(?:không phải|khỏi|chưa cần|không cần|khỏi cần)(?: là)? ;"
+    r"|; (?:hai|ba|tư|sáu|bảy|bẩy)(?: (?:hai|ba|tư|sáu|bảy|bẩy)\b|$)"
     r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
 )
 _NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;")
+#: "một tuần sau thứ sáu" counts from that Friday.
+_WEEKS_AFTER = re.compile(
+    rf"(?<!thứ )\b(?:\d{{1,2}}|{_SPELT}) tuần sau (?:thứ|chủ|ngày|khi|hôm|;)(?!\w)"
+)
+_TODAY = re.compile(r"(?:(?:trước|trong|đến) )*(?:trong|cuối|hết) ngày")
 #: A deadline further away was misheard.
 _FAR_YEARS = 20
 #: Words that hurry without another deadline: "càng sớm càng tốt", "gấp", "đúng hạn". All else that
@@ -538,7 +545,13 @@ _HOUR = re.compile(
 _SPAN = re.compile(r"(?:(?:trong|nội|hết) )*(tuần|tháng) (này|sau|tới)")
 _NEAR = (
     (re.compile(r"\b(?:hôm|sáng|trưa|chiều|tối) nay\b"), 0),
-    (re.compile(r"\b(?:ngày|sáng|trưa|chiều|tối) mai\b|^(?:trước |trong )?mai$"), 1),
+    (
+        re.compile(
+            r"\b(?:ngày|sáng|trưa|chiều|tối) mai\b|^(?:(?:trước|trong|để|đến) )*mai"
+            r"(?: (?:nhé|nha|nhá|ạ)(?: \w+)?)?$"
+        ),
+        1,
+    ),
     (re.compile(r"\bngày kia\b|\bngày mốt\b|^mốt$"), 2),
 )
 
@@ -619,6 +632,7 @@ def _figures(said: str) -> str:
     text = _SPELT_MONTH.sub(of, text)
     text = _plain(text)
     text = re.sub(r"\b(\d{1,2}/\d{1,2})/(\d{2})\b", r"\1/20\2", text)
+    text = re.sub(r"(?<!ngày )(?<!trong )(?<!cả )\b(\d\d tháng này)\b", r"ngày \1", text)
     for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
         text = pattern.sub(of, text)
     return text
@@ -629,11 +643,11 @@ def due_date(said: str, day: date) -> date | None:
     open ("tuần sau", "càng sớm càng tốt"), name two, or say more about the time than Eve
     understands: the owner decides then. A wrong date is worse than none."""
     text = _figures(said)
-    if _MOON.search(text):
+    if _MOON.search(text) or _WEEKS_AFTER.search(text):
         return None
     bare = " ".join(_WITHIN_DAY.sub(" ", text).split())
     if not bare:
-        return day if text == "trong ngày" else None
+        return day if _TODAY.fullmatch(text) else None
     found, rest = _find_date(bare, day)
     if found is None or not day <= found <= _add_months(day, 12 * _FAR_YEARS):
         return None
