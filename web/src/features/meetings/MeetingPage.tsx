@@ -1,46 +1,50 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // One meeting (v0.1.30): being recorded here, left in the middle, on its way to the server, being read,
-// not readable, or saved with its sound.
+// not readable, saved with its sound, being turned into words, or with its words.
 import {
-  ArrowLeft,
-  CircleCheck,
-  Circle,
+  FileText,
   FolderInput,
   type LucideIcon,
-  LoaderCircle,
   Mic,
   Pencil,
   Pin,
   PinOff,
-  Play,
   RotateCcw,
   Square,
   Trash2,
   TriangleAlert,
   Upload as UploadIcon,
+  UsersRound,
 } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { ApiError } from '../../api';
-import { PhoneHead } from '../../shell/phone/PhoneBar';
 import { confirm } from '../../ui/confirm';
-import { formatDate, formatDateTime } from '../../ui/datetime';
 import type { SheetEntry } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
-import { usePhone } from '../../ui/usePhone';
-import { audioUrl, getMeeting, type Limits, type Meeting, patchMeeting, retryMeeting, trashMeeting } from './api';
+import {
+  audioUrl,
+  getMeeting,
+  getWords,
+  type Limits,
+  type Line,
+  listenMeeting,
+  type Meeting,
+  patchMeeting,
+  retryMeeting,
+  trashMeeting,
+  type Voice,
+  type Words,
+} from './api';
 import {
   clock,
   isMoving,
-  MARK_ICONS,
   megabytes,
   meetingError,
-  type Place,
   PlaceTag,
-  shortClock,
   SOUND_FILES,
   StatusBadge,
   useLimits,
@@ -48,11 +52,17 @@ import {
 } from './common';
 import { EditBox, MoveBox } from './fields';
 import { currentLive, drop, finishLeft, openMic, startLive, useLive, wasLeftHere } from './live';
+import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
+import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
 import { Player, type PlayerHandle } from './Player';
+import { Transcript } from './Transcript';
 import { isSameFile, receivedBytes, sendFile, useUpload } from './upload';
+import { Voices } from './Voices';
 
 const REFRESH_MS = 3000;
+/** While the listening waits for its turn, which can take hours. */
+const WAITING_MS = 30_000;
 /** Pieces come every 5 seconds: heard from within this time, another device is recording. */
 const FRESH_MS = 20_000;
 
@@ -63,7 +73,7 @@ export function MeetingPage() {
 
 function OneMeeting({ id }: { id: string }) {
   const { t } = useTranslation();
-  const phone = usePhone();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const projects = useProjects();
   const limits = useLimits();
@@ -74,6 +84,9 @@ function OneMeeting({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useKept<'edit' | 'move' | null>('meetings.box', null);
   const meeting = read?.meeting ?? null;
+  const spoken = meeting?.status === 'voices' || meeting?.status === 'text';
+  /** With the state it was read in: heard again, the words are other ones. */
+  const [words, setWords] = useState<Words | null>(null);
   const [mine, setMine] = useState(false);
   useEffect(() => {
     let active = true;
@@ -86,6 +99,7 @@ function OneMeeting({ id }: { id: string }) {
   }, [id]);
   const setMeeting = useCallback((next: Meeting) => setRead({ meeting: next, at: Date.now() }), []);
   const here = live?.meeting === id;
+  const every = meeting?.wait_until ? WAITING_MS : REFRESH_MS;
   const waiting = meeting === null || (isMoving(meeting) && !here && !upload);
 
   const load = useCallback(
@@ -107,9 +121,33 @@ function OneMeeting({ id }: { id: string }) {
   }, [load, busyHere]);
   useEffect(() => {
     if (!waiting) return;
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    const timer = window.setInterval(() => void load(), every);
     return () => window.clearInterval(timer);
-  }, [waiting, load]);
+  }, [waiting, every, load]);
+
+  useEffect(() => {
+    if (!spoken) return;
+    let active = true;
+    getWords(id)
+      .then((next) => {
+        if (active) setWords(next);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(meetingError(err, t));
+      });
+    return () => {
+      active = false;
+      setWords(null);
+    };
+  }, [id, spoken, t]);
+  const onVoice = useCallback(
+    (voice: Voice) => setWords((now) => now && { ...now, voices: now.voices.map((v) => (v.number === voice.number ? voice : v)) }),
+    [],
+  );
+  const onLine = useCallback(
+    (line: Line) => setWords((now) => now && { ...now, lines: now.lines.map((l) => (l.id === line.id ? line : l)) }),
+    [],
+  );
 
   if (!meeting)
     return (
@@ -152,15 +190,34 @@ function OneMeeting({ id }: { id: string }) {
     }
   }
 
+  async function hearAgain() {
+    const agreed = await confirm({
+      title: t('meetings.words.againTitle'),
+      body: t('meetings.words.againText'),
+      confirmLabel: t('meetings.words.againConfirm'),
+      tone: 'danger',
+    });
+    if (!agreed) return;
+    await act(() => listenMeeting(id));
+    setParams({}, { replace: true }); // the new voices have to be named first
+  }
+
+  /** Naming the voices comes first; the words can be read before that and the names changed after it. */
+  const view = !spoken ? null : (params.get('view') ?? (meeting.status === 'voices' ? 'voices' : 'words')) === 'voices' ? 'voices' : 'words';
+  const show = (next: 'voices' | 'words') => setParams({ view: next }, { replace: true });
+
   const keep = () => void act(() => patchMeeting(id, { keep_audio: !meeting.keep_audio }));
-  const canKeep = meeting.status === 'saved' && meeting.has_audio;
+  const canKeep = (meeting.status === 'saved' || spoken) && meeting.has_audio;
   const actions: { icon: LucideIcon; label: string; onSelect: () => void; danger?: boolean }[] = [
     { icon: Pencil, label: t('meetings.menu.edit'), onSelect: () => setBox('edit') },
     { icon: FolderInput, label: t('meetings.menu.move'), onSelect: () => setBox('move') },
+    ...(view === 'words' ? [{ icon: UsersRound, label: t('meetings.menu.voices'), onSelect: () => show('voices') }] : []),
+    ...(view === 'voices' ? [{ icon: FileText, label: t('meetings.voices.read'), onSelect: () => show('words') }] : []),
+    ...(spoken && meeting.has_audio ? [{ icon: RotateCcw, label: t('meetings.menu.again'), onSelect: () => void hearAgain() }] : []),
     { icon: Trash2, label: t('meetings.menu.delete'), onSelect: () => void remove(), danger: true },
   ];
   const menu: SheetEntry[] = [
-    ...actions.slice(0, 2),
+    ...actions.slice(0, -1),
     ...(canKeep
       ? [
           {
@@ -171,8 +228,68 @@ function OneMeeting({ id }: { id: string }) {
         ]
       : []),
     '-',
-    ...actions.slice(2),
+    ...actions.slice(-1),
   ];
+
+  const head: Head = {
+    title: meeting.title,
+    place: <PlaceTag projectId={meeting.project_id} projects={projects} />,
+    badge: <StatusBadge meeting={meeting} />,
+    note: error && (
+      <p className="error" role="alert">
+        {error}
+      </p>
+    ),
+    menu,
+    buttons: actions.map(({ icon: Icon, label, onSelect, danger }) => (
+      <button key={label} type="button" className={`ibtn${danger ? ' danger' : ''}`} aria-label={label} title={label} onClick={onSelect}>
+        <Icon aria-hidden="true" />
+      </button>
+    )),
+  };
+  const Box = box && (box === 'edit' ? EditBox : MoveBox);
+  const opened = Box && (
+    <Box
+      meeting={meeting}
+      projects={projects}
+      onClose={() => setBox(null)}
+      onSaved={(next) => {
+        setMeeting(next);
+        setBox(null);
+      }}
+    />
+  );
+  if (view && words)
+    return (
+      <>
+        {view === 'voices' ? (
+          <Voices
+            head={{ ...head, back: meeting.status === 'text' ? { label: t('meetings.words.back'), onClick: () => show('words') } : undefined }}
+            meeting={meeting}
+            words={words}
+            projects={projects}
+            onVoice={onVoice}
+            onDone={(next) => {
+              if (next) setMeeting(next);
+              else void load();
+              show('words');
+            }}
+          />
+        ) : (
+          <Transcript
+            head={head}
+            meeting={meeting}
+            words={words}
+            projects={projects}
+            onLine={onLine}
+            onKeep={keep}
+            onVoices={() => show('voices')}
+            onChanged={setMeeting}
+          />
+        )}
+        {opened}
+      </>
+    );
 
   let body: ReactNode;
   if (meeting.status === 'recording') {
@@ -219,105 +336,18 @@ function OneMeeting({ id }: { id: string }) {
         )}
       </div>
     );
-  else body = <Saved meeting={meeting} onKeep={keep} />;
+  else if (meeting.status === 'listening') body = <Listening meeting={meeting} />;
+  else if (spoken) body = !error && <p className="muted">{t('common.loading')}</p>;
+  else body = <Saved meeting={meeting} onKeep={keep} onChanged={setMeeting} />;
 
   return (
-    <Frame
-      title={meeting.title}
-      place={<PlaceTag projectId={meeting.project_id} projects={projects} />}
-      badge={<StatusBadge status={meeting.status} />}
-      menu={menu}
-      buttons={actions.map(({ icon: Icon, label, onSelect, danger }) => (
-        <button key={label} type="button" className={`ibtn${danger ? ' danger' : ''}`} aria-label={label} title={label} onClick={onSelect}>
-          <Icon aria-hidden="true" />
-        </button>
-      ))}
-    >
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+    <Frame {...head}>
       <div className="mt-cols">
         <div className="mt-main">{body}</div>
-        <Facts meeting={meeting} projects={projects} phone={phone} />
+        <Facts meeting={meeting} projects={projects} />
       </div>
-      {box === 'edit' && (
-        <EditBox
-          meeting={meeting}
-          projects={projects}
-          onClose={() => setBox(null)}
-          onSaved={(next) => {
-            setMeeting(next);
-            setBox(null);
-          }}
-        />
-      )}
-      {box === 'move' && (
-        <MoveBox
-          meeting={meeting}
-          projects={projects}
-          onClose={() => setBox(null)}
-          onSaved={(next) => {
-            setMeeting(next);
-            setBox(null);
-          }}
-        />
-      )}
+      {opened}
     </Frame>
-  );
-}
-
-/** The head of the page and its scrolling part. */
-function Frame({
-  title,
-  place,
-  badge,
-  menu,
-  buttons,
-  children,
-}: {
-  title: string;
-  place?: ReactNode;
-  badge?: ReactNode;
-  menu?: readonly SheetEntry[];
-  buttons?: ReactNode;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const phone = usePhone();
-  const navigate = useNavigate();
-  if (phone)
-    return (
-      <section className="mt-ph">
-        <PhoneHead title={title} sub={place ?? ''} back={{ label: t('meetings.back'), onClick: () => void navigate('/meetings') }} bell={false} menu={menu} noHelp />
-        <div className="mt-scroll mt-pad">{children}</div>
-      </section>
-    );
-  return (
-    <section className="page mt-page">
-      <header className="mt-head">
-        <Link to="/meetings" className="ibtn" aria-label={t('meetings.back')} title={t('meetings.back')}>
-          <ArrowLeft aria-hidden="true" />
-        </Link>
-        <h2>{title}</h2>
-        {place}
-        {badge}
-        <span className="spacer" />
-        {buttons}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-function Step({ state, text }: { state: 'done' | 'now' | 'next'; text: string }) {
-  const Icon = state === 'done' ? CircleCheck : state === 'now' ? LoaderCircle : Circle;
-  return (
-    <p className={`mt-step ${state}`}>
-      <Icon aria-hidden="true" />
-      <span>{text}</span>
-    </p>
   );
 }
 
@@ -439,84 +469,16 @@ function Sending({ meeting, onSent }: { meeting: Meeting; onSent: (meeting: Meet
   );
 }
 
-function Saved({ meeting, onKeep }: { meeting: Meeting; onKeep: () => void }) {
-  const { t } = useTranslation();
+function Saved({ meeting, onKeep, onChanged }: { meeting: Meeting; onKeep: () => void; onChanged: (meeting: Meeting) => void }) {
   const player = useRef<PlayerHandle>(null);
   return (
     <>
       <div className="mt-card">
-        {meeting.has_audio ? (
-          <>
-            <Player ref={player} src={audioUrl(meeting.id)} length={meeting.duration_ms} marks={meeting.marks} />
-            <p className="mt-keep">
-              <span>
-                {meeting.keep_audio || meeting.audio_delete_at === null
-                  ? t('meetings.saved.kept')
-                  : t('meetings.saved.autoDelete', { when: formatDate(meeting.audio_delete_at) })}
-              </span>
-              <button type="button" className="btn-link" onClick={onKeep}>
-                {t(meeting.keep_audio ? 'meetings.saved.unkeep' : 'meetings.saved.keep')}
-              </button>
-            </p>
-          </>
-        ) : (
-          <p className="muted">{t('meetings.saved.deleted')}</p>
-        )}
+        {meeting.has_audio && <Player ref={player} src={audioUrl(meeting.id)} length={meeting.duration_ms} marks={meeting.marks} />}
+        <KeepLine meeting={meeting} onKeep={onKeep} />
       </div>
-      <div className="mt-card">
-        <h2>{t('meetings.saved.marks')}</h2>
-        {meeting.marks.length === 0 ? (
-          <p className="muted small">{t('meetings.saved.noMarks')}</p>
-        ) : (
-          <ul className="mt-marked">
-            {[...meeting.marks]
-              .sort((a, b) => a.at_ms - b.at_ms)
-              .map((mark) => {
-                const Icon = MARK_ICONS[mark.kind];
-                const kind = t(`meetings.marks.${mark.kind}`);
-                const time = shortClock(mark.at_ms);
-                return (
-                  <li key={`${mark.kind}${mark.at_ms}`}>
-                    <Icon aria-hidden="true" />
-                    <span>{kind}</span>
-                    <time>{time}</time>
-                    {meeting.has_audio && (
-                      <button type="button" className="ibtn" aria-label={t('meetings.saved.jump', { time, kind })} title={t('meetings.saved.jumpWord')} onClick={() => player.current?.playAt(mark.at_ms)}>
-                        <Play aria-hidden="true" />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-          </ul>
-        )}
-      </div>
+      <NoWords meeting={meeting} onStarted={onChanged} />
+      <Marked meeting={meeting} onPlay={meeting.has_audio ? (ms) => player.current?.playAt(ms) : undefined} />
     </>
-  );
-}
-
-function Facts({ meeting, projects, phone }: { meeting: Meeting; projects: readonly Place[]; phone: boolean }) {
-  const { t } = useTranslation();
-  const people = meeting.attendees.map((a) => (a.role ? `${a.name} (${a.role})` : a.name));
-  const facts: (readonly [string, ReactNode])[] = [
-    [t('meetings.saved.when'), formatDateTime(meeting.started_at)],
-    ...(meeting.duration_ms > 0 ? [[t('meetings.saved.length'), clock(meeting.duration_ms)] as const] : []),
-    [t('meetings.saved.kind'), t(`meetings.kinds.${meeting.kind}`)],
-    ...(phone ? [] : [[t('meetings.saved.place'), <PlaceTag key="place" projectId={meeting.project_id} projects={projects} />] as const]),
-    [t('meetings.saved.people'), people.join(', ') || t('meetings.saved.nobody')],
-    [t('meetings.saved.consent'), t('meetings.saved.consentText', { when: formatDateTime(meeting.consent_at) })],
-  ];
-  return (
-    <div className="mt-card">
-      <h2>{t('meetings.saved.info')}</h2>
-      <dl className="mt-facts">
-        {facts.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
   );
 }

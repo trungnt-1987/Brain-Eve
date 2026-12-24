@@ -110,6 +110,8 @@ from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
+from eve.meetings.listen import CARD as LISTEN_CARD
+from eve.meetings.listen import Listener
 from eve.meetings.service import Limits, MeetingService
 from eve.meetings.store import SoundStore
 from eve.meetings.worker import MeetingWorker
@@ -202,7 +204,7 @@ class CoreState:
     remote: RemoteAccess = field(init=False)
     #: Eve Store (v0.1.24): the catalog of packs, fetched once for every Brain.
     store_catalog: StoreCatalog = field(init=False)
-    #: Meetings (v0.1.30): one worker converts the sound of every Brain, one at a time.
+    #: Meetings (v0.1.30): one worker converts and hears the sound of every Brain, one at a time.
     meetings: MeetingWorker = field(init=False)
 
     def __post_init__(self) -> None:
@@ -223,7 +225,9 @@ class CoreState:
         self.image_settings = ImageSettingsStore(self.db)
         self.remote = RemoteAccess(self.settings, self.secrets, self.audit)
         self.meetings = MeetingWorker(
-            lambda: [state.meetings for state in self.brains.all()], self.settings.ffmpeg_bin
+            lambda: [state.meetings for state in self.brains.all()],
+            self.settings.ffmpeg_bin,
+            Listener(self.models, self.settings.meeting_listen_model),
         )
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
@@ -1410,7 +1414,15 @@ class AppState:
             min_free_mb=settings.meeting_min_free_mb,
         )
         self.meetings.on_ready = self.core.meetings.wake
+        words = self.meetings.transcripts
+        words.ready = lambda: bool(self.core.models.usable(LISTEN_CARD))
+        words.count = self._count_heard
         self.projects.on_purged = self.meetings.forget_project
+
+    def _count_heard(self, model: str, tokens_in: int, tokens_out: int) -> None:
+        ledger = self.chat.registry.ledger
+        if ledger is not None:
+            ledger.record("background", LISTEN_CARD, model, tokens_in, tokens_out)
 
     def _wire_improvement(self) -> None:
         """Build "Cải tiến có kiểm chứng" (5H) and its read hooks: an applied skill version

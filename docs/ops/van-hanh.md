@@ -207,6 +207,8 @@ Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng kho�
 | Dung lượng | Khoảng 29 MB cho mỗi giờ họp sau khi xử lý; tệp tải lên cần chỗ trống gấp đôi cỡ tệp trong lúc xử lý |
 | Micro | Chỉ chạy trên trang HTTPS hoặc `localhost` |
 | nginx | Đoạn ghi âm tối đa 33 MB mỗi yêu cầu, chuyển thẳng, không đệm ra tệp |
+| Chuyển thành văn bản | Khoá Gemini ở trang Models; máy chủ cần ra được `generativelanguage.googleapis.com`. Khoảng 5 yêu cầu cho mỗi giờ họp, thêm một yêu cầu cho mỗi khoảng lặng dài. Token được đếm ở **Cài đặt > Mức dùng**, nguồn Việc nền |
+| Hàng đợi | Bảng `meeting_chunks`; khởi động lại máy chủ thì làm tiếp, mỗi lúc một yêu cầu |
 
 | Biến `.env` | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -214,6 +216,7 @@ Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng kho�
 | `EVE_MEETING_MAX_UPLOAD_MB` | 600 | Tệp tải lên lớn nhất (MB) |
 | `EVE_MEETING_AUDIO_DAYS` | 30 | Số ngày giữ ghi âm rồi tự xoá |
 | `EVE_MEETING_MIN_FREE_MB` | 300 | Ổ dữ liệu còn ít hơn mức này thì từ chối cuộc họp mới |
+| `EVE_MEETING_LISTEN_MODEL` | `gemini-transcribe-1` | Model của Gemini chuyển ghi âm thành văn bản |
 
 ### 4.8. Ảnh trong chat và Tạo ảnh (v0.0.3 Đợt 5, 5D)
 

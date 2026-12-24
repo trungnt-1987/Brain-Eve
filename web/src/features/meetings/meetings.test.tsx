@@ -41,6 +41,10 @@ const MEETING: Meeting = {
   started_at: '2026-12-24T03:00:00Z',
   ended_at: '2026-12-24T03:10:00Z',
   updated_at: '2026-12-24T03:10:00Z',
+  words_error: null,
+  wait_until: null,
+  wait_reason: null,
+  progress: null,
   attendees: [{ member_id: 'm1', name: 'Lê An', role: 'Kỹ thuật' }],
   received: [],
 };

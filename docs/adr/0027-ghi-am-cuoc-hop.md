@@ -1,4 +1,4 @@
-# ADR 0027: Ghi âm cuộc họp: giữ có thời hạn, mã hoá, tách theo dự án
+# ADR 0027: Cuộc họp: ghi âm giữ có thời hạn, mã hoá, tách theo dự án, chuyển thành văn bản
 
 - Trạng thái: Chấp nhận (24/12/2026)
 - Sửa đổi: ADR 0022 (Giọng nói), điểm 2 "bản ghi âm không ghi đĩa": quy tắc đó vẫn đúng cho nút micro
@@ -39,10 +39,28 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
 9. **Nhật ký bảo mật** ghi tạo, kết thúc, sửa, chuyển, xoá, khôi phục, tự xoá; không ghi tên cuộc họp, tên
    người hay nội dung.
 
+### Chuyển ghi âm thành văn bản
+
+10. **Gửi cho Gemini.** Có khoá Gemini ở trang Models thì Eve gửi ghi âm đã đổi định dạng cho Google ngay sau
+    khi lưu xong, kèm từ điển của cuộc họp: tên người dự, tên thành viên của dự án, từ dùng chung, từ của dự án
+    đó. Không gửi tên cuộc họp, vai trò, email hay từ của dự án khác. Chưa có khoá thì không gửi gì; cuộc họp giữ
+    nguyên ghi âm và nêu lý do. Khoá chỉ nằm trong tiêu đề yêu cầu, không vào địa chỉ hay nhật ký. Google có thể
+    dùng nội dung gửi bằng gói miễn phí để cải thiện sản phẩm; chủ dự án đã chọn gói miễn phí trước (23/12/2026).
+11. **Từng đoạn 12 phút, chồng nhau 60 giây.** Phần chồng dùng để nối đúng giọng giữa hai đoạn. Khoảng lặng từ
+    8 giây được nghe lại riêng, vì lần thử bằng cuộc họp thật cho thấy khoảng lặng có thể giấu lời nói. Từ bị
+    lặp nhiều lần được bỏ.
+12. **Hàng đợi nằm trong cơ sở dữ liệu** (`meeting_chunks`). Khởi động lại máy chủ thì làm tiếp đoạn chưa có kết quả,
+    đoạn đã nghe không gửi lại. Hết lượt trong ngày thì chờ tới lượt mới của Google; dịch vụ không trả lời thì
+    thử lại sau 1, 5, 15, 60, 180 phút rồi bỏ qua đoạn đó và ghi rõ khoảng chưa nghe được.
+13. **Người nói do người xác nhận.** Eve chỉ gợi ý tên khi ghi âm có căn cứ (được gọi tên rồi trả lời từ hai lần,
+    hoặc tự giới thiệu), không tự điền. Giọng nói dưới 10 giây để sẵn là "Không rõ".
+14. **Lời họp nằm trong cơ sở dữ liệu của Bộ não**, không mã hoá riêng, có trong bản sao lưu và ở lại sau khi ghi âm
+    đã xoá. Xoá hẳn cuộc họp hoặc dự án thì lời họp cũng bị xoá.
+
 ## Hệ quả
 
 - Image máy chủ lớn thêm do ffmpeg của Debian và thư viện của gói đó.
-- Khôi phục từ bản sao lưu có lại danh sách cuộc họp nhưng không có ghi âm.
+- Khôi phục từ bản sao lưu có lại danh sách cuộc họp cùng lời họp nhưng không có ghi âm.
 - Một cuộc họp 180 phút chiếm khoảng 86 MB sau khi đổi định dạng. Khi ổ dữ liệu còn dưới
   `EVE_MEETING_MIN_FREE_MB`, Eve từ chối cuộc họp mới; trang đang ghi giữ đoạn mới trong trình duyệt.
 - Đóng trang giữa lúc ghi có thể mất tối đa vài giây cuối chưa kịp giao.

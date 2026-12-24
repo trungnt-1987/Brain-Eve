@@ -1,6 +1,7 @@
-# Cuộc họp: ghi âm và lưu trữ
+# Cuộc họp: ghi âm và lời họp
 
-Ghi âm cuộc họp trực tiếp trong Eve hoặc tải lên tệp đã ghi sẵn, giữ riêng theo từng dự án. Mở ở: thanh
+Ghi âm cuộc họp trực tiếp trong Eve hoặc tải lên tệp đã ghi sẵn. Eve chuyển lời nói thành văn bản, tách từng
+người nói. Dữ liệu giữ riêng theo từng dự án. Mở ở: thanh
 bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc họp**.
 
 ## Trên màn hình có gì
@@ -9,6 +10,7 @@ bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc 
 |---|---|
 | **Cuộc họp** | Danh sách cuộc họp mới nhất trước: tên, giờ, thời lượng, nơi lưu, trạng thái. Lọc theo Tất cả, Họp chung hoặc từng dự án. **Thùng rác** giữ cuộc họp đã xoá trong 30 ngày |
 | **Thành viên** | Danh bạ người dự dùng chung: họ tên, vai trò, email, dự án. Thành viên không cần tài khoản Eve |
+| **Từ điển** | Tên thiết bị, tên người, tên khách hàng mà Eve cần nghe đúng, dùng chung hoặc riêng cho một dự án |
 | Thẻ **Cuộc họp** trong một dự án | Chỉ các cuộc họp của dự án đó; bấm **Ghi cuộc họp** ở đây thì nơi lưu chọn sẵn dự án |
 
 ## Ghi một cuộc họp
@@ -17,9 +19,33 @@ bên > Công việc > **Cuộc họp**. Trên điện thoại: **Thêm > Cuộc 
 2. Đọc câu thông báo cho mọi người, đánh dấu ô xác nhận đã đồng ý. Chưa đánh dấu thì chưa ghi được.
 3. Bấm **Bắt đầu ghi**, cho phép dùng micro khi trình duyệt hỏi.
 4. Trong lúc họp, bấm **Quan trọng**, **Quyết định** hoặc **Việc cần làm** để đánh dấu đoạn đáng chú ý.
-5. Bấm **Kết thúc họp**. Eve ghép ghi âm rồi lưu; có thể đóng trang.
+5. Bấm **Kết thúc họp**. Eve ghép ghi âm, lưu rồi chuyển thành văn bản; có thể đóng trang.
 
 Mở trang khác của Eve thì vẫn ghi tiếp. Trên điện thoại, để máy giữa bàn, giữ màn hình sáng.
+
+## Từ ghi âm tới lời họp
+
+Cần một khoá Gemini ở **Cài đặt > Models**. Có khoá thì Eve tự làm sau khi lưu ghi âm xong; cuộc họp 37 phút đã thử
+mất khoảng một phút. Chuông báo khi nghe xong.
+
+1. **Xác nhận người nói.** Mỗi giọng một hàng, giọng nói nhiều đứng trên. Bấm nút phát để nghe thử rồi chọn người.
+   Trên điện thoại, chạm vào hàng để mở danh sách người.
+   - **Eve gợi ý** chỉ hiện khi ghi âm có căn cứ: người đó tự giới thiệu, hoặc trả lời khi được gọi tên. Bấm
+     **Đúng là ...** nếu đúng.
+   - **Gộp vào ...** khi một người bị tách thành hai giọng. Chọn cùng một người cho cả hai giọng cũng là gộp.
+   - **Khách** là người ngoài danh bạ. **Không rõ** khi không nhận ra. Giọng nói dưới 10 giây để sẵn là Không rõ.
+2. Bấm **Xác nhận, xem lời họp**. Người đã nói được thêm vào mục Người dự.
+3. **Lời họp.** Bấm vào giờ để nghe từ câu đó; câu đang nghe được tô sáng. Bấm bút chì (trên điện thoại: chạm vào câu)
+   để sửa. Trên máy tính, Enter để lưu, Esc để bỏ.
+4. Đổi tên người nói về sau: **Sửa người nói**.
+
+**Từ điển** giúp Eve nghe đúng tên riêng: thêm cách viết đúng, có thể thêm cả các cách hay nghe nhầm để Eve tự sửa. Từ
+mới có tác dụng với lần nghe sau. Muốn áp dụng cho cuộc họp cũ thì bấm **Nghe lại từ ghi âm**; lời họp, tên người
+nói và các câu đã sửa được thay bằng bản mới.
+
+**Dữ liệu gửi đi:** ghi âm, tên người dự, tên thành viên của dự án và từ điển được gửi cho Google để chuyển thành văn
+bản. Với gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm. Cuộc họp cần giữ kín thì dùng khoá
+trả phí, hoặc gỡ khoá Gemini trước khi ghi.
 
 ## Khi có sự cố
 
@@ -30,6 +56,9 @@ Mở trang khác của Eve thì vẫn ghi tiếp. Trên điện thoại, để m
 | Có cuộc gọi đến, rút micro | Trang báo micro không còn tiếng; bấm **Ghi tiếp** khi micro dùng lại được |
 | Đang tải tệp thì đứt | Mở lại cuộc họp, bấm **Chọn lại tệp** với đúng tệp đó; Eve chỉ gửi phần thiếu |
 | Máy chủ hết dung lượng | Đang ghi thì đoạn mới giữ trên máy; cuộc họp mới bị từ chối cho tới khi có chỗ trống |
+| "Đang chờ" | Hết lượt miễn phí trong ngày hoặc Gemini chưa trả lời. Trang cuộc họp ghi giờ Eve tự làm tiếp |
+| "Chưa nghe được từ ... đến ..." | Gemini không nhận đoạn đó. Bấm **Nghe lại đoạn này**; phần đã có giữ nguyên |
+| Chưa có khoá Gemini, khoá bị từ chối | Ghi âm vẫn còn. Sửa khoá ở trang Models rồi bấm **Làm lại** |
 | "Chưa đọc được" | Trang cuộc họp nêu lý do, có nút **Thử lại** khi thử lại có ích |
 
 ## Tải tệp có sẵn
@@ -40,7 +69,9 @@ Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4. Mặc định dài tối �
 ## Ghi âm được giữ thế nào
 
 - Ghi âm mã hoá trên máy chủ, **tự xoá sau 30 ngày**. Bấm **Giữ lại** để không tự xoá.
-- Ghi âm **không có trong bản sao lưu**. Khôi phục từ bản sao lưu thì có lại thông tin cuộc họp, không có âm thanh.
+- Ghi âm **không có trong bản sao lưu**. Khôi phục từ bản sao lưu thì có lại thông tin cuộc họp và lời họp, không có
+  âm thanh.
+- Lời họp ở lại sau khi ghi âm tự xoá, chỉ mất khi xoá cuộc họp.
 - **Chuyển nơi lưu** chuyển cả ghi âm; nơi cũ không giữ bản sao. Chuyển từ một dự án sang Họp chung thì trợ lý
   của mọi dự án đều đọc được.
 - Xoá thành viên khỏi danh bạ: email bị xoá, cuộc họp cũ vẫn giữ tên và vai trò.

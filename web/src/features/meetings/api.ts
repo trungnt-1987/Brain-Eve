@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Client for /api/meetings and /api/meeting-members (v0.1.30).
+// Client for /api/meetings, /api/meeting-members and /api/meeting-terms (v0.1.30).
 import { brainPath, request, requestBytes } from '../../api';
 
 export type MeetingKind = 'project' | 'standup' | 'customer' | 'other';
 export type MarkKind = 'important' | 'decision' | 'task';
-export type MeetingStatus = 'recording' | 'uploading' | 'processing' | 'saved' | 'failed';
+export type MeetingStatus =
+  | 'recording'
+  | 'uploading'
+  | 'processing'
+  | 'failed'
+  /** The sound alone; ``words_error`` says why there are no words. */
+  | 'saved'
+  | 'listening'
+  /** The words are there, some voices still need a name. */
+  | 'voices'
+  | 'text';
 
 export const KINDS: readonly MeetingKind[] = ['project', 'standup', 'customer', 'other'];
 export const MARKS: readonly MarkKind[] = ['important', 'decision', 'task'];
@@ -45,6 +55,12 @@ export interface Meeting {
   started_at: string;
   ended_at: string | null;
   updated_at: string;
+  words_error: string | null;
+  /** Set while the listening waits for its turn. */
+  wait_until: string | null;
+  wait_reason: 'quota' | 'down' | null;
+  /** Stretches heard, only while listening. */
+  progress: { done: number; total: number; checking: boolean } | null;
   attendees: Attendee[];
   /** Numbers of the pieces of an upload that arrived. */
   received: number[];
@@ -89,6 +105,50 @@ export interface Member {
 
 export type MemberInput = Omit<Member, 'id'>;
 
+/** "": nobody said yet who it is. */
+export type VoiceState = '' | 'member' | 'guest' | 'unknown';
+
+export interface Voice {
+  number: number;
+  state: VoiceState;
+  member_id: string | null;
+  name: string;
+  /** Whom Eve would guess, and from what. Never filled in by itself. */
+  guess_member_id: string | null;
+  guess_answered: number;
+  guess_introduced: boolean;
+  /** Another voice this one may be. */
+  alike: number | null;
+  turns: number;
+  talk_ms: number;
+  /** The line to recognise it by. */
+  sample: number | null;
+}
+
+export interface Line {
+  id: number;
+  start_ms: number;
+  end_ms: number;
+  voice: number | null;
+  text: string;
+  edited: boolean;
+}
+
+export interface Words {
+  voices: Voice[];
+  lines: Line[];
+  /** Stretches that could not be heard, [start, end] in ms. */
+  missing: [number, number][];
+}
+
+export interface Term {
+  id: number;
+  word: string;
+  /** What it is often misheard as. */
+  heard: string[];
+  project_id: string | null;
+}
+
 /** The first bytes of a file as hex: the server says at once whether it is a recording. */
 export async function fileHead(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -120,6 +180,18 @@ export function putPart(id: string, take: number, seq: number, data: Blob, ms = 
 
 export const finishMeeting = (id: string, takes: { take: number; parts: number }[], acceptMissing = false) =>
   request<Meeting>('POST', at(id, '/finish'), { takes, accept_missing: acceptMissing });
+
+/** Turn the sound into words. ``missing``: only the stretches that could not be heard. */
+export const listenMeeting = (id: string, missing = false) => request<Meeting>('POST', at(id, '/listen'), { missing });
+export const getWords = (id: string) => request<Words>('GET', at(id, '/words'), undefined, { background: true });
+export const putVoice = (id: string, number: number, state: VoiceState, memberId: string | null = null) =>
+  request<undefined>('PUT', at(id, `/voices/${number}`), { state, member_id: memberId });
+export const confirmVoices = (id: string) => request<Meeting>('POST', at(id, '/voices/confirm'));
+export const putLine = (id: string, line: number, text: string) => request<undefined>('PUT', at(id, `/lines/${line}`), { text });
+
+export const listTerms = () => request<Term[]>('GET', '/api/meeting-terms');
+export const createTerm = (body: Omit<Term, 'id'>) => request<Term>('POST', '/api/meeting-terms', body);
+export const deleteTerm = (id: number) => request<undefined>('DELETE', `/api/meeting-terms/${id}`);
 
 export const listMembers = () => request<Member[]>('GET', '/api/meeting-members');
 export const createMember = (body: MemberInput) => request<Member>('POST', '/api/meeting-members', body);

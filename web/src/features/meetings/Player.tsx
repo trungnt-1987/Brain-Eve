@@ -16,7 +16,20 @@ export interface PlayerHandle {
   playAt: (ms: number) => void;
 }
 
-export function Player({ src, length, marks, ref }: { src: string; length: number; marks: readonly Mark[]; ref?: Ref<PlayerHandle> }) {
+export function Player({
+  src,
+  length,
+  marks,
+  onTime,
+  ref,
+}: {
+  src: string;
+  length: number;
+  marks: readonly Mark[];
+  /** Told where the sound is, several times a second. */
+  onTime?: (ms: number) => void;
+  ref?: Ref<PlayerHandle>;
+}) {
   const { t, i18n } = useTranslation();
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -28,8 +41,12 @@ export function Player({ src, length, marks, ref }: { src: string; length: numbe
     // Refused (no sound yet, page not touched): the button simply stays on "play".
     audio.current?.play().catch(() => undefined);
   }
-  function seek(ms: number) {
+  function moved(ms: number) {
     setAt(ms);
+    onTime?.(ms);
+  }
+  function seek(ms: number) {
+    moved(ms);
     if (audio.current) audio.current.currentTime = ms / 1000;
   }
   useImperativeHandle(ref, () => ({
@@ -49,7 +66,7 @@ export function Player({ src, length, marks, ref }: { src: string; length: numbe
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setAt(e.currentTarget.currentTime * 1000)}
+        onTimeUpdate={(e) => moved(e.currentTarget.currentTime * 1000)}
         onLoadedMetadata={() => setBroken(false)}
         onError={() => setBroken(true)}
       />

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Cuộc họp" (v0.1.30, EVE-166): the meetings of this Brain, the people who come to them and the way to
-// record a new one. On a phone the bar, the tabs, the list, the button and the bottom menu stand under
+// "Cuộc họp" (v0.1.30, EVE-166): the meetings of this Brain, the people who come to them, the dictionary
+// and the way to record a new one. On a phone the bar, the tabs, the list, the button and the bottom menu stand under
 // each other; nothing lies over the list.
 import { ArrowLeft, Mic, Plus, Trash2, Upload } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -20,9 +20,13 @@ import { MeetingPage } from './MeetingPage';
 import { MeetingRows, useMeetings } from './MeetingRows';
 import { Members } from './Members';
 import { NewMeeting } from './NewMeeting';
+import { Terms } from './Terms';
 
-type Tab = 'list' | 'members';
-const TABS: readonly Tab[] = ['list', 'members'];
+type Tab = 'list' | 'members' | 'dict';
+const TABS: readonly Tab[] = ['list', 'members', 'dict'];
+/** The words of each tab for its search box and its "+". */
+const SEARCH: Record<Tab, string> = { list: 'meetings.search', members: 'meetings.members.search', dict: 'meetings.dict.search' };
+const ADD: Record<Tab, string> = { list: 'meetings.new.title', members: 'meetings.members.add', dict: 'meetings.dict.add' };
 const ALL = 'all';
 const COMMON = 'common';
 
@@ -43,19 +47,21 @@ function Home() {
   const phone = usePhone();
   const navigate = useNavigate();
   const projects = useProjects();
-  const tab: Tab = params.get('tab') === 'members' ? 'members' : 'list';
+  const tab: Tab = TABS.find((id) => id === params.get('tab')) ?? 'list';
   const trash = tab === 'list' && params.get('view') === 'trash';
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useKept('meetings.member.adding', false);
+  const [adding, setAdding] = useKept('meetings.adding', false);
   const go = (next: Record<string, string>) => {
     setQuery('');
+    setAdding(false);
     setParams(next, { replace: true });
   };
   const record = () => void navigate('/meetings/new');
+  const Part = tab === 'dict' ? Terms : Members;
   const content =
-    tab === 'members' ? (
+    tab !== 'list' ? (
       <div className={phone ? 'mt-scroll' : 'mt-page'}>
-        <Members projects={projects} query={query} adding={adding} setAdding={setAdding} />
+        <Part projects={projects} query={query} adding={adding} setAdding={setAdding} />
       </div>
     ) : (
       <List key={String(trash)} trash={trash} projects={projects} query={query} onRecord={record} onTrash={(on) => go(on ? { view: 'trash' } : {})} />
@@ -69,15 +75,15 @@ function Home() {
           title={trash ? t('meetings.filter.trash') : undefined}
           sub={trash ? t('nav.meetings') : undefined}
           back={trash ? { label: t('meetings.back'), onClick: () => go({}) } : undefined}
-          search={{ value: query, onChange: setQuery, label: t(tab === 'members' ? 'meetings.members.search' : 'meetings.search') }}
+          search={{ value: query, onChange: setQuery, label: t(SEARCH[tab]) }}
           menu={tab === 'list' && !trash ? [{ icon: Trash2, label: t('meetings.filter.trash'), onSelect: () => go({ view: 'trash' }) }] : undefined}
         >
           {!trash && (
             <BarButton
               icon={Plus}
               main
-              label={t(tab === 'members' ? 'meetings.members.add' : 'meetings.new.title')}
-              onClick={tab === 'members' ? () => setAdding(true) : record}
+              label={t(ADD[tab])}
+              onClick={tab === 'list' ? record : () => setAdding(true)}
             />
           )}
         </PhoneHead>
@@ -85,7 +91,7 @@ function Home() {
           <PhoneTabs<Tab>
             label={t('nav.meetings')}
             value={tab}
-            onChange={(id) => go(id === 'members' ? { tab: id } : {})}
+            onChange={(id) => go(id === 'list' ? {} : { tab: id })}
             tabs={TABS.map((id) => ({ id, label: t(`meetings.tabs.${id}`) }))}
           />
         )}
@@ -112,17 +118,17 @@ function Home() {
               role="tab"
               aria-selected={tab === id}
               className={tab === id ? 'on' : undefined}
-              onClick={() => go(id === 'members' ? { tab: id } : {})}
+              onClick={() => go(id === 'list' ? {} : { tab: id })}
             >
               {t(`meetings.tabs.${id}`)}
             </button>
           ))}
         </div>
         <span className="spacer" />
-        {tab === 'members' ? (
+        {tab !== 'list' ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
-            {t('meetings.members.add')}
+            {t(ADD[tab])}
           </button>
         ) : (
           <>

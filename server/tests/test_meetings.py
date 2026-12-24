@@ -320,8 +320,11 @@ def test_a_damaged_file_says_so_and_can_be_retried(
     view = upload(api, cut)
     assert (view["status"], view["error"]) == ("failed", "unreadable")
     assert not (state.paths.meetings / view["id"] / "audio.new").exists()
-    bell = state.jobs.inbox.items()
-    assert any(i.source_ref == f"meeting:{view['id']}" for i in bell)
+    # The bell rings right after the meeting is marked, on the worker's own thread.
+    until = time.monotonic() + 10
+    while not any(i.source_ref == f"meeting:{view['id']}" for i in state.jobs.inbox.items()):
+        assert time.monotonic() < until, "nobody was told"
+        time.sleep(0.02)
     assert api.get(f"{API}/{view['id']}/audio").status_code == 409
     assert api.post(f"{API}/{view['id']}/retry").status_code == 200
     assert settled(api, view["id"])["error"] == "unreadable"

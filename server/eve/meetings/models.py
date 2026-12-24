@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Tables of the meetings, their sound pieces and the member directory (v0.1.30).
+"""Tables of the meetings: sound pieces, the words that were heard, the member directory and the
+dictionary (v0.1.30).
 
 The sound itself never enters the database: it lies encrypted under ``brains/<id>/meetings/``
 (:mod:`eve.meetings.store`), outside the vault, so no backup, no Git sync and no Brain file
@@ -29,7 +30,8 @@ class Meeting(Base):
     kind: Mapped[str] = mapped_column(String(16), default="project")
     #: ``record`` (made in Eve) or ``upload`` (a file).
     source: Mapped[str] = mapped_column(String(8))
-    #: recording, uploading, processing, saved, failed (:mod:`eve.meetings.service`).
+    #: recording, uploading, processing, failed (:mod:`eve.meetings.service`), then saved,
+    #: listening, voices, text (:mod:`eve.meetings.transcript`).
     status: Mapped[str] = mapped_column(String(16), index=True)
     #: Why the sound could not be read, a short code the page has a text for.
     error: Mapped[str | None] = mapped_column(String(40), default=None)
@@ -53,6 +55,13 @@ class Meeting(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
     started_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
     ended_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: Why there are no words, a short code; the sound itself is fine.
+    words_error: Mapped[str | None] = mapped_column(String(40), default=None)
+    words_at: Mapped[datetime | None] = mapped_column(default=None)
+    words_model: Mapped[str] = mapped_column(String(100), default="")
+    #: The listening goes on at this time, and why it waits (``quota``, ``down``).
+    wait_until: Mapped[datetime | None] = mapped_column(default=None)
+    wait_reason: Mapped[str | None] = mapped_column(String(16), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -131,3 +140,87 @@ class MeetingAttendee(Base):
     )
     name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(120), default="")
+
+
+class MeetingChunk(Base):
+    """One request to the listening service (the queue, :mod:`eve.meetings.transcript`). Rows go
+    once their words are written; one that was refused stays and names what is missing."""
+
+    __tablename__ = "meeting_chunks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    #: 0 for a stretch of the meeting, more for a silence heard again.
+    depth: Mapped[int] = mapped_column(Integer, default=0)
+    #: The sound that is sent, and the part of it whose words count.
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    keep_start_ms: Mapped[int] = mapped_column(Integer)
+    keep_end_ms: Mapped[int] = mapped_column(Integer)
+    #: waiting, done, failed.
+    state: Mapped[str] = mapped_column(String(8), default="waiting")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(String(40), default=None)
+    #: What was heard, JSON (:func:`eve.meetings.speech.dump`).
+    turns: Mapped[str | None] = mapped_column(Text, default=None)
+
+
+class MeetingVoice(Base):
+    """One voice of a meeting and who it is. The name is copied, like that of an attendee."""
+
+    __tablename__ = "meeting_voices"
+    __table_args__ = (UniqueConstraint("meeting_id", "number", name="uq_meeting_voices_number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int] = mapped_column(Integer)
+    #: "" until someone decided, then member, guest or unknown.
+    state: Mapped[str] = mapped_column(String(8), default="")
+    member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("meeting_members.id", ondelete="SET NULL"), default=None
+    )
+    name: Mapped[str] = mapped_column(String(120), default="")
+    #: Whom Eve would guess, with the reasons; never filled in by itself.
+    guess_member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("meeting_members.id", ondelete="SET NULL"), default=None
+    )
+    guess_answered: Mapped[int] = mapped_column(Integer, default=0)
+    guess_introduced: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Number of another voice this one may be.
+    alike: Mapped[int | None] = mapped_column(Integer, default=None)
+
+
+class MeetingLine(Base):
+    """One line of what was said."""
+
+    __tablename__ = "meeting_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    #: NULL: nobody knows who spoke.
+    voice_id: Mapped[int | None] = mapped_column(
+        ForeignKey("meeting_voices.id", ondelete="SET NULL"), default=None
+    )
+    text: Mapped[str] = mapped_column(Text)
+    edited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class MeetingTerm(Base):
+    """A name or term of the dictionary, for every meeting or for those of one project."""
+
+    __tablename__ = "meeting_terms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
+    word: Mapped[str] = mapped_column(String(80))
+    #: Forms it is often misheard as, a JSON list.
+    heard: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

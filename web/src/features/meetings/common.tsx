@@ -39,13 +39,17 @@ const TONES: Record<MeetingStatus, string> = {
   recording: 'danger',
   uploading: 'info',
   processing: 'info',
+  listening: 'info',
+  voices: 'warn',
+  text: 'ok',
   saved: 'ok',
   failed: 'warn',
 };
 
-export function StatusBadge({ status }: { status: MeetingStatus }) {
+export function StatusBadge({ meeting }: { meeting: Pick<Meeting, 'status' | 'wait_until'> }) {
   const { t } = useTranslation();
-  return <span className={`sbadge ${TONES[status]}`}>{t(`meetings.status.${status}`)}</span>;
+  const word = meeting.wait_until ? 'waiting' : meeting.status;
+  return <span className={`sbadge ${TONES[meeting.status]}`}>{t(`meetings.status.${word}`)}</span>;
 }
 
 export interface Place {
@@ -107,16 +111,18 @@ export function useLimits(): Limits {
   return limits;
 }
 
-/** Someone who still has something to do with the page: is the meeting on its way? */
-export const isMoving = (meeting: Pick<Meeting, 'status'>): boolean => meeting.status !== 'saved' && meeting.status !== 'failed';
+const MOVING: readonly MeetingStatus[] = ['recording', 'uploading', 'processing', 'listening'];
+/** Something still happens to it without the person: the page reads it again. */
+export const isMoving = (meeting: Pick<Meeting, 'status'>): boolean => MOVING.includes(meeting.status);
 
 export function meetingError(error: unknown, t: TFunction): string {
   if (error instanceof MicError) return t(`meetings.mic.${error.reason}`);
   if (error instanceof ApiError) {
     if (error.status === 507) return t('meetings.errors.disk_full');
     if (error.status === 404) return t('meetings.errors.not_found');
-    const field = error.details.field;
-    if (field === 'format' || field === 'email') return t(`meetings.errors.${field}`);
+    const { field, reason } = error.details;
+    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open') return t(`meetings.errors.${reason}`);
+    if (field === 'format' || field === 'email' || field === 'heard') return t(`meetings.errors.${field}`);
   }
   return t('meetings.errors.generic', { message: error instanceof Error ? error.message : String(error) });
 }

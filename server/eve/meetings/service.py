@@ -8,8 +8,9 @@ nothing. A page that was closed starts a new *take*; the takes are joined at the
 names how many pieces there should be, and the server answers which ones are missing.
 
 States: ``recording`` or ``uploading`` while pieces arrive, ``processing`` while the worker joins
-them (:mod:`eve.meetings.worker`), then ``saved``, or ``failed`` with a reason. The pieces of a
-failed meeting stay, so it can be tried again.
+them (:mod:`eve.meetings.worker`), or ``failed`` with a reason. The pieces of a failed meeting
+stay, so it can be tried again. A meeting whose sound is whole goes on to its words
+(:mod:`eve.meetings.transcript`).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from eve.meetings.members import MemberStore
 from eve.meetings.models import (
     Meeting,
     MeetingAttendee,
+    MeetingChunk,
     MeetingMember,
     MeetingMemberProject,
     MeetingPart,
@@ -49,6 +51,8 @@ from eve.meetings.store import (
     SoundWriter,
     new_key,
 )
+from eve.meetings.terms import TermStore
+from eve.meetings.transcript import Progress, Transcripts
 from eve.projects.models import Project
 from eve.projects.service import clean_filename, clean_name
 from eve.security.audit import AuditLog
@@ -143,6 +147,11 @@ class MeetingView:
     ended_at: datetime | None
     #: The last sign of life; a recording under way changes it every few seconds.
     updated_at: datetime
+    #: Why there are no words, until when the listening waits and why.
+    words_error: str | None
+    wait_until: datetime | None
+    wait_reason: str | None
+    progress: Progress | None = None
     attendees: list[AttendeeView] = field(default_factory=list)
     #: Pieces of an upload that arrived (only while uploading): the page sends the others.
     received: list[int] = field(default_factory=list)
@@ -180,10 +189,15 @@ class MeetingService:
         self._min_free = min_free_mb * 1024 * 1024
         self._clock = clock
         self.members = MemberStore(db, vault, audit, clock)
-        #: Called when a meeting is ready to be processed (the worker wakes up).
+        #: Called when a meeting is ready for the next step (the workers wake up).
         self.on_ready: Callable[[], None] = lambda: None
         #: One change of a meeting's pieces at a time: a piece never lands after "finish".
         self._lock = threading.Lock()
+        self.terms = TermStore(db, audit, clock)
+        self.transcripts = Transcripts(
+            db, audit, inbox, self.terms,
+            get=self._get, key=self._key, read=self._read, lock=self._lock, clock=clock,
+        )  # fmt: skip
 
     # ------------------------------------------------------------------------- reading
     @staticmethod
@@ -207,6 +221,7 @@ class MeetingService:
         attendees: list[AttendeeView],
         recorded_ms: int = 0,
         received: list[int] | None = None,
+        progress: Progress | None = None,
     ) -> MeetingView:
         marks = json.loads(row.marks)
         return MeetingView(
@@ -231,6 +246,10 @@ class MeetingService:
             started_at=row.started_at,
             ended_at=row.ended_at,
             updated_at=row.updated_at,
+            words_error=row.words_error,
+            wait_until=row.wait_until,
+            wait_reason=row.wait_reason,
+            progress=progress,
             attendees=attendees,
             received=received or [],
         )
@@ -261,10 +280,15 @@ class MeetingService:
                 .order_by(MeetingPart.seq)
             ):
                 received.setdefault(mid, []).append(seq)
+        hearing = [r.id for r in rows if r.status == "listening"]
+        progress = Transcripts.progress(session, hearing) if hearing else {}
         return [
-            self._view(r, people.get(r.id, []), recorded.get(r.id, 0), received.get(r.id))
+            self._view(
+                r, people.get(r.id, []), recorded.get(r.id, 0), received.get(r.id),
+                progress.get(r.id),
+            )
             for r in rows
-        ]
+        ]  # fmt: skip
 
     def all(self, *, deleted: bool = False) -> list[MeetingView]:
         """Newest first. Meetings of a project in the trash are left out."""
@@ -617,9 +641,12 @@ class MeetingService:
             size, key = row.audio_bytes, self._key(row)
 
         def read(start: int, end: int) -> Iterator[bytes]:
-            return self._store.read_range(meeting_id, key, SEGMENT_BYTES, start, end)
+            return self._read(meeting_id, key, start, end)
 
         return Sound(size, read)
+
+    def _read(self, meeting_id: str, key: str, start: int, end: int) -> Iterator[bytes]:
+        return self._store.read_range(meeting_id, key, SEGMENT_BYTES, start, end)
 
     # ------------------------------------------------------------------------ the worker
     def process_next(self, converter: audio.Converter) -> bool:
@@ -665,6 +692,7 @@ class MeetingService:
                 self._tell_failed(meeting_id, title)
             return True
         self._saved(meeting_id, size)
+        self.on_ready()  # now its words
         return True
 
     def _convert(self, meeting_id: str, source: str, converter: audio.Converter) -> int:
@@ -748,9 +776,10 @@ class MeetingService:
                 if row is None or row.audio_key_enc is None:  # removed meanwhile: so is its sound
                     self._store.remove(meeting_id)
                     return
-                row.status, row.error, row.attempts = "saved", None, 0
+                row.error, row.attempts = None, 0
                 row.audio_bytes = size
                 row.duration_ms = size // audio.FRAME_BYTES * audio.FRAME_MS
+                self.transcripts.plan(session, row)
                 row.updated_at = self._clock()
                 session.execute(delete(MeetingPart).where(MeetingPart.meeting_id == meeting_id))
                 session.execute(delete(MeetingTake).where(MeetingTake.meeting_id == meeting_id))
@@ -818,8 +847,12 @@ class MeetingService:
                 row.audio_key_enc = None
                 row.audio_delete_at = None
                 row.audio_bytes = 0
-                if row.status != "saved":  # never became a whole sound
+                if row.status in (*_OPEN, "processing", "failed"):  # never became a whole sound
                     row.status, row.error = "failed", "expired"
+                elif row.status == "listening":  # it waited too long for the service
+                    row.status, row.words_error = "saved", "sound_gone"
+                    row.wait_until = row.wait_reason = None
+                session.execute(delete(MeetingChunk).where(MeetingChunk.meeting_id == meeting_id))
                 session.execute(delete(MeetingPart).where(MeetingPart.meeting_id == meeting_id))
                 session.execute(delete(MeetingTake).where(MeetingTake.meeting_id == meeting_id))
             self._store.remove(meeting_id)
@@ -843,6 +876,7 @@ class MeetingService:
             session.execute(
                 delete(MeetingMemberProject).where(MeetingMemberProject.project_id == project_id)
             )
+        self.terms.forget_project(project_id)
         for meeting_id in ids:
             self.purge(meeting_id, actor="eve")
 

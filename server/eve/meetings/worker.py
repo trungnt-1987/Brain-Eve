@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The one background worker of all meetings (v0.1.30).
+"""The background workers of all meetings (v0.1.30).
 
 Converting sound keeps a processor busy, so the server does one meeting at a time whatever the
 number of Brains. The same loop removes sound and meetings whose time is over. It also serves
 paused Brains: pausing stops what Eve does by itself, not a recording the owner just made, and
 never the removal of personal data.
+
+Hearing the sound is a second loop: it only waits for the listening service, so a meeting that
+was just recorded is saved at once even while a long one is being heard. It sends one stretch at
+a time and takes the meetings in the order they were held.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from typing import TYPE_CHECKING
 
 from eve.core.errors import EveError
 from eve.meetings.audio import Converter, StoppedError
+from eve.meetings.transcript import Ear
 
 if TYPE_CHECKING:
     from eve.meetings.service import MeetingService
@@ -34,19 +39,24 @@ class MeetingWorker:
     """Runs from server start to server stop."""
 
     def __init__(
-        self, services: Callable[[], Iterable[MeetingService]], program: str = "ffmpeg"
+        self,
+        services: Callable[[], Iterable[MeetingService]],
+        program: str = "ffmpeg",
+        ear: Ear | None = None,
     ) -> None:
         self._services = services
         self._converter = Converter(program)
+        self.ear = ear
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._event: asyncio.Event | None = None
+        self._events: list[asyncio.Event] = []
 
     def wake(self) -> None:
         """A meeting is waiting (any thread)."""
-        loop, event = self._loop, self._event
-        if loop is not None and event is not None:
+        loop = self._loop
+        if loop is not None:
             with contextlib.suppress(RuntimeError):  # the server is stopping
-                loop.call_soon_threadsafe(event.set)
+                for event in self._events:
+                    loop.call_soon_threadsafe(event.set)
 
     def stop(self) -> None:
         """End a running conversion; the meeting is taken up again at the next start."""
@@ -73,13 +83,41 @@ class MeetingWorker:
             except (EveError, OSError):
                 logger.exception("sweeping meetings failed")
 
+    async def listen(self) -> bool:
+        """One request for every Brain that has something to hear. False when none had."""
+        if self.ear is None:
+            return False
+        busy = False
+        for service in list(self._services()):
+            try:
+                busy = await service.transcripts.step(self.ear) or busy
+            except Exception:
+                logger.exception("hearing a meeting failed")
+        return busy
+
     async def loop(self) -> None:
         """Background task of the server."""
         self._loop = asyncio.get_running_loop()
-        self._event = asyncio.Event()
+        async with asyncio.TaskGroup() as group:
+            group.create_task(self._convert_loop())
+            group.create_task(self._listen_loop())
+
+    async def _listen_loop(self) -> None:
+        event = asyncio.Event()
+        self._events.append(event)
+        while True:
+            event.clear()
+            while await self.listen():
+                pass
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(event.wait(), IDLE_SECONDS)
+
+    async def _convert_loop(self) -> None:
+        event = asyncio.Event()
+        self._events.append(event)
         swept = 0.0
         while True:
-            self._event.clear()
+            event.clear()
             try:
                 if not swept or time.monotonic() - swept >= SWEEP_SECONDS:
                     swept = time.monotonic()
@@ -88,4 +126,4 @@ class MeetingWorker:
             except Exception:  # pragma: no cover - logged, tried again next round
                 logger.exception("the meeting worker failed")
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._event.wait(), IDLE_SECONDS)
+                await asyncio.wait_for(event.wait(), IDLE_SECONDS)

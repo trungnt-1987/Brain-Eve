@@ -48,10 +48,14 @@ from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.meetings.models import (
     Meeting,
     MeetingAttendee,
+    MeetingChunk,
+    MeetingLine,
     MeetingMember,
     MeetingMemberProject,
     MeetingPart,
     MeetingTake,
+    MeetingTerm,
+    MeetingVoice,
 )
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.models import ModelsSettingRecord
@@ -129,10 +133,14 @@ __all__ = [
     "McpServer",
     "Meeting",
     "MeetingAttendee",
+    "MeetingChunk",
+    "MeetingLine",
     "MeetingMember",
     "MeetingMemberProject",
     "MeetingPart",
     "MeetingTake",
+    "MeetingTerm",
+    "MeetingVoice",
     "MessageFeedback",
     "MessageReaction",
     "ModelsSettingRecord",

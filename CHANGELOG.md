@@ -8,6 +8,9 @@
 ### Thêm
 
 - **Cuộc họp:** ghi âm ngay trong Eve hoặc tải tệp có sẵn, lưu vào Họp chung hoặc một dự án. Gửi từng đoạn trong lúc họp nên mất mạng, đóng trang hay khoá màn hình không làm mất phần đã ghi. Đánh dấu Quan trọng, Quyết định, Việc cần làm; nghe lại từ đoạn đã đánh dấu.
+- **Lời họp:** Eve chuyển ghi âm thành văn bản bằng Gemini, tách từng người nói, tự nghe lại khoảng trống. Bấm vào giờ để nghe lại đúng câu; sửa hoặc sao chép từng câu. Hết lượt miễn phí trong ngày thì cuộc họp xếp hàng chờ, khởi động lại máy chủ thì làm tiếp.
+- **Xác nhận người nói:** nghe thử từng giọng rồi chọn tên. Eve gợi ý khi có căn cứ, không tự điền.
+- **Từ điển** tên riêng, dùng chung hoặc theo dự án, để Eve nghe đúng.
 - **Danh bạ thành viên** dùng chung, mỗi dự án chọn người của mình; thành viên không cần tài khoản Eve.
 - Thẻ **Cuộc họp** trong từng dự án.
 - Image máy chủ có thêm **ffmpeg** để đọc tệp ghi âm.
@@ -15,6 +18,7 @@
 ### Bảo mật
 
 - Chỉ ghi khi đã xác nhận mọi người đồng ý. Ghi âm mã hoá bằng khoá riêng từng cuộc họp, tự xoá sau 30 ngày, không có trong bản sao lưu ([ADR 0027](docs/adr/0027-ghi-am-cuoc-hop.md)).
+- Từ điển và tên thành viên của một dự án chỉ gửi kèm cuộc họp của dự án đó. Khoá Gemini không vào địa chỉ yêu cầu hay nhật ký.
 - Cơ sở dữ liệu: migration `0044_meetings`.
 
 ## [0.1.29] - 2026-12-23

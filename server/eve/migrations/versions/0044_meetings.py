@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Meetings and their member directory (v0.1.30, part 1).
+"""Meetings, their words and their member directory (v0.1.30).
 
 Adds ``meetings`` (with the encrypted key of its sound), ``meeting_takes`` and
 ``meeting_parts`` (pieces while they arrive), ``meeting_members`` (addresses encrypted),
-``meeting_member_projects`` and ``meeting_attendees``. The sound itself lies in files outside
+``meeting_member_projects``, ``meeting_attendees``, ``meeting_chunks`` (the listening queue),
+``meeting_voices``, ``meeting_lines`` and ``meeting_terms`` (the dictionary). The sound itself lies in files outside
 the database. Downgrade drops the tables; the files under ``brains/<id>/meetings`` stay
 unreadable without their keys and can be removed by hand.
 
@@ -55,6 +56,11 @@ def upgrade() -> None:
         _when("deleted_at", nullable=True),
         _when("started_at"),
         _when("ended_at", nullable=True),
+        sa.Column("words_error", sa.String(length=40), nullable=True),
+        _when("words_at", nullable=True),
+        sa.Column("words_model", sa.String(length=100), nullable=False),
+        _when("wait_until", nullable=True),
+        sa.Column("wait_reason", sa.String(length=16), nullable=True),
         _when("created_at"),
         _when("updated_at"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_meetings")),
@@ -150,9 +156,107 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_meeting_attendees_meeting_id"), "meeting_attendees", ["meeting_id"])
 
+    op.create_table(
+        "meeting_chunks",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("meeting_id", sa.String(length=32), nullable=False),
+        sa.Column("depth", sa.Integer(), nullable=False),
+        sa.Column("start_ms", sa.Integer(), nullable=False),
+        sa.Column("end_ms", sa.Integer(), nullable=False),
+        sa.Column("keep_start_ms", sa.Integer(), nullable=False),
+        sa.Column("keep_end_ms", sa.Integer(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("error", sa.String(length=40), nullable=True),
+        sa.Column("turns", sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["meeting_id"],
+            ["meetings.id"],
+            name=op.f("fk_meeting_chunks_meeting_id_meetings"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_chunks")),
+    )
+    op.create_index(op.f("ix_meeting_chunks_meeting_id"), "meeting_chunks", ["meeting_id"])
+
+    op.create_table(
+        "meeting_voices",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("meeting_id", sa.String(length=32), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("member_id", sa.String(length=32), nullable=True),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("guess_member_id", sa.String(length=32), nullable=True),
+        sa.Column("guess_answered", sa.Integer(), nullable=False),
+        sa.Column("guess_introduced", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column("alike", sa.Integer(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["meeting_id"],
+            ["meetings.id"],
+            name=op.f("fk_meeting_voices_meeting_id_meetings"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["member_id"],
+            ["meeting_members.id"],
+            name=op.f("fk_meeting_voices_member_id_meeting_members"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["guess_member_id"],
+            ["meeting_members.id"],
+            name=op.f("fk_meeting_voices_guess_member_id_meeting_members"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_voices")),
+        sa.UniqueConstraint("meeting_id", "number", name="uq_meeting_voices_number"),
+    )
+    op.create_index(op.f("ix_meeting_voices_meeting_id"), "meeting_voices", ["meeting_id"])
+
+    op.create_table(
+        "meeting_lines",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("meeting_id", sa.String(length=32), nullable=False),
+        sa.Column("start_ms", sa.Integer(), nullable=False),
+        sa.Column("end_ms", sa.Integer(), nullable=False),
+        sa.Column("voice_id", sa.Integer(), nullable=True),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("edited", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["meeting_id"],
+            ["meetings.id"],
+            name=op.f("fk_meeting_lines_meeting_id_meetings"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["voice_id"],
+            ["meeting_voices.id"],
+            name=op.f("fk_meeting_lines_voice_id_meeting_voices"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_lines")),
+    )
+    op.create_index(op.f("ix_meeting_lines_meeting_id"), "meeting_lines", ["meeting_id"])
+
+    op.create_table(
+        "meeting_terms",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("project_id", sa.String(length=32), nullable=True),
+        sa.Column("word", sa.String(length=80), nullable=False),
+        sa.Column("heard", sa.Text(), nullable=False),
+        _when("created_at"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_meeting_terms")),
+    )
+    op.create_index(op.f("ix_meeting_terms_project_id"), "meeting_terms", ["project_id"])
+
 
 def downgrade() -> None:
     for table in (
+        "meeting_terms",
+        "meeting_lines",
+        "meeting_voices",
+        "meeting_chunks",
         "meeting_attendees",
         "meeting_member_projects",
         "meeting_members",

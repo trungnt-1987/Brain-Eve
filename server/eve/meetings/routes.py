@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/meetings`` and ``/api/meeting-members`` (v0.1.30).
+"""``/api/meetings``, ``/api/meeting-members`` and ``/api/meeting-terms`` (v0.1.30).
 
 Every route needs the owner's session (and the CSRF token for changes). A piece of sound is the
 raw request body, at most 32 MB: small enough for the proxies in front of Eve, and a lost
@@ -27,6 +27,7 @@ from eve.meetings.service import MAX_PART_BYTES, MAX_SEQ, MAX_TAKES, MeetingView
 
 router = APIRouter(prefix="/api/meetings", tags=["meetings"])
 members_router = APIRouter(prefix="/api/meeting-members", tags=["meetings"])
+terms_router = APIRouter(prefix="/api/meeting-terms", tags=["meetings"])
 
 #: Pieces held in memory at the same time; others wait their turn instead of being refused.
 _PIECES = asyncio.Semaphore(4)
@@ -59,6 +60,14 @@ class MarkIO(BaseModel):
     kind: Literal["important", "decision", "task"]
 
 
+class ProgressOut(BaseModel):
+    """How many stretches were heard; ``checking``: silences are heard once more."""
+
+    done: int
+    total: int
+    checking: bool
+
+
 class MeetingOut(BaseModel):
     """A meeting."""
 
@@ -83,6 +92,10 @@ class MeetingOut(BaseModel):
     started_at: datetime
     ended_at: datetime | None
     updated_at: datetime
+    words_error: str | None
+    wait_until: datetime | None
+    wait_reason: str | None
+    progress: ProgressOut | None
     attendees: list[AttendeeOut]
     received: list[int]
 
@@ -165,6 +178,77 @@ class FinishIn(BaseModel):
 
     takes: list[TakeCount] = Field(default_factory=list, max_length=MAX_TAKES)
     accept_missing: bool = False
+
+
+class ListenIn(BaseModel):
+    """Hear the sound. ``missing``: only the stretches that were refused."""
+
+    missing: bool = False
+
+
+class LineOut(BaseModel):
+    """One line of what was said."""
+
+    id: int
+    start_ms: int
+    end_ms: int
+    voice: int | None
+    text: str
+    edited: bool
+
+
+class VoiceOut(BaseModel):
+    """One voice, who it is and whom Eve would guess."""
+
+    number: int
+    state: str
+    member_id: str | None
+    name: str
+    guess_member_id: str | None
+    guess_answered: int
+    guess_introduced: bool
+    alike: int | None
+    turns: int
+    talk_ms: int
+    sample: int | None
+
+
+class WordsOut(BaseModel):
+    """Everything said in a meeting."""
+
+    voices: list[VoiceOut]
+    lines: list[LineOut]
+    missing: list[list[int]]
+
+
+class VoiceIn(BaseModel):
+    """Who a voice is. ``state`` empty: not decided."""
+
+    state: Literal["", "member", "guest", "unknown"]
+    member_id: RowId | None = None
+
+
+class LineIn(BaseModel):
+    """The corrected words of a line."""
+
+    text: str = Field(min_length=1, max_length=5000)
+
+
+class TermOut(BaseModel):
+    """One term of the dictionary."""
+
+    id: int
+    word: str
+    heard: list[str]
+    project_id: str | None
+
+
+class TermIn(BaseModel):
+    """New term. Without a project it serves every meeting."""
+
+    word: str = Field(min_length=1, max_length=80)
+    heard: list[Annotated[str, Field(max_length=80)]] = Field(default_factory=list, max_length=10)
+    project_id: RowId | None = None
 
 
 class MemberOut(BaseModel):
@@ -348,6 +432,74 @@ def get_audio(meeting_id: MeetingId, request: Request, state: StateDep, _: Sessi
     headers["Content-Length"] = str(end - start)
     body: Iterator[bytes] = sound.read(start, end)
     return StreamingResponse(body, status_code=status, media_type="audio/mpeg", headers=headers)
+
+
+@router.post("/{meeting_id}/listen")
+def listen_meeting(
+    meeting_id: MeetingId, body: ListenIn, state: StateDep, info: SessionDep
+) -> MeetingOut:
+    """Turn the sound into words, again if there are some already (they are replaced)."""
+    service = state.meetings
+    service.transcripts.listen(meeting_id, missing=body.missing, actor=info.username)
+    service.on_ready()
+    return MeetingOut.of(service.get(meeting_id))
+
+
+@router.get("/{meeting_id}/words")
+def get_words(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> WordsOut:
+    """Voices and lines."""
+    return WordsOut(**asdict(state.meetings.transcripts.words(meeting_id)))
+
+
+@router.put("/{meeting_id}/voices/{number}", status_code=204)
+def put_voice(
+    meeting_id: MeetingId,
+    number: Annotated[int, Path(ge=1, le=100_000)],
+    body: VoiceIn,
+    state: StateDep,
+    _: SessionDep,
+) -> None:
+    """Say who a voice is."""
+    state.meetings.transcripts.set_voice(meeting_id, number, body.state, body.member_id)
+
+
+@router.post("/{meeting_id}/voices/confirm")
+def confirm_voices(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MeetingOut:
+    """Every voice is named: the words are ready."""
+    state.meetings.transcripts.confirm(meeting_id, actor=info.username)
+    return MeetingOut.of(state.meetings.get(meeting_id))
+
+
+@router.put("/{meeting_id}/lines/{line_id}", status_code=204)
+def put_line(
+    meeting_id: MeetingId,
+    line_id: Annotated[int, Path(ge=1)],
+    body: LineIn,
+    state: StateDep,
+    _: SessionDep,
+) -> None:
+    """Correct a line."""
+    state.meetings.transcripts.edit_line(meeting_id, line_id, body.text)
+
+
+# ------------------------------------------------------------------------------ dictionary
+@terms_router.get("")
+def list_terms(state: StateDep, _: SessionDep) -> list[TermOut]:
+    """The dictionary."""
+    return [TermOut(**asdict(t)) for t in state.meetings.terms.all()]
+
+
+@terms_router.post("", status_code=201)
+def create_term(body: TermIn, state: StateDep, info: SessionDep) -> TermOut:
+    """Add a term."""
+    view = state.meetings.terms.add(**body.model_dump(), actor=info.username)
+    return TermOut(**asdict(view))
+
+
+@terms_router.delete("/{term_id}", status_code=204)
+def delete_term(term_id: Annotated[int, Path(ge=1)], state: StateDep, info: SessionDep) -> None:
+    """Remove a term."""
+    state.meetings.terms.remove(term_id, actor=info.username)
 
 
 # -------------------------------------------------------------------------------- members

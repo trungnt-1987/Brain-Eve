@@ -599,6 +599,13 @@ class Settings(BaseSettings):
         default=300, ge=0, description="Free space the data disk must keep while recording."
     )
 
+    meeting_listen_model: str = Field(
+        default="gemini-transcribe-1",
+        min_length=1,
+        max_length=100,
+        description="Gemini model that turns meetings into words, told apart by voice.",
+    )
+
     # Second Brain and backup (M4)
     brain_dir: Path | None = Field(
         default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."

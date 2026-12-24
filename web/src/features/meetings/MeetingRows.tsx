@@ -99,7 +99,7 @@ export function MeetingRows({
       {onRestore ? (
         <small className="mt-row-purge">{m.purge_at && t('meetings.purgeOn', { when: formatDate(m.purge_at) })}</small>
       ) : (
-        <StatusBadge status={m.status} />
+        <StatusBadge meeting={m} />
       )}
     </>
   );

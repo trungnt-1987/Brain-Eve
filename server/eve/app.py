@@ -46,7 +46,7 @@ from eve.learning.routes import router as learning_router
 from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.media.routes import router as images_router
-from eve.meetings.routes import members_router
+from eve.meetings.routes import members_router, terms_router
 from eve.meetings.routes import router as meetings_router
 from eve.meta.routes import router as meta_router
 from eve.models_api.routes import router as models_router
@@ -181,6 +181,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(projects_router)
     app.include_router(meetings_router)
     app.include_router(members_router)
+    app.include_router(terms_router)
     app.include_router(secrets_router)
     app.include_router(skills_router)
     app.include_router(agents_router)
