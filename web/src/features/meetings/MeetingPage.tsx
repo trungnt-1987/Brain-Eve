@@ -54,7 +54,7 @@ import {
   useProjects,
 } from './common';
 import { EditBox, MoveBox } from './fields';
-import { currentLive, drop, finishLeft, openMic, startLive, useLive, type Where, whereIs } from './live';
+import { currentLive, drop, finishLeft, lookAgain, openMic, startLive, useLive, type Where, whereIs } from './live';
 import { Listening, NoWords } from './Listening';
 import { LiveView } from './LiveView';
 import { Facts, Frame, type Head, KeepLine, Marked, Step } from './MeetingParts';
@@ -88,7 +88,10 @@ function OneMeeting({ id }: { id: string }) {
   const upload = useUpload(id);
   /** With the time it was read: how old a meeting is follows from that, not from the clock while drawing. */
   const [read, setRead] = useState<{ meeting: Meeting; at: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Why the last thing that was pressed did not work, and why the meeting could not be read. */
+  const [failed, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string | null>(null);
+  const error = failed ?? unread;
   const [box, setBox] = useKept<'edit' | 'move' | null>('meetings.box', null);
   const meeting = read?.meeting ?? null;
   const spoken = meeting !== null && (meeting.status === 'voices' || isNamed(meeting));
@@ -109,13 +112,15 @@ function OneMeeting({ id }: { id: string }) {
         .then(([next, now]) => {
           setMeeting(next);
           setWhere(now);
-          setError(null);
+          setUnread(null);
         })
         .catch((err: unknown) => {
           // Without a network the meeting on show stays; it is read again in a moment.
           if (!(err instanceof ApiError)) return;
-          setError(meetingError(err, t));
-          if (err.status === 404) void whereIs(id).then((now) => setGone(now !== 'tab'));
+          setUnread(meetingError(err, t));
+          if (err.status !== 404) return;
+          if (currentLive()?.meeting === id) void lookAgain();
+          void whereIs(id).then((now) => setGone(now !== 'tab'));
         }),
     [id, setMeeting, t],
   );
@@ -138,7 +143,7 @@ function OneMeeting({ id }: { id: string }) {
         if (active) setWords(next);
       })
       .catch((err: unknown) => {
-        if (active) setError(meetingError(err, t));
+        if (active) setUnread(meetingError(err, t));
       });
     return () => {
       active = false;

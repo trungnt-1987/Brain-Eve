@@ -521,6 +521,51 @@ describe('the recording', () => {
     expect(FakeRecorder.last).toBe(before);
   });
 
+  it('stops while it is paused when the meeting was deleted elsewhere', async () => {
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    pauseLive();
+    routes[`GET /api/meetings/${MID}`] = () => jsonResponse(404, { error: { code: 'not_found', message: 'x', details: {} } });
+    open(`/meetings/${MID}`); // reading it finds that it is gone
+    // The last sound was not sent, and without a database in the browser only this page has it.
+    answerConfirm(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Bỏ phần này' }));
+    expect(track.stop).toHaveBeenCalled();
+    expect(currentLive()).toBeNull();
+  });
+
+  it('asks by itself now and then while nothing is sent', async () => {
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    pauseLive();
+    setMeetings({ ...MEETING, status: 'processing' });
+    const later = performance.now() + 11_000;
+    vi.spyOn(performance, 'now').mockReturnValue(later);
+    await waitFor(() => expect(currentLive()?.problem).toBe('gone'), { timeout: 2000 });
+    vi.mocked(performance.now).mockRestore();
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('stays the one that records when going on did not work', async () => {
+    locks();
+    routes[`POST /api/meetings/${MID}/takes`] = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await expect(startLive(fresh(), stream(), 180)).rejects.toThrow();
+    expect(track.stop).toHaveBeenCalled();
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/Trang ghi âm đã đóng giữa chừng/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ghi tiếp' }));
+    expect(await screen.findByText(/Chưa liên lạc được với Eve/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ghi tiếp' })).toBeEnabled();
+    cleanup();
+    // Pressed again while the browser still asked: the first one goes on.
+    routes[`POST /api/meetings/${MID}/takes`] = () => jsonResponse(201, { take: 1 });
+    await Promise.all([startLive(fresh(), stream(), 180), startLive(fresh(), stream(), 180)]);
+    expect(currentLive()?.phase).toBe('recording');
+  });
+
   it('ends after a question', async () => {
     setMeetings(fresh());
     await startLive(fresh(), stream(), 180);

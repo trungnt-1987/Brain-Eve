@@ -16,6 +16,8 @@ const SLICE_MS = 5000;
 /** Enough for speech, about 20 MB an hour. */
 const BITS_PER_SECOND = 48_000;
 const TYPES = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'];
+/** How often a recording that sends nothing asks whether its meeting is still there. */
+const LOOK_MS = 10_000;
 const WAIT_MS = [1000, 2000, 4000, 8000, 15_000];
 
 /** starting: the microphone is asked for or open, and what waited goes out first. */
@@ -68,6 +70,8 @@ interface Session {
   /** Pieces on their way from the recorder to the queue. */
   storing: Promise<void>;
   pumping: boolean;
+  /** When it was last asked whether the meeting is still there. */
+  looked: number;
   timer: number | undefined;
 }
 
@@ -283,6 +287,21 @@ function tick(): void {
   const ms = recorded(session);
   if (live && Math.floor(live.ms / 1000) !== Math.floor(ms / 1000)) show({ ms });
   if (ms >= session.maxMs && live?.phase === 'recording') void finishLive();
+  // While sound is sent the server tells by itself that the meeting is over.
+  const idle = live?.phase === 'paused' || live?.phase === 'interrupted';
+  if (idle && live?.problem !== 'gone' && performance.now() - session.looked > LOOK_MS) void lookAgain();
+}
+
+/** Ask whether the meeting is still there to be recorded; stop when it was ended or deleted elsewhere. */
+export async function lookAgain(): Promise<void> {
+  const s = session;
+  if (!s || live?.phase === 'finishing') return;
+  s.looked = performance.now();
+  const over = await getMeeting(s.meeting).then(
+    (now) => now.status !== 'recording',
+    (error: unknown) => isOver(error),
+  );
+  if (over && session === s && currentLive()?.phase !== 'finishing') await stopLost(s);
 }
 
 /** Begin a run of the recorder: on a new meeting, or going on after an interruption. */
@@ -366,6 +385,7 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase, stream: 
     stream,
     storing: Promise.resolve(),
     pumping: false,
+    looked: performance.now(),
     timer: undefined,
   };
   session = s;
@@ -388,12 +408,17 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase, stream: 
 
 /** Record a meeting: a new one, or one whose page was closed in the middle. */
 export async function startLive(meeting: Meeting, stream: MediaStream, maxMinutes: number): Promise<void> {
+  // Pressed twice while the browser asked for the microphone: the first one goes on.
+  if (live?.meeting === meeting.id && !live.over) {
+    closeMic(stream);
+    return;
+  }
   let s: Session;
   try {
     s = await take(meeting, maxMinutes, 'starting', stream);
   } catch (error) {
     closeMic(stream);
-    if (live?.meeting === meeting.id) drop();
+    if (live?.meeting === meeting.id) leave();
     throw error;
   }
   // Left or ended while what waited went out.
@@ -406,7 +431,7 @@ export async function startLive(meeting: Meeting, stream: MediaStream, maxMinute
     await run(s, stream);
   } catch (error) {
     closeMic(stream);
-    if (session === s) drop();
+    if (session === s) leave();
     throw error;
   }
 }
@@ -427,6 +452,10 @@ export async function goOn(): Promise<void> {
     await run(s, stream);
   } catch (error) {
     if (session === s && currentLive()?.phase === 'starting') {
+      if (isOver(error)) {
+        await stopLost(s);
+        return;
+      }
       release(s);
       show({ phase: 'interrupted' });
     }
@@ -487,6 +516,10 @@ function rest(ms: number): Promise<void> {
 const isFinal = (error: unknown): error is ApiError =>
   error instanceof ApiError && [404, 409, 410, 413, 422].includes(error.status);
 
+/** The meeting was ended or deleted; a 409 about one number only means that another page sent it. */
+const isOver = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 404 || (error.status === 409 && error.details.status !== undefined));
+
 async function pump(s: Session): Promise<void> {
   if (s.pumping || live?.problem === 'gone') return;
   s.pumping = true;
@@ -507,9 +540,7 @@ async function pump(s: Session): Promise<void> {
     } catch (error) {
       if (isFinal(error)) {
         if (!piece) continue;
-        // 409 about one number: another page of the same run already sent it.
-        const over = error.status === 404 || (error.status === 409 && error.details.status !== undefined);
-        if (over) {
+        if (isOver(error)) {
           await stopLost(s);
           break;
         }
@@ -533,6 +564,7 @@ let drained: (() => void) | null = null;
 /** The meeting was finished or deleted on another device: stop. What the server did not take is offered
  * to the person, it is nowhere else. */
 async function stopLost(s: Session): Promise<void> {
+  if (live?.problem === 'gone') return;
   hold(s);
   show({ phase: 'interrupted', problem: 'gone', ms: s.before });
   await lastPiece(s);
@@ -541,6 +573,7 @@ async function stopLost(s: Session): Promise<void> {
   const unsent = await unsentOf(s.meeting, s.queue, s.heads);
   s.queue = [];
   s.marksDirty = false;
+  wakeUp?.();
   if (!unsent) await forgetAll(s.meeting);
   // Where the browser has no database the page of the meeting is the only place that holds it.
   const over = !unsent || (await waiting(s.meeting)).length > 0;
@@ -622,7 +655,7 @@ export async function finishLeft(meeting: Meeting): Promise<Meeting | null> {
   try {
     s = await take(meeting, Infinity, 'finishing', null);
   } catch (error) {
-    if (live?.meeting === meeting.id) drop();
+    if (live?.meeting === meeting.id) leave();
     throw error;
   }
   return session === s ? end(s) : null;

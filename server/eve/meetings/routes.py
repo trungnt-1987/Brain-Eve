@@ -460,6 +460,10 @@ class SendIn(BaseModel):
     message: str = Field(default="", max_length=MAX_MESSAGE)
     template: Template | None = None
     sender: str = Field(default="", max_length=254, description="The mail account to send from.")
+    last: int | None = Field(
+        default=None, ge=0, le=MAX_ID,
+        description="The newest message the page knows of; a newer one refuses the request.",
+    )  # fmt: skip
 
 
 class RetryIn(BaseModel):

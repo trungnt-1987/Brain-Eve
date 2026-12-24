@@ -113,34 +113,31 @@ class MinutesDesk:
         return dict(json.loads(row.minutes))
 
     def _info(self, session: Session, row: Meeting) -> Info:
-        """What the owner filled in; the name of the company is the one of the approval or comes
-        from a meeting made before this one, never from a later one."""
+        """What the owner filled in; the name of the company comes from a meeting made before
+        this one in the same place, never from a later one."""
         own = self._own(row)
-        if settled := own.get("settled"):
-            own = {**settled["names"], **own}
-        if not any(name in own for name in _KEPT):
-            before = session.scalars(
-                select(Meeting)
-                .where(
-                    Meeting.id != row.id,
-                    Meeting.created_at <= row.created_at,
-                    Meeting.minutes != "{}",
-                    Meeting.project_id.is_(None)
-                    if row.project_id is None
-                    else Meeting.project_id == row.project_id,
-                )
-                .order_by(Meeting.created_at.desc())
+        names = own.get("names") or self._names_before(session, row)
+        return Info(**{f.name: str({**own, **names}.get(f.name, "")) for f in fields(Info)})
+
+    def _names_before(self, session: Session, row: Meeting) -> dict[str, Any]:
+        before = session.scalars(
+            select(Meeting)
+            .where(
+                Meeting.id != row.id,
+                Meeting.created_at <= row.created_at,
+                Meeting.minutes != "{}",
+                Meeting.project_id.is_(None)
+                if row.project_id is None
+                else Meeting.project_id == row.project_id,
             )
-            for other in before:
-                filled = self._own(other)
-                # Names taken over in another place stay behind when a meeting moves.
-                if (settled := filled.get("settled")) and settled["place"] == other.project_id:
-                    filled = {**settled["names"], **filled}
-                kept = {n: v for n, v in filled.items() if n in _KEPT and v}
-                if kept:
-                    own = {**kept, **own}
-                    break
-        return Info(**{f.name: str(own.get(f.name, "")) for f in fields(Info)})
+            .order_by(Meeting.created_at.desc())
+        )
+        for other in before:
+            names = self._own(other).get("names")
+            # Names given in another place stay behind when a meeting moves.
+            if names and names["at"] == other.project_id and any(names[n] for n in _KEPT):
+                return {n: names[n] for n in _KEPT}
+        return {}
 
     def template_of(self, row: Meeting) -> Template:
         """The one that was chosen, or the one that goes with the kind of meeting."""
@@ -173,10 +170,9 @@ class MinutesDesk:
     def settle(self, session: Session, row: Meeting) -> None:
         """The minutes are approved: their number and their company change only by hand."""
         info = self._info(session, row)
-        names = {name: getattr(info, name) for name in _KEPT}
-        settled = {"names": names, "place": row.project_id}
         number = self._number(session, row)
-        row.minutes = json.dumps({**self._own(row), "auto": number, "settled": settled})
+        names = {**{n: getattr(info, n) for n in _KEPT}, "at": row.project_id}
+        row.minutes = json.dumps({"names": names, **self._own(row), "auto": number})
 
     def _minutes(self, session: Session, row: Meeting) -> Minutes:
         zone = self.zone()
@@ -251,8 +247,13 @@ class MinutesDesk:
         with self._db.session() as session:
             row = self._open(session, meeting_id)
             own = self._own(row)
+            shown = {n: getattr(self._info(session, row), n) for n in _KEPT}
+            names = dict(shown)
             for name, value in changes.items():
-                own[name] = value if name == "template" else clean(value)[:MAX_FIELD]
+                to = names if name in _KEPT else own
+                to[name] = value if name == "template" else clean(value)[:MAX_FIELD]
+            if names != shown:  # what was only taken over is not filled in by saving the box
+                own["names"] = {**names, "at": row.project_id}
             row.minutes = json.dumps(own, ensure_ascii=False)
             row.updated_at = self._clock()
         self._audit.record(

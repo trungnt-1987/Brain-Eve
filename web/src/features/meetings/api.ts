@@ -304,6 +304,8 @@ export interface SendInput {
   subject: string;
   message: string;
   sender: string;
+  /** The last message this page knows of: when there is a newer one nothing is sent. */
+  last: number;
 }
 
 export interface Term {

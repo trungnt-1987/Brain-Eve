@@ -23,7 +23,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from typing import Literal, Protocol
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from eve.core.db import Database, utcnow
@@ -240,9 +240,11 @@ class Post:
         template: Template | None,
         sender: str,
         actor: str,
+        last: int | None = None,
     ) -> None:
         """Queue the minutes for these people, each by their channels. ``key`` is made by the page
-        for one press of the button: the same key a second time sends nothing more."""
+        for one press of the button: the same key a second time sends nothing more. ``last``: the
+        newest message that page knew of; one more means another page was faster."""
         mailing = any("email" in channels for channels in to.values())
         subject = clean(subject)[:MAX_SUBJECT]
         message = "\n".join(clean(line) for line in message.splitlines()).strip()
@@ -260,6 +262,8 @@ class Post:
                 raise ConflictError("the draft is not approved yet", reason="not_approved")
             if session.get(MeetingMailing, key) is not None:
                 return
+            if last is not None and self._newest(session, meeting_id) > last:
+                raise ConflictError("sent from another page meanwhile", reason="sent_meanwhile")
             letters = [
                 (person, channel)
                 for person in self._recipients(session, meeting_id)
@@ -288,6 +292,12 @@ class Post:
             "meeting.send", "success", actor=actor, target=meeting_id,
             details={c: sum(1 for _, used in letters if used == c) for c in CHANNELS},
         )  # fmt: skip
+
+    def _newest(self, session: Session, meeting_id: str) -> int:
+        """The number of the last message of a meeting, 0 without one."""
+        mine = select(MeetingMailing.id).where(MeetingMailing.meeting_id == meeting_id)
+        found = select(func.max(MeetingDelivery.id)).where(MeetingDelivery.mailing_id.in_(mine))
+        return session.scalar(found) or 0
 
     def again(self, meeting_id: str, ids: Sequence[int], *, actor: str) -> int:
         """Send these again; only what did not arrive, or may not have."""

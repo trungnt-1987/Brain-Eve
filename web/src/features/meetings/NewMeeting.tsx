@@ -13,7 +13,7 @@ import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import i18n from '../../i18n';
 import { createMeeting, fileHead, type MeetingKind, trashMeeting } from './api';
-import { meetingError, megabytes, SOUND_FILES, useLimits, useProjects } from './common';
+import { meetingError, megabytes, NO_PLACES, SOUND_FILES, useLimits, useProjects } from './common';
 import { forgetDraft, useDraft } from './drafts';
 import { HeldField, KindField, PeopleField, PlaceField } from './fields';
 import { openMic, startLive, useLive } from './live';
@@ -52,7 +52,7 @@ export function NewMeeting() {
 
   const about = () => ({ title: title.trim(), kind, project_id: place, member_ids: [...people], consent: agreed });
   /** Chosen before and deleted since: another place has to be chosen. */
-  const lost = place !== null && projects.length > 0 && !projects.some((p) => p.id === place);
+  const lost = place !== null && projects !== NO_PLACES && !projects.some((p) => p.id === place);
   const ready = agreed && title.trim() !== '' && !busy && !lost;
   /** A recording that is over holds nothing up. */
   const recording = live && !live.over ? live : null;

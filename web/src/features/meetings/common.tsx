@@ -76,8 +76,11 @@ export const placeName = (projectId: string | null, projects: readonly Place[], 
   projectId === null ? t('meetings.common') : (projects.find((p) => p.id === projectId)?.name ?? t('meetings.gone'));
 
 /** The projects in use, by name. */
+/** The list until the server has answered. */
+export const NO_PLACES: readonly Place[] = [];
+
 export function useProjects(): readonly Place[] {
-  const [projects, setProjects] = useState<readonly Place[]>([]);
+  const [projects, setProjects] = useState<readonly Place[]>(NO_PLACES);
   useEffect(() => {
     let active = true;
     listProjects()
@@ -150,8 +153,10 @@ export function meetingError(error: unknown, t: TFunction): string {
     if (error.status === 507) return t('meetings.errors.disk_full');
     if (error.status === 404) return t('meetings.errors.not_found');
     const { field, reason } = error.details;
-    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model' || reason === 'no_brain' || reason === 'mail_off') return t(`meetings.errors.${reason}`);
+    if (reason === 'no_key' || reason === 'same_term' || reason === 'voices_open' || reason === 'no_person' || reason === 'no_model' || reason === 'no_brain' || reason === 'mail_off' || reason === 'sent_meanwhile') return t(`meetings.errors.${reason}`);
     if (field === 'format' || field === 'email' || field === 'heard' || field === 'started_at' || field === 'subject') return t(`meetings.errors.${field}`);
   }
+  // What the browser throws when nothing answered.
+  if (error instanceof TypeError) return t('meetings.errors.offline');
   return t('meetings.errors.generic', { message: error instanceof Error ? error.message : String(error) });
 }

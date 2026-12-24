@@ -13,6 +13,7 @@ import uuid
 import zipfile
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes, policy
 from email.errors import MessageError
@@ -299,9 +300,28 @@ def test_a_company_taken_over_stays_behind_when_the_meeting_moves(
     meetings.trash(first, actor="trung")
     meetings.purge(first, actor="trung")
     assert meetings.minutes.view(meeting(meetings, project=ours)).info.org == "Công ty X"
-    meetings.update(moved, project_id=theirs, actor="trung")
+    meetings.update(moved, project_id=theirs, move=True, actor="trung")
     assert meetings.minutes.view(moved).info.org == "Công ty X"  # as it was approved
     assert meetings.minutes.view(meeting(meetings, project=theirs)).info.org == ""
+
+
+def test_saving_the_box_does_not_make_a_company_ones_own(
+    api: TestClient, meetings: MeetingService
+) -> None:
+    ours, theirs = (new_project(api, name=name)["id"] for name in ("Dự án X", "Dự án Y"))
+    first = meeting(meetings, project=ours, held=HELD - timedelta(days=7))
+    meetings.minutes.fill(first, {"org": "Công ty X", "unit": "Phòng 1"}, actor="trung")
+    for approved in (False, True):
+        moved = meeting(meetings, project=ours, approved=approved)
+        whole = {**asdict(meetings.minutes.view(moved).info), "chair": "Lan"}
+        view = meetings.minutes.fill(moved, whole, actor="trung")
+        assert (view.info.org, view.info.chair) == ("Công ty X", "Lan")
+        meetings.update(moved, project_id=theirs, move=True, actor="trung")
+        assert meetings.minutes.view(meeting(meetings, project=theirs)).info.org == ""
+    # One of the two changed: both are this meeting's own, here and for the next ones.
+    meetings.minutes.fill(moved, {"org": "Công ty Y", "unit": "Phòng 1"}, actor="trung")
+    info = meetings.minutes.view(meeting(meetings, project=theirs)).info
+    assert (info.org, info.unit) == ("Công ty Y", "Phòng 1")
 
 
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
@@ -654,6 +674,22 @@ def states(service: MeetingService) -> list[tuple[str, str, str, str | None]]:
     with service._db.session() as session:
         rows = session.scalars(select(MeetingDelivery).order_by(MeetingDelivery.id))
         return [(r.name, r.channel, r.state, r.error) for r in rows]
+
+
+def test_two_pages_that_send_at_once_send_once(api: TestClient, state: AppState) -> None:
+    service = state.meetings
+    service.post.zalo, service.post.mail = Zalo(), Mail()
+    minh = person(service, "Minh", zalo=True)
+    mid = meeting(service, minh)
+    first = ask(member_ids=[minh], channels=["zalo"], last=0)
+    assert api.post(f"{API}/{mid}/send", json=first).status_code == 202
+    second = api.post(f"{API}/{mid}/send", json={**first, "key": uuid.uuid4().hex})
+    assert second.status_code == 409
+    assert second.json()["error"]["details"]["reason"] == "sent_meanwhile"
+    assert api.post(f"{API}/{mid}/send", json=first).status_code == 202  # the same press
+    newest = api.get(f"{API}/{mid}/send").json()["sent"][-1]["id"]
+    known = ask(member_ids=[minh], channels=["zalo"], last=newest)
+    assert api.post(f"{API}/{mid}/send", json=known).status_code == 202
 
 
 def test_sending_by_both_channels(api: TestClient, state: AppState) -> None:

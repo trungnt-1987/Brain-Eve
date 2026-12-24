@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { ApiError } from '../../api';
 import { confirm } from '../../ui/confirm';
 import { formatDate } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
@@ -111,6 +112,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
       return await load();
     } catch (err) {
       setError(meetingError(err, t));
+      if (err instanceof ApiError && err.details.reason === 'sent_meanwhile') await load().catch(() => undefined);
       return null;
     } finally {
       setBusy(false);
@@ -128,15 +130,18 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     });
   }
 
-  type Letters = ReturnType<typeof plan>;
+  interface Letters {
+    letters: ReturnType<typeof plan>;
+    last: number;
+  }
 
   /** What is still to be sent right now: another page may have sent some since this one was opened. */
   async function due(): Promise<Letters> {
     const now = await run(() => Promise.resolve());
-    return now ? plan(now) : [];
+    return { letters: now ? plan(now) : [], last: Math.max(0, ...(now?.sent ?? []).map((d) => d.id)) };
   }
 
-  function ask(letters: Letters): Promise<boolean> {
+  function ask({ letters }: Letters): Promise<boolean> {
     const names = channels.map(
       (c) =>
         `${t(`meetings.send.channels.${c}`)}: ${
@@ -155,12 +160,13 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   }
 
   async function submit() {
-    let letters = await due();
+    let now = await due();
     // While the question was open too: what was agreed to is what goes out.
-    for (let agreed = ''; agreed !== JSON.stringify(letters); letters = await due()) {
-      if (letters.length === 0 || !(await ask(letters))) return;
-      agreed = JSON.stringify(letters);
+    for (let agreed = ''; agreed !== JSON.stringify(now); now = await due()) {
+      if (now.letters.length === 0 || !(await ask(now))) return;
+      agreed = JSON.stringify(now);
     }
+    const { letters, last } = now;
     const what = {
       to: letters.map((one) => ({ member_id: one.who.member_id, channels: one.channels })),
       subject: subject.trim(),
@@ -171,7 +177,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     // The answer to the same press may have been lost: with its key the server sends nothing twice.
     const mine = press?.body === body ? press : { key: newKey(), body };
     setPress(mine);
-    if (!(await run(() => sendMinutes(meeting.id, { key: mine.key, ...what })))) return;
+    if (!(await run(() => sendMinutes(meeting.id, { key: mine.key, ...what, last })))) return;
     forgetDraft(`${key}.text`);
     setPress(null);
     setPicked(null);

@@ -482,6 +482,8 @@ const vi = {
     close: 'Đóng',
     errors: {
       generic: 'Chưa làm được: {{message}}',
+      offline: 'Chưa liên lạc được với Eve. Kiểm tra mạng rồi thử lại.',
+      sent_meanwhile: 'Biên bản này vừa được gửi từ một trang khác. Xem kết quả rồi gửi tiếp phần còn lại.',
       disk_full: 'Máy chủ không đủ dung lượng trống cho cuộc họp này.',
       not_found: 'Cuộc họp hoặc dự án không còn nữa.',
       too_large_file: 'Tệp lớn hơn mức tối đa {{size}}.',
@@ -974,6 +976,8 @@ const en: typeof vi = {
     close: 'Close',
     errors: {
       generic: 'That did not work: {{message}}',
+      offline: 'Eve could not be reached. Check the network and try again.',
+      sent_meanwhile: 'These minutes were just sent from another page. Look at the result, then send the rest.',
       disk_full: 'The server has too little free space for this meeting.',
       not_found: 'The meeting or the project is gone.',
       too_large_file: 'The file is larger than {{size}}.',

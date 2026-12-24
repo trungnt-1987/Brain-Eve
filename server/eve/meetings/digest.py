@@ -182,8 +182,9 @@ hai mục.
 giúp em" thì who là B; A nói "em sẽ gửi" thì who là A.
 - dues: MỌI cụm từ nói về hạn của việc này, chép đúng nguyên văn, ví dụ ["trước thứ sáu"]. Khi \
 các câu nêu hai hạn khác nhau cho cùng một việc (nói lại, dời hạn, nhớ nhầm) thì chép cả hai, ví \
-dụ ["trước thứ sáu", "thứ tư tuần sau"], đừng tự chọn một; lines gồm câu của cả hai hạn. Không \
-nói hạn thì để danh sách rỗng.
+dụ ["trước thứ sáu", "thứ tư tuần sau"], đừng tự chọn một; lines gồm câu của cả hai hạn. Điều kiện \
+cũng là hạn: "để sau khi khách duyệt", "chờ có hàng đã", "ra Tết". Không nói hạn thì để danh sách \
+rỗng.
 - minor: true nếu là việc vặt làm ngay trong ngày hoặc ngay trong cuộc họp.
 - lines: số trong ngoặc vuông của các câu làm căn cứ, ít nhất một câu.
 Viết cùng ngôn ngữ với lời họp. Không có việc nào thì trả về danh sách rỗng."""

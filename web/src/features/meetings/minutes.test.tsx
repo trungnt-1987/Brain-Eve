@@ -404,6 +404,20 @@ describe('sending', () => {
     expect(sent(`POST ${ONE}/send`)).toHaveLength(0);
   });
 
+  it('sends nothing when another page was faster by a moment', async () => {
+    routes[`POST ${ONE}/send`] = () => {
+      post = { ...post, sent: [delivery(1, AN, 'zalo'), delivery(2, AN, 'email'), delivery(3, BINH, 'email')] };
+      return refuse(409, { reason: 'sent_meanwhile' });
+    };
+    open('?view=send');
+    expect(await tick(/Lê An/)).toBeChecked();
+    answerConfirm(true);
+    await press('Gửi cho 2 người');
+    expect(await screen.findByText(/vừa được gửi từ một trang khác/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Đã gửi cho 2 người' })).toBeInTheDocument();
+    expect(sent(`POST ${ONE}/send`)).toMatchObject([{ last: 0 }]);
+  });
+
   it('keeps the message when the page is left', async () => {
     open('?view=send');
     await userEvent.type(await screen.findByLabelText('Lời nhắn'), ' Cảm ơn.');
