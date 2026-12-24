@@ -64,6 +64,9 @@ public static class Eve {
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint what, IntPtr a, IntPtr b, uint how, uint ms, out IntPtr said);
+  public static bool Answers(IntPtr h) { IntPtr said; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out said) != IntPtr.Zero; }
   public static string State(IntPtr h) { return !IsWindowVisible(h) ? "hidden" : IsIconic(h) ? "minimized" : IsZoomed(h) ? "maximized" : "normal"; }
   public static List<string> All = new List<string>();
   public static IntPtr Main(uint eve) {
@@ -88,6 +91,19 @@ const ask = (what) => pwsh(`Add-Type -Path '${library}'; $h = [Eve]::Main((Get-P
 /** What Windows says of the main window. The page cannot tell: the debugging port keeps it "seen". */
 const placed = () => ask('[Eve]::State($h)');
 const windows = () => ask('[Eve]::All -join " | "');
+/** Whether the program still handles its windows, and what it stands in when it does not. */
+const answers = () => ask('[Eve]::Answers($h)') === 'True';
+const stands = () => {
+  const debug = 'C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe';
+  if (!existsSync(debug)) return 'no debugger here';
+  const pid = pwsh('(Get-Process EveBrain)[0].Id');
+  try {
+    const env = { ...process.env, _NT_SYMBOL_PATH: 'srv*C:\\sym*https://msdl.microsoft.com/download/symbols' };
+    return execFileSync(debug, ['-p', pid, '-pv', '-c', '~*kc 40; qd'], { encoding: 'utf8', timeout: 240_000, maxBuffer: 1e8, env });
+  } catch (error) {
+    return `${error.message} ${error.stdout ?? ''}`;
+  }
+};
 /** What a click on the taskbar does to a window that was put down there. */
 const fromTaskbar = () => ask('[void][Eve]::ShowWindow($h, 9)');
 /** What the icon in the Start menu does while Eve runs. */
@@ -214,7 +230,9 @@ if (part === 'first') {
     const shown = await until(() => pages().find((one) => one !== page && one.url().includes('/api/files/raw')));
     await sleep(1500);
     if (!pages().includes(shown)) throw new Error('it closed by itself');
-    return `${pages().length} cửa sổ`;
+    ask('[void][Eve]::PostMessage($h, 16, 0, 0)');
+    await until(() => !pages().includes(shown), 15_000, 'it to close');
+    if (!answers()) throw new Error('the program stands still');
   });
   const downloads = path.join(process.env.USERPROFILE, 'Downloads');
   const arrives = (name) => {
@@ -237,7 +255,10 @@ if (part === 'first') {
     const before = pages().length;
     const at = encodeURIComponent(await upload('báo cáo thử.txt', Buffer.from('Xin chào').toString('base64')));
     await openWindow(`/api/files/raw?path=${at}&download=true`);
-    const saved = await arrives('báo cáo thử.txt');
+    const saved = await arrives('báo cáo thử.txt').catch((error) => {
+      console.log(`Answers: ${answers()}\n${stands()}`);
+      throw error;
+    });
     await until(() => pages().length === before, 15_000, 'the empty window to close');
     await page.locator('.topbar').waitFor();
     return saved;
