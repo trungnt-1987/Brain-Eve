@@ -8,7 +8,9 @@ import { LEFT_ALONE, speakWindows } from './words';
 
 /** What only makes sense to whoever runs a server. */
 const SERVER_TALK = /\bEVE_(?!USE)[A-Z]|docker|systemctl|systemd|sudo|\bcontainer\b|\.env\b|docs\/|eve-sandbox|rclone\.conf|\bVPS\b|claude (auth|setup)/i;
-const SERVER = { vi: /máy chủ (Eve|này|của mình)|trình duyệt này/i, en: /(the|this) (Eve )?server\b|this browser/i };
+const SERVER = { vi: /máy chủ|trình duyệt này|eve-web/i, en: /\bserver\b|this browser|eve-web/i };
+/** Servers of others. */
+const THEIRS = /^chat\.errorKind\.down$|^models\.(gateway\.|notice\.|error\.keyAgain)/;
 
 type Tree = { [key: string]: string | Tree };
 const texts = (tree: Tree, path = ''): [string, string][] =>
@@ -17,9 +19,9 @@ const texts = (tree: Tree, path = ''): [string, string][] =>
 describe('the texts of Eve for Windows', () => {
   it.each(['vi', 'en'] as const)('speak of this computer, not of a server (%s)', async (language) => {
     // Every screen brings its texts, also those that load late.
-    await Promise.all(Object.values(import.meta.glob('../**/{i18n,i18n-tasks}.ts')).map((load) => load()));
+    await Promise.all(Object.values(import.meta.glob('../**/*{i18n,i18n-tasks,I18n}.ts')).map((load) => load()));
     speakWindows();
-    const all = texts(i18n.getResourceBundle(language, 'translation') as Tree).filter(([key]) => !LEFT_ALONE.test(key));
+    const all = texts(i18n.getResourceBundle(language, 'translation') as Tree).filter(([key]) => !LEFT_ALONE.test(key) && !THEIRS.test(key));
     expect(all.length).toBeGreaterThan(2000);
     expect(all.filter(([, text]) => SERVER_TALK.test(text) || SERVER[language].test(text))).toEqual([]);
   });

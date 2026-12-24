@@ -10,7 +10,14 @@ import './i18n';
 
 const POLL_MS = 2000;
 
-export function ClaudeWindow({ onDone, onWaiting }: { onDone: () => void; onWaiting?: (waiting: boolean) => void }) {
+interface Props {
+  /** Said next to the button until there is something newer. */
+  help?: string;
+  onDone: () => void;
+  onWaiting?: (waiting: boolean) => void;
+}
+
+export function ClaudeWindow({ help = '', onDone, onWaiting }: Props) {
   const { t } = useTranslation();
   const [run, setRun] = useState<string | null>(null);
   const [said, setSaid] = useState('');
@@ -45,7 +52,7 @@ export function ClaudeWindow({ onDone, onWaiting }: { onDone: () => void; onWait
   return (
     <div className="dk-way-form">
       <p className="grow" role="status">
-        {run === null ? said : t('desktop.first.claudeWait')}
+        {run === null ? said || help : t('desktop.first.claudeWait')}
       </p>
       {run === null ? (
         <button type="button" className="secondary" onClick={() => void open()}>

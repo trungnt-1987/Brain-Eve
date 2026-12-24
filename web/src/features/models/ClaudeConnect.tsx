@@ -40,16 +40,10 @@ export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }:
   // account still goes through the steps below.
   if (inDesktop() && phase === 'login' && !card.connected && !askLabel) {
     return (
-      <div className="md-steps">
-        <p className="muted small">{t('desktop.first.claudeHelp')}</p>
-        <ClaudeWindow onDone={() => void run(async () => undefined, t('desktop.first.claudeDone')).then(onDone)} />
-        <div className="md-row-actions">
-          <button type="button" className="secondary" onClick={() => setPhase('tokenOnly')}>
-            <KeyRound aria-hidden="true" />
-            {t('models.login.useToken')}
-          </button>
-        </div>
-      </div>
+      <ClaudeWindow
+        help={t('desktop.first.claudeHelp')}
+        onDone={() => void run(async () => undefined, t('desktop.first.claudeDone')).then(onDone)}
+      />
     );
   }
 

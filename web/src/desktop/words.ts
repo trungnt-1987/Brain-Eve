@@ -52,6 +52,11 @@ const AGAIN: Record<string, Pair> = {
     'Chưa có bản sao lưu mới trong 26 giờ qua. Lịch tự động chỉ chạy khi Eve đang mở. Bấm Sao lưu ngay để tạo bản mới.',
     'No new backup in the last 26 hours. The schedule only runs while Eve is open. Press Back up now to make one.',
   ],
+  'cloud.appFromEnv': ['Ứng dụng Google cài sẵn trong Eve.', 'Google app built into Eve.'],
+  'cloud.restartSlow': [
+    'Eve chưa trả lời sau 3 phút. Thoát hẳn Eve rồi mở lại; nếu vẫn lỗi, xem Nhật ký hoạt động.',
+    'Eve has not answered after 3 minutes. Quit Eve and open it again; if it still fails, look at the activity log.',
+  ],
   'backup.nextStale': ['Lần chạy trước đã bị lỡ.', 'The last run was missed.'],
   'backup.noTargetsHow': ['Kết nối Google Drive hoặc OneDrive ở mục Sao lưu lên đám mây.', 'Connect Google Drive or OneDrive under Cloud backup.'],
   'backup.noConfig': ['Chưa kết nối đám mây nên chưa gửi lên được.', 'No cloud is connected yet, so nothing can be sent.'],
@@ -145,12 +150,19 @@ const AGAIN: Record<string, Pair> = {
 };
 
 type Rule = [RegExp, string];
+/** Where a tunnel of the person's own finds Eve: a container there, the port of this window here. */
+const ADDRESS = /http:\/\/eve-web:8080/g;
+const HERE = `http://localhost:${window.location.port}`;
 const PHRASES: { vi: Rule[]; en: Rule[] } = {
   vi: [
     [/trên máy chủ( Eve| này| của mình)?/g, 'trên máy này'],
     [/khỏi máy chủ/g, 'khỏi máy này'],
     [/ở máy chủ/g, 'trên máy này'],
+    [/của máy chủ\)/g, 'của máy này)'],
     [/ngoài máy chủ/g, 'ngoài máy này'],
+    [/rời máy chủ/g, 'rời máy này'],
+    [/Mất máy chủ/g, 'Mất máy này'],
+    [ADDRESS, HERE],
     [/([Mm])ạng của máy chủ/g, '$1ạng của máy này'],
     [/([Mm])áy chủ Eve/g, 'Eve'],
     [/([Mm])áy chủ (này|chưa cài)/g, '$1áy $2'],
@@ -160,6 +172,11 @@ const PHRASES: { vi: Rule[]; en: Rule[] } = {
   en: [
     [/on (the|this|its own) (Eve )?server/g, 'on this computer'],
     [/from the server/g, 'from this computer'],
+    [/leave the server/g, 'leave this computer'],
+    [/If the server is lost/g, 'If this computer is lost'],
+    [/server time zone/g, "this computer's time zone"],
+    [/(existing|and) server (folder|plugins)/g, '$1 $2'],
+    [ADDRESS, HERE],
     [/the server's plugins/g, "Eve's plugins"],
     [/the (Eve )?server['’]s network/g, "this computer's network"],
     [/[Tt]he Eve server/g, 'Eve'],
