@@ -122,8 +122,12 @@ Không bấm thì Eve không tải gì. **Kiểm tra bản mới** nằm ở **C
 tệp khớp với nội dung chủ dự án đã ký, tệp khác bị bỏ. Cập nhật không thành thì bản đang dùng vẫn chạy, dòng
 trên cửa sổ nêu lý do.
 
-**Mất điện giữa lúc thay phần mềm** (vài giây cuối): biểu tượng EveBrain có thể không mở được. Chạy lại
-`EveBrain-Setup.exe`, bộ cài tự lấy lại bản đang dở. Dữ liệu không bị ảnh hưởng.
+**Mất điện giữa lúc thay phần mềm** (vài giây cuối): biểu tượng EveBrain có thể không mở được. Tải
+bộ cài **mới nhất** ở trang Releases rồi chạy, không dùng tệp cũ còn trong thư mục Downloads. Dữ liệu không bị
+ảnh hưởng.
+
+**Phần mềm diệt virus xoá mất `EveBrain.exe`:** khôi phục tệp trong phần mềm đó, hoặc chạy lại bộ cài vào đúng
+thư mục cũ.
 
 **Quay lại bản cũ:** tải bản cũ ở trang Releases rồi cài đè lên, không cần gỡ. Dữ liệu đã được bản mới nâng cấp thì
 bản cũ không mở; màn hình báo lỗi có nút **Khôi phục bản sao lưu** để dùng bản Eve tự sao lưu ngay trước khi nâng cấp.

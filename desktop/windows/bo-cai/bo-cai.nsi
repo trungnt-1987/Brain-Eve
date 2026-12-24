@@ -229,6 +229,17 @@ UninstPage custom un.DonePage
     ${LoopUntil} $2 <= 0
     SetErrors
   FunctionEnd
+
+  ; Give up the folder $0. While a program is left in it, also part of one that a virus scanner
+  ; holds, the mark stays: the next setup knows the folder by it.
+  Function ${Un}LeaveFolder
+    ${IfNot} ${FileExists} "$0\app\*.*"
+    ${AndIfNot} ${FileExists} "$0\moi\*.*"
+    ${AndIfNot} ${FileExists} "$0\cu\*.*"
+      Delete "$0\${MARK}"
+      RMDir "$0"
+    ${EndIf}
+  FunctionEnd
 !macroend
 !macro Folder Un Word Path
   Push $0
@@ -491,6 +502,7 @@ Function FolderText
 FunctionEnd
 
 ; The nearest folder above $0 that exists, in $0; its disk in $3 ("D:"), free megabytes in $4.
+; $5 is 0 when that disk is not there.
 Function LookAtDisk
   ${Do}
     ${If} ${FileExists} "$0\*.*"
@@ -698,6 +710,14 @@ Function CheckFolders
     Return
   ${EndIf}
   ${If} $INSTDIR != $Old
+    ${If} $Old != ""
+      StrCpy $1 $Old
+      Call IsInside
+      ${If} $2 = 1
+        StrCpy $9 "$W_InOld"
+        Return
+      ${EndIf}
+    ${EndIf}
     Call CheckOwner
     ${If} $9 != ""
       Return
@@ -776,7 +796,7 @@ Function CheckFolders
   StrCpy $0 $Data
   Call LookAtDisk
   ${If} $4 < ${SPARE_MB}
-  ${AndIf} $4 <> 0 ; a disk that is not there now
+  ${AndIf} $5 <> 0 ; or else the disk is not there now
     Call Words ; the sentence names the disk
     StrCpy $Code 6
     StrCpy $9 "$W_NoRoomData"
@@ -822,7 +842,7 @@ Function Failed
     Call MoveFolder
   ${EndIf}
   ${If} $Old != ""
-  ${AndIfNot} ${FileExists} "$Old\app\${EXE}"
+  ${AndIfNot} ${FileExists} "$Old\app\*.*"
     StrCpy $0 "$Old\cu"
     StrCpy $1 "$Old\app"
     StrCpy $2 40
@@ -833,10 +853,8 @@ Function Failed
     Call OpenAgain ; nobody asked for an EveBrain that is gone
   ${EndIf}
   !insertmacro Folder "" remove "$INSTDIR\moi"
-  ${IfNot} ${FileExists} "$INSTDIR\app\${EXE}"
-    Delete "$INSTDIR\${MARK}"
-    RMDir "$INSTDIR"
-  ${EndIf}
+  StrCpy $0 $INSTDIR
+  Call LeaveFolder
   ${If} $DataFixed != 1
     RMDir "$Data" ; made a moment ago, only when it is empty
   ${EndIf}
@@ -939,11 +957,13 @@ Section
   SetDetailsPrint textonly
   DetailPrint "$W_Closing"
   SetDetailsPrint none
+  ; The folder counts, not EveBrain.exe: a virus scanner may have taken that one away.
   ${If} $Old != ""
+  ${AndIf} ${FileExists} "$Old\app\*.*"
     StrCpy $0 $Old
     Call StepAside
   ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\app\${EXE}"
+  ${If} ${FileExists} "$INSTDIR\app\*.*"
     StrCpy $0 $INSTDIR
     Call StepAside
     StrCpy $Second 1
@@ -1010,13 +1030,11 @@ Section
   ${If} $Old != ""
     !insertmacro Folder "" remove "$Old\cu"
   ${EndIf}
-  ${If} $Second == 1
-    !insertmacro Folder "" remove "$INSTDIR\cu"
-  ${EndIf}
+  !insertmacro Folder "" remove "$INSTDIR\cu"
   ${If} $Old != ""
   ${AndIf} $Old != $INSTDIR
-    Delete "$Old\${MARK}"
-    RMDir "$Old"
+    StrCpy $0 $Old
+    Call LeaveFolder
   ${EndIf}
   ClearErrors
 SectionEnd
@@ -1031,6 +1049,8 @@ Function .onInstFailed
     ${EndIf}
   ${EndIf}
   !insertmacro Folder "" remove "$INSTDIR\moi"
+  StrCpy $0 $INSTDIR
+  Call LeaveFolder
 FunctionEnd
 
 ; -- page 4: what now -----------------------------------------------------------------------------
@@ -1127,9 +1147,9 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   ${If} $Old != ""
-  ${AndIfNot} ${FileExists} "$Old\app\${EXE}"
+  ${AndIfNot} ${FileExists} "$Old\app\*.*"
     ; Cut short between the two renames: the old program is still there under its other name.
-    ${If} ${FileExists} "$Old\cu\${EXE}"
+    ${If} ${FileExists} "$Old\cu\*.*"
       Rename "$Old\cu" "$Old\app"
     ${Else}
       StrCpy $Old ""
@@ -1247,7 +1267,7 @@ Function un.onInit
   ; Everything in this folder goes away: only ever the folder the setup made.
   ReadRegStr $0 HKCU "${KEY}" "Program"
   ${If} $0 != $INSTDIR
-  ${OrIfNot} ${FileExists} "$INSTDIR\app\${EXE}"
+  ${OrIfNot} ${FileExists} "$INSTDIR\app\*.*"
     MessageBox MB_OK|MB_ICONSTOP "$W_UnNotHere" /SD IDOK
     SetErrorLevel 2
     Quit
@@ -1327,8 +1347,8 @@ Section "Uninstall"
   DetailPrint "$W_Removing"
   !insertmacro Folder "un." remove "$INSTDIR\cu"
   !insertmacro Folder "un." remove "$INSTDIR\moi"
-  Delete "$INSTDIR\${MARK}"
-  RMDir "$INSTDIR"
+  StrCpy $0 $INSTDIR
+  Call un.LeaveFolder
   !insertmacro Folder "un." remove "$LOCALAPPDATA\vn.eveone.evebrain" ; what the window keeps for itself: caches
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"

@@ -16,8 +16,8 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 
 # What the owner signed is the measure: the commit of their own tag, not what the release page says.
 Invoke-Git fetch origin "refs/tags/eve-v${Version}:refs/tags/eve-v${Version}"
-Invoke-Git verify-tag "eve-v$Version"
-$commit = Invoke-Git rev-parse "eve-v$Version^{commit}"
+Invoke-Git verify-tag "refs/tags/eve-v$Version"
+$commit = Invoke-Git rev-parse "refs/tags/eve-v$Version^{commit}"
 
 "Tải bộ cài của bản $Version..."
 foreach ($name in "EveBrain-windows.json", "EveBrain-windows.sigstore.json", "EveBrain-Setup.exe") {
@@ -42,7 +42,7 @@ if ($about.version -ne $Version -or $about.sha256 -ne $sum -or $about.size -ne (
 if ((Read-Host "Đã cài thử và chạy tốt? Gõ $Version để ký") -ne $Version) { "Chưa ký."; return }
 
 # The text is signed byte for byte: git may not tidy it up.
-Invoke-Git tag -s --cleanup=verbatim -F "$folder/EveBrain-windows.json" "windows-v$Version" "eve-v$Version^{commit}"
-Invoke-Git verify-tag "windows-v$Version"
-Invoke-Git push origin "windows-v$Version"
+Invoke-Git tag -s --cleanup=verbatim -F "$folder/EveBrain-windows.json" "windows-v$Version" $commit
+Invoke-Git verify-tag "refs/tags/windows-v$Version"
+Invoke-Git push origin "refs/tags/windows-v$Version"
 "Xong. Vài phút nữa Eve trên Windows sẽ thấy bản $Version."

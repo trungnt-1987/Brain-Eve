@@ -274,6 +274,14 @@ Check "and closes it again" ((Test-Closed "C:\Thu\chỗ mới") -and (Test-Close
 Check "code 0" ((Run-Setup $two "/S /ACCEPT /D=C:\Thu\Nơi khác\EveBrain") -eq 0)
 Check "it is there and nowhere else" ((Test-Alone "C:\Thu\Nơi khác\EveBrain") -and -not (Test-Path $program))
 Check "and back" ((Run-Setup $one "/S /ACCEPT /D=$program") -eq 0 -and (Test-Alone $program) -and -not (Test-Path "C:\Thu\Nơi khác\EveBrain"))
+"== A virus scanner took EveBrain.exe"
+Remove-Item "$program\app\EveBrain.exe"
+Check "the same folder is taken again" ((Run-Setup $one "/S /ACCEPT") -eq 0 -and (Test-Path "$program\app\EveBrain.exe") -and (Test-Alone $program))
+Check "not a folder inside the program" ((Run-Setup $one "/S /ACCEPT /D=$program\app\EveBrain") -eq 2)
+Remove-Item "$program\app\EveBrain.exe"
+Start-Process "$program\app\Uninstall.exe" "/S" -Wait
+Check "what is left can be removed" ($null -ne (Wait-For { -not (Test-Path $program) } 40))
+Check "and installed again" ((Run-Setup $one "/S /ACCEPT /D=$program") -eq 0)
 "== Windows forgot the program"
 Remove-ItemProperty "HKCU:\Software\EveBrain" Program
 Start-Process "$program\app\EveBrain.exe"; Start-Sleep 2

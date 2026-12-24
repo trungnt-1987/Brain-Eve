@@ -30,13 +30,13 @@ Trong **PowerShell**, tại thư mục kho dùng để ký tag `eve-vX.Y.Z` (tha
 
 ```powershell
 $v = "X.Y.Z"
-git verify-tag "eve-v$v"; if ($?) { git switch --detach "eve-v$v"; if ($?) { powershell -ExecutionPolicy Bypass -File desktop\windows\ky-ban.ps1 -Version $v } }; git switch eve
+git verify-tag "refs/tags/eve-v$v"; if ($?) { git switch --detach "refs/tags/eve-v$v"; if ($?) { powershell -ExecutionPolicy Bypass -File desktop\windows\ky-ban.ps1 -Version $v } }; git switch eve
 ```
 
 **Không chạy `ky-ban.ps1` từ nhánh vừa `git pull`.** Lệnh trên lấy đúng tệp script nằm trong tag do chính chủ dự án
 ký. Ai chiếm được tài khoản GitHub có thể sửa nhánh `eve`, nhưng không sửa được nội dung của tag đã ký.
 
-Kết quả cần có: hai dòng `Good "git" signature for release@eve`, hai lần `Verification succeeded`, cuối cùng
+Kết quả cần có: ba dòng `Good "git" signature for release@eve`, hai lần `Verification succeeded`, cuối cùng
 là `Xong.`. Lệnh dừng mà không ký khi tag `eve-vX.Y.Z` sai chữ ký, bộ cài không phải do GitHub tạo từ đúng
 commit của tag đó, SHA-256 không khớp hoặc số gõ vào khác số phiên bản.
 
