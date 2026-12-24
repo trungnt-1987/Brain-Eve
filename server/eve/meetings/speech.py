@@ -136,16 +136,33 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
     return sorted(turns, key=lambda t: t.words[0].start)
 
 
-def clean(text: str) -> str:
+#: Joins the parts of one emoji: "👩‍💻" is a woman, this and a computer.
+_JOINER = "\u200d"
+_SKIN = range(0x1F3FB, 0x1F400)
+_JOINED = re.compile(rf"(?<=([^{_JOINER}])){_JOINER}+(?=(.))")
+
+
+def clean(text: str, most: int | None = None) -> str:
     """One line of visible characters: control and direction marks are dropped, and so are the
-    two code points XML, a Word file that is, cannot hold."""
+    two code points XML, a Word file that is, cannot hold. What joins the parts of one emoji
+    stays between them (QA24-02), nowhere else. ``most``: cut to this many characters."""
     kept = "".join(
         " " if ch.isspace() else ch
         for ch in text
         if ch.isspace()
+        or ch == _JOINER
         or (unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cs") and ch not in "\ufffe\uffff")
     )
-    return " ".join(kept.split())
+    kept = _JOINED.sub(lambda m: _JOINER if _emoji(m[1]) and _emoji(m[2], after=True) else "", kept)
+    line = " ".join(kept.strip(_JOINER).split())
+    return line[:most].rstrip(f" {_JOINER}")
+
+
+def _emoji(ch: str, after: bool = False) -> bool:
+    """Whether an emoji part may end with ``ch`` (``after``: start with it)."""
+    if ch == "↔" or (ord(ch) > 0x2190 and unicodedata.category(ch) == "So"):
+        return True
+    return not after and (ch == "\ufe0f" or ord(ch) in _SKIN)
 
 
 def dump(turns: Iterable[Turn]) -> list[Any]:

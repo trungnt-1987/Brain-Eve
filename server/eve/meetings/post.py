@@ -246,7 +246,7 @@ class Post:
         for one press of the button: the same key a second time sends nothing more. ``last``: the
         newest message that page knew of; one more means another page was faster."""
         mailing = any("email" in channels for channels in to.values())
-        subject = clean(subject)[:MAX_SUBJECT]
+        subject = clean(subject, MAX_SUBJECT)
         message = "\n".join(clean(line) for line in message.splitlines()).strip()
         if len(message) > MAX_MESSAGE:
             raise InvalidSendError("the message is too long", field="message", limit=MAX_MESSAGE)

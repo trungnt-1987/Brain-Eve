@@ -315,7 +315,7 @@ def _numbers(value: Any, low: int, high: int) -> tuple[int, ...]:
 
 def _text(value: Any, limit: int) -> str:
     text = clean(value) if isinstance(value, str) else ""
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+    return text if len(text) <= limit else clean(text, limit - 1) + "…"
 
 
 def _who(value: Any, people: Sequence[str], near: str) -> int | None:
@@ -484,7 +484,7 @@ _SPELT_IN_MONTH = rf"(?:(?:hai|ba|hăm|băm) (?:{_ONE.replace('|năm', '')})|{_S
 _SPELT_MONTH = re.compile(rf"\btháng ({_SPELT})\b(?! lần| mươi| mười)")
 #: Of a day only where nothing else can follow: "mỗi ngày một lần" is none.
 _SPELT_DAY = re.compile(
-    rf"(?<=\bngày )(?!mốt\b)({_SPELT_IN_MONTH})(?= tháng \d|$)"
+    rf"(?<=\bngày )(?!mốt\b)({_SPELT_IN_MONTH})(?= tháng (?:\d|sau\b|tới\b)|$)"
     rf"|(?<=\bmùng )({_SPELT})\b|(?<=\bmồng )({_SPELT})\b"
     rf"|(?<!thứ )\b({_SPELT_IN_MONTH})(?= tháng \d)"
 )
@@ -526,6 +526,36 @@ _MORE = re.compile(
     r"|; (?:hai|ba|tư|sáu|bảy|bẩy)(?: (?:hai|ba|tư|sáu|bảy|bẩy)\b|$)"
     r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
 )
+#: Said beside a date, these doubt it or say that nobody can then: "thứ sáu, chưa chắc", "thứ sáu em
+#: không kịp", "không ai rảnh ngày mai". What to do when it goes wrong is no doubt: "thứ sáu, không
+#: kịp thì báo", "ngày mai không được vắng".
+_WHO = r"(?:(?:em|anh|chị|mình|tôi|bên|mọi|cả|ai|sếp|người|team|nhóm|phòng|họ) )*"
+_DOUBT = re.compile(
+    r"\b(?:không|chưa|chẳng|chả|khó) (?:dám )?(?:chắc|rõ|biết)\b(?! (?:thì|gì|chỗ))"
+    r"|\bkhó (?:mà |lòng )?(?:kịp|xong|được|làm)\b(?! (?:thì|cũng|mấy))"
+    r"|\b(?:không|chưa|chẳng|chả) (?:thể |làm |gửi |nộp )?(?:kịp|xong|nổi)\b"
+    r"(?! (?:thì|là|cũng|vẫn|phải|sẽ|báo|cứ|nhớ))"
+    r"|\b(?:không|chưa|chẳng|chả) (?:có )?ai (?:rảnh|kịp|làm|nhận|đi|dự|họp|trực|ở|có)\b"
+    r"|\b(?:sợ|e|lo|ngại) (?:là |rằng )?(?:không|chưa|khó|trễ|muộn|chậm)\b"
+    r"|\b(?:hên xui|may ra|hoạ may|họa may)\b"
+    rf"|; (?:(?:thì|mà) )?{_WHO}(?:cũng |lại |đều |đang )*(?:bận|nghỉ|vắng)\b"
+    r"|(?<!được )(?<!đừng )\b(?:bận|nghỉ|vắng) (?:hết |cả |vào |đến )*;"
+)
+#: "không được trễ nữa" names no other deadline.
+_NO_LATER = re.compile(
+    r"\b((?:không|chẳng|đừng|chớ) (?:được |phép |để |có )*(?:lùi|trễ|muộn|chậm|hoãn|dời|lỡ|quên))"
+    r"(?: (?:thêm|hơn|lại))? nữa\b"
+)
+#: "mai gửi", "mai em nộp", "mai, không được trễ". Written "Mai" it may be who does it.
+_MAI = re.compile(
+    r"(?:(?:trước|để|đến|chậm nhất|là) )*mai,? "
+    r"(?:(?:em|anh|chị|mình|tôi|tớ|cháu|con|bên em|bên mình|bọn em|chúng em|chúng tôi|chúng ta"
+    r"|cả nhóm|cả team) )?(?:(?:sẽ|phải|là|cố|cần|nhớ) )*"
+    r"(?:(?:gửi|nộp|xong|làm|trả|giao|trình|chốt|báo|đưa|gọi|hoàn thành|hoàn tất|bàn giao)\b"
+    r"|(?:không|đừng) (?:được |để )*(?:trễ|muộn|chậm|quên|lỡ|lùi|hoãn)\b)"
+)
+#: The whole phrase, or "20" could be how many: "nộp 28 tháng này".
+_HAND_IN = re.compile(r"(?:(?:em|anh|chị|mình|phải|sẽ) )*(?:gửi|nộp|trình) (\d\d tháng này)")
 _NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;")
 #: "một tuần sau thứ sáu" counts from that Friday.
 _WEEKS_AFTER = re.compile(
@@ -644,6 +674,8 @@ def _figures(said: str) -> str:
         r"\1ngày \2",
         text,
     )
+    if m := _HAND_IN.fullmatch(text):
+        text = f"ngày {m[1]}"
     text = re.sub(r"\bhôm nữa\b", "ngày nữa", text)
     for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
         text = pattern.sub(of, text)
@@ -655,6 +687,8 @@ def due_date(said: str, day: date) -> date | None:
     open ("tuần sau", "càng sớm càng tốt"), name two, or say more about the time than Eve
     understands: the owner decides then. A wrong date is worse than none."""
     text = _figures(said)
+    if _MAI.match(" ".join(unicodedata.normalize("NFC", said).split())):
+        text = f"ngày {text[text.index('mai') :]}"
     if _MOON.search(text) or _WEEKS_AFTER.search(text):
         return None
     if _TODAY.fullmatch(text):
@@ -667,7 +701,8 @@ def due_date(said: str, day: date) -> date | None:
         return None
     # "ngày thứ sáu", "ngày 25/12"
     rest = re.sub(r"\b(?:ngày )?(?:(?:mùng|mồng) )?;", ";", " ".join(rest.split()))
-    return None if _MORE.search(rest) else found
+    rest = _NO_LATER.sub(r"\1", rest)
+    return None if _MORE.search(rest) or _DOUBT.search(rest) else found
 
 
 def _find_date(text: str, day: date) -> tuple[date | None, str]:

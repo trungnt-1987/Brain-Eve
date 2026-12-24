@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [0.1.31] - 2026-12-24
+
+Bản chỉnh giao diện trên điện thoại theo góp ý khi dùng thật, đổi cách ghi "chưa chính thức", sửa các lỗi mức Low còn lại của v0.1.30. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.31.md](docs/release/v0.1.31.md).
+
+### Thay đổi
+
+- **Điện thoại, thanh dưới** cao 70 px, nút và biểu tượng lớn hơn, nội dung nút sát mép trên.
+- **Điện thoại, nút Phê duyệt** nằm ở thanh trên cạnh chuông, có số việc đang chờ. Bảng chuông chỉ còn Thông báo, số trên chuông chỉ đếm thông báo.
+- **Điện thoại, menu "Thêm":** ô, biểu tượng, chữ lớn hơn; hàng tài khoản cao 70 px, bốn nút bên phải lớn hơn, nút Cài đặt không còn sát mép.
+- **Điện thoại, Trợ lý** mở ra danh sách đầy đủ có tìm, lọc, Tạo trợ lý, Nhập (.zip); chạm một dòng mới vào chat.
+- **Điện thoại, trang nhiều tab** (ví dụ Team) chia tab thành từng trang. Ba mũi tên sáng lần lượt báo còn tab phía sau, chạm vào cũng chuyển trang; máy đặt giảm chuyển động thì mũi tên đứng yên.
+- Các ghi chú, cảnh báo về Zalo, ChatGPT, WhatsApp, Microsoft, Meta trong Eve và tài liệu ghi **"chưa chính thức"** thay cho cách ghi cũ (tiếng Anh: "not yet official").
+
+### Sửa lỗi
+
+- Nút ở góc trên trong khung điện thoại rộng 44 px, dễ chạm hơn. Menu bên cuộn được khi màn hình thấp (điện thoại để ngang).
+- **Dự án trong Thùng rác:** hội thoại ngoài dự án, việc theo lịch, Team không còn đọc được ghi chú của dự án đó. Khôi phục dự án thì đọc lại được.
+- **Cuộc họp, hạn của việc:** hiểu thêm "mai em gửi", "nộp 28 tháng này", "ngày mười tháng sau", "thứ sáu, không được trễ nữa". Câu còn ngờ như "thứ sáu khó kịp", "thứ sáu, chưa chắc", "không ai rảnh ngày mai" thì để trống thay vì điền ngày.
+- **Cuộc họp:** emoji ghép trong tên người, vai trò, tên cuộc họp giữ nguyên hình. Tên dài không có dấu cách xuống dòng trong ô Người làm.
+
 ## [0.1.30] - 2026-12-24
 
 ### Thêm

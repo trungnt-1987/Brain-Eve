@@ -47,5 +47,6 @@ ghi nguồn dưới câu trả lời.
 - Ghi nhớ, bài học, mục tiêu có từ trước v0.1.29 giữ nguyên chỗ cũ, không tự chuyển vào dự án.
 - Ghi chú Eve tạo khi trò chuyện nằm ở ghi chú chung (`notes/`) nên mọi dự án đọc được. Điều chỉ
   dành cho một dự án thì dặn Eve "hãy nhớ…" để lưu vào **Ghi nhớ** của dự án.
-- Dự án trong **Thùng rác** khôi phục được; hết hạn thì bị xoá hẳn cùng tài liệu.
+- Dự án trong **Thùng rác** khôi phục được; hết hạn thì bị xoá hẳn cùng tài liệu. Từ v0.1.31, trong thời gian đó
+  hội thoại ngoài dự án, việc nền không đọc được ghi chú của dự án; khôi phục thì đọc lại được.
 - Tệp tải lên chỉ được đọc lấy chữ; Eve không chạy macro hay mã trong tệp.

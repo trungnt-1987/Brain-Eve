@@ -3,7 +3,7 @@
 // A tab bar wider than the phone is cut into pages (owner 24/12/2026): a swipe turns a whole page, no
 // tab is cut in half and none shows on two pages. Every page but the last keeps a place of its own at
 // the right for the arrows that say "more this way" (phoneKit PhoneTabs).
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
 
 /** The place of the arrows. */
 export const HINT_PX = 44;
@@ -49,34 +49,34 @@ export function useTabPages(bar: RefObject<HTMLElement | null>, selected: number
   const [layout, setLayout] = useState(NONE);
   const [page, setPage] = useState(0);
 
-  const measure = useCallback(() => {
+  useLayoutEffect(() => {
     const box = bar.current;
-    const room = box?.getBoundingClientRect().width ?? 0;
-    if (!box || room === 0) return;
-    const widths = [...box.querySelectorAll('[role="tab"]')].map((tab) => tab.getBoundingClientRect().width);
-    const starts = cutPages(widths, room);
-    if (starts.length < 2) {
-      setLayout(NONE);
-      return;
-    }
-    const gaps: Record<number, number> = {};
-    starts.forEach((from, i) => {
-      const to = starts[i + 1] ?? widths.length;
-      gaps[to - 1] = Math.max(0, room - EDGE_PX - widths.slice(from, to).reduce((a, b) => a + b, 0));
-    });
-    setLayout((old) => (JSON.stringify(old) === JSON.stringify({ starts, gaps }) ? old : { starts, gaps }));
-  }, [bar]);
-
-  useLayoutEffect(measure, [measure, names, selected]);
-  useEffect(() => {
-    const box = bar.current;
-    if (!box || typeof ResizeObserver === 'undefined') return undefined;
+    if (!box) return undefined;
+    const tabs = [...box.querySelectorAll('[role="tab"]')];
+    const measure = () => {
+      const room = box.getBoundingClientRect().width;
+      if (room === 0) return;
+      const widths = tabs.map((tab) => tab.getBoundingClientRect().width);
+      const starts = cutPages(widths, room);
+      if (starts.length < 2) {
+        setLayout(NONE);
+        return;
+      }
+      const gaps: Record<number, number> = {};
+      starts.forEach((from, i) => {
+        const to = starts[i + 1] ?? widths.length;
+        gaps[to - 1] = Math.max(0, room - EDGE_PX - widths.slice(from, to).reduce((a, b) => a + b, 0));
+      });
+      setLayout((old) => (JSON.stringify(old) === JSON.stringify({ starts, gaps }) ? old : { starts, gaps }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
     // The bar itself (the phone was turned) and its tabs (the font has loaded, larger text).
     const watch = new ResizeObserver(measure);
     watch.observe(box);
-    box.querySelectorAll('[role="tab"]').forEach((tab) => watch.observe(tab));
+    tabs.forEach((tab) => watch.observe(tab));
     return () => watch.disconnect();
-  }, [bar, measure, names]);
+  }, [bar, names, selected]);
 
   const { starts } = layout;
   const cuts = starts?.join() ?? '';
@@ -85,7 +85,7 @@ export function useTabPages(bar: RefObject<HTMLElement | null>, selected: number
   // person turned to stays while only a count on a tab changes.
   useLayoutEffect(() => {
     const box = bar.current;
-    if (box && cuts) box.scrollLeft = home * box.getBoundingClientRect().width;
+    if (box && cuts) box.scrollTo({ left: home * box.getBoundingClientRect().width, behavior: 'instant' });
   }, [bar, cuts, home]);
 
   useEffect(() => {

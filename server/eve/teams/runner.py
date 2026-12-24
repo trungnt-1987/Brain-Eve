@@ -1099,7 +1099,9 @@ class TeamRunner:
                     await asyncio.to_thread(self._finish_turn, turn_id, "cancelled", "no decision")
                     return "cancelled"
             is_leader = turn.agent == leader and volunteer is None
-            system, untrusted = await self._system(agent, team_id)
+            # Talk outside every job reads what a chat outside projects may read.
+            view = await asyncio.to_thread(self.scope.every_project)
+            system, untrusted = await self._system(agent, team_id, view)
             block, tainted = await asyncio.to_thread(self._context, team_id)
             auto_left = await asyncio.to_thread(self.teams.auto_jobs_left, team_id)
             hint = LEADER_HINTS.get(level, LEADER_HINTS[1]) if is_leader else ""
@@ -1133,7 +1135,7 @@ class TeamRunner:
                     f"Trả lời tin này của Trưởng nhóm trong nhóm (bạn là @{agent.name}):\n{asked}"
                 )
                 system += await asyncio.to_thread(self.skills_for, asked)
-            docs, docs_untrusted = await asyncio.to_thread(self._docs_block, team_id, False)
+            docs, docs_untrusted = await asyncio.to_thread(self._docs_block, team_id, False, view)
             system += docs
             tainted = tainted or docs_untrusted
             text = await self._call(turn_id, team_id, agent, system, prompt)
@@ -2414,10 +2416,9 @@ class TeamRunner:
         agent = self._agent(step.agent)
         if agent is None:
             raise EveError(f"the assistant {step.agent} no longer exists")
-        view = (
-            ALL_PROJECTS
-            if state["scope"] is None
-            else await asyncio.to_thread(self.scope.of, state["scope"])
+        given = state["scope"]
+        view = await asyncio.to_thread(
+            self.scope.every_project if given is None else functools.partial(self.scope.of, given)
         )
         jobs_of = await asyncio.to_thread(self._same_project, team_id, view, job_id)
         system, untrusted = await self._system(agent, team_id, view, jobs_of)

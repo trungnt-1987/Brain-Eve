@@ -358,6 +358,32 @@ def test_a_team_document_of_another_project_is_not_told(two: Two, model: Seq) ->
         assert (two.b.folder in seen) is told
 
 
+def test_a_team_document_of_a_project_in_the_trash_is_not_told(two: Two, model: Seq) -> None:
+    """QA2-09: neither a job given outside projects nor a word in the team's chat."""
+    state = two.state
+    tid = _team(two)
+    docs = state.team_runner.docs
+    assert docs is not None
+    docs.add_path(tid, two.note_b, actor="t")
+
+    def told() -> list[bool]:
+        seen = []
+        start = len(model.requests)
+        _give(two, two.chat(), tid, "Làm báo giá")
+        seen.append(two.note_b in model.seen(start))
+        start = len(model.requests)
+        state.teams.post(tid, "Chào team", client_msg_id=None, actor="t")
+        drain(state)
+        seen.append(two.note_b in model.seen(start))
+        return seen
+
+    assert told() == [True, True]
+    state.projects.trash(two.owner, two.b.id, actor="t")
+    assert told() == [False, False]
+    state.projects.restore(two.owner, two.b.id, actor="t")
+    assert told() == [True, True]
+
+
 def test_a_decision_pinned_from_another_projects_answer_is_not_told(two: Two, model: Seq) -> None:
     state = two.state
     tid = _team(two)

@@ -118,6 +118,19 @@ def test_what_a_project_chat_does_not_see(path: str, hidden: bool) -> None:
     assert ALL_PROJECTS.hides(path) is False
 
 
+def test_a_project_in_the_trash_is_hidden_from_the_view_of_everything() -> None:
+    view = ProjectView(everything=True, trashed=frozenset({"b-2"}))
+    for path in (
+        "projects/b-2/memory/x.md",
+        "Projects/B-2/x.md",
+        "projects/./b-2",
+        "projects\\b-2\\x",
+    ):
+        assert view.hides(path)
+    for path in ("projects/a-1/x.md", "projects", "notes/b-2/x.md", LOG):
+        assert not view.hides(path)
+
+
 def test_no_project_keeps_the_common_notes() -> None:
     assert NO_PROJECT.hides("projects/a-1/x.md")
     assert not NO_PROJECT.hides("notes/a.md")
@@ -154,6 +167,25 @@ def test_a_chat_outside_projects_reads_them_all(two: Two) -> None:
         ctx = two.chat(persona=persona)
         assert two.found(ctx) == {two.note_a, two.note_b, "notes/chung.md"}
         assert WORD in two.call(ctx, "brain_read", path=two.note_b)
+
+
+def test_a_project_in_the_trash_is_read_by_nobody_outside_it(two: Two) -> None:
+    """QA2-09: its notes stay on the disk for 30 days, and come back with the project."""
+    outside = [
+        two.chat(),
+        two.chat(persona="agent:tro-ly"),
+        ToolContext(actor="team:x", user_id=two.owner),
+        ToolContext(actor="loop", user_id=two.owner, scope_ref="loop:x"),
+    ]
+    two.state.projects.trash(two.owner, two.b.id, actor="t")
+    for ctx in outside:
+        assert two.found(ctx) == {two.note_a, "notes/chung.md"}
+        missing = two.call(ctx, "brain_read", path="notes/khong-co.md")
+        hidden = two.call(ctx, "brain_read", path=two.note_b)
+        assert hidden == missing.replace("notes/khong-co.md", two.note_b)
+    two.state.projects.restore(two.owner, two.b.id, actor="t")
+    for ctx in outside:
+        assert two.found(ctx) == {two.note_a, two.note_b, "notes/chung.md"}
 
 
 def test_moving_a_chat_changes_what_it_reads(two: Two) -> None:

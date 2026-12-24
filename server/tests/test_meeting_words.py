@@ -683,6 +683,33 @@ def test_an_answer_is_read_carefully() -> None:
         assert speech.read_answer(junk, 0, 1000) == []
 
 
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("\U0001f469\u200d\U0001f4bb Lan", "\U0001f469\u200d\U0001f4bb Lan"),
+        # a skin tone or the emoji style before the joiner
+        ("\U0001f9d4\U0001f3fd\u200d\u2642\ufe0f", "\U0001f9d4\U0001f3fd\u200d\u2642\ufe0f"),
+        ("\u2764\ufe0f\u200d\U0001f525", "\u2764\ufe0f\u200d\U0001f525"),
+        ("\U0001f642\u200d\u2194\ufe0f", "\U0001f642\u200d\u2194\ufe0f"),
+        # anywhere else it is a mark nobody sees
+        ("Nguy\u200dễn", "Nguyễn"),
+        ("\u200dLan\u200d", "Lan"),
+        ("\U0001f469\u200d Lan", "\U0001f469 Lan"),
+        ("\U0001f469\u200d\u200d\u200d\U0001f4bb", "\U0001f469\u200d\U0001f4bb"),
+        ("Lan\u200b\u202e\x01\ufffe", "Lan"),
+    ],
+)
+def test_only_emoji_keep_their_joiner(text: str, kept: str) -> None:
+    assert speech.clean(text) == kept
+    assert speech.clean(kept) == kept
+
+
+def test_a_cut_leaves_no_loose_joiner() -> None:
+    team = "\U0001f469\u200d\U0001f4bb" * 2
+    assert [len(speech.clean(team, n)) for n in range(1, 7)] == [1, 1, 3, 4, 4, 6]
+    assert speech.clean("Lan Anh", 4) == "Lan"
+
+
 def test_times_and_amounts_no_sound_can_have() -> None:
     odd = answer(("a", [("Infinity", "1s", "x"), ("nan", "1s", "y"), ("1s", "1e400s", "z")]))
     assert speech.read_answer(odd, 0, 5_000) == []

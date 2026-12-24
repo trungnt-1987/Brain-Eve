@@ -350,7 +350,7 @@ class MinutesDesk:
             names = dict(shown)
             for name, value in changes.items():
                 to = names if name in _KEPT else own
-                to[name] = value if name == "template" else clean(value)[:MAX_FIELD]
+                to[name] = value if name == "template" else clean(value, MAX_FIELD)
             if names != shown:  # what was only taken over is not filled in by saving the box
                 # A name nobody touched keeps the place it was given in.
                 at = own["names"]["at"] if "names" in own else self._places(row, shown)

@@ -29,7 +29,7 @@ cần ít nhất một Model đã kết nối (Cài đặt > Models AI).
 ## Thông báo
 
 Nút chuông trên thanh trên cùng (chỉ biểu tượng và số tin chưa đọc) mở hộp thông báo; **Xem tất
-cả** mở màn **Thông báo**. Bên trái chuông có chỗ cho nút **Phê duyệt** (sẽ có ở đợt sau).
+cả** mở màn **Thông báo**. Bên trái chuông là nút **Phê duyệt** (hình khiên), có số việc đang chờ; trên điện thoại cũng vậy.
 
 | Việc | Cách làm |
 |---|---|
