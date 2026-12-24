@@ -1,0 +1,60 @@
+# ADR 0027: Eve cho Windows 10 và 11
+
+- Trạng thái: Chấp nhận (24/12/2026), đang làm trên nhánh riêng, chưa phát hành
+- Căn cứ: các quyết định W1 đến W7 của chủ dự án ngày 24/12/2026; kết quả chạy thử kỹ thuật trên
+  máy Windows của GitHub cùng ngày; ISO/IEC 27001:2022 A.5.15, A.5.23, A.8.2, A.8.9, A.8.19, A.8.24,
+  A.8.25, A.8.32
+
+## Bối cảnh
+
+Eve chạy trên Linux bằng năm container. Người dùng laptop hoặc PC Windows cần một phần mềm bình
+thường: cài từ Store, bấm biểu tượng là mở, không cần Docker, không mở trong trình duyệt, không
+làm nặng máy.
+
+## Quyết định
+
+1. **Chạy thẳng trên Windows** (W1), không Docker, không WSL. Chỉ Windows 10 22H2 (19045) và
+   Windows 11, x64 (W2). Windows Server không thuộc phạm vi.
+2. **Hai chương trình.** `EveBrain.exe` (Rust, Tauri 2, WebView2 có sẵn trong Windows) là cửa sổ,
+   khay hệ thống và người canh. Lõi là máy chủ Eve sẵn có, chạy bằng Python đóng kèm, chỉ nghe ở
+   `127.0.0.1`. Cửa sổ khởi động lõi trong một Job Object: cửa sổ tắt kiểu gì thì mọi chương trình
+   con cũng tắt theo.
+3. **Cách hai bên nói chuyện.** Cửa sổ đưa khoá ngẫu nhiên 256 bit qua đầu vào chuẩn của lõi, không
+   qua dòng lệnh hay biến môi trường. Khoá mở `/api/desktop/shell/*`, chỉ từ chính máy này. Lõi báo
+   tin cho cửa sổ bằng một yêu cầu chờ dài 25 giây. Trang web nói với cửa sổ bằng một danh sách từ
+   cố định (`eve-window:minimize`, `close`...), không có cầu nối nào khác tới Windows.
+4. **Đăng nhập** (W5). Tài khoản Windows là lớp bảo vệ ban đầu: cửa sổ đổi một vé dùng một lần, sống
+   30 giây, lấy phiên. Muốn khoá Eve thì đặt mã PIN kèm mật khẩu Eve. Từ lúc đó các bước nhạy cảm
+   hỏi lại PIN hoặc mật khẩu. Truy cập từ xa chỉ bật được khi đã có mật khẩu.
+5. **Dữ liệu** ở `%USERPROFILE%\Eve Brain`, ngoài gói cài: gỡ Eve không mất dữ liệu. Thư mục chỉ cho
+   tài khoản đó, nhóm quản trị và Windows mở. Trước khi phiên bản mới đổi dữ liệu, Eve tự sao lưu.
+   Phiên bản cũ hơn dữ liệu thì từ chối mở.
+6. **Khi lõi lỗi**, cửa sổ thử lại ba lần, sau đó hiện trang nêu lý do với nút Thử lại, Khôi phục bản
+   sao lưu và Mở nhật ký. Lõi im quá 120 giây coi là treo thì được khởi động lại.
+7. **Ba mức dùng máy.** Mức đặt giới hạn bộ nhớ, CPU và số việc nền cùng lúc bằng Job Object. Vòng lặp
+   nền trên Windows thức dậy ít hơn ba lần so với máy chủ.
+8. **Thành phần đóng kèm** (`desktop/windows/thanh-phan.py`): Git, Node.js, rclone, cloudflared,
+   Codex, Piper và giọng đọc, Zalo cá nhân. Mỗi tệp ghim phiên bản và SHA-256. Chương trình phụ chỉ
+   chạy khi tính năng của nó đang bật. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
+   cửa sổ của chính nó.
+9. **Gói MSIX** cho Microsoft Store (W6). Tự khởi động cùng Windows mặc định tắt. Kênh phát hành cụ
+   thể chưa chốt.
+10. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
+    container Linux.
+
+## Phương án đã loại
+
+| Phương án | Vì sao loại |
+|---|---|
+| Docker Desktop | Nặng, giấy phép trả phí với công ty lớn, người dùng phải tự cài |
+| WSL2 kèm bộ cài Linux | Cần bật tính năng Windows và khởi động lại, tốn RAM cố định, khó cập nhật qua Store |
+| Electron | Nặng hơn WebView2 khoảng 150 MB đĩa và nhiều RAM hơn |
+| Viết lại lõi bằng ngôn ngữ khác | Hai bộ mã phải giữ giống nhau |
+
+## Rủi ro còn lại
+
+- `O_NOFOLLOW` không có trên Windows: `hostos.open_fd` tự kiểm liên kết và junction trước rồi sau khi
+  mở. Có khe rất ngắn giữa hai bước, chỉ phần mềm đang chạy bằng chính tài khoản đó lợi dụng được.
+- Phần mềm khác chạy cùng tài khoản Windows đọc được thư mục dữ liệu, như với mọi phần mềm máy tính.
+  Dữ liệu mật trong đó vẫn mã hoá bằng khoá chính, nhưng khoá nằm cùng thư mục.
+- Máy GitHub là Windows Server. Trước khi phát hành phải thử trên Windows 10 22H2 và Windows 11 thật.

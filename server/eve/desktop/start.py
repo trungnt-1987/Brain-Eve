@@ -69,7 +69,7 @@ def environment(home: Path, app: Path, *, port: int, zalo_port: int) -> dict[str
     programs = {
         "EVE_WEB_DIR": app / "web",
         "EVE_CODEX_BIN": app / "codex" / "codex.exe",
-        "EVE_PIPER_BIN": app / "piper" / "piper.exe",
+        "EVE_PIPER_BIN": app / "piper" / "piper.py",
         "EVE_PIPER_VOICES_DIR": app / "piper" / "voices",
         "EVE_RCLONE_BIN": app / "rclone" / "rclone.exe",
     }
