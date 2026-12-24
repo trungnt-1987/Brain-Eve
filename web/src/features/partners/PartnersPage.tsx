@@ -5,7 +5,8 @@
 // filter, unread counts, pin and mute. Middle: the chat with the one picked, which is the main
 // chat screen limited to that Trợ lý. Right: its settings and chats, or a workflow's progress
 // and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
-// "/" menu or a notice opens it.
+// "/" menu or a notice opens it. On a phone the page without one is the list itself (v0.1.31), and a
+// chat goes back to it.
 import { confirm } from '../../ui/confirm';
 import {
   Bell,
@@ -128,8 +129,11 @@ export function agentModel(persona: string, agents: AgentSummary[]): { provider:
 
 export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const raw = params.get('p') ?? 'core';
+  /** A phone shows one thing at a time: the list, until something in it is picked. */
+  const listOnly = phone && !params.has('p');
   const persona = PERSONA.test(raw) ? raw : 'core';
   const [tab, setTab] = useState<Tab>(persona.startsWith('workflow:') || params.get('tab') === 'workflows' ? 'workflows' : 'agents');
   const [data, setData] = useState<AgentsList | null>(null);
@@ -137,7 +141,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const [error, setError] = useState<string | null>(null);
   /** The right column shows a form for a new assistant or workflow. */
   const [creating, setCreating] = useState<'agent' | 'workflow' | null>(null);
-  /** Counts presses of "new": the form is in the right column, closed on a phone. */
+  /** Counts presses of "new" while the form is up: it is in the right column, closed on a phone. */
   const [formRequest, setFormRequest] = useState(0);
   const undo = useUndo();
 
@@ -153,12 +157,10 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   }, [t]);
 
   // Opening a Trợ lý reads its chats: its unread count goes, in every tab (sample); then the
-  // list is read (also on the first visit).
+  // list is read (also on the first visit). The list alone opens nobody's chats.
   useEffect(() => {
-    void openedPersona(persona)
-      .catch(() => undefined)
-      .then(() => reload());
-  }, [persona, reload]);
+    void (listOnly ? Promise.resolve() : openedPersona(persona).catch(() => undefined)).then(() => reload());
+  }, [listOnly, persona, reload]);
 
   const select = useCallback(
     (key: string) => {
@@ -203,6 +205,57 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
         }
       : undefined;
 
+  const sideTitle = creating ? t(creating === 'agent' ? 'partners.newAgent' : 'partners.newWorkflow') : name;
+  const list = (
+    <PartnerList
+      page={listOnly}
+      tab={tab}
+      onTab={setTab}
+      data={data}
+      workflows={workflows}
+      persona={creating || listOnly ? null : persona}
+      error={error}
+      onSelect={select}
+      onCreate={(kind) => {
+        setCreating(kind);
+        setFormRequest((n) => n + 1);
+      }}
+      onChanged={reload}
+      onToast={(text) => undo.push({ text })}
+      onError={setError}
+    />
+  );
+  const side = (
+    <PartnerSide
+      persona={persona}
+      creating={creating}
+      agents={agents}
+      workflows={workflows ?? []}
+      core={data?.core ?? null}
+      onCreated={(key) => {
+        setCreating(null);
+        void reload().then(() => select(key));
+      }}
+      onCancelCreate={() => setCreating(null)}
+      onChanged={reload}
+      onToast={(text, back) => undo.push({ text, undo: back })}
+    />
+  );
+
+  if (listOnly) {
+    return (
+      <>
+        {list}
+        {creating && (
+          <Sheet title={sideTitle} tall className="cx-sheet" onClose={() => setCreating(null)}>
+            {side}
+          </Sheet>
+        )}
+        <UndoToasts undo={undo} />
+      </>
+    );
+  }
+
   return (
     <>
       <ChatPage
@@ -212,49 +265,24 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
         look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
-        sideRequest={formRequest}
+        sideRequest={creating ? formRequest : 0}
         phone={{
           title: name,
           sub: t(persona.startsWith('workflow:') ? 'partners.phone.flow' : 'partners.title'),
           listTitle: t('partners.title'),
-          sideTitle: creating ? t(creating === 'agent' ? 'partners.newAgent' : 'partners.newWorkflow') : name,
+          back: {
+            label: t('partners.phone.back'),
+            onClick: () => {
+              setCreating(null);
+              setParams({});
+            },
+          },
+          sideTitle,
           settings: persona.startsWith('workflow:') ? undefined : t('partners.phone.settings'),
           onSideClose: () => setCreating(null),
         }}
-        list={
-          <PartnerList
-            tab={tab}
-            onTab={setTab}
-            data={data}
-            workflows={workflows}
-            persona={creating ? null : persona}
-            error={error}
-            onSelect={select}
-            onCreate={(kind) => {
-              setCreating(kind);
-              setFormRequest((n) => n + 1);
-            }}
-            onChanged={reload}
-            onToast={(text) => undo.push({ text })}
-            onError={setError}
-          />
-        }
-        side={
-          <PartnerSide
-            persona={persona}
-            creating={creating}
-            agents={agents}
-            workflows={workflows ?? []}
-            core={data?.core ?? null}
-            onCreated={(key) => {
-              setCreating(null);
-              void reload().then(() => select(key));
-            }}
-            onCancelCreate={() => setCreating(null)}
-            onChanged={reload}
-            onToast={(text, back) => undo.push({ text, undo: back })}
-          />
-        }
+        list={list}
+        side={side}
       />
       <UndoToasts undo={undo} />
     </>
@@ -262,6 +290,8 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
 }
 
 interface ListProps {
+  /** Phone: the list is the page, with its two buttons at the foot; otherwise it is in a sheet. */
+  page: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
   data: AgentsList | null;
@@ -275,7 +305,7 @@ interface ListProps {
   onError: (text: string | null) => void;
 }
 
-function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
+function PartnerList({ page, tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
   const { t } = useTranslation();
   const phone = usePhone();
   const view = usePersonaView();
@@ -637,8 +667,11 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
       />
     );
     const filters = tab === 'agents' ? tags.map((x) => x.name) : groups;
+    const createLabel = t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow');
+    const create = () => onCreate(tab === 'agents' ? 'agent' : 'workflow');
+    const importFile = () => fileInput.current?.click();
     return (
-      <nav className="pt-ph-list" aria-label={t('partners.title')}>
+      <nav className={`pt-ph-list${page ? ' page' : ''}`} aria-label={t('partners.title')}>
         <PhoneTabs<Tab>
           label={t('partners.title')}
           value={tab}
@@ -651,20 +684,18 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             { id: 'workflows', label: t('partners.tabs.workflows'), count: workflows?.length },
           ]}
         />
-        {total > 6 && (
-          <label className="ph-find">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              maxLength={120}
-              aria-label={t('partners.search')}
-              placeholder={t('partners.search')}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-        )}
-        {filters.length > 0 && (
+        <label className="ph-find">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            maxLength={120}
+            aria-label={t('partners.search')}
+            placeholder={t('partners.search')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {(filters.length > 0 || (page && tab === 'agents')) && (
           <PhoneChips
             label={tab === 'agents' ? t('partners.allTags') : t('partners.allGroups')}
             value={filter}
@@ -688,45 +719,52 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             </p>
           </Said>
         )}
-        <ul className="ph-list">
-          {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
-          {rows.map((row) =>
-            'agent' in row
-              ? line(
-                  row,
-                  <AgentAvatar
-                    slug={(row.agent as AgentSummary).slug}
-                    avatar={(row.agent as AgentSummary).avatar}
-                    avatarUrl={(row.agent as AgentSummary).avatar_url}
-                    size={36}
-                  />,
-                  row.agent as AgentSummary,
-                )
-              : line(
-                  row,
-                  <span className="pt-flow-tile">
-                    <WorkflowIcon aria-hidden="true" />
-                  </span>,
-                  undefined,
-                  (row as { flow: WorkflowSummary }).flow,
-                ),
+        <div className="pt-ph-rows">
+          <ul className="ph-list">
+            {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
+            {rows.map((row) =>
+              'agent' in row
+                ? line(
+                    row,
+                    <AgentAvatar
+                      slug={(row.agent as AgentSummary).slug}
+                      avatar={(row.agent as AgentSummary).avatar}
+                      avatarUrl={(row.agent as AgentSummary).avatar_url}
+                      size={36}
+                    />,
+                    row.agent as AgentSummary,
+                  )
+                : line(
+                    row,
+                    <span className="pt-flow-tile">
+                      <WorkflowIcon aria-hidden="true" />
+                    </span>,
+                    undefined,
+                    (row as { flow: WorkflowSummary }).flow,
+                  ),
+            )}
+          </ul>
+          {loaded && rows.length === 0 && (total > 0 || tab === 'workflows') && (
+            <p className="ph-empty">{total === 0 ? t('partners.emptyWorkflows') : t('partners.noMatch')}</p>
           )}
-        </ul>
-        {loaded && rows.length === 0 && (total > 0 || tab === 'workflows') && (
-          <p className="ph-empty">{total === 0 ? t('partners.emptyWorkflows') : t('partners.noMatch')}</p>
+        </div>
+        {page ? (
+          <div className="pt-ph-foot">
+            <button type="button" onClick={create}>
+              <Plus aria-hidden="true" />
+              {createLabel}
+            </button>
+            <button type="button" className="secondary" onClick={importFile}>
+              <Upload aria-hidden="true" />
+              {t('partners.import')}
+            </button>
+          </div>
+        ) : (
+          <SheetRows
+            onClose={() => undefined}
+            items={['-', { icon: Plus, label: createLabel, onSelect: create }, { icon: Upload, label: t('partners.import'), onSelect: importFile }]}
+          />
         )}
-        <SheetRows
-          onClose={() => undefined}
-          items={[
-            '-',
-            {
-              icon: Plus,
-              label: t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow'),
-              onSelect: () => onCreate(tab === 'agents' ? 'agent' : 'workflow'),
-            },
-            { icon: Upload, label: t('partners.import'), onSelect: () => fileInput.current?.click() },
-          ]}
-        />
         {importInput}
         {tagEditor && (
           <Sheet title={t('partners.tags.title', { name: tagging?.name })} className="pt-sheet" onClose={() => setTagging(null)}>

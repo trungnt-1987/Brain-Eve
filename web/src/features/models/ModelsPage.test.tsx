@@ -447,7 +447,7 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
     const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
     expect(within(form).getByRole('note')).toHaveTextContent(
-      'Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
+      'Cách đăng nhập này CHƯA CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
     );
     expect(within(form).queryByLabelText('Token')).not.toBeInTheDocument();
     expect(within(form).queryByRole('radio', { name: 'Nhập token key' })).not.toBeInTheDocument();

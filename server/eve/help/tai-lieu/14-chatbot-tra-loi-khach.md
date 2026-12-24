@@ -46,7 +46,7 @@ Thẻ Kênh (từ v0.1.6): mỗi tài khoản là một dòng có logo kênh và
 
 ### Chatbot có an toàn không, cần lưu ý gì khi dùng cho khách?
 Từ khoá: an toàn chatbot, người ngoài lừa bot, Zalo cá nhân rủi ro, tài khoản phụ, báo khách là bot, dữ liệu khách mã hoá, xoá dữ liệu khách.
-Bot trả lời người ngoài thay mặt tài khoản của bạn, người ngoài có thể cố lừa bot; vì vậy bot không đọc ghi chú khác, không tự gửi ra ngoài, mọi việc ngoài phạm vi phải qua Phê duyệt, lời nhắn trong chat không bao giờ duyệt thay chủ. Tin nhắn, hồ sơ khách, ghi chú được mã hoá trong cơ sở dữ liệu của bộ não. Xoá bot thì hội thoại vẫn còn (chỉ ghi lại); xoá kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó. Zalo cá nhân dùng API không chính thức: nên dùng tài khoản phụ, không spam và báo cho khách biết đang nói chuyện với bot. Một chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó. Cần tuân thủ quy định bảo vệ dữ liệu cá nhân nơi bạn hoạt động.
+Bot trả lời người ngoài thay mặt tài khoản của bạn, người ngoài có thể cố lừa bot; vì vậy bot không đọc ghi chú khác, không tự gửi ra ngoài, mọi việc ngoài phạm vi phải qua Phê duyệt, lời nhắn trong chat không bao giờ duyệt thay chủ. Tin nhắn, hồ sơ khách, ghi chú được mã hoá trong cơ sở dữ liệu của bộ não. Xoá bot thì hội thoại vẫn còn (chỉ ghi lại); xoá kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó. Zalo cá nhân dùng API chưa chính thức: nên dùng tài khoản phụ, không spam và báo cho khách biết đang nói chuyện với bot. Một chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó. Cần tuân thủ quy định bảo vệ dữ liệu cá nhân nơi bạn hoạt động.
 
 ### Chatbot dùng Model nào và chi phí ra sao?
 Từ khoá: Model chatbot, chi phí chatbot, nhiều khách cùng lúc, hạn mức, Model nền cho bot.

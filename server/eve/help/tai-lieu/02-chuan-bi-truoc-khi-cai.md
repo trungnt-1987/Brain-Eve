@@ -50,7 +50,7 @@ Không cần cài trước. Bộ cài tự cài Docker Engine (kèm buildx và c
 
 ### Cần chuẩn bị gì để Chatbot trả lời khách trên Telegram hoặc Zalo?
 Từ khoá: chuẩn bị chatbot, bot Telegram, Zalo phụ, tài liệu bot, Trợ lý.
-Cần: (1) một Trợ lý trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là không chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
+Cần: (1) một Trợ lý trong Eve làm "giọng" của bot, kèm tài liệu khách cần biết (bảng giá, chính sách); (2) với Telegram: một bot mới tạo ở @BotFather, khác với bot dùng để chủ nói chuyện với Eve; (3) với Zalo: một tài khoản Zalo phụ đã đăng nhập ở Kênh nhắn tin > Zalo cá nhân (API Zalo cá nhân là chưa chính thức, nên không dùng tài khoản chính); (4) với Messenger: một Page Facebook khác Page đang nói chuyện với Eve, một ứng dụng Meta và Eve phải truy cập được từ internet (ví dụ bật Truy cập từ xa); (5) ít nhất một Model đã kết nối. Chi tiết ở file 14 và 15.
 
 ## Danh sách kiểm tra
 

@@ -7,7 +7,7 @@ ma_nguon-mau does: the device-code flow of OpenAI's Codex CLI, with Codex's publ
 Eve asks auth.openai.com for a short code, the owner types it at auth.openai.com/codex/device
 while signed in to ChatGPT, and Eve then receives an access token and a refresh token.
 
-**Not an official way in.** OpenAI made this sign-in for its own Codex apps. It may stop
+**Not yet an official way in.** OpenAI made this sign-in for its own Codex apps. It may stop
 working, or be refused for an account, whenever OpenAI changes it; the page says so.
 
 Security:

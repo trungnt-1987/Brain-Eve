@@ -35,7 +35,7 @@
   html.phone-ui .ap-tabs { height: 38px; gap: 0; padding: 0 var(--sp-1); background: var(--surface); }
   html.phone-ui .ap-tabs button { height: 38px; min-height: 0; padding: 0 9px; border: 0; border-radius: 0; font-size: 0.875rem; font-weight: 500; line-height: 1; }
   html.phone-ui .ap-tabs button[aria-selected='true'] { color: var(--brand-strong); font-weight: 600; box-shadow: inset 0 -2px var(--brand); }
-  html.phone-ui .ap-page > .ap-meta, html.phone-ui .nt-sheet-approvals > .ap-meta { margin: 0; padding: 36px var(--sp-5); font-size: 0.875rem; text-align: center; }
+  html.phone-ui .ap-page > .ap-meta { margin: 0; padding: 36px var(--sp-5); font-size: 0.875rem; text-align: center; }
   html.phone-ui .ap-error { padding: var(--sp-2) var(--sp-3); }
   html.phone-ui .ap-list { grid-template-columns: minmax(0, 1fr); gap: 0; border-bottom: 1px solid var(--line); }
   html.phone-ui .ap-item { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2h) var(--sp-3); gap: var(--sp-1h); border: 0; border-radius: 0; box-shadow: none; }

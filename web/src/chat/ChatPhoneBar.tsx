@@ -25,6 +25,8 @@ export interface PersonaBar {
   /** The line under the name, which opens the list of assistants. */
   sub: string;
   listTitle: string;
+  /** Back to the page the list has of its own (v0.1.31). */
+  back: { label: string; onClick: () => void };
   sideTitle: string;
   /** Eve Core and assistants have settings of their own; a workflow has its steps. */
   settings?: string;
@@ -75,6 +77,8 @@ export function ChatPhoneBar({ persona, chat, project, projects, busy, list, sid
         menu={menu}
         menuTitle={persona && !chat ? persona.title : title}
         noHelp
+        back={persona?.back}
+        bell={!persona}
       >
         <BarButton
           icon={History}

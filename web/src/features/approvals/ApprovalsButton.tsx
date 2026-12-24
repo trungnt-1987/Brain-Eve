@@ -15,7 +15,7 @@ import './i18n';
 import './approvals.css';
 
 /** How many items wait for the owner; read again on a live notice, on a change and now and then. */
-export function useApprovalsCount(liveVersion: number, screenId: string | null): number {
+function useApprovalsCount(liveVersion: number, screenId: string | null): number {
   const [count, setCount] = useState(0);
 
   const load = useCallback(() => {

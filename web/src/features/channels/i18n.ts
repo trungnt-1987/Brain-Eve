@@ -13,7 +13,7 @@ const vi = {
       noPolling: 'Chưa nhận tin: tự lấy tin đang tắt',
       noPublicUrl: 'Cần địa chỉ Internet công khai',
       pollFailed: 'Bot chưa kết nối được',
-      zaloRisk: 'Dùng API Zalo không chính thức',
+      zaloRisk: 'Dùng API Zalo chưa chính thức',
       setupMissing: 'Chưa nối được container Zalo',
       copyCode: 'Chép mã ghép',
     },
@@ -170,7 +170,7 @@ const vi = {
     },
     zalo: {
       // Trung's own words (03/12/2026, M12a).
-      warn: 'API Zalo hiện Eve đang sử dụng hiện tại là không chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép.',
+      warn: 'API Zalo hiện Eve đang sử dụng hiện tại là chưa chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép.',
       states: {
         unknown: 'chưa rõ',
         logged_out: 'chưa đăng nhập',
@@ -196,7 +196,7 @@ const vi = {
       setupMissing: 'Eve chưa nối được với container Zalo: cập nhật Eve lên bản mới nhất rồi thử lại.',
       dialog: {
         title: 'Kết nối Zalo cá nhân',
-        risk: 'Zalo có thể khoá tài khoản dùng API không chính thức. Nên dùng tài khoản phụ.',
+        risk: 'Zalo có thể khoá tài khoản dùng API chưa chính thức. Nên dùng tài khoản phụ.',
         nickname: 'Tên gợi nhớ (tuỳ chọn)',
         nicknamePh: 'Ví dụ: Zalo bán hàng',
         again: 'Đăng nhập lại tài khoản {{name}}.',
@@ -238,7 +238,7 @@ const en = {
       noPolling: 'No messages yet: polling is off',
       noPublicUrl: 'Needs a public Internet address',
       pollFailed: 'The bot cannot connect',
-      zaloRisk: 'Uses an unofficial Zalo API',
+      zaloRisk: 'Uses a Zalo API that is not yet official',
       setupMissing: 'The Zalo container is not connected',
       copyCode: 'Copy the pairing code',
     },
@@ -393,7 +393,7 @@ const en = {
       ],
     },
     zalo: {
-      warn: 'The Zalo API Eve uses is unofficial: never use it for spam or for anything Zalo\'s policies and terms do not allow.',
+      warn: 'The Zalo API Eve uses is not yet official: never use it for spam or for anything Zalo\'s policies and terms do not allow.',
       states: {
         unknown: 'unknown',
         logged_out: 'logged out',
@@ -419,7 +419,7 @@ const en = {
       setupMissing: 'Eve is not linked to the Zalo container yet: update Eve to the latest version, then try again.',
       dialog: {
         title: 'Connect Zalo personal',
-        risk: 'Zalo may lock accounts that use an unofficial API. Use a secondary account.',
+        risk: 'Zalo may lock accounts that use an API that is not yet official. Use a secondary account.',
         nickname: 'Nickname (optional)',
         nicknamePh: 'For example: Sales Zalo',
         again: 'Log in to {{name}} again.',

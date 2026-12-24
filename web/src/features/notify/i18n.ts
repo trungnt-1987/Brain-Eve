@@ -114,13 +114,11 @@ const vi = {
       hours: '{{count}} giờ',
     },
     phone: {
-      bellBoth: 'Thông báo, {{notices}} chưa đọc, {{approvals}} việc chờ duyệt',
       markRead: 'Đánh dấu đã đọc',
       markUnread: 'Đánh dấu chưa đọc',
       whole: 'Xem hết nội dung',
       needed: 'Nên báo tin loại này',
       notNeeded: 'Không cần báo tin loại này',
-      openApprovals: 'Mở trang Phê duyệt',
     },
     toast: {
       region: 'Thông báo mới',
@@ -311,13 +309,11 @@ const en: typeof vi = {
       hours: '{{count}} h',
     },
     phone: {
-      bellBoth: 'Notifications, {{notices}} unread, {{approvals}} waiting for approval',
       markRead: 'Mark as read',
       markUnread: 'Mark as unread',
       whole: 'Show the whole text',
       needed: 'Keep telling me about this kind',
       notNeeded: 'No need to tell me about this kind',
-      openApprovals: 'Open the Approvals page',
     },
     toast: {
       region: 'New notifications',

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
@@ -94,6 +94,11 @@ afterEach(() => {
   setCsrfToken(null);
 });
 
+function Where() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{pathname + search}</output>;
+}
+
 function page(path = '/partners') {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -182,18 +187,58 @@ describe('PartnersPage', () => {
     expect(JSON.parse(String(calls('PATCH', '/api/chat/conversations/c1')[1]?.[1]?.body))).toEqual({ title: 'Bài hai' });
   });
 
-  it('on a phone picks an assistant and creates one from the title of the top bar (v0.1.29)', async () => {
+  const onPhone = (path: string) => {
     asPhone();
     render(
-      <MemoryRouter initialEntries={['/partners']}>
+      <MemoryRouter initialEntries={[path]}>
         <PhoneScreen title="Trợ lý">
           <PartnersPage />
+          <Where />
         </PhoneScreen>
       </MemoryRouter>,
     );
-    const user = userEvent.setup();
-    const title = document.querySelector('.pb-sub-btn') as HTMLElement;
-    await user.click(title);
+    return userEvent.setup();
+  };
+
+  it('on a phone opens on the whole list, not on a chat (v0.1.31)', async () => {
+    const user = onPhone('/partners');
+    const list = within(await screen.findByRole('navigation', { name: 'Trợ lý' }));
+    expect(await list.findByRole('button', { name: /^Người viết/ })).toBeInTheDocument();
+    expect(list.getByRole('tab', { name: 'Trợ lý 1' })).toHaveAttribute('aria-selected', 'true');
+    // The search box and the filter are there however short the list is.
+    expect(list.getByRole('searchbox', { name: 'Tìm theo tên, vai trò, tag' })).toBeInTheDocument();
+    expect(list.getByRole('button', { name: 'Tất cả trợ lý' })).toHaveAttribute('aria-pressed', 'true');
+    expect(list.getByRole('button', { name: 'Tạo trợ lý' })).toBeInTheDocument();
+    expect(list.getByRole('button', { name: 'Nhập (.zip)' })).toBeInTheDocument();
+    // No sheet, no chat, and nobody's messages were marked as read.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(calls('POST', '/api/personas/core/opened')).toHaveLength(0);
+
+    await user.click(list.getByRole('button', { name: /^Người viết/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/partners?p=agent%3Aviet-bai');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Người viết' })).toBeInTheDocument();
+    await waitFor(() => expect(calls('POST', '/api/personas/agent%3Aviet-bai/opened')).toHaveLength(1));
+
+    await user.click(screen.getByRole('button', { name: 'Danh sách trợ lý' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/partners$/);
+    expect(await screen.findByRole('button', { name: 'Nhập (.zip)' })).toBeInTheDocument();
+  });
+
+  it('on a phone creates an assistant from the list and opens its chat', async () => {
+    const user = onPhone('/partners');
+    await user.click(await screen.findByRole('button', { name: 'Tạo trợ lý' }));
+    const box = within(screen.getByRole('dialog', { name: 'Tạo trợ lý' }));
+    await user.type(await box.findByLabelText('Tên'), 'Kiểm chứng');
+    fetchApi.queue('POST /api/agents', jsonResponse(201, { slug: 'viet-bai', commit: 'abc' }));
+    await user.click(box.getByRole('button', { name: 'Tạo trợ lý' }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/partners?p=agent%3Aviet-bai'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('on a phone changes the assistant from the title of its chat (v0.1.29)', async () => {
+    const user = onPhone('/partners?p=core');
+    await user.click(document.querySelector('.pb-sub-btn') as HTMLElement);
     const list = within(screen.getByRole('dialog'));
     expect(await list.findByRole('button', { name: 'Thao tác khác: Người viết' })).toBeInTheDocument();
     await user.click(list.getByRole('button', { name: /Tạo trợ lý/ }));
