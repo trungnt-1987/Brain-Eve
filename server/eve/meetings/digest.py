@@ -521,8 +521,8 @@ _MORE = re.compile(
     r"|\bthứ (?:hai|ba|tư|năm|sáu|bảy|bẩy)\b|\b(?:sáng|trưa|chiều|tối) mai\b|\btừ ;"
     r"|\b(?:không|chưa|khỏi|đừng|chẳng)"
     r"(?: (?:phải|cần|kịp|chắc|nhất thiết|để|tới|đến|là|thể|xong|làm|nộp|gửi))* ;"
-    r"|; (?:thì )?(?:không|chưa|chẳng) (?:chắc |thể )?(?:kịp|được|xong|nổi|phải)\b"
-    r"(?! (?:trễ|muộn|quá|chậm))"
+    r"|; (?:thì )?(?:không|chưa|chẳng) (?:chắc |thể )?(?:kịp|được|xong|nổi|phải)"
+    r"(?: (?:đâu|rồi|nhé|nha|ạ|anh|chị|em))*$"
     r"|; (?:hai|ba|tư|sáu|bảy|bẩy)(?: (?:hai|ba|tư|sáu|bảy|bẩy)\b|$)"
     r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
 )
@@ -638,7 +638,9 @@ def _figures(said: str) -> str:
     text = _plain(text)
     text = re.sub(r"\b(\d{1,2}/\d{1,2})/(\d{2})\b", r"\1/20\2", text)
     text = re.sub(
-        r"(^(?:tới )?|\b(?:trước|đến|(?:chậm|trễ|muộn) nhất|hạn|hạn là|vào) )(\d\d tháng này)\b",
+        r"(^(?:(?:tới|đến) )?|\b(?:trước|vào|(?:chậm|trễ|muộn) nhất(?: là)?|chốt(?: là)?"
+        r"|(?:hạn|deadline)(?: (?:chót|cuối|nộp))?(?: là)?|(?:hạn|làm|cho) (?:tới|đến)) )"
+        r"(\d\d tháng này)\b",
         r"\1ngày \2",
         text,
     )
