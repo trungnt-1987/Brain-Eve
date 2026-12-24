@@ -27,7 +27,7 @@ import {
   Upload,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -144,6 +144,10 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   /** Counts presses of "new" while the form is up: it is in the right column, closed on a phone. */
   const [formRequest, setFormRequest] = useState(0);
   const undo = useUndo();
+  // Kept here, so that a phone finds the list as it was left when it comes back from a chat.
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const scrolledRef = useRef(0);
 
   const reload = useCallback(async () => {
     try {
@@ -209,6 +213,7 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const list = (
     <PartnerList
       page={listOnly}
+      look={{ query, setQuery, filter, setFilter, scrolledRef }}
       tab={tab}
       onTab={setTab}
       data={data}
@@ -289,9 +294,20 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   );
 }
 
+/** What the person looks for in the list, and how far down they are. */
+interface Look {
+  query: string;
+  setQuery: (query: string) => void;
+  /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
+  filter: string;
+  setFilter: (filter: string) => void;
+  scrolledRef: RefObject<number>;
+}
+
 interface ListProps {
   /** Phone: the list is the page, with its two buttons at the foot; otherwise it is in a sheet. */
   page: boolean;
+  look: Look;
   tab: Tab;
   onTab: (tab: Tab) => void;
   data: AgentsList | null;
@@ -305,16 +321,19 @@ interface ListProps {
   onError: (text: string | null) => void;
 }
 
-function PartnerList({ page, tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
+function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
   const { t } = useTranslation();
   const phone = usePhone();
   const view = usePersonaView();
   /** Phone: the sheets of the tag in force and of its new name, and of the times to mute for. */
   const [tagSheet, setTagSheet] = useState<'menu' | 'rename' | null>(null);
   const [muting, setMuting] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
-  const [filter, setFilter] = useState('');
+  const { query, setQuery, filter, setFilter, scrolledRef } = look;
+  const rowsBox = useRef<HTMLDivElement | null>(null);
+  const filled = data !== null;
+  useLayoutEffect(() => {
+    if (page && filled) rowsBox.current?.scrollTo?.({ top: scrolledRef.current });
+  }, [page, filled, scrolledRef]);
   const [menu, setMenu] = useState<string | null>(null);
   // v0.1.22: the open row's "..." button and menu; a press outside them or Esc closes the menu.
   const menuBox = useRef<HTMLLIElement | null>(null);
@@ -719,7 +738,7 @@ function PartnerList({ page, tab, onTab, data, workflows, persona, error, onSele
             </p>
           </Said>
         )}
-        <div className="pt-ph-rows">
+        <div className="pt-ph-rows" ref={rowsBox} onScroll={(e) => (scrolledRef.current = e.currentTarget.scrollTop)}>
           <ul className="ph-list">
             {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
             {rows.map((row) =>

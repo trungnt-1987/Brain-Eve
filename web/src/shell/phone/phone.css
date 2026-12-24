@@ -38,8 +38,8 @@
   /* ---- top bar ---- */
   .topbar.pb { display: flex; gap: 0; height: calc(48px + env(safe-area-inset-top)); min-height: 0; padding: env(safe-area-inset-top) var(--sp-1) 0; }
   .pb-part { display: contents; }
-  /* The name keeps 112 px: on a 320 px phone with many icons these give way first, down to 36 px. */
-  .pb-title { position: relative; display: grid; align-content: center; flex: 1 0 112px; min-width: 0; height: 44px; padding-left: var(--sp-2h); }
+  /* The name keeps 120 px: on a 320 px phone with many icons these give way first, down to 36 px. */
+  .pb-title { position: relative; display: grid; align-content: center; flex: 1 0 120px; min-width: 0; height: 44px; padding-left: var(--sp-2h); }
   .pb-back + .pb-title { padding-left: var(--sp-hair); }
   .pb-name { margin: 0; min-width: 0; font-size: 1rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pb-sub, .pb .brain-btn { color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 0.9375rem; }
@@ -259,7 +259,7 @@
 
   /* ---- "Thêm": every screen, four in a row ---- */
   .mn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 var(--sp-1h); }
-  .mn-item { display: grid; justify-items: center; align-content: center; gap: 6px; height: 74px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: 0.8125rem; font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
+  .mn-item { display: grid; justify-items: center; align-content: center; gap: 6px; height: 74px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: min(0.8125rem, 3.8vw); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
   .mn-item svg { width: 28px; height: 28px; color: var(--brand); }
   .mn-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; overflow: hidden; line-height: 1.25; }
   .mn-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
@@ -270,10 +270,10 @@
   .mn-me .am-avatar { width: 36px; height: 36px; margin-right: var(--sp-2); font-size: 0.875rem; }
   .mn-me .pb-ib { width: 46px; height: 52px; }
   .mn-me .pb-ib > svg { width: 26px; height: 26px; }
-  .mn-who { display: flex; align-items: baseline; gap: var(--sp-1h); flex: 1; min-width: 0; }
-  .mn-who b { font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* On a narrow phone the version gives way before the name. */
-  .mn-who .side-ver { flex: 0 1000 auto; min-width: 0; }
+  /* On a narrow phone the version gives way to the name: it falls to a second line nobody sees. */
+  .mn-who { display: flex; flex-wrap: wrap; column-gap: var(--sp-1h); flex: 1; min-width: 0; height: 1.5rem; line-height: 1.5rem; overflow: hidden; }
+  .mn-who b { flex: none; max-width: 100%; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mn-who .side-ver { flex: none; line-height: inherit; }
   .mn-lang > span:first-child { font-size: 0.9375rem; font-weight: 600; }
   .mn-dot { position: absolute; top: 11px; right: 8px; }
   .sheet-sub { padding-bottom: 0; }

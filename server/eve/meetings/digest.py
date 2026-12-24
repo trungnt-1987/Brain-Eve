@@ -529,22 +529,33 @@ _MORE = re.compile(
 #: Said beside a date, these doubt it or say that nobody can then: "thứ sáu, chưa chắc", "thứ sáu em
 #: không kịp", "không ai rảnh ngày mai", "ngày mai gửi là trễ". What to do when it goes wrong
 #: is no doubt, nor is who does it: "thứ sáu, không kịp thì báo", "thứ sáu, chưa rõ ai làm".
-_NOT = r"(?:không|chưa|chẳng|chả)"
-_END = r"(?= *(?:$|[,;]|(?:đâu|rồi|mất|nhé|nha|ạ|anh|chị|em|nữa|cả)\b))"
+_NOT = r"(?:không|chưa|chẳng|chả|hổng|hông|hỏng)"
+_END = r"(?= *(?:$|;|(?:đâu|rồi|mất|lắm|quá|nhé|nha|ạ|anh|chị|em|nữa|cả)\b))"
 _DOUBT = re.compile(
-    rf"\b(?:{_NOT}|khó) (?:dám )?(?:chắc|biết|rõ)\b"
-    r"(?! (?:thì|gì|chỗ|hỏi|cứ|ai|người nào|làm ở|nội dung))"
-    r"|\bkhó (?:mà |lòng )?(?:kịp|xong|được|làm)\b(?! (?:thì|cũng|mấy))"
+    rf"\b(?:{_NOT}|khó) (?:dám )?chắc\b(?! thì)"
+    rf"|\b(?:{_NOT}|khó) (?:dám )?(?:biết|rõ)"
+    rf"(?:{_END}| (?:\w+ )*?(?:có|kịp|xong|được|nổi|khi|bao giờ)\b)"
+    r"|\bkhó (?:mà |lòng )?(?:kịp|xong|được|làm)\b(?! (?:thì|cũng|mấy|đâu))"
+    rf"|\b(?:thì|là|hơi|rất|cũng) khó{_END}|; khó{_END}"
     rf"|\b{_NOT} (?:thể |làm |gửi |nộp |giao |trả )?(?:kịp|xong|nổi)\b"
-    r"(?! (?:thì|là|cũng|vẫn|phải|sẽ|báo|cứ|nhớ|nhắn|gọi|hỏi))"
+    rf"(?! (?:thì|là|cũng|vẫn|phải|sẽ|báo|cứ|nhớ|nhắn|gọi|hỏi|{_NOT}"
+    r"|(?:em|anh|chị) (?:báo|nhắn|gọi)))"
     rf"|\b{_NOT} (?!ai\b|để\b|được\b|cần\b|phải\b)\w+ (?:\w+ )?được{_END}"
-    rf"|\b{_NOT} (?:có )?ai (?:rảnh|kịp|làm|nhận|đi|dự|họp|trực|ở|có mặt)\b"
-    r"|(?<!đừng )(?<!không )\b(?:sợ|e|lo|ngại) (?:là |rằng )?(?:không|chưa|khó|trễ|muộn|chậm)\b"
+    rf"|\b(?:gửi|nộp|làm|giao|họp|đi|xong) {_NOT} (?:được|kịp|nổi){_END}"
+    rf"|\b{_NOT} (?:có )?ai (?:rảnh|kịp|làm|nhận|đi|dự|họp|trực|ở|có mặt)\b(?! thì)"
+    r"|(?<!đừng )(?<!không )\b(?:sợ|e|lo|ngại) (?:là |rằng )?"
+    r"(?:không|chưa|khó|trễ|muộn|chậm)\b(?! nên)"
     r"|\b(?:hên xui|may ra|hoạ may|họa may)\b|\bsao (?:mà )?(?:kịp|xong|nổi|được)\b"
     r"|(?<!không )(?<!kẻo )\b(?:thì|là) (?:đã |quá |hơi |cũng )*(?:trễ|muộn|chậm|lỡ)\b(?! nhất)"
-    r"|(?<!được )(?<!đừng )(?<!còn )(?<!rồi )(?<!để )(?<!mới )(?<!không )\b(?:bận|nghỉ|vắng)"
-    rf"(?: (?:hết|cả ngày|họp|việc))*{_END}"
-    r"|(?<!được )(?<!đừng )\b(?:bận|nghỉ|vắng) (?:hết |cả |vào |đến )*;"
+    r"|(?<!được )(?<!đừng )(?<!còn )(?<!rồi )(?<!để )(?<!mới )(?<!không )(?<!khi )(?<!dù )"
+    r"\b(?:bận|nghỉ|vắng)\b(?! (?:mấy|cỡ|đến mấy|tới mấy|thế nào|cũng|thì))"
+)
+#: These say what comes after the day, not that it is in doubt: "quá thứ sáu là trễ", "thứ sáu
+#: không gửi là trễ", "trước thứ sáu em nghỉ".
+_AFTER_IT = re.compile(
+    rf"\b(?:quá|qua|hết|để quá|để qua) ;.*?\b(?:trễ|muộn|chậm|lỡ|phạt|nghỉ)\b"
+    rf"|\b{_NOT} (?:\w+ ){{1,2}}(?:là|thì|coi như) (?:trễ|muộn|chậm|lỡ|phạt)\b"
+    r"|\btrước (?:khi (?:\w+ )?nghỉ )?;(?: \w+)? nghỉ\b|\btrước khi (?:\w+ )?nghỉ ;"
 )
 #: "thứ sáu, nếu không kịp em báo": what then, not whether.
 _IF_NOT = re.compile(rf"\b(?:nếu|lỡ|nhỡ|có gì)(?: \w+){{0,2}}? (?:{_NOT}|khó|bận)\b.*")
@@ -553,19 +564,30 @@ _NO_LATER = re.compile(
     r"\b((?:không|chẳng|đừng|chớ) (?:được |phép |để |có )*(?:lùi|trễ|muộn|chậm|hoãn|dời|lỡ|quên))"
     r"(?: (?:thêm|hơn|lại))? nữa(?=$| (?:nhé|nha|đâu|đấy|đó|ạ)\b| ;$)"
 )
-#: "mai gửi", "mai em nộp", "mai, không được trễ". Written "Mai" it may be who does it. What
-#: follows may doubt or deny it ("mai gửi là trễ", "mai nộp sao kịp"): then nothing is read.
-_MAI = re.compile(
-    r"(?:(?:trước|để|đến|chậm nhất|là) )*mai,? "
-    r"(?:(?:em|anh|chị|mình|tôi|tớ|cháu|con|bên em|bên mình|bọn em|chúng em|chúng tôi|chúng ta"
-    r"|cả nhóm|cả team) )?(?:(?:sẽ|phải|là|cố|cần|nhớ) )*"
-    r"(?:(?:gửi|nộp|xong|làm|trả|giao|trình|chốt|báo|đưa|gọi|hoàn thành|hoàn tất|bàn giao)\b"
-    rf"(?!.*\b(?:{_NOT}|trễ|muộn|chậm|lỡ|sao|khó|kịp|nếu|thì|là|hay|hoặc|sợ|lo|e|ngại|rồi|đâu|gì|mới"
-    r"|mà|lắm|quá|được|chắc|bận|nghỉ|xui|may|đừng|khỏi|thôi|ai|nào|mấy)\b)[^?]*"
-    r"|(?:không|đừng) (?:được |để )*(?:trễ|muộn|chậm|quên|lỡ|lùi|hoãn)"
-    r"(?: (?:nữa|nhé|nha|đâu|đấy|ạ))*)"
-    r"[ .!]*"
+#: "mai gửi", "mai em nộp", "mai, không được trễ". Written "Mai" it may be who does it. Only words
+#: known to add nothing may follow: "mai gửi hơi gấp", "mai nộp sao kịp", "mai gửi hả" set no day.
+_TO = (
+    r"(?:(?:cho )?(?:anh|chị|em|mình|sếp|khách|khách hàng|mọi người|cả nhóm|cả team"
+    r"|(?:bên |phòng |ban )+(?:kế toán|kinh doanh|nhân sự|kỹ thuật|hành chính|mua hàng|giám đốc"
+    r"|pháp lý|marketing|kho|đó|này|mình|anh|chị|em)))"
 )
+_WHAT = (
+    r"(?:(?:bản |file |tệp |bộ |cái )?(?:hợp đồng|báo cáo|báo giá|hồ sơ|tài liệu|kế hoạch|biên bản"
+    r"|danh sách|hoá đơn|hóa đơn|hàng|số liệu|bản nháp|thiết kế|lương|slide)(?: (?:này|đó))?)"
+)
+_MAI_DOES = (
+    r"mai,? (?i:(?:(?:em|anh|chị|mình|tôi|tớ|cháu|con|bên em|bên mình|bọn em|chúng em|chúng tôi"
+    r"|chúng ta|cả nhóm|cả team) )?(?:(?:sẽ|phải|là|cố|cần|nhớ) )*"
+    r"(?:gửi|nộp|xong|làm|trả|giao|trình|chốt|báo giá|báo|đưa|gọi|hoàn thành|hoàn tất|bàn giao))\b"
+)
+_MAI = re.compile(
+    rf"(?:(?:trước|để|đến|chậm nhất|là) )*(?:{_MAI_DOES}"
+    rf"(?i:(?: (?:lại|xong|luôn|sớm|tiếp|{_WHAT}|{_TO}))*)"
+    r"|mai,? (?:không|đừng) (?:được |để )*(?:trễ|muộn|chậm|quên|lỡ|lùi|hoãn)(?: nữa)?)"
+    r"(?i:(?: (?:nhé|nha|nhá|ạ|đấy|đó|anh|chị|em))*)[ .!]*"
+)
+#: One of two things to do: "mai em gửi, thứ sáu anh duyệt".
+_MAI_TOO = re.compile(rf"(?:^|[,;.] ?){_MAI_DOES}")
 #: The whole phrase, or "20" could be how many: "nộp 28 tháng này".
 _HAND_IN = re.compile(r"(?:(?:em|anh|chị|mình|phải|sẽ) )*(?:gửi|nộp|trình) (\d\d tháng này)")
 _NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;")
@@ -699,8 +721,11 @@ def due_date(said: str, day: date) -> date | None:
     open ("tuần sau", "càng sớm càng tốt"), name two, or say more about the time than Eve
     understands: the owner decides then. A wrong date is worse than none."""
     text = _figures(said)
-    if _MAI.fullmatch(" ".join(unicodedata.normalize("NFC", said).split())):
+    written = " ".join(unicodedata.normalize("NFC", said).split())
+    if _MAI.fullmatch(written):
         text = f"ngày {text[text.index('mai') :]}"
+    elif _MAI_TOO.search(written):
+        return None
     if _MOON.search(text) or _WEEKS_AFTER.search(text):
         return None
     if _TODAY.fullmatch(text):
@@ -714,7 +739,7 @@ def due_date(said: str, day: date) -> date | None:
     # "ngày thứ sáu", "ngày 25/12"
     rest = re.sub(r"\b(?:ngày )?(?:(?:mùng|mồng) )?;", ";", " ".join(rest.split()))
     rest = _NO_LATER.sub(r"\1", rest)
-    sure = _IF_NOT.sub("", rest)
+    sure = _IF_NOT.sub("", _AFTER_IT.sub("", rest))
     return None if _MORE.search(rest) or _DOUBT.search(sure) else found
 
 

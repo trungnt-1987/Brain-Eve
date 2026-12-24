@@ -312,8 +312,11 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
   .pt-ph-list .ph-li.tall { min-height: 52px; }
   .pt-ph-list .ph-li.tall + .ph-li.tall::before { left: 62px; }
   /* The list as the page (v0.1.31): it scrolls between its tabs and its two buttons. */
-  .app.phone .content:has(> .pt-ph-list.page) { padding: 0; }
-  .pt-ph-list.page { display: flex; flex-direction: column; height: calc(100dvh - 48px - env(safe-area-inset-top) - var(--bottom-bar)); }
+  .app.phone .content:has(> .pt-ph-list.page) { display: flex; flex: none; flex-direction: column; height: calc(100dvh - 48px - env(safe-area-inset-top) - var(--bottom-bar)); padding: 0; }
+  /* A reminder may stand above it (AccountNudges). */
+  .content > .nudge-band:has(~ .pt-ph-list.page) { flex: none; margin: var(--sp-2) var(--sp-3); }
+  .pt-ph-list.page { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+  .app:has(.pt-ph-list.page) .tk-toasts { bottom: calc(16px + 65px + var(--bottom-bar)); }
   .pt-ph-list.page > * { flex: none; }
   .pt-ph-list.page > .pt-ph-rows { flex: 1 1 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
   .pt-ph-list.page > .ph-find { padding-block: var(--sp-2h) var(--sp-1); }
@@ -341,7 +344,7 @@ fieldset.pt-group { padding: var(--sp-1h) var(--sp-2); border: 1px solid var(--l
 }
 /* A low frame has no room for a list between two fixed ends: the page scrolls as a whole. */
 @media (max-width: 720px) and (max-height: 480px) {
-  .pt-ph-list.page { height: auto; }
+  .pt-ph-list.page { flex: none; }
   .pt-ph-list.page > .pt-ph-rows { flex: none; overflow: visible; }
-  .app.phone .content:has(> .pt-ph-list.page) { padding-bottom: var(--bottom-bar); }
+  .app.phone .content:has(> .pt-ph-list.page) { height: auto; padding-bottom: var(--bottom-bar); }
 }

@@ -48,6 +48,6 @@ ghi nguồn dưới câu trả lời.
 - Ghi chú Eve tạo khi trò chuyện nằm ở ghi chú chung (`notes/`) nên mọi dự án đọc được. Điều chỉ
   dành cho một dự án thì dặn Eve "hãy nhớ…" để lưu vào **Ghi nhớ** của dự án.
 - Dự án trong **Thùng rác** khôi phục được; hết hạn thì bị xoá hẳn cùng tài liệu. Từ v0.1.31, trong thời gian đó
-  hội thoại ngoài dự án, việc nền không đọc được ghi chú của dự án; khôi phục thì đọc lại được. Nhật ký
-  hội thoại theo ngày và việc Team đã làm cho dự án không bị ẩn.
+  hội thoại ngoài dự án, việc nền không đọc được ghi chú của dự án; khôi phục thì đọc lại được. Các
+  nhật ký Eve tự ghi và việc Team đã làm cho dự án không bị ẩn.
 - Tệp tải lên chỉ được đọc lấy chữ; Eve không chạy macro hay mã trong tệp.

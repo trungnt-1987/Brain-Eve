@@ -215,6 +215,7 @@ describe('PartnersPage', () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(calls('POST', '/api/personas/core/opened')).toHaveLength(0);
 
+    await user.type(list.getByRole('searchbox'), 'nguoi');
     await user.click(list.getByRole('button', { name: /^Người viết/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('/partners?p=agent%3Aviet-bai');
     expect(await screen.findByRole('heading', { level: 2, name: 'Người viết' })).toBeInTheDocument();
@@ -223,6 +224,8 @@ describe('PartnersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Danh sách trợ lý' }));
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/partners$/);
     expect(await screen.findByRole('button', { name: 'Nhập (.zip)' })).toBeInTheDocument();
+    // As it was left.
+    expect(screen.getByRole('searchbox')).toHaveValue('nguoi');
   });
 
   it('on a phone creates an assistant from the list and opens its chat', async () => {
