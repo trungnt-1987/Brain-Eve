@@ -220,7 +220,7 @@ if (part === 'first') {
     await page.getByText(/Ollama trên máy này|Ollama on this computer/).waitFor();
     await picture('2-model');
     await page.locator('.dk-way', { hasText: 'Claude Code' }).click();
-    await page.locator('.dk-way-form p').waitFor();
+    await page.locator('.dk-way-form button, .dk-way-form .dk-meter').first().waitFor();
     await picture('2a-claude-code');
     await page.getByRole('button', { name: /Để sau|Later/ }).click();
     await page.getByRole('switch').first().waitFor();
