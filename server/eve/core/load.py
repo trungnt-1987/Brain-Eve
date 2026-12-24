@@ -62,3 +62,11 @@ class Turns:
 
 #: Scheduled jobs and the work of teams.
 background = Turns()
+
+#: How much longer than on a server the loops wait that only look whether something is there to
+#: do. Each look wakes the processor; on a laptop many of them cost battery.
+slower = 1.0
+
+
+def look_again(seconds: float) -> float:
+    return seconds * slower

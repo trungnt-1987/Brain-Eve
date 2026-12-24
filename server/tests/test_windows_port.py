@@ -115,3 +115,29 @@ def test_web_files(tmp_path: Path) -> None:
     assert client.get("/api/none").status_code == 404
     for path in ("%2e%2e/secret.txt", "..%5csecret.txt", "C:%5cWindows%5cwin.ini"):
         assert client.get(f"/{path}").text != "no"
+
+
+@pytest.mark.parametrize("dangling", [False, True])
+def test_a_link_is_not_followed(tmp_path: Path, dangling: bool) -> None:
+    aim, link = tmp_path / "aim", tmp_path / "link"
+    if not dangling:
+        aim.write_text("secret")
+    try:
+        link.symlink_to(aim)
+    except OSError:
+        pytest.skip("this Windows account may not make links")
+    for flags in (os.O_RDONLY, os.O_WRONLY | os.O_CREAT):
+        with pytest.raises(OSError, match=r"."):
+            hostos.open_fd(link, flags | hostos.O_NOFOLLOW)
+    assert aim.exists() is not dangling
+    plain = tmp_path / "plain"
+    os.close(hostos.open_fd(plain, os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW))
+    os.close(hostos.open_fd(plain, os.O_RDONLY | hostos.O_NOFOLLOW))
+
+
+def test_a_python_program_gets_its_interpreter_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    assert hostos.program(Path("piper.py"))[0] == sys.executable
+    assert hostos.program(Path("codex.exe")) == ["codex.exe"]
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    assert hostos.program(Path("piper.py")) == ["piper.py"]

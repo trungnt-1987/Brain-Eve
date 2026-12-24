@@ -25,7 +25,10 @@ from eve.tools.files import FileTools
         "/home/u/.aws/credentials",
         "/etc/ssl/private/server.key",
         "certs/server.pem",
-        "/proc/self/environ",
+        pytest.param(
+            "/proc/self/environ",
+            marks=pytest.mark.skipif(os.name != "posix", reason="/proc is on Linux"),
+        ),
         "file:///home/u/.git-credentials",
         "/opt/keys/master.key",
         "/opt/data/eve.db-wal",

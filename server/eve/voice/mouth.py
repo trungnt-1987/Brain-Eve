@@ -184,7 +184,7 @@ class PiperVoice:
             with tempfile.TemporaryDirectory(prefix="eve-piper-") as tmp:
                 out = Path(tmp) / "speech.wav"
                 proc = await asyncio.create_subprocess_exec(
-                    str(self._binary),
+                    *hostos.program(self._binary),
                     "--model",
                     str(model),
                     "--output_file",

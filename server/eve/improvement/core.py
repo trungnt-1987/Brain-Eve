@@ -258,7 +258,7 @@ class Core:
                 raise NotFoundError("source unavailable")
             if not path.resolve(strict=True).is_relative_to(resolved_root):
                 raise NotFoundError("source unavailable")
-            fd = hostos.open_fd(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            fd = hostos.open_fd(path, os.O_RDONLY | hostos.O_NOFOLLOW)
             with os.fdopen(fd, "rb") as handle:
                 info = os.fstat(handle.fileno())
                 content = handle.read(MAX_BYTES + 1)

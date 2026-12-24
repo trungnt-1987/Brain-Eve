@@ -7,7 +7,7 @@ name: Windows package
 on:
   push:
     branches: [claude/project-thread-1kq22c]
-    paths: ["desktop/windows/**", ".github/workflows/windows-package.yml"]
+    paths: ["desktop/windows/**", "server/eve/**", "web/src/**", "sidecars/**", "deploy/docker/*.py", ".github/workflows/windows-package.yml"]
   workflow_dispatch:
 
 permissions:
@@ -47,7 +47,9 @@ jobs:
           pip install uv==0.14.0
           desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -SelfSign
       - name: Install, use and remove
-        run: desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
+        run: |
+          npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1
+          desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

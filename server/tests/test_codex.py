@@ -64,7 +64,7 @@ def _fresh_pool() -> None:
 
 def fake_bin(folder: Path, scenario: dict[str, Any]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    script = folder / "codex"
+    script = folder / ("codex.py" if os.name == "nt" else "codex")
     script.write_text(f"#!{sys.executable}\n" + FAKE.read_text())
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     (folder / "scenario.json").write_text(json.dumps(scenario))
@@ -110,12 +110,14 @@ def test_the_codex_folder_is_locked_down_and_never_holds_the_refresh_token(tmp_p
     home = account_home(tmp_path, TOKENS)
     stamp = home.prepare(TOKENS)
     assert stamp
-    assert (home.path.stat().st_mode & 0o077) == 0
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert (home.path.stat().st_mode & 0o077) == 0
     auth = json.loads((home.path / "auth.json").read_text())
     assert auth["tokens"]["access_token"] == "acc-1"
     assert auth["tokens"]["refresh_token"] == ""
     assert "refresh-secret" not in (home.path / "auth.json").read_text()
-    assert ((home.path / "auth.json").stat().st_mode & 0o077) == 0
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert ((home.path / "auth.json").stat().st_mode & 0o077) == 0
     text = (home.path / "config.toml").read_text()
     assert text == CONFIG
     for line in ("shell_tool = false", "apps = false", 'web_search = "disabled"'):

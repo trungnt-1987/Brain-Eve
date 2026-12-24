@@ -71,7 +71,8 @@ def test_quick_mode_address_is_used_everywhere(state: AppState, remote: RemoteAc
     assert shown.state == "starting"
     assert remote._dir is not None
     config_file = remote._dir / "config.json"
-    assert stat.S_IMODE(config_file.stat().st_mode) == 0o640
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stat.S_IMODE(config_file.stat().st_mode) == 0o640
     assert "token" not in json.loads(config_file.read_text())
     assert remote.public_url() is None  # no address until the container says one
     answer(remote, state="connected", hostname="blue-sky.trycloudflare.com")

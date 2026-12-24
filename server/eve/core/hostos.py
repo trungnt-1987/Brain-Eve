@@ -6,7 +6,8 @@ Everything here behaves exactly as before on Linux. On Windows:
 
 - files opened by number are binary: without ``O_BINARY`` the C runtime turns every ``\\n``
   into ``\\r\\n``, which would damage keys, archives and sealed files without any error;
-- flags Windows does not have (``O_NOFOLLOW``) are left out;
+- ``O_NOFOLLOW`` does not exist: :func:`open_fd` looks for a link itself, before and after;
+- a program written in Python (Piper of the package) needs the interpreter in front of it;
 - file locks go through ``msvcrt`` instead of ``fcntl``;
 - a child process is stopped together with everything it started through ``taskkill``;
 - a child that reads untrusted files caps its own memory and CPU time through a job object,
@@ -19,6 +20,7 @@ Everything here behaves exactly as before on Linux. On Windows:
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import shutil
 import signal
@@ -32,7 +34,8 @@ from typing import Any
 
 WINDOWS = os.name == "nt"
 O_BINARY: int = getattr(os, "O_BINARY", 0)
-O_NOFOLLOW: int = getattr(os, "O_NOFOLLOW", 0)
+#: On Windows a mark of our own that never reaches the system: :func:`open_fd` acts on it.
+O_NOFOLLOW: int = getattr(os, "O_NOFOLLOW", 1 << 30)
 O_CLOEXEC: int = getattr(os, "O_CLOEXEC", 0)
 #: Unset on Windows, where ``TerminateProcess`` is the only way to end a program.
 SIGKILL: signal.Signals = getattr(signal, "SIGKILL", signal.SIGTERM)
@@ -65,9 +68,37 @@ def stop_self() -> None:
         os.kill(os.getpid(), signal.SIGTERM)
 
 
+def _is_link(info: os.stat_result) -> bool:
+    """A symbolic link, or a junction (which needs no special right on Windows)."""
+    tag = getattr(info, "st_reparse_tag", 0)
+    return stat.S_ISLNK(info.st_mode) or tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
 def open_fd(path: str | os.PathLike[str], flags: int, mode: int = 0o600) -> int:
-    """``os.open`` that never rewrites line ends."""
-    return os.open(path, flags | O_BINARY, mode)
+    """``os.open`` that never rewrites line ends and knows ``O_NOFOLLOW`` everywhere."""
+    if not WINDOWS or not flags & O_NOFOLLOW:
+        return os.open(path, flags | O_BINARY, mode)
+    with contextlib.suppress(FileNotFoundError):
+        if _is_link(os.lstat(path)):
+            raise OSError(errno.ELOOP, "a link is not followed", os.fspath(path))
+    fd = os.open(path, (flags & ~O_NOFOLLOW) | O_BINARY, mode)
+    try:
+        # A link put there in between: the open file is then not the one the name stands for.
+        named, opened = os.lstat(path), os.fstat(fd)
+        if _is_link(named) or (named.st_dev, named.st_ino) != (opened.st_dev, opened.st_ino):
+            raise OSError(errno.ELOOP, "a link is not followed", os.fspath(path))
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def program(path: Path) -> list[str]:
+    """The start of a command line for a helper program: itself, or Python for a ``.py`` file
+    on Windows, where a file cannot name its own interpreter."""
+    if WINDOWS and path.suffix == ".py":
+        return [sys.executable, "-I", "-X", "utf8", str(path)]
+    return [str(path)]
 
 
 def lock(fd: int, *, wait: bool = True) -> None:

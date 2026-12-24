@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Puts the programs Eve works with into the package of Eve for Windows (ADR 0027).
+
+Only pinned versions from their makers, only when the SHA-256 written here matches: anything else
+stops the build. Codex and the voice go through the same scripts as the Docker image, so both have
+the same versions. Raise a version: download the file, compare it with the sum its maker
+publishes, then change the line below and THIRD_PARTY_NOTICES.md.
+
+Usage: python thanh-phan.py <package folder>
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+DOCKER = REPO / "deploy" / "docker"
+GIT, NODE, RCLONE = "2.56.1.2", "24.24.0", "1.76.1"
+#: The same as in the tunnel image: sidecars/tunnel/Dockerfile.
+CLOUDFLARED = "2025.8.1"
+GITHUB = "https://github.com"
+FILES = {
+    "git": (
+        f"{GITHUB}/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-{GIT}-64-bit.zip",
+        "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+    ),
+    "node": (
+        f"https://nodejs.org/dist/v{NODE}/win-x64/node.exe",
+        "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
+    ),
+    "rclone": (
+        f"{GITHUB}/rclone/rclone/releases/download/v{RCLONE}/rclone-v{RCLONE}-windows-amd64.zip",
+        "dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8",
+    ),
+    "cloudflared": (
+        f"{GITHUB}/cloudflare/cloudflared/releases/download/{CLOUDFLARED}/"
+        "cloudflared-windows-amd64.exe",
+        "b5d598b00cc3a28cabc5812d9f762819334614bae452db4e7f23eefe7b081556",
+    ),
+}
+
+LICENSE_FILE = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|COPYRIGHT)", re.IGNORECASE)
+
+
+def fetch(name: str) -> bytes:
+    url, expected = FILES[name]
+    with urllib.request.urlopen(url, timeout=300) as response:  # noqa: S310  # nosec B310  # nosemgrep  # fixed https URL
+        data: bytes = response.read()
+    got = hashlib.sha256(data).hexdigest()
+    if got != expected:
+        raise SystemExit(f"{name}: checksum mismatch ({got})")
+    print(f"{name}: {len(data) / 1e6:.0f} MB checked")
+    return data
+
+
+def put(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def git(app: Path) -> None:
+    folder = (app / "git").resolve()
+    with zipfile.ZipFile(io.BytesIO(fetch("git"))) as archive:
+        for entry in archive.infolist():
+            if not (folder / entry.filename).resolve().is_relative_to(folder):
+                raise SystemExit("git: a file outside its folder")
+        archive.extractall(folder)
+
+
+def node(app: Path) -> None:
+    put(app / "node" / "node.exe", fetch("node"))
+
+
+def rclone(app: Path) -> None:
+    with zipfile.ZipFile(io.BytesIO(fetch("rclone"))) as archive:
+        inside = f"rclone-v{RCLONE}-windows-amd64/rclone.exe"
+        put(app / "rclone" / "rclone.exe", archive.read(inside))
+
+
+def tunnel(app: Path) -> None:
+    used = re.search(
+        r"^ARG CLOUDFLARED_TAG=(\S+)$",
+        (REPO / "sidecars/tunnel/Dockerfile").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    if used is None or used[1] != CLOUDFLARED:
+        raise SystemExit("cloudflared: not the version of the tunnel image")
+    put(app / "tunnel" / "cloudflared.exe", fetch("cloudflared"))
+    shutil.copy(REPO / "sidecars/tunnel/supervisor.py", app / "tunnel")
+
+
+def codex(app: Path) -> None:
+    (app / "codex").mkdir(parents=True, exist_ok=True)
+    program = app / "codex" / "codex.exe"
+    subprocess.run([sys.executable, DOCKER / "fetch-codex.py", "windows", program], check=True)  # noqa: S603
+
+
+def piper(app: Path) -> None:
+    folder = app / "piper"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(Path(__file__).with_name("piper.py"), folder)
+    voices = [sys.executable, DOCKER / "fetch-piper-voice.py", folder / "voices"]
+    subprocess.run(voices, check=True)  # noqa: S603
+    pip = ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-compile"]
+    exact = ["--only-binary=:all:", "--require-hashes", "--platform=win_amd64", "--no-deps"]
+    what = ["--python-version=3.12", "--target", folder / "lib", "-r"]
+    where = DOCKER / "piper-requirements.txt"
+    subprocess.run([sys.executable, *pip, *exact, *what, where], check=True)  # noqa: S603
+    shutil.rmtree(folder / "lib" / "bin", ignore_errors=True)
+
+
+def zalo(app: Path) -> None:
+    """Zalo cá nhân as in its image: the source and its one library, without install scripts."""
+    folder, source = app / "zalo-personal", REPO / "sidecars" / "zalo-personal"
+    shutil.copytree(source / "src", folder / "src", dirs_exist_ok=True)
+    for name in ("package.json", "package-lock.json"):
+        shutil.copy(source / name, folder)
+    npm = shutil.which("npm")
+    if npm is None:
+        raise SystemExit("npm is needed to build the package")
+    install = ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--silent"]
+    subprocess.run([npm, *install], cwd=folder, check=True)  # noqa: S603
+
+
+def crates(app: Path) -> None:
+    """The license texts of the Rust crates compiled into EveBrain.exe."""
+    manifest = Path(__file__).with_name("vo") / "Cargo.toml"
+    cargo = shutil.which("cargo")
+    if cargo is None:
+        raise SystemExit("cargo is needed to build the package")
+    ask = ["metadata", "--format-version=1", "--locked", "--manifest-path", manifest]
+    only = ["--filter-platform", "x86_64-pc-windows-msvc"]
+    told = subprocess.run([cargo, *ask, *only], capture_output=True, check=True)  # noqa: S603
+    parts = []
+    for crate in json.loads(told.stdout)["packages"]:
+        if crate["source"] is None:
+            continue  # Eve's own
+        folder = Path(crate["manifest_path"]).parent
+        texts = [p for p in sorted(folder.iterdir()) if LICENSE_FILE.match(p.name) and p.is_file()]
+        parts.append(f"==== {crate['name']} {crate['version']}: {crate['license']}\n")
+        parts += [p.read_text(encoding="utf-8", errors="replace").strip() + "\n" for p in texts]
+    put(app / "licenses" / "rust-crates.txt", "\n".join(parts).encode())
+
+
+def main() -> int:
+    app = Path(sys.argv[1]).resolve()
+    parts = (git, node, rclone, tunnel, codex, piper, zalo, crates)
+    with ThreadPoolExecutor(4) as pool:
+        for task in [pool.submit(part, app) for part in parts]:
+            task.result()
+    shutil.copytree(REPO / "licenses", app / "licenses", dirs_exist_ok=True)
+    for folder in sorted(p for p in app.iterdir() if p.is_dir()):
+        size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file()) / 1e6
+        print(f"{folder.name}: {size:.0f} MB")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

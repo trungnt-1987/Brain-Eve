@@ -82,6 +82,24 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   build them locally from this repository (owner decision D2, 2026-11-20). If
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
+- Package of Eve for Windows (ADR 0027): `desktop/windows/thanh-phan.py` downloads the
+  programs below when the package is built, checks each against a pinned SHA-256 and
+  puts it beside Eve, unmodified. None of them is in this repository and Eve runs each
+  as a separate program. **Git for Windows** (MinGit 2.56.1.2, GPL-2.0-only, with parts
+  under their own licenses kept in `git/ucrt64/share/licenses/` and `git/usr/share/licenses/`;
+  source: https://github.com/git-for-windows/git/tree/v2.56.1.windows.2 and
+  https://github.com/git-for-windows/build-extra), **Node.js** 24.24.0 (MIT and the licenses in
+  `licenses/node-LICENSE.txt`) for the Zalo personal helper, **rclone** 1.76.1 (MIT) for
+  cloud backups, **cloudflared** 2025.8.1 (Apache-2.0) for Remote access, and Codex, Piper
+  and the voice exactly as in the server image. Their license texts are in `licenses/`,
+  which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
+  used under Anthropic's Commercial Terms) comes unmodified inside the
+  `claude-agent-sdk` wheel from PyPI. **Python** 3.12 (PSF-2.0) is the
+  python-build-standalone build that `uv` installs.
+- The window of Eve for Windows is built with **Tauri** and other Rust crates (MIT,
+  Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of
+  every crate compiled in into `licenses/rust-crates.txt` of the package. It shows
+  its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
 - Project documents (EVE-095, M10): `pypdf` (BSD-3-Clause) reads PDF text and
   `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are

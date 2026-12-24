@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
 import time
 import zipfile
 from datetime import timedelta
@@ -306,7 +307,8 @@ def test_upload_text_docx_xlsx_pdf(api: TestClient, state: AppState) -> None:
     assert "Synology" in docs["huong-dan.pdf"]["summary"]
     stored = list((state.brain.root / PROJECTS_DIR / project["folder"] / "files").iterdir())
     assert len(stored) == 4
-    assert all(p.stat().st_mode & 0o077 == 0 for p in stored)
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert all(p.stat().st_mode & 0o077 == 0 for p in stored)
     # uploaded files are not notes and never enter git
     assert not [p for p in state.brain.iter_paths() if "/files/" in p]
     status = state.brain.repo.run("status", "--porcelain")

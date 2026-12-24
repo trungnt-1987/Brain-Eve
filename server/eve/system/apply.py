@@ -280,7 +280,7 @@ def read_apply(folder: Path | None) -> ApplyRead:
     content is logged when it does not fit."""
     if folder is None:
         return ApplyRead(installed=False)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | hostos.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = hostos.open_fd(folder / APPLY_NAME, flags)
     except FileNotFoundError:

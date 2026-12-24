@@ -223,7 +223,7 @@ def read_status(folder: Path | None) -> StatusRead:
     if folder is None:
         return StatusRead(installed=False)
     path = folder / STATUS_NAME
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | hostos.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = hostos.open_fd(path, flags)
     except FileNotFoundError:
@@ -603,7 +603,7 @@ class UpdateService:
         """Write next to the target under a dot name, then rename: the updater only ever sees a
         whole file. Mode 0644: the updater runs as another user and only needs to read it."""
         temp = folder / f".{name}.{secrets.token_hex(4)}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW
         try:
             fd = hostos.open_fd(temp, flags, 0o644)
             try:

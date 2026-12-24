@@ -407,7 +407,7 @@ class TeamRunner:
                 except Exception:
                     logger.exception("team tick failed")
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+                    await asyncio.wait_for(self._wake.wait(), load.look_again(TICK_SECONDS))
                 self._wake.clear()
         finally:
             for task in list(self._tasks.values()):

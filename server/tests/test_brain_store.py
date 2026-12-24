@@ -44,7 +44,8 @@ def test_init_is_idempotent_and_creates_layout(store: BrainStore) -> None:
     assert (store.root / "memory" / ".gitkeep").exists()
     assert store.init() is False
     assert [c.message for c in store.history()] == ["eve: initialise vault"]
-    assert oct(store.root.stat().st_mode & 0o777) == "0o700"
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert oct(store.root.stat().st_mode & 0o777) == "0o700"
 
 
 def test_write_read_commit_delete(store: BrainStore) -> None:

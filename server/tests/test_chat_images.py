@@ -153,7 +153,8 @@ def test_pictures_reach_a_model_that_sees_and_stay_with_the_chat(
     assert row["path"].startswith("attachments/")
     stored = state.brain.root / row["path"]
     assert stored.is_file()
-    assert stored.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stored.stat().st_mode & 0o777 == 0o600
     check = ["git", "check-ignore", "-q", row["path"]]
     ignored = subprocess.run(check, cwd=state.brain.root, check=False)  # noqa: S603  # nosec
     assert ignored.returncode == 0  # in backups, never in git history

@@ -237,7 +237,7 @@ class CodexRunner:
         try:
             if proc is None:
                 key = self.server.issue(tools, label="codex") if tools else ""
-                argv = [str(self.config.binary), "app-server", "--strict-config"]
+                argv = [*hostos.program(self.config.binary), "app-server", "--strict-config"]
                 for value in overrides:
                     argv += ["-c", value]
                 try:
@@ -498,7 +498,7 @@ class CodexRunner:
                 limit=request.max_tool_rounds,
             )
         argv = [
-            str(self.config.binary),
+            *hostos.program(self.config.binary),
             "exec",
             "--json",
             "--strict-config",

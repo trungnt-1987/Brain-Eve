@@ -65,6 +65,7 @@ from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
 from eve.chatbots.telegram import TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
+from eve.core import load
 from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -473,7 +474,7 @@ class CoreState:
                     last = current
             except Exception:  # pragma: no cover - logged, tried again next round
                 logger.exception("remote access check failed")
-            await asyncio.sleep(every)
+            await asyncio.sleep(load.look_again(every))
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""

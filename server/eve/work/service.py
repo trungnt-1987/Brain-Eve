@@ -443,7 +443,7 @@ class WorkService:
         if real_parent != folder and folder not in real_parent.parents:
             raise ToolError("path is outside the working folder")
         tmp = real_parent / f".eve-{os.urandom(6).hex()}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW
         fd = hostos.open_fd(tmp, flags, 0o644)
         try:
             with os.fdopen(fd, "wb") as handle:

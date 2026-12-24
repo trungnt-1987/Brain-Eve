@@ -11,6 +11,7 @@ migrations (only when something changed) and then the server. What went wrong is
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -41,6 +42,9 @@ STATE_FILE = "start.json"
 VERSION_FILE = "version.json"
 FOLDERS = ("data", "keys", "backups", "logs", "tunnel", "zalo-link", "zalo-data", "work")
 KEY_CHARS = 64
+#: Idle loops look three times less often than on a server, uvicorn's own twice a second.
+SLOWER = 3.0
+SERVER_LOOK_S = 0.5
 
 
 class CannotStartError(Exception):
@@ -251,6 +255,7 @@ def run(args: Namespace) -> int:
 
         level = read_settings(home).level
         load.background.limit = LEVEL_TURNS[level]
+        load.slower = SLOWER
         os.environ["EVE_CODEX_POOL_MB"] = str(LEVEL_CODEX_MB[level])
         add_programs(app)
         from eve.core.config import get_settings
@@ -272,6 +277,13 @@ def run(args: Namespace) -> int:
             @contextlib.contextmanager
             def capture_signals(self) -> Iterator[None]:
                 yield
+
+            async def main_loop(self) -> None:
+                step = round(SERVER_LOOK_S * 10)  # uvicorn counts in tenths of a second
+                counter = 0
+                while not await self.on_tick(counter):
+                    await asyncio.sleep(SERVER_LOOK_S)
+                    counter = (counter + step) % 864_000
 
         application, state = build_app(settings)
     core = state.core

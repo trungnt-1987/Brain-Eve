@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -548,3 +549,20 @@ def test_environment_points_into_the_two_folders(tmp_path: Path) -> None:
     assert env["EVE_WEB_DIR"] == str(app / "web")
     assert "EVE_CODEX_BIN" not in env  # not in this package: Eve's own default stays
     assert env["EVE_ZALO_PERSONAL_URL"] == "http://127.0.0.1:2"
+
+
+# -- the package ----
+
+
+def test_the_package_has_the_same_versions_as_the_images() -> None:
+    repo = Path(__file__).parents[2]
+    parts = (repo / "desktop/windows/thanh-phan.py").read_text(encoding="utf-8")
+    tunnel = (repo / "sidecars/tunnel/Dockerfile").read_text(encoding="utf-8")
+    version = re.search(r'^CLOUDFLARED = "(.+)"$', parts, re.MULTILINE)
+    assert version is not None
+    assert f"ARG CLOUDFLARED_TAG={version[1]}\n" in tunnel
+    notices = (repo / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    pins = re.search(r"^GIT, NODE, RCLONE = (.+)$", parts, re.MULTILINE)
+    assert pins is not None
+    for number in pins[1].replace('"', "").split(", "):
+        assert number in notices, f"THIRD_PARTY_NOTICES.md does not name {number}"

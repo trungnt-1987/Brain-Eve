@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Install the trial package the way a user gets it, open it, measure it, close it, kill it and
+# Install the package the way a user gets it, use its window, measure it, close it, kill it and
 # remove it. GitHub's Windows machines only: it trusts the throw-away certificate.
 param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Pictures)
 $ErrorActionPreference = "Stop"
@@ -29,10 +29,37 @@ function Show-Use([string]$When) {
     $rows = Get-Family $shell.Id | Group-Object Name | ForEach-Object {
         "{0} x{1}: {2:N0} MB private" -f $_.Name, $_.Count, (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)
     }
-    $cpu = (Get-Family $shell.Id | Measure-Object CPU -Sum).Sum; Start-Sleep 30
-    $used = (Get-Family $shell.Id | Measure-Object CPU -Sum).Sum - $cpu
-    "== $When"; $rows; "CPU over 30 s: {0:N2}% of one core" -f ($used / 30 * 100)
+    $before = Get-Family $shell.Id | Group-Object Name -AsHashTable; Start-Sleep 60
+    $after = Get-Family $shell.Id | Group-Object Name -AsHashTable
+    $use = foreach ($name in $after.Keys) {
+        [pscustomobject]@{ Name = $name; Percent = (($after[$name] | Measure-Object CPU -Sum).Sum - ($before[$name] | Measure-Object CPU -Sum).Sum) / 60 * 100 }
+    }
+    "== $When"; $rows
+    "CPU over 60 s: {0:N2}% of one core ({1})" -f ($use | Measure-Object Percent -Sum).Sum, (($use | ForEach-Object { "{0} {1:N2}" -f $_.Name, $_.Percent }) -join ", ")
 }
+function Use-Window([string]$Part) {
+    # Out-Host keeps the lines in order with ours; the exit code says whether every step passed.
+    Push-Location $env:RUNNER_TEMP
+    node "$PSScriptRoot/thu_giao_dien.mjs" $Part $Pictures | Out-Host
+    if ($LASTEXITCODE) { $script:problems++ }
+    Pop-Location
+}
+$problems = 0
+$app = "$Out/app"
+
+"== Programs of the package"
+$text = "Xin chào, đây là giọng đọc của Eve."
+$text | & "$app/python/python.exe" -I -X utf8 "$app/piper/piper.py" --model "$app/piper/voices/vi_VN-vais1000-medium.onnx" --output_file "$env:RUNNER_TEMP/thu.wav" 2>&1 | Select-Object -Last 3
+"piper: {0:N0} KB of sound" -f ((Get-Item "$env:RUNNER_TEMP/thu.wav").Length / 1KB)
+foreach ($program in @("git/cmd/git.exe", "--version"), @("node/node.exe", "--version"), @("rclone/rclone.exe", "version"), @("tunnel/cloudflared.exe", "--version"), @("codex/codex.exe", "--version")) {
+    "$($program[0]): $(& "$app/$($program[0])" $program[1] 2>&1 | Select-Object -First 1)"
+    if ($LASTEXITCODE) { $problems++ }
+}
+
+# Test only: lets thu_giao_dien.mjs press the buttons of the real window.
+$policy = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+New-Item $policy -Force | Out-Null
+Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222"
 
 Import-Certificate "$Out/thu.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -56,15 +83,16 @@ $port = Start-Eve
 Get-Content "$env:USERPROFILE/Eve Brain/logs/eve.log" -Tail 15 -ErrorAction SilentlyContinue
 if (-not $port) { Save-Screen "loi"; throw "Eve did not start in 120 s" }
 "Server listening after {0:N1} s on {1}" -f $clock.Elapsed.TotalSeconds, $port.LocalAddress
-Start-Sleep 12
+Start-Sleep 6
 Save-Screen "cua-so"
-Show-Use "window open"
-
-"Close button: $($shell.CloseMainWindow())"
-Start-Sleep 5
+Use-Window "first"
 $shell.Refresh()
 "Still running in the tray: $(-not $shell.HasExited)"
-Save-Screen "sau-khi-dong"
+Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"  # a second start shows the first
+Start-Sleep 20
+Show-Use "window open"
+"Close button: $($shell.CloseMainWindow())"
+Start-Sleep 20
 Show-Use "window hidden"
 
 "Who can read the keys folder:"; icacls "$env:USERPROFILE/Eve Brain/keys" | Select-Object -SkipLast 2
@@ -77,9 +105,14 @@ $left = @($family | Where-Object { $_.Id -ne $shell.Id -and -not $_.HasExited })
 
 $port = Start-Eve
 "Second start: listening after {0:N1} s" -f $clock.Elapsed.TotalSeconds
-Stop-Process -Id $shell.Id -Force
-Start-Sleep 3
+Start-Sleep 6
+Use-Window "second"
+$clock.Restart()
+if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++; Save-Screen "chua-thoat"; Stop-Process -Id $shell.Id -Force } else { "Quit in {0:N1} s" -f $clock.Elapsed.TotalSeconds }
+"Left running after quitting: $(@(Get-Process python, node, cloudflared, codex -ErrorAction SilentlyContinue | Where-Object Path -like "*EveOne.EveBrain*").Count)"
+Get-ChildItem "$env:USERPROFILE/Eve Brain/logs" | ForEach-Object { "$($_.Name): {0:N0} KB" -f ($_.Length / 1KB) }
+"Warnings in the logs:"; Get-ChildItem "$env:USERPROFILE/Eve Brain/logs/*.log" | Get-Content | Where-Object { $_ -match '"level": ?"(WARNING|ERROR|CRITICAL)"|Traceback|panicked' } | Select-Object -Last 25
 
 Remove-AppxPackage $package.PackageFullName
 "Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/data/core.db")"
-if ($left.Count) { exit 1 }
+if ($left.Count -or $problems) { exit 1 }

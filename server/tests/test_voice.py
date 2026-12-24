@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import os
 import stat
 import sys
 from collections.abc import Callable, Coroutine
@@ -309,7 +310,7 @@ async def test_fpt_without_a_key_says_so() -> None:
 
 
 def _fake_piper(tmp_path: Path) -> tuple[Path, Path]:
-    binary = tmp_path / "piper"
+    binary = tmp_path / ("piper.py" if os.name == "nt" else "piper")
     binary.write_text(
         f"#!{sys.executable}\n"
         "import os, sys\n"
@@ -464,7 +465,7 @@ async def test_tidy_fixes_punctuation_but_keeps_the_words_when_the_model_rambles
 
 @sync
 async def test_cancelling_a_reading_stops_piper(tmp_path: Path) -> None:
-    binary = tmp_path / "piper"
+    binary = tmp_path / ("piper.py" if os.name == "nt" else "piper")
     marker = tmp_path / "still-running"
     binary.write_text(
         f"#!{sys.executable}\n"

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Build the MSIX package of the trial (stage 0). Needs: EveBrain.exe built, web/dist built,
-# uv and the Windows SDK. Signs with a throw-away certificate when -SelfSign is given.
+# Build the MSIX package of Eve for Windows (ADR 0027). Needs: EveBrain.exe built, web/dist built,
+# uv, npm, cargo, Python and the Windows SDK. The Store signs the real package; -SelfSign signs a
+# copy for trying out with a throw-away certificate.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$Version = "0.0.1.0",
@@ -21,6 +22,9 @@ Remove-Item "$app/python/Lib/EXTERNALLY-MANAGED" -ErrorAction SilentlyContinue
 uv pip install --python "$app/python/python.exe" --break-system-packages --only-binary :all: --no-binary brain-eve "$repo/server"
 Remove-Item "$app/python/Lib/test", "$app/python/Lib/idlelib", "$app/python/tcl", "$app/python/include", "$app/python/libs" -Recurse -ErrorAction SilentlyContinue
 & "$app/python/python.exe" -m compileall -q "$app/python/Lib" --invalidation-mode unchecked-hash
+
+# Git, Node, rclone, cloudflared, Codex, Piper, Zalo personal and the licenses: pinned and checked.
+python -X utf8 "$PSScriptRoot/thanh-phan.py" $app
 
 Copy-Item "$repo/web/dist" "$app/web" -Recurse
 Copy-Item "$PSScriptRoot/vo/target/release/EveBrain.exe" $app

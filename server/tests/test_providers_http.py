@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -268,6 +269,7 @@ def test_recommend_hardware_tiers() -> None:
     assert len(small.warnings) == 3
 
 
+@pytest.mark.skipif(os.name != "posix", reason="/proc")
 def test_ram_reader(tmp_path: Path) -> None:
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal:       12582912 kB\n")
