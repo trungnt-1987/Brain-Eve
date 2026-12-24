@@ -175,6 +175,7 @@ const follow = async (url, set) => {
 };
 const openWindow = (url) => follow(url, { target: '_blank' });
 
+let shownFile;
 if (part === 'first') {
   await check('cửa sổ mở thẳng vào lần đầu dùng, không có trang đăng nhập', async () => {
     await page.getByRole('heading', { name: /Chào mừng đến với Eve Brain|Welcome to Eve Brain/ }).waitFor();
@@ -245,8 +246,8 @@ if (part === 'first') {
   });
   await check('ảnh mở ở cửa sổ riêng', async () => {
     const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const at = encodeURIComponent(await upload('ảnh thử.png', dot));
-    await openWindow(`/api/files/raw?path=${at}`);
+    shownFile = encodeURIComponent(await upload('ảnh thử.png', dot));
+    await openWindow(`/api/files/raw?path=${shownFile}`);
     const shown = await until(() => pages().find((one) => one !== page && one.url().includes('/api/files/raw')));
     await sleep(1500);
     if (!pages().includes(shown)) throw new Error('it closed by itself');
@@ -274,6 +275,7 @@ if (part === 'first') {
     const saved = await arrives('báo cáo thử.txt');
     await until(() => pages().length === before, 15_000, 'the empty window to close');
     await page.locator('.topbar').waitFor();
+    if (readdirSync(downloads).some((name) => name.includes('(1)'))) throw new Error('saved twice');
     return saved;
   });
   await check('Cài đặt, mục Eve trên Windows', async () => {
@@ -300,11 +302,14 @@ if (part === 'first') {
     await sleep(5000);
     await attach();
     await page.locator('.topbar').waitFor();
-    await page.evaluate(() => [...document.querySelectorAll('.topbar-actions button')].at(-1).click());
+    await openWindow(`/api/files/raw?path=${shownFile}`);
+    await until(() => pages().length === 2, 15_000, 'the file window');
+    const at = await page.locator('.topbar-actions button').last().boundingBox();
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await sleep(1500);
     await attach(); // the page has told the window that it is locked
     await page.locator('.pin-input').waitFor();
-    await until(() => pages().length === 1); // the files close with the lock
+    await until(() => pages().length === 1, 15_000, 'the file window to close'); // the files close with the lock
     await sleep(400);
     await picture('6-khoa');
     await page.keyboard.type(PIN, { delay: 40 });
