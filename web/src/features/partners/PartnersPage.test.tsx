@@ -301,6 +301,25 @@ describe('PartnersPage', () => {
     expect(filter).toHaveValue('');
   });
 
+  it('keeps the filter on a tag that gets a new name, though the list comes later (QA7-01)', async () => {
+    page();
+    const user = userEvent.setup();
+    const filter = await screen.findByRole('combobox', { name: 'Tất cả trợ lý' });
+    await waitFor(() => expect(within(filter).getAllByRole('option').length).toBeGreaterThan(2));
+    await user.selectOptions(filter, 'Marketing');
+    vi.stubGlobal('prompt', () => 'Bài viết');
+    let answer: (response: Response) => void = () => undefined;
+    fetchApi.queue('POST /api/agents/tags/rename', jsonResponse(200, { changed: 1 }));
+    fetchApi.queue('GET /api/agents', new Promise<Response>((done) => (answer = done)));
+    await user.click(screen.getByRole('button', { name: 'Đổi tên tag' }));
+    await waitFor(() => expect(calls('POST', '/api/agents/tags/rename')).toHaveLength(1));
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 30));
+      answer(jsonResponse(200, { agents: [{ ...AGENT, tags: ['Bài viết'] }], tags: [{ name: 'Bài viết', count: 1 }], core: CORE }));
+    });
+    await waitFor(() => expect(filter).toHaveValue('Bài viết'));
+  });
+
   it('asks before deleting an assistant, as in the sample', async () => {
     const confirm = answerConfirm(false);
     page();

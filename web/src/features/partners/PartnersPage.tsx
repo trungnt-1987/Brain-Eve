@@ -154,6 +154,8 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
       const [agents, flows] = await Promise.all([listAgents(), listWorkflows()]);
       setData(agents);
       setWorkflows(flows);
+      // A tag or group that is gone filters nothing, also not once it exists again.
+      setFilter((now) => (now === '-' || agents.tags.some((x) => x.name === now) || flows.some((w) => w.group === now) ? now : ''));
       setError(null);
     } catch (err) {
       setError(t('partners.loadFailed', { message: err instanceof Error ? err.message : String(err) }));
@@ -333,11 +335,6 @@ function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, 
   // The tag or group may be gone meanwhile: its last assistant was changed in its chat.
   const sorts = tab === 'agents' ? ['-', ...(data?.tags ?? []).map((x) => x.name)] : groups;
   const filter = sorts.includes(look.filter) ? look.filter : '';
-  const gone = look.filter !== '' && filter === '' && (tab === 'agents' ? data !== null : workflows !== null);
-  useEffect(() => {
-    // Else the list would narrow by itself once the tag exists again.
-    if (gone) setFilter('');
-  }, [gone, setFilter]);
   const rowsBox = useRef<HTMLDivElement | null>(null);
   const filled = data !== null;
   useLayoutEffect(() => {
