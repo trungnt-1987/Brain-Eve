@@ -64,8 +64,9 @@ jobs:
   server:
     name: Server (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    # The same tree took 23 to 38 minutes on different runs (shared runner load), so 40 was too tight.
-    timeout-minutes: 60
+    # The same tree took 33 to over 60 minutes on different runs (shared runner load): a run on 3.12
+    # was stopped at 97 % with every test passing (v0.1.31), so 60 was too tight.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
