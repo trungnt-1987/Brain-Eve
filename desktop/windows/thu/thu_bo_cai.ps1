@@ -73,7 +73,12 @@ Remove-Item $log -ErrorAction SilentlyContinue
 # Only administrators there: as in the user's own folder, nobody else can swap a folder.
 New-Item -ItemType Directory -Force "C:\Thu" | Out-Null
 icacls "C:\Thu" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-function Test-Alone([string]$Folder) { ((Get-ChildItem $Folder -Force).Name -join " ") -eq ".evebrain app" }
+# Folders come first in a listing.
+function Test-Alone([string]$Folder) {
+    $names = (Get-ChildItem $Folder -Force).Name -join " "
+    if ($names -ne "app .evebrain") { Write-Host "  in ${Folder}: $names" }
+    $names -eq "app .evebrain"
+}
 function Test-Closed([string]$Folder) { -not (icacls $Folder | Select-String "Everyone|BUILTIN\\Users|Authenticated") }
 
 "== Two versions with a stand-in program"

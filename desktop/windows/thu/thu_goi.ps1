@@ -177,7 +177,7 @@ Use-Window "updated"
 if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++ }
 Stop-Process -Id $server.Id -Force
 $beside = @(Get-ChildItem $program -Force)
-"In the program folder: $($beside.Name -join ', ')"; if (($beside.Name -join " ") -ne ".evebrain app") { $problems++ }
+"In the program folder: $($beside.Name -join ', ')"; if (($beside.Name -join " ") -ne "app .evebrain") { $problems++ }
 "In the updates folder: $((Get-ChildItem "$data/updates").Name -join ', ')"
 
 "== Removal"
