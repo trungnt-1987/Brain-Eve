@@ -11,6 +11,7 @@ Add-Type -Name W -Namespace U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, string b);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, System.Text.StringBuilder b);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 '@
@@ -40,6 +41,12 @@ function Press($Window, [string]$Name) {
 function Get-Fields($Window) {
     $Window.FindAll("Descendants", [Windows.Automation.PropertyCondition]::new($ui::ClassNameProperty, "Edit")) | Where-Object { -not $_.Current.IsOffscreen } | Sort-Object { $_.Current.BoundingRectangle.Top }
 }
+function Read-Field($Field) {
+    $handle = $Field.Current.NativeWindowHandle
+    $text = [Text.StringBuilder]::new(100000)
+    [U.W]::SendMessage($handle, 0xD, $text.Capacity, $text) | Out-Null # WM_GETTEXT
+    $text.ToString()
+}
 function Write-Field($Field, [string]$Text) { [U.W]::SendMessage($Field.Current.NativeWindowHandle, 0xC, 0, $Text) | Out-Null }
 function Save-Window($Window, [string]$Name) {
     [U.W]::SetForegroundWindow($Window.Current.NativeWindowHandle) | Out-Null
@@ -63,9 +70,10 @@ Remove-Item $log -ErrorAction SilentlyContinue
 "== Two versions with a stand-in program"
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 foreach ($version in "0.1.33", "0.1.34") {
-    $app = "$Out/gia-$version"
+    $app = "$Out\gia-$version"
     New-Item -ItemType Directory -Force "$app/python/Lib/thư mục có dấu" | Out-Null
-    & $csc /nologo /target:winexe "/out:$app/EveBrain.exe" "$PSScriptRoot/Gia.cs"
+    & $csc /nologo /target:winexe "/out:$app\EveBrain.exe" "$PSScriptRoot\Gia.cs"
+    if ($LASTEXITCODE) { throw "the stand-in was not built" }
     Set-Content "$app/ban.txt" $version
     Set-Content "$app/python/Lib/thư mục có dấu/tệp $version.txt" "x"
     Copy-Item "$PSScriptRoot/../vo/icons/icon.png" $app
@@ -95,7 +103,7 @@ Save-Window $window "bo-cai-1-vi"
 Check "Vietnamese comes first" ($null -ne (Find-Part $window "Tôi đã đọc và đồng ý*"))
 Check "no tick, no way on" (-not (Find-Part $window "Tiếp tục").Current.IsEnabled)
 $terms = (Get-Fields $window | Select-Object -First 1)
-$text = $terms.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)
+$text = Read-Field $terms
 Check "all the terms are there ($($text.Length) letters)" ($text.StartsWith("ĐIỀU KHOẢN SỬ DỤNG") -and $text.TrimEnd().EndsWith("bản tiếng Anh dùng để tham khảo."))
 Press $window "English"
 Save-Window $window "bo-cai-1-en"
@@ -109,7 +117,7 @@ Press $window "Tôi đã đọc và đồng ý*"
 Press $window "Tiếp tục"
 Save-Window $window "bo-cai-2-vi"
 $fields = @(Get-Fields $window)
-"  offered: $($fields | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value })"
+"  offered: $($fields | ForEach-Object { Read-Field $_ })"
 Press $window "English"
 Save-Window $window "bo-cai-2-en"
 Press $window "Tiếng Việt"

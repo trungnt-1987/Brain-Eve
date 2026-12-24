@@ -184,9 +184,9 @@ UninstPage custom un.DonePage
 !insertmacro Shared ""
 !insertmacro Shared "un."
 
-; White background, as on every page here.
+; White background, as on every page here ("transparent" leaves check boxes grey).
 !macro Paint Control Color
-  SetCtlColors ${Control} "${Color}" transparent
+  SetCtlColors ${Control} "${Color}" 0xFFFFFF
 !macroend
 
 Function CreatePage

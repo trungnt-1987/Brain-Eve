@@ -464,7 +464,7 @@ def test_the_window_offers_the_update(
     assert window.post("/api/desktop/update", json={"when": None}).json()["when"] is None
     assert window.post("/api/desktop/update", json={"when": "later"}).status_code == 422
     assert state.core.announce_update()
-    notice = state.jobs.inbox.list()[0]
+    notice = state.jobs.inbox.items()[0]
     assert "Eve trên Windows" in notice.body
 
 
