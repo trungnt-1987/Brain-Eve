@@ -5,10 +5,12 @@ param(
     [Parameter(Mandatory)][string]$App,
     [Parameter(Mandatory)][string]$Out,
     [Parameter(Mandatory)][string]$Version,
-    [int]$Terms = 0
+    [int]$Terms = 0,
+    [switch]$Quick # a trial: packed in a fraction of the time, but larger
 )
 $ErrorActionPreference = "Stop"
 $App = (Resolve-Path $App).Path
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $work = Join-Path ([IO.Path]::GetTempPath()) "eve-bo-cai"
 New-Item -ItemType Directory -Force $work, (Split-Path $Out) | Out-Null
 
@@ -35,6 +37,7 @@ $bytes = ($files | Where-Object { -not $_.PSIsContainer } | Measure-Object Lengt
 if ($longest -gt 190) { throw "a path of $longest letters inside the program is too long" }
 
 $options = @("/V2", "/WX", "/INPUTCHARSET", "UTF8", "/DAPP=$App", "/DTEXTS=$work", "/DOUT=$Out", "/DVERSION=$Version", "/DLONGEST=$longest", "/DNEED_MB=$([Math]::Ceiling($bytes / 1MB))")
+if ($Quick) { $options += "/DQUICK" }
 if ($Terms) { $options += "/DTERMS=$Terms" }
 & "$work/nsis-3.12/makensis.exe" @options "$PSScriptRoot/bo-cai/bo-cai.nsi"
 if ($LASTEXITCODE) { throw "makensis failed" }

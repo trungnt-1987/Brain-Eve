@@ -5,6 +5,7 @@
 // ``eve-window:`` address; it has no other way in. The window tells the page what happened
 // with an ``eve-desktop`` event, and only after the page said it is ready.
 import { request, type SessionInfo } from '../api';
+import type { Release } from '../features/update/api';
 
 declare global {
   interface Window {
@@ -105,6 +106,24 @@ export const showInWindows = (what: 'data' | 'log') => request<undefined>('POST'
 export const protect = (pin: string, password: string) => request<undefined>('POST', '/api/desktop/protect', { pin, password });
 export const finishFirstRun = () => request<undefined>('POST', '/api/desktop/first-run/done');
 export const findOllama = () => request<{ url: string | null; models: string[] }>('GET', '/api/desktop/ollama');
+
+/** A newer Eve for this computer. Eve checks twice a day; the user decides whether and when. */
+export interface WindowsUpdate {
+  /** Null: this version is the newest, as far as Eve knows. */
+  version: string | null;
+  size_mb: number;
+  done_mb: number;
+  when: 'now' | 'tonight' | null;
+  phase: 'idle' | 'downloading' | 'installing' | 'failed';
+  problem: 'disk' | 'network' | 'damaged' | 'setup' | 'in_use' | null;
+  checked_at: string | null;
+  check_ok: boolean | null;
+  /** What the versions after this one bring, newest first. */
+  newer: Release[];
+}
+export const getWindowsUpdate = () => request<WindowsUpdate>('GET', '/api/desktop/update', undefined, { background: true });
+export const checkWindowsUpdate = () => request<WindowsUpdate>('POST', '/api/desktop/update/check');
+export const chooseWindowsUpdate = (when: WindowsUpdate['when']) => request<WindowsUpdate>('POST', '/api/desktop/update', { when });
 
 export interface ClaudeRun {
   state: 'idle' | 'waiting' | 'ended' | 'done';

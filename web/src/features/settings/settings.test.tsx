@@ -118,7 +118,14 @@ describe('Settings frame', () => {
     expect(site).toHaveAttribute('target', '_blank');
     expect(site).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByRole('heading', { name: 'Thông tin bản quyền và Giấy phép' })).toBeInTheDocument();
-    expect(screen.getByText('Phát triển bởi Ngô Thành Trung (Trung NT)')).toBeInTheDocument();
+    // The full copyright (owner, 24/12).
+    for (const [name, value] of [
+      ['Tên phần mềm', 'EveBrain'],
+      ['Phát triển bởi', 'Ngô Thành Trung'],
+    ] as const) {
+      expect(screen.getByText(name).nextElementSibling).toHaveTextContent(value);
+    }
+    expect(screen.getByRole('link', { name: 'info@eveone.vn' })).toHaveAttribute('href', 'mailto:info@eveone.vn');
     expect(screen.getByText('MIT')).toBeInTheDocument();
     expect(screen.queryByText(/commit/i)).toBeNull();
   });

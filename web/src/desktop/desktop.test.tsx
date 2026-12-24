@@ -13,6 +13,7 @@ import { TotpPrompt } from '../components/TotpPrompt';
 import { handleScreens, openScreen, press, say } from './bridge';
 import { FirstRun } from './FirstRun';
 import { ProtectDialog } from './ProtectDialog';
+import { UpdateLine } from './UpdateLine';
 import { WindowFrame } from './WindowFrame';
 import { WindowsSection } from './WindowsSection';
 
@@ -41,7 +42,7 @@ const desktop = {
   memory_mb: 412,
   cpu_percent: 0.4,
   autostart: 'off',
-  home: 'C:\\Users\\Lan\\Eve Brain',
+  home: 'C:\\Users\\Lan\\EveBrain',
   size_mb: 1229,
   pin_set: false,
 };
@@ -76,6 +77,7 @@ afterEach(() => {
   cleanup();
   setNoSecret(false);
   delete window.__EVE_DESKTOP__;
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -241,12 +243,114 @@ describe('the first start', () => {
   });
 });
 
+const update = {
+  version: null,
+  size_mb: 0,
+  done_mb: 0,
+  when: null,
+  phase: 'idle',
+  problem: null,
+  checked_at: '2026-12-24T09:00:00Z',
+  check_ok: true,
+  newer: [],
+};
+const newer = {
+  ...update,
+  version: '0.1.34',
+  size_mb: 640,
+  newer: [
+    {
+      tag: 'eve-v0.1.34',
+      version: '0.1.34',
+      commit: 'c',
+      date: '2026-12-24',
+      migrations: null,
+      signed: true,
+      sections: [{ kind: 'features', title: 'Tính năng', items: [{ title: 'Lịch tuần', summary: 'Xem việc theo tuần.' }] }],
+    },
+  ],
+};
+
+describe('a newer version', () => {
+  const offered = async (state: object = newer) => {
+    answers['GET /api/desktop/update'] = state;
+    answers['POST /api/desktop/update'] = (body: { when: string }) => ({ ...newer, when: body.when });
+    render(<UpdateLine />);
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+  };
+
+  it('says nothing while this is the newest one', async () => {
+    await offered(update);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('offers it with what is new, and installs it only when asked', async () => {
+    await offered();
+    expect((await screen.findByRole('status')).textContent).toContain('Eve 0.1.34 đã sẵn sàng. Cài mất khoảng 1 phút, Eve sẽ mở lại.');
+    fireEvent.click(screen.getByRole('button', { name: 'Có gì mới' }));
+    const dialog = screen.getByRole('dialog', { name: 'Có gì mới trong Eve 0.1.34' });
+    expect(dialog.textContent).toContain('Lịch tuần');
+    expect(dialog.textContent).toContain('640 MB');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent('POST /api/desktop/update')).toEqual([]);
+    answers['GET /api/desktop/update'] = { ...newer, when: 'now', phase: 'downloading', done_mb: 160 };
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật ngay' }));
+    await waitFor(() => expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25'));
+    expect(sent('POST /api/desktop/update')).toEqual([{ when: 'now' }]);
+    expect(screen.queryByRole('button', { name: 'Tối nay' })).toBeNull();
+  });
+
+  it('"Tối nay" is said once and can be taken back', async () => {
+    await offered();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tối nay' }));
+    expect(await screen.findByText('Eve 0.1.34 sẽ được cài sau 22:00, khi không ai dùng máy.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ hẹn' }));
+    expect(await screen.findByRole('button', { name: 'Tối nay' })).toBeTruthy();
+    expect(sent('POST /api/desktop/update')).toEqual([{ when: 'tonight' }, { when: null }]);
+    cleanup();
+    await offered({ ...newer, when: 'tonight' }); // the next start of Eve
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('stays hidden for that version, not for the next one', async () => {
+    await offered();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ẩn thông báo của bản này' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    cleanup();
+    await offered();
+    expect(screen.queryByRole('status')).toBeNull();
+    cleanup();
+    await offered({ ...newer, version: '0.1.35' });
+    expect(await screen.findByRole('status')).toBeTruthy();
+  });
+
+  it('says why it did not work and that Eve still runs', async () => {
+    await offered({ ...newer, phase: 'failed', problem: 'disk' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Bản đang dùng vẫn chạy bình thường. Ổ đĩa không đủ chỗ.');
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+
+  it('is looked for from the settings', async () => {
+    answers['GET /api/desktop/update'] = update;
+    answers['POST /api/desktop/update/check'] = newer;
+    answers['GET /api/system/update/brief'] = { available: true, version: '0.1.34', running: null };
+    render(<WindowsSection session={session} onSessionChange={vi.fn()} />);
+    expect(await screen.findByText(/Đang là bản mới nhất\. Kiểm tra lúc/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra bản mới' }));
+    expect(await screen.findByRole('button', { name: 'Cập nhật ngay' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tối nay' })).toBeTruthy();
+  });
+});
+
 describe('Cài đặt > Eve trên Windows', () => {
   it('shows this computer and saves each change at once', async () => {
     answers['PATCH /api/desktop'] = (body: object) => ({ ...desktop, ...body });
     render(<WindowsSection session={session} onSessionChange={vi.fn()} />);
     await screen.findByText('Đang dùng: 412 MB trên giới hạn 2 GB');
-    expect(screen.getByText('C:\\Users\\Lan\\Eve Brain, đang dùng 1,2 GB')).toBeTruthy();
+    expect(screen.getByText('C:\\Users\\Lan\\EveBrain, đang dùng 1,2 GB')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'Tiết kiệm' }));
     await screen.findByText('Mỗi lúc một việc nền. Hợp máy 8 GB RAM.');
     fireEvent.click(screen.getByRole('button', { name: 'Mở thư mục' }));

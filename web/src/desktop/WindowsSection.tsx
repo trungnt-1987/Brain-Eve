@@ -13,6 +13,7 @@ import './desktop.css';
 import { SwitchRow } from './FirstRun';
 import './i18n';
 import { ProtectDialog } from './ProtectDialog';
+import { UpdateRow } from './UpdateLine';
 
 const REFRESH_MS = 5000;
 const LEVELS: readonly Level[] = ['save', 'balanced', 'strong'];
@@ -173,7 +174,7 @@ export function WindowsSection({ session, onSessionChange }: { session: SessionI
             {t('desktop.set.openFolder')}
           </button>
         </Line>
-        <Line label={t('desktop.set.version', { version: state.version })} hint={t('desktop.set.versionHelp')} />
+        <UpdateRow version={state.version} />
         <Line label={t('desktop.set.log')} hint={t('desktop.set.logHelp')}>
           <button type="button" className="secondary" onClick={() => show('log')}>
             <FileText aria-hidden="true" />

@@ -175,6 +175,9 @@ function SectionLink({
   );
 }
 
+/** Where a newer version is installed: on Windows that is part of "Eve trên Windows". */
+const isUpdateHome = (id: SectionId) => id === (inDesktop() ? 'windows' : 'update');
+
 function SectionNav({
   current,
   system,
@@ -196,7 +199,7 @@ function SectionNav({
         icon={section.icon}
         label={t(`settings.phone.${section.id}`, { defaultValue: t(`settings.sections.${section.id}`) })}
         to={`/settings/${section.id}`}
-        dot={section.id === 'update' && updateDot ? t('update.dot') : undefined}
+        dot={isUpdateHome(section.id) && updateDot ? t('update.dot') : undefined}
       />
     );
     return (
@@ -228,7 +231,7 @@ function SectionNav({
             key={section.id}
             section={section}
             current={current}
-            dot={section.id === 'update' && updateDot}
+            dot={isUpdateHome(section.id) && updateDot}
           />
         ))}
       </ul>

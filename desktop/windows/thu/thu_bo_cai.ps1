@@ -13,6 +13,7 @@ Add-Type -Name W -Namespace U -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, string b);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, System.Text.StringBuilder b);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint which);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 '@
 [U.W]::SetProcessDPIAware() | Out-Null
@@ -35,6 +36,8 @@ function Find-Part($Window, [string]$Name) {
 function Press($Window, [string]$Name) {
     $part = Wait-For { Find-Part $Window $Name } 10
     if (-not $part) { Check "there is '$Name'" $false; return }
+    # A dialog that is not the active one may ignore the click.
+    [U.W]::SetForegroundWindow([U.W]::GetAncestor($part.Current.NativeWindowHandle, 2)) | Out-Null
     [U.W]::PostMessage($part.Current.NativeWindowHandle, 0xF5, 0, 0) | Out-Null # BM_CLICK
     Start-Sleep -Milliseconds 600
 }
@@ -92,7 +95,6 @@ Check "a folder with other files: 2" ((Run-Setup $one "/S /ACCEPT /D=C:\Thu\co-s
 Check "data in the program: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\EveBrain\data /D=C:\Thu\a\EveBrain") -eq 2)
 Check "data through ..: 2" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\a\x\..\evebrain\data /D=C:\Thu\a\EveBrain") -eq 2)
 Check "a network folder: 2" ((Run-Setup $one "/S /ACCEPT /DATA=\\localhost\c$\Thu\b /D=C:\Thu\a\EveBrain") -eq 2)
-Check "a whole disk: 2" ((Run-Setup $one "/S /ACCEPT /D=C:\") -eq 2)
 Check "nothing was written" (-not (Test-Path "C:\Thu\a") -and -not (Read-Key "Software\EveBrain" "Program") -and (Test-Path "C:\Thu\co-san\cua-nguoi-khac.txt"))
 
 "== The pages"
@@ -124,9 +126,14 @@ Press $window "Tiếng Việt"
 Write-Field $fields[0] $program
 Write-Field $fields[1] "$program\data"
 Press $window "Cài đặt"
-$message = Wait-For { $window.FindFirst("Children", [Windows.Automation.PropertyCondition]::new($ui::ClassNameProperty, "#32770")) ?? (Find-Part $ui::RootElement "Thư mục dữ liệu và thư mục phần mềm không được*") } 5
+$message = Wait-For { Find-Part $window "Thư mục dữ liệu và thư mục phần mềm không được*" } 5
 Check "a data folder inside the program is refused with words" ($null -ne $message)
 if ($message) { Save-Window $window "bo-cai-2-tu-choi"; Press $window "OK" }
+Write-Field $fields[0] "C:\"
+Press $window "Cài đặt"
+Check "a whole disk is refused" ($null -ne (Wait-For { Find-Part $window "OK" } 5))
+Press $window "OK"
+Write-Field $fields[0] $program
 Write-Field $fields[1] $data
 Press $window "Cài đặt"
 $done = Wait-For { Find-Part $window "Mở EveBrain ngay" } 60
@@ -145,6 +152,7 @@ Check "nobody else may" (-not (icacls $program | Select-String "Everyone|BUILTIN
 
 "== An update while the program runs"
 New-Item -ItemType Directory -Force "$data\data" | Out-Null; Set-Content "$data\data\core.db" "du lieu"
+New-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue | Out-Null
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" EveBrain '"cũ" --tray'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 Check "code 0" ((Run-Setup $two "/S /UPDATE /TRAY") -eq 0)

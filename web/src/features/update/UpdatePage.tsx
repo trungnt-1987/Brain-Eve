@@ -14,15 +14,12 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
-  CircleDot,
   CloudDownload,
   History,
   Info,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   TriangleAlert,
-  Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +32,7 @@ import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
 import { usePhone } from '../../ui/usePhone';
 import { announceUpdate, checkAgain, getUpdate, type HistoryEntry, type Release, type Running, type UpdateInfo } from './api';
 import { RollbackPanel, RunProgress, UpdateBlocked, UpdateHistory, UpdateNow } from './ApplyParts';
+import { Changes, ordered } from './Changes';
 import './i18n';
 import './update.css';
 
@@ -43,8 +41,6 @@ const POLL_MS = 3000;
 const POLL_FOR_MS = 3 * 60 * 1000;
 /** A daily check older than this is worth a word. */
 const STALE_MS = 48 * 60 * 60 * 1000;
-const SHOWN_KINDS = ['features', 'fixes', 'security', 'notes', 'other'] as const;
-const KIND_ICON = { features: Sparkles, fixes: Wrench, security: ShieldCheck, notes: TriangleAlert, other: CircleDot };
 /** Versions on one page of the timeline, as in the sample. */
 const PAGE_SIZE = 20;
 /** "Có gì mới": the newest versions not installed yet, a few lines each, as in the sample. */
@@ -62,42 +58,6 @@ function busy(next: UpdateInfo): boolean {
 function releaseDate(date: string | null): string {
   // A calendar day: read at noon UTC so no time zone moves it to the day before.
   return date ? formatDate(`${date}T12:00:00Z`) : '';
-}
-
-function ordered(release: Release) {
-  const rank = (kind: string) => SHOWN_KINDS.indexOf(kind as (typeof SHOWN_KINDS)[number]);
-  return release.sections.filter((s) => s.items.length > 0).sort((a, b) => rank(a.kind) - rank(b.kind));
-}
-
-function Changes({ release }: { release: Release }) {
-  const { t } = useTranslation();
-  const sections = ordered(release);
-  if (sections.length === 0) return <p className="muted">{t('update.news.empty')}</p>;
-  return (
-    <div className="upd-changes">
-      {sections.map((section, index) => {
-        const Icon = KIND_ICON[section.kind];
-        return (
-          <section key={`${section.title}-${index}`} className={`upd-group upd-${section.kind}`}>
-            <h5 className="upd-group-title">
-              <Icon aria-hidden="true" />
-              <span className="upd-kind">{t(`update.kind.${section.kind}`)}</span>
-              {section.kind === 'other' && <span className="muted"> · {section.title}</span>}
-              <span className="sbadge plain">{section.items.length}</span>
-            </h5>
-            <ul className="upd-items">
-              {section.items.map((item, i) => (
-                <li key={i}>
-                  <b>{item.title}</b>
-                  {item.summary && <span className="upd-sum">{item.summary}</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-    </div>
-  );
 }
 
 function Notes({ releases }: { releases: Release[] }) {

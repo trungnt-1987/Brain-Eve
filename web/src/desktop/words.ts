@@ -10,8 +10,8 @@ type Pair = [vi: string, en: string];
 const AGAIN: Record<string, Pair> = {
   'chat.folder.off': ['Chưa có thư mục làm việc. Đóng hẳn Eve rồi mở lại.', 'There is no working folder yet. Quit Eve and open it again.'],
   'chat.folder.notWritable': [
-    'Eve chưa ghi được vào thư mục làm việc. Kiểm tra quyền của thư mục work trong Eve Brain.',
-    'Eve cannot write to the working folder. Check the permissions of the work folder in Eve Brain.',
+    'Eve chưa ghi được vào thư mục làm việc. Kiểm tra quyền của thư mục work trong thư mục dữ liệu của Eve.',
+    'Eve cannot write to the working folder. Check the permissions of the work folder in the data folder of Eve.',
   ],
   'chat.repo.privacy': [
     'Eve tải một bản sao chỉ-đọc của repository về máy này để đọc. Với repository riêng tư, phần mã Eve đọc sẽ được gửi tới Model đang dùng.',

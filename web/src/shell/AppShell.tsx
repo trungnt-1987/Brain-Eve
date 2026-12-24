@@ -16,7 +16,8 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
-import { handleScreens } from '../desktop/bridge';
+import { handleScreens, inDesktop } from '../desktop/bridge';
+import { UpdateLine } from '../desktop/UpdateLine';
 import { AccountNudges } from '../features/welcome/AccountNudges';
 import { useApprovalsCount } from '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
@@ -432,6 +433,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               </div>
             </div>
           )}
+          {inDesktop() && <UpdateLine />}
           <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Suspense fallback={<ScreenLoading />}>

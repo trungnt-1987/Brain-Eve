@@ -35,7 +35,11 @@ BrandingText "${NAME} ${RIGHTS}"
 OutFile "${OUT}"
 RequestExecutionLevel user
 ManifestDPIAware true
-SetCompressor lzma
+!ifdef QUICK
+  SetCompressor zlib
+!else
+  SetCompressor lzma
+!endif
 SetDatablockOptimize on
 AllowSkipFiles off
 ShowInstDetails nevershow

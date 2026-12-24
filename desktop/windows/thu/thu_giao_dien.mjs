@@ -3,14 +3,15 @@
 // Uses the real Eve window on a GitHub Windows machine the way a person does: the first start,
 // the three window buttons, closing, the PIN, the settings page, and every program that travels in
 // the package. thu_goi.ps1 opens WebView2's debugging port for it with a test-only policy.
-// Usage: node thu_giao_dien.mjs <first|second> <picture folder>
+// Usage: node thu_giao_dien.mjs <first|second|update|updated> <picture folder> <program folder>
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const { chromium } = createRequire(path.join(process.cwd(), 'x.js'))('playwright-core');
-const [part, pictures] = process.argv.slice(2);
+const [part, pictures, program] = process.argv.slice(2);
+const NEXT = '9.9.9'; // the version thu_goi.ps1 makes to update to
 const PIN = '739204';
 const PASSWORD = 'troi xanh may trang 27';
 let failed = 0;
@@ -83,8 +84,8 @@ public static class Eve {
       uint pid; GetWindowThreadProcessId(h, out pid);
       var title = new StringBuilder(200); GetWindowText(h, title, 200);
       var kind = new StringBuilder(200); GetClassName(h, kind, 200);
-      if (pid == eve || title.ToString().Contains("Eve Brain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
-      if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "Eve Brain") {
+      if (pid == eve || title.ToString().Contains("EveBrain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
+      if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "EveBrain") {
         if (Front == IntPtr.Zero) Front = h;
         found = h; // the last one: a file opens in front of it
       }
@@ -114,7 +115,7 @@ const screen = (name) =>
 /** What a click on the taskbar does to a window that was put down there. */
 const fromTaskbar = () => ask('[void][Eve]::ShowWindow($h, 9)');
 /** What the icon in the Start menu does while Eve runs. */
-const again = () => pwsh("Start-Process ('shell:AppsFolder\\' + (Get-AppxPackage EveOne.EveBrain.Trial).PackageFamilyName + '!EveBrain')");
+const again = () => pwsh(`Start-Process '${program}\\EveBrain.exe'`);
 /** Whether the page draws again: ten frames in a row. */
 const draws = () =>
   page.evaluate(
@@ -126,7 +127,7 @@ const draws = () =>
         setTimeout(() => done(false), 5000);
       }),
   );
-const zaloRuns = () => pwsh(`@(Get-Process node -ErrorAction SilentlyContinue | Where-Object Path -like '*EveOne.EveBrain*').Count`) !== '0';
+const zaloRuns = () => pwsh(`@(Get-Process node -ErrorAction SilentlyContinue | Where-Object Path -like '${program}\\*').Count`) !== '0';
 const pages = () => browser.contexts()[0].pages();
 /** A request of the page itself: its cookie, its origin, its CSRF token. */
 const call = (method, url, body) =>
@@ -333,6 +334,47 @@ if (part === 'second') {
     const { data } = await call('GET', '/api/desktop');
     if (data.level !== 'save' || data.limit_mb !== 1024) throw new Error(JSON.stringify(data));
     return `${data.memory_mb} MB, CPU ${data.cpu_percent}%, dữ liệu ${data.size_mb} MB`;
+  });
+  await check('nút đóng khi chọn Thoát hẳn', async () => {
+    await call('PATCH', '/api/desktop', { close: 'quit' });
+    await page.locator('.dk-buttons button.x').click({ noWaitAfter: true });
+  });
+}
+if (part === 'update') {
+  await check('Kiểm tra bản mới, xem Có gì mới', async () => {
+    await page.locator('.pin-input').waitFor();
+    await page.keyboard.type(PIN, { delay: 40 });
+    await page.locator('.topbar').waitFor();
+    await call('PATCH', '/api/desktop', { close: 'tray' });
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'settings' } })));
+    await page.getByRole('button', { name: 'Kiểm tra bản mới' }).click();
+    await page.locator('.nudge-band.dk-update').waitFor();
+    await sleep(500);
+    await picture('8-co-ban-moi');
+    await page.locator('.nudge-band.dk-update').getByRole('button', { name: 'Có gì mới' }).click();
+    await page.getByRole('dialog').waitFor();
+    await sleep(300);
+    await picture('9-co-gi-moi');
+  });
+  await check('Cập nhật ngay: Eve tải, đóng rồi tự mở lại', async () => {
+    await page.getByRole('dialog').getByRole('button', { name: 'Cập nhật ngay' }).click();
+    await page.getByRole('progressbar').first().waitFor();
+    await picture('10-dang-cap-nhat');
+  });
+}
+if (part === 'updated') {
+  await check('bản mới giữ mã PIN, dữ liệu và cài đặt', async () => {
+    await page.locator('.pin-input').waitFor();
+    await page.keyboard.type(PIN, { delay: 40 });
+    await page.locator('.topbar').waitFor();
+    const { data } = await call('GET', '/api/desktop');
+    if (data.version !== NEXT || data.level !== 'save') throw new Error(JSON.stringify(data));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'settings' } })));
+    await page.getByText(`Phiên bản ${NEXT}`).waitFor();
+    await page.getByRole('button', { name: 'Kiểm tra bản mới' }).click();
+    await page.getByText(/Đang là bản mới nhất/).waitFor();
+    await sleep(300);
+    await picture('11-da-cap-nhat');
   });
   await check('nút đóng khi chọn Thoát hẳn', async () => {
     await call('PATCH', '/api/desktop', { close: 'quit' });

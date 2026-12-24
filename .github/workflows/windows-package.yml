@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Eve for Windows: build the window and the MSIX package, install it on a clean GitHub machine
-# and use it. No secret, no release, no write access.
+# Eve for Windows: build the window and the setup, install it on a clean GitHub machine, use it,
+# let it update itself and remove it. No secret, no release, no write access.
 name: Windows package
 
 on:
@@ -24,7 +24,7 @@ defaults:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +34,10 @@ jobs:
           node-version: "24"
       - name: Build the pages and the window
         run: |
+          # The version in the properties of EveBrain.exe.
+          $version = [regex]::Match((Get-Content server/eve/__init__.py -Raw), '(?m)^__version__ = "([0-9.]+)"').Groups[1].Value
+          $env:TAURI_CONFIG = "{`"version`":`"$version`"}"
+          "TAURI_CONFIG=$env:TAURI_CONFIG" >> $env:GITHUB_ENV
           $pages = Start-ThreadJob { npm ci --prefix web 2>&1; npm run build --prefix web 2>&1 }
           cargo build --release --locked --manifest-path desktop/windows/vo/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
@@ -46,7 +50,7 @@ jobs:
         run: |
           "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
           pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
-          desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -SelfSign
+          desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi
       - name: Install, use and remove
         run: |
           npm install --prefix $env:RUNNER_TEMP --no-audit --no-fund --silent playwright-core@1.65.1

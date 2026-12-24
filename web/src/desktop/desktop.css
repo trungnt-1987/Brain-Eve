@@ -53,6 +53,14 @@ html.desktop-ui .auth-page { padding-top: calc(var(--title-h) + var(--sp-2)); }
 .dk-dialog .dk-form { max-width: none; }
 .dk-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }
 
+/* ---- a newer version ---- */
+.dk-update p { flex: 1 1 280px; }
+.dk-update .icon-btn { margin-right: calc(-1 * var(--sp-1h)); }
+.dk-update .dk-meter { flex: 1 0 100%; }
+.dk-news { width: min(640px, 100%); }
+.dk-news h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-lg); }
+.dk-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+
 /* ---- the first start ---- */
 .dk-first { min-height: 100dvh; display: grid; place-items: center; padding: calc(var(--title-h, 0px) + var(--sp-2)) var(--sp-5) var(--sp-5); }
 .dk-first-box { width: min(560px, 100%); }

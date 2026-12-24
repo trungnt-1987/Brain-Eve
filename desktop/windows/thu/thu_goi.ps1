@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Install the package the way a user gets it, use its window, measure it, close it, kill it and
-# remove it. GitHub's Windows machines only: it trusts the throw-away certificate.
+# Install the real setup, use its window, measure it, close it, kill it, let it update itself to a
+# second version and remove it. Both folders have blanks and Vietnamese letters, as the folders of
+# many users do. GitHub's Windows machines only.
 param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Pictures)
 $ErrorActionPreference = "Stop"
-if (-not $env:GITHUB_ACTIONS) { throw "Only for the throw-away machines of GitHub: it opens a debugging port and trusts a test certificate." }
+if (-not $env:GITHUB_ACTIONS) { throw "Only for the throw-away machines of GitHub: it opens a debugging port and changes the installed program." }
 New-Item -ItemType Directory -Force $Pictures | Out-Null
-Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+
+$program = "C:\Phần mềm\EveBrain"
+$data = "C:\Dữ liệu của Lan\EveBrain"
+$next = "9.9.9"
 
 function Save-Screen([string]$Name) {
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -41,7 +45,7 @@ function Show-Use([string]$When) {
 function Use-Window([string]$Part) {
     # Out-Host keeps the lines in order with ours; the exit code says whether every step passed.
     Push-Location $env:RUNNER_TEMP
-    node "$PSScriptRoot/thu_giao_dien.mjs" $Part $Pictures | Out-Host
+    node "$PSScriptRoot/thu_giao_dien.mjs" $Part $Pictures $program | Out-Host
     if ($LASTEXITCODE) { $script:problems++ }
     Pop-Location
 }
@@ -64,15 +68,16 @@ New-Item $policy -Force | Out-Null
 Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222"
 try {
 
-Import-Certificate "$Out/thu.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $clock = [Diagnostics.Stopwatch]::StartNew()
-Add-AppxPackage (Get-Item "$Out/*.msix").FullName
-$package = Get-AppxPackage EveOne.EveBrain.Trial
-"Installed in {0:N1} s as {1}" -f $clock.Elapsed.TotalSeconds, $package.PackageFullName
+$setup = Start-Process "$Out\EveBrain-Setup.exe" "/S /ACCEPT /DATA=$data /D=$program" -PassThru -Wait
+"Installed in {0:N1} s, exit code {1}" -f $clock.Elapsed.TotalSeconds, $setup.ExitCode
+if ($setup.ExitCode) { throw "the setup failed" }
+$info = (Get-Item "$program\EveBrain.exe").VersionInfo
+"EveBrain.exe: $($info.ProductName) $($info.ProductVersion) | $($info.CompanyName) | $($info.LegalCopyright)"
 
 function Start-Eve {
     $clock.Restart()
-    Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"
+    Start-Process "$program\EveBrain.exe"
     while ($clock.Elapsed.TotalSeconds -lt 120) {
         Start-Sleep -Milliseconds 300
         $script:shell = Get-Process EveBrain -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -83,7 +88,7 @@ function Start-Eve {
     }
 }
 $port = Start-Eve
-Get-Content "$env:USERPROFILE/Eve Brain/logs/eve.log" -Tail 15 -ErrorAction SilentlyContinue
+Get-Content "$data/logs/eve.log" -Tail 15 -ErrorAction SilentlyContinue
 if (-not $port) { Save-Screen "loi"; throw "Eve did not start in 120 s" }
 "Server listening after {0:N1} s on {1}" -f $clock.Elapsed.TotalSeconds, $port.LocalAddress
 Start-Sleep 6
@@ -91,7 +96,7 @@ Save-Screen "cua-so"
 Use-Window "first"
 $shell.Refresh()
 "Still running in the tray: $(-not $shell.HasExited)"
-Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!EveBrain"  # a second start shows the first
+Start-Process "$program\EveBrain.exe"  # a second start shows the first
 Start-Sleep 20
 Show-Use "window open"
 # MainWindowHandle may be a helper window of the same program. 16 is WM_CLOSE.
@@ -101,7 +106,7 @@ Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] publi
 Start-Sleep 20
 Show-Use "window hidden"
 
-"Who can read the keys folder:"; icacls "$env:USERPROFILE/Eve Brain/keys" | Select-Object -SkipLast 2
+"Who can read the keys folder:"; icacls "$data/keys" | Select-Object -SkipLast 2
 
 $family = Get-Family $shell.Id
 Stop-Process -Id $shell.Id -Force
@@ -115,11 +120,64 @@ Start-Sleep 6
 Use-Window "second"
 $clock.Restart()
 if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++; Save-Screen "chua-thoat"; Stop-Process -Id $shell.Id -Force } else { "Quit in {0:N1} s" -f $clock.Elapsed.TotalSeconds }
-"Left running after quitting: $(@(Get-Process python, node, cloudflared, codex -ErrorAction SilentlyContinue | Where-Object Path -like "*EveOne.EveBrain*").Count)"
-Get-ChildItem "$env:USERPROFILE/Eve Brain/logs" | ForEach-Object { "$($_.Name): {0:N0} KB" -f ($_.Length / 1KB) }
-"Warnings in the logs:"; Get-ChildItem "$env:USERPROFILE/Eve Brain/logs/*.log" | Get-Content | Where-Object { $_ -match '"level": ?"(WARNING|ERROR|CRITICAL)"|Traceback|panicked' } | Select-Object -Last 25
+"Left running after quitting: $(@(Get-Process python, node, cloudflared, codex -ErrorAction SilentlyContinue | Where-Object Path -like "$program\*").Count)"
+Get-ChildItem "$data/logs" | ForEach-Object { "$($_.Name): {0:N0} KB" -f ($_.Length / 1KB) }
+"Warnings in the logs:"; Get-ChildItem "$data/logs/*.log" | Get-Content | Where-Object { $_ -match '"level": ?"(WARNING|ERROR|CRITICAL)"|Traceback|panicked' } | Select-Object -Last 25
 
-Remove-AppxPackage $package.PackageFullName
-"Data kept after removal: $(Test-Path "$env:USERPROFILE/Eve Brain/data/core.db")"
+"== Eve updates itself"
+# The real program with three changes: it asks this machine instead of GitHub, trusts a key made
+# here, and the version it finds is the same program under the name $next.
+function Edit-Eve([string]$Folder, [string]$Version) {
+    $eve = "$Folder\python\Lib\site-packages\eve"
+    $signer = (Get-Content "$Out/khoa-thu.pub").Split(" ")[1]
+    (Get-Content "$eve\desktop\signed.py" -Raw) -replace 'KEYS: tuple\[str, \.\.\.\] = .*', "KEYS: tuple[str, ...] = (`"$signer`",)" | Set-Content "$eve\desktop\signed.py"
+    (Get-Content "$eve\desktop\update.py" -Raw) -replace '(?m)^RELEASES = .*$', 'RELEASES = "http://127.0.0.1:9333/releases"' | Set-Content "$eve\desktop\update.py"
+    if ($Version) { Set-Content "$eve\__init__.py" "__all__ = [`"__version__`"]`n__version__ = `"$Version`"`n" }
+    & "$Folder\python\python.exe" -I -m compileall -q -f --invalidation-mode unchecked-hash "$eve\__init__.py" "$eve\desktop"
+}
+ssh-keygen -q -t ed25519 -N '""' -C thu -f "$Out/khoa-thu"
+Edit-Eve $program
+Edit-Eve $app $next
+$clock.Restart()
+$site = "$Out/trang/releases"
+New-Item -ItemType Directory -Force "$site/latest/download", "$site/download/eve-v$next" | Out-Null
+& "$PSScriptRoot/../bo-cai.ps1" -App $app -Out "$site/download/eve-v$next/EveBrain-Setup.exe" -Version $next -Quick
+$installed = (Get-ChildItem $app -Recurse -File -Force | Measure-Object Length -Sum).Sum
+python -X utf8 "$PSScriptRoot/../ban-moi.py" "$site/download/eve-v$next/EveBrain-Setup.exe" $next $installed "$Out/thu.json"
+# The commands of docs/ops/ky-ban-windows.md, in a repository of their own.
+git init -q "$Out/kho"
+git -C "$Out/kho" -c user.name=thu -c user.email=thu@example.invalid commit -q --allow-empty -m thu
+git -C "$Out/kho" -c user.name=thu -c user.email=thu@example.invalid -c gpg.format=ssh -c user.signingkey="$Out/khoa-thu" tag -s --cleanup=verbatim -F "$Out/thu.json" "windows-v$next"
+cmd /c "git -C `"$Out/kho`" cat-file tag windows-v$next > `"$site/latest/download/EveBrain-windows.update`""
+"The next version was made in {0:N0} s: {1:N0} MB" -f $clock.Elapsed.TotalSeconds, ((Get-Item "$site/download/eve-v$next/EveBrain-Setup.exe").Length / 1MB)
+$server = Start-Process python "-m http.server 9333 --bind 127.0.0.1 --directory `"$Out/trang`"" -PassThru -WindowStyle Hidden
+$port = Start-Eve
+Start-Sleep 6
+Use-Window "update"
+$before = $shell
+$clock.Restart()
+if (-not $before.WaitForExit(240000)) { "Eve was not closed by its update"; $problems++; Save-Screen "chua-cap-nhat" }
+"Closed for the update after {0:N1} s" -f $clock.Elapsed.TotalSeconds
+$port = $null
+while (-not $port -and $clock.Elapsed.TotalSeconds -lt 300) {
+    Start-Sleep -Milliseconds 300
+    $shell = Get-Process EveBrain -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($shell) { $port = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -in @(Get-Family $shell.Id | Where-Object Name -eq python | ForEach-Object Id) | Select-Object -First 1 }
+}
+"Listening again after {0:N1} s" -f $clock.Elapsed.TotalSeconds
+if (-not $port) { $problems++; Save-Screen "khong-mo-lai"; Get-Content "$data/logs/eve.log" -Tail 20 }
+Start-Sleep 6
+Use-Window "updated"
+if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++ }
+Stop-Process -Id $server.Id -Force
+$beside = @(Get-ChildItem (Split-Path $program))
+"Beside the program: $($beside.Name -join ', ')"; if ($beside.Count -ne 1) { $problems++ }
+"In the updates folder: $((Get-ChildItem "$data/updates").Name -join ', ')"
+
+"== Removal"
+Start-Process "$program\Uninstall.exe" "/S" -Wait
+foreach ($i in 1..120) { if (-not (Test-Path $program) -and -not (Test-Path "$program.cu")) { break }; Start-Sleep -Milliseconds 500 }
+"Program gone: $(-not (Test-Path $program) -and -not (Test-Path "$program.cu"))"; if (Test-Path $program) { $problems++ }
+"Data kept after removal: $(Test-Path "$data/data/core.db")"
 } finally { Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue }
 if ($left.Count -or $problems) { exit 1 }
