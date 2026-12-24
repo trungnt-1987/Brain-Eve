@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+[package]
+name = "eve-windows"
+version = "0.0.0"
+description = "Eve Brain for Windows: window, tray icon and the process that runs Eve (trial)"
+license = "MIT"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "EveBrain"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+[dependencies]
+tauri = { version = "=2.13.1", default-features = false, features = ["wry", "tray-icon", "image-ico", "common-controls-v6"] }
+tauri-plugin-single-instance = "=2.5.5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+panic = "abort"

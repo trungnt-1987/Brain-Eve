@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Technical trial (stage 0): build the window and the MSIX package, install it on a clean
+# GitHub machine and use it. No secret, no release, no write access.
+name: Windows package trial
+
+on:
+  push:
+    branches: [claude/project-thread-1kq22c]
+    paths: ["desktop/windows/**", ".github/workflows/windows-package.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Build the pages and the window
+        run: |
+          $pages = Start-ThreadJob { npm ci --prefix web 2>&1; npm run build --prefix web 2>&1 }
+          cargo build --release --locked --manifest-path desktop/windows/vo/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          Receive-Job $pages -Wait | Select-Object -Last 5
+          if (-not (Test-Path web/dist/index.html)) { exit 1 }
+          "{0:N1} MB EveBrain.exe" -f ((Get-Item desktop/windows/vo/target/release/EveBrain.exe).Length / 1MB)
+      - name: Package
+        run: |
+          pip install uv==0.14.0
+          desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -SelfSign
+      - name: Install, use and remove
+        run: desktop/windows/thu/thu_goi.ps1 -Out $env:RUNNER_TEMP/goi -Pictures $env:RUNNER_TEMP/anh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/anh
+          if-no-files-found: ignore

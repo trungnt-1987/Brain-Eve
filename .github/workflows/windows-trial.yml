@@ -7,7 +7,7 @@ name: Windows trial
 on:
   push:
     branches: [claude/project-thread-1kq22c]
-    paths: ["server/**", "sidecars/zalo-personal/**", "desktop/windows/**", ".github/workflows/windows-trial.yml"]
+    paths: ["server/**", "sidecars/zalo-personal/**", "desktop/windows/thu/*.py"]
   workflow_dispatch:
 
 permissions:
